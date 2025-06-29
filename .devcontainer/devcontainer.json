@@ -3,7 +3,7 @@
   "dockerComposeFile": "docker-compose.yml",
   "service": "devcontainer",
   "workspaceFolder": "/workspace",
-  
+
   "features": {
     "ghcr.io/devcontainers/features/git:1": {},
     "ghcr.io/devcontainers/features/github-cli:1": {}
@@ -32,7 +32,7 @@
         "go.goroot": "/usr/local/go",
         "editor.formatOnSave": true,
         "editor.codeActionsOnSave": {
-          "source.organizeImports": true
+          "source.organizeImports": "explicit"
         },
         "files.eol": "\n",
         "typescript.preferences.importModuleSpecifier": "relative"
@@ -40,28 +40,16 @@
     }
   },
 
-  "forwardPorts": [
-    3000,
-    8080,
-    5432
-  ],
+  "forwardPorts": [8054, 5493],
 
   "portsAttributes": {
-    "3000": {
-      "label": "React Frontend",
-      "protocol": "http"
-    },
-    "8080": {
-      "label": "Go Backend API",
-      "protocol": "http"
-    },
-    "5432": {
+    "5493": {
       "label": "PostgreSQL Database",
-      "protocol": "tcp"
+      "protocol": "http"
     }
   },
 
-  "postCreateCommand": "make setup",
-  
+  "postCreateCommand": "sudo chown -R vscode:vscode /workspace && sudo chown -R vscode:golang /go && sudo chmod -R 775 /go && make setup",
+
   "remoteUser": "vscode"
 }
