@@ -124,6 +124,25 @@ auth/
 └── README.md                # プロジェクト概要
 ```
 
+## DDD & TDD サンプル実装
+
+バックエンド開発標準（ADR-006）に基づくサンプル実装が `backend/internal/samples/` にあります。
+
+```bash
+# サンプルのテスト実行
+cd backend && go test -v ./internal/samples/...
+
+# カバレッジ付きでテスト実行
+cd backend && go test -cover ./internal/samples/...
+
+# 統合デモの実行
+cd backend && go run internal/samples/demo/main.go
+```
+
+**重要**: これらのサンプルは学習用であり、プロダクション環境に配備する前に削除してください。
+
+詳細は [backend/internal/samples/README.md](../backend/internal/samples/README.md) を参照してください。
+
 ## 技術仕様
 
 ### バックエンド技術スタック
