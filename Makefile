@@ -33,7 +33,7 @@ build: ## Build the application for production
 
 test: ## Run tests
 	cd $(BACKEND_DIR) && go test ./...
-	cd $(FRONTEND_DIR) && npm run type-check
+	cd $(FRONTEND_DIR) && npm test -- --run && npm run type-check
 
 clean: ## Clean build artifacts
 	rm -rf bin/
