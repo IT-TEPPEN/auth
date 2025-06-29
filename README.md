@@ -14,7 +14,7 @@ OpenID Connect (OIDC) 1.0仕様に準拠した認証アプリケーションサ�
 - **React Router** - クライアントサイドルーティング
 
 ### バックエンド
-- **Go 1.21** - 高性能な言語
+- **Go 1.23** - 高性能な言語
 - **Gin** - 軽量で高速なWebフレームワーク
 - **PostgreSQL** - リレーショナルデータベース
 - **JWT** - トークンベース認証
@@ -40,8 +40,8 @@ OpenID Connect (OIDC) 1.0仕様に準拠した認証アプリケーションサ�
 
 必要な依存関係：
 - Docker & Docker Compose
-- Go 1.21+
-- Node.js 18+
+- Go 1.23+
+- Node.js 22+
 - PostgreSQL 15+
 
 ```bash
