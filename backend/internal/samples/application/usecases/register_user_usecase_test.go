@@ -180,11 +180,11 @@ func TestCheckEmailAvailabilityUseCase_Execute(t *testing.T) {
 	repo.Save(ctx, existingUser)
 
 	tests := []struct {
-		name               string
-		request            CheckEmailAvailabilityRequest
-		wantErr            bool
-		expectedErr        string
-		expectedAvailable  bool
+		name              string
+		request           CheckEmailAvailabilityRequest
+		wantErr           bool
+		expectedErr       string
+		expectedAvailable bool
 	}{
 		{
 			name: "available email",

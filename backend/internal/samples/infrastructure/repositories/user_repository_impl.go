@@ -43,7 +43,7 @@ func (r *InMemoryUserRepository) FindByID(ctx context.Context, id string) (*enti
 	if !exists {
 		return nil, nil
 	}
-	
+
 	// Return a copy to prevent external modifications
 	// 外部での変更を防ぐためにコピーを返す
 	userCopy := *user

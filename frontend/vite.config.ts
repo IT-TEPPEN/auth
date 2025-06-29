@@ -24,7 +24,7 @@ export default defineConfig({
     outDir: 'dist',
     assetsDir: 'static',
   },
-  // @ts-ignore
+  // @ts-expect-error - Vitest config not recognized in Vite's UserConfigExport type
   test: {
     globals: true,
     environment: 'jsdom',

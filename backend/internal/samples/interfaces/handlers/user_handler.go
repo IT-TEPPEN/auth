@@ -8,15 +8,15 @@ package handlers
 import (
 	"net/http"
 
-	"github.com/gin-gonic/gin"
 	"github.com/IT-TEPPEN/auth/internal/samples/application/usecases"
+	"github.com/gin-gonic/gin"
 )
 
 // UserHandler handles HTTP requests related to users
 // ユーザー関連のHTTPリクエストを処理
 type UserHandler struct {
-	registerUseCase           *usecases.RegisterUserUseCase
-	checkEmailAvailUseCase    *usecases.CheckEmailAvailabilityUseCase
+	registerUseCase        *usecases.RegisterUserUseCase
+	checkEmailAvailUseCase *usecases.CheckEmailAvailabilityUseCase
 }
 
 // NewUserHandler creates a new UserHandler instance

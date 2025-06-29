@@ -193,11 +193,11 @@ func TestInMemoryUserRepository_List(t *testing.T) {
 
 	// Test pagination
 	tests := []struct {
-		name         string
-		offset       int
-		limit        int
-		expectedLen  int
-		wantErr      bool
+		name        string
+		offset      int
+		limit       int
+		expectedLen int
+		wantErr     bool
 	}{
 		{
 			name:        "first page",
@@ -265,4 +265,3 @@ func TestInMemoryUserRepository_List(t *testing.T) {
 		})
 	}
 }
-

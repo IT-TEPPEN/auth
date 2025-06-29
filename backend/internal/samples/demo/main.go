@@ -56,7 +56,7 @@ func main() {
 	checkReq := usecases.CheckEmailAvailabilityRequest{
 		Email: "demo@example.com",
 	}
-	
+
 	checkResp, err := checkEmailUseCase.Execute(ctx, checkReq)
 	if err != nil {
 		log.Fatalf("Failed to check email availability: %v", err)

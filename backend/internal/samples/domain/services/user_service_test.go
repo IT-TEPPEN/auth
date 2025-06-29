@@ -75,12 +75,12 @@ func TestUserService_CreateUser(t *testing.T) {
 	ctx := context.Background()
 
 	tests := []struct {
-		name         string
-		email        string
-		username     string
-		setupFunc    func()
-		wantErr      bool
-		expectedErr  string
+		name        string
+		email       string
+		username    string
+		setupFunc   func()
+		wantErr     bool
+		expectedErr string
 	}{
 		{
 			name:     "successful user creation",
@@ -252,10 +252,10 @@ func TestUserService_IsEmailAvailable(t *testing.T) {
 	repo.Save(ctx, user)
 
 	tests := []struct {
-		name      string
-		email     string
-		want      bool
-		wantErr   bool
+		name    string
+		email   string
+		want    bool
+		wantErr bool
 	}{
 		{
 			name:    "available email",

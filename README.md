@@ -62,6 +62,28 @@ make build
 ./bin/auth-server
 ```
 
+## CI/CD パイプライン
+
+GitHub Actionsを使用した自動テスト・ビルド・デプロイメントが設定されています。
+
+### 機能
+- **自動テスト**: プルリクエスト・プッシュ時に実行
+- **自動ビルド**: フロントエンド・バックエンドの自動ビルド
+- **Docker イメージビルド**: Docker Hub への自動プッシュ
+
+### セットアップと確認
+
+```bash
+# ローカルでCI/CDパイプラインを確認
+./scripts/verify-ci-cd.sh
+
+# Docker Hubシークレット設定（GitHub リポジトリ設定で）
+# DOCKER_USERNAME: Docker Hub ユーザー名  
+# DOCKER_PASSWORD: Docker Hub パスワード/トークン
+```
+
+詳細な設定方法は [CI/CD Setup Guide](./docs/ci-cd-setup.md) を参照してください。
+
 ## 参照仕様
 - [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html)
 - [OAuth 2.0 RFC 6749](https://tools.ietf.org/html/rfc6749)

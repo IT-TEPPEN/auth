@@ -85,7 +85,7 @@ func TestUser_UpdateEmail(t *testing.T) {
 	}
 
 	originalUpdatedAt := user.UpdatedAt
-	
+
 	// Wait a small amount to ensure time difference
 	time.Sleep(1 * time.Millisecond)
 
