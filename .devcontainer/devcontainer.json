@@ -1,0 +1,67 @@
+{
+  "name": "OIDC Auth Development Environment",
+  "dockerComposeFile": "docker-compose.yml",
+  "service": "devcontainer",
+  "workspaceFolder": "/workspace",
+  
+  "features": {
+    "ghcr.io/devcontainers/features/git:1": {},
+    "ghcr.io/devcontainers/features/github-cli:1": {}
+  },
+
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "golang.go",
+        "ms-vscode.vscode-typescript-next",
+        "bradlc.vscode-tailwindcss",
+        "esbenp.prettier-vscode",
+        "ms-vscode.vscode-json",
+        "redhat.vscode-yaml",
+        "ms-python.python",
+        "ms-vscode.makefile-tools",
+        "humao.rest-client",
+        "ms-vscode.hexeditor",
+        "GitHub.copilot",
+        "GitHub.copilot-chat"
+      ],
+      "settings": {
+        "go.toolsManagement.checkForUpdates": "local",
+        "go.useLanguageServer": true,
+        "go.gopath": "/go",
+        "go.goroot": "/usr/local/go",
+        "editor.formatOnSave": true,
+        "editor.codeActionsOnSave": {
+          "source.organizeImports": true
+        },
+        "files.eol": "\n",
+        "typescript.preferences.importModuleSpecifier": "relative"
+      }
+    }
+  },
+
+  "forwardPorts": [
+    3000,
+    8080,
+    5432
+  ],
+
+  "portsAttributes": {
+    "3000": {
+      "label": "React Frontend",
+      "protocol": "http"
+    },
+    "8080": {
+      "label": "Go Backend API",
+      "protocol": "http"
+    },
+    "5432": {
+      "label": "PostgreSQL Database",
+      "protocol": "tcp"
+    }
+  },
+
+  "postCreateCommand": "make setup",
+  
+  "remoteUser": "vscode"
+}

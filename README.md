@@ -4,6 +4,155 @@
 ## 概要
 OpenID Connect (OIDC) 1.0仕様に準拠した認証アプリケーションサーバーの要件定義書です。
 
+## 技術スタック
+
+### フロントエンド
+- **React 18** - モダンなUIライブラリ
+- **TypeScript** - 型安全性
+- **Vite** - 高速な開発サーバー
+- **Tailwind CSS** - ユーティリティファーストCSS
+- **React Router** - クライアントサイドルーティング
+
+### バックエンド
+- **Go 1.21** - 高性能な言語
+- **Gin** - 軽量で高速なWebフレームワーク
+- **PostgreSQL** - リレーショナルデータベース
+- **JWT** - トークンベース認証
+- **Swagger** - API文書化
+
+### 開発環境
+- **Docker & Docker Compose** - コンテナ化
+- **DevContainer** - VS Code開発環境
+- **Air** - Go hot reload
+- **pgAdmin** - データベース管理
+
+## 開発環境のセットアップ
+
+### VS Code DevContainer を使用（推奨）
+
+1. VS Code と Dev Containers 拡張機能をインストール
+2. リポジトリをクローン
+3. VS Code でフォルダーを開く
+4. 「Reopen in Container」を選択
+5. 初回セットアップが自動実行されます
+
+### 手動セットアップ
+
+必要な依存関係：
+- Docker & Docker Compose
+- Go 1.21+
+- Node.js 18+
+- PostgreSQL 15+
+
+```bash
+# リポジトリをクローン
+git clone https://github.com/IT-TEPPEN/auth.git
+cd auth
+
+# 環境変数ファイルをコピー
+cp .env.example .env
+
+# Dockerサービスを起動
+make docker-up
+
+# 依存関係をインストール
+make setup
+
+# 開発サーバーを起動
+make dev
+```
+
+## 利用可能なコマンド
+
+```bash
+# 開発環境のセットアップ
+make setup
+
+# 開発サーバーを起動（バックエンド + フロントエンド）
+make dev
+
+# バックエンドのみ起動
+make dev-backend
+
+# フロントエンドのみ起動
+make dev-frontend
+
+# アプリケーションをビルド
+make build
+
+# テストを実行
+make test
+
+# Dockerサービスを起動
+make docker-up
+
+# Dockerサービスを停止
+make docker-down
+
+# データベースマイグレーション
+make migrate-up
+make migrate-down
+
+# Swagger文書を生成
+make swagger
+
+# コードフォーマット・リント
+make lint
+
+# 利用可能なコマンドを表示
+make help
+```
+
+## アクセス情報
+
+開発環境でのアクセス先：
+
+- **フロントエンド**: http://localhost:3000
+- **バックエンドAPI**: http://localhost:8080
+- **Swagger UI**: http://localhost:8080/swagger/index.html
+- **pgAdmin**: http://localhost:8081
+  - Email: admin@auth.local
+  - Password: admin
+
+## 単一サーバーデプロイメント
+
+本アプリケーションは単一サーバーでの動作を前提として設計されています：
+
+1. Reactアプリケーションをビルド (`npm run build`)
+2. Goサーバーが静的ファイルとAPIの両方を配信
+3. PostgreSQLデータベースと同じサーバーまたは近接サーバーで動作
+
+```bash
+# プロダクション用ビルド
+make build
+
+# 単一バイナリでサーバー起動
+./bin/auth-server
+```
+
+## データベーススキーマ
+
+初期データベーススキーマには以下のテーブルが含まれます：
+
+- `clients` - OAuthクライアント情報
+- `users` - ユーザー情報
+- `authorization_codes` - 認証コード（一時的）
+- `access_tokens` - アクセストークン
+- `refresh_tokens` - リフレッシュトークン
+- `user_consents` - ユーザー同意情報
+
+## 開発用データ
+
+開発環境では以下のテストデータが利用できます：
+
+**テストクライアント:**
+- Client ID: `test-client`
+- Client Secret: `test-secret`
+
+**テストユーザー:**
+- Username: `admin` / Password: `admin123`
+- Username: `testuser` / Password: `test123`
+
 ## OIDC要件
 
 ### 必須エンドポイント
