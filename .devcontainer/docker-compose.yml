@@ -1,0 +1,62 @@
+services:
+  devcontainer:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    volumes:
+      - ..:/workspace:cached
+      - go-modules:/go/pkg/mod
+      - node-modules:/workspace/frontend/node_modules
+    working_dir: /workspace
+    command: sleep infinity
+    environment:
+      - DATABASE_URL=postgres://auth_user:auth_password@postgres:5432/auth_db?sslmode=disable
+      - POSTGRES_HOST=postgres
+      - POSTGRES_PORT=5432
+      - POSTGRES_DB=auth_db
+      - POSTGRES_USER=auth_user
+      - POSTGRES_PASSWORD=auth_password
+      - GO_ENV=development
+      - NODE_ENV=development
+    depends_on:
+      - postgres
+    networks:
+      - auth-network
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: auth_db
+      POSTGRES_USER: auth_user
+      POSTGRES_PASSWORD: auth_password
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    ports:
+      - "5493:5432"
+    networks:
+      - auth-network
+
+  # Optional: pgAdmin for database management
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    restart: unless-stopped
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@auth.local
+      PGADMIN_DEFAULT_PASSWORD: admin
+      PGADMIN_CONFIG_SERVER_MODE: 'False'
+    ports:
+      - "8054:80"
+    depends_on:
+      - postgres
+    networks:
+      - auth-network
+
+volumes:
+  postgres-data:
+  go-modules:
+  node-modules:
+
+networks:
+  auth-network:
+    driver: bridge
