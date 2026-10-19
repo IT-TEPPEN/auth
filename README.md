@@ -74,6 +74,7 @@ Go 版は、現行の Python 版（[IT-TEPPEN/authentication](https://github.com
 - 現行 API の仕様: [docs/api/legacy](./docs/api/legacy/)
 - 正解の動き: `authentication` リポジトリの `api-tester`。HTTP だけで外から検証するテスト集で、Go 版にもそのまま流せる
 - CI の「Compatibility test (api-tester)」ジョブが、Go 版のイメージに `api-tester` を流し、何件通ったかを実行結果のサマリーに表示する
+  - `IT-TEPPEN/authentication` は private のため、このリポジトリの Secrets に `AUTHENTICATION_REPO_TOKEN`（`authentication` の Contents を読める fine-grained personal access token）が必要。未登録のあいだは、このジョブは警告を出して省略される
 
 手元で試す場合（Docker が必要）:
 

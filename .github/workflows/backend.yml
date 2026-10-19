@@ -36,46 +36,67 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # IT-TEPPEN/authentication は private のため、読み取り用のトークンが必要。
+      # Secrets の AUTHENTICATION_REPO_TOKEN が未登録なら、このジョブは警告を出して何もしない。
+      - name: Check token
+        id: token
+        env:
+          TOKEN: ${{ secrets.AUTHENTICATION_REPO_TOKEN }}
+        run: |
+          if [ -n "$TOKEN" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Secrets に AUTHENTICATION_REPO_TOKEN が登録されていないため、互換テストを省略しました。"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          fi
+
       # 現行の Python 版の動きを検証しているテスト集を、そのまま Go 版に流す
       - uses: actions/checkout@v4
+        if: steps.token.outputs.ok == 'true'
         with:
           repository: IT-TEPPEN/authentication
           ref: s-v1
           path: authentication
           sparse-checkout: api-tester
+          token: ${{ secrets.AUTHENTICATION_REPO_TOKEN }}
 
       - name: Build Go image
+        if: steps.token.outputs.ok == 'true'
         run: docker build -t "$TARGET_IMAGE" backend
 
       - uses: actions/setup-python@v5
+        if: steps.token.outputs.ok == 'true'
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: authentication/api-tester/requirements.txt
 
       - name: Install api-tester
+        if: steps.token.outputs.ok == 'true'
         run: pip install -r authentication/api-tester/requirements.txt
 
       # 起動してヘルスチェックに応答することは、今の時点でも必須にする
       - name: Startup check (required)
+        if: steps.token.outputs.ok == 'true'
         working-directory: authentication/api-tester
         run: pytest "tests/base/test_health_check.py::test_正常系_ヘルスチェックが200を返す"
 
       # 移行の途中なので、全体の結果は失敗にせず、進み具合として表示する
       - name: Full suite (progress)
+        if: steps.token.outputs.ok == 'true'
         working-directory: authentication/api-tester
         continue-on-error: true
         run: pytest -n 4 -q --junitxml=report.xml --html=report.html --self-contained-html
 
       - name: Summarize progress
-        if: always()
+        if: always() && steps.token.outputs.ok == 'true'
         run: |
           if [ -f authentication/api-tester/report.xml ]; then
             python scripts/compat_summary.py authentication/api-tester/report.xml >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Upload report
-        if: always()
+        if: always() && steps.token.outputs.ok == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: compat-test-report
