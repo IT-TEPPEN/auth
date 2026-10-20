@@ -49,11 +49,11 @@ docker-down: ## Stop Docker services
 docker-logs: ## View Docker logs
 	$(DOCKER_COMPOSE) logs -f
 
-migrate: ## Apply database migrations (Alembic-compatible, uses DB_PG_* or DATABASE_URL)
+migrate: ## Apply database migrations (uses DB_PG_* or DATABASE_URL)
 	cd $(BACKEND_DIR) && go run ./cmd/server migrate
 
-test-integration: ## Run DB migration tests against PostgreSQL and the Python image (requires Docker)
-	cd $(BACKEND_DIR) && go test -tags integration ./internal/infrastructure/database/
+test-integration: ## Run migration and legacy import tests against PostgreSQL and the Python image (requires Docker)
+	cd $(BACKEND_DIR) && go test -tags integration ./internal/infrastructure/...
 
 lint: ## Run linters
 	cd $(BACKEND_DIR) && go fmt ./... && go vet ./...

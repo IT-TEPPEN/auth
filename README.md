@@ -78,22 +78,8 @@ Go 版は、現行の Python 版（[IT-TEPPEN/authentication](https://github.com
 
 ### データベース
 
-Python 版のデータベースを、スキーマを変えずにそのまま使える。コンテナを Go 版に差し替えるだけでよい。
-
-- 接続先は Python 版と同じ `DB_PG_USER` / `DB_PG_PASSWORD` / `DB_PG_HOST` / `DB_PG_NAME` で指定する（なければ `DATABASE_URL`）
-- 起動時に、Python 版（Alembic）と同じ `alembic_version` テーブルを見て、足りないマイグレーションだけを適用する。
-  Python 版で作ったデータベースなら何もしない。`server migrate` でマイグレーションだけを実行することもできる（`make migrate`）
-- 適用する SQL（`backend/internal/infrastructure/database/migrations/`）は、Python 版の Alembic のリビジョンを
-  `alembic upgrade --sql` で SQL にしたもの。ファイル名の 12 桁はリビジョン ID
-- Go 版で作ったデータベースにも、Python 版をそのまま戻せる
-- データベースが Go 版の知らないリビジョンのとき（Python 版に新しいマイグレーションを足した後など）は、起動せずにエラーにする
-
-これらは `make test-integration`（CI の「Migration test」）で、PostgreSQL と Python 版のイメージを使って確かめている。
-Python 版と Go 版でスキーマ（`pg_dump --schema-only`）が一致すること、Python 版のどのリビジョンからでも Go 版が続きを適用できること、
-Go 版で作ったデータベースで Python 版が動くこと、などを検証する。
-
-Python 版に戻せる状態を保つため、移行が終わるまでは **Go 版だけでスキーマを変えない**。
-スキーマの変更が必要になったら、Python 版の Alembic にリビジョンを足し、同じ SQL を Go 版にも追加する。
+Go 版は新しいスキーマを使い、切り替えるときに Python 版のデータベースからデータを移す（`server import-legacy`）。
+スキーマの設計、Python 版との対応表、切り替えの手順は [docs/database](./docs/database/) を参照。
 
 ### 手元で試す
 

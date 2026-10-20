@@ -2,40 +2,22 @@ package database
 
 import "testing"
 
-// Python 版（Alembic）のリビジョンの並び。auth-api/migrations/versions の down_revision をたどったもの。
-var alembicRevisions = []string{
-	"c5025ffa3925",
-	"c13894585843",
-	"bf6a844389f0",
-	"678faaef0f9c",
-	"60cf9bceba08",
-	"66903eddbbb9",
-}
-
-func TestMigrationsFollowAlembicRevisions(t *testing.T) {
+func TestMigrationsAreOrderedAndNamed(t *testing.T) {
 	ms, err := Migrations()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ms) < len(alembicRevisions) {
-		t.Fatalf("マイグレーションが %d 件しかありません", len(ms))
+	if len(ms) == 0 || ms[0].Version != "0001_initial" {
+		t.Fatalf("最初のマイグレーションが 0001_initial ではありません: %+v", ms)
 	}
-	for i, want := range alembicRevisions {
-		if ms[i].Revision != want {
-			t.Errorf("%d 番目のリビジョン: got %s, want %s", i+1, ms[i].Revision, want)
-		}
-		if ms[i].SQL == "" {
-			t.Errorf("%s の SQL が空です", want)
+	for i := 1; i < len(ms); i++ {
+		if ms[i-1].Version >= ms[i].Version {
+			t.Errorf("順番が正しくありません: %s, %s", ms[i-1].Version, ms[i].Version)
 		}
 	}
-}
-
-func TestHead(t *testing.T) {
-	head, err := Head()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if head != "66903eddbbb9" {
-		t.Errorf("head = %s", head)
+	for _, m := range ms {
+		if m.SQL == "" {
+			t.Errorf("%s の SQL が空です", m.Version)
+		}
 	}
 }
