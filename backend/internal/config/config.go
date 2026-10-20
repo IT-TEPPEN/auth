@@ -18,14 +18,20 @@ type Config struct {
 	FrontendDir string
 	// DatabaseURL は PostgreSQL の接続先（postgres://...）。空なら未設定。
 	DatabaseURL string
+	// AdminEmail と AdminPassword は、起動時に作る管理者（Python 版の APP_ADMIN_EMAIL / APP_ADMIN_PASSWORD）。
+	// AdminEmail が空なら作らない。
+	AdminEmail    string
+	AdminPassword string
 }
 
 // Load は環境変数から設定を読み込む。
 func Load() Config {
 	return Config{
-		Port:        getenv("PORT", "8080"),
-		FrontendDir: getenv("FRONTEND_DIR", "./frontend/dist"),
-		DatabaseURL: databaseURL(),
+		Port:          getenv("PORT", "8080"),
+		FrontendDir:   getenv("FRONTEND_DIR", "./frontend/dist"),
+		DatabaseURL:   databaseURL(),
+		AdminEmail:    os.Getenv("APP_ADMIN_EMAIL"),
+		AdminPassword: os.Getenv("APP_ADMIN_PASSWORD"),
 	}
 }
 

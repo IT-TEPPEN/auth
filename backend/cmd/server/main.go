@@ -1,6 +1,6 @@
 // サーバーを起動する。
 //
-//	server                         マイグレーションを適用してから、サーバーを起動する
+//	server                         マイグレーションを適用し、管理者がいなければ作ってから、サーバーを起動する
 //	server migrate                 マイグレーションだけを適用して終了する
 //	server import-legacy [-dry-run] Python 版のデータベース（LEGACY_DATABASE_URL）からデータを移す
 package main
@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/IT-TEPPEN/auth/internal/config"
+	"github.com/IT-TEPPEN/auth/internal/infrastructure/bootstrap"
 	"github.com/IT-TEPPEN/auth/internal/infrastructure/database"
 	"github.com/IT-TEPPEN/auth/internal/infrastructure/legacyimport"
 	"github.com/IT-TEPPEN/auth/internal/interfaces/httpapi"
@@ -36,6 +37,9 @@ func main() {
 
 	switch command {
 	case "":
+		if _, err := bootstrap.EnsureAdmin(ctx, pool, cfg.AdminEmail, cfg.AdminPassword); err != nil {
+			log.Fatalf("管理者を用意できません: %v", err)
+		}
 		serve(cfg)
 	case "migrate":
 		// マイグレーションは connectAndMigrate で済んでいる
