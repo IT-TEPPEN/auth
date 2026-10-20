@@ -103,12 +103,11 @@ auth/
 │   ├── cmd/server/          # サーバーエントリポイント
 │   ├── internal/            # 内部パッケージ
 │   │   ├── config/          # 設定管理
-│   │   ├── database/        # データベース接続
 │   │   ├── handlers/        # HTTPハンドラー
 │   │   ├── middleware/      # ミドルウェア
 │   │   ├── models/          # データモデル
-│   │   └── services/        # ビジネスロジック
-│   ├── migrations/          # データベースマイグレーション
+│   │   ├── services/        # ビジネスロジック
+│   │   └── infrastructure/database/  # DB 接続とマイグレーション（migrations/ に SQL）
 │   └── pkg/                 # パブリックパッケージ
 ├── frontend/                # React フロントエンド
 │   ├── src/

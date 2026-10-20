@@ -76,7 +76,14 @@ Go 版は、現行の Python 版（[IT-TEPPEN/authentication](https://github.com
 - CI の「Compatibility test (api-tester)」ジョブが、Go 版のイメージに `api-tester` を流し、何件通ったかを実行結果のサマリーに表示する
   - `IT-TEPPEN/authentication` は private のため、このリポジトリの Secrets に `AUTHENTICATION_REPO_TOKEN`（`authentication` の Contents を読める fine-grained personal access token）が必要。未登録のあいだは、このジョブは警告を出して省略される
 
-手元で試す場合（Docker が必要）:
+### データベース
+
+Go 版は新しいスキーマを使い、切り替えるときに Python 版のデータベースからデータを移す（`server import-legacy`）。
+スキーマの設計、Python 版との対応表、切り替えの手順は [docs/database](./docs/database/) を参照。
+
+### 手元で試す
+
+Docker が必要。
 
 ```bash
 docker build -t auth-go:local backend
