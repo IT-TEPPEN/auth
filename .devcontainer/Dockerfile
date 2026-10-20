@@ -19,7 +19,6 @@ RUN apt-get update && export DEBIAN_FRONTEND=noninteractive \
 
 # Install Go tools
 RUN go install github.com/air-verse/air@latest \
-    && go install github.com/golang-migrate/migrate/v4/cmd/migrate@latest \
     && go install github.com/swaggo/swag/cmd/swag@latest
 
 # Install global npm packages

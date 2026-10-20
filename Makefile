@@ -1,4 +1,4 @@
-.PHONY: setup dev build test clean docker-up docker-down migrate-up migrate-down help
+.PHONY: setup dev build test test-integration clean docker-up docker-down migrate help
 
 # Variables
 BACKEND_DIR = backend
@@ -49,14 +49,11 @@ docker-down: ## Stop Docker services
 docker-logs: ## View Docker logs
 	$(DOCKER_COMPOSE) logs -f
 
-migrate-up: ## Run database migrations up
-	cd $(BACKEND_DIR) && migrate -path migrations -database "$(DATABASE_URL)" up
+migrate: ## Apply database migrations (Alembic-compatible, uses DB_PG_* or DATABASE_URL)
+	cd $(BACKEND_DIR) && go run ./cmd/server migrate
 
-migrate-down: ## Run database migrations down
-	cd $(BACKEND_DIR) && migrate -path migrations -database "$(DATABASE_URL)" down
-
-migrate-create: ## Create a new migration (usage: make migrate-create NAME=migration_name)
-	cd $(BACKEND_DIR) && migrate create -ext sql -dir migrations $(NAME)
+test-integration: ## Run DB migration tests against PostgreSQL and the Python image (requires Docker)
+	cd $(BACKEND_DIR) && go test -tags integration ./internal/infrastructure/database/
 
 lint: ## Run linters
 	cd $(BACKEND_DIR) && go fmt ./... && go vet ./...
@@ -64,7 +61,6 @@ lint: ## Run linters
 
 install-tools: ## Install development tools
 	go install github.com/cosmtrek/air@latest
-	go install github.com/golang-migrate/migrate/v4/cmd/migrate@latest
 	go install github.com/swaggo/swag/cmd/swag@latest
 
 swagger: ## Generate Swagger documentation
