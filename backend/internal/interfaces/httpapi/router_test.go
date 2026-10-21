@@ -14,7 +14,7 @@ import (
 func newTestRouter(t *testing.T) *gin.Engine {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	return NewRouter(config.Config{Port: "0"})
+	return NewRouter(config.Config{Port: "0"}, Services{})
 }
 
 func get(t *testing.T, router http.Handler, path string) (*httptest.ResponseRecorder, map[string]any) {

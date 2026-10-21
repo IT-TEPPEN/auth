@@ -79,7 +79,7 @@ server import-legacy            # 本番の移行
 
 | テスト | 内容 |
 | --- | --- |
-| `go test -tags integration ./internal/infrastructure/...`（`make test-integration`） | PostgreSQL と Python 版のイメージで、マイグレーションとデータ移行を確かめる。移行元は Python 版の Alembic で作り、代表的なデータを入れる |
+| `go test -tags integration ./internal/...`（`make test-integration`） | PostgreSQL と Python 版のイメージで、マイグレーションとデータ移行を確かめる。移行元は Python 版の Alembic で作り、代表的なデータを入れる |
 | `scripts/legacy_import_check.py` | Python 版の API で実際にデータを作り、移せることを確かめる（ID の形式や日時の文字列など、Python 版が実際に保存する形で確かめるため） |
 
 どちらも CI の Backend ワークフローで実行する。

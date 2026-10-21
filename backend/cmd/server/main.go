@@ -13,10 +13,14 @@ import (
 	"os"
 	"time"
 
+	"github.com/IT-TEPPEN/auth/internal/application/auth"
 	"github.com/IT-TEPPEN/auth/internal/config"
 	"github.com/IT-TEPPEN/auth/internal/infrastructure/bootstrap"
 	"github.com/IT-TEPPEN/auth/internal/infrastructure/database"
 	"github.com/IT-TEPPEN/auth/internal/infrastructure/legacyimport"
+	"github.com/IT-TEPPEN/auth/internal/infrastructure/mail"
+	"github.com/IT-TEPPEN/auth/internal/infrastructure/store"
+	"github.com/IT-TEPPEN/auth/internal/infrastructure/token"
 	"github.com/IT-TEPPEN/auth/internal/interfaces/httpapi"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -40,7 +44,7 @@ func main() {
 		if _, err := bootstrap.EnsureAdmin(ctx, pool, cfg.AdminEmail, cfg.AdminPassword); err != nil {
 			log.Fatalf("管理者を用意できません: %v", err)
 		}
-		serve(cfg)
+		serve(ctx, cfg, pool)
 	case "migrate":
 		// マイグレーションは connectAndMigrate で済んでいる
 	case "import-legacy":
@@ -63,8 +67,25 @@ func connectAndMigrate(ctx context.Context, cfg config.Config) *pgxpool.Pool {
 	return pool
 }
 
-func serve(cfg config.Config) {
-	router := httpapi.NewRouter(cfg)
+func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool) {
+	authStore := store.NewAuth(pool)
+	// Python 版と同じく、起動時に期限切れの鍵とセッションを消す
+	if err := token.DeleteExpiredKeys(ctx, pool); err != nil {
+		log.Fatal(err)
+	}
+	if err := authStore.DeleteExpiredSessions(ctx); err != nil {
+		log.Fatal(err)
+	}
+
+	tc := cfg.Token
+	accessKeys := token.NewKeys(pool, token.AccessToken, tc.KeyLifespan, tc.AccessTokenLifetime)
+	refreshKeys := token.NewKeys(pool, token.RefreshToken, tc.KeyLifespan, tc.RefreshTokenLifetime)
+	authService := auth.NewService(authStore,
+		token.NewManager(accessKeys, tc.Issuer, tc.AccessTokenLifetime),
+		token.NewManager(refreshKeys, tc.Issuer, tc.RefreshTokenLifetime),
+		mail.NewSMTPSender(cfg.Mail), cfg.Mail.APHost)
+
+	router := httpapi.NewRouter(cfg, httpapi.Services{Auth: authService, AccessKeys: accessKeys})
 	log.Printf("Starting server on port %s", cfg.Port)
 	if err := router.Run(":" + cfg.Port); err != nil {
 		log.Fatalf("Failed to start server: %v", err)

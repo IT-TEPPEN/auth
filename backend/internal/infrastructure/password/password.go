@@ -114,3 +114,10 @@ func verifyLegacy(encoded, password string) (bool, error) {
 	got := sha256.Sum256([]byte(salt + password))
 	return subtle.ConstantTimeCompare(got[:], want) == 1, nil
 }
+
+// HashToken は、トークン（パスワード設定用のトークンなど）を保存するときのハッシュ（SHA-256 の 16 進）。
+// 値そのものは保存しない。
+func HashToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}

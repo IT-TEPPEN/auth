@@ -8,14 +8,28 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/IT-TEPPEN/auth/internal/application/auth"
 	"github.com/IT-TEPPEN/auth/internal/config"
+	"github.com/IT-TEPPEN/auth/internal/infrastructure/token"
 )
+
+// Services は、API が使う処理。nil の項目の API は登録しない（ルーティングだけのテスト用）。
+type Services struct {
+	Auth *auth.Service
+	// AccessKeys はアクセストークンの署名鍵（JWKS で公開する）。
+	AccessKeys *token.Keys
+}
 
 // NewRouter は、API とフロントエンドの配信をまとめたルーターを返す。
 // テストからも呼べるよう、サーバーの起動（Run）とは分けている。
-func NewRouter(cfg config.Config) *gin.Engine {
+func NewRouter(cfg config.Config, svc Services) *gin.Engine {
 	router := gin.New()
 	router.Use(gin.Logger(), gin.Recovery())
+	// FastAPI と同じく、パスはあるがメソッドが違うときは 405 にする
+	router.HandleMethodNotAllowed = true
+	router.NoMethod(func(c *gin.Context) {
+		c.JSON(http.StatusMethodNotAllowed, gin.H{"detail": "Method Not Allowed"})
+	})
 
 	// 既存の開発用ヘルスチェック
 	router.GET("/health", func(c *gin.Context) {
@@ -24,6 +38,12 @@ func NewRouter(cfg config.Config) *gin.Engine {
 
 	api := router.Group("/api")
 	api.GET("/health-check", healthCheck)
+	if svc.Auth != nil {
+		(&authHandler{svc: svc.Auth}).register(api)
+	}
+	if svc.AccessKeys != nil {
+		api.GET("/tokens/jwks", jwksHandler(svc.AccessKeys))
+	}
 
 	// 単一サーバー構成のため、ビルド済みのフロントエンドも配信する
 	if cfg.FrontendDir != "" {
@@ -52,4 +72,16 @@ func NewRouter(cfg config.Config) *gin.Engine {
 // api-tester は API の起動確認にこれを使う。
 func healthCheck(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "Health Check O.K. (Go)"})
+}
+
+// jwksHandler は、アクセストークンを検証するための公開鍵（JWKS）を返す。
+func jwksHandler(keys *token.Keys) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		jwks, err := keys.JWKS(c)
+		if err != nil {
+			writeError(c, err)
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"keys": jwks})
+	}
 }

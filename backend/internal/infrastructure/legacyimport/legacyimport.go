@@ -8,8 +8,6 @@ package legacyimport
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
@@ -444,11 +442,8 @@ func importTemporaryTokens(ctx context.Context, src, dst pgx.Tx) (TableReport, e
 		})
 }
 
-// HashToken は、トークンを保存するときのハッシュ（SHA-256 の 16 進）。
-func HashToken(token string) string {
-	sum := sha256.Sum256([]byte(token))
-	return hex.EncodeToString(sum[:])
-}
+// HashToken は、トークンを保存するときのハッシュ（password.HashToken と同じ）。
+func HashToken(token string) string { return password.HashToken(token) }
 
 func passThrough(n int) func(pgx.Rows) ([]any, string, error) {
 	return func(r pgx.Rows) ([]any, string, error) {
