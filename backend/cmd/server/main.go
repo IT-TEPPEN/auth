@@ -15,10 +15,10 @@ import (
 
 	"github.com/IT-TEPPEN/auth/internal/application/auth"
 	"github.com/IT-TEPPEN/auth/internal/config"
-	"github.com/IT-TEPPEN/auth/internal/infrastructure/bootstrap"
 	"github.com/IT-TEPPEN/auth/internal/infrastructure/database"
 	"github.com/IT-TEPPEN/auth/internal/infrastructure/legacyimport"
 	"github.com/IT-TEPPEN/auth/internal/infrastructure/mail"
+	"github.com/IT-TEPPEN/auth/internal/infrastructure/password"
 	"github.com/IT-TEPPEN/auth/internal/infrastructure/store"
 	"github.com/IT-TEPPEN/auth/internal/infrastructure/token"
 	"github.com/IT-TEPPEN/auth/internal/interfaces/httpapi"
@@ -41,9 +41,6 @@ func main() {
 
 	switch command {
 	case "":
-		if _, err := bootstrap.EnsureAdmin(ctx, pool, cfg.AdminEmail, cfg.AdminPassword); err != nil {
-			log.Fatalf("管理者を用意できません: %v", err)
-		}
 		serve(ctx, cfg, pool)
 	case "migrate":
 		// マイグレーションは connectAndMigrate で済んでいる
@@ -67,23 +64,42 @@ func connectAndMigrate(ctx context.Context, cfg config.Config) *pgxpool.Pool {
 	return pool
 }
 
+// serve は、各層を組み立ててサーバーを起動する。
 func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool) {
-	authStore := store.NewAuth(pool)
-	// Python 版と同じく、起動時に期限切れの鍵とセッションを消す
-	if err := token.DeleteExpiredKeys(ctx, pool); err != nil {
-		log.Fatal(err)
-	}
-	if err := authStore.DeleteExpiredSessions(ctx); err != nil {
-		log.Fatal(err)
-	}
+	db := store.New(pool)
+	accounts := store.NewAccounts(db)
+	sessions := store.NewSessions(db)
 
 	tc := cfg.Token
 	accessKeys := token.NewKeys(pool, token.AccessToken, tc.KeyLifespan, tc.AccessTokenLifetime)
 	refreshKeys := token.NewKeys(pool, token.RefreshToken, tc.KeyLifespan, tc.RefreshTokenLifetime)
-	authService := auth.NewService(authStore,
-		token.NewManager(accessKeys, tc.Issuer, tc.AccessTokenLifetime),
-		token.NewManager(refreshKeys, tc.Issuer, tc.RefreshTokenLifetime),
-		mail.NewSMTPSender(cfg.Mail), cfg.Mail.APHost)
+
+	authService := auth.NewService(auth.Deps{
+		Tx:             db,
+		Locker:         db,
+		Accounts:       accounts,
+		Attempts:       store.NewSignInAttempts(db),
+		PasswordTokens: store.NewPasswordTokens(db),
+		Codes:          store.NewVerificationCodes(db),
+		Sessions:       sessions,
+		Subjects:       accounts,
+		Hasher:         password.Hasher{},
+		Notifier:       mail.NewSMTPSender(cfg.Mail),
+		AccessTokens:   token.NewManager(accessKeys, tc.Issuer, tc.AccessTokenLifetime),
+		RefreshTokens:  token.NewManager(refreshKeys, tc.Issuer, tc.RefreshTokenLifetime),
+		APHost:         cfg.Mail.APHost,
+	})
+
+	if _, err := authService.EnsureAdmin(ctx, cfg.AdminEmail, cfg.AdminPassword); err != nil {
+		log.Fatalf("管理者を用意できません: %v", err)
+	}
+	// Python 版と同じく、起動時に期限切れの鍵とセッションを消す
+	if err := token.DeleteExpiredKeys(ctx, pool); err != nil {
+		log.Fatal(err)
+	}
+	if err := sessions.DeleteExpired(ctx); err != nil {
+		log.Fatal(err)
+	}
 
 	router := httpapi.NewRouter(cfg, httpapi.Services{Auth: authService, AccessKeys: accessKeys})
 	log.Printf("Starting server on port %s", cfg.Port)

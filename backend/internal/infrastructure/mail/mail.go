@@ -19,21 +19,15 @@ import (
 	"time"
 
 	"github.com/IT-TEPPEN/auth/internal/config"
+	"github.com/IT-TEPPEN/auth/internal/domain/account"
 )
 
 // Message は送るメール。
-type Message struct {
-	To      string
-	Subject string
-	Body    string
-}
+type Message = account.Notification
 
-// Sender はメールを送る。
-type Sender interface {
-	Send(ctx context.Context, m Message) error
-}
+var _ account.Notifier = (*SMTPSender)(nil)
 
-// SMTPSender は SMTP（STARTTLS）でメールを送る。
+// SMTPSender は account.Notifier の実装。SMTP（STARTTLS）でメールを送る。
 type SMTPSender struct {
 	cfg config.MailConfig
 }
@@ -42,6 +36,9 @@ type SMTPSender struct {
 func NewSMTPSender(cfg config.MailConfig) *SMTPSender {
 	return &SMTPSender{cfg: cfg}
 }
+
+// Notify は account.Notifier の実装。
+func (s *SMTPSender) Notify(ctx context.Context, n account.Notification) error { return s.Send(ctx, n) }
 
 // Send はメールを送る。SMTP_HOST か MAIL_FROM が未設定なら、送らずにログに出す（Python 版と同じ）。
 func (s *SMTPSender) Send(ctx context.Context, m Message) error {

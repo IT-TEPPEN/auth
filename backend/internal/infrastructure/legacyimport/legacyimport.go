@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/IT-TEPPEN/auth/internal/infrastructure/password"
+	"github.com/IT-TEPPEN/auth/internal/infrastructure/store"
 )
 
 // Options は移行の設定。
@@ -442,8 +443,8 @@ func importTemporaryTokens(ctx context.Context, src, dst pgx.Tx) (TableReport, e
 		})
 }
 
-// HashToken は、トークンを保存するときのハッシュ（password.HashToken と同じ）。
-func HashToken(token string) string { return password.HashToken(token) }
+// HashToken は、トークンを保存するときのハッシュ（store.HashSecret と同じ）。
+func HashToken(token string) string { return store.HashSecret(token) }
 
 func passThrough(n int) func(pgx.Rows) ([]any, string, error) {
 	return func(r pgx.Rows) ([]any, string, error) {

@@ -10,8 +10,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/IT-TEPPEN/auth/internal/domain/session"
 	"github.com/IT-TEPPEN/auth/internal/infrastructure/database"
 	"github.com/IT-TEPPEN/auth/internal/testutil/pgtest"
 )
@@ -61,19 +63,19 @@ func TestEncodeAndDecode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	claims, err := m.Decode(ctx, raw, DecodeOptions{Audience: "authentication"})
+	claims, err := m.Decode(ctx, raw, "authentication")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if claims["iss"] != "http://issuer" || claims["token_type"] != "access_token" || claims["jti"] == "" {
 		t.Errorf("claims = %v", claims)
 	}
-	if _, err := m.Decode(ctx, raw, DecodeOptions{Audience: "other"}); !errors.Is(err, ErrInvalidAudience) {
+	if _, err := m.Decode(ctx, raw, "other"); !errors.Is(err, session.ErrTokenAudience) {
 		t.Errorf("別の aud: err = %v", err)
 	}
 
 	c.t = c.t.Add(31 * time.Minute)
-	if _, err := m.Decode(ctx, raw, DecodeOptions{Audience: "authentication"}); !errors.Is(err, ErrExpired) {
+	if _, err := m.Decode(ctx, raw, "authentication"); !errors.Is(err, session.ErrTokenExpired) {
 		t.Errorf("期限切れ: err = %v", err)
 	}
 }
@@ -88,7 +90,7 @@ func TestOtherServerCanVerify(t *testing.T) {
 	}
 
 	// 別のサーバー（または再起動後）は、保存された公開鍵で検証する
-	if _, err := newManager(pool, c).Decode(ctx, raw, DecodeOptions{}); err != nil {
+	if _, err := newManager(pool, c).Decode(ctx, raw, ""); err != nil {
 		t.Errorf("err = %v", err)
 	}
 }
@@ -107,7 +109,7 @@ func TestKeyRotation(t *testing.T) {
 		t.Fatal("鍵が作り直されていません")
 	}
 	// 作り直した直前に発行したトークンも、有効期限までは検証できる
-	if _, err := m.Decode(ctx, old, DecodeOptions{}); err != nil && !errors.Is(err, ErrExpired) {
+	if _, err := m.Decode(ctx, old, ""); err != nil && !errors.Is(err, session.ErrTokenExpired) {
 		t.Errorf("古い鍵のトークン: err = %v", err)
 	}
 	jwks, err := m.Keys().JWKS(ctx)
@@ -121,7 +123,7 @@ func TestKeyRotation(t *testing.T) {
 	if len(jwks) != 1 || jwks[0].Kid != kidOf(t, newer) {
 		t.Errorf("jwks = %v", jwks)
 	}
-	if _, err := m.Decode(ctx, old, DecodeOptions{}); !errors.Is(err, ErrUnknownKey) {
+	if _, err := m.Decode(ctx, old, ""); !errors.Is(err, session.ErrTokenInvalid) {
 		t.Errorf("期限切れの鍵: err = %v", err)
 	}
 	for _, k := range jwks {
@@ -141,7 +143,7 @@ func TestDecodeRejectsTampered(t *testing.T) {
 		"形式が不正":  "not-a-jwt",
 		"空":      "",
 	} {
-		_, err := m.Decode(ctx, bad, DecodeOptions{})
+		_, err := m.Decode(ctx, bad, "")
 		if err == nil {
 			t.Errorf("%s: 検証できてしまいました", name)
 		}
@@ -150,11 +152,7 @@ func TestDecodeRejectsTampered(t *testing.T) {
 
 func kidOf(t *testing.T, raw string) string {
 	t.Helper()
-	claims, err := DecodeUnverified(raw)
-	if err != nil || claims == nil {
-		t.Fatal(err)
-	}
-	tok, _, err := jwtParser.ParseUnverified(raw, Claims{})
+	tok, _, err := jwtParser.ParseUnverified(raw, jwt.MapClaims{})
 	if err != nil {
 		t.Fatal(err)
 	}

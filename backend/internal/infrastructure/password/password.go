@@ -23,6 +23,8 @@ import (
 	"strings"
 
 	"golang.org/x/crypto/argon2"
+
+	"github.com/IT-TEPPEN/auth/internal/domain/account"
 )
 
 // OWASP Password Storage Cheat Sheet の推奨値
@@ -115,9 +117,18 @@ func verifyLegacy(encoded, password string) (bool, error) {
 	return subtle.ConstantTimeCompare(got[:], want) == 1, nil
 }
 
-// HashToken は、トークン（パスワード設定用のトークンなど）を保存するときのハッシュ（SHA-256 の 16 進）。
-// 値そのものは保存しない。
-func HashToken(token string) string {
-	sum := sha256.Sum256([]byte(token))
-	return hex.EncodeToString(sum[:])
+// Hasher は account.PasswordHasher の実装。
+type Hasher struct{}
+
+var _ account.PasswordHasher = Hasher{}
+
+// Hash は account.PasswordHasher の実装（argon2id）。
+func (Hasher) Hash(p account.Password) (account.PasswordHash, error) {
+	h, err := Hash(p.Plain())
+	return account.PasswordHash(h), err
+}
+
+// Verify は account.PasswordHasher の実装。
+func (Hasher) Verify(hash account.PasswordHash, plain string) (ok, needsRehash bool, err error) {
+	return Verify(string(hash), plain)
 }

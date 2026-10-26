@@ -81,6 +81,10 @@ Go 版は、現行の Python 版（[IT-TEPPEN/authentication](https://github.com
 Go 版は新しいスキーマを使い、切り替えるときに Python 版のデータベースからデータを移す（`server import-legacy`）。
 スキーマの設計、Python 版との対応表、切り替えの手順は [docs/database](./docs/database/) を参照。
 
+### バックエンドの構成
+
+DDD の層（domain・application・infrastructure・interfaces）と、どこで何を確かめるかは [docs/backend-architecture.md](./docs/backend-architecture.md) を参照。
+
 ### 実装済みの API と、Python 版との違い
 
 実装済み: `/api/auth`（サインアップ、サインイン、サインアウト、リフレッシュ、ユーザー作成、メール検証、パスワード再設定・変更）、`/api/tokens/jwks`。

@@ -3,28 +3,14 @@ package httpapi
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"io"
-	"log"
 	"net/http"
 	"time"
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/IT-TEPPEN/auth/internal/apperr"
 	"github.com/IT-TEPPEN/auth/internal/application/auth"
 )
-
-// writeError はエラーを返す。apperr.Error 以外は 500 にする。
-func writeError(c *gin.Context, err error) {
-	var ae *apperr.Error
-	if errors.As(err, &ae) {
-		c.AbortWithStatusJSON(ae.Status, gin.H{"detail": ae.Detail})
-		return
-	}
-	log.Printf("内部エラー: %s %s: %v", c.Request.Method, c.Request.URL.Path, err)
-	c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"detail": "Internal Server Error"})
-}
 
 // bodyField は、リクエストの本文の 1 項目の定義。
 type bodyField struct {

@@ -8,9 +8,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/IT-TEPPEN/auth/internal/apperr"
 	"github.com/IT-TEPPEN/auth/internal/application/auth"
-	"github.com/IT-TEPPEN/auth/internal/infrastructure/token"
+	"github.com/IT-TEPPEN/auth/internal/domain/account"
+	"github.com/IT-TEPPEN/auth/internal/domain/session"
 )
 
 type authHandler struct {
@@ -36,17 +36,17 @@ func (h *authHandler) register(api *gin.RouterGroup) {
 
 // signedIn は、Cookie のトークンでサインイン中のユーザーを確かめる。
 // アクセストークンの期限が切れていれば、リフレッシュトークンで新しいトークンを発行し、Cookie を更新する（Python 版と同じ）。
-func (h *authHandler) signedIn(c *gin.Context) (token.Claims, bool) {
+func (h *authHandler) signedIn(c *gin.Context) (*auth.Actor, bool) {
 	access, refresh := cookie(c, "access_token"), cookie(c, "refresh_token")
 	if access == "" || refresh == "" {
-		writeError(c, apperr.NoToken)
+		writeError(c, auth.ErrNotSignedIn)
 		return nil, false
 	}
-	claims, err := h.svc.ValidateAccessToken(c, access, "")
+	actor, err := h.svc.Authenticate(c, access, "")
 	if err == nil {
-		return claims, true
+		return actor, true
 	}
-	if !errors.Is(err, apperr.ExpiredAccessToken) {
+	if !errors.Is(err, auth.ErrAccessTokenExpired) {
 		writeError(c, err)
 		return nil, false
 	}
@@ -56,7 +56,7 @@ func (h *authHandler) signedIn(c *gin.Context) (token.Claims, bool) {
 		return nil, false
 	}
 	setTokenCookies(c, tokens)
-	return tokens.Access, true
+	return tokens.Actor, true
 }
 
 func (h *authHandler) signUp(c *gin.Context) {
@@ -64,13 +64,13 @@ func (h *authHandler) signUp(c *gin.Context) {
 	if !ok {
 		return
 	}
-	user, tokens, err := h.svc.SignUp(c, body["email"], body["password"])
+	a, tokens, err := h.svc.SignUp(c, value(body, "email"), value(body, "password"))
 	if err != nil {
 		writeError(c, err)
 		return
 	}
 	setTokenCookies(c, tokens)
-	c.JSON(http.StatusCreated, gin.H{"user_id": user.ID, "email": user.Email, "validated": user.EmailVerified})
+	c.JSON(http.StatusCreated, accountResponse(a))
 }
 
 func (h *authHandler) signIn(c *gin.Context) {
@@ -88,11 +88,11 @@ func (h *authHandler) signIn(c *gin.Context) {
 }
 
 func (h *authHandler) signInStatus(c *gin.Context) {
-	claims, ok := h.signedIn(c)
+	actor, ok := h.signedIn(c)
 	if !ok {
 		return
 	}
-	c.JSON(http.StatusOK, newSignInStatus(claims))
+	c.JSON(http.StatusOK, newSignInStatus(actor.Claims))
 }
 
 func (h *authHandler) signOut(c *gin.Context) {
@@ -118,12 +118,12 @@ func (h *authHandler) signInFromToken(c *gin.Context) {
 		unprocessable(c, []gin.H{{"type": "missing", "loc": []any{"query", "usecase"}, "msg": "Field required", "input": nil}})
 		return
 	}
-	claims, err := h.svc.ValidateAccessToken(c, credentials, usecase)
+	actor, err := h.svc.Authenticate(c, credentials, usecase)
 	if err != nil {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, newTokenPayload(claims))
+	c.JSON(http.StatusOK, newTokenPayload(actor.Claims))
 }
 
 func (h *authHandler) refresh(c *gin.Context) {
@@ -148,15 +148,18 @@ func (h *authHandler) createUser(c *gin.Context) {
 	if !ok {
 		return
 	}
-	user, err := h.svc.CreateUser(c, actor, auth.CreateUserInput{
-		Email: body["email"], EmployeeNum: body["employee_num"], LastName: body["last_name"],
-		FirstName: body["first_name"], PhsNumber: body["phs_number"],
+	a, err := h.svc.CreateUser(c, actor, auth.CreateUserInput{
+		Email: body["email"],
+		ProfileInput: account.ProfileInput{
+			EmployeeNum: body["employee_num"], LastName: body["last_name"],
+			FirstName: body["first_name"], PhsNumber: body["phs_number"],
+		},
 	})
 	if err != nil {
 		writeError(c, err)
 		return
 	}
-	c.JSON(http.StatusCreated, gin.H{"user_id": user.ID, "email": user.Email, "validated": user.EmailVerified})
+	c.JSON(http.StatusCreated, accountResponse(a))
 }
 
 func (h *authHandler) sendValidationCode(c *gin.Context) {
@@ -164,7 +167,7 @@ func (h *authHandler) sendValidationCode(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.svc.SendValidationCode(c, actor); err != nil {
+	if err := h.svc.SendVerificationCode(c, actor); err != nil {
 		writeError(c, err)
 		return
 	}
@@ -173,7 +176,7 @@ func (h *authHandler) sendValidationCode(c *gin.Context) {
 
 // verifyEmail は、Python 版と同じく、アクセストークンだけで確かめる（自動のリフレッシュはしない）。
 func (h *authHandler) verifyEmail(c *gin.Context) {
-	actor, err := h.svc.ValidateAccessToken(c, cookie(c, "access_token"), "")
+	actor, err := h.svc.Authenticate(c, cookie(c, "access_token"), "")
 	if err != nil {
 		writeError(c, err)
 		return
@@ -186,8 +189,7 @@ func (h *authHandler) verifyEmail(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	userID, _ := auth.Int64Claim(actor, "id")
-	tokens, err := h.svc.IssueTokens(c, userID)
+	tokens, err := h.svc.IssueTokens(c, actor.AccountID)
 	if err != nil {
 		writeError(c, err)
 		return
@@ -223,7 +225,7 @@ func (h *authHandler) resetPassword(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.svc.ResetPassword(c, cookie(c, "reset_token"), body["password"]); err != nil {
+	if err := h.svc.ResetPassword(c, cookie(c, "reset_token"), value(body, "password")); err != nil {
 		writeError(c, err)
 		return
 	}
@@ -268,7 +270,7 @@ type signInStatus struct {
 	Exp                  any `json:"exp"`
 }
 
-func newSignInStatus(c token.Claims) signInStatus {
+func newSignInStatus(c map[string]any) signInStatus {
 	return signInStatus{
 		ID: number(c["id"]), EmployeeNum: c["employee_num"], Name: c["name"], LastName: c["last_name"],
 		FirstName: c["first_name"], PhsNumber: c["phs_number"], Email: c["email"], Validated: c["validated"],
@@ -301,10 +303,10 @@ type tokenPayload struct {
 	Initialized          any    `json:"initialized"`
 }
 
-func newTokenPayload(c token.Claims) tokenPayload {
+func newTokenPayload(c map[string]any) tokenPayload {
 	s := newSignInStatus(c)
-	iat, _ := auth.Int64Claim(c, "iat")
-	exp, _ := auth.Int64Claim(c, "exp")
+	iat, _ := session.Int64Claim(c, "iat")
+	exp, _ := session.Int64Claim(c, "exp")
 	return tokenPayload{
 		ID: s.ID, EmployeeNum: s.EmployeeNum, LastName: s.LastName, FirstName: s.FirstName, PhsNumber: s.PhsNumber,
 		Email: s.Email, Validated: s.Validated, IsAdmin: s.IsAdmin, OrganizationID: s.OrganizationID,
@@ -321,4 +323,9 @@ func number(v any) any {
 		return int64(f)
 	}
 	return v
+}
+
+// accountResponse は、作ったアカウントの応答（Python 版の ReadAuthBase）。
+func accountResponse(a *account.Account) gin.H {
+	return gin.H{"user_id": int64(a.ID), "email": a.Email.String(), "validated": a.EmailVerified}
 }

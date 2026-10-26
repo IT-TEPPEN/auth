@@ -1,6 +1,7 @@
-// Package auth は、サインインやパスワード再設定など、認証の処理をまとめる。
+// Package auth は、認証のユースケース（サインイン、パスワード再設定など）をまとめる。
 //
-// 動き（エラーコード、メールの文面、ロックの条件など）は Python 版と同じにする。
+// 業務のルール（値の決まり、ロックの条件、トークンの中身など）はドメイン層（domain/account、domain/session）にあり、
+// ここでは、それらを組み合わせて、保存やメール送信、トランザクションを扱う。
 package auth
 
 import (
@@ -11,60 +12,72 @@ import (
 	"math/big"
 	"time"
 
-	"github.com/IT-TEPPEN/auth/internal/apperr"
-	"github.com/IT-TEPPEN/auth/internal/infrastructure/mail"
-	"github.com/IT-TEPPEN/auth/internal/infrastructure/password"
-	"github.com/IT-TEPPEN/auth/internal/infrastructure/store"
-	"github.com/IT-TEPPEN/auth/internal/infrastructure/token"
+	"github.com/IT-TEPPEN/auth/internal/domain/account"
+	"github.com/IT-TEPPEN/auth/internal/domain/session"
 )
 
-// DefaultAudience は、このアプリ自身のトークンの aud。
-const DefaultAudience = "authentication"
-
-// パスワードの文字数（Python 版と同じ）
-const (
-	passwordMin = 8
-	passwordMax = 50
-)
-
-// パスワード設定用のトークンの用途
-const (
-	purposeNewUser          = "new_user"
-	purposeResetPassword    = "reset_password"
-	purposeSetNewPassword   = "reset_password_update_new_password"
-	resetTokenLifetime      = 10 * time.Minute
-	newUserTokenLifetime    = 7 * 24 * time.Hour
-	validationCodeLifetime  = 10 * time.Minute
-	validationCodeMaxFailed = 3
-)
-
-// サインインの失敗の理由（sign_in_attempts.failure_reason、Python 版と同じ）
-const (
-	reasonEmailNotFound     = "email not found"
-	reasonPasswordIncorrect = "incorrect password"
-	reasonLocked            = "account locked"
-)
-
-// Service は認証の処理。
-type Service struct {
-	store   *store.Auth
-	access  *token.Manager
-	refresh *token.Manager
-	mailer  mail.Sender
-	apHost  string
-	now     func() time.Time
+// Transactor は、複数の保存を 1 つのトランザクションにまとめる。
+type Transactor interface {
+	WithinTx(ctx context.Context, fn func(ctx context.Context) error) error
 }
 
-// NewService は Service を作る。apHost はメール本文のリンクのホスト名（AP_HOST）。
-func NewService(s *store.Auth, access, refresh *token.Manager, mailer mail.Sender, apHost string) *Service {
-	return &Service{store: s, access: access, refresh: refresh, mailer: mailer, apHost: apHost, now: time.Now}
+// Locker は、トランザクションの間、名前つきの排他ロックを取る。
+type Locker interface {
+	Lock(ctx context.Context, name string) error
+}
+
+// Deps は Service が使うもの。
+type Deps struct {
+	Tx             Transactor
+	Locker         Locker
+	Accounts       account.Repository
+	Attempts       account.SignInAttempts
+	PasswordTokens account.PasswordTokens
+	Codes          account.VerificationCodes
+	Sessions       session.Repository
+	Subjects       session.Subjects
+	Hasher         account.PasswordHasher
+	Notifier       account.Notifier
+	AccessTokens   session.TokenCodec
+	RefreshTokens  session.TokenCodec
+	// APHost は、メール本文のリンクのホスト名（AP_HOST）。
+	APHost string
+	// Now は今の時刻（テストで差し替える）。nil なら time.Now。
+	Now func() time.Time
+}
+
+// Service は認証のユースケース。
+type Service struct{ d Deps }
+
+// NewService は Service を作る。
+func NewService(d Deps) *Service {
+	if d.Now == nil {
+		d.Now = time.Now
+	}
+	return &Service{d: d}
+}
+
+// Actor は、アクセストークンで確かめた、操作する人。
+type Actor struct {
+	AccountID account.ID
+	Email     string
+	IsAdmin   bool
+	// Claims はアクセストークンの中身（サインイン状態の応答に使う）。
+	Claims map[string]any
+}
+
+func actorFrom(claims map[string]any) *Actor {
+	id, _ := session.Int64Claim(claims, "id")
+	email, _ := claims["email"].(string)
+	admin, _ := claims["is_admin"].(bool)
+	return &Actor{AccountID: account.ID(id), Email: email, IsAdmin: admin, Claims: claims}
 }
 
 // Tokens は発行したトークン。
 type Tokens struct {
 	AccessToken  string
 	RefreshToken string
-	Access       token.Claims
+	Actor        *Actor
 }
 
 // RequestInfo はリクエストの送り元。
@@ -73,122 +86,102 @@ type RequestInfo struct {
 	UserAgent string
 }
 
-// SignUp はアカウントを作り、トークンを発行する。
-func (s *Service) SignUp(ctx context.Context, email, plain *string) (*store.User, *Tokens, error) {
-	var c apperr.Checker
-	normalized := c.Email("email", email)
-	c.String("password", plain, passwordMin, passwordMax)
-	if err := c.Err(); err != nil {
+// SignUp は、自分でアカウントを作り、トークンを発行する。
+func (s *Service) SignUp(ctx context.Context, emailIn, passwordIn string) (*account.Account, *Tokens, error) {
+	var v account.Violations
+	email, err := account.NewEmail(emailIn)
+	v.Add("email", err)
+	pw, err := account.NewPassword(passwordIn)
+	v.Add("password", err)
+	if err := v.Err(); err != nil {
 		return nil, nil, err
 	}
-	hash, err := password.Hash(*plain)
+	hash, err := s.d.Hasher.Hash(pw)
 	if err != nil {
 		return nil, nil, err
 	}
-	id, err := s.store.CreateUser(ctx, normalized, hash, false)
-	if errors.Is(err, store.ErrDuplicateEmail) {
-		return nil, nil, apperr.DuplicatedEmail
-	}
-	if err != nil {
+	a := account.SignUp(email, hash)
+	if err := s.d.Accounts.Create(ctx, a); err != nil {
 		return nil, nil, err
 	}
 	// Python 版と同じく、サインアップも成功した試行として記録する（送り元は記録しない）
-	if err := s.store.RecordSignInAttempt(ctx, store.SignInAttempt{Email: normalized, Succeeded: true}); err != nil {
+	if err := s.d.Attempts.Record(ctx, account.SignInAttempt{Email: email.String(), Succeeded: true}); err != nil {
 		return nil, nil, err
 	}
-	tokens, err := s.IssueTokens(ctx, id)
-	if err != nil {
-		return nil, nil, err
-	}
-	return &store.User{ID: id, Email: normalized}, tokens, nil
+	tokens, err := s.IssueTokens(ctx, a.ID)
+	return a, tokens, err
 }
 
 // SignIn は、メールアドレスとパスワードを確かめ、トークンを発行する。
-//
-// 3 回続けて間違えると警告のメールを、5 回続けて間違えるとアカウントをロックしてメールを送る。
 func (s *Service) SignIn(ctx context.Context, email, plain string, info RequestInfo) (*Tokens, error) {
-	record := func(ok bool, reason string) error {
-		return s.store.RecordSignInAttempt(ctx, store.SignInAttempt{
-			Email: email, Succeeded: ok, FailureReason: reason, IP: info.IP, UserAgent: info.UserAgent,
-		})
+	attempt := account.SignInAttempt{Email: email, IP: info.IP, UserAgent: info.UserAgent}
+	fail := func(reason string) error {
+		attempt.FailureReason = reason
+		if err := s.d.Attempts.Record(ctx, attempt); err != nil {
+			return err
+		}
+		return ErrSignInFailed
 	}
 
-	u, err := s.store.FindUserByEmail(ctx, email)
+	a, err := s.d.Accounts.FindByEmail(ctx, email)
 	if err != nil {
 		return nil, err
 	}
-	if u == nil {
-		if err := record(false, reasonEmailNotFound); err != nil {
-			return nil, err
-		}
-		return nil, apperr.FailedToSignIn
+	if a == nil {
+		return nil, fail(account.FailureEmailNotFound)
 	}
-	if u.IsLocked {
-		if err := record(false, reasonLocked); err != nil {
-			return nil, err
-		}
-		return nil, apperr.FailedToSignIn
+	if !a.CanSignIn() {
+		return nil, fail(account.FailureLocked)
 	}
-	ok, rehash, err := password.Verify(u.PasswordHash, plain)
+	ok, rehash, err := s.d.Hasher.Verify(a.PasswordHash, plain)
 	if err != nil {
 		return nil, err
 	}
 	if !ok {
-		if err := record(false, reasonPasswordIncorrect); err != nil {
+		if err := fail(account.FailurePasswordIncorrect); !errors.Is(err, ErrSignInFailed) {
 			return nil, err
 		}
-		if err := s.checkConsecutiveFailures(ctx, u); err != nil {
+		if err := s.handleConsecutiveFailures(ctx, a); err != nil {
 			return nil, err
 		}
-		return nil, apperr.FailedToSignIn
+		return nil, ErrSignInFailed
 	}
-	if err := record(true, ""); err != nil {
+
+	attempt.Succeeded = true
+	if err := s.d.Attempts.Record(ctx, attempt); err != nil {
 		return nil, err
 	}
 	// Python 版から移したパスワードは、新しい方式で保存し直す
 	if rehash {
-		if hash, err := password.Hash(plain); err == nil {
-			if err := s.store.UpdatePassword(ctx, u.ID, hash, false); err != nil {
-				return nil, err
+		if pw, err := account.NewPassword(plain); err == nil {
+			if hash, err := s.d.Hasher.Hash(pw); err == nil {
+				a.Rehash(hash)
+				if err := s.d.Accounts.Update(ctx, a); err != nil {
+					return nil, err
+				}
 			}
 		}
 	}
-	return s.IssueTokens(ctx, u.ID)
+	return s.IssueTokens(ctx, a.ID)
 }
 
-func (s *Service) checkConsecutiveFailures(ctx context.Context, u *store.User) error {
-	results, err := s.store.RecentSignInResults(ctx, u.Email, 5)
+func (s *Service) handleConsecutiveFailures(ctx context.Context, a *account.Account) error {
+	recent, err := s.d.Attempts.RecentResults(ctx, a.Email.String(), account.LockAfterFailures)
 	if err != nil {
 		return err
 	}
-	failedFirst := func(n int) bool {
-		if len(results) < n {
-			return false
-		}
-		for _, ok := range results[:n] {
-			if ok {
-				return false
-			}
-		}
-		return true
-	}
-	// ちょうど 3 回目の失敗で 1 度だけ警告する
-	if failedFirst(3) && (len(results) == 3 || results[3]) {
-		if err := s.send(ctx, u.Email, "3回連続でログインに失敗しました",
-			"あなたのユーザーで3回連続でログインに失敗しました。\n"+
-				"5回連続でログインに失敗しいた場合、アカウントがロックされます。\n"+
-				"パスワードを忘れた場合は、パスワード再設定を行ってください。"); err != nil {
+	verdict := account.JudgeFailures(recent)
+	if verdict.Warn {
+		if err := s.d.Notifier.Notify(ctx, account.ConsecutiveFailureWarning(a.Email)); err != nil {
 			return err
 		}
 	}
-	if failedFirst(5) {
-		if err := s.store.Lock(ctx, u.ID); err != nil {
+	if verdict.Lock {
+		a.Lock(s.d.Now())
+		if err := s.d.Accounts.Update(ctx, a); err != nil {
 			return err
 		}
-		if err := s.send(ctx, u.Email, "アカウントがロックされました",
-			"あなたのユーザーで5回連続でログインに失敗しました。\n"+
-				"アカウントがロックされました。\n"+
-				"パスワードを忘れた場合は、パスワード再設定によってアカウントロックの解除が可能です。"); err != nil {
+		if err := s.d.Notifier.Notify(ctx, account.AccountLocked(a.Email)); err != nil {
 			return err
 		}
 	}
@@ -196,83 +189,55 @@ func (s *Service) checkConsecutiveFailures(ctx context.Context, u *store.User) e
 }
 
 // IssueTokens は、このアプリ用のアクセストークンとリフレッシュトークンを発行する。
-func (s *Service) IssueTokens(ctx context.Context, userID int64) (*Tokens, error) {
-	claims, err := s.accessClaims(ctx, userID, DefaultAudience)
+func (s *Service) IssueTokens(ctx context.Context, id account.ID) (*Tokens, error) {
+	subject, err := s.d.Subjects.Find(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	accessToken, err := s.access.Encode(ctx, claims)
+	if subject == nil {
+		return nil, ErrRefreshSessionNotFound
+	}
+	access, err := s.d.AccessTokens.Encode(ctx, session.AccessClaims(subject, session.DefaultAudience))
 	if err != nil {
 		return nil, err
 	}
-	refreshToken, err := s.newRefreshToken(ctx, userID, DefaultAudience)
-	if err != nil {
-		return nil, err
-	}
-	decoded, err := s.access.Decode(ctx, accessToken, token.DecodeOptions{Audience: DefaultAudience})
-	if err != nil {
-		return nil, err
-	}
-	return &Tokens{AccessToken: accessToken, RefreshToken: refreshToken, Access: decoded}, nil
-}
-
-func (s *Service) newRefreshToken(ctx context.Context, userID int64, audience string) (string, error) {
 	key, err := randomString(32)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	if err := s.store.SaveRefreshSession(ctx, userID, key, audience, s.now().Add(s.refresh.Lifetime())); err != nil {
-		return "", err
+	rs := session.RefreshSession{
+		AccountID: id, Key: key, Audience: session.DefaultAudience,
+		ExpiresAt: s.d.Now().Add(s.d.RefreshTokens.Lifetime()),
 	}
-	return s.refresh.Encode(ctx, token.Claims{"id": userID, "key": key})
-}
-
-// accessClaims は、アクセストークンの中身を作る（Python 版と同じ項目）。
-// ユーザー情報が未登録なら、氏名や組織などの項目を入れない。
-func (s *Service) accessClaims(ctx context.Context, userID int64, audience string) (token.Claims, error) {
-	sub, err := s.store.TokenSubject(ctx, userID)
+	if err := s.d.Sessions.Save(ctx, rs); err != nil {
+		return nil, err
+	}
+	refresh, err := s.d.RefreshTokens.Encode(ctx, session.RefreshClaims(rs))
 	if err != nil {
 		return nil, err
 	}
-	if sub == nil {
-		return nil, apperr.NotFoundRefreshToken
+	claims, err := s.d.AccessTokens.Decode(ctx, access, session.DefaultAudience)
+	if err != nil {
+		return nil, err
 	}
-	c := token.Claims{
-		"id":          sub.ID,
-		"email":       sub.Email,
-		"validated":   sub.Validated,
-		"aud":         audience,
-		"initialized": sub.HasProfile,
-	}
-	if sub.HasProfile {
-		c["employee_num"] = sub.EmployeeNum
-		c["last_name"] = sub.LastName
-		c["first_name"] = sub.FirstName
-		c["name"] = sub.LastName + " " + sub.FirstName
-		c["phs_number"] = sub.PhsNumber
-		c["is_admin"] = sub.IsAdmin
-		c["organization_id"] = sub.OrgID
-		c["organization_name"] = sub.OrgName
-		c["organization_full_name"] = sub.OrgFullName
-	}
-	return c, nil
+	return &Tokens{AccessToken: access, RefreshToken: refresh, Actor: actorFrom(claims)}, nil
 }
 
-// ValidateAccessToken は、アクセストークンを確かめて中身を返す。
-func (s *Service) ValidateAccessToken(ctx context.Context, raw, audience string) (token.Claims, error) {
+// Authenticate は、アクセストークンを確かめて、操作する人を返す。audience が空ならこのアプリ用として確かめる。
+func (s *Service) Authenticate(ctx context.Context, raw, audience string) (*Actor, error) {
 	if audience == "" {
-		audience = DefaultAudience
+		audience = session.DefaultAudience
 	}
-	claims, err := s.access.Decode(ctx, raw, token.DecodeOptions{Audience: audience})
+	claims, err := s.d.AccessTokens.Decode(ctx, raw, audience)
 	switch {
 	case err == nil:
-		return claims, nil
-	case errors.Is(err, token.ErrNoToken):
-		return nil, apperr.NoToken
-	case errors.Is(err, token.ErrExpired):
-		return nil, apperr.ExpiredAccessToken
-	case errors.Is(err, token.ErrInvalid), errors.Is(err, token.ErrInvalidAudience), errors.Is(err, token.ErrUnknownKey):
-		return nil, apperr.InvalidAccessToken
+		return actorFrom(claims), nil
+	case errors.Is(err, session.ErrTokenMissing):
+		return nil, ErrNotSignedIn
+	case errors.Is(err, session.ErrTokenExpired):
+		return nil, ErrAccessTokenExpired
+	case errors.Is(err, session.ErrTokenInvalid), errors.Is(err, session.ErrTokenAudience):
+		return nil, ErrInvalidAccessToken
 	default:
 		return nil, err
 	}
@@ -283,281 +248,269 @@ func (s *Service) ValidateAccessToken(ctx context.Context, raw, audience string)
 // Python 版と同じく、使ったリフレッシュトークンは期限まで有効なままにする
 // （同時に届いた複数のリクエストが、それぞれリフレッシュしても失敗しないように）。
 func (s *Service) Refresh(ctx context.Context, raw string) (*Tokens, error) {
-	claims, err := s.refresh.Decode(ctx, raw, token.DecodeOptions{})
+	claims, err := s.d.RefreshTokens.Decode(ctx, raw, "")
 	if err != nil {
-		return nil, apperr.RefreshTokenError
+		return nil, ErrInvalidRefreshToken
 	}
-	userID, okID := int64Claim(claims, "id")
-	key, okKey := claims["key"].(string)
-	if !okID || !okKey {
-		return nil, apperr.RefreshTokenError
+	id, key, ok := session.ParseRefreshClaims(claims)
+	if !ok {
+		return nil, ErrInvalidRefreshToken
 	}
-	exists, err := s.store.RefreshSessionExists(ctx, userID, key, DefaultAudience)
+	exists, err := s.d.Sessions.Exists(ctx, account.ID(id), key, session.DefaultAudience)
 	if err != nil {
 		return nil, err
 	}
 	if !exists {
-		return nil, apperr.NotFoundRefreshToken
+		return nil, ErrRefreshSessionNotFound
 	}
-	return s.IssueTokens(ctx, userID)
+	return s.IssueTokens(ctx, account.ID(id))
 }
 
-// SignOut は、リフレッシュトークンを無効にする。
+// SignOut は、リフレッシュトークンのセッションを無効にする。
 func (s *Service) SignOut(ctx context.Context, raw string) error {
 	if raw == "" {
-		return apperr.NoToken
+		return ErrNotSignedIn
 	}
-	claims, err := token.DecodeUnverified(raw)
+	claims, err := s.d.RefreshTokens.Peek(raw)
 	if err != nil {
 		return nil // 無効にするものがない
 	}
-	userID, okID := int64Claim(claims, "id")
-	key, okKey := claims["key"].(string)
-	if !okID || !okKey {
+	id, key, ok := session.ParseRefreshClaims(claims)
+	if !ok {
 		return nil
 	}
-	return s.store.DeleteRefreshSession(ctx, userID, key, DefaultAudience)
+	return s.d.Sessions.Delete(ctx, account.ID(id), key, session.DefaultAudience)
 }
 
-// CreateUserInput は、管理者がユーザーを作るときの入力。
+// CreateUserInput は、管理者がユーザーを作るときの入力（未入力は nil）。
 type CreateUserInput struct {
-	Email       *string
-	EmployeeNum *string
-	LastName    *string
-	FirstName   *string
-	PhsNumber   *string
+	Email *string
+	account.ProfileInput
 }
 
-// CreateUser は、管理者がユーザーを作り、パスワード設定用のメールを送る。
-func (s *Service) CreateUser(ctx context.Context, actor token.Claims, in CreateUserInput) (*store.User, error) {
-	if admin, _ := actor["is_admin"].(bool); !admin {
-		return nil, apperr.NotAllowedCreateUser
+// CreateUser は、管理者がユーザーを作り、パスワード設定の案内を送る。
+//
+// Python 版と同じく、メールアドレスが正しくなければ、ユーザー情報は確かめずにそのエラーだけを返す。
+func (s *Service) CreateUser(ctx context.Context, actor *Actor, in CreateUserInput) (*account.Account, error) {
+	if !actor.IsAdmin {
+		return nil, ErrNotAllowedCreateUser
 	}
-	var ec apperr.Checker
-	email := ec.Email("email", in.Email)
-	if err := ec.Err(); err != nil {
+	var v account.Violations
+	var email account.Email
+	if in.Email == nil {
+		v.Missing("email")
+	} else {
+		var err error
+		email, err = account.NewEmail(*in.Email)
+		v.Add("email", err)
+	}
+	if err := v.Err(); err != nil {
 		return nil, err
 	}
-	var pc apperr.Checker
-	pc.String("employee_num", in.EmployeeNum, 1, 11)
-	pc.String("last_name", in.LastName, 1, 50)
-	pc.String("first_name", in.FirstName, 1, 50)
-	pc.OptionalString("phs_number", in.PhsNumber, 4, 4)
-	if err := pc.Err(); err != nil {
+	profile, err := account.NewProfile(in.ProfileInput)
+	if err != nil {
+		return nil, err
+	}
+	unusable, err := s.unusablePassword()
+	if err != nil {
 		return nil, err
 	}
 
-	// パスワードは、メールのリンクから設定するまで使えない値にしておく
-	unusable, err := randomString(32)
-	if err != nil {
-		return nil, err
-	}
-	hash, err := password.Hash(unusable)
-	if err != nil {
-		return nil, err
-	}
-	id, err := s.store.CreateUserWithProfile(ctx, email, hash, true, store.Profile{
-		EmployeeNum: *in.EmployeeNum, LastName: *in.LastName, FirstName: *in.FirstName, PhsNumber: in.PhsNumber,
+	a := account.CreateByAdmin(email, unusable, profile)
+	var code string
+	err = s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		if err := s.d.Accounts.Create(ctx, a); err != nil {
+			return err
+		}
+		code, err = s.issuePasswordToken(ctx, a.ID, account.PurposeNewUser)
+		return err
 	})
-	switch {
-	case errors.Is(err, store.ErrDuplicateEmail):
-		return nil, apperr.DuplicatedEmail
-	case errors.Is(err, store.ErrDuplicateEmployeeNum):
-		return nil, apperr.DuplicatedEmployeeNum
-	case err != nil:
-		return nil, err
-	}
-
-	code, err := s.newPasswordToken(ctx, id, purposeNewUser, newUserTokenLifetime)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.send(ctx, email, "ユーザー作成のお知らせ",
-		"あなたのメールアドレスで新規ユーザーが作成されました。\n"+
-			"以下のリセットパスワードページでパスワードを設定してください。\n\n"+
-			"リンク: "+s.passwordLink(code)+"\n"+
-			"※リンクの有効期限は7日間です。"); err != nil {
+	link := account.PasswordSetupLink(s.d.APHost, code)
+	if err := s.d.Notifier.Notify(ctx, account.NewUserCreated(email, link)); err != nil {
 		return nil, err
 	}
-	return &store.User{ID: id, Email: email, EmailVerified: true}, nil
+	return a, nil
 }
 
-// SendPasswordResetLink は、パスワード再設定用のリンクをメールで送る。
+// SendPasswordResetLink は、パスワード再設定のリンクをメールで送る。
 func (s *Service) SendPasswordResetLink(ctx context.Context, email string) error {
-	u, err := s.store.FindUserByEmail(ctx, email)
+	a, err := s.d.Accounts.FindByEmail(ctx, email)
 	if err != nil {
 		return err
 	}
-	if u == nil {
-		return apperr.NotFoundEmail
+	if a == nil {
+		return ErrEmailNotRegistered
 	}
-	code, err := s.newPasswordToken(ctx, u.ID, purposeResetPassword, resetTokenLifetime)
+	code, err := s.issuePasswordToken(ctx, a.ID, account.PurposeResetPassword)
 	if err != nil {
 		return err
 	}
-	return s.send(ctx, email, "パスワード再設定",
-		"パスワード再設定のリクエストがありました。\n"+
-			"以下のリンクからパスワードを再設定してください。\n\n"+
-			"リンク: "+s.passwordLink(code)+"\n"+
-			"※リンクの有効期限は10分です。")
+	link := account.PasswordSetupLink(s.d.APHost, code)
+	return s.d.Notifier.Notify(ctx, account.PasswordResetRequested(a.Email, link))
 }
 
-// ExchangeResetCode は、メールのリンクのコードを確かめ、パスワードを設定するためのトークンを返す。
+// ExchangeResetCode は、メールのリンクのコードを使い、新しいパスワードを設定するためのトークンと期限を返す。
+// リンクのコードは一度しか使えない。
 func (s *Service) ExchangeResetCode(ctx context.Context, code string) (string, time.Time, error) {
-	oldHash := password.HashToken(code)
-	userID, err := s.store.FindPasswordToken(ctx, oldHash, []string{purposeResetPassword, purposeNewUser})
-	if err != nil {
-		return "", time.Time{}, err
-	}
-	if userID == 0 {
-		return "", time.Time{}, apperr.NotFoundPasswordToken
-	}
-	next, err := randomString(64)
-	if err != nil {
-		return "", time.Time{}, err
-	}
-	expiresAt := s.now().Add(resetTokenLifetime)
-	if err := s.store.ExchangePasswordToken(ctx, oldHash, password.HashToken(next), userID, purposeSetNewPassword, expiresAt); err != nil {
-		return "", time.Time{}, err
-	}
-	return next, expiresAt, nil
+	var next string
+	var expiresAt time.Time
+	err := s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		t, err := s.d.PasswordTokens.Find(ctx, code, account.LinkPurposes...)
+		if err != nil {
+			return err
+		}
+		if t == nil {
+			return ErrPasswordTokenNotFound
+		}
+		if err := s.d.PasswordTokens.Delete(ctx, code); err != nil {
+			return err
+		}
+		if next, err = randomString(64); err != nil {
+			return err
+		}
+		nt := account.NewPasswordToken(t.AccountID, account.PurposeSetNewPassword, s.d.Now())
+		expiresAt = nt.ExpiresAt
+		return s.d.PasswordTokens.Save(ctx, next, nt)
+	})
+	return next, expiresAt, err
 }
 
-// ResetPassword は、ExchangeResetCode のトークンで、パスワードを設定する（ロックも解除する）。
-func (s *Service) ResetPassword(ctx context.Context, resetToken string, plain *string) error {
-	tokenHash := password.HashToken(resetToken)
-	userID, err := s.store.FindPasswordToken(ctx, tokenHash, []string{purposeSetNewPassword})
-	if err != nil {
-		return err
-	}
-	if userID == 0 {
-		return apperr.NotFoundPasswordToken
-	}
-	var c apperr.Checker
-	c.String("password", plain, passwordMin, passwordMax)
-	if err := c.Err(); err != nil {
-		return err
-	}
-	hash, err := password.Hash(*plain)
-	if err != nil {
-		return err
-	}
-	return s.store.ResetPassword(ctx, userID, hash, tokenHash)
+// ResetPassword は、ExchangeResetCode のトークンでパスワードを設定する（ロックも解除される）。
+func (s *Service) ResetPassword(ctx context.Context, resetToken, newPassword string) error {
+	return s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		t, err := s.d.PasswordTokens.Find(ctx, resetToken, account.PurposeSetNewPassword)
+		if err != nil {
+			return err
+		}
+		if t == nil {
+			return ErrPasswordTokenNotFound
+		}
+		a, err := s.d.Accounts.FindByID(ctx, t.AccountID)
+		if err != nil {
+			return err
+		}
+		if a == nil {
+			return ErrPasswordTokenNotFound
+		}
+		if err := s.changePassword(ctx, a, newPassword); err != nil {
+			return err
+		}
+		return s.d.PasswordTokens.Delete(ctx, resetToken)
+	})
 }
 
 // UpdatePassword は、今のパスワードを確かめてから、パスワードを変える。
-func (s *Service) UpdatePassword(ctx context.Context, actor token.Claims, current, next *string) error {
-	userID, _ := int64Claim(actor, "id")
-	u, err := s.store.FindUserByID(ctx, userID)
+func (s *Service) UpdatePassword(ctx context.Context, actor *Actor, current, next *string) error {
+	a, err := s.d.Accounts.FindByID(ctx, actor.AccountID)
 	if err != nil {
 		return err
 	}
-	if u == nil {
-		return apperr.NotFoundEmail
+	if a == nil || current == nil {
+		return ErrWrongCurrentPassword
 	}
-	if current == nil {
-		return apperr.InvalidPassword
+	if ok, _, err := s.d.Hasher.Verify(a.PasswordHash, *current); err != nil || !ok {
+		return ErrWrongCurrentPassword
 	}
-	if ok, _, err := password.Verify(u.PasswordHash, *current); err != nil || !ok {
-		return apperr.InvalidPassword
+	if next == nil {
+		var v account.Violations
+		v.Missing("password")
+		return v.Err()
 	}
-	var c apperr.Checker
-	c.String("password", next, passwordMin, passwordMax)
-	if err := c.Err(); err != nil {
-		return err
-	}
-	hash, err := password.Hash(*next)
-	if err != nil {
-		return err
-	}
-	return s.store.UpdatePassword(ctx, u.ID, hash, true)
+	return s.changePassword(ctx, a, *next)
 }
 
-// SendValidationCode は、メールアドレス検証用の 6 桁のコードを送る。
-func (s *Service) SendValidationCode(ctx context.Context, actor token.Claims) error {
-	userID, _ := int64Claim(actor, "id")
-	email, _ := actor["email"].(string)
-	v, err := s.newValidationCode(userID)
+// changePassword は、新しいパスワードを確かめて保存する。エラーの項目名は Python 版と同じく password。
+func (s *Service) changePassword(ctx context.Context, a *account.Account, plain string) error {
+	pw, err := account.NewPassword(plain)
+	if err != nil {
+		var v account.Violations
+		v.Add("password", err)
+		return v.Err()
+	}
+	hash, err := s.d.Hasher.Hash(pw)
 	if err != nil {
 		return err
 	}
-	if err := s.store.SaveValidationCode(ctx, v); err != nil {
-		return err
-	}
-	return s.sendValidationCode(ctx, email, v.Code)
+	a.ChangePassword(hash)
+	return s.d.Accounts.Update(ctx, a)
 }
 
-// VerifyEmail は、コードでメールアドレスを検証する。
-// 3 回間違えると、コードを作り直してメールで送る。
-func (s *Service) VerifyEmail(ctx context.Context, actor token.Claims, code *string) error {
-	userID, _ := int64Claim(actor, "id")
-	email, _ := actor["email"].(string)
-	v, err := s.store.FindValidationCode(ctx, userID)
+// SendVerificationCode は、メールアドレス検証用のコードを作り直して送る。
+func (s *Service) SendVerificationCode(ctx context.Context, actor *Actor) error {
+	code, err := randomDigits(6)
 	if err != nil {
 		return err
 	}
-	if v == nil {
-		return apperr.NoValidationCode
+	c := account.NewVerificationCode(actor.AccountID, code, s.d.Now())
+	if err := s.d.Codes.Save(ctx, c); err != nil {
+		return err
 	}
-	if code != nil && *code == v.Code && s.now().Before(v.ExpiresAt) {
-		return s.store.SetEmailVerified(ctx, userID)
+	return s.d.Notifier.Notify(ctx, account.VerificationCodeIssued(account.EmailFromTrusted(actor.Email), code))
+}
+
+// VerifyEmail は、コードでメールアドレスを検証する。間違えた回数が上限に達したら、コードを作り直して送る。
+func (s *Service) VerifyEmail(ctx context.Context, actor *Actor, input *string) error {
+	c, err := s.d.Codes.Find(ctx, actor.AccountID)
+	if err != nil {
+		return err
 	}
-	v.FailedCount++
-	if v.FailedCount < validationCodeMaxFailed {
-		if err := s.store.SaveValidationCode(ctx, *v); err != nil {
+	if c == nil {
+		return ErrNoVerificationCode
+	}
+	switch c.Check(input, s.d.Now()) {
+	case account.CodeVerified:
+		a, err := s.d.Accounts.FindByID(ctx, actor.AccountID)
+		if err != nil || a == nil {
 			return err
 		}
-		return apperr.FailedToValidateCode
+		a.VerifyEmail()
+		return s.d.Accounts.Update(ctx, a)
+	case account.CodeMismatch:
+		if err := s.d.Codes.Save(ctx, c); err != nil {
+			return err
+		}
+		return ErrVerificationCodeMismatch
+	default:
+		code, err := randomDigits(6)
+		if err != nil {
+			return err
+		}
+		c.Reissue(code, s.d.Now())
+		if err := s.d.Codes.Save(ctx, c); err != nil {
+			return err
+		}
+		if err := s.d.Notifier.Notify(ctx, account.VerificationCodeIssued(account.EmailFromTrusted(actor.Email), code)); err != nil {
+			return err
+		}
+		return ErrVerificationCodeReissued
 	}
-	next, err := s.newValidationCode(userID)
-	if err != nil {
-		return err
-	}
-	if err := s.store.SaveValidationCode(ctx, next); err != nil {
-		return err
-	}
-	if err := s.sendValidationCode(ctx, email, next.Code); err != nil {
-		return err
-	}
-	return apperr.ValidationCodeReissued
 }
 
-func (s *Service) newValidationCode(userID int64) (store.ValidationCode, error) {
-	n, err := rand.Int(rand.Reader, big.NewInt(1_000_000))
-	if err != nil {
-		return store.ValidationCode{}, err
-	}
-	return store.ValidationCode{
-		UserID: userID, Code: fmt.Sprintf("%06d", n.Int64()), ExpiresAt: s.now().Add(validationCodeLifetime),
-	}, nil
-}
-
-func (s *Service) sendValidationCode(ctx context.Context, email, code string) error {
-	return s.send(ctx, email, "メールアドレスの検証用コードの通知",
-		"あなたのメールアドレスで新規ユーザが作成されました。\n"+
-			"メールアドレスの検証が必要なため、サイトで以下の6桁のコードを入力してください。\n\n"+
-			"コード: ["+code+"]\n"+
-			"有効期限は10分間です。")
-}
-
-func (s *Service) newPasswordToken(ctx context.Context, userID int64, purpose string, lifetime time.Duration) (string, error) {
+func (s *Service) issuePasswordToken(ctx context.Context, id account.ID, purpose account.PasswordTokenPurpose) (string, error) {
 	code, err := randomString(64)
 	if err != nil {
 		return "", err
 	}
-	if err := s.store.SavePasswordToken(ctx, password.HashToken(code), userID, purpose, s.now().Add(lifetime)); err != nil {
+	if err := s.d.PasswordTokens.Save(ctx, code, account.NewPasswordToken(id, purpose, s.d.Now())); err != nil {
 		return "", err
 	}
 	return code, nil
 }
 
-// passwordLink は、パスワード設定ページのリンク（綴りも Python 版と同じ）。
-func (s *Service) passwordLink(code string) string {
-	return "http://" + s.apHost + "/vaildate-password-reset-code?code=" + code
-}
-
-func (s *Service) send(ctx context.Context, to, subject, body string) error {
-	return s.mailer.Send(ctx, mail.Message{To: to, Subject: subject, Body: body})
+// unusablePassword は、誰も知らないパスワードのハッシュ（パスワードを設定するまでサインインできない）。
+func (s *Service) unusablePassword() (account.PasswordHash, error) {
+	secret, err := randomString(32)
+	if err != nil {
+		return "", err
+	}
+	pw, err := account.NewPassword(secret)
+	if err != nil {
+		return "", err
+	}
+	return s.d.Hasher.Hash(pw)
 }
 
 const randomAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
@@ -576,19 +529,12 @@ func randomString(n int) (string, error) {
 	return string(b), nil
 }
 
-// int64Claim は、トークンの数値の項目を読む。
-func int64Claim(c token.Claims, key string) (int64, bool) {
-	switch v := c[key].(type) {
-	case float64:
-		return int64(v), true
-	case int64:
-		return v, true
-	case int:
-		return int64(v), true
-	default:
-		return 0, false
+// randomDigits は、n 桁の数字の文字列を作る。
+func randomDigits(n int) (string, error) {
+	max := new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(n)), nil)
+	r, err := rand.Int(rand.Reader, max)
+	if err != nil {
+		return "", err
 	}
+	return fmt.Sprintf("%0*d", n, r.Int64()), nil
 }
-
-// Int64Claim は int64Claim を外から使えるようにしたもの。
-func Int64Claim(c token.Claims, key string) (int64, bool) { return int64Claim(c, key) }
