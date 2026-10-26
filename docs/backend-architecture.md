@@ -1,5 +1,7 @@
 # バックエンドの層の構成
 
+> 構成は [ADR-007](../adr/007-backend-package-structure.md)（提案中）で見直している。ADR-007 が決まったら、コードとこの文書を作り替える。
+
 [ADR-006](../adr/006-backend-development-standards.md) の DDD の層に沿って作る。
 ADR の「Go 言語の思想を優先」に従い、パッケージは `entities/`・`repositories/` のような種類ではなく、概念（集約）ごとに分ける。
 

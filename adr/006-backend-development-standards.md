@@ -1,7 +1,7 @@
 # ADR-006: Backend Development Standards (DDD & TDD)
 
 ## Status
-Accepted
+Accepted（「ディレクトリ構造」と「レイヤー設計」は [ADR-007](./007-backend-package-structure.md) で置き換え）
 
 ## Context
 バックエンド開発において、チーム開発の効率性と品質を確保するため、Domain-Driven Design (DDD) とTest-Driven Development (TDD) を基盤とした開発標準を策定する必要がある。これにより、一貫性のあるコード品質とアーキテクチャの維持を実現する。
@@ -17,6 +17,10 @@ Accepted
 - **責任の分離** - 各レイヤーの責任を明確に分離する
 
 #### ディレクトリ構造
+
+> この節と次の「レイヤー設計」は [ADR-007](./007-backend-package-structure.md) で置き換えた。
+> 層を最上位に置くのではなく、境界づけられたコンテキストを最上位にし、その中で層を分ける。以下は経緯として残す。
+
 ```
 backend/
 ├── cmd/                    # エントリポイント
