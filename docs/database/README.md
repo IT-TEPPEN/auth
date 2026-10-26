@@ -3,8 +3,8 @@
 Go 版は、Python 版（[IT-TEPPEN/authentication](https://github.com/IT-TEPPEN/authentication) の `auth-api`）とは別の、
 新しいスキーマを使う。切り替えるときに、Python 版のデータベースからデータを移す（`server import-legacy`）。
 
-- スキーマ: [`backend/internal/infrastructure/database/migrations/`](../../backend/internal/infrastructure/database/migrations/)
-- データ移行: [`backend/internal/infrastructure/legacyimport/`](../../backend/internal/infrastructure/legacyimport/)
+- スキーマ: [`backend/internal/platform/database/migrations/`](../../backend/internal/platform/database/migrations/)
+- データ移行: [`backend/internal/legacy/`](../../backend/internal/legacy/)
 
 ## マイグレーション
 

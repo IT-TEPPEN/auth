@@ -1,8 +1,10 @@
 // サーバーを起動する。
 //
-//	server                         マイグレーションを適用し、管理者がいなければ作ってから、サーバーを起動する
-//	server migrate                 マイグレーションだけを適用して終了する
+//	server                          マイグレーションを適用し、管理者がいなければ作ってから、サーバーを起動する
+//	server migrate                  マイグレーションだけを適用して終了する
 //	server import-legacy [-dry-run] Python 版のデータベース（LEGACY_DATABASE_URL）からデータを移す
+//
+// ここは組み立て（composition root）で、コンテキストどうしをつなぐのはここだけ（ADR-007）。
 package main
 
 import (
@@ -13,16 +15,22 @@ import (
 	"os"
 	"time"
 
-	"github.com/IT-TEPPEN/auth/internal/application/auth"
-	"github.com/IT-TEPPEN/auth/internal/config"
-	"github.com/IT-TEPPEN/auth/internal/infrastructure/database"
-	"github.com/IT-TEPPEN/auth/internal/infrastructure/legacyimport"
-	"github.com/IT-TEPPEN/auth/internal/infrastructure/mail"
-	"github.com/IT-TEPPEN/auth/internal/infrastructure/password"
-	"github.com/IT-TEPPEN/auth/internal/infrastructure/store"
-	"github.com/IT-TEPPEN/auth/internal/infrastructure/token"
-	"github.com/IT-TEPPEN/auth/internal/interfaces/httpapi"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/IT-TEPPEN/auth/internal/legacy"
+	"github.com/IT-TEPPEN/auth/internal/platform/config"
+	"github.com/IT-TEPPEN/auth/internal/platform/database"
+	"github.com/IT-TEPPEN/auth/internal/platform/httpx"
+	"github.com/IT-TEPPEN/auth/internal/platform/mail"
+
+	accountapp "github.com/IT-TEPPEN/auth/internal/account/app"
+	accounthttp "github.com/IT-TEPPEN/auth/internal/account/httpapi"
+	accountinfra "github.com/IT-TEPPEN/auth/internal/account/infra"
+	orgapp "github.com/IT-TEPPEN/auth/internal/organization/app"
+	orginfra "github.com/IT-TEPPEN/auth/internal/organization/infra"
+	sessionapp "github.com/IT-TEPPEN/auth/internal/session/app"
+	sessionhttp "github.com/IT-TEPPEN/auth/internal/session/httpapi"
+	sessioninfra "github.com/IT-TEPPEN/auth/internal/session/infra"
 )
 
 const dbConnectTimeout = 60 * time.Second
@@ -64,44 +72,59 @@ func connectAndMigrate(ctx context.Context, cfg config.Config) *pgxpool.Pool {
 	return pool
 }
 
-// serve は、各層を組み立ててサーバーを起動する。
+// serve は、各コンテキストを組み立ててサーバーを起動する。
 func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool) {
-	db := store.New(pool)
-	accounts := store.NewAccounts(db)
-	sessions := store.NewSessions(db)
+	db := database.NewDB(pool)
 
-	tc := cfg.Token
-	accessKeys := token.NewKeys(pool, token.AccessToken, tc.KeyLifespan, tc.AccessTokenLifetime)
-	refreshKeys := token.NewKeys(pool, token.RefreshToken, tc.KeyLifespan, tc.RefreshTokenLifetime)
+	// organization
+	organizations := orgapp.NewService(orginfra.NewNames(db))
 
-	authService := auth.NewService(auth.Deps{
+	// account
+	accounts := accountapp.NewService(accountapp.Deps{
 		Tx:             db,
 		Locker:         db,
-		Accounts:       accounts,
-		Attempts:       store.NewSignInAttempts(db),
-		PasswordTokens: store.NewPasswordTokens(db),
-		Codes:          store.NewVerificationCodes(db),
-		Sessions:       sessions,
-		Subjects:       accounts,
-		Hasher:         password.Hasher{},
-		Notifier:       mail.NewSMTPSender(cfg.Mail),
-		AccessTokens:   token.NewManager(accessKeys, tc.Issuer, tc.AccessTokenLifetime),
-		RefreshTokens:  token.NewManager(refreshKeys, tc.Issuer, tc.RefreshTokenLifetime),
+		Accounts:       accountinfra.NewAccounts(db),
+		Attempts:       accountinfra.NewSignInAttempts(db),
+		PasswordTokens: accountinfra.NewPasswordTokens(db),
+		Codes:          accountinfra.NewVerificationCodes(db),
+		Hasher:         accountinfra.Hasher{},
+		Notifier:       accountinfra.NewMailNotifier(mail.NewSMTPSender(cfg.Mail)),
 		APHost:         cfg.Mail.APHost,
 	})
 
-	if _, err := authService.EnsureAdmin(ctx, cfg.AdminEmail, cfg.AdminPassword); err != nil {
+	// session
+	tc := cfg.Token
+	accessKeys := sessioninfra.NewKeys(pool, sessioninfra.AccessToken, tc.KeyLifespan, tc.AccessTokenLifetime)
+	refreshKeys := sessioninfra.NewKeys(pool, sessioninfra.RefreshToken, tc.KeyLifespan, tc.RefreshTokenLifetime)
+	sessionRepo := sessioninfra.NewSessions(db)
+	sessions := sessionapp.NewService(sessionapp.Deps{
+		Sessions:      sessionRepo,
+		Subjects:      subjectReader{accounts: accounts, organizations: organizations},
+		AccessTokens:  sessioninfra.NewManager(accessKeys, tc.Issuer, tc.AccessTokenLifetime),
+		RefreshTokens: sessioninfra.NewManager(refreshKeys, tc.Issuer, tc.RefreshTokenLifetime),
+		AccessKeys:    accessKeys,
+	})
+
+	// 起動時の処理（Python 版と同じ）
+	if _, err := accounts.EnsureAdmin(ctx, cfg.AdminEmail, cfg.AdminPassword); err != nil {
 		log.Fatalf("管理者を用意できません: %v", err)
 	}
-	// Python 版と同じく、起動時に期限切れの鍵とセッションを消す
-	if err := token.DeleteExpiredKeys(ctx, pool); err != nil {
+	if err := sessioninfra.DeleteExpiredKeys(ctx, pool); err != nil {
 		log.Fatal(err)
 	}
-	if err := sessions.DeleteExpired(ctx); err != nil {
+	if err := sessionRepo.DeleteExpired(ctx); err != nil {
 		log.Fatal(err)
 	}
 
-	router := httpapi.NewRouter(cfg, httpapi.Services{Auth: authService, AccessKeys: accessKeys})
+	// HTTP
+	router, api := httpx.New(cfg)
+	sessionHandler := sessionhttp.NewHandler(sessions)
+	sessionHandler.Register(api)
+	accounthttp.NewHandler(accounts, sessionHandler, accounthttp.Guards{
+		RequireSignIn:      sessionHandler.RequireSignIn(),
+		RequireAccessToken: sessionHandler.RequireAccessToken(),
+	}).Register(api)
+
 	log.Printf("Starting server on port %s", cfg.Port)
 	if err := router.Run(":" + cfg.Port); err != nil {
 		log.Fatalf("Failed to start server: %v", err)
@@ -120,7 +143,7 @@ func importLegacy(ctx context.Context, dst *pgxpool.Pool, args []string) {
 	}
 	defer src.Close()
 
-	report, err := legacyimport.Import(ctx, src, dst, legacyimport.Options{DryRun: *dryRun})
+	report, err := legacy.Import(ctx, src, dst, legacy.Options{DryRun: *dryRun})
 	if err != nil {
 		log.Fatalf("データの移行に失敗しました（移行先は変更していません）: %v", err)
 	}

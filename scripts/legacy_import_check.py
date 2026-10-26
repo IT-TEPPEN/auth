@@ -1,6 +1,6 @@
 """Python 版の API で実際にデータを作り、Go 版の import-legacy で移せることを確かめる。
 
-統合テスト（legacyimport_integration_test.go）は手で作ったデータを使うので、
+統合テスト（backend/internal/legacy/legacy_integration_test.go）は手で作ったデータを使うので、
 こちらでは Python 版が実際に保存する形（ID の形式や日時の文字列など）で確かめる。
 
     API_TESTER_DIR=../authentication/api-tester python scripts/legacy_import_check.py

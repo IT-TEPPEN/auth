@@ -1,7 +1,7 @@
 # ADR-007: バックエンドのパッケージ構成（コンテキストごとの層）とドメインモデルの作り方
 
 ## Status
-Proposed
+Accepted
 
 ADR-006 の「ディレクトリ構造」と「レイヤー設計」を置き換える。ADR-006 のそれ以外（DDD・TDD の採用、Go 言語の思想の優先、依存性注入、エラーの扱い）はそのまま有効。
 
@@ -50,10 +50,11 @@ backend/
 | パッケージ | import してよいもの |
 | --- | --- |
 | `<ctx>/domain` | 標準ライブラリだけ |
-| `<ctx>/app` | 同じコンテキストの `domain` |
+| `<ctx>/app` | 同じコンテキストの `domain`、`platform/secret`（乱数とハッシュ。I/O をしない部品なので例外として許す） |
 | `<ctx>/infra` | 同じコンテキストの `domain`・`app`、`platform` |
 | `<ctx>/httpapi` | 同じコンテキストの `app`・`domain`（エラーの変換のため）、`platform` |
-| `platform` | 標準ライブラリと外部ライブラリだけ（コンテキストを import しない） |
+| `platform` | 標準ライブラリ・外部ライブラリと、ほかの `platform`（コンテキストを import しない） |
+| `legacy` | `platform`、各コンテキストの `infra`（移行先のテーブルの形と、保存の形式を合わせるため） |
 | `cmd/server` | すべて（組み立てのため） |
 
 - **コンテキストどうしは import しない。** あるコンテキストが別のコンテキストの情報を必要とするときは、使う側の `app` にインターフェース（ポート）を定義し、`cmd/server` で、もう一方のユースケースをつないで渡す。
@@ -103,6 +104,6 @@ backend/
 - 既存のコード（認証）を、この構成に作り替える必要がある
 
 ## Implementation Notes
-- 既存の認証のコード（`internal/domain`・`internal/application`・`internal/infrastructure`・`internal/interfaces`）は、`account`・`session`・`platform`・`legacy` に作り替える。API の動きは変えず、`api-tester` で確かめる。
-- `internal/samples/` は ADR-006 の旧構成の例なので、作り替えのときに、この構成の例に置き換えるか消す。
-- `docs/backend-architecture.md` は、この ADR に合わせて書き直す。
+- 既存の認証のコードは、`account`・`session`・`organization`（組織名の読み取りだけ）・`platform`・`legacy` に作り替えた。API の動きは変わっていないことを `api-tester` で確かめた。
+- `internal/samples/` は ADR-006 の旧構成の例だったので消した。この構成の例は、実際のコンテキスト（`account` など）を参照する。
+- 層の役割と、どこで何を確かめるかは `docs/backend-architecture.md` にまとめた。
