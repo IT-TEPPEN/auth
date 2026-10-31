@@ -1,6 +1,10 @@
-package domain
+package model
 
-import "time"
+import (
+	"time"
+
+	"github.com/IT-TEPPEN/auth/internal/account/domain/internal/value"
+)
 
 // メールアドレス検証用のコード
 const (
@@ -10,27 +14,27 @@ const (
 
 // VerificationCode は、メールアドレス検証用の 6 桁のコード。
 type VerificationCode struct {
-	accountID   ID
+	accountID   value.ID
 	code        string
 	failedCount int
 	expiresAt   time.Time
 }
 
 // NewVerificationCode はコードを作る。code は 6 桁の数字。
-func NewVerificationCode(id ID, code string, now time.Time) (*VerificationCode, error) {
-	if id <= 0 {
-		return nil, ErrInvalidID
+func NewVerificationCode(id value.ID, code string, now time.Time) (*VerificationCode, error) {
+	if id.IsZero() {
+		return nil, value.ErrInvalidID
 	}
 	return &VerificationCode{accountID: id, code: code, expiresAt: now.Add(VerificationCodeLifetime)}, nil
 }
 
-// RestoreVerificationCode は、保存済みの値から作り直す。呼んでよいのは、このコンテキストの infra だけ。
-func RestoreVerificationCode(id ID, code string, failedCount int, expiresAt time.Time) *VerificationCode {
+// RestoreVerificationCode は、保存済みの値から作り直す。呼んでよいのは、このコンテキストの domain と infra だけ。
+func RestoreVerificationCode(id value.ID, code string, failedCount int, expiresAt time.Time) *VerificationCode {
 	return &VerificationCode{accountID: id, code: code, failedCount: failedCount, expiresAt: expiresAt}
 }
 
 // AccountID はアカウントの ID。
-func (c *VerificationCode) AccountID() ID { return c.accountID }
+func (c *VerificationCode) AccountID() value.ID { return c.accountID }
 
 // Code はコード。
 func (c *VerificationCode) Code() string { return c.code }

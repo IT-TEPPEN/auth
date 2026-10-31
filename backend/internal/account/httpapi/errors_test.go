@@ -40,22 +40,21 @@ func TestBusinessErrorsUsePythonCodes(t *testing.T) {
 }
 
 func TestValidationErrorsUsePydanticMessages(t *testing.T) {
-	var v domain.Violations
-	_, err := domain.NewPassword("short")
-	v.Add("password", err)
-	_, err = domain.NewEmail("not-an-email")
-	v.Add("email", err)
-	v.Missing("last_name")
-
-	status, detail := respond(t, v.Err())
-
+	_, _, err := domain.ValidateSignUp("not-an-email", "short")
+	status, detail := respond(t, err)
 	want := []any{
-		map[string]any{"msg": "8文字以上で入力してください。", "name": "password", "type": "string_too_short"},
 		map[string]any{"msg": "正しいメールアドレスを入力してください。", "name": "email", "type": "value_error"},
-		map[string]any{"msg": "文字列で入力してください。入力タイプ(<class 'NoneType'>)", "name": "last_name", "type": "string_type"},
+		map[string]any{"msg": "8文字以上で入力してください。", "name": "password", "type": "string_too_short"},
 	}
 	if status != 400 || !reflect.DeepEqual(detail, want) {
 		t.Errorf("%d %v", status, detail)
+	}
+
+	_, err = domain.ValidateNewPassword(nil)
+	_, detail = respond(t, err)
+	want = []any{map[string]any{"msg": "文字列で入力してください。入力タイプ(<class 'NoneType'>)", "name": "password", "type": "string_type"}}
+	if !reflect.DeepEqual(detail, want) {
+		t.Errorf("未入力: %v", detail)
 	}
 }
 

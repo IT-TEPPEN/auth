@@ -55,6 +55,7 @@ func listPackages(t *testing.T) []pkg {
 type where struct {
 	top   string // internal の直下（コンテキスト名、platform など）。cmd などは空
 	layer string // コンテキストの中の層（domain・app・infra・httpapi）
+	sub   string // domain/internal の下のパッケージ名（value・model など）。domain 直下（公開の入り口）は空
 }
 
 func locate(importPath string) (where, bool) {
@@ -66,6 +67,9 @@ func locate(importPath string) (where, bool) {
 	w := where{top: parts[0]}
 	if len(parts) > 1 {
 		w.layer = parts[1]
+	}
+	if len(parts) > 3 && w.layer == "domain" && parts[2] == "internal" {
+		w.sub = parts[3]
 	}
 	return w, true
 }
@@ -83,9 +87,13 @@ func allowed(from, to where, toPath string) bool {
 		return false
 	}
 	same := to.top == from.top
+	// domain の外からは、domain の公開の入り口（domain 直下）だけを使う
+	if from.layer != "domain" && to.layer == "domain" && to.sub != "" {
+		return false
+	}
 	switch from.layer {
 	case "domain":
-		return same && to.layer == "domain"
+		return same && to.layer == "domain" && allowedInDomain(from.sub, to.sub)
 	case "app":
 		return (same && (to.layer == "domain" || to.layer == "app")) ||
 			toPath == module+"/internal/platform/secret"
@@ -95,6 +103,24 @@ func allowed(from, to where, toPath string) bool {
 		return (same && (to.layer == "app" || to.layer == "domain" || to.layer == "httpapi")) || to.top == "platform"
 	}
 	return false
+}
+
+// allowedInDomain は、domain の中の依存の向き。
+//
+//	value ← model ← それ以外（policy・notification・repository・claims など） ← domain 直下（公開の入り口）
+func allowedInDomain(from, to string) bool {
+	switch {
+	case from == "":
+		return to != "" // 入り口は、中のパッケージを公開する
+	case to == "":
+		return false // 中のパッケージは、入り口を import しない
+	case from == "value":
+		return false
+	case from == "model":
+		return to == "value"
+	default:
+		return to == "value" || to == "model"
+	}
 }
 
 func TestDependencyRules(t *testing.T) {
@@ -124,7 +150,7 @@ func TestDependencyRules(t *testing.T) {
 }
 
 // TestRestoreOnlyFromInfra は、保存済みの値から作り直す関数（Restore...、値を確かめない）を、
-// 同じコンテキストの infra だけが呼んでいることを確かめる。
+// 同じコンテキストの infra（と domain の中）だけが呼んでいることを確かめる。
 func TestRestoreOnlyFromInfra(t *testing.T) {
 	for _, p := range listPackages(t) {
 		from, _ := locate(p.ImportPath)
@@ -139,7 +165,7 @@ func TestRestoreOnlyFromInfra(t *testing.T) {
 			for _, imp := range file.Imports {
 				ip, _ := strconv.Unquote(imp.Path.Value)
 				to, ok := locate(ip)
-				if !ok || !isContext(to.top) || to.layer != "domain" {
+				if !ok || !isContext(to.top) || to.layer != "domain" || to.top == "" {
 					continue
 				}
 				local := filepath.Base(ip)
@@ -157,7 +183,7 @@ func TestRestoreOnlyFromInfra(t *testing.T) {
 				if !ok {
 					return true
 				}
-				if ctx, ok := domains[x.Name]; ok && !(from.top == ctx && from.layer == "infra") {
+				if ctx, ok := domains[x.Name]; ok && !(from.top == ctx && (from.layer == "infra" || from.layer == "domain")) {
 					t.Errorf("%s が %s.%s を呼んでいます（Restore... を呼んでよいのは %s/infra だけ）", path, x.Name, sel.Sel.Name, ctx)
 				}
 				return true
@@ -168,7 +194,10 @@ func TestRestoreOnlyFromInfra(t *testing.T) {
 
 // TestRulesDetectViolations は、ルールそのものが違反を見逃さないことを確かめる。
 func TestRulesDetectViolations(t *testing.T) {
-	p := func(path string) where { w, _ := locate(module + "/internal/" + path); return w }
+	p := func(path string) where {
+		w, _ := locate(module + "/internal/" + path)
+		return w
+	}
 	cases := []struct {
 		from, to string
 		want     bool
@@ -185,6 +214,16 @@ func TestRulesDetectViolations(t *testing.T) {
 		{"platform/mail", "account/domain", false},
 		{"legacy", "account/infra", true},
 		{"legacy", "account/app", false},
+		{"account/app", "account/domain/internal/model", false},
+		{"account/infra", "account/domain/internal/value", false},
+		{"account/domain", "account/domain/internal/model", true},
+		{"account/domain/internal/model", "account/domain/internal/value", true},
+		{"account/domain/internal/value", "account/domain/internal/model", false},
+		{"account/domain/internal/model", "account/domain/internal/policy", false},
+		{"account/domain/internal/policy", "account/domain/internal/model", true},
+		{"account/domain/internal/policy", "account/domain/internal/notification", false},
+		{"account/domain/internal/model", "account/domain", false},
+		{"account/domain/internal/model", "session/domain/internal/model", false},
 	}
 	for _, c := range cases {
 		if got := allowed(p(c.from), p(c.to), module+"/internal/"+c.to); got != c.want {

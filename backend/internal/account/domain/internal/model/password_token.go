@@ -1,6 +1,10 @@
-package domain
+package model
 
-import "time"
+import (
+	"time"
+
+	"github.com/IT-TEPPEN/auth/internal/account/domain/internal/value"
+)
 
 // PasswordTokenPurpose は、パスワード設定用のトークンの用途。
 type PasswordTokenPurpose string
@@ -35,26 +39,26 @@ var LinkPurposes = []PasswordTokenPurpose{PurposeResetPassword, PurposeNewUser}
 
 // PasswordToken は、パスワード設定用のトークン。値（秘密）は持たず、リポジトリが値で探す。
 type PasswordToken struct {
-	accountID ID
+	accountID value.ID
 	purpose   PasswordTokenPurpose
 	expiresAt time.Time
 }
 
 // NewPasswordToken はトークンを作る。
-func NewPasswordToken(id ID, purpose PasswordTokenPurpose, now time.Time) (PasswordToken, error) {
-	if id <= 0 {
-		return PasswordToken{}, ErrInvalidID
+func NewPasswordToken(id value.ID, purpose PasswordTokenPurpose, now time.Time) (PasswordToken, error) {
+	if id.IsZero() {
+		return PasswordToken{}, value.ErrInvalidID
 	}
 	return PasswordToken{accountID: id, purpose: purpose, expiresAt: now.Add(purpose.Lifetime())}, nil
 }
 
-// RestorePasswordToken は、保存済みの値から作り直す。呼んでよいのは、このコンテキストの infra だけ。
-func RestorePasswordToken(id ID, purpose PasswordTokenPurpose, expiresAt time.Time) PasswordToken {
+// RestorePasswordToken は、保存済みの値から作り直す。呼んでよいのは、このコンテキストの domain と infra だけ。
+func RestorePasswordToken(id value.ID, purpose PasswordTokenPurpose, expiresAt time.Time) PasswordToken {
 	return PasswordToken{accountID: id, purpose: purpose, expiresAt: expiresAt}
 }
 
 // AccountID はアカウントの ID。
-func (t PasswordToken) AccountID() ID { return t.accountID }
+func (t PasswordToken) AccountID() value.ID { return t.accountID }
 
 // Purpose は用途。
 func (t PasswordToken) Purpose() PasswordTokenPurpose { return t.purpose }

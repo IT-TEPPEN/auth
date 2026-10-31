@@ -36,9 +36,9 @@ func NewService(d Deps) *Service {
 	return &Service{d: d}
 }
 
-// Actor は、サインインを確かめた、操作する人。
+// Actor は、サインインを確かめた、操作する人（アクセストークンの値）。
 type Actor struct {
-	AccountID domain.ID
+	AccountID int64
 	IsAdmin   bool
 }
 
@@ -50,12 +50,8 @@ type Origin struct {
 
 // SignUp は、自分でアカウントを作る。
 func (s *Service) SignUp(ctx context.Context, emailIn, passwordIn string) (*domain.Account, error) {
-	var v domain.Violations
-	email, err := domain.NewEmail(emailIn)
-	v.Add("email", err)
-	pw, err := domain.NewPassword(passwordIn)
-	v.Add("password", err)
-	if err := v.Err(); err != nil {
+	email, pw, err := domain.ValidateSignUp(emailIn, passwordIn)
+	if err != nil {
 		return nil, err
 	}
 	hash, err := s.d.Hasher.Hash(pw)
@@ -159,10 +155,7 @@ func (s *Service) handleConsecutiveFailures(ctx context.Context, a *domain.Accou
 }
 
 // CreateUserInput は、管理者がユーザーを作るときの入力（未入力は nil）。
-type CreateUserInput struct {
-	Email *string
-	domain.ProfileInput
-}
+type CreateUserInput = domain.NewUserInput
 
 // CreateUser は、管理者がユーザーを作り、パスワード設定の案内を送る。
 //
@@ -171,19 +164,7 @@ func (s *Service) CreateUser(ctx context.Context, actor Actor, in CreateUserInpu
 	if !actor.IsAdmin {
 		return nil, ErrNotAllowedCreateUser
 	}
-	var v domain.Violations
-	var email domain.Email
-	if in.Email == nil {
-		v.Missing("email")
-	} else {
-		var err error
-		email, err = domain.NewEmail(*in.Email)
-		v.Add("email", err)
-	}
-	if err := v.Err(); err != nil {
-		return nil, err
-	}
-	profile, err := domain.NewProfile(in.ProfileInput)
+	email, profile, err := domain.ValidateNewUser(in)
 	if err != nil {
 		return nil, err
 	}
@@ -281,7 +262,7 @@ func (s *Service) ResetPassword(ctx context.Context, resetToken, newPassword str
 		if a == nil {
 			return ErrPasswordTokenNotFound
 		}
-		if err := s.changePassword(ctx, a, newPassword); err != nil {
+		if err := s.changePassword(ctx, a, &newPassword); err != nil {
 			return err
 		}
 		return s.d.PasswordTokens.Delete(ctx, resetToken)
@@ -290,31 +271,24 @@ func (s *Service) ResetPassword(ctx context.Context, resetToken, newPassword str
 
 // UpdatePassword は、今のパスワードを確かめてから、パスワードを変える。
 func (s *Service) UpdatePassword(ctx context.Context, actor Actor, current, next *string) error {
-	a, err := s.d.Accounts.FindByID(ctx, actor.AccountID)
+	a, err := s.findActor(ctx, actor)
+	if errors.Is(err, ErrAccountNotFound) || (err == nil && current == nil) {
+		return ErrWrongCurrentPassword
+	}
 	if err != nil {
 		return err
-	}
-	if a == nil || current == nil {
-		return ErrWrongCurrentPassword
 	}
 	if ok, _, err := s.d.Hasher.Verify(a.PasswordHash(), *current); err != nil || !ok {
 		return ErrWrongCurrentPassword
 	}
-	if next == nil {
-		var v domain.Violations
-		v.Missing("password")
-		return v.Err()
-	}
-	return s.changePassword(ctx, a, *next)
+	return s.changePassword(ctx, a, next)
 }
 
-// changePassword は、新しいパスワードを確かめて保存する。エラーの項目名は Python 版と同じく password。
-func (s *Service) changePassword(ctx context.Context, a *domain.Account, plain string) error {
-	pw, err := domain.NewPassword(plain)
+// changePassword は、新しいパスワードを確かめて保存する。
+func (s *Service) changePassword(ctx context.Context, a *domain.Account, plain *string) error {
+	pw, err := domain.ValidateNewPassword(plain)
 	if err != nil {
-		var v domain.Violations
-		v.Add("password", err)
-		return v.Err()
+		return err
 	}
 	hash, err := s.d.Hasher.Hash(pw)
 	if err != nil {
@@ -383,7 +357,11 @@ func (s *Service) VerifyEmail(ctx context.Context, actor Actor, input *string) e
 }
 
 func (s *Service) findActor(ctx context.Context, actor Actor) (*domain.Account, error) {
-	a, err := s.d.Accounts.FindByID(ctx, actor.AccountID)
+	id, err := domain.NewID(actor.AccountID)
+	if err != nil {
+		return nil, ErrAccountNotFound
+	}
+	a, err := s.d.Accounts.FindByID(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -422,6 +400,10 @@ func (s *Service) unusablePassword() (domain.PasswordHash, error) {
 }
 
 // Account は、アカウントを返す（session コンテキストがトークンの中身を作るため）。なければ nil。
-func (s *Service) Account(ctx context.Context, id domain.ID) (*domain.Account, error) {
-	return s.d.Accounts.FindByID(ctx, id)
+func (s *Service) Account(ctx context.Context, id int64) (*domain.Account, error) {
+	accountID, err := domain.NewID(id)
+	if err != nil {
+		return nil, nil
+	}
+	return s.d.Accounts.FindByID(ctx, accountID)
 }

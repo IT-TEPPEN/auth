@@ -50,7 +50,7 @@ func NewPasswordTokens(db *database.DB) *PasswordTokens { return &PasswordTokens
 func (r *PasswordTokens) Save(ctx context.Context, value string, t domain.PasswordToken) error {
 	_, err := r.db.Q(ctx).Exec(ctx,
 		`INSERT INTO password_tokens (token_hash, user_id, purpose, expires_at) VALUES ($1, $2, $3, $4)`,
-		secret.Hash(value), int64(t.AccountID()), string(t.Purpose()), t.ExpiresAt())
+		secret.Hash(value), t.AccountID().Int64(), string(t.Purpose()), t.ExpiresAt())
 	return err
 }
 
@@ -75,7 +75,7 @@ func (r *PasswordTokens) Find(ctx context.Context, value string, purposes ...dom
 	if err != nil {
 		return nil, err
 	}
-	t := domain.RestorePasswordToken(domain.ID(id), domain.PasswordTokenPurpose(purpose), expiresAt)
+	t := domain.RestorePasswordToken(domain.RestoreID(id), domain.PasswordTokenPurpose(purpose), expiresAt)
 	return &t, nil
 }
 
@@ -101,7 +101,7 @@ func (r *VerificationCodes) Find(ctx context.Context, id domain.ID) (*domain.Ver
 		expiresAt time.Time
 	)
 	err := r.db.Q(ctx).QueryRow(ctx,
-		`SELECT code, failed_count, expires_at FROM email_verification_codes WHERE user_id = $1`, int64(id)).
+		`SELECT code, failed_count, expires_at FROM email_verification_codes WHERE user_id = $1`, id.Int64()).
 		Scan(&code, &failed, &expiresAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -118,6 +118,6 @@ func (r *VerificationCodes) Save(ctx context.Context, c *domain.VerificationCode
 		`INSERT INTO email_verification_codes (user_id, code, failed_count, expires_at) VALUES ($1, $2, $3, $4)
 		 ON CONFLICT (user_id) DO UPDATE SET code = EXCLUDED.code, failed_count = EXCLUDED.failed_count,
 		        expires_at = EXCLUDED.expires_at`,
-		int64(c.AccountID()), c.Code(), c.FailedCount(), c.ExpiresAt())
+		c.AccountID().Int64(), c.Code(), c.FailedCount(), c.ExpiresAt())
 	return err
 }

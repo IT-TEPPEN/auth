@@ -220,7 +220,7 @@ func TestNextIDContinuesSequence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a.ID() != 42 {
+	if a.ID().Int64() != 42 {
 		t.Errorf("id = %d", a.ID())
 	}
 }
@@ -357,7 +357,7 @@ func TestVerifyEmail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	actor := app.Actor{AccountID: a.ID()}
+	actor := app.Actor{AccountID: a.ID().Int64()}
 	if err := f.svc.SendVerificationCode(ctx, actor); err != nil {
 		t.Fatal(err)
 	}

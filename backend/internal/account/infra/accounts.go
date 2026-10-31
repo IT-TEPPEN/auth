@@ -51,7 +51,7 @@ func scanAccount(row pgx.Row) (*domain.Account, error) {
 func (r *Accounts) NextID(ctx context.Context) (domain.ID, error) {
 	var id int64
 	err := r.db.Q(ctx).QueryRow(ctx, "SELECT nextval(pg_get_serial_sequence('users', 'id'))").Scan(&id)
-	return domain.ID(id), err
+	return domain.RestoreID(id), err
 }
 
 // FindByEmail は domain.Repository の実装。
@@ -61,7 +61,7 @@ func (r *Accounts) FindByEmail(ctx context.Context, email string) (*domain.Accou
 
 // FindByID は domain.Repository の実装。
 func (r *Accounts) FindByID(ctx context.Context, id domain.ID) (*domain.Account, error) {
-	return scanAccount(r.db.Q(ctx).QueryRow(ctx, accountSelect+"WHERE u.id = $1", int64(id)))
+	return scanAccount(r.db.Q(ctx).QueryRow(ctx, accountSelect+"WHERE u.id = $1", id.Int64()))
 }
 
 // Create は domain.Repository の実装。

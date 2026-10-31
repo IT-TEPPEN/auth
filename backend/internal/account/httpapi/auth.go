@@ -54,7 +54,7 @@ func (h *Handler) Register(api *gin.RouterGroup) {
 
 func actor(c *gin.Context) app.Actor {
 	p := httpx.PrincipalOf(c)
-	return app.Actor{AccountID: domain.ID(p.AccountID), IsAdmin: p.IsAdmin}
+	return app.Actor{AccountID: p.AccountID, IsAdmin: p.IsAdmin}
 }
 
 func (h *Handler) signUp(c *gin.Context) {
@@ -67,7 +67,7 @@ func (h *Handler) signUp(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	if err := h.sessions.StartSession(c, int64(a.ID())); err != nil {
+	if err := h.sessions.StartSession(c, a.ID().Int64()); err != nil {
 		writeError(c, err)
 		return
 	}
@@ -85,7 +85,7 @@ func (h *Handler) signIn(c *gin.Context) {
 		writeError(c, err)
 		return
 	}
-	if err := h.sessions.StartSession(c, int64(a.ID())); err != nil {
+	if err := h.sessions.StartSession(c, a.ID().Int64()); err != nil {
 		writeError(c, err)
 		return
 	}
@@ -100,7 +100,7 @@ func (h *Handler) createUser(c *gin.Context) {
 	if !ok {
 		return
 	}
-	a, err := h.svc.CreateUser(c, actor(c), app.CreateUserInput{
+	a, err := h.svc.CreateUser(c, actor(c), domain.NewUserInput{
 		Email: body["email"],
 		ProfileInput: domain.ProfileInput{
 			EmployeeNum: body["employee_num"], LastName: body["last_name"],
@@ -133,7 +133,7 @@ func (h *Handler) verifyEmail(c *gin.Context) {
 		return
 	}
 	// 検証済みになったことをトークンに反映するため、発行し直す
-	if err := h.sessions.StartSession(c, int64(a.AccountID)); err != nil {
+	if err := h.sessions.StartSession(c, a.AccountID); err != nil {
 		writeError(c, err)
 		return
 	}
@@ -189,5 +189,5 @@ func (h *Handler) updatePassword(c *gin.Context) {
 
 // accountResponse は、作ったアカウントの応答（Python 版の ReadAuthBase）。
 func accountResponse(a *domain.Account) gin.H {
-	return gin.H{"user_id": int64(a.ID()), "email": a.Email().String(), "validated": a.EmailVerified()}
+	return gin.H{"user_id": a.ID().Int64(), "email": a.Email().String(), "validated": a.EmailVerified()}
 }

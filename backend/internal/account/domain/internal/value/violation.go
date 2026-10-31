@@ -1,18 +1,8 @@
-// Package domain は、account コンテキスト（サインインする人のアカウント）のドメインの知識をまとめる。
-//
-// 値オブジェクト（メールアドレス、パスワード、社員番号など）は、正しい値でなければ作れない。
-// 外部（HTTP、データベース）には依存しない。
-package domain
+package value
 
 import (
 	"errors"
 	"fmt"
-)
-
-// 一意であるべき値の重複
-var (
-	ErrDuplicateEmail       = errors.New("メールアドレスはすでに登録されています")
-	ErrDuplicateEmployeeNum = errors.New("社員番号はすでに登録されています")
 )
 
 // Kind は、値が正しくない理由。
@@ -25,7 +15,7 @@ const (
 	KindInvalid  Kind = "invalid"   // 形式が正しくない
 )
 
-// Violation は、1 つの値が正しくないこと。
+// Violation は、1 つの値が正しくないこと。値オブジェクトを作る関数が返す。
 type Violation struct {
 	Kind Kind
 	Min  int // KindTooShort のときの下限
@@ -51,7 +41,7 @@ type FieldViolation struct {
 	Violation
 }
 
-// ValidationError は、正しくない値の一覧。
+// ValidationError は、正しくない値の一覧（入力の誤り）。
 type ValidationError struct {
 	Fields []FieldViolation
 }
@@ -73,15 +63,18 @@ func (v *Violations) Add(field string, err error) {
 	}
 }
 
-// Missing は、field に値がないことを記録する。
-func (v *Violations) Missing(field string) {
-	v.fields = append(v.fields, FieldViolation{Field: field, Violation: Violation{Kind: KindMissing}})
-}
-
 // Err は、違反があれば ValidationError を、なければ nil を返す。
 func (v *Violations) Err() error {
 	if len(v.fields) == 0 {
 		return nil
 	}
 	return &ValidationError{Fields: v.fields}
+}
+
+// Required は、未入力（nil）なら KindMissing の Violation を返す。
+func Required(s *string) (string, error) {
+	if s == nil {
+		return "", &Violation{Kind: KindMissing}
+	}
+	return *s, nil
 }

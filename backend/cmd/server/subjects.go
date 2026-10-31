@@ -4,7 +4,6 @@ import (
 	"context"
 
 	accountapp "github.com/IT-TEPPEN/auth/internal/account/app"
-	accountdomain "github.com/IT-TEPPEN/auth/internal/account/domain"
 	orgapp "github.com/IT-TEPPEN/auth/internal/organization/app"
 	sessiondomain "github.com/IT-TEPPEN/auth/internal/session/domain"
 )
@@ -17,7 +16,7 @@ type subjectReader struct {
 
 // Subject は sessionapp.SubjectReader の実装。
 func (r subjectReader) Subject(ctx context.Context, id sessiondomain.AccountID) (*sessiondomain.Subject, error) {
-	a, err := r.accounts.Account(ctx, accountdomain.ID(id))
+	a, err := r.accounts.Account(ctx, int64(id))
 	if err != nil || a == nil {
 		return nil, err
 	}
