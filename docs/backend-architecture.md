@@ -44,6 +44,7 @@ ADR-007 の表のとおり。`internal/archtest` が `go test ./...` で確か�
   - 例: session はトークンに氏名や組織を入れるため、`session/app.SubjectReader` を持ち、`cmd/server/subjects.go` が account と organization のユースケースでつなぐ
   - 例: account のハンドラーは、サインイン後にトークンを発行するため、`account/httpapi.SessionStarter` を持ち、session のハンドラーがそれを満たす
 - 保存済みの値から作り直す関数（`Restore...`、値を確かめない）は、同じコンテキストの `infra` だけが呼ぶ
+- domain の外では、domain の型を `domain.X{...}` で直接作らない（ファクトリーを使う）。すべてのフィールドが公開されている入れ物の型（入力・保存用・読み取り用の値）は除く
 
 ## domain の中
 

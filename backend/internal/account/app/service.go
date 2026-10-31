@@ -71,7 +71,7 @@ func (s *Service) SignUp(ctx context.Context, emailIn, passwordIn string) (*doma
 			return err
 		}
 		// Python 版と同じく、サインアップも成功した試行として記録する（送り元は記録しない）
-		return s.d.Attempts.Record(ctx, domain.SucceededAttempt(email.String(), domain.Origin{}))
+		return s.d.Attempts.Record(ctx, domain.SucceededAttempt(email.String(), domain.NewOrigin("", "")))
 	})
 	if err != nil {
 		return nil, err

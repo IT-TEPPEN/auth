@@ -231,3 +231,178 @@ func TestRulesDetectViolations(t *testing.T) {
 		}
 	}
 }
+
+// TestDomainValuesBuiltByFactories は、domain の外で、domain の型を複合リテラル（domain.X{...}）で直接作っていないことを確かめる。
+// 非公開のフィールドを持つ型（エンティティ・値オブジェクト）は、ファクトリー（New...・Restore...）でしか作らない。
+// すべてのフィールドが公開されている入れ物の型（入力・保存用・読み取り用の値）は、外で作ってよい。
+func TestDomainValuesBuiltByFactories(t *testing.T) {
+	pkgs := listPackages(t)
+	containers := domainContainers(t, pkgs)
+
+	for _, p := range pkgs {
+		from, _ := locate(p.ImportPath)
+		for _, name := range p.GoFiles {
+			path := filepath.Join(p.Dir, name)
+			file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// このファイルで、どの名前がどのコンテキストの domain（入り口）を指すか
+			facades := map[string]string{}
+			for _, imp := range file.Imports {
+				ip, _ := strconv.Unquote(imp.Path.Value)
+				to, ok := locate(ip)
+				if !ok || !isContext(to.top) || to.layer != "domain" || to.sub != "" || len(strings.Split(ip, "/")) != len(strings.Split(module+"/internal/x/domain", "/")) {
+					continue
+				}
+				local := "domain"
+				if imp.Name != nil {
+					local = imp.Name.Name
+				}
+				facades[local] = to.top
+			}
+			if from.layer == "domain" && isContext(from.top) {
+				continue // domain の中は対象外
+			}
+			ast.Inspect(file, func(n ast.Node) bool {
+				lit, ok := n.(*ast.CompositeLit)
+				if !ok {
+					return true
+				}
+				sel, ok := lit.Type.(*ast.SelectorExpr)
+				if !ok {
+					return true
+				}
+				x, ok := sel.X.(*ast.Ident)
+				if !ok {
+					return true
+				}
+				ctx, ok := facades[x.Name]
+				if !ok {
+					return true
+				}
+				if !containers[ctx+"."+sel.Sel.Name] {
+					t.Errorf("%s が %s.%s{...} を直接作っています（domain の型はファクトリー（New... など）で作ってください）", path, x.Name, sel.Sel.Name)
+				}
+				return true
+			})
+		}
+	}
+}
+
+// domainContainers は、各コンテキストの domain の入り口で公開している型のうち、
+// すべてのフィールドが公開されている構造体（外で作ってよい入れ物）を「コンテキスト.型名」で返す。
+func domainContainers(t *testing.T, pkgs []pkg) map[string]bool {
+	t.Helper()
+	// domain の中で定義された構造体が、入れ物かどうか（import パス.型名 → 入れ物か）
+	structs := map[string]bool{}
+	dirs := map[string]string{} // import パス → ディレクトリ
+	for _, p := range pkgs {
+		w, ok := locate(p.ImportPath)
+		if !ok || !isContext(w.top) || w.layer != "domain" {
+			continue
+		}
+		dirs[p.ImportPath] = p.Dir
+		for _, name := range p.GoFiles {
+			file, err := parser.ParseFile(token.NewFileSet(), filepath.Join(p.Dir, name), nil, parser.SkipObjectResolution)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, decl := range file.Decls {
+				gen, ok := decl.(*ast.GenDecl)
+				if !ok {
+					continue
+				}
+				for _, spec := range gen.Specs {
+					ts, ok := spec.(*ast.TypeSpec)
+					if !ok || ts.Assign.IsValid() {
+						continue
+					}
+					st, ok := ts.Type.(*ast.StructType)
+					if !ok {
+						continue
+					}
+					structs[p.ImportPath+"."+ts.Name.Name] = allFieldsExported(st)
+				}
+			}
+		}
+	}
+
+	// 入り口（domain 直下）の型エイリアスをたどる
+	containers := map[string]bool{}
+	for path, dir := range dirs {
+		w, _ := locate(path)
+		if w.sub != "" {
+			continue
+		}
+		matches, _ := filepath.Glob(filepath.Join(dir, "*.go"))
+		for _, f := range matches {
+			if strings.HasSuffix(f, "_test.go") {
+				continue
+			}
+			file, err := parser.ParseFile(token.NewFileSet(), f, nil, parser.SkipObjectResolution)
+			if err != nil {
+				t.Fatal(err)
+			}
+			imports := map[string]string{}
+			for _, imp := range file.Imports {
+				ip, _ := strconv.Unquote(imp.Path.Value)
+				imports[filepath.Base(ip)] = ip
+			}
+			for _, decl := range file.Decls {
+				gen, ok := decl.(*ast.GenDecl)
+				if !ok {
+					continue
+				}
+				for _, spec := range gen.Specs {
+					ts, ok := spec.(*ast.TypeSpec)
+					if !ok {
+						continue
+					}
+					target := path + "." + ts.Name.Name // 入り口で直接定義した型
+					if sel, ok := ts.Type.(*ast.SelectorExpr); ok && ts.Assign.IsValid() {
+						if x, ok := sel.X.(*ast.Ident); ok {
+							target = imports[x.Name] + "." + sel.Sel.Name
+						}
+					}
+					if structs[target] {
+						containers[w.top+"."+ts.Name.Name] = true
+					}
+				}
+			}
+		}
+	}
+	return containers
+}
+
+func allFieldsExported(st *ast.StructType) bool {
+	if len(st.Fields.List) == 0 {
+		return false
+	}
+	for _, f := range st.Fields.List {
+		if len(f.Names) == 0 {
+			// 埋め込み: 型名で判断する
+			name := ""
+			switch e := f.Type.(type) {
+			case *ast.Ident:
+				name = e.Name
+			case *ast.SelectorExpr:
+				name = e.Sel.Name
+			case *ast.StarExpr:
+				if id, ok := e.X.(*ast.Ident); ok {
+					name = id.Name
+				}
+			}
+			if !ast.IsExported(name) {
+				return false
+			}
+			continue
+		}
+		for _, n := range f.Names {
+			if !n.IsExported() {
+				return false
+			}
+		}
+	}
+	return true
+}
