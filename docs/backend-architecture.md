@@ -9,21 +9,18 @@ backend/
 │   └── subjects.go      session のポート（トークンの持ち主の情報）を、account と organization につなぐ
 └── internal/
     ├── account/         アカウント: サインアップ、サインイン、ロック、メールアドレス検証、パスワード再設定・変更、ユーザー作成
-    │   ├── domain/      domain.go（外に公開する入り口）と internal/ の下:
-    │   │                value（値オブジェクト）、model（Account・Profile・検証コード・パスワード設定用トークン・サインインの試行）、
-    │   │                policy（連続失敗の判定）、notification（知らせの文面）、repository（リポジトリのインターフェース）
-    │   ├── app/         ユースケースと、外部サービスのポート（パスワードのハッシュ、通知、トランザクション）
-    │   ├── infra/       リポジトリ（PostgreSQL）、パスワードのハッシュ（argon2id と移行したパスワード）、メールの通知
-    │   └── httpapi/     /api/auth のうち account の入り口、エラーの変換（UAU・UUI）
+    │   ├── domain/      domain.go（入り口）、internal/: value・model・policy・notification・repository
+    │   ├── app/         app.go（入り口）、internal/: port（ハッシュ・通知・トランザクション・ロック）・usecase
+    │   ├── infra/       infra.go（入り口）、internal/: postgres・password（argon2id と移行したパスワード）・mail
+    │   └── httpapi/     httpapi.go（入り口）、internal/: handler（/api/auth のうち account の分）・errmap（UAU・UUI）
     ├── session/         サインイン状態: トークンの発行・確認・リフレッシュ・サインアウト、JWKS
-    │   ├── domain/      domain.go と internal/ の下: model（リフレッシュセッション、トークンの持ち主、トークンのエラー）、
-    │   │                claims（トークンの中身）、repository
-    │   ├── app/         ユースケースと、ポート（トークンの署名、持ち主の情報、公開鍵）
-    │   ├── infra/       JWT（RS256）と署名鍵、リフレッシュセッション（PostgreSQL）
-    │   └── httpapi/     サインイン状態・サインアウト・リフレッシュ・JWKS、サインインを確かめるミドルウェア、エラーの変換（UTK）
+    │   ├── domain/      domain.go、internal/: model（リフレッシュセッション、トークンの持ち主、トークンのエラー）・claims・repository
+    │   ├── app/         app.go、internal/: port（トークンの署名、持ち主の情報、公開鍵）・usecase
+    │   ├── infra/       infra.go、internal/: token（JWT・署名鍵・JWKS）・postgres（リフレッシュセッション）
+    │   └── httpapi/     httpapi.go、internal/: handler（サインイン状態・サインアウト・リフレッシュ・JWKS・ミドルウェア）・errmap（UTK）
     ├── organization/    組織（今は、トークンに入れる組織名を読むだけ）
-    │   ├── app/
-    │   └── infra/
+    │   ├── app/         app.go、internal/: port・usecase
+    │   └── infra/       infra.go、internal/: postgres
     ├── platform/        技術的な共通部品（業務の知識は持たない）
     │   ├── config/      設定（環境変数）
     │   ├── database/    接続、マイグレーション（migrations/）、トランザクション
@@ -41,15 +38,16 @@ ADR-007 の表のとおり。`internal/archtest` が `go test ./...` で確か�
 
 - `domain` は標準ライブラリだけを使う
 - コンテキストどうしは import しない。必要なときは、使う側にポートを置き、`cmd/server` でつなぐ
-  - 例: session はトークンに氏名や組織を入れるため、`session/app.SubjectReader` を持ち、`cmd/server/subjects.go` が account と organization のユースケースでつなぐ
-  - 例: account のハンドラーは、サインイン後にトークンを発行するため、`account/httpapi.SessionStarter` を持ち、session のハンドラーがそれを満たす
-- 保存済みの値から作り直す関数（`Restore...`、値を確かめない）は、同じコンテキストの `infra` だけが呼ぶ
+  - 例: session はトークンに氏名や組織を入れるため、`session/app` の `SubjectReader` ポートを持ち、`cmd/server/subjects.go` が account と organization のユースケースでつなぐ
+  - 例: account のハンドラーは、サインイン後にトークンを発行するため、`account/httpapi` の `SessionStarter` ポートを持ち、session のハンドラーがそれを満たす
+- 保存済みの値から作り直す関数（`Restore...`、値を確かめない）は、同じコンテキストの `infra`（と domain の中）だけが呼ぶ
 - domain の外では、domain の型を `domain.X{...}` で直接作らない（ファクトリーを使う）。すべてのフィールドが公開されている入れ物の型（入力・保存用・読み取り用の値）は除く
 
-## domain の中
+## 層の中
 
-ADR-007 の「1.1 domain の中」のとおり。`domain/internal/` の下は Go の決まりで domain の外から import できないので、
-ほかの層は `domain.go` で公開したものだけを使う。中の依存の向き（`value ← model ← policy など ← 入り口`）は archtest で確かめる。
+ADR-007 の「1.1 層の中」のとおり。どの層も、入り口（`domain.go`・`app.go`・`infra.go`・`httpapi.go`）と `internal/` の下のパッケージに分ける。
+`internal/` の下は Go の決まりでその層の外から import できないので、ほかの層は入り口で公開したものだけを使う。
+中の依存の向き（domain は `value ← model ← それ以外`、app は `port ← usecase`、httpapi は `errmap ← handler`、infra は互いに import しない）は archtest で確かめる。
 
 ## ドメインモデル
 

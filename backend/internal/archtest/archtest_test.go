@@ -55,7 +55,8 @@ func listPackages(t *testing.T) []pkg {
 type where struct {
 	top   string // internal の直下（コンテキスト名、platform など）。cmd などは空
 	layer string // コンテキストの中の層（domain・app・infra・httpapi）
-	sub   string // domain/internal の下のパッケージ名（value・model など）。domain 直下（公開の入り口）は空
+	sub   string // 層の internal の下のパッケージ名（value・usecase など）。層の直下（公開の入り口）は空
+	depth int    // コンテキストの中のパスの深さ（入り口は 2、internal/<sub> は 4）
 }
 
 func locate(importPath string) (where, bool) {
@@ -68,9 +69,10 @@ func locate(importPath string) (where, bool) {
 	if len(parts) > 1 {
 		w.layer = parts[1]
 	}
-	if len(parts) > 3 && w.layer == "domain" && parts[2] == "internal" {
+	if len(parts) > 3 && parts[2] == "internal" {
 		w.sub = parts[3]
 	}
+	w.depth = len(parts)
 	return w, true
 }
 
@@ -87,40 +89,63 @@ func allowed(from, to where, toPath string) bool {
 		return false
 	}
 	same := to.top == from.top
-	// domain の外からは、domain の公開の入り口（domain 直下）だけを使う
-	if from.layer != "domain" && to.layer == "domain" && to.sub != "" {
+	// 同じ層の中は、層の中の依存の向き（allowedInLayer）に従う
+	if same && from.layer == to.layer {
+		return allowedInLayer(from.layer, from.sub, to.sub)
+	}
+	// 別の層（別のコンテキストを含む）は、その層の公開の入り口（層の直下）だけを使う
+	if isContext(to.top) && to.sub != "" {
 		return false
 	}
 	switch from.layer {
 	case "domain":
-		return same && to.layer == "domain" && allowedInDomain(from.sub, to.sub)
+		return false // domain は、ほかの層を import しない
 	case "app":
-		return (same && (to.layer == "domain" || to.layer == "app")) ||
-			toPath == module+"/internal/platform/secret"
+		return (same && to.layer == "domain") || toPath == module+"/internal/platform/secret"
 	case "infra":
-		return (same && to.layer != "httpapi") || to.top == "platform"
+		return (same && (to.layer == "domain" || to.layer == "app")) || to.top == "platform"
 	case "httpapi":
-		return (same && (to.layer == "app" || to.layer == "domain" || to.layer == "httpapi")) || to.top == "platform"
+		return (same && (to.layer == "app" || to.layer == "domain")) || to.top == "platform"
 	}
 	return false
 }
 
-// allowedInDomain は、domain の中の依存の向き。
+// layerBases は、各層の internal の下で、ほかのパッケージから使われる土台のパッケージ（左から順に下の土台）。
+// 土台は、自分より左の土台だけを import してよい。土台でないパッケージは、土台だけを import してよい（土台でないものどうしは import しない）。
 //
-//	value ← model ← それ以外（policy・notification・repository・claims など） ← domain 直下（公開の入り口）
-func allowedInDomain(from, to string) bool {
+//	domain:  value ← model ← それ以外（policy・notification・repository・claims など）
+//	app:     port ← それ以外（usecase）
+//	infra:   なし（postgres・token・password・mail などは、互いに import しない）
+//	httpapi: errmap ← それ以外（handler）
+var layerBases = map[string][]string{
+	"domain":  {"value", "model"},
+	"app":     {"port"},
+	"infra":   {},
+	"httpapi": {"errmap"},
+}
+
+// allowedInLayer は、同じ層の中の依存の向き。入り口（層の直下）は中のパッケージを公開し、中のパッケージは入り口を import しない。
+func allowedInLayer(layer, from, to string) bool {
 	switch {
 	case from == "":
-		return to != "" // 入り口は、中のパッケージを公開する
-	case to == "":
-		return false // 中のパッケージは、入り口を import しない
-	case from == "value":
+		return to != ""
+	case to == "" || from == to:
 		return false
-	case from == "model":
-		return to == "value"
-	default:
-		return to == "value" || to == "model"
 	}
+	bases := layerBases[layer]
+	index := func(sub string) int {
+		for i, b := range bases {
+			if b == sub {
+				return i
+			}
+		}
+		return -1
+	}
+	fi, ti := index(from), index(to)
+	if ti < 0 {
+		return false // 土台でないパッケージは import しない
+	}
+	return fi < 0 || ti < fi
 }
 
 func TestDependencyRules(t *testing.T) {
@@ -131,6 +156,10 @@ func TestDependencyRules(t *testing.T) {
 		}
 		if isContext(from.top) && !layers[from.layer] {
 			t.Errorf("%s: コンテキストの中は domain・app・infra・httpapi のどれかに置いてください", p.ImportPath)
+			continue
+		}
+		if isContext(from.top) && !(from.depth == 2 || (from.depth == 4 && from.sub != "")) {
+			t.Errorf("%s: 層の中は、入り口（層の直下）か internal/<名前> に置いてください", p.ImportPath)
 			continue
 		}
 		for _, imp := range p.Imports {
@@ -204,6 +233,17 @@ func TestRulesDetectViolations(t *testing.T) {
 	}{
 		{"account/app", "account/domain", true},
 		{"account/app", "account/infra", false},
+		{"account/app/internal/usecase", "account/domain", true},
+		{"account/app/internal/usecase", "account/app/internal/port", true},
+		{"account/app/internal/port", "account/app/internal/usecase", false},
+		{"account/app", "account/app/internal/usecase", true},
+		{"account/app/internal/usecase", "account/app", false},
+		{"account/infra/internal/postgres", "account/infra/internal/password", false},
+		{"account/infra/internal/mail", "account/app", true},
+		{"account/infra/internal/mail", "account/app/internal/port", false},
+		{"account/httpapi/internal/handler", "account/httpapi/internal/errmap", true},
+		{"account/httpapi/internal/errmap", "account/httpapi/internal/handler", false},
+		{"account/httpapi", "account/app/internal/usecase", false},
 		{"account/domain", "account/app", false},
 		{"account/infra", "account/app", true},
 		{"account/httpapi", "account/infra", false},
