@@ -3,7 +3,6 @@
 package notification
 
 import (
-	"github.com/IT-TEPPEN/auth/internal/account/domain/internal/model"
 	"github.com/IT-TEPPEN/auth/internal/account/domain/internal/value"
 )
 
@@ -45,7 +44,7 @@ func NewUserCreated(to value.Email, link string) Notification {
 		body: "あなたのメールアドレスで新規ユーザーが作成されました。\n" +
 			"以下のリセットパスワードページでパスワードを設定してください。\n\n" +
 			"リンク: " + link + "\n" +
-			"※リンクの有効期限は" + model.PurposeNewUser.LifetimeText() + "です。"}
+			"※リンクの有効期限は" + value.PurposeNewUser.LifetimeText() + "です。"}
 }
 
 // PasswordResetRequested は、パスワード再設定の案内。
@@ -54,15 +53,15 @@ func PasswordResetRequested(to value.Email, link string) Notification {
 		body: "パスワード再設定のリクエストがありました。\n" +
 			"以下のリンクからパスワードを再設定してください。\n\n" +
 			"リンク: " + link + "\n" +
-			"※リンクの有効期限は" + model.PurposeResetPassword.LifetimeText() + "です。"}
+			"※リンクの有効期限は" + value.PurposeResetPassword.LifetimeText() + "です。"}
 }
 
 // VerificationCodeIssued は、メールアドレス検証用のコードの知らせ。
-func VerificationCodeIssued(to value.Email, code string) Notification {
+func VerificationCodeIssued(to value.Email, code value.SixDigitCode) Notification {
 	return Notification{to: to.String(), subject: "メールアドレスの検証用コードの通知",
 		body: "あなたのメールアドレスで新規ユーザが作成されました。\n" +
 			"メールアドレスの検証が必要なため、サイトで以下の6桁のコードを入力してください。\n\n" +
-			"コード: [" + code + "]\n" +
+			"コード: [" + code.String() + "]\n" +
 			"有効期限は10分間です。"}
 }
 

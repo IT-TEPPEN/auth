@@ -60,7 +60,7 @@ func (m *Manager) Encode(ctx context.Context, claims Claims) (string, error) {
 }
 
 // Decode は app.TokenCodec の実装。
-func (m *Manager) Decode(ctx context.Context, raw, audience string) (Claims, error) {
+func (m *Manager) Decode(ctx context.Context, raw string, audience *domain.Audience) (Claims, error) {
 	if raw == "" {
 		return nil, domain.ErrTokenMissing
 	}
@@ -69,8 +69,8 @@ func (m *Manager) Decode(ctx context.Context, raw, audience string) (Claims, err
 		jwt.WithTimeFunc(m.now),
 		jwt.WithExpirationRequired(),
 	}
-	if audience != "" {
-		parserOpts = append(parserOpts, jwt.WithAudience(audience))
+	if audience != nil {
+		parserOpts = append(parserOpts, jwt.WithAudience(audience.String()))
 	}
 	claims := jwt.MapClaims{}
 	_, err := jwt.NewParser(parserOpts...).ParseWithClaims(raw, claims, func(t *jwt.Token) (any, error) {

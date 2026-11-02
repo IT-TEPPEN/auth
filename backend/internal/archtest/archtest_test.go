@@ -9,6 +9,7 @@ import (
 	"io"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -304,9 +305,10 @@ func TestDomainValuesBuiltByFactories(t *testing.T) {
 			if from.layer == "domain" && isContext(from.top) {
 				continue // domain の中は対象外
 			}
+			zeroWithErr := zeroValuesReturnedWithError(file)
 			ast.Inspect(file, func(n ast.Node) bool {
 				lit, ok := n.(*ast.CompositeLit)
-				if !ok {
+				if !ok || zeroWithErr[lit] {
 					return true
 				}
 				sel, ok := lit.Type.(*ast.SelectorExpr)
@@ -328,6 +330,28 @@ func TestDomainValuesBuiltByFactories(t *testing.T) {
 			})
 		}
 	}
+}
+
+// zeroValuesReturnedWithError は、エラーと一緒に返す空のリテラル（return T{}, err）を返す。
+// 値のないことを表すゼロ値なので、ファクトリーを通さなくてよい（受け取る側はエラーを見て値を使わない）。
+func zeroValuesReturnedWithError(file *ast.File) map[*ast.CompositeLit]bool {
+	allowed := map[*ast.CompositeLit]bool{}
+	ast.Inspect(file, func(n ast.Node) bool {
+		ret, ok := n.(*ast.ReturnStmt)
+		if !ok || len(ret.Results) < 2 {
+			return true
+		}
+		if last, ok := ret.Results[len(ret.Results)-1].(*ast.Ident); ok && last.Name == "nil" {
+			return true // エラーがない return では、ゼロ値を値として返している
+		}
+		for _, r := range ret.Results[:len(ret.Results)-1] {
+			if lit, ok := r.(*ast.CompositeLit); ok && len(lit.Elts) == 0 {
+				allowed[lit] = true
+			}
+		}
+		return true
+	})
+	return allowed
 }
 
 // domainContainers は、各コンテキストの domain の入り口で公開している型のうち、
@@ -445,4 +469,95 @@ func allFieldsExported(st *ast.StructType) bool {
 		}
 	}
 	return true
+}
+
+// 基本型をそのまま名前付けしてよい domain の型（値ではなく、結果や種類を表す列挙）。理由を書いて足す。
+var bareTypeAllowed = map[string]string{
+	"account/domain/internal/value.Kind":        "入力の誤りの種類（ValidationError の中身）。保存も受け渡しもしない",
+	"account/domain/internal/model.CheckResult": "検証コードを確かめた結果。ユースケースが分岐に使うだけ",
+}
+
+// basicTypes は、Go の基本型の名前。
+var basicTypes = map[string]bool{
+	"string": true, "bool": true, "byte": true, "rune": true,
+	"int": true, "int8": true, "int16": true, "int32": true, "int64": true,
+	"uint": true, "uint8": true, "uint16": true, "uint32": true, "uint64": true,
+	"float32": true, "float64": true,
+}
+
+// bareTypes は、基本型をそのまま名前付けした型（type X string など）の名前を返す。別名（type X = string）は除く。
+// こうした型は X("なんでも") と変換するだけで作れてしまい、値の決まりを確かめられない。
+func bareTypes(file *ast.File) []string {
+	var names []string
+	for _, d := range file.Decls {
+		g, ok := d.(*ast.GenDecl)
+		if !ok || g.Tok != token.TYPE {
+			continue
+		}
+		for _, s := range g.Specs {
+			ts := s.(*ast.TypeSpec)
+			if id, ok := ts.Type.(*ast.Ident); ok && ts.Assign == 0 && basicTypes[id.Name] {
+				names = append(names, ts.Name.Name)
+			}
+		}
+	}
+	return names
+}
+
+// TestDomainValuesAreNotBareTypes は、domain の値が、基本型の名前付けではなく、
+// 非公開のフィールドを持つ構造体（ファクトリーで作る値オブジェクト）になっていることを確かめる。
+func TestDomainValuesAreNotBareTypes(t *testing.T) {
+	for _, p := range listPackages(t) {
+		w, ok := locate(p.ImportPath)
+		if !ok || !isContext(w.top) || w.layer != "domain" {
+			continue
+		}
+		rel := strings.TrimPrefix(p.ImportPath, module+"/internal/")
+		for _, name := range p.GoFiles {
+			path := filepath.Join(p.Dir, name)
+			file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, typ := range bareTypes(file) {
+				if _, ok := bareTypeAllowed[rel+"."+typ]; !ok {
+					t.Errorf("%s の %s は基本型の名前付けです（非公開のフィールドを持つ構造体にして、ファクトリーで作ってください）", path, typ)
+				}
+			}
+		}
+	}
+}
+
+// TestValueRulesDetectViolations は、値の決まりのルールが、違反を見つけられることを確かめる。
+func TestValueRulesDetectViolations(t *testing.T) {
+	parse := func(src string) *ast.File {
+		t.Helper()
+		f, err := parser.ParseFile(token.NewFileSet(), "x.go", "package x\n"+src, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+
+	got := bareTypes(parse("type A string\ntype B int64\ntype C = string\ntype D struct{ v string }\ntype E []string"))
+	if strings.Join(got, ",") != "A,B" {
+		t.Errorf("bareTypes = %v", got)
+	}
+
+	f := parse(`
+func ok() (T, error)      { return domain.T{}, err }
+func value() (T, error)   { return domain.T{}, nil }
+func filled() (T, error)  { return domain.T{V: 1}, err }
+func single() T           { return domain.T{} }`)
+	allowed := zeroValuesReturnedWithError(f)
+	var lits []bool
+	ast.Inspect(f, func(n ast.Node) bool {
+		if lit, ok := n.(*ast.CompositeLit); ok {
+			lits = append(lits, allowed[lit])
+		}
+		return true
+	})
+	if want := []bool{true, false, false, false}; !slices.Equal(lits, want) {
+		t.Errorf("エラーと一緒に返すゼロ値だけを許す: got %v, want %v", lits, want)
+	}
 }

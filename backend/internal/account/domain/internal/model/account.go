@@ -37,6 +37,9 @@ func SignUp(id value.ID, email value.Email, hash value.PasswordHash) (*Account, 
 	if id.IsZero() {
 		return nil, value.ErrInvalidID
 	}
+	if hash.IsZero() {
+		return nil, value.ErrInvalidPasswordHash
+	}
 	return &Account{id: id, credential: credential{email: email, passwordHash: hash}}, nil
 }
 
@@ -45,6 +48,9 @@ func SignUp(id value.ID, email value.Email, hash value.PasswordHash) (*Account, 
 func CreateByAdmin(id value.ID, email value.Email, unusable value.PasswordHash, profile *Profile) (*Account, error) {
 	if id.IsZero() {
 		return nil, value.ErrInvalidID
+	}
+	if unusable.IsZero() {
+		return nil, value.ErrInvalidPasswordHash
 	}
 	if profile == nil {
 		return nil, errors.New("ユーザー情報が必要です")
@@ -90,13 +96,23 @@ func (a *Account) CanSignIn() bool { return !a.lock.locked }
 func (a *Account) VerifyEmail() { a.credential.emailVerified = true }
 
 // ChangePassword はパスワードを変える。パスワードを変えるとロックは解除される（再設定でのロック解除）。
-func (a *Account) ChangePassword(hash value.PasswordHash) {
+func (a *Account) ChangePassword(hash value.PasswordHash) error {
+	if hash.IsZero() {
+		return value.ErrInvalidPasswordHash
+	}
 	a.credential.passwordHash = hash
 	a.lock.locked = false
+	return nil
 }
 
 // Rehash は、同じパスワードを新しい方式のハッシュで持ち直す（ロックの状態は変えない）。
-func (a *Account) Rehash(hash value.PasswordHash) { a.credential.passwordHash = hash }
+func (a *Account) Rehash(hash value.PasswordHash) error {
+	if hash.IsZero() {
+		return value.ErrInvalidPasswordHash
+	}
+	a.credential.passwordHash = hash
+	return nil
+}
 
 // Lock はアカウントをロックする。
 func (a *Account) Lock(now time.Time) {

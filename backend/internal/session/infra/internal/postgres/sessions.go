@@ -22,23 +22,24 @@ func (r *Sessions) Save(ctx context.Context, s domain.RefreshSession) error {
 	_, err := r.db.Q(ctx).Exec(ctx,
 		`INSERT INTO refresh_sessions (user_id, session_key, audience, expires_at) VALUES ($1, $2, $3, $4)
 		 ON CONFLICT (user_id, session_key, audience) DO UPDATE SET expires_at = EXCLUDED.expires_at, updated_at = now()`,
-		int64(s.AccountID()), s.Key(), s.Audience(), s.ExpiresAt())
+		s.ID().AccountID().Int64(), s.ID().Key().String(), s.ID().Audience().String(), s.ExpiresAt())
 	return err
 }
 
 // Exists は domain.Repository の実装。
-func (r *Sessions) Exists(ctx context.Context, id domain.AccountID, key, audience string) (bool, error) {
+func (r *Sessions) Exists(ctx context.Context, id domain.RefreshSessionID) (bool, error) {
 	var ok bool
 	err := r.db.Q(ctx).QueryRow(ctx,
 		`SELECT EXISTS (SELECT 1 FROM refresh_sessions WHERE user_id = $1 AND session_key = $2 AND audience = $3)`,
-		int64(id), key, audience).Scan(&ok)
+		id.AccountID().Int64(), id.Key().String(), id.Audience().String()).Scan(&ok)
 	return ok, err
 }
 
 // Delete は domain.Repository の実装。
-func (r *Sessions) Delete(ctx context.Context, id domain.AccountID, key, audience string) error {
+func (r *Sessions) Delete(ctx context.Context, id domain.RefreshSessionID) error {
 	_, err := r.db.Q(ctx).Exec(ctx,
-		`DELETE FROM refresh_sessions WHERE user_id = $1 AND session_key = $2 AND audience = $3`, int64(id), key, audience)
+		`DELETE FROM refresh_sessions WHERE user_id = $1 AND session_key = $2 AND audience = $3`,
+		id.AccountID().Int64(), id.Key().String(), id.Audience().String())
 	return err
 }
 

@@ -20,19 +20,49 @@ func mustEmail(t *testing.T, s string) value.Email {
 
 func id(n int64) value.ID { return value.RestoreID(n) }
 
+func hash(s string) value.PasswordHash { return value.RestorePasswordHash("$test$" + s) }
+
+func code(s string) value.SixDigitCode { return value.RestoreSixDigitCode(s) }
+
 func TestEntitiesNeedIssuedID(t *testing.T) {
 	email := mustEmail(t, "a@example.com")
-	if _, err := SignUp(value.ID{}, email, "h"); !errors.Is(err, value.ErrInvalidID) {
+	if _, err := SignUp(value.ID{}, email, hash("h")); !errors.Is(err, value.ErrInvalidID) {
 		t.Errorf("SignUp: err = %v", err)
 	}
-	if _, err := NewAdmin(value.ID{}, email, "h"); !errors.Is(err, value.ErrInvalidID) {
+	if _, err := NewAdmin(value.ID{}, email, hash("h")); !errors.Is(err, value.ErrInvalidID) {
 		t.Errorf("NewAdmin: err = %v", err)
 	}
-	if _, err := NewVerificationCode(value.ID{}, "123456", time.Now()); !errors.Is(err, value.ErrInvalidID) {
+	if _, err := NewVerificationCode(value.ID{}, code("123456"), time.Now()); !errors.Is(err, value.ErrInvalidID) {
 		t.Errorf("NewVerificationCode: err = %v", err)
 	}
-	if _, err := NewPasswordToken(value.ID{}, PurposeNewUser, time.Now()); !errors.Is(err, value.ErrInvalidID) {
+	if _, err := NewPasswordToken(value.ID{}, value.PurposeNewUser, time.Now()); !errors.Is(err, value.ErrInvalidID) {
 		t.Errorf("NewPasswordToken: err = %v", err)
+	}
+}
+
+func TestEntitiesRejectZeroValues(t *testing.T) {
+	email := mustEmail(t, "a@example.com")
+	if _, err := SignUp(id(1), email, value.PasswordHash{}); !errors.Is(err, value.ErrInvalidPasswordHash) {
+		t.Errorf("SignUp: err = %v", err)
+	}
+	if _, err := CreateByAdmin(id(1), email, value.PasswordHash{}, AdminProfile()); !errors.Is(err, value.ErrInvalidPasswordHash) {
+		t.Errorf("CreateByAdmin: err = %v", err)
+	}
+	if _, err := NewVerificationCode(id(1), value.SixDigitCode{}, time.Now()); !errors.Is(err, value.ErrInvalidSixDigitCode) {
+		t.Errorf("NewVerificationCode: err = %v", err)
+	}
+	if _, err := NewPasswordToken(id(1), value.PasswordTokenPurpose{}, time.Now()); err == nil {
+		t.Error("NewPasswordToken: 用途がゼロ値でも作れました")
+	}
+	a, _ := SignUp(id(1), email, hash("old"))
+	if err := a.ChangePassword(value.PasswordHash{}); !errors.Is(err, value.ErrInvalidPasswordHash) {
+		t.Errorf("ChangePassword: err = %v", err)
+	}
+	if err := a.Rehash(value.PasswordHash{}); !errors.Is(err, value.ErrInvalidPasswordHash) {
+		t.Errorf("Rehash: err = %v", err)
+	}
+	if a.PasswordHash() != hash("old") {
+		t.Errorf("ゼロ値で上書きされました: %v", a.PasswordHash())
 	}
 }
 
@@ -89,7 +119,7 @@ func TestValidateNewPasswordUsesPasswordField(t *testing.T) {
 }
 
 func TestNewAdmin(t *testing.T) {
-	a, err := NewAdmin(id(1), mustEmail(t, "admin@example.com"), "h")
+	a, err := NewAdmin(id(1), mustEmail(t, "admin@example.com"), hash("h"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +129,7 @@ func TestNewAdmin(t *testing.T) {
 }
 
 func TestAddAdminProfile(t *testing.T) {
-	a, _ := SignUp(id(1), mustEmail(t, "admin@example.com"), "h")
+	a, _ := SignUp(id(1), mustEmail(t, "admin@example.com"), hash("h"))
 	if err := a.AddAdminProfile(); err != nil || !a.IsAdmin() || !a.Initialized() {
 		t.Fatalf("err = %v, account = %+v", err, a.Snapshot())
 	}
@@ -114,7 +144,7 @@ func TestSnapshotRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, _ := CreateByAdmin(id(7), mustEmail(t, "a@example.com"), "h", p)
+	a, _ := CreateByAdmin(id(7), mustEmail(t, "a@example.com"), hash("h"), p)
 	a.Lock(time.Unix(100, 0))
 
 	if got := RestoreAccount(a.Snapshot()).Snapshot(); !reflect.DeepEqual(got, a.Snapshot()) {
@@ -123,23 +153,27 @@ func TestSnapshotRoundTrip(t *testing.T) {
 }
 
 func TestChangePasswordUnlocks(t *testing.T) {
-	a, _ := SignUp(id(1), mustEmail(t, "a@example.com"), "old")
+	a, _ := SignUp(id(1), mustEmail(t, "a@example.com"), hash("old"))
 	a.Lock(time.Now())
 	if a.CanSignIn() {
 		t.Fatal("ロックしたのにサインインできます")
 	}
 
-	a.ChangePassword("new")
+	if err := a.ChangePassword(hash("new")); err != nil {
+		t.Fatal(err)
+	}
 
-	if !a.CanSignIn() || a.PasswordHash() != "new" {
+	if !a.CanSignIn() || a.PasswordHash() != hash("new") {
 		t.Errorf("account = %+v", a.Snapshot())
 	}
 }
 
 func TestRehashKeepsLock(t *testing.T) {
-	a, _ := SignUp(id(1), mustEmail(t, "a@example.com"), "old")
+	a, _ := SignUp(id(1), mustEmail(t, "a@example.com"), hash("old"))
 	a.Lock(time.Now())
-	a.Rehash("new")
+	if err := a.Rehash(hash("new")); err != nil {
+		t.Fatal(err)
+	}
 	if a.CanSignIn() {
 		t.Error("保存し直しでロックが解除されました")
 	}
@@ -147,7 +181,7 @@ func TestRehashKeepsLock(t *testing.T) {
 
 func TestVerificationCode(t *testing.T) {
 	now := time.Now()
-	c, err := NewVerificationCode(id(1), "123456", now)
+	c, err := NewVerificationCode(id(1), code("123456"), now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +193,7 @@ func TestVerificationCode(t *testing.T) {
 	if c.Check(&wrong, now) != CodeReissue {
 		t.Fatal("3 回目の間違いで作り直しにならない")
 	}
-	c.Reissue("654321", now)
+	c.Reissue(code("654321"), now)
 	if c.FailedCount() != 0 || c.Check(&right, now) != CodeMismatch {
 		t.Error("作り直した後は、新しいコードだけが一致する")
 	}
@@ -171,8 +205,8 @@ func TestVerificationCode(t *testing.T) {
 
 func TestPasswordTokenLifetime(t *testing.T) {
 	now := time.Now()
-	newUser, _ := NewPasswordToken(id(1), PurposeNewUser, now)
-	reset, _ := NewPasswordToken(id(1), PurposeResetPassword, now)
+	newUser, _ := NewPasswordToken(id(1), value.PurposeNewUser, now)
+	reset, _ := NewPasswordToken(id(1), value.PurposeResetPassword, now)
 	if got := newUser.ExpiresAt().Sub(now); got != 7*24*time.Hour {
 		t.Errorf("新規ユーザー: %v", got)
 	}

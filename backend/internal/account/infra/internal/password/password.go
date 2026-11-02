@@ -126,10 +126,13 @@ var _ app.PasswordHasher = Hasher{}
 // Hash は app.PasswordHasher の実装（argon2id）。
 func (Hasher) Hash(p domain.Password) (domain.PasswordHash, error) {
 	h, err := Hash(p.Plain())
-	return domain.PasswordHash(h), err
+	if err != nil {
+		return domain.PasswordHash{}, err
+	}
+	return domain.NewPasswordHash(h)
 }
 
 // Verify は app.PasswordHasher の実装。
 func (Hasher) Verify(hash domain.PasswordHash, plain string) (ok, needsRehash bool, err error) {
-	return Verify(string(hash), plain)
+	return Verify(hash.String(), plain)
 }

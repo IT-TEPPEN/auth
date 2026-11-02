@@ -42,6 +42,8 @@ func (s subjects) Subject(_ context.Context, id domain.AccountID) (*domain.Subje
 	return nil, nil
 }
 
+var id7, _ = domain.NewAccountID(7)
+
 func newService(t *testing.T) *app.Service {
 	t.Helper()
 	pool := pg.Connect(t, pg.NewDatabase(t))
@@ -56,7 +58,7 @@ func newService(t *testing.T) *app.Service {
 	accessKeys := infra.NewKeys(pool, infra.AccessToken, time.Hour, time.Hour)
 	return app.NewService(app.Deps{
 		Sessions:      infra.NewSessions(database.NewDB(pool)),
-		Subjects:      subjects{7: {AccountID: 7, Email: "a@example.com", Profile: &domain.SubjectProfile{LastName: "山田", FirstName: "太郎"}}},
+		Subjects:      subjects{id7: {AccountID: id7, Email: "a@example.com", Profile: &domain.SubjectProfile{LastName: "山田", FirstName: "太郎"}}},
 		AccessTokens:  infra.NewManager(accessKeys, "iss", time.Hour),
 		RefreshTokens: infra.NewManager(infra.NewKeys(pool, infra.RefreshToken, time.Hour, time.Hour), "iss", time.Hour),
 		AccessKeys:    accessKeys,

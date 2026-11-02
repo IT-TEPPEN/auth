@@ -24,7 +24,7 @@ func NewSignInAttempts(db *database.DB) *SignInAttempts { return &SignInAttempts
 func (r *SignInAttempts) Record(ctx context.Context, a domain.SignInAttempt) error {
 	_, err := r.db.Q(ctx).Exec(ctx,
 		`INSERT INTO sign_in_attempts (email, attempted_at, succeeded, failure_reason, ip_address, user_agent)
-		 VALUES ($1, clock_timestamp(), $2, $3, $4, $5)`, a.Email(), a.Succeeded(), a.FailureReason(), a.IP(), a.UserAgent())
+		 VALUES ($1, clock_timestamp(), $2, $3, $4, $5)`, a.Email(), a.Succeeded(), a.FailureReason().String(), a.IP(), a.UserAgent())
 	return err
 }
 
@@ -47,18 +47,18 @@ var _ domain.PasswordTokens = (*PasswordTokens)(nil)
 func NewPasswordTokens(db *database.DB) *PasswordTokens { return &PasswordTokens{db: db} }
 
 // Save は domain.PasswordTokens の実装。
-func (r *PasswordTokens) Save(ctx context.Context, value string, t domain.PasswordToken) error {
+func (r *PasswordTokens) Save(ctx context.Context, value domain.TokenSecret, t domain.PasswordToken) error {
 	_, err := r.db.Q(ctx).Exec(ctx,
 		`INSERT INTO password_tokens (token_hash, user_id, purpose, expires_at) VALUES ($1, $2, $3, $4)`,
-		secret.Hash(value), t.AccountID().Int64(), string(t.Purpose()), t.ExpiresAt())
+		secret.Hash(value.String()), t.AccountID().Int64(), t.Purpose().String(), t.ExpiresAt())
 	return err
 }
 
 // Find は domain.PasswordTokens の実装。
-func (r *PasswordTokens) Find(ctx context.Context, value string, purposes ...domain.PasswordTokenPurpose) (*domain.PasswordToken, error) {
+func (r *PasswordTokens) Find(ctx context.Context, value domain.TokenSecret, purposes ...domain.PasswordTokenPurpose) (*domain.PasswordToken, error) {
 	ps := make([]string, len(purposes))
 	for i, p := range purposes {
-		ps[i] = string(p)
+		ps[i] = p.String()
 	}
 	var (
 		id        int64
@@ -68,20 +68,24 @@ func (r *PasswordTokens) Find(ctx context.Context, value string, purposes ...dom
 	err := r.db.Q(ctx).QueryRow(ctx,
 		`SELECT user_id, purpose, expires_at FROM password_tokens
 		  WHERE token_hash = $1 AND purpose = ANY($2) AND expires_at > now()`,
-		secret.Hash(value), ps).Scan(&id, &purpose, &expiresAt)
+		secret.Hash(value.String()), ps).Scan(&id, &purpose, &expiresAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	t := domain.RestorePasswordToken(domain.RestoreID(id), domain.PasswordTokenPurpose(purpose), expiresAt)
+	p, err := domain.ParsePasswordTokenPurpose(purpose)
+	if err != nil {
+		return nil, err
+	}
+	t := domain.RestorePasswordToken(domain.RestoreID(id), p, expiresAt)
 	return &t, nil
 }
 
 // Delete は domain.PasswordTokens の実装。
-func (r *PasswordTokens) Delete(ctx context.Context, value string) error {
-	_, err := r.db.Q(ctx).Exec(ctx, "DELETE FROM password_tokens WHERE token_hash = $1", secret.Hash(value))
+func (r *PasswordTokens) Delete(ctx context.Context, value domain.TokenSecret) error {
+	_, err := r.db.Q(ctx).Exec(ctx, "DELETE FROM password_tokens WHERE token_hash = $1", secret.Hash(value.String()))
 	return err
 }
 
@@ -109,7 +113,7 @@ func (r *VerificationCodes) Find(ctx context.Context, id domain.ID) (*domain.Ver
 	if err != nil {
 		return nil, err
 	}
-	return domain.RestoreVerificationCode(id, code, failed, expiresAt), nil
+	return domain.RestoreVerificationCode(id, domain.RestoreSixDigitCode(code), failed, expiresAt), nil
 }
 
 // Save は domain.VerificationCodes の実装。あれば置き換える。
@@ -118,6 +122,6 @@ func (r *VerificationCodes) Save(ctx context.Context, c *domain.VerificationCode
 		`INSERT INTO email_verification_codes (user_id, code, failed_count, expires_at) VALUES ($1, $2, $3, $4)
 		 ON CONFLICT (user_id) DO UPDATE SET code = EXCLUDED.code, failed_count = EXCLUDED.failed_count,
 		        expires_at = EXCLUDED.expires_at`,
-		c.AccountID().Int64(), c.Code(), c.FailedCount(), c.ExpiresAt())
+		c.AccountID().Int64(), c.Code().String(), c.FailedCount(), c.ExpiresAt())
 	return err
 }

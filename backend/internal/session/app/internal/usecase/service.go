@@ -59,7 +59,15 @@ type Tokens struct {
 
 // Issue は、このアプリ用のアクセストークンとリフレッシュトークンを発行する。
 func (s *Service) Issue(ctx context.Context, accountID int64) (*Tokens, error) {
-	id := domain.AccountID(accountID)
+	id, err := domain.NewAccountID(accountID)
+	if err != nil {
+		return nil, err
+	}
+	return s.issue(ctx, id)
+}
+
+func (s *Service) issue(ctx context.Context, id domain.AccountID) (*Tokens, error) {
+	aud := domain.DefaultAudience()
 	subject, err := s.d.Subjects.Subject(ctx, id)
 	if err != nil {
 		return nil, err
@@ -67,15 +75,24 @@ func (s *Service) Issue(ctx context.Context, accountID int64) (*Tokens, error) {
 	if subject == nil {
 		return nil, ErrRefreshSessionNotFound
 	}
-	access, err := s.d.AccessTokens.Encode(ctx, domain.AccessClaims(*subject, domain.DefaultAudience))
+	access, err := s.d.AccessTokens.Encode(ctx, domain.AccessClaims(*subject, aud))
 	if err != nil {
 		return nil, err
 	}
-	key, err := secret.RandomString(32)
+	// リフレッシュセッションは、ランダムな値で区別する
+	raw, err := secret.RandomString(32)
 	if err != nil {
 		return nil, err
 	}
-	rs, err := domain.NewRefreshSession(id, key, domain.DefaultAudience, s.d.Now().Add(s.d.RefreshTokens.Lifetime()))
+	key, err := domain.NewSessionKey(raw)
+	if err != nil {
+		return nil, err
+	}
+	sid, err := domain.NewRefreshSessionID(id, key, aud)
+	if err != nil {
+		return nil, err
+	}
+	rs, err := domain.NewRefreshSession(sid, s.d.Now().Add(s.d.RefreshTokens.Lifetime()))
 	if err != nil {
 		return nil, err
 	}
@@ -86,7 +103,7 @@ func (s *Service) Issue(ctx context.Context, accountID int64) (*Tokens, error) {
 	if err != nil {
 		return nil, err
 	}
-	claims, err := s.d.AccessTokens.Decode(ctx, access, domain.DefaultAudience)
+	claims, err := s.d.AccessTokens.Decode(ctx, access, &aud)
 	if err != nil {
 		return nil, err
 	}
@@ -95,10 +112,14 @@ func (s *Service) Issue(ctx context.Context, accountID int64) (*Tokens, error) {
 
 // Authenticate は、アクセストークンを確かめて、操作する人を返す。audience が空ならこのアプリ用として確かめる。
 func (s *Service) Authenticate(ctx context.Context, raw, audience string) (*Principal, error) {
-	if audience == "" {
-		audience = domain.DefaultAudience
+	aud := domain.DefaultAudience()
+	if audience != "" {
+		var err error
+		if aud, err = domain.NewAudience(audience); err != nil {
+			return nil, err
+		}
 	}
-	claims, err := s.d.AccessTokens.Decode(ctx, raw, audience)
+	claims, err := s.d.AccessTokens.Decode(ctx, raw, &aud)
 	switch {
 	case err == nil:
 		return principalFrom(claims), nil
@@ -118,22 +139,22 @@ func (s *Service) Authenticate(ctx context.Context, raw, audience string) (*Prin
 // Python 版と同じく、使ったリフレッシュトークンは期限まで有効なままにする
 // （同時に届いた複数のリクエストが、それぞれリフレッシュしても失敗しないように）。
 func (s *Service) Refresh(ctx context.Context, raw string) (*Tokens, error) {
-	claims, err := s.d.RefreshTokens.Decode(ctx, raw, "")
+	claims, err := s.d.RefreshTokens.Decode(ctx, raw, nil)
 	if err != nil {
 		return nil, ErrInvalidRefreshToken
 	}
-	id, key, ok := domain.ParseRefreshClaims(claims)
+	sid, ok := domain.ParseRefreshClaims(claims, domain.DefaultAudience())
 	if !ok {
 		return nil, ErrInvalidRefreshToken
 	}
-	exists, err := s.d.Sessions.Exists(ctx, id, key, domain.DefaultAudience)
+	exists, err := s.d.Sessions.Exists(ctx, sid)
 	if err != nil {
 		return nil, err
 	}
 	if !exists {
 		return nil, ErrRefreshSessionNotFound
 	}
-	return s.Issue(ctx, int64(id))
+	return s.issue(ctx, sid.AccountID())
 }
 
 // SignOut は、リフレッシュトークンのセッションを無効にする。
@@ -145,11 +166,11 @@ func (s *Service) SignOut(ctx context.Context, raw string) error {
 	if err != nil {
 		return nil // 無効にするものがない
 	}
-	id, key, ok := domain.ParseRefreshClaims(claims)
+	sid, ok := domain.ParseRefreshClaims(claims, domain.DefaultAudience())
 	if !ok {
 		return nil
 	}
-	return s.d.Sessions.Delete(ctx, id, key, domain.DefaultAudience)
+	return s.d.Sessions.Delete(ctx, sid)
 }
 
 // JWKS は、アクセストークンを検証するための公開鍵の一覧を返す。

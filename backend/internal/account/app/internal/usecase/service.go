@@ -90,7 +90,7 @@ func (s *Service) SignUp(ctx context.Context, emailIn, passwordIn string) (*doma
 // 3 回続けて間違えると警告を、5 回続けて間違えるとロックして知らせる。
 func (s *Service) SignIn(ctx context.Context, email, plain string, from Origin) (*domain.Account, error) {
 	origin := domain.NewOrigin(from.IP, from.UserAgent)
-	fail := func(reason string) error {
+	fail := func(reason domain.FailureReason) error {
 		if err := s.d.Attempts.Record(ctx, domain.FailedAttempt(email, reason, origin)); err != nil {
 			return err
 		}
@@ -127,8 +127,7 @@ func (s *Service) SignIn(ctx context.Context, email, plain string, from Origin) 
 	// Python 版から移したパスワードは、新しい方式で保存し直す
 	if rehash {
 		if pw, err := domain.NewPassword(plain); err == nil {
-			if hash, err := s.d.Hasher.Hash(pw); err == nil {
-				a.Rehash(hash)
+			if hash, err := s.d.Hasher.Hash(pw); err == nil && a.Rehash(hash) == nil {
 				if err := s.d.Accounts.Update(ctx, a); err != nil {
 					return nil, err
 				}
@@ -175,7 +174,16 @@ func (s *Service) CreateUser(ctx context.Context, actor Actor, in CreateUserInpu
 	if err != nil {
 		return nil, err
 	}
-	unusable, err := s.unusablePassword()
+	// パスワードは、誰も知らない値のハッシュにしておく（案内のメールから設定するまでサインインできない）
+	random, err := secret.RandomString(32)
+	if err != nil {
+		return nil, err
+	}
+	pw, err := domain.NewPassword(random)
+	if err != nil {
+		return nil, err
+	}
+	unusable, err := s.d.Hasher.Hash(pw)
 	if err != nil {
 		return nil, err
 	}
@@ -225,11 +233,15 @@ func (s *Service) SendPasswordResetLink(ctx context.Context, email string) error
 
 // ExchangeResetCode は、メールのリンクのコードを使い、新しいパスワードを設定するためのトークンと期限を返す。
 // リンクのコードは一度しか使えない。
-func (s *Service) ExchangeResetCode(ctx context.Context, code string) (string, time.Time, error) {
+func (s *Service) ExchangeResetCode(ctx context.Context, rawCode string) (string, time.Time, error) {
+	code, err := domain.NewTokenSecret(rawCode)
+	if err != nil {
+		return "", time.Time{}, ErrPasswordTokenNotFound
+	}
 	var next string
 	var expiresAt time.Time
-	err := s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		t, err := s.d.PasswordTokens.Find(ctx, code, domain.LinkPurposes...)
+	err = s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		t, err := s.d.PasswordTokens.Find(ctx, code, domain.LinkPurposes()...)
 		if err != nil {
 			return err
 		}
@@ -243,17 +255,29 @@ func (s *Service) ExchangeResetCode(ctx context.Context, code string) (string, t
 		if err != nil {
 			return err
 		}
-		if next, err = secret.RandomString(64); err != nil {
+		raw, err := secret.RandomString(64)
+		if err != nil {
 			return err
 		}
-		expiresAt = nt.ExpiresAt()
-		return s.d.PasswordTokens.Save(ctx, next, nt)
+		token, err := domain.NewTokenSecret(raw)
+		if err != nil {
+			return err
+		}
+		next, expiresAt = raw, nt.ExpiresAt()
+		return s.d.PasswordTokens.Save(ctx, token, nt)
 	})
-	return next, expiresAt, err
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	return next, expiresAt, nil
 }
 
 // ResetPassword は、ExchangeResetCode のトークンでパスワードを設定する（ロックも解除される）。
-func (s *Service) ResetPassword(ctx context.Context, resetToken, newPassword string) error {
+func (s *Service) ResetPassword(ctx context.Context, rawToken, newPassword string) error {
+	resetToken, err := domain.NewTokenSecret(rawToken)
+	if err != nil {
+		return ErrPasswordTokenNotFound
+	}
 	return s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		t, err := s.d.PasswordTokens.Find(ctx, resetToken, domain.PurposeSetNewPassword)
 		if err != nil {
@@ -301,7 +325,9 @@ func (s *Service) changePassword(ctx context.Context, a *domain.Account, plain *
 	if err != nil {
 		return err
 	}
-	a.ChangePassword(hash)
+	if err := a.ChangePassword(hash); err != nil {
+		return err
+	}
 	return s.d.Accounts.Update(ctx, a)
 }
 
@@ -311,7 +337,11 @@ func (s *Service) SendVerificationCode(ctx context.Context, actor Actor) error {
 	if err != nil {
 		return err
 	}
-	code, err := secret.RandomDigits(6)
+	raw, err := secret.RandomDigits(6)
+	if err != nil {
+		return err
+	}
+	code, err := domain.NewSixDigitCode(raw)
 	if err != nil {
 		return err
 	}
@@ -348,7 +378,11 @@ func (s *Service) VerifyEmail(ctx context.Context, actor Actor, input *string) e
 		}
 		return ErrVerificationCodeMismatch
 	default:
-		code, err := secret.RandomDigits(6)
+		raw, err := secret.RandomDigits(6)
+		if err != nil {
+			return err
+		}
+		code, err := domain.NewSixDigitCode(raw)
 		if err != nil {
 			return err
 		}
@@ -378,32 +412,24 @@ func (s *Service) findActor(ctx context.Context, actor Actor) (*domain.Account, 
 	return a, nil
 }
 
+// issuePasswordToken は、パスワード設定用のトークンを保存し、メールのリンクに入れる値を返す。
 func (s *Service) issuePasswordToken(ctx context.Context, id domain.ID, purpose domain.PasswordTokenPurpose) (string, error) {
 	t, err := domain.NewPasswordToken(id, purpose, s.d.Now())
 	if err != nil {
 		return "", err
 	}
-	code, err := secret.RandomString(64)
+	raw, err := secret.RandomString(64)
+	if err != nil {
+		return "", err
+	}
+	code, err := domain.NewTokenSecret(raw)
 	if err != nil {
 		return "", err
 	}
 	if err := s.d.PasswordTokens.Save(ctx, code, t); err != nil {
 		return "", err
 	}
-	return code, nil
-}
-
-// unusablePassword は、誰も知らないパスワードのハッシュ（パスワードを設定するまでサインインできない）。
-func (s *Service) unusablePassword() (domain.PasswordHash, error) {
-	v, err := secret.RandomString(32)
-	if err != nil {
-		return "", err
-	}
-	pw, err := domain.NewPassword(v)
-	if err != nil {
-		return "", err
-	}
-	return s.d.Hasher.Hash(pw)
+	return code.String(), nil
 }
 
 // Account は、アカウントを返す（session コンテキストがトークンの中身を作るため）。なければ nil。

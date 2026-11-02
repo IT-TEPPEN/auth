@@ -1,19 +1,22 @@
 // Package claims は、トークンの中身（アクセストークン・リフレッシュトークンに入れる項目）の決まりをまとめる。
-// import してよいのは model だけ。
+// import してよいのは value と model だけ。
 package claims
 
-import "github.com/IT-TEPPEN/auth/internal/session/domain/internal/model"
+import (
+	"github.com/IT-TEPPEN/auth/internal/session/domain/internal/model"
+	"github.com/IT-TEPPEN/auth/internal/session/domain/internal/value"
+)
 
 // AccessClaims は、アクセストークンの中身（Python 版と同じ項目）。
 //
 // ユーザー情報が未登録なら、氏名・社員番号・管理者・組織の項目を入れない。
 // 発行の時刻（iat・exp）や jti などは、署名するときに加える。
-func AccessClaims(s model.Subject, audience string) map[string]any {
+func AccessClaims(s model.Subject, audience value.Audience) map[string]any {
 	c := map[string]any{
-		"id":          int64(s.AccountID),
+		"id":          s.AccountID.Int64(),
 		"email":       s.Email,
 		"validated":   s.EmailVerified,
-		"aud":         audience,
+		"aud":         audience.String(),
 		"initialized": s.Profile != nil,
 	}
 	p := s.Profile
@@ -38,16 +41,23 @@ func AccessClaims(s model.Subject, audience string) map[string]any {
 	return c
 }
 
-// RefreshClaims は、リフレッシュトークンの中身。
+// RefreshClaims は、リフレッシュトークンの中身。宛先は入れない（リフレッシュトークンは、このアプリだけが受け取る）。
 func RefreshClaims(s model.RefreshSession) map[string]any {
-	return map[string]any{"id": int64(s.AccountID()), "key": s.Key()}
+	return map[string]any{"id": s.ID().AccountID().Int64(), "key": s.ID().Key().String()}
 }
 
-// ParseRefreshClaims は、リフレッシュトークンの中身から、セッションを区別する値を読む。
-func ParseRefreshClaims(c map[string]any) (id model.AccountID, key string, ok bool) {
-	n, okID := Int64Claim(c, "id")
-	key, okKey := c["key"].(string)
-	return model.AccountID(n), key, okID && okKey && n > 0
+// ParseRefreshClaims は、リフレッシュトークンの中身から、セッションを特定する値の組を作る。
+// 宛先はトークンに入っていないので、呼ぶ側が渡す。
+func ParseRefreshClaims(c map[string]any, audience value.Audience) (model.RefreshSessionID, bool) {
+	n, _ := Int64Claim(c, "id")
+	rawKey, _ := c["key"].(string)
+	id, errID := value.NewAccountID(n)
+	key, errKey := value.NewSessionKey(rawKey)
+	if errID != nil || errKey != nil {
+		return model.RefreshSessionID{}, false
+	}
+	sid, err := model.NewRefreshSessionID(id, key, audience)
+	return sid, err == nil
 }
 
 // Int64Claim は、トークンの中身の数値を読む（JSON の数値は float64 になる）。

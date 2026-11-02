@@ -14,7 +14,7 @@ backend/
     │   ├── infra/       infra.go（入り口）、internal/: postgres・password（argon2id と移行したパスワード）・mail
     │   └── httpapi/     httpapi.go（入り口）、internal/: handler（/api/auth のうち account の分）・errmap（UAU・UUI）
     ├── session/         サインイン状態: トークンの発行・確認・リフレッシュ・サインアウト、JWKS
-    │   ├── domain/      domain.go、internal/: model（リフレッシュセッション、トークンの持ち主、トークンのエラー）・claims・repository
+    │   ├── domain/      domain.go、internal/: value（アカウントの ID・セッションを区別する値・宛先）・model（リフレッシュセッション、トークンの持ち主、トークンのエラー）・claims・repository
     │   ├── app/         app.go、internal/: port（トークンの署名、持ち主の情報、公開鍵）・usecase
     │   ├── infra/       infra.go、internal/: token（JWT・署名鍵・JWKS）・postgres（リフレッシュセッション）
     │   └── httpapi/     httpapi.go、internal/: handler（サインイン状態・サインアウト・リフレッシュ・JWKS・ミドルウェア）・errmap（UTK）
@@ -41,7 +41,8 @@ ADR-007 の表のとおり。`internal/archtest` が `go test ./...` で確か�
   - 例: session はトークンに氏名や組織を入れるため、`session/app` の `SubjectReader` ポートを持ち、`cmd/server/subjects.go` が account と organization のユースケースでつなぐ
   - 例: account のハンドラーは、サインイン後にトークンを発行するため、`account/httpapi` の `SessionStarter` ポートを持ち、session のハンドラーがそれを満たす
 - 保存済みの値から作り直す関数（`Restore...`、値を確かめない）は、同じコンテキストの `infra`（と domain の中）だけが呼ぶ
-- domain の外では、domain の型を `domain.X{...}` で直接作らない（ファクトリーを使う）。すべてのフィールドが公開されている入れ物の型（入力・保存用・読み取り用の値）は除く
+- domain の外では、domain の型を `domain.X{...}` で直接作らない（ファクトリーを使う）。すべてのフィールドが公開されている入れ物の型（入力・保存用・読み取り用の値）と、エラーと一緒に返すゼロ値（`return domain.X{}, err`）は除く
+- domain の値は、基本型の名前付け（`type X string`）にしない（非公開のフィールドを持つ構造体にする）。結果や種類を表す列挙だけは、archtest に理由を書いて許す
 
 ## 層の中
 
@@ -53,6 +54,10 @@ ADR-007 の「1.1 層の中」のとおり。どの層も、入り口（`domain.
 
 - エンティティと値オブジェクトのフィールドは非公開。値は getter で読み、状態はメソッドでだけ変わる
 - 作る関数は、値を確かめる「新規作成」と、リポジトリが使う「`Restore...`」だけ
+- 値オブジェクトは `value`、エンティティは `model` に置く（account も session も同じ）。`model` の型は値オブジェクトを組み合わせて作る
+  - account: ID・メールアドレス・パスワード・ハッシュ・社員番号・氏名・PHS 番号・組織の ID・6 桁の検証コード・トークンの値と用途・サインインの失敗の理由
+  - session: アカウントの ID・セッションを区別する値・トークンの宛先。リフレッシュセッションは、この 3 つの組（`RefreshSessionID`）で特定する
+  - サインインの試行に記録するメールアドレスだけは、入力されたままの文字列にする（存在しない値や形式が正しくない値も記録するため）
 - ID は値オブジェクト（`value.ID`）。「1 以上」という決まりはここだけにある。エンティティを作る前に払い出し（`Repository.NextID`、DB のシーケンス）、エンティティは `IsZero` で払い出し済みかを確かめる
 - 複数の値にまたがる入力の確かめ方（サインアップ、管理者が作るユーザー、新しいパスワード）は `model` にあり、ユースケースはそれを呼ぶだけ
 - `Account` は、資格情報（`credential`）・ロックの状態（`lockState`）・ユーザー情報（`Profile`）を名前付きのフィールドで持つ。埋め込みは使わない

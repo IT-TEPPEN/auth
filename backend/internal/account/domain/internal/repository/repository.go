@@ -33,10 +33,10 @@ type SignInAttempts interface {
 
 // PasswordTokens は、パスワード設定用のトークンを、値（秘密）と結びつけて保存する。
 type PasswordTokens interface {
-	Save(ctx context.Context, secret string, t model.PasswordToken) error
+	Save(ctx context.Context, secret value.TokenSecret, t model.PasswordToken) error
 	// Find は、期限内で、用途が purposes のいずれかのトークンを返す。なければ nil。
-	Find(ctx context.Context, secret string, purposes ...model.PasswordTokenPurpose) (*model.PasswordToken, error)
-	Delete(ctx context.Context, secret string) error
+	Find(ctx context.Context, secret value.TokenSecret, purposes ...value.PasswordTokenPurpose) (*model.PasswordToken, error)
+	Delete(ctx context.Context, secret value.TokenSecret) error
 }
 
 // VerificationCodes は、メールアドレス検証用のコードを保存する（1 アカウントに 1 つ）。

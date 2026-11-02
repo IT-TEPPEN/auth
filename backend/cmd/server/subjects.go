@@ -16,7 +16,7 @@ type subjectReader struct {
 
 // Subject は sessionapp.SubjectReader の実装。
 func (r subjectReader) Subject(ctx context.Context, id sessiondomain.AccountID) (*sessiondomain.Subject, error) {
-	a, err := r.accounts.Account(ctx, int64(id))
+	a, err := r.accounts.Account(ctx, id.Int64())
 	if err != nil || a == nil {
 		return nil, err
 	}
@@ -35,11 +35,11 @@ func (r subjectReader) Subject(ctx context.Context, id sessiondomain.AccountID) 
 		s.Profile.PhsNumber = &v
 	}
 	if orgID := p.OrganizationID(); orgID != nil {
-		names, err := r.organizations.Names(ctx, *orgID)
+		names, err := r.organizations.Names(ctx, orgID.Int64())
 		if err != nil {
 			return nil, err
 		}
-		o := &sessiondomain.Organization{ID: *orgID}
+		o := &sessiondomain.Organization{ID: orgID.Int64()}
 		if names != nil {
 			o.Name, o.FullName = names.Name, names.FullName
 		}

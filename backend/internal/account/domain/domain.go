@@ -3,7 +3,8 @@
 // 中身は domain/internal の下にあり、Go の internal の決まりで、domain の外からは直接 import できない。
 // ほかの層（app・infra・httpapi）は、このファイルで公開したものだけを使う。
 //
-//	internal/value         値オブジェクトと入力の誤り（ID、Email、Password、社員番号、氏名、PHS 番号）
+//	internal/value         値オブジェクトと入力の誤り（ID、Email、Password、ハッシュ、社員番号、氏名、PHS 番号、組織の ID、
+//	                       検証コード、トークンの値と用途、サインインの失敗の理由）
 //	internal/model         エンティティと部品（Account、Profile、検証コード、パスワード設定用トークン、サインインの試行）
 //	internal/policy        ドメインのルール（連続失敗の判定）
 //	internal/notification  知らせの文面
@@ -23,13 +24,32 @@ import (
 // ---- 値オブジェクト（internal/value） ----
 
 type (
-	ID           = value.ID
-	Email        = value.Email
-	Password     = value.Password
-	PasswordHash = value.PasswordHash
-	EmployeeNum  = value.EmployeeNum
-	PersonName   = value.PersonName
-	PhsNumber    = value.PhsNumber
+	ID                   = value.ID
+	Email                = value.Email
+	Password             = value.Password
+	PasswordHash         = value.PasswordHash
+	EmployeeNum          = value.EmployeeNum
+	PersonName           = value.PersonName
+	PhsNumber            = value.PhsNumber
+	OrganizationID       = value.OrganizationID
+	SixDigitCode         = value.SixDigitCode
+	TokenSecret          = value.TokenSecret
+	PasswordTokenPurpose = value.PasswordTokenPurpose
+	FailureReason        = value.FailureReason
+)
+
+// パスワード設定用のトークンの用途
+var (
+	PurposeNewUser        = value.PurposeNewUser
+	PurposeResetPassword  = value.PurposeResetPassword
+	PurposeSetNewPassword = value.PurposeSetNewPassword
+)
+
+// サインインの失敗の理由
+var (
+	FailureEmailNotFound     = value.FailureEmailNotFound
+	FailurePasswordIncorrect = value.FailurePasswordIncorrect
+	FailureLocked            = value.FailureLocked
 )
 
 // NewID は、外から受け取った ID を確かめる。
@@ -40,6 +60,26 @@ func NewEmail(s string) (Email, error) { return value.NewEmail(s) }
 
 // NewPassword は、パスワードの文字数を確かめる。
 func NewPassword(s string) (Password, error) { return value.NewPassword(s) }
+
+// NewPasswordHash は、ハッシュの形式を確かめる（ハッシュを作る infra が使う）。
+func NewPasswordHash(s string) (PasswordHash, error) { return value.NewPasswordHash(s) }
+
+// NewOrganizationID は、所属組織の ID を確かめる。
+func NewOrganizationID(v int64) (OrganizationID, error) { return value.NewOrganizationID(v) }
+
+// NewSixDigitCode は、6 桁の数字かを確かめる。
+func NewSixDigitCode(s string) (SixDigitCode, error) { return value.NewSixDigitCode(s) }
+
+// NewTokenSecret は、トークンの値を確かめる（空は不可）。
+func NewTokenSecret(s string) (TokenSecret, error) { return value.NewTokenSecret(s) }
+
+// ParsePasswordTokenPurpose は、保存されている値から用途を読む。
+func ParsePasswordTokenPurpose(s string) (PasswordTokenPurpose, error) {
+	return value.ParsePasswordTokenPurpose(s)
+}
+
+// LinkPurposes は、メールのリンクのコードとして受け付ける用途。
+func LinkPurposes() []PasswordTokenPurpose { return value.LinkPurposes() }
 
 // ---- 入力の誤り（internal/value） ----
 
@@ -66,8 +106,7 @@ type (
 	VerificationCode = model.VerificationCode
 	CheckResult      = model.CheckResult
 
-	PasswordToken        = model.PasswordToken
-	PasswordTokenPurpose = model.PasswordTokenPurpose
+	PasswordToken = model.PasswordToken
 
 	SignInAttempt = model.SignInAttempt
 	Origin        = model.Origin
@@ -77,22 +116,14 @@ const (
 	CodeVerified = model.CodeVerified
 	CodeMismatch = model.CodeMismatch
 	CodeReissue  = model.CodeReissue
-
-	PurposeNewUser        = model.PurposeNewUser
-	PurposeResetPassword  = model.PurposeResetPassword
-	PurposeSetNewPassword = model.PurposeSetNewPassword
-
-	FailureEmailNotFound     = model.FailureEmailNotFound
-	FailurePasswordIncorrect = model.FailurePasswordIncorrect
-	FailureLocked            = model.FailureLocked
 )
-
-// LinkPurposes は、メールのリンクのコードとして受け付ける用途。
-var LinkPurposes = model.LinkPurposes
 
 // エラー
 var (
 	ErrInvalidID            = value.ErrInvalidID
+	ErrInvalidPasswordHash  = value.ErrInvalidPasswordHash
+	ErrInvalidSixDigitCode  = value.ErrInvalidSixDigitCode
+	ErrInvalidTokenSecret   = value.ErrInvalidTokenSecret
 	ErrDuplicateEmail       = model.ErrDuplicateEmail
 	ErrDuplicateEmployeeNum = model.ErrDuplicateEmployeeNum
 	ErrProfileExists        = model.ErrProfileExists
@@ -125,7 +156,7 @@ func ValidateNewUser(in NewUserInput) (Email, *Profile, error) { return model.Va
 func ValidateNewPassword(s *string) (Password, error) { return model.ValidateNewPassword(s) }
 
 // NewVerificationCode は、メールアドレス検証用のコードを作る。
-func NewVerificationCode(id ID, code string, now time.Time) (*VerificationCode, error) {
+func NewVerificationCode(id ID, code SixDigitCode, now time.Time) (*VerificationCode, error) {
 	return model.NewVerificationCode(id, code, now)
 }
 
@@ -143,7 +174,7 @@ func SucceededAttempt(email string, from Origin) SignInAttempt {
 }
 
 // FailedAttempt は失敗した試行。
-func FailedAttempt(email, reason string, from Origin) SignInAttempt {
+func FailedAttempt(email string, reason FailureReason, from Origin) SignInAttempt {
 	return model.FailedAttempt(email, reason, from)
 }
 
@@ -157,11 +188,14 @@ type (
 // RestoreID は、保存済みの値から ID を作り直す。
 func RestoreID(v int64) ID { return value.RestoreID(v) }
 
+// RestoreSixDigitCode は、保存済みの値から検証コードの値を作り直す。
+func RestoreSixDigitCode(s string) SixDigitCode { return value.RestoreSixDigitCode(s) }
+
 // RestoreAccount は、保存済みの値からアカウントを作り直す。
 func RestoreAccount(s AccountSnapshot) *Account { return model.RestoreAccount(s) }
 
 // RestoreVerificationCode は、保存済みの値から検証コードを作り直す。
-func RestoreVerificationCode(id ID, code string, failedCount int, expiresAt time.Time) *VerificationCode {
+func RestoreVerificationCode(id ID, code SixDigitCode, failedCount int, expiresAt time.Time) *VerificationCode {
 	return model.RestoreVerificationCode(id, code, failedCount, expiresAt)
 }
 
@@ -200,7 +234,7 @@ func PasswordResetRequested(to Email, link string) Notification {
 }
 
 // VerificationCodeIssued は、メールアドレス検証用のコードの知らせ。
-func VerificationCodeIssued(to Email, code string) Notification {
+func VerificationCodeIssued(to Email, code SixDigitCode) Notification {
 	return notification.VerificationCodeIssued(to, code)
 }
 

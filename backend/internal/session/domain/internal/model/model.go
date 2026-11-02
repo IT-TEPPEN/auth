@@ -1,14 +1,13 @@
-// Package model は、session のエンティティと値（リフレッシュセッション、トークンの持ち主）と、トークンのエラーをまとめる。
-// domain/internal のほかのパッケージは import しない。
+// Package model は、session のエンティティ（リフレッシュセッション）と、トークンの持ち主（読み取り用の値）、トークンのエラーをまとめる。
+// import してよいのは value だけ。
 package model
 
 import (
 	"errors"
 	"time"
-)
 
-// DefaultAudience は、このアプリ自身のトークンの aud。
-const DefaultAudience = "authentication"
+	"github.com/IT-TEPPEN/auth/internal/session/domain/internal/value"
+)
 
 // トークンを確かめたときのエラー
 var (
@@ -18,40 +17,59 @@ var (
 	ErrTokenAudience = errors.New("トークンの宛先（aud）が違います")
 )
 
-// AccountID は、トークンの持ち主のアカウントの ID（account コンテキストの ID の値）。
-type AccountID int64
+// ErrInvalidRefreshSessionID は、セッションを特定する値が揃っていない。
+var ErrInvalidRefreshSessionID = errors.New("リフレッシュセッションを特定する値が正しくありません")
 
-// RefreshSession は、有効なリフレッシュトークン。サインアウトすると消える。
-type RefreshSession struct {
-	accountID AccountID
-	key       string // リフレッシュトークンに入れる、セッションを区別する値
-	audience  string
-	expiresAt time.Time
+// RefreshSessionID は、リフレッシュセッションを特定する値の組（アカウント・セッションを区別する値・宛先）。
+type RefreshSessionID struct {
+	account  value.AccountID
+	key      value.SessionKey
+	audience value.Audience
 }
 
-// NewRefreshSession はセッションを作る。key はランダムな値。
-func NewRefreshSession(id AccountID, key, audience string, expiresAt time.Time) (RefreshSession, error) {
-	if id <= 0 || key == "" || audience == "" {
-		return RefreshSession{}, errors.New("リフレッシュセッションの値が正しくありません")
+// NewRefreshSessionID は組を作る。どれかがゼロ値なら作れない。
+func NewRefreshSessionID(account value.AccountID, key value.SessionKey, audience value.Audience) (RefreshSessionID, error) {
+	if account.IsZero() || key.IsZero() || audience.IsZero() {
+		return RefreshSessionID{}, ErrInvalidRefreshSessionID
 	}
-	return RefreshSession{accountID: id, key: key, audience: audience, expiresAt: expiresAt}, nil
+	return RefreshSessionID{account: account, key: key, audience: audience}, nil
 }
 
 // AccountID はアカウントの ID。
-func (s RefreshSession) AccountID() AccountID { return s.accountID }
+func (id RefreshSessionID) AccountID() value.AccountID { return id.account }
 
 // Key はセッションを区別する値。
-func (s RefreshSession) Key() string { return s.key }
+func (id RefreshSessionID) Key() value.SessionKey { return id.key }
 
 // Audience はトークンの宛先。
-func (s RefreshSession) Audience() string { return s.audience }
+func (id RefreshSessionID) Audience() value.Audience { return id.audience }
+
+// IsZero は、ゼロ値か。
+func (id RefreshSessionID) IsZero() bool { return id.account.IsZero() }
+
+// RefreshSession は、有効なリフレッシュトークン（エンティティ）。サインアウトすると消える。
+type RefreshSession struct {
+	id        RefreshSessionID
+	expiresAt time.Time
+}
+
+// NewRefreshSession はセッションを作る。
+func NewRefreshSession(id RefreshSessionID, expiresAt time.Time) (RefreshSession, error) {
+	if id.IsZero() {
+		return RefreshSession{}, ErrInvalidRefreshSessionID
+	}
+	return RefreshSession{id: id, expiresAt: expiresAt}, nil
+}
+
+// ID は、セッションを特定する値の組。
+func (s RefreshSession) ID() RefreshSessionID { return s.id }
 
 // ExpiresAt は期限。
 func (s RefreshSession) ExpiresAt() time.Time { return s.expiresAt }
 
 // Subject は、アクセストークンの持ち主の情報。ほかのコンテキスト（account・organization）から、ポートを通して受け取る読み取り用の値。
 type Subject struct {
-	AccountID     AccountID
+	AccountID     value.AccountID
 	Email         string
 	EmailVerified bool
 	IsAdmin       bool

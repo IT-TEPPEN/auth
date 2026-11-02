@@ -8,7 +8,7 @@ type Profile struct {
 	lastName       value.PersonName
 	firstName      value.PersonName
 	phsNumber      *value.PhsNumber
-	organizationID *int64 // 所属組織（organization コンテキストの ID）
+	organizationID *value.OrganizationID // 所属組織。所属していなければ nil
 }
 
 // ProfileInput は、Profile を作るための値（未入力は nil）。
@@ -64,4 +64,4 @@ func (p *Profile) FirstName() value.PersonName { return p.firstName }
 func (p *Profile) PhsNumber() *value.PhsNumber { return p.phsNumber }
 
 // OrganizationID は所属組織の ID を返す。所属していなければ nil。
-func (p *Profile) OrganizationID() *int64 { return p.organizationID }
+func (p *Profile) OrganizationID() *value.OrganizationID { return p.organizationID }

@@ -31,13 +31,16 @@ type ProfileSnapshot struct {
 func (a *Account) Snapshot() AccountSnapshot {
 	s := AccountSnapshot{
 		ID: a.id.Int64(), Email: a.credential.email.String(), EmailVerified: a.credential.emailVerified,
-		PasswordHash: string(a.credential.passwordHash), IsAdmin: a.admin,
+		PasswordHash: a.credential.passwordHash.String(), IsAdmin: a.admin,
 		Locked: a.lock.locked, LockedAt: a.lock.lockedAt,
 	}
 	if p := a.profile; p != nil {
 		ps := ProfileSnapshot{
 			EmployeeNum: p.employeeNum.String(), LastName: p.lastName.String(), FirstName: p.firstName.String(),
-			OrganizationID: p.organizationID,
+		}
+		if p.organizationID != nil {
+			v := p.organizationID.Int64()
+			ps.OrganizationID = &v
 		}
 		if p.phsNumber != nil {
 			v := p.phsNumber.String()
@@ -54,17 +57,20 @@ func RestoreAccount(s AccountSnapshot) *Account {
 	a := &Account{
 		id: value.RestoreID(s.ID),
 		credential: credential{
-			email: value.RestoreEmail(s.Email), passwordHash: value.PasswordHash(s.PasswordHash), emailVerified: s.EmailVerified,
+			email: value.RestoreEmail(s.Email), passwordHash: value.RestorePasswordHash(s.PasswordHash), emailVerified: s.EmailVerified,
 		},
 		lock:  lockState{locked: s.Locked, lockedAt: s.LockedAt},
 		admin: s.IsAdmin,
 	}
 	if ps := s.Profile; ps != nil {
 		p := &Profile{
-			employeeNum:    value.RestoreEmployeeNum(ps.EmployeeNum),
-			lastName:       value.RestorePersonName(ps.LastName),
-			firstName:      value.RestorePersonName(ps.FirstName),
-			organizationID: ps.OrganizationID,
+			employeeNum: value.RestoreEmployeeNum(ps.EmployeeNum),
+			lastName:    value.RestorePersonName(ps.LastName),
+			firstName:   value.RestorePersonName(ps.FirstName),
+		}
+		if ps.OrganizationID != nil {
+			org := value.RestoreOrganizationID(*ps.OrganizationID)
+			p.organizationID = &org
 		}
 		if ps.PhsNumber != nil {
 			phs := value.RestorePhsNumber(*ps.PhsNumber)

@@ -12,24 +12,27 @@ const (
 	VerificationCodeMaxFailed = 3 // この回数間違えると、コードを作り直す
 )
 
-// VerificationCode は、メールアドレス検証用の 6 桁のコード。
+// VerificationCode は、メールアドレス検証用のコード（間違えた回数と期限を持つ）。
 type VerificationCode struct {
 	accountID   value.ID
-	code        string
+	code        value.SixDigitCode
 	failedCount int
 	expiresAt   time.Time
 }
 
-// NewVerificationCode はコードを作る。code は 6 桁の数字。
-func NewVerificationCode(id value.ID, code string, now time.Time) (*VerificationCode, error) {
+// NewVerificationCode はコードを作る。
+func NewVerificationCode(id value.ID, code value.SixDigitCode, now time.Time) (*VerificationCode, error) {
 	if id.IsZero() {
 		return nil, value.ErrInvalidID
+	}
+	if code.IsZero() {
+		return nil, value.ErrInvalidSixDigitCode
 	}
 	return &VerificationCode{accountID: id, code: code, expiresAt: now.Add(VerificationCodeLifetime)}, nil
 }
 
 // RestoreVerificationCode は、保存済みの値から作り直す。呼んでよいのは、このコンテキストの domain と infra だけ。
-func RestoreVerificationCode(id value.ID, code string, failedCount int, expiresAt time.Time) *VerificationCode {
+func RestoreVerificationCode(id value.ID, code value.SixDigitCode, failedCount int, expiresAt time.Time) *VerificationCode {
 	return &VerificationCode{accountID: id, code: code, failedCount: failedCount, expiresAt: expiresAt}
 }
 
@@ -37,7 +40,7 @@ func RestoreVerificationCode(id value.ID, code string, failedCount int, expiresA
 func (c *VerificationCode) AccountID() value.ID { return c.accountID }
 
 // Code はコード。
-func (c *VerificationCode) Code() string { return c.code }
+func (c *VerificationCode) Code() value.SixDigitCode { return c.code }
 
 // FailedCount は、間違えた回数。
 func (c *VerificationCode) FailedCount() int { return c.failedCount }
@@ -56,7 +59,7 @@ const (
 
 // Check は、入力されたコードを確かめる。期限切れのコードは、一致していても間違いとして数える。
 func (c *VerificationCode) Check(input *string, now time.Time) CheckResult {
-	if input != nil && *input == c.code && now.Before(c.expiresAt) {
+	if input != nil && c.code.Matches(*input) && now.Before(c.expiresAt) {
 		return CodeVerified
 	}
 	c.failedCount++
@@ -67,7 +70,7 @@ func (c *VerificationCode) Check(input *string, now time.Time) CheckResult {
 }
 
 // Reissue は、コードを作り直す（失敗回数と期限もやり直す）。
-func (c *VerificationCode) Reissue(code string, now time.Time) {
+func (c *VerificationCode) Reissue(code value.SixDigitCode, now time.Time) {
 	c.code = code
 	c.failedCount = 0
 	c.expiresAt = now.Add(VerificationCodeLifetime)

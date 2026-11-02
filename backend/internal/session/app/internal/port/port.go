@@ -14,8 +14,9 @@ import (
 type TokenCodec interface {
 	// Encode は claims に署名する。発行・期限の時刻や jti は Encode が加える。
 	Encode(ctx context.Context, claims map[string]any) (string, error)
-	// Decode は、署名と期限を確かめて中身を返す。audience が空でなければ aud も確かめる。
-	Decode(ctx context.Context, raw, audience string) (map[string]any, error)
+	// Decode は、署名と期限を確かめて中身を返す。audience が nil でなければ aud も確かめる
+	// （リフレッシュトークンには aud がないので nil で確かめる）。
+	Decode(ctx context.Context, raw string, audience *domain.Audience) (map[string]any, error)
 	// Peek は、署名も期限も確かめずに中身を読む（サインアウトで、無効にするセッションを知るため）。
 	Peek(raw string) (map[string]any, error)
 	// Lifetime はトークンの有効期間。

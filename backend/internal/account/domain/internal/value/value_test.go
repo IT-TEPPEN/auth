@@ -82,3 +82,63 @@ func TestRequired(t *testing.T) {
 		t.Errorf("nil: err = %v", err)
 	}
 }
+
+func TestNewPasswordHash(t *testing.T) {
+	for _, s := range []string{"", "$", "argon2id$x"} {
+		if _, err := NewPasswordHash(s); !errors.Is(err, ErrInvalidPasswordHash) {
+			t.Errorf("%q: err = %v", s, err)
+		}
+	}
+	h, err := NewPasswordHash("$argon2id$v=19$x")
+	if err != nil || h.String() != "$argon2id$v=19$x" || h.IsZero() {
+		t.Errorf("h = %v, err = %v", h, err)
+	}
+}
+
+func TestNewSixDigitCode(t *testing.T) {
+	for _, s := range []string{"", "12345", "1234567", "12345a", "１２３４５６"} {
+		if _, err := NewSixDigitCode(s); !errors.Is(err, ErrInvalidSixDigitCode) {
+			t.Errorf("%q: err = %v", s, err)
+		}
+	}
+	c, err := NewSixDigitCode("012345")
+	if err != nil || !c.Matches("012345") || c.Matches("12345") {
+		t.Errorf("c = %v, err = %v", c, err)
+	}
+	if (SixDigitCode{}).Matches("") {
+		t.Error("ゼロ値のコードが空の入力と一致しました")
+	}
+}
+
+func TestNewTokenSecret(t *testing.T) {
+	if _, err := NewTokenSecret(""); !errors.Is(err, ErrInvalidTokenSecret) {
+		t.Errorf("err = %v", err)
+	}
+	if s, err := NewTokenSecret("abc"); err != nil || s.String() != "abc" {
+		t.Errorf("s = %v, err = %v", s, err)
+	}
+}
+
+func TestNewOrganizationID(t *testing.T) {
+	for _, v := range []int64{0, -1} {
+		if _, err := NewOrganizationID(v); !errors.Is(err, ErrInvalidOrganizationID) {
+			t.Errorf("%d: err = %v", v, err)
+		}
+	}
+	if id, err := NewOrganizationID(3); err != nil || id.Int64() != 3 {
+		t.Errorf("id = %v, err = %v", id, err)
+	}
+}
+
+func TestParsePasswordTokenPurpose(t *testing.T) {
+	for _, p := range []PasswordTokenPurpose{PurposeNewUser, PurposeResetPassword, PurposeSetNewPassword} {
+		if got, err := ParsePasswordTokenPurpose(p.String()); err != nil || got != p {
+			t.Errorf("%v: got = %v, err = %v", p, got, err)
+		}
+	}
+	for _, s := range []string{"", "other"} {
+		if _, err := ParsePasswordTokenPurpose(s); !errors.Is(err, ErrInvalidPasswordTokenPurpose) {
+			t.Errorf("%q: err = %v", s, err)
+		}
+	}
+}
