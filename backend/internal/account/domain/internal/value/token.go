@@ -19,6 +19,8 @@ func NewTokenSecret(s string) (TokenSecret, error) {
 
 func (t TokenSecret) String() string { return t.value }
 
+func (t TokenSecret) IsZero() bool { return t.value == "" }
+
 var ErrInvalidSixDigitCode = errors.New("コードは 6 桁の数字です")
 
 var sixDigits = regexp.MustCompile(`^[0-9]{6}$`)

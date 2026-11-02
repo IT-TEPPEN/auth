@@ -42,3 +42,30 @@ func TestNewAudience(t *testing.T) {
 		t.Errorf("DefaultAudience = %v", DefaultAudience())
 	}
 }
+
+func TestNewRefreshSessionID(t *testing.T) {
+	id, _ := NewAccountID(7)
+	key, _ := NewSessionKey("k")
+	aud := DefaultAudience()
+
+	cases := []struct {
+		name string
+		id   AccountID
+		key  SessionKey
+		aud  Audience
+	}{
+		{"ID がゼロ値", AccountID{}, key, aud},
+		{"key がゼロ値", id, SessionKey{}, aud},
+		{"宛先がゼロ値", id, key, Audience{}},
+	}
+	for _, c := range cases {
+		if _, err := NewRefreshSessionID(c.id, c.key, c.aud); !errors.Is(err, ErrInvalidRefreshSessionID) {
+			t.Errorf("%s: err = %v", c.name, err)
+		}
+	}
+
+	sid, err := NewRefreshSessionID(id, key, aud)
+	if err != nil || sid.AccountID() != id || sid.Key() != key || sid.Audience() != aud || sid.IsZero() {
+		t.Errorf("sid = %+v, err = %v", sid, err)
+	}
+}

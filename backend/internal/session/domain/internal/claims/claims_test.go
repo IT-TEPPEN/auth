@@ -19,7 +19,7 @@ func accountID(t *testing.T, v int64) value.AccountID {
 }
 
 func TestAccessClaimsWithoutProfile(t *testing.T) {
-	got := AccessClaims(model.Subject{AccountID: accountID(t, 7), Email: "a@example.com"}, value.DefaultAudience())
+	got := AccessClaims(value.Subject{AccountID: accountID(t, 7), Email: "a@example.com"}, value.DefaultAudience())
 
 	want := map[string]any{"id": int64(7), "email": "a@example.com", "validated": false, "aud": "authentication", "initialized": false}
 	if !reflect.DeepEqual(got, want) {
@@ -28,7 +28,7 @@ func TestAccessClaimsWithoutProfile(t *testing.T) {
 }
 
 func TestAccessClaimsWithProfile(t *testing.T) {
-	s := model.Subject{AccountID: accountID(t, 7), Email: "a@example.com", Profile: &model.SubjectProfile{EmployeeNum: "A001", LastName: "山田", FirstName: "太郎"}}
+	s := value.Subject{AccountID: accountID(t, 7), Email: "a@example.com", Profile: &value.SubjectProfile{EmployeeNum: "A001", LastName: "山田", FirstName: "太郎"}}
 	app1, _ := value.NewAudience("app1")
 
 	noOrg := AccessClaims(s, app1)
@@ -37,7 +37,7 @@ func TestAccessClaimsWithProfile(t *testing.T) {
 		t.Errorf("所属なし: %v", noOrg)
 	}
 
-	s.Organization = &model.Organization{ID: 3, Name: "課", FullName: "部 課"}
+	s.Organization = &value.Organization{ID: 3, Name: "課", FullName: "部 課"}
 	withOrg := AccessClaims(s, app1)
 	if withOrg["organization_id"] != int64(3) || withOrg["organization_full_name"] != "部 課" {
 		t.Errorf("所属あり: %v", withOrg)
@@ -46,7 +46,7 @@ func TestAccessClaimsWithProfile(t *testing.T) {
 
 func TestRefreshClaimsRoundTrip(t *testing.T) {
 	key, _ := value.NewSessionKey("key")
-	sid, err := model.NewRefreshSessionID(accountID(t, 7), key, value.DefaultAudience())
+	sid, err := value.NewRefreshSessionID(accountID(t, 7), key, value.DefaultAudience())
 	if err != nil {
 		t.Fatal(err)
 	}

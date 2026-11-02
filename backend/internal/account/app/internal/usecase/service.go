@@ -176,7 +176,7 @@ func (s *Service) CreateUser(ctx context.Context, actor Actor, in CreateUserInpu
 	}
 
 	var a *domain.Account
-	var code string
+	var token domain.PasswordToken
 	err = s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		id, err := s.d.Accounts.NextID(ctx)
 		if err != nil {
@@ -188,13 +188,13 @@ func (s *Service) CreateUser(ctx context.Context, actor Actor, in CreateUserInpu
 		if err := s.d.Accounts.Create(ctx, a); err != nil {
 			return err
 		}
-		code, err = s.issuePasswordToken(ctx, id, domain.PurposeNewUser)
+		token, err = s.issuePasswordToken(ctx, id, domain.PurposeNewUser)
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	link := domain.PasswordSetupLink(s.d.APHost, code)
+	link := domain.PasswordSetupLink(s.d.APHost, token.ID())
 	if err := s.d.Notifier.Notify(ctx, domain.NewUserCreated(email, link)); err != nil {
 		return nil, err
 	}
@@ -209,11 +209,11 @@ func (s *Service) SendPasswordResetLink(ctx context.Context, email string) error
 	if a == nil {
 		return ErrEmailNotRegistered
 	}
-	code, err := s.issuePasswordToken(ctx, a.ID(), domain.PurposeResetPassword)
+	token, err := s.issuePasswordToken(ctx, a.ID(), domain.PurposeResetPassword)
 	if err != nil {
 		return err
 	}
-	link := domain.PasswordSetupLink(s.d.APHost, code)
+	link := domain.PasswordSetupLink(s.d.APHost, token.ID())
 	return s.d.Notifier.Notify(ctx, domain.PasswordResetRequested(a.Email(), link))
 }
 
@@ -223,8 +223,7 @@ func (s *Service) ExchangeResetCode(ctx context.Context, rawCode string) (string
 	if err != nil {
 		return "", time.Time{}, ErrPasswordTokenNotFound
 	}
-	var next string
-	var expiresAt time.Time
+	var next domain.PasswordToken
 	err = s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		t, err := s.d.PasswordTokens.Find(ctx, code, domain.LinkPurposes()...)
 		if err != nil {
@@ -236,25 +235,13 @@ func (s *Service) ExchangeResetCode(ctx context.Context, rawCode string) (string
 		if err := s.d.PasswordTokens.Delete(ctx, code); err != nil {
 			return err
 		}
-		nt, err := domain.NewPasswordToken(t.AccountID(), domain.PurposeSetNewPassword, s.d.Now())
-		if err != nil {
-			return err
-		}
-		raw, err := secret.RandomString(64)
-		if err != nil {
-			return err
-		}
-		token, err := domain.NewTokenSecret(raw)
-		if err != nil {
-			return err
-		}
-		next, expiresAt = raw, nt.ExpiresAt()
-		return s.d.PasswordTokens.Save(ctx, token, nt)
+		next, err = s.issuePasswordToken(ctx, t.AccountID(), domain.PurposeSetNewPassword)
+		return err
 	})
 	if err != nil {
 		return "", time.Time{}, err
 	}
-	return next, expiresAt, nil
+	return next.ID().String(), next.ExpiresAt(), nil
 }
 
 func (s *Service) ResetPassword(ctx context.Context, rawToken, newPassword string) error {
@@ -393,24 +380,21 @@ func (s *Service) findActor(ctx context.Context, actor Actor) (*domain.Account, 
 	return a, nil
 }
 
-// issuePasswordToken returns the secret for the email link.
-func (s *Service) issuePasswordToken(ctx context.Context, id domain.ID, purpose domain.PasswordTokenPurpose) (string, error) {
-	t, err := domain.NewPasswordToken(id, purpose, s.d.Now())
-	if err != nil {
-		return "", err
-	}
+// issuePasswordToken creates and saves a token with a random secret.
+func (s *Service) issuePasswordToken(ctx context.Context, id domain.ID, purpose domain.PasswordTokenPurpose) (domain.PasswordToken, error) {
 	raw, err := secret.RandomString(64)
 	if err != nil {
-		return "", err
+		return domain.PasswordToken{}, err
 	}
-	code, err := domain.NewTokenSecret(raw)
+	tokenSecret, err := domain.NewTokenSecret(raw)
 	if err != nil {
-		return "", err
+		return domain.PasswordToken{}, err
 	}
-	if err := s.d.PasswordTokens.Save(ctx, code, t); err != nil {
-		return "", err
+	t, err := domain.NewPasswordToken(tokenSecret, id, purpose, s.d.Now())
+	if err != nil {
+		return domain.PasswordToken{}, err
 	}
-	return code.String(), nil
+	return t, s.d.PasswordTokens.Save(ctx, t)
 }
 
 // Account is used by the session context to build token claims. Returns nil if not found.

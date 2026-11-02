@@ -13,15 +13,20 @@ import (
 // Value objects (internal/value)
 
 type (
-	AccountID  = value.AccountID
-	SessionKey = value.SessionKey
-	Audience   = value.Audience
+	AccountID        = value.AccountID
+	SessionKey       = value.SessionKey
+	Audience         = value.Audience
+	RefreshSessionID = value.RefreshSessionID
+	Subject          = value.Subject
+	SubjectProfile   = value.SubjectProfile
+	Organization     = value.Organization
 )
 
 var (
-	ErrInvalidAccountID  = value.ErrInvalidAccountID
-	ErrInvalidSessionKey = value.ErrInvalidSessionKey
-	ErrInvalidAudience   = value.ErrInvalidAudience
+	ErrInvalidAccountID        = value.ErrInvalidAccountID
+	ErrInvalidSessionKey       = value.ErrInvalidSessionKey
+	ErrInvalidAudience         = value.ErrInvalidAudience
+	ErrInvalidRefreshSessionID = value.ErrInvalidRefreshSessionID
 )
 
 func NewAccountID(v int64) (AccountID, error) { return value.NewAccountID(v) }
@@ -32,34 +37,26 @@ func NewAudience(s string) (Audience, error) { return value.NewAudience(s) }
 
 func DefaultAudience() Audience { return value.DefaultAudience() }
 
+func NewRefreshSessionID(account AccountID, key SessionKey, audience Audience) (RefreshSessionID, error) {
+	return value.NewRefreshSessionID(account, key, audience)
+}
+
 // Entities (internal/model)
 
-type (
-	RefreshSessionID = model.RefreshSessionID
-	RefreshSession   = model.RefreshSession
-	Subject          = model.Subject
-	SubjectProfile   = model.SubjectProfile
-	Organization     = model.Organization
-)
-
-var (
-	ErrTokenMissing  = model.ErrTokenMissing
-	ErrTokenInvalid  = model.ErrTokenInvalid
-	ErrTokenExpired  = model.ErrTokenExpired
-	ErrTokenAudience = model.ErrTokenAudience
-)
-
-var ErrInvalidRefreshSessionID = model.ErrInvalidRefreshSessionID
-
-func NewRefreshSessionID(account AccountID, key SessionKey, audience Audience) (RefreshSessionID, error) {
-	return model.NewRefreshSessionID(account, key, audience)
-}
+type RefreshSession = model.RefreshSession
 
 func NewRefreshSession(id RefreshSessionID, expiresAt time.Time) (RefreshSession, error) {
 	return model.NewRefreshSession(id, expiresAt)
 }
 
-// Token claims (internal/claims)
+// Token claims and verification errors (internal/claims)
+
+var (
+	ErrTokenMissing  = claims.ErrTokenMissing
+	ErrTokenInvalid  = claims.ErrTokenInvalid
+	ErrTokenExpired  = claims.ErrTokenExpired
+	ErrTokenAudience = claims.ErrTokenAudience
+)
 
 func AccessClaims(s Subject, audience Audience) map[string]any {
 	return claims.AccessClaims(s, audience)

@@ -41,10 +41,10 @@ var _ domain.PasswordTokens = (*PasswordTokens)(nil)
 
 func NewPasswordTokens(db *database.DB) *PasswordTokens { return &PasswordTokens{db: db} }
 
-func (r *PasswordTokens) Save(ctx context.Context, value domain.TokenSecret, t domain.PasswordToken) error {
+func (r *PasswordTokens) Save(ctx context.Context, t domain.PasswordToken) error {
 	_, err := r.db.Q(ctx).Exec(ctx,
 		`INSERT INTO password_tokens (token_hash, user_id, purpose, expires_at) VALUES ($1, $2, $3, $4)`,
-		secret.Hash(value.String()), t.AccountID().Int64(), t.Purpose().String(), t.ExpiresAt())
+		secret.Hash(t.ID().String()), t.AccountID().Int64(), t.Purpose().String(), t.ExpiresAt())
 	return err
 }
 
@@ -72,7 +72,7 @@ func (r *PasswordTokens) Find(ctx context.Context, value domain.TokenSecret, pur
 	if err != nil {
 		return nil, err
 	}
-	t := domain.RestorePasswordToken(domain.RestoreID(id), p, expiresAt)
+	t := domain.RestorePasswordToken(value, domain.RestoreID(id), p, expiresAt)
 	return &t, nil
 }
 
@@ -111,6 +111,6 @@ func (r *VerificationCodes) Save(ctx context.Context, c *domain.VerificationCode
 		`INSERT INTO email_verification_codes (user_id, code, failed_count, expires_at) VALUES ($1, $2, $3, $4)
 		 ON CONFLICT (user_id) DO UPDATE SET code = EXCLUDED.code, failed_count = EXCLUDED.failed_count,
 		        expires_at = EXCLUDED.expires_at`,
-		c.AccountID().Int64(), c.Code().String(), c.FailedCount(), c.ExpiresAt())
+		c.ID().Int64(), c.Code().String(), c.FailedCount(), c.ExpiresAt())
 	return err
 }

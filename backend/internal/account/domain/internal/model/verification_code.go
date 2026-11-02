@@ -11,6 +11,7 @@ const (
 	VerificationCodeMaxFailed = 3 // the code is reissued after this many mistakes
 )
 
+// VerificationCode is identified by its account: an account has at most one code.
 type VerificationCode struct {
 	accountID   value.ID
 	code        value.SixDigitCode
@@ -33,7 +34,7 @@ func RestoreVerificationCode(id value.ID, code value.SixDigitCode, failedCount i
 	return &VerificationCode{accountID: id, code: code, failedCount: failedCount, expiresAt: expiresAt}
 }
 
-func (c *VerificationCode) AccountID() value.ID { return c.accountID }
+func (c *VerificationCode) ID() value.ID { return c.accountID }
 
 func (c *VerificationCode) Code() value.SixDigitCode { return c.code }
 

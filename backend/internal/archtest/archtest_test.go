@@ -553,3 +553,78 @@ func single() T           { return domain.T{} }`)
 		t.Errorf("エラーと一緒に返すゼロ値だけを許す: got %v, want %v", lits, want)
 	}
 }
+
+// modelTypeProblems returns exported structs in a model package that are neither entities (with an ID method)
+// nor containers (all fields exported). Such types are values and belong in the value package.
+func modelTypeProblems(files []*ast.File) []string {
+	withID := map[string]bool{}
+	for _, f := range files {
+		for _, d := range f.Decls {
+			fn, ok := d.(*ast.FuncDecl)
+			if !ok || fn.Recv == nil || fn.Name.Name != "ID" {
+				continue
+			}
+			t := fn.Recv.List[0].Type
+			if star, ok := t.(*ast.StarExpr); ok {
+				t = star.X
+			}
+			if id, ok := t.(*ast.Ident); ok {
+				withID[id.Name] = true
+			}
+		}
+	}
+	var problems []string
+	for _, f := range files {
+		for _, d := range f.Decls {
+			g, ok := d.(*ast.GenDecl)
+			if !ok || g.Tok != token.TYPE {
+				continue
+			}
+			for _, s := range g.Specs {
+				ts := s.(*ast.TypeSpec)
+				st, ok := ts.Type.(*ast.StructType)
+				if !ok || !ts.Name.IsExported() || allFieldsExported(st) || withID[ts.Name.Name] {
+					continue
+				}
+				problems = append(problems, ts.Name.Name)
+			}
+		}
+	}
+	return problems
+}
+
+// TestModelHoldsOnlyEntities checks that values are not placed in model (ADR-007).
+func TestModelHoldsOnlyEntities(t *testing.T) {
+	for _, p := range listPackages(t) {
+		w, ok := locate(p.ImportPath)
+		if !ok || !isContext(w.top) || w.layer != "domain" || w.sub != "model" {
+			continue
+		}
+		var files []*ast.File
+		for _, name := range p.GoFiles {
+			f, err := parser.ParseFile(token.NewFileSet(), filepath.Join(p.Dir, name), nil, parser.SkipObjectResolution)
+			if err != nil {
+				t.Fatal(err)
+			}
+			files = append(files, f)
+		}
+		for _, typ := range modelTypeProblems(files) {
+			t.Errorf("%s.%s は ID を持たない値です。value に置いてください（エンティティなら ID メソッドを持たせてください）", p.ImportPath, typ)
+		}
+	}
+}
+
+func TestModelRuleDetectsValues(t *testing.T) {
+	f, err := parser.ParseFile(token.NewFileSet(), "x.go", `package model
+type Entity struct{ id int }
+func (e *Entity) ID() int { return e.id }
+type Value struct{ v int }
+type Container struct{ V int }
+type unexported struct{ v int }`, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := modelTypeProblems([]*ast.File{f}); !slices.Equal(got, []string{"Value"}) {
+		t.Errorf("modelTypeProblems = %v", got)
+	}
+}

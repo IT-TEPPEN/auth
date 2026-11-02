@@ -27,6 +27,11 @@ type (
 	TokenSecret          = value.TokenSecret
 	PasswordTokenPurpose = value.PasswordTokenPurpose
 	FailureReason        = value.FailureReason
+	Profile              = value.Profile
+	ProfileInput         = value.ProfileInput
+	NewUserInput         = value.NewUserInput
+	SignInAttempt        = value.SignInAttempt
+	Origin               = value.Origin
 )
 
 var (
@@ -62,6 +67,24 @@ func ParsePasswordTokenPurpose(s string) (PasswordTokenPurpose, error) {
 
 func LinkPurposes() []PasswordTokenPurpose { return value.LinkPurposes() }
 
+func ValidateSignUp(email, password string) (Email, Password, error) {
+	return value.ValidateSignUp(email, password)
+}
+
+func ValidateNewUser(in NewUserInput) (Email, *Profile, error) { return value.ValidateNewUser(in) }
+
+func ValidateNewPassword(s *string) (Password, error) { return value.ValidateNewPassword(s) }
+
+func NewOrigin(ip, userAgent string) Origin { return value.NewOrigin(ip, userAgent) }
+
+func SucceededAttempt(email string, from Origin) SignInAttempt {
+	return value.SucceededAttempt(email, from)
+}
+
+func FailedAttempt(email string, reason FailureReason, from Origin) SignInAttempt {
+	return value.FailedAttempt(email, reason, from)
+}
+
 // Validation errors (internal/value)
 
 type (
@@ -81,16 +104,9 @@ const (
 
 type (
 	Account          = model.Account
-	Profile          = model.Profile
-	ProfileInput     = model.ProfileInput
-	NewUserInput     = model.NewUserInput
 	VerificationCode = model.VerificationCode
 	CheckResult      = model.CheckResult
-
-	PasswordToken = model.PasswordToken
-
-	SignInAttempt = model.SignInAttempt
-	Origin        = model.Origin
+	PasswordToken    = model.PasswordToken
 )
 
 const (
@@ -121,30 +137,12 @@ func NewAdmin(id ID, email Email, hash PasswordHash) (*Account, error) {
 	return model.NewAdmin(id, email, hash)
 }
 
-func ValidateSignUp(email, password string) (Email, Password, error) {
-	return model.ValidateSignUp(email, password)
-}
-
-func ValidateNewUser(in NewUserInput) (Email, *Profile, error) { return model.ValidateNewUser(in) }
-
-func ValidateNewPassword(s *string) (Password, error) { return model.ValidateNewPassword(s) }
-
 func NewVerificationCode(id ID, code SixDigitCode, now time.Time) (*VerificationCode, error) {
 	return model.NewVerificationCode(id, code, now)
 }
 
-func NewPasswordToken(id ID, purpose PasswordTokenPurpose, now time.Time) (PasswordToken, error) {
-	return model.NewPasswordToken(id, purpose, now)
-}
-
-func NewOrigin(ip, userAgent string) Origin { return model.NewOrigin(ip, userAgent) }
-
-func SucceededAttempt(email string, from Origin) SignInAttempt {
-	return model.SucceededAttempt(email, from)
-}
-
-func FailedAttempt(email string, reason FailureReason, from Origin) SignInAttempt {
-	return model.FailedAttempt(email, reason, from)
+func NewPasswordToken(secret TokenSecret, accountID ID, purpose PasswordTokenPurpose, now time.Time) (PasswordToken, error) {
+	return model.NewPasswordToken(secret, accountID, purpose, now)
 }
 
 // Persistence. Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
@@ -164,8 +162,8 @@ func RestoreVerificationCode(id ID, code SixDigitCode, failedCount int, expiresA
 	return model.RestoreVerificationCode(id, code, failedCount, expiresAt)
 }
 
-func RestorePasswordToken(id ID, purpose PasswordTokenPurpose, expiresAt time.Time) PasswordToken {
-	return model.RestorePasswordToken(id, purpose, expiresAt)
+func RestorePasswordToken(secret TokenSecret, accountID ID, purpose PasswordTokenPurpose, expiresAt time.Time) PasswordToken {
+	return model.RestorePasswordToken(secret, accountID, purpose, expiresAt)
 }
 
 // Domain rules (internal/policy)
@@ -196,7 +194,9 @@ func VerificationCodeIssued(to Email, code SixDigitCode) Notification {
 	return notification.VerificationCodeIssued(to, code)
 }
 
-func PasswordSetupLink(host, code string) string { return notification.PasswordSetupLink(host, code) }
+func PasswordSetupLink(host string, code TokenSecret) string {
+	return notification.PasswordSetupLink(host, code)
+}
 
 // Repositories (internal/repository)
 

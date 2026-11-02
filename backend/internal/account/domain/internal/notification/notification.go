@@ -57,6 +57,6 @@ func VerificationCodeIssued(to value.Email, code value.SixDigitCode) Notificatio
 }
 
 // PasswordSetupLink keeps the Python version's spelling.
-func PasswordSetupLink(host, code string) string {
-	return "http://" + host + "/vaildate-password-reset-code?code=" + code
+func PasswordSetupLink(host string, code value.TokenSecret) string {
+	return "http://" + host + "/vaildate-password-reset-code?code=" + code.String()
 }

@@ -14,7 +14,7 @@ backend/
     │   ├── infra/       infra.go（入り口）、internal/: postgres・password（argon2id と移行したパスワード）・mail
     │   └── httpapi/     httpapi.go（入り口）、internal/: handler（/api/auth のうち account の分）・errmap（UAU・UUI）
     ├── session/         サインイン状態: トークンの発行・確認・リフレッシュ・サインアウト、JWKS
-    │   ├── domain/      domain.go、internal/: value（アカウントの ID・セッションを区別する値・宛先）・model（リフレッシュセッション、トークンの持ち主、トークンのエラー）・claims・repository
+    │   ├── domain/      domain.go、internal/: value（アカウントの ID・セッションを区別する値・宛先・セッションを特定する組・トークンの持ち主）・model（リフレッシュセッション）・claims（トークンの中身と検証のエラー）・repository
     │   ├── app/         app.go、internal/: port（トークンの署名、持ち主の情報、公開鍵）・usecase
     │   ├── infra/       infra.go、internal/: token（JWT・署名鍵・JWKS）・postgres（リフレッシュセッション）
     │   └── httpapi/     httpapi.go、internal/: handler（サインイン状態・サインアウト・リフレッシュ・JWKS・ミドルウェア）・errmap（UTK）
@@ -54,12 +54,14 @@ ADR-007 の「1.1 層の中」のとおり。どの層も、入り口（`domain.
 
 - エンティティと値オブジェクトのフィールドは非公開。値は getter で読み、状態はメソッドでだけ変わる
 - 作る関数は、値を確かめる「新規作成」と、リポジトリが使う「`Restore...`」だけ
-- 値オブジェクトは `value`、エンティティは `model` に置く（account も session も同じ）。`model` の型は値オブジェクトを組み合わせて作る
-  - account: ID・メールアドレス・パスワード・ハッシュ・社員番号・氏名・PHS 番号・組織の ID・6 桁の検証コード・トークンの値と用途・サインインの失敗の理由
-  - session: アカウントの ID・セッションを区別する値・トークンの宛先。リフレッシュセッションは、この 3 つの組（`RefreshSessionID`）で特定する
+- 値オブジェクトは `value`、エンティティ（`ID()` を持つ）は `model` に置く（ADR-007 の基準。archtest で確かめる）
+  - account の `value`: ID・メールアドレス・パスワード・ハッシュ・社員番号・氏名・PHS 番号・組織の ID・6 桁の検証コード・トークンの値と用途・サインインの失敗の理由・ユーザー情報（`Profile`）・送り元・サインインの試行の記録
+  - account の `model`: アカウント、検証コード（ID はアカウントの ID）、パスワード設定用トークン（ID はトークンの値）
+  - session の `value`: アカウントの ID・セッションを区別する値・トークンの宛先・この 3 つの組（`RefreshSessionID`）・トークンの持ち主（`Subject`）
+  - session の `model`: リフレッシュセッション（ID は `RefreshSessionID`）
   - サインインの試行に記録するメールアドレスだけは、入力されたままの文字列にする（存在しない値や形式が正しくない値も記録するため）
 - ID は値オブジェクト（`value.ID`）。「1 以上」という決まりはここだけにある。エンティティを作る前に払い出し（`Repository.NextID`、DB のシーケンス）、エンティティは `IsZero` で払い出し済みかを確かめる
-- 複数の値にまたがる入力の確かめ方（サインアップ、管理者が作るユーザー、新しいパスワード）は `model` にあり、ユースケースはそれを呼ぶだけ
+- 複数の値にまたがる入力の確かめ方（サインアップ、管理者が作るユーザー、新しいパスワード）は `value` にあり、ユースケースはそれを呼ぶだけ
 - `Account` は、資格情報（`credential`）・ロックの状態（`lockState`）・ユーザー情報（`Profile`）を名前付きのフィールドで持つ。埋め込みは使わない
 - リポジトリは、`Snapshot()`（保存する値）と `RestoreAccount`（作り直し）で、エンティティの中身に触れずに読み書きする
 

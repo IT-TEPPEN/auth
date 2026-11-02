@@ -56,3 +56,51 @@ func NewAudience(s string) (Audience, error) {
 func (a Audience) String() string { return a.value }
 
 func (a Audience) IsZero() bool { return a.value == "" }
+
+var ErrInvalidRefreshSessionID = errors.New("リフレッシュセッションを特定する値が正しくありません")
+
+// RefreshSessionID identifies a refresh session by account, key and audience.
+type RefreshSessionID struct {
+	account  AccountID
+	key      SessionKey
+	audience Audience
+}
+
+func NewRefreshSessionID(account AccountID, key SessionKey, audience Audience) (RefreshSessionID, error) {
+	if account.IsZero() || key.IsZero() || audience.IsZero() {
+		return RefreshSessionID{}, ErrInvalidRefreshSessionID
+	}
+	return RefreshSessionID{account: account, key: key, audience: audience}, nil
+}
+
+func (id RefreshSessionID) AccountID() AccountID { return id.account }
+
+func (id RefreshSessionID) Key() SessionKey { return id.key }
+
+func (id RefreshSessionID) Audience() Audience { return id.audience }
+
+func (id RefreshSessionID) IsZero() bool { return id.account.IsZero() }
+
+// Subject is the token owner, read from the account and organization contexts through a port.
+// Its fields are copies of data validated by those contexts, so they stay plain values.
+type Subject struct {
+	AccountID     AccountID
+	Email         string
+	EmailVerified bool
+	IsAdmin       bool
+	Profile       *SubjectProfile // nil until the profile is registered
+	Organization  *Organization   // nil if the user belongs to no organization
+}
+
+type SubjectProfile struct {
+	EmployeeNum string
+	LastName    string
+	FirstName   string
+	PhsNumber   *string
+}
+
+type Organization struct {
+	ID       int64
+	Name     string
+	FullName string // names from the root down to the organization, joined by spaces; empty if it is deleted
+}

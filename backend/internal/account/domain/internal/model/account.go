@@ -14,7 +14,7 @@ type Account struct {
 	credential credential
 	lock       lockState
 	admin      bool
-	profile    *Profile // nil until the profile is registered
+	profile    *value.Profile // nil until the profile is registered
 }
 
 type credential struct {
@@ -41,7 +41,7 @@ func SignUp(id value.ID, email value.Email, hash value.PasswordHash) (*Account, 
 
 // CreateByAdmin creates an account with a verified email and an unusable password,
 // which the user replaces through the emailed link.
-func CreateByAdmin(id value.ID, email value.Email, unusable value.PasswordHash, profile *Profile) (*Account, error) {
+func CreateByAdmin(id value.ID, email value.Email, unusable value.PasswordHash, profile *value.Profile) (*Account, error) {
 	if id.IsZero() {
 		return nil, value.ErrInvalidID
 	}
@@ -56,7 +56,7 @@ func CreateByAdmin(id value.ID, email value.Email, unusable value.PasswordHash, 
 
 // NewAdmin creates the startup admin (verified email, profile "admin").
 func NewAdmin(id value.ID, email value.Email, hash value.PasswordHash) (*Account, error) {
-	a, err := CreateByAdmin(id, email, hash, AdminProfile())
+	a, err := CreateByAdmin(id, email, hash, value.AdminProfile())
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +74,7 @@ func (a *Account) PasswordHash() value.PasswordHash { return a.credential.passwo
 
 func (a *Account) IsAdmin() bool { return a.admin }
 
-func (a *Account) Profile() *Profile { return a.profile }
+func (a *Account) Profile() *value.Profile { return a.profile }
 
 func (a *Account) Initialized() bool { return a.profile != nil }
 
@@ -110,7 +110,7 @@ func (a *Account) AddAdminProfile() error {
 	if a.profile != nil {
 		return ErrProfileExists
 	}
-	a.profile = AdminProfile()
+	a.profile = value.AdminProfile()
 	a.admin = true
 	return nil
 }

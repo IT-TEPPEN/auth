@@ -1,4 +1,5 @@
-// Package claims defines the token claims. It may import only value and model.
+// Package claims defines the token claims and the token verification errors.
+// It may import only value and model.
 package claims
 
 import (
@@ -8,7 +9,7 @@ import (
 
 // AccessClaims has the same claims as the Python version. Profile, admin and organization claims
 // are omitted until the profile is registered. iat, exp and jti are added when signing.
-func AccessClaims(s model.Subject, audience value.Audience) map[string]any {
+func AccessClaims(s value.Subject, audience value.Audience) map[string]any {
 	c := map[string]any{
 		"id":          s.AccountID.Int64(),
 		"email":       s.Email,
@@ -44,15 +45,15 @@ func RefreshClaims(s model.RefreshSession) map[string]any {
 }
 
 // The audience is passed in because refresh tokens do not carry it.
-func ParseRefreshClaims(c map[string]any, audience value.Audience) (model.RefreshSessionID, bool) {
+func ParseRefreshClaims(c map[string]any, audience value.Audience) (value.RefreshSessionID, bool) {
 	n, _ := Int64Claim(c, "id")
 	rawKey, _ := c["key"].(string)
 	id, errID := value.NewAccountID(n)
 	key, errKey := value.NewSessionKey(rawKey)
 	if errID != nil || errKey != nil {
-		return model.RefreshSessionID{}, false
+		return value.RefreshSessionID{}, false
 	}
-	sid, err := model.NewRefreshSessionID(id, key, audience)
+	sid, err := value.NewRefreshSessionID(id, key, audience)
 	return sid, err == nil
 }
 

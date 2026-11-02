@@ -22,13 +22,13 @@ type Repository interface {
 }
 
 type SignInAttempts interface {
-	Record(ctx context.Context, a model.SignInAttempt) error
+	Record(ctx context.Context, a value.SignInAttempt) error
 	// RecentResults returns whether the latest attempts succeeded, newest first.
 	RecentResults(ctx context.Context, email string, limit int) ([]bool, error)
 }
 
 type PasswordTokens interface {
-	Save(ctx context.Context, secret value.TokenSecret, t model.PasswordToken) error
+	Save(ctx context.Context, t model.PasswordToken) error
 	// Find returns an unexpired token with one of the purposes, or nil.
 	Find(ctx context.Context, secret value.TokenSecret, purposes ...value.PasswordTokenPurpose) (*model.PasswordToken, error)
 	Delete(ctx context.Context, secret value.TokenSecret) error

@@ -34,14 +34,14 @@ func (a *Account) Snapshot() AccountSnapshot {
 	}
 	if p := a.profile; p != nil {
 		ps := ProfileSnapshot{
-			EmployeeNum: p.employeeNum.String(), LastName: p.lastName.String(), FirstName: p.firstName.String(),
+			EmployeeNum: p.EmployeeNum().String(), LastName: p.LastName().String(), FirstName: p.FirstName().String(),
 		}
-		if p.organizationID != nil {
-			v := p.organizationID.Int64()
+		if org := p.OrganizationID(); org != nil {
+			v := org.Int64()
 			ps.OrganizationID = &v
 		}
-		if p.phsNumber != nil {
-			v := p.phsNumber.String()
+		if phs := p.PhsNumber(); phs != nil {
+			v := phs.String()
 			ps.PhsNumber = &v
 		}
 		s.Profile = &ps
@@ -60,20 +60,7 @@ func RestoreAccount(s AccountSnapshot) *Account {
 		admin: s.IsAdmin,
 	}
 	if ps := s.Profile; ps != nil {
-		p := &Profile{
-			employeeNum: value.RestoreEmployeeNum(ps.EmployeeNum),
-			lastName:    value.RestorePersonName(ps.LastName),
-			firstName:   value.RestorePersonName(ps.FirstName),
-		}
-		if ps.OrganizationID != nil {
-			org := value.RestoreOrganizationID(*ps.OrganizationID)
-			p.organizationID = &org
-		}
-		if ps.PhsNumber != nil {
-			phs := value.RestorePhsNumber(*ps.PhsNumber)
-			p.phsNumber = &phs
-		}
-		a.profile = p
+		a.profile = value.RestoreProfile(ps.EmployeeNum, ps.LastName, ps.FirstName, ps.PhsNumber, ps.OrganizationID)
 	}
 	return a
 }

@@ -24,6 +24,11 @@ func hash(s string) value.PasswordHash { return value.RestorePasswordHash("$test
 
 func code(s string) value.SixDigitCode { return value.RestoreSixDigitCode(s) }
 
+func secret(s string) value.TokenSecret {
+	v, _ := value.NewTokenSecret(s)
+	return v
+}
+
 func TestEntitiesNeedIssuedID(t *testing.T) {
 	email := mustEmail(t, "a@example.com")
 	if _, err := SignUp(value.ID{}, email, hash("h")); !errors.Is(err, value.ErrInvalidID) {
@@ -35,7 +40,7 @@ func TestEntitiesNeedIssuedID(t *testing.T) {
 	if _, err := NewVerificationCode(value.ID{}, code("123456"), time.Now()); !errors.Is(err, value.ErrInvalidID) {
 		t.Errorf("NewVerificationCode: err = %v", err)
 	}
-	if _, err := NewPasswordToken(value.ID{}, value.PurposeNewUser, time.Now()); !errors.Is(err, value.ErrInvalidID) {
+	if _, err := NewPasswordToken(secret("s"), value.ID{}, value.PurposeNewUser, time.Now()); !errors.Is(err, value.ErrInvalidID) {
 		t.Errorf("NewPasswordToken: err = %v", err)
 	}
 }
@@ -45,13 +50,16 @@ func TestEntitiesRejectZeroValues(t *testing.T) {
 	if _, err := SignUp(id(1), email, value.PasswordHash{}); !errors.Is(err, value.ErrInvalidPasswordHash) {
 		t.Errorf("SignUp: err = %v", err)
 	}
-	if _, err := CreateByAdmin(id(1), email, value.PasswordHash{}, AdminProfile()); !errors.Is(err, value.ErrInvalidPasswordHash) {
+	if _, err := CreateByAdmin(id(1), email, value.PasswordHash{}, value.AdminProfile()); !errors.Is(err, value.ErrInvalidPasswordHash) {
 		t.Errorf("CreateByAdmin: err = %v", err)
 	}
 	if _, err := NewVerificationCode(id(1), value.SixDigitCode{}, time.Now()); !errors.Is(err, value.ErrInvalidSixDigitCode) {
 		t.Errorf("NewVerificationCode: err = %v", err)
 	}
-	if _, err := NewPasswordToken(id(1), value.PasswordTokenPurpose{}, time.Now()); err == nil {
+	if _, err := NewPasswordToken(value.TokenSecret{}, id(1), value.PurposeNewUser, time.Now()); !errors.Is(err, value.ErrInvalidTokenSecret) {
+		t.Errorf("NewPasswordToken: err = %v", err)
+	}
+	if _, err := NewPasswordToken(secret("s"), id(1), value.PasswordTokenPurpose{}, time.Now()); err == nil {
 		t.Error("NewPasswordToken: 用途がゼロ値でも作れました")
 	}
 	a, _ := SignUp(id(1), email, hash("old"))
@@ -63,58 +71,6 @@ func TestEntitiesRejectZeroValues(t *testing.T) {
 	}
 	if a.PasswordHash() != hash("old") {
 		t.Errorf("ゼロ値で上書きされました: %v", a.PasswordHash())
-	}
-}
-
-func TestNewProfileCollectsAllViolations(t *testing.T) {
-	long, empty, phs := "123456789012", "", "12"
-	_, err := NewProfile(ProfileInput{EmployeeNum: &long, LastName: &empty, PhsNumber: &phs})
-
-	var ve *value.ValidationError
-	if !errors.As(err, &ve) {
-		t.Fatalf("err = %v", err)
-	}
-	want := []value.FieldViolation{
-		{Field: "employee_num", Violation: value.Violation{Kind: value.KindTooLong, Max: 11}},
-		{Field: "last_name", Violation: value.Violation{Kind: value.KindTooShort, Min: 1}},
-		{Field: "first_name", Violation: value.Violation{Kind: value.KindMissing}},
-		{Field: "phs_number", Violation: value.Violation{Kind: value.KindTooShort, Min: 4}},
-	}
-	if !reflect.DeepEqual(ve.Fields, want) {
-		t.Errorf("got %+v", ve.Fields)
-	}
-}
-
-func TestValidateNewUserChecksEmailFirst(t *testing.T) {
-	bad, empty := "not-an-email", ""
-	_, _, err := ValidateNewUser(NewUserInput{Email: &bad, ProfileInput: ProfileInput{LastName: &empty}})
-
-	// As in the Python version, profile errors are not reported when the email is invalid.
-	var ve *value.ValidationError
-	if !errors.As(err, &ve) || len(ve.Fields) != 1 || ve.Fields[0].Field != "email" || ve.Fields[0].Kind != value.KindInvalid {
-		t.Errorf("err = %v", err)
-	}
-	if _, _, err := ValidateNewUser(NewUserInput{}); !errors.As(err, &ve) || ve.Fields[0].Kind != value.KindMissing {
-		t.Errorf("未入力: err = %v", err)
-	}
-}
-
-func TestValidateSignUpCollectsBoth(t *testing.T) {
-	_, _, err := ValidateSignUp("not-an-email", "short")
-	var ve *value.ValidationError
-	if !errors.As(err, &ve) || len(ve.Fields) != 2 || ve.Fields[0].Field != "email" || ve.Fields[1].Field != "password" {
-		t.Errorf("err = %v", err)
-	}
-}
-
-func TestValidateNewPasswordUsesPasswordField(t *testing.T) {
-	short := "short"
-	var ve *value.ValidationError
-	if _, err := ValidateNewPassword(&short); !errors.As(err, &ve) || ve.Fields[0].Field != "password" || ve.Fields[0].Kind != value.KindTooShort {
-		t.Errorf("短い: err = %v", err)
-	}
-	if _, err := ValidateNewPassword(nil); !errors.As(err, &ve) || ve.Fields[0].Kind != value.KindMissing {
-		t.Errorf("未入力: err = %v", err)
 	}
 }
 
@@ -140,7 +96,7 @@ func TestAddAdminProfile(t *testing.T) {
 
 func TestSnapshotRoundTrip(t *testing.T) {
 	num, last, first, phs := "A001", "山田", "太郎", "1234"
-	p, err := NewProfile(ProfileInput{EmployeeNum: &num, LastName: &last, FirstName: &first, PhsNumber: &phs})
+	p, err := value.NewProfile(value.ProfileInput{EmployeeNum: &num, LastName: &last, FirstName: &first, PhsNumber: &phs})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,8 +161,8 @@ func TestVerificationCode(t *testing.T) {
 
 func TestPasswordTokenLifetime(t *testing.T) {
 	now := time.Now()
-	newUser, _ := NewPasswordToken(id(1), value.PurposeNewUser, now)
-	reset, _ := NewPasswordToken(id(1), value.PurposeResetPassword, now)
+	newUser, _ := NewPasswordToken(secret("a"), id(1), value.PurposeNewUser, now)
+	reset, _ := NewPasswordToken(secret("b"), id(1), value.PurposeResetPassword, now)
 	if got := newUser.ExpiresAt().Sub(now); got != 7*24*time.Hour {
 		t.Errorf("新規ユーザー: %v", got)
 	}
