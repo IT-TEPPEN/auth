@@ -56,3 +56,8 @@ frontend/dist/
 
 # Docker
 .dockerignore
+# Python (scripts/, api-tester)
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
