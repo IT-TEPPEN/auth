@@ -9,6 +9,7 @@ import (
 
 	"github.com/IT-TEPPEN/auth/internal/account/domain"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
+	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 	"github.com/IT-TEPPEN/auth/internal/platform/secret"
 )
 
@@ -18,14 +19,16 @@ var _ domain.SignInAttempts = (*SignInAttempts)(nil)
 
 func NewSignInAttempts(db *database.DB) *SignInAttempts { return &SignInAttempts{db: db} }
 
-func (r *SignInAttempts) Record(ctx context.Context, a domain.SignInAttempt) error {
-	_, err := r.db.Q(ctx).Exec(ctx,
+func (r *SignInAttempts) Record(ctx context.Context, a domain.SignInAttempt) (err error) {
+	defer derrors.Wrap(&err, "account.SignInAttempts.Record")
+	_, err = r.db.Q(ctx).Exec(ctx,
 		`INSERT INTO sign_in_attempts (email, attempted_at, succeeded, failure_reason, ip_address, user_agent)
 		 VALUES ($1, clock_timestamp(), $2, $3, $4, $5)`, a.Email(), a.Succeeded(), a.FailureReason().String(), a.IP(), a.UserAgent())
 	return err
 }
 
-func (r *SignInAttempts) RecentResults(ctx context.Context, email string, limit int) ([]bool, error) {
+func (r *SignInAttempts) RecentResults(ctx context.Context, email string, limit int) (_ []bool, err error) {
+	defer derrors.Wrap(&err, "account.SignInAttempts.RecentResults")
 	rows, err := r.db.Q(ctx).Query(ctx,
 		`SELECT succeeded FROM sign_in_attempts WHERE email = $1 ORDER BY attempted_at DESC, id DESC LIMIT $2`, email, limit)
 	if err != nil {
@@ -41,14 +44,16 @@ var _ domain.PasswordTokens = (*PasswordTokens)(nil)
 
 func NewPasswordTokens(db *database.DB) *PasswordTokens { return &PasswordTokens{db: db} }
 
-func (r *PasswordTokens) Save(ctx context.Context, t domain.PasswordToken) error {
-	_, err := r.db.Q(ctx).Exec(ctx,
+func (r *PasswordTokens) Save(ctx context.Context, t domain.PasswordToken) (err error) {
+	defer derrors.Wrap(&err, "account.PasswordTokens.Save")
+	_, err = r.db.Q(ctx).Exec(ctx,
 		`INSERT INTO password_tokens (token_hash, user_id, purpose, expires_at) VALUES ($1, $2, $3, $4)`,
 		secret.Hash(t.ID().String()), t.AccountID().Int64(), t.Purpose().String(), t.ExpiresAt())
 	return err
 }
 
-func (r *PasswordTokens) Find(ctx context.Context, value domain.TokenSecret, purposes ...domain.PasswordTokenPurpose) (*domain.PasswordToken, error) {
+func (r *PasswordTokens) Find(ctx context.Context, value domain.TokenSecret, purposes ...domain.PasswordTokenPurpose) (_ *domain.PasswordToken, err error) {
+	defer derrors.Wrap(&err, "account.PasswordTokens.Find")
 	ps := make([]string, len(purposes))
 	for i, p := range purposes {
 		ps[i] = p.String()
@@ -58,7 +63,7 @@ func (r *PasswordTokens) Find(ctx context.Context, value domain.TokenSecret, pur
 		purpose   string
 		expiresAt time.Time
 	)
-	err := r.db.Q(ctx).QueryRow(ctx,
+	err = r.db.Q(ctx).QueryRow(ctx,
 		`SELECT user_id, purpose, expires_at FROM password_tokens
 		  WHERE token_hash = $1 AND purpose = ANY($2) AND expires_at > now()`,
 		secret.Hash(value.String()), ps).Scan(&id, &purpose, &expiresAt)
@@ -76,8 +81,9 @@ func (r *PasswordTokens) Find(ctx context.Context, value domain.TokenSecret, pur
 	return &t, nil
 }
 
-func (r *PasswordTokens) Delete(ctx context.Context, value domain.TokenSecret) error {
-	_, err := r.db.Q(ctx).Exec(ctx, "DELETE FROM password_tokens WHERE token_hash = $1", secret.Hash(value.String()))
+func (r *PasswordTokens) Delete(ctx context.Context, value domain.TokenSecret) (err error) {
+	defer derrors.Wrap(&err, "account.PasswordTokens.Delete")
+	_, err = r.db.Q(ctx).Exec(ctx, "DELETE FROM password_tokens WHERE token_hash = $1", secret.Hash(value.String()))
 	return err
 }
 
@@ -87,13 +93,14 @@ var _ domain.VerificationCodes = (*VerificationCodes)(nil)
 
 func NewVerificationCodes(db *database.DB) *VerificationCodes { return &VerificationCodes{db: db} }
 
-func (r *VerificationCodes) Find(ctx context.Context, id domain.ID) (*domain.VerificationCode, error) {
+func (r *VerificationCodes) Find(ctx context.Context, id domain.ID) (_ *domain.VerificationCode, err error) {
+	defer derrors.Wrap(&err, "account.VerificationCodes.Find")
 	var (
 		code      string
 		failed    int
 		expiresAt time.Time
 	)
-	err := r.db.Q(ctx).QueryRow(ctx,
+	err = r.db.Q(ctx).QueryRow(ctx,
 		`SELECT code, failed_count, expires_at FROM email_verification_codes WHERE user_id = $1`, id.Int64()).
 		Scan(&code, &failed, &expiresAt)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -106,8 +113,9 @@ func (r *VerificationCodes) Find(ctx context.Context, id domain.ID) (*domain.Ver
 }
 
 // Save replaces the existing code.
-func (r *VerificationCodes) Save(ctx context.Context, c *domain.VerificationCode) error {
-	_, err := r.db.Q(ctx).Exec(ctx,
+func (r *VerificationCodes) Save(ctx context.Context, c *domain.VerificationCode) (err error) {
+	defer derrors.Wrap(&err, "account.VerificationCodes.Save")
+	_, err = r.db.Q(ctx).Exec(ctx,
 		`INSERT INTO email_verification_codes (user_id, code, failed_count, expires_at) VALUES ($1, $2, $3, $4)
 		 ON CONFLICT (user_id) DO UPDATE SET code = EXCLUDED.code, failed_count = EXCLUDED.failed_count,
 		        expires_at = EXCLUDED.expires_at`,

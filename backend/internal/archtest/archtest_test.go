@@ -99,7 +99,7 @@ func allowed(from, to where, toPath string) bool {
 	case "domain":
 		return false
 	case "app":
-		return (same && to.layer == "domain") || toPath == module+"/internal/platform/secret"
+		return (same && to.layer == "domain") || appPlatform[toPath]
 	case "infra":
 		return (same && (to.layer == "domain" || to.layer == "app")) || to.top == "platform"
 	case "httpapi":
@@ -146,6 +146,23 @@ func allowedInLayer(layer, from, to string) bool {
 	return fi < 0 || ti < fi
 }
 
+// appPlatform lists the platform packages app may use: pure helpers without I/O.
+var appPlatform = map[string]bool{
+	module + "/internal/platform/secret":  true,
+	module + "/internal/platform/derrors": true,
+}
+
+// isExternal reports whether imp is a third-party package (not the standard library or this module).
+func isExternal(imp string) bool {
+	return !strings.HasPrefix(imp, module) && strings.Contains(strings.Split(imp, "/")[0], ".")
+}
+
+// externalAllowed: domain and app must not depend on third-party packages, so they can never
+// inspect errors (or anything else) coming from a database driver or another library.
+func externalAllowed(from where) bool {
+	return !isContext(from.top) || (from.layer != "domain" && from.layer != "app")
+}
+
 func TestDependencyRules(t *testing.T) {
 	for _, p := range listPackages(t) {
 		from, ok := locate(p.ImportPath)
@@ -161,8 +178,8 @@ func TestDependencyRules(t *testing.T) {
 			continue
 		}
 		for _, imp := range p.Imports {
-			if from.layer == "domain" && !strings.HasPrefix(imp, module) && strings.Contains(strings.Split(imp, "/")[0], ".") {
-				t.Errorf("%s が外部のライブラリ %s を import しています（domain は標準ライブラリだけ）", p.ImportPath, imp)
+			if isExternal(imp) && !externalAllowed(from) {
+				t.Errorf("%s が外部のライブラリ %s を import しています（domain と app は外部のライブラリを使わない）", p.ImportPath, imp)
 				continue
 			}
 			to, ok := locate(imp)
@@ -247,6 +264,8 @@ func TestRulesDetectViolations(t *testing.T) {
 		{"session/infra", "account/domain", false},
 		{"account/app", "platform/secret", true},
 		{"account/app", "platform/database", false},
+		{"account/app", "platform/derrors", true},
+		{"account/app/internal/usecase", "platform/derrors", true},
 		{"platform/mail", "account/domain", false},
 		{"legacy", "account/infra", true},
 		{"legacy", "account/app", false},
@@ -626,5 +645,95 @@ type unexported struct{ v int }`, parser.SkipObjectResolution)
 	}
 	if got := modelTypeProblems([]*ast.File{f}); !slices.Equal(got, []string{"Value"}) {
 		t.Errorf("modelTypeProblems = %v", got)
+	}
+}
+
+func TestExternalRuleDetectsViolations(t *testing.T) {
+	cases := []struct {
+		from string
+		imp  string
+		want bool
+	}{
+		{"account/app/internal/usecase", "github.com/jackc/pgx/v5", false},
+		{"account/domain/internal/value", "github.com/google/uuid", false},
+		{"account/infra/internal/postgres", "github.com/jackc/pgx/v5", true},
+		{"account/app/internal/usecase", "errors", true},
+		{"platform/database", "github.com/jackc/pgx/v5", true},
+	}
+	for _, c := range cases {
+		from, _ := locate(module + "/internal/" + c.from)
+		if got := !isExternal(c.imp) || externalAllowed(from); got != c.want {
+			t.Errorf("%s → %s: got %v, want %v", c.from, c.imp, got, c.want)
+		}
+	}
+}
+
+// unwrappedMethods returns exported methods that return an error but do not start with
+// defer derrors.Wrap(&err, ...), so a failure would reach the log without its operation.
+func unwrappedMethods(file *ast.File) []string {
+	var names []string
+	for _, d := range file.Decls {
+		fn, ok := d.(*ast.FuncDecl)
+		if !ok || fn.Recv == nil || !fn.Name.IsExported() || fn.Type.Results == nil || fn.Body == nil {
+			continue
+		}
+		results := fn.Type.Results.List
+		if id, ok := results[len(results)-1].Type.(*ast.Ident); !ok || id.Name != "error" {
+			continue
+		}
+		if !startsWithWrap(fn.Body) {
+			names = append(names, fn.Name.Name)
+		}
+	}
+	return names
+}
+
+func startsWithWrap(body *ast.BlockStmt) bool {
+	if len(body.List) == 0 {
+		return false
+	}
+	def, ok := body.List[0].(*ast.DeferStmt)
+	if !ok {
+		return false
+	}
+	sel, ok := def.Call.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	pkg, ok := sel.X.(*ast.Ident)
+	return ok && pkg.Name == "derrors" && sel.Sel.Name == "Wrap"
+}
+
+// TestFailuresCarryTheirOperation checks that infra adapters and use cases add their operation to errors (ADR-008).
+func TestFailuresCarryTheirOperation(t *testing.T) {
+	for _, p := range listPackages(t) {
+		w, ok := locate(p.ImportPath)
+		if !ok || !isContext(w.top) || !((w.layer == "infra" && w.sub != "") || (w.layer == "app" && w.sub == "usecase")) {
+			continue
+		}
+		for _, name := range p.GoFiles {
+			path := filepath.Join(p.Dir, name)
+			f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, m := range unwrappedMethods(f) {
+				t.Errorf("%s の %s が defer derrors.Wrap(&err, ...) で始まっていません", path, m)
+			}
+		}
+	}
+}
+
+func TestWrapRuleDetectsViolations(t *testing.T) {
+	f, err := parser.ParseFile(token.NewFileSet(), "x.go", `package x
+func (r *R) Wrapped() (err error) { defer derrors.Wrap(&err, "x.R.Wrapped"); return nil }
+func (r *R) Missing() error { return nil }
+func (r *R) NoError() int { return 0 }
+func (r *R) private() error { return nil }`, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := unwrappedMethods(f); !slices.Equal(got, []string{"Missing"}) {
+		t.Errorf("unwrappedMethods = %v", got)
 	}
 }

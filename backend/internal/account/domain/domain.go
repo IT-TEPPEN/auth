@@ -90,6 +90,7 @@ func FailedAttempt(email string, reason FailureReason, from Origin) SignInAttemp
 type (
 	ValidationError = value.ValidationError
 	FieldViolation  = value.FieldViolation
+	Violation       = value.Violation
 	Kind            = value.Kind
 )
 

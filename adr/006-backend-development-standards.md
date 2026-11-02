@@ -147,6 +147,8 @@ func NewUserService(userRepo UserRepository) *UserService {
 
 ### 5. エラーハンドリング
 
+> この節は [ADR-008](./008-error-handling.md) で置き換えた。
+
 #### 標準的なパターン
 - `error` インターフェースの使用
 - カスタムエラータイプの定義

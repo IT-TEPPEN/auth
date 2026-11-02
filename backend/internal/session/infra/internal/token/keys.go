@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 	"github.com/IT-TEPPEN/auth/internal/session/app"
 )
 
@@ -121,7 +122,8 @@ func (k *Keys) publicKey(ctx context.Context, kid string) (*rsa.PublicKey, error
 
 var _ app.KeySet = (*Keys)(nil)
 
-func (k *Keys) JWKS(ctx context.Context) ([]app.JWK, error) {
+func (k *Keys) JWKS(ctx context.Context) (_ []app.JWK, err error) {
+	defer derrors.Wrap(&err, "session.Keys.JWKS")
 	rows, err := k.pool.Query(ctx,
 		`SELECT kid, kty, alg, n, e FROM signing_keys
 		  WHERE purpose = $1 AND (expires_at IS NULL OR expires_at > $2)

@@ -5,6 +5,7 @@ import (
 
 	"github.com/IT-TEPPEN/auth/internal/account/app"
 	"github.com/IT-TEPPEN/auth/internal/account/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 	platformmail "github.com/IT-TEPPEN/auth/internal/platform/mail"
 )
 
@@ -16,6 +17,7 @@ func NewMailNotifier(sender *platformmail.SMTPSender) *MailNotifier {
 	return &MailNotifier{sender: sender}
 }
 
-func (n *MailNotifier) Notify(ctx context.Context, msg domain.Notification) error {
+func (n *MailNotifier) Notify(ctx context.Context, msg domain.Notification) (err error) {
+	defer derrors.Wrap(&err, "account.MailNotifier.Notify")
 	return n.sender.Send(ctx, platformmail.Message{To: msg.To(), Subject: msg.Subject(), Body: msg.Body()})
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/IT-TEPPEN/auth/internal/account/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/account/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 	"github.com/IT-TEPPEN/auth/internal/platform/secret"
 )
 
@@ -47,7 +48,8 @@ type Origin struct {
 	UserAgent string
 }
 
-func (s *Service) SignUp(ctx context.Context, emailIn, passwordIn string) (*domain.Account, error) {
+func (s *Service) SignUp(ctx context.Context, emailIn, passwordIn string) (_ *domain.Account, err error) {
+	defer derrors.Wrap(&err, "account.Service.SignUp")
 	email, pw, err := domain.ValidateSignUp(emailIn, passwordIn)
 	if err != nil {
 		return nil, err
@@ -78,7 +80,8 @@ func (s *Service) SignUp(ctx context.Context, emailIn, passwordIn string) (*doma
 }
 
 // SignIn sends a warning after 3 failures in a row and locks the account after 5.
-func (s *Service) SignIn(ctx context.Context, email, plain string, from Origin) (*domain.Account, error) {
+func (s *Service) SignIn(ctx context.Context, email, plain string, from Origin) (_ *domain.Account, err error) {
+	defer derrors.Wrap(&err, "account.Service.SignIn")
 	origin := domain.NewOrigin(from.IP, from.UserAgent)
 	fail := func(reason domain.FailureReason) error {
 		if err := s.d.Attempts.Record(ctx, domain.FailedAttempt(email, reason, origin)); err != nil {
@@ -153,7 +156,8 @@ func (s *Service) handleConsecutiveFailures(ctx context.Context, a *domain.Accou
 type CreateUserInput = domain.NewUserInput
 
 // As in the Python version, the profile is not validated when the email is invalid.
-func (s *Service) CreateUser(ctx context.Context, actor Actor, in CreateUserInput) (*domain.Account, error) {
+func (s *Service) CreateUser(ctx context.Context, actor Actor, in CreateUserInput) (_ *domain.Account, err error) {
+	defer derrors.Wrap(&err, "account.Service.CreateUser")
 	if !actor.IsAdmin {
 		return nil, ErrNotAllowedCreateUser
 	}
@@ -201,7 +205,8 @@ func (s *Service) CreateUser(ctx context.Context, actor Actor, in CreateUserInpu
 	return a, nil
 }
 
-func (s *Service) SendPasswordResetLink(ctx context.Context, email string) error {
+func (s *Service) SendPasswordResetLink(ctx context.Context, email string) (err error) {
+	defer derrors.Wrap(&err, "account.Service.SendPasswordResetLink")
 	a, err := s.d.Accounts.FindByEmail(ctx, email)
 	if err != nil {
 		return err
@@ -218,7 +223,8 @@ func (s *Service) SendPasswordResetLink(ctx context.Context, email string) error
 }
 
 // ExchangeResetCode trades the one-time link code for a token used to set the new password.
-func (s *Service) ExchangeResetCode(ctx context.Context, rawCode string) (string, time.Time, error) {
+func (s *Service) ExchangeResetCode(ctx context.Context, rawCode string) (_ string, _ time.Time, err error) {
+	defer derrors.Wrap(&err, "account.Service.ExchangeResetCode")
 	code, err := domain.NewTokenSecret(rawCode)
 	if err != nil {
 		return "", time.Time{}, ErrPasswordTokenNotFound
@@ -244,7 +250,8 @@ func (s *Service) ExchangeResetCode(ctx context.Context, rawCode string) (string
 	return next.ID().String(), next.ExpiresAt(), nil
 }
 
-func (s *Service) ResetPassword(ctx context.Context, rawToken, newPassword string) error {
+func (s *Service) ResetPassword(ctx context.Context, rawToken, newPassword string) (err error) {
+	defer derrors.Wrap(&err, "account.Service.ResetPassword")
 	resetToken, err := domain.NewTokenSecret(rawToken)
 	if err != nil {
 		return ErrPasswordTokenNotFound
@@ -271,7 +278,8 @@ func (s *Service) ResetPassword(ctx context.Context, rawToken, newPassword strin
 	})
 }
 
-func (s *Service) UpdatePassword(ctx context.Context, actor Actor, current, next *string) error {
+func (s *Service) UpdatePassword(ctx context.Context, actor Actor, current, next *string) (err error) {
+	defer derrors.Wrap(&err, "account.Service.UpdatePassword")
 	a, err := s.findActor(ctx, actor)
 	if errors.Is(err, ErrAccountNotFound) || (err == nil && current == nil) {
 		return ErrWrongCurrentPassword
@@ -300,7 +308,8 @@ func (s *Service) changePassword(ctx context.Context, a *domain.Account, plain *
 	return s.d.Accounts.Update(ctx, a)
 }
 
-func (s *Service) SendVerificationCode(ctx context.Context, actor Actor) error {
+func (s *Service) SendVerificationCode(ctx context.Context, actor Actor) (err error) {
+	defer derrors.Wrap(&err, "account.Service.SendVerificationCode")
 	a, err := s.findActor(ctx, actor)
 	if err != nil {
 		return err
@@ -324,7 +333,8 @@ func (s *Service) SendVerificationCode(ctx context.Context, actor Actor) error {
 }
 
 // VerifyEmail sends a new code after too many mistakes.
-func (s *Service) VerifyEmail(ctx context.Context, actor Actor, input *string) error {
+func (s *Service) VerifyEmail(ctx context.Context, actor Actor, input *string) (err error) {
+	defer derrors.Wrap(&err, "account.Service.VerifyEmail")
 	a, err := s.findActor(ctx, actor)
 	if err != nil {
 		return err
@@ -398,7 +408,8 @@ func (s *Service) issuePasswordToken(ctx context.Context, id domain.ID, purpose 
 }
 
 // Account is used by the session context to build token claims. Returns nil if not found.
-func (s *Service) Account(ctx context.Context, id int64) (*domain.Account, error) {
+func (s *Service) Account(ctx context.Context, id int64) (_ *domain.Account, err error) {
+	defer derrors.Wrap(&err, "account.Service.Account")
 	accountID, err := domain.NewID(id)
 	if err != nil {
 		return nil, nil

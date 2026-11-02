@@ -7,6 +7,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 	"github.com/IT-TEPPEN/auth/internal/platform/secret"
 	"github.com/IT-TEPPEN/auth/internal/session/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/session/domain"
@@ -53,7 +54,8 @@ type Tokens struct {
 	Principal    *Principal
 }
 
-func (s *Service) Issue(ctx context.Context, accountID int64) (*Tokens, error) {
+func (s *Service) Issue(ctx context.Context, accountID int64) (_ *Tokens, err error) {
+	defer derrors.Wrap(&err, "session.Service.Issue")
 	id, err := domain.NewAccountID(accountID)
 	if err != nil {
 		return nil, err
@@ -105,7 +107,8 @@ func (s *Service) issue(ctx context.Context, id domain.AccountID) (*Tokens, erro
 }
 
 // An empty audience means this application.
-func (s *Service) Authenticate(ctx context.Context, raw, audience string) (*Principal, error) {
+func (s *Service) Authenticate(ctx context.Context, raw, audience string) (_ *Principal, err error) {
+	defer derrors.Wrap(&err, "session.Service.Authenticate")
 	aud := domain.DefaultAudience()
 	if audience != "" {
 		var err error
@@ -130,7 +133,8 @@ func (s *Service) Authenticate(ctx context.Context, raw, audience string) (*Prin
 
 // As in the Python version, a used refresh token stays valid until it expires,
 // so concurrent requests that refresh with the same token all succeed.
-func (s *Service) Refresh(ctx context.Context, raw string) (*Tokens, error) {
+func (s *Service) Refresh(ctx context.Context, raw string) (_ *Tokens, err error) {
+	defer derrors.Wrap(&err, "session.Service.Refresh")
 	claims, err := s.d.RefreshTokens.Decode(ctx, raw, nil)
 	if err != nil {
 		return nil, ErrInvalidRefreshToken
@@ -149,7 +153,8 @@ func (s *Service) Refresh(ctx context.Context, raw string) (*Tokens, error) {
 	return s.issue(ctx, sid.AccountID())
 }
 
-func (s *Service) SignOut(ctx context.Context, raw string) error {
+func (s *Service) SignOut(ctx context.Context, raw string) (err error) {
+	defer derrors.Wrap(&err, "session.Service.SignOut")
 	if raw == "" {
 		return ErrNotSignedIn
 	}
@@ -164,6 +169,7 @@ func (s *Service) SignOut(ctx context.Context, raw string) error {
 	return s.d.Sessions.Delete(ctx, sid)
 }
 
-func (s *Service) JWKS(ctx context.Context) ([]port.JWK, error) {
+func (s *Service) JWKS(ctx context.Context) (_ []port.JWK, err error) {
+	defer derrors.Wrap(&err, "session.Service.JWKS")
 	return s.d.AccessKeys.JWKS(ctx)
 }

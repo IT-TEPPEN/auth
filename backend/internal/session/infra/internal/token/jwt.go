@@ -8,6 +8,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 
+	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 	"github.com/IT-TEPPEN/auth/internal/session/app"
 	"github.com/IT-TEPPEN/auth/internal/session/domain"
 )
@@ -34,7 +35,8 @@ func (m *Manager) Keys() *Keys { return m.keys }
 func (m *Manager) Lifetime() time.Duration { return m.lifetime }
 
 // Encode adds jti, token_type, iss, iat and exp, as the Python version does.
-func (m *Manager) Encode(ctx context.Context, claims Claims) (string, error) {
+func (m *Manager) Encode(ctx context.Context, claims Claims) (_ string, err error) {
+	defer derrors.Wrap(&err, "session.Manager.Encode")
 	key, err := m.keys.signer(ctx)
 	if err != nil {
 		return "", err
@@ -55,7 +57,8 @@ func (m *Manager) Encode(ctx context.Context, claims Claims) (string, error) {
 	return t.SignedString(key.private)
 }
 
-func (m *Manager) Decode(ctx context.Context, raw string, audience *domain.Audience) (Claims, error) {
+func (m *Manager) Decode(ctx context.Context, raw string, audience *domain.Audience) (_ Claims, err error) {
+	defer derrors.Wrap(&err, "session.Manager.Decode")
 	if raw == "" {
 		return nil, domain.ErrTokenMissing
 	}
@@ -68,7 +71,7 @@ func (m *Manager) Decode(ctx context.Context, raw string, audience *domain.Audie
 		parserOpts = append(parserOpts, jwt.WithAudience(audience.String()))
 	}
 	claims := jwt.MapClaims{}
-	_, err := jwt.NewParser(parserOpts...).ParseWithClaims(raw, claims, func(t *jwt.Token) (any, error) {
+	_, err = jwt.NewParser(parserOpts...).ParseWithClaims(raw, claims, func(t *jwt.Token) (any, error) {
 		kid, _ := t.Header["kid"].(string)
 		if kid == "" {
 			return nil, domain.ErrTokenInvalid
@@ -88,7 +91,8 @@ func (m *Manager) Decode(ctx context.Context, raw string, audience *domain.Audie
 	}
 }
 
-func (m *Manager) Peek(raw string) (Claims, error) {
+func (m *Manager) Peek(raw string) (_ Claims, err error) {
+	defer derrors.Wrap(&err, "session.Manager.Peek")
 	if raw == "" {
 		return nil, domain.ErrTokenMissing
 	}

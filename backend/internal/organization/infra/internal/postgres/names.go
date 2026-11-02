@@ -8,6 +8,7 @@ import (
 
 	"github.com/IT-TEPPEN/auth/internal/organization/app"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
+	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 )
 
 type Names struct{ db *database.DB }
@@ -18,9 +19,10 @@ func NewNames(db *database.DB) *Names { return &Names{db: db} }
 
 // As in the Python version, the name is returned even for a deleted organization,
 // but the full name is empty.
-func (r *Names) Names(ctx context.Context, id int64) (*app.Names, error) {
+func (r *Names) Names(ctx context.Context, id int64) (_ *app.Names, err error) {
+	defer derrors.Wrap(&err, "organization.Names.Names")
 	var n app.Names
-	err := r.db.Q(ctx).QueryRow(ctx, `
+	err = r.db.Q(ctx).QueryRow(ctx, `
 WITH RECURSIVE chain AS (
     SELECT id, name, parent_id, 0 AS layer FROM organizations WHERE id = $1 AND deleted_at IS NULL
     UNION

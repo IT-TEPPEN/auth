@@ -27,6 +27,7 @@ backend/
     │   ├── httpx/       ルーターの土台、リクエストの形の確認（FastAPI と同じ 422）、Cookie、エラーの書き出し
     │   ├── mail/        SMTP でのメール送信
     │   ├── secret/      乱数とハッシュ（I/O をしない）
+    │   ├── derrors/     エラーに操作名を付ける
     │   └── pgtest/      結合テスト用の PostgreSQL（Testcontainers）
     ├── legacy/          Python 版からのデータ移行（切り替えが終われば消す）
     └── archtest/        依存のルールのテスト
@@ -36,7 +37,7 @@ backend/
 
 ADR-007 の表のとおり。`internal/archtest` が `go test ./...` で確かめる。
 
-- `domain` は標準ライブラリだけを使う
+- `domain` は標準ライブラリだけを使う。`app` も外部のライブラリは使わない（DB などのエラーで分岐できないようにするため）
 - コンテキストどうしは import しない。必要なときは、使う側にポートを置き、`cmd/server` でつなぐ
   - 例: session はトークンに氏名や組織を入れるため、`session/app` の `SubjectReader` ポートを持ち、`cmd/server/subjects.go` が account と organization のユースケースでつなぐ
   - 例: account のハンドラーは、サインイン後にトークンを発行するため、`account/httpapi` の `SessionStarter` ポートを持ち、session のハンドラーがそれを満たす
@@ -80,6 +81,8 @@ ADR-007 の「1.1 層の中」のとおり。どの層も、入り口（`domain.
 
 - `domain` と `app` は、HTTP と関係のないエラーを返す（入力の誤りは、項目名と理由を持つ `ValidationError`）
 - 各コンテキストの `httpapi` が、自分のエラーを API の契約（Python 版と同じステータス・コード・メッセージ）に変換する。エラーコードは `httpapi` にだけ書く
+- [ADR-008](../adr/008-error-handling.md) のとおり、エラーは意味（値と型）で分ける。app が判別するのは domain と app 自身のエラーだけ。infra は想定した失敗を domain のエラーに翻訳する
+- infra のアダプターとユースケースの公開メソッドは、`defer derrors.Wrap(&err, "<コンテキスト>.<型>.<メソッド>")` で始める。500 のログに、ユースケースから元のエラーまでが 1 行で出る（archtest で確かめる）
 
 ## テスト
 

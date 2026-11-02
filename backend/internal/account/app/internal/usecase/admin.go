@@ -6,6 +6,7 @@ import (
 	"log"
 
 	"github.com/IT-TEPPEN/auth/internal/account/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 )
 
 type AdminResult struct {
@@ -18,12 +19,13 @@ type AdminResult struct {
 //   - adds the "admin" profile and admin flag if the account has no profile
 //
 // Existing data, including the password, is never overwritten. Concurrent startups create it only once.
-func (s *Service) EnsureAdmin(ctx context.Context, email, plain string) (AdminResult, error) {
+func (s *Service) EnsureAdmin(ctx context.Context, email, plain string) (_ AdminResult, err error) {
+	defer derrors.Wrap(&err, "account.Service.EnsureAdmin")
 	var result AdminResult
 	if email == "" {
 		return result, nil
 	}
-	err := s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	err = s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		if err := s.d.Locker.Lock(ctx, "bootstrap-admin"); err != nil {
 			return err
 		}

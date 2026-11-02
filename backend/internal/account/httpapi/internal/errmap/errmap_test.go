@@ -58,6 +58,21 @@ func TestValidationErrorsUsePydanticMessages(t *testing.T) {
 	}
 }
 
+func TestInvalidFormatMessageDependsOnField(t *testing.T) {
+	err := &domain.ValidationError{Fields: []domain.FieldViolation{
+		{Field: "email", Violation: domain.Violation{Kind: domain.KindInvalid}},
+		{Field: "code", Violation: domain.Violation{Kind: domain.KindInvalid}},
+	}}
+	_, detail := respond(t, err)
+	want := []any{
+		map[string]any{"msg": "正しいメールアドレスを入力してください。", "name": "email", "type": "value_error"},
+		map[string]any{"msg": "正しい形式で入力してください。", "name": "code", "type": "value_error"},
+	}
+	if !reflect.DeepEqual(detail, want) {
+		t.Errorf("%v", detail)
+	}
+}
+
 func TestUnknownErrorIs500(t *testing.T) {
 	status, detail := respond(t, errors.New("DB が落ちた"))
 	if status != 500 || detail != "Internal Server Error" {

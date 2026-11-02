@@ -3,7 +3,7 @@
 ## Status
 Accepted
 
-ADR-006 の「ディレクトリ構造」と「レイヤー設計」を置き換える。ADR-006 のそれ以外（DDD・TDD の採用、Go 言語の思想の優先、依存性注入、エラーの扱い）はそのまま有効。
+ADR-006 の「ディレクトリ構造」と「レイヤー設計」を置き換える。ADR-006 のそれ以外（DDD・TDD の採用、Go 言語の思想の優先、依存性注入）はそのまま有効。エラーの扱いは ADR-008。
 
 ## Context
 ADR-006 は、層（domain・application・infrastructure・interfaces）を最上位に置き、その下を種類（entities・repositories・services）で分ける構成を示している。
@@ -98,7 +98,7 @@ backend/
 | パッケージ | import してよいもの |
 | --- | --- |
 | `<ctx>/domain` | 標準ライブラリと、domain の中（向きは 1.1 のとおり） |
-| `<ctx>/app` | 同じコンテキストの `domain`、`platform/secret`（乱数とハッシュ。I/O をしない部品なので例外として許す） |
+| `<ctx>/app` | 標準ライブラリ、同じコンテキストの `domain`、`platform/secret`（乱数とハッシュ）と `platform/derrors`（エラーに操作名を付ける）。どちらも I/O をしない部品なので例外として許す。外部のライブラリは使わない |
 | `<ctx>/infra` | 同じコンテキストの `domain`・`app`、`platform` |
 | `<ctx>/httpapi` | 同じコンテキストの `app`・`domain`（エラーの変換のため）、`platform` |
 | `platform` | 標準ライブラリ・外部ライブラリと、ほかの `platform`（コンテキストを import しない） |

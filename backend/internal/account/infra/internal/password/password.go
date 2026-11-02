@@ -25,6 +25,7 @@ import (
 
 	"github.com/IT-TEPPEN/auth/internal/account/app"
 	"github.com/IT-TEPPEN/auth/internal/account/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 )
 
 // Values recommended by the OWASP Password Storage Cheat Sheet.
@@ -117,7 +118,8 @@ type Hasher struct{}
 
 var _ app.PasswordHasher = Hasher{}
 
-func (Hasher) Hash(p domain.Password) (domain.PasswordHash, error) {
+func (Hasher) Hash(p domain.Password) (_ domain.PasswordHash, err error) {
+	defer derrors.Wrap(&err, "account.Hasher.Hash")
 	h, err := Hash(p.Plain())
 	if err != nil {
 		return domain.PasswordHash{}, err
@@ -126,5 +128,6 @@ func (Hasher) Hash(p domain.Password) (domain.PasswordHash, error) {
 }
 
 func (Hasher) Verify(hash domain.PasswordHash, plain string) (ok, needsRehash bool, err error) {
+	defer derrors.Wrap(&err, "account.Hasher.Verify")
 	return Verify(hash.String(), plain)
 }

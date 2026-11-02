@@ -8,6 +8,7 @@ import (
 
 	"github.com/IT-TEPPEN/auth/internal/account/domain"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
+	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 )
 
 type Accounts struct{ db *database.DB }
@@ -45,21 +46,25 @@ func scanAccount(row pgx.Row) (*domain.Account, error) {
 }
 
 // NextID takes the next value of the users ID sequence.
-func (r *Accounts) NextID(ctx context.Context) (domain.ID, error) {
+func (r *Accounts) NextID(ctx context.Context) (_ domain.ID, err error) {
+	defer derrors.Wrap(&err, "account.Accounts.NextID")
 	var id int64
-	err := r.db.Q(ctx).QueryRow(ctx, "SELECT nextval(pg_get_serial_sequence('users', 'id'))").Scan(&id)
+	err = r.db.Q(ctx).QueryRow(ctx, "SELECT nextval(pg_get_serial_sequence('users', 'id'))").Scan(&id)
 	return domain.RestoreID(id), err
 }
 
-func (r *Accounts) FindByEmail(ctx context.Context, email string) (*domain.Account, error) {
+func (r *Accounts) FindByEmail(ctx context.Context, email string) (_ *domain.Account, err error) {
+	defer derrors.Wrap(&err, "account.Accounts.FindByEmail")
 	return scanAccount(r.db.Q(ctx).QueryRow(ctx, accountSelect+"WHERE u.email = $1", email))
 }
 
-func (r *Accounts) FindByID(ctx context.Context, id domain.ID) (*domain.Account, error) {
+func (r *Accounts) FindByID(ctx context.Context, id domain.ID) (_ *domain.Account, err error) {
+	defer derrors.Wrap(&err, "account.Accounts.FindByID")
 	return scanAccount(r.db.Q(ctx).QueryRow(ctx, accountSelect+"WHERE u.id = $1", id.Int64()))
 }
 
-func (r *Accounts) Create(ctx context.Context, a *domain.Account) error {
+func (r *Accounts) Create(ctx context.Context, a *domain.Account) (err error) {
+	defer derrors.Wrap(&err, "account.Accounts.Create")
 	s := a.Snapshot()
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
 		if _, err := r.db.Q(ctx).Exec(ctx,
@@ -72,7 +77,8 @@ func (r *Accounts) Create(ctx context.Context, a *domain.Account) error {
 	})
 }
 
-func (r *Accounts) Update(ctx context.Context, a *domain.Account) error {
+func (r *Accounts) Update(ctx context.Context, a *domain.Account) (err error) {
+	defer derrors.Wrap(&err, "account.Accounts.Update")
 	s := a.Snapshot()
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
 		if _, err := r.db.Q(ctx).Exec(ctx,

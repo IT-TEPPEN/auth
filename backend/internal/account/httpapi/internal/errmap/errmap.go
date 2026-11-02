@@ -45,6 +45,18 @@ func Write(c *gin.Context, err error) {
 	httpx.WriteError(c, err, errorCodes)
 }
 
+// invalidMessages are the Python version's messages for a malformed value, per field.
+var invalidMessages = map[string]string{
+	"email": "正しいメールアドレスを入力してください。",
+}
+
+func invalidMessage(field string) string {
+	if msg, ok := invalidMessages[field]; ok {
+		return msg
+	}
+	return "正しい形式で入力してください。"
+}
+
 func validationDetail(ve *domain.ValidationError) []fieldError {
 	out := make([]fieldError, 0, len(ve.Fields))
 	for _, f := range ve.Fields {
@@ -57,7 +69,7 @@ func validationDetail(ve *domain.ValidationError) []fieldError {
 		case domain.KindMissing:
 			typ, msg = "string_type", "文字列で入力してください。入力タイプ(<class 'NoneType'>)"
 		default:
-			typ, msg = "value_error", "正しいメールアドレスを入力してください。"
+			typ, msg = "value_error", invalidMessage(f.Field)
 		}
 		out = append(out, fieldError{Msg: msg, Name: f.Field, Type: typ})
 	}
