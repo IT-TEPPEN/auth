@@ -1,5 +1,4 @@
-// Package port は、session のユースケースが使うポート（トークンの署名、持ち主の情報、公開鍵）をまとめる。
-// 実装は session/infra と cmd/server（ほかのコンテキストにつなぐもの）。
+// Package port defines the ports of the session use cases (implemented in session/infra and cmd/server).
 package port
 
 import (
@@ -9,27 +8,24 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/session/domain"
 )
 
-// TokenCodec は、1 つの種類のトークン（アクセストークン・リフレッシュトークン）に署名し、確かめる。
-// 確かめたときのエラーは domain.ErrToken* で返す。
+// TokenCodec signs and verifies one kind of token. Verification errors are domain.ErrToken*.
 type TokenCodec interface {
-	// Encode は claims に署名する。発行・期限の時刻や jti は Encode が加える。
+	// Encode adds the issue and expiry times and jti.
 	Encode(ctx context.Context, claims map[string]any) (string, error)
-	// Decode は、署名と期限を確かめて中身を返す。audience が nil でなければ aud も確かめる
-	// （リフレッシュトークンには aud がないので nil で確かめる）。
+	// Decode checks aud only if audience is not nil. Refresh tokens have no aud.
 	Decode(ctx context.Context, raw string, audience *domain.Audience) (map[string]any, error)
-	// Peek は、署名も期限も確かめずに中身を読む（サインアウトで、無効にするセッションを知るため）。
+	// Peek reads claims without verifying them; sign-out uses it to find the session to delete.
 	Peek(raw string) (map[string]any, error)
-	// Lifetime はトークンの有効期間。
 	Lifetime() time.Duration
 }
 
-// SubjectReader は、トークンの持ち主の情報を読む（account・organization コンテキストにつなぐポート）。
+// SubjectReader reads the token owner from the account and organization contexts.
 type SubjectReader interface {
-	// Subject は持ち主の情報を返す。アカウントがなければ nil。
+	// Subject returns nil if the account does not exist.
 	Subject(ctx context.Context, id domain.AccountID) (*domain.Subject, error)
 }
 
-// JWK は、アクセストークンを検証するための公開鍵（JWKS で公開する形）。
+// JWK is a public key in JWKS format.
 type JWK struct {
 	Use string `json:"use"`
 	Kty string `json:"kty"`
@@ -39,7 +35,6 @@ type JWK struct {
 	Alg string `json:"alg"`
 }
 
-// KeySet は、検証に使える公開鍵の一覧を返す。
 type KeySet interface {
 	JWKS(ctx context.Context) ([]JWK, error)
 }

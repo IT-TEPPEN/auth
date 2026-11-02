@@ -6,7 +6,7 @@
 *.dylib
 bin/
 tmp/
-# go build ./cmd/server が作るバイナリ（cmd/server ディレクトリは対象にしない）
+# Binary from go build ./cmd/server (not the cmd/server directory)
 /server
 /backend/server
 

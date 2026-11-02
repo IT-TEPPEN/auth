@@ -1,5 +1,5 @@
-// Package usecase は、session のユースケース（トークンの発行・確認・リフレッシュ・サインアウト、JWKS）と、そのエラーをまとめる。
-// import してよいのは、domain（入り口）・port・platform/secret だけ。
+// Package usecase issues, verifies, refreshes and revokes tokens.
+// It may import only domain, port and platform/secret.
 package usecase
 
 import (
@@ -12,21 +12,18 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/session/domain"
 )
 
-// Deps は Service が使うもの。
 type Deps struct {
 	Sessions      domain.Repository
 	Subjects      port.SubjectReader
 	AccessTokens  port.TokenCodec
 	RefreshTokens port.TokenCodec
 	AccessKeys    port.KeySet
-	// Now は今の時刻（テストで差し替える）。nil なら time.Now。
+	// Now defaults to time.Now; tests replace it.
 	Now func() time.Time
 }
 
-// Service は session のユースケース。
 type Service struct{ d Deps }
 
-// NewService は Service を作る。
 func NewService(d Deps) *Service {
 	if d.Now == nil {
 		d.Now = time.Now
@@ -34,12 +31,12 @@ func NewService(d Deps) *Service {
 	return &Service{d: d}
 }
 
-// Principal は、アクセストークンで確かめた、操作する人。
+// Principal is the user verified by an access token.
 type Principal struct {
 	AccountID int64
 	Email     string
 	IsAdmin   bool
-	// Claims はアクセストークンの中身（サインイン状態の応答に使う）。
+	// Claims are returned by the sign-in status endpoint.
 	Claims map[string]any
 }
 
@@ -50,14 +47,12 @@ func principalFrom(claims map[string]any) *Principal {
 	return &Principal{AccountID: id, Email: email, IsAdmin: admin, Claims: claims}
 }
 
-// Tokens は発行したトークン。
 type Tokens struct {
 	AccessToken  string
 	RefreshToken string
 	Principal    *Principal
 }
 
-// Issue は、このアプリ用のアクセストークンとリフレッシュトークンを発行する。
 func (s *Service) Issue(ctx context.Context, accountID int64) (*Tokens, error) {
 	id, err := domain.NewAccountID(accountID)
 	if err != nil {
@@ -79,7 +74,6 @@ func (s *Service) issue(ctx context.Context, id domain.AccountID) (*Tokens, erro
 	if err != nil {
 		return nil, err
 	}
-	// リフレッシュセッションは、ランダムな値で区別する
 	raw, err := secret.RandomString(32)
 	if err != nil {
 		return nil, err
@@ -110,7 +104,7 @@ func (s *Service) issue(ctx context.Context, id domain.AccountID) (*Tokens, erro
 	return &Tokens{AccessToken: access, RefreshToken: refresh, Principal: principalFrom(claims)}, nil
 }
 
-// Authenticate は、アクセストークンを確かめて、操作する人を返す。audience が空ならこのアプリ用として確かめる。
+// An empty audience means this application.
 func (s *Service) Authenticate(ctx context.Context, raw, audience string) (*Principal, error) {
 	aud := domain.DefaultAudience()
 	if audience != "" {
@@ -134,10 +128,8 @@ func (s *Service) Authenticate(ctx context.Context, raw, audience string) (*Prin
 	}
 }
 
-// Refresh は、リフレッシュトークンから新しいトークンを発行する。
-//
-// Python 版と同じく、使ったリフレッシュトークンは期限まで有効なままにする
-// （同時に届いた複数のリクエストが、それぞれリフレッシュしても失敗しないように）。
+// As in the Python version, a used refresh token stays valid until it expires,
+// so concurrent requests that refresh with the same token all succeed.
 func (s *Service) Refresh(ctx context.Context, raw string) (*Tokens, error) {
 	claims, err := s.d.RefreshTokens.Decode(ctx, raw, nil)
 	if err != nil {
@@ -157,14 +149,13 @@ func (s *Service) Refresh(ctx context.Context, raw string) (*Tokens, error) {
 	return s.issue(ctx, sid.AccountID())
 }
 
-// SignOut は、リフレッシュトークンのセッションを無効にする。
 func (s *Service) SignOut(ctx context.Context, raw string) error {
 	if raw == "" {
 		return ErrNotSignedIn
 	}
 	claims, err := s.d.RefreshTokens.Peek(raw)
 	if err != nil {
-		return nil // 無効にするものがない
+		return nil // nothing to revoke
 	}
 	sid, ok := domain.ParseRefreshClaims(claims, domain.DefaultAudience())
 	if !ok {
@@ -173,7 +164,6 @@ func (s *Service) SignOut(ctx context.Context, raw string) error {
 	return s.d.Sessions.Delete(ctx, sid)
 }
 
-// JWKS は、アクセストークンを検証するための公開鍵の一覧を返す。
 func (s *Service) JWKS(ctx context.Context) ([]port.JWK, error) {
 	return s.d.AccessKeys.JWKS(ctx)
 }

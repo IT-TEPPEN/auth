@@ -1,8 +1,7 @@
 //go:build integration
 
-// Package pgtest は、統合テスト用に PostgreSQL（と Python 版のイメージ）を Testcontainers で動かす。
-//
-// テストは `go test -tags integration ./...` で実行する。Docker が必要。
+// Package pgtest runs PostgreSQL (and the Python version's image) with Testcontainers for integration tests.
+// Run them with `go test -tags integration ./...`; Docker is required.
 package pgtest
 
 import (
@@ -27,19 +26,19 @@ const (
 )
 
 var (
-	// LegacyImage は Python 版のイメージ。
+	// LegacyImage is the Python version's image.
 	LegacyImage = getenv("LEGACY_IMAGE", "iteppen/auth-back:0.0.16")
 	pgImage     = getenv("POSTGRES_IMAGE", "postgres:16")
 )
 
-// Server は、テスト用の PostgreSQL。テストごとに別のデータベースを作って使う。
+// Server is a PostgreSQL server; each test gets its own database.
 type Server struct {
 	container *postgres.PostgresContainer
 	network   *testcontainers.DockerNetwork
 	serial    atomic.Int64
 }
 
-// Start は PostgreSQL を起動する。TestMain から呼び、終わったら Stop する。
+// Start is called from TestMain; call Stop at the end.
 func Start(ctx context.Context) (*Server, error) {
 	nw, err := network.New(ctx)
 	if err != nil {
@@ -59,13 +58,11 @@ func Start(ctx context.Context) (*Server, error) {
 	return &Server{container: c, network: nw}, nil
 }
 
-// Stop は PostgreSQL を止める。
 func (s *Server) Stop(ctx context.Context) {
 	_ = s.container.Terminate(ctx)
 	_ = s.network.Remove(ctx)
 }
 
-// NewDatabase は空のデータベースを作り、その名前を返す。
 func (s *Server) NewDatabase(t *testing.T) string {
 	t.Helper()
 	name := fmt.Sprintf("db%d", s.serial.Add(1))
@@ -75,7 +72,6 @@ func (s *Server) NewDatabase(t *testing.T) string {
 	return name
 }
 
-// URL はデータベースの接続先。
 func (s *Server) URL(t *testing.T, db string) string {
 	t.Helper()
 	ctx := context.Background()
@@ -90,7 +86,7 @@ func (s *Server) URL(t *testing.T, db string) string {
 	return fmt.Sprintf("postgres://%s:%s@%s:%s/%s?sslmode=disable", user, password, host, port.Port(), db)
 }
 
-// Connect はデータベースに接続する。テストの終わりに閉じる。
+// Connect closes the pool when the test ends.
 func (s *Server) Connect(t *testing.T, db string) *pgxpool.Pool {
 	t.Helper()
 	pool, err := pgxpool.New(context.Background(), s.URL(t, db))
@@ -101,8 +97,8 @@ func (s *Server) Connect(t *testing.T, db string) *pgxpool.Pool {
 	return pool
 }
 
-// Alembic は、Python 版のイメージで alembic コマンドを実行し、出力を返す。
-// 例: Alembic(t, db, "upgrade", "head") で、Python 版と同じスキーマのデータベースを作る。
+// Alembic runs alembic in the Python version's image, e.g. Alembic(t, db, "upgrade", "head")
+// to create the Python version's schema.
 func (s *Server) Alembic(t *testing.T, db string, args ...string) string {
 	t.Helper()
 	ctx := context.Background()

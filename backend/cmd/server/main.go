@@ -1,10 +1,10 @@
-// サーバーを起動する。
+// Command server runs the API server.
 //
-//	server                          マイグレーションを適用し、管理者がいなければ作ってから、サーバーを起動する
-//	server migrate                  マイグレーションだけを適用して終了する
-//	server import-legacy [-dry-run] Python 版のデータベース（LEGACY_DATABASE_URL）からデータを移す
+//	server                          apply migrations, create the admin if missing, then serve
+//	server migrate                  apply migrations and exit
+//	server import-legacy [-dry-run] copy data from the Python version's database (LEGACY_DATABASE_URL)
 //
-// ここは組み立て（composition root）で、コンテキストどうしをつなぐのはここだけ（ADR-007）。
+// This is the composition root: the only place that wires contexts together (ADR-007).
 package main
 
 import (
@@ -51,7 +51,7 @@ func main() {
 	case "":
 		serve(ctx, cfg, pool)
 	case "migrate":
-		// マイグレーションは connectAndMigrate で済んでいる
+		// connectAndMigrate has already applied the migrations.
 	case "import-legacy":
 		importLegacy(ctx, pool, os.Args[2:])
 	default:
@@ -72,14 +72,11 @@ func connectAndMigrate(ctx context.Context, cfg config.Config) *pgxpool.Pool {
 	return pool
 }
 
-// serve は、各コンテキストを組み立ててサーバーを起動する。
 func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool) {
 	db := database.NewDB(pool)
 
-	// organization
 	organizations := orgapp.NewService(orginfra.NewNames(db))
 
-	// account
 	accounts := accountapp.NewService(accountapp.Deps{
 		Tx:             db,
 		Locker:         db,
@@ -92,7 +89,6 @@ func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool) {
 		APHost:         cfg.Mail.APHost,
 	})
 
-	// session
 	tc := cfg.Token
 	accessKeys := sessioninfra.NewKeys(pool, sessioninfra.AccessToken, tc.KeyLifespan, tc.AccessTokenLifetime)
 	refreshKeys := sessioninfra.NewKeys(pool, sessioninfra.RefreshToken, tc.KeyLifespan, tc.RefreshTokenLifetime)
@@ -105,7 +101,7 @@ func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool) {
 		AccessKeys:    accessKeys,
 	})
 
-	// 起動時の処理（Python 版と同じ）
+	// Startup tasks, as in the Python version.
 	if _, err := accounts.EnsureAdmin(ctx, cfg.AdminEmail, cfg.AdminPassword); err != nil {
 		log.Fatalf("管理者を用意できません: %v", err)
 	}
@@ -116,7 +112,6 @@ func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool) {
 		log.Fatal(err)
 	}
 
-	// HTTP
 	router, api := httpx.New(cfg)
 	sessionHandler := sessionhttp.NewHandler(sessions)
 	sessionHandler.Register(api)

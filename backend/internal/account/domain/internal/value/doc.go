@@ -1,6 +1,3 @@
-// Package value は、account の値オブジェクト（ID、メールアドレス、パスワード、社員番号など）と、
-// 値が正しくないことを表すエラーをまとめる。
-//
-// 値オブジェクトは不変で、作るときに決まりを確かめる（正しくない値は作れない）。
-// このパッケージは、domain の中のほかのパッケージを import しない。
+// Package value holds the account value objects and the errors for invalid values.
+// It must not import other packages under domain/internal.
 package value

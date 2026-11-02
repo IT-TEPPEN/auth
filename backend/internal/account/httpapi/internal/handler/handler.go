@@ -1,5 +1,4 @@
-// Package handler は、account の HTTP のエンドポイント（サインアップ、サインイン、ユーザー作成、
-// メールアドレス検証、パスワード再設定・変更）をまとめる。import してよいのは errmap と、ほかの層の入り口だけ。
+// Package handler serves the account part of /api/auth. It may import errmap and other layers' entry points only.
 package handler
 
 import (
@@ -13,39 +12,34 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/httpx"
 )
 
-// SessionStarter は、サインインしたアカウントのトークンを発行し、Cookie に書く（session コンテキストにつなぐポート）。
 type SessionStarter interface {
 	StartSession(c *gin.Context, accountID int64) error
 }
 
-// Guards は、サインインを確かめるミドルウェア（session コンテキストにつなぐポート）。
 type Guards struct {
-	// RequireSignIn は、Cookie のトークンで確かめる（期限切れなら自動でリフレッシュする）。
+	// RequireSignIn refreshes expired tokens automatically.
 	RequireSignIn gin.HandlerFunc
-	// RequireAccessToken は、アクセストークンの Cookie だけで確かめる。
+	// RequireAccessToken checks only the access token cookie.
 	RequireAccessToken gin.HandlerFunc
 }
 
-// Handler は account の HTTP の入り口。
 type Handler struct {
 	svc      *app.Service
 	sessions SessionStarter
 	guards   Guards
 }
 
-// NewHandler は Handler を作る。
 func NewHandler(svc *app.Service, sessions SessionStarter, guards Guards) *Handler {
 	return &Handler{svc: svc, sessions: sessions, guards: guards}
 }
 
-// Register は API を登録する。
 func (h *Handler) Register(api *gin.RouterGroup) {
 	g := api.Group("/auth")
 	g.POST("/sign-up", h.signUp)
 	g.POST("/sign-in", h.signIn)
 	g.POST("/users", h.guards.RequireSignIn, h.createUser)
 	g.POST("/validate-code", h.guards.RequireSignIn, h.sendVerificationCode)
-	// Python 版と同じく、メールアドレス検証はアクセストークンだけで確かめる（自動のリフレッシュはしない）
+	// As in the Python version, email verification checks only the access token (no auto refresh).
 	g.POST("/validate-email", h.guards.RequireAccessToken, h.verifyEmail)
 	g.POST("/reset-password-send-url", h.sendResetLink)
 	g.GET("/validate-code", h.exchangeResetCode)
@@ -133,7 +127,7 @@ func (h *Handler) verifyEmail(c *gin.Context) {
 		errmap.Write(c, err)
 		return
 	}
-	// 検証済みになったことをトークンに反映するため、発行し直す
+	// Reissue the tokens so that they carry the verified flag.
 	if err := h.sessions.StartSession(c, a.AccountID); err != nil {
 		errmap.Write(c, err)
 		return
@@ -188,7 +182,7 @@ func (h *Handler) updatePassword(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-// accountResponse は、作ったアカウントの応答（Python 版の ReadAuthBase）。
+// accountResponse matches ReadAuthBase in the Python version.
 func accountResponse(a *domain.Account) gin.H {
 	return gin.H{"user_id": a.ID().Int64(), "email": a.Email().String(), "validated": a.EmailVerified()}
 }

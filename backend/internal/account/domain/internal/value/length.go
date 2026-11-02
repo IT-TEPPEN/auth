@@ -2,7 +2,7 @@ package value
 
 import "unicode/utf8"
 
-// checkLength は文字数（バイト数ではない）を確かめる。
+// checkLength counts characters, not bytes.
 func checkLength(s string, min, max int) error {
 	n := utf8.RuneCountInString(s)
 	switch {

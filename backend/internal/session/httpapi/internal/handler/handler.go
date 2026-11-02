@@ -1,5 +1,5 @@
-// Package handler は、session の HTTP のエンドポイント（サインイン状態、サインアウト、リフレッシュ、JWKS）と、
-// ほかのコンテキストが使う、サインインを確かめるミドルウェアをまとめる。import してよいのは errmap と、ほかの層の入り口だけ。
+// Package handler serves the session endpoints and the sign-in middlewares used by other contexts.
+// It may import errmap and other layers' entry points only.
 package handler
 
 import (
@@ -16,15 +16,12 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/session/httpapi/internal/errmap"
 )
 
-// Handler は session の HTTP の入り口。
 type Handler struct {
 	svc *app.Service
 }
 
-// NewHandler は Handler を作る。
 func NewHandler(svc *app.Service) *Handler { return &Handler{svc: svc} }
 
-// Register は API を登録する。
 func (h *Handler) Register(api *gin.RouterGroup) {
 	api.GET("/auth/sign-in", h.RequireSignIn(), h.signInStatus)
 	api.DELETE("/auth/sign-in", h.signOut)
@@ -33,8 +30,8 @@ func (h *Handler) Register(api *gin.RouterGroup) {
 	api.GET("/tokens/jwks", h.jwks)
 }
 
-// RequireSignIn は、Cookie のトークンでサインインを確かめるミドルウェア。
-// アクセストークンの期限が切れていれば、リフレッシュトークンで発行し直し、Cookie を更新する（Python 版と同じ）。
+// RequireSignIn refreshes an expired access token with the refresh token and updates the cookies,
+// as the Python version does.
 func (h *Handler) RequireSignIn() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		access, refresh := httpx.Cookie(c, "access_token"), httpx.Cookie(c, "refresh_token")
@@ -59,8 +56,8 @@ func (h *Handler) RequireSignIn() gin.HandlerFunc {
 	}
 }
 
-// RequireAccessToken は、アクセストークンの Cookie だけで確かめるミドルウェア（自動のリフレッシュはしない）。
-// Python 版のメールアドレス検証（POST /api/auth/validate-email）と同じ動き。
+// RequireAccessToken checks only the access token cookie, without auto refresh,
+// like POST /api/auth/validate-email in the Python version.
 func (h *Handler) RequireAccessToken() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		p, err := h.svc.Authenticate(c, httpx.Cookie(c, "access_token"), "")
@@ -73,7 +70,7 @@ func (h *Handler) RequireAccessToken() gin.HandlerFunc {
 	}
 }
 
-// StartSession は、トークンを発行して Cookie に書く（サインインやサインアップの後に、account コンテキストが使う）。
+// StartSession is used by the account context after sign-in and sign-up.
 func (h *Handler) StartSession(c *gin.Context, accountID int64) error {
 	tokens, err := h.svc.Issue(c, accountID)
 	if err != nil {
@@ -107,7 +104,7 @@ func (h *Handler) refresh(c *gin.Context) {
 	c.JSON(http.StatusCreated, nil)
 }
 
-// signInFromToken は、他のアプリが Bearer トークンでサインイン状態を確かめるためのもの。
+// signInFromToken lets other applications check a Bearer token.
 func (h *Handler) signInFromToken(c *gin.Context) {
 	scheme, credentials, found := strings.Cut(c.GetHeader("Authorization"), " ")
 	if !found || !strings.EqualFold(scheme, "Bearer") || credentials == "" {
@@ -145,7 +142,7 @@ func toPrincipal(p *app.Principal) *httpx.Principal {
 	return &httpx.Principal{AccountID: p.AccountID, Email: p.Email, IsAdmin: p.IsAdmin, Claims: p.Claims}
 }
 
-// signInStatus は GET /api/auth/sign-in の応答（Python 版の ResAccessTokenPayload と同じ項目と順番）。
+// signInStatus has the fields and order of ResAccessTokenPayload in the Python version.
 type signInStatus struct {
 	ID                   any `json:"id"`
 	EmployeeNum          any `json:"employee_num"`
@@ -176,7 +173,7 @@ func newSignInStatus(c map[string]any) signInStatus {
 	}
 }
 
-// tokenPayload は GET /api/auth/sign-in-from-token の応答（Python 版の AccessTokenPayloadEntity と同じ項目）。
+// tokenPayload has the fields of AccessTokenPayloadEntity in the Python version.
 type tokenPayload struct {
 	ID                   any    `json:"id"`
 	EmployeeNum          any    `json:"employee_num"`
@@ -213,7 +210,7 @@ func newTokenPayload(c map[string]any) tokenPayload {
 	}
 }
 
-// number は、JWT の数値（float64）を整数として JSON に出す。
+// number writes JWT numbers (float64) as integers.
 func number(v any) any {
 	if f, ok := v.(float64); ok {
 		return int64(f)

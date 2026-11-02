@@ -1,4 +1,4 @@
-// Package database は PostgreSQL への接続とマイグレーションを扱う。
+// Package database handles PostgreSQL connections, migrations and transactions.
 package database
 
 import (
@@ -11,10 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Connect は PostgreSQL に接続する。
-//
-// コンテナを同時に起動したときに DB の準備が間に合わないことがあるため、
-// timeout の間は接続を再試行する。
+// Connect retries until timeout because the database may start after the server.
 func Connect(ctx context.Context, databaseURL string, timeout time.Duration) (*pgxpool.Pool, error) {
 	if databaseURL == "" {
 		return nil, errors.New("データベースの接続先が設定されていません（DB_PG_HOST などを設定してください）")

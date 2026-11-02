@@ -38,8 +38,7 @@ const (
 	ak2 = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
 )
 
-// legacySeed は、Python 版のスキーマに入れる代表的なデータ。
-// 日時の文字列（optional_fields）は、Python 版と同じく datetime.isoformat() の形にしている。
+// Times in optional_fields use datetime.isoformat(), as the Python version writes them.
 const legacySeed = `
 INSERT INTO authentications (id, email, password, validated, created_at, updated_at, delete_flag, is_locked, last_locked_at) VALUES
   (1, 'admin@example.com', encode(sha256(('AdminSalt0' || 'admin-password')::bytea), 'hex'), true,  '2024-01-01T00:00:00Z', '2024-01-02T00:00:00Z', false, false, NULL),
@@ -101,7 +100,7 @@ INSERT INTO temporary_tokens (token, user_id, token_for, created_at, expired_at)
   ('plain-temporary-token', '` + su1 + `', 'https://z.example.com', now(), now() + interval '5 minutes');
 `
 
-// newLegacy は、Python 版のスキーマ（alembic upgrade head）に legacySeed を入れたデータベースを作る。
+// newLegacy creates the Python version's schema (alembic upgrade head) and loads legacySeed.
 func newLegacy(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	db := pg.NewDatabase(t)
@@ -113,7 +112,6 @@ func newLegacy(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
-// newTarget は、マイグレーション済みの空の Go 版のデータベースを作る。
 func newTarget(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool := pg.Connect(t, pg.NewDatabase(t))
@@ -134,7 +132,7 @@ func TestImport(t *testing.T) {
 	t.Log("\n" + report.String())
 
 	t.Run("件数", func(t *testing.T) {
-		want := map[string][3]int{ // 移行元, 移行, 移さなかった
+		want := map[string][3]int{ // source, imported, skipped
 			"users": {3, 3, 0}, "organizations": {3, 3, 0}, "user_profiles": {2, 2, 0},
 			"email_verification_codes": {2, 1, 1}, "password_tokens": {2, 1, 1},
 			"sign_in_attempts": {2, 2, 0}, "refresh_sessions": {2, 1, 1}, "signing_keys": {3, 3, 0},
@@ -313,7 +311,7 @@ func TestImportDryRunWritesNothing(t *testing.T) {
 	}
 	assertEmpty(t, dst)
 
-	// ドライランの後に、本番の移行ができる
+	// A real import still works after a dry run.
 	if _, err := Import(ctx, src, dst, Options{}); err != nil {
 		t.Fatal(err)
 	}
@@ -335,7 +333,7 @@ func TestImportRefusesNonEmptyTarget(t *testing.T) {
 func TestImportFailureWritesNothing(t *testing.T) {
 	ctx := context.Background()
 	src, dst := newLegacy(t), newTarget(t)
-	// 現在の版がないシステムユーザー（後半のテーブルで失敗させる）
+	// A system user without a current version makes a later table fail.
 	if _, err := src.Exec(ctx, "DELETE FROM system_user_current_versions WHERE id = $1", su2); err != nil {
 		t.Fatal(err)
 	}

@@ -1,5 +1,4 @@
-// Package port は、account のユースケースが使う外部サービスのポート（インターフェース）をまとめる。
-// 実装は account/infra。
+// Package port defines the ports the account use cases depend on (implemented in account/infra).
 package port
 
 import (
@@ -8,24 +7,21 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/account/domain"
 )
 
-// Transactor は、複数の保存を 1 つのトランザクションにまとめる。
 type Transactor interface {
 	WithinTx(ctx context.Context, fn func(ctx context.Context) error) error
 }
 
-// Locker は、トランザクションの間、名前つきの排他ロックを取る。
+// Locker takes a named exclusive lock for the rest of the transaction.
 type Locker interface {
 	Lock(ctx context.Context, name string) error
 }
 
-// PasswordHasher は、パスワードのハッシュを作り、照合する。
 type PasswordHasher interface {
 	Hash(p domain.Password) (domain.PasswordHash, error)
-	// Verify は、平文がハッシュと一致するかを返す。needsRehash が true なら、Hash で作り直して保存し直す。
+	// needsRehash means the hash uses an old scheme and should be replaced.
 	Verify(hash domain.PasswordHash, plain string) (ok, needsRehash bool, err error)
 }
 
-// Notifier は、アカウントの持ち主に知らせ（メール）を送る。
 type Notifier interface {
 	Notify(ctx context.Context, n domain.Notification) error
 }

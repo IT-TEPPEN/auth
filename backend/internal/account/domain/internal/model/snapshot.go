@@ -6,7 +6,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/account/domain/internal/value"
 )
 
-// AccountSnapshot は、アカウントを保存・復元するための値（リポジトリ用）。
+// AccountSnapshot is the persisted form of an Account.
 type AccountSnapshot struct {
 	ID            int64
 	Email         string
@@ -18,7 +18,6 @@ type AccountSnapshot struct {
 	Profile       *ProfileSnapshot
 }
 
-// ProfileSnapshot は、ユーザー情報を保存・復元するための値（リポジトリ用）。
 type ProfileSnapshot struct {
 	EmployeeNum    string
 	LastName       string
@@ -27,7 +26,6 @@ type ProfileSnapshot struct {
 	OrganizationID *int64
 }
 
-// Snapshot は、保存するための値を返す。
 func (a *Account) Snapshot() AccountSnapshot {
 	s := AccountSnapshot{
 		ID: a.id.Int64(), Email: a.credential.email.String(), EmailVerified: a.credential.emailVerified,
@@ -51,8 +49,7 @@ func (a *Account) Snapshot() AccountSnapshot {
 	return s
 }
 
-// RestoreAccount は、保存済みの値からアカウントを作り直す。値は確かめない。
-// 呼んでよいのは、このコンテキストの domain と infra だけ（archtest で確かめる）。
+// Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
 func RestoreAccount(s AccountSnapshot) *Account {
 	a := &Account{
 		id: value.RestoreID(s.ID),

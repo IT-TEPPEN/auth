@@ -1,4 +1,4 @@
-// Package archtest は、ADR-007 の依存のルールを確かめる。違反すると go test（CI）が落ちる。
+// Package archtest enforces the dependency and domain rules of ADR-007 in go test (and CI).
 package archtest
 
 import (
@@ -17,10 +17,9 @@ import (
 
 const module = "github.com/IT-TEPPEN/auth"
 
-// コンテキストではない、internal 直下のパッケージ
+// packages directly under internal that are not contexts
 var nonContexts = map[string]bool{"platform": true, "legacy": true, "archtest": true}
 
-// コンテキストの中の層
 var layers = map[string]bool{"domain": true, "app": true, "infra": true, "httpapi": true}
 
 type pkg struct {
@@ -52,12 +51,11 @@ func listPackages(t *testing.T) []pkg {
 	return pkgs
 }
 
-// where は、パッケージの場所（コンテキストと層）。
 type where struct {
-	top   string // internal の直下（コンテキスト名、platform など）。cmd などは空
-	layer string // コンテキストの中の層（domain・app・infra・httpapi）
-	sub   string // 層の internal の下のパッケージ名（value・usecase など）。層の直下（公開の入り口）は空
-	depth int    // コンテキストの中のパスの深さ（入り口は 2、internal/<sub> は 4）
+	top   string // directly under internal: a context, platform, ...; empty for cmd
+	layer string // domain, app, infra or httpapi
+	sub   string // package under the layer's internal/; empty for the layer's entry point
+	depth int    // 2 for an entry point, 4 for internal/<sub>
 }
 
 func locate(importPath string) (where, bool) {
@@ -79,7 +77,7 @@ func locate(importPath string) (where, bool) {
 
 func isContext(top string) bool { return top != "" && !nonContexts[top] }
 
-// allowed は、from が to を import してよいか（どちらもこのモジュールの internal のパッケージ）。
+// allowed reports whether from may import to (both under this module's internal).
 func allowed(from, to where, toPath string) bool {
 	switch {
 	case from.top == "platform":
@@ -90,17 +88,16 @@ func allowed(from, to where, toPath string) bool {
 		return false
 	}
 	same := to.top == from.top
-	// 同じ層の中は、層の中の依存の向き（allowedInLayer）に従う
 	if same && from.layer == to.layer {
 		return allowedInLayer(from.layer, from.sub, to.sub)
 	}
-	// 別の層（別のコンテキストを含む）は、その層の公開の入り口（層の直下）だけを使う
+	// Other layers, including other contexts, are used only through their entry point.
 	if isContext(to.top) && to.sub != "" {
 		return false
 	}
 	switch from.layer {
 	case "domain":
-		return false // domain は、ほかの層を import しない
+		return false
 	case "app":
 		return (same && to.layer == "domain") || toPath == module+"/internal/platform/secret"
 	case "infra":
@@ -111,13 +108,13 @@ func allowed(from, to where, toPath string) bool {
 	return false
 }
 
-// layerBases は、各層の internal の下で、ほかのパッケージから使われる土台のパッケージ（左から順に下の土台）。
-// 土台は、自分より左の土台だけを import してよい。土台でないパッケージは、土台だけを import してよい（土台でないものどうしは import しない）。
+// layerBases lists, per layer, the base packages under internal/, lowest first.
+// A base may import only lower bases; any other package may import only bases.
 //
-//	domain:  value ← model ← それ以外（policy・notification・repository・claims など）
-//	app:     port ← それ以外（usecase）
-//	infra:   なし（postgres・token・password・mail などは、互いに import しない）
-//	httpapi: errmap ← それ以外（handler）
+//	domain:  value <- model <- others (policy, notification, repository, claims, ...)
+//	app:     port <- others (usecase)
+//	infra:   none (postgres, token, password, mail, ... never import each other)
+//	httpapi: errmap <- others (handler)
 var layerBases = map[string][]string{
 	"domain":  {"value", "model"},
 	"app":     {"port"},
@@ -125,7 +122,7 @@ var layerBases = map[string][]string{
 	"httpapi": {"errmap"},
 }
 
-// allowedInLayer は、同じ層の中の依存の向き。入り口（層の直下）は中のパッケージを公開し、中のパッケージは入り口を import しない。
+// The entry point re-exports the internal packages; they never import the entry point.
 func allowedInLayer(layer, from, to string) bool {
 	switch {
 	case from == "":
@@ -144,7 +141,7 @@ func allowedInLayer(layer, from, to string) bool {
 	}
 	fi, ti := index(from), index(to)
 	if ti < 0 {
-		return false // 土台でないパッケージは import しない
+		return false // non-base packages never import each other
 	}
 	return fi < 0 || ti < fi
 }
@@ -153,7 +150,7 @@ func TestDependencyRules(t *testing.T) {
 	for _, p := range listPackages(t) {
 		from, ok := locate(p.ImportPath)
 		if !ok {
-			continue // cmd/server は組み立てなので、何を import してもよい
+			continue // cmd/server is the composition root and may import anything
 		}
 		if isContext(from.top) && !layers[from.layer] {
 			t.Errorf("%s: コンテキストの中は domain・app・infra・httpapi のどれかに置いてください", p.ImportPath)
@@ -179,8 +176,7 @@ func TestDependencyRules(t *testing.T) {
 	}
 }
 
-// TestRestoreOnlyFromInfra は、保存済みの値から作り直す関数（Restore...、値を確かめない）を、
-// 同じコンテキストの infra（と domain の中）だけが呼んでいることを確かめる。
+// TestRestoreOnlyFromInfra checks that Restore... (no validation) is called only from the same context's infra or domain.
 func TestRestoreOnlyFromInfra(t *testing.T) {
 	for _, p := range listPackages(t) {
 		from, _ := locate(p.ImportPath)
@@ -190,7 +186,7 @@ func TestRestoreOnlyFromInfra(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			// このファイルで、どの名前がどのコンテキストの domain を指すか
+			// local import name -> context, for this file's imports of a domain
 			domains := map[string]string{}
 			for _, imp := range file.Imports {
 				ip, _ := strconv.Unquote(imp.Path.Value)
@@ -222,7 +218,6 @@ func TestRestoreOnlyFromInfra(t *testing.T) {
 	}
 }
 
-// TestRulesDetectViolations は、ルールそのものが違反を見逃さないことを確かめる。
 func TestRulesDetectViolations(t *testing.T) {
 	p := func(path string) where {
 		w, _ := locate(module + "/internal/" + path)
@@ -273,9 +268,8 @@ func TestRulesDetectViolations(t *testing.T) {
 	}
 }
 
-// TestDomainValuesBuiltByFactories は、domain の外で、domain の型を複合リテラル（domain.X{...}）で直接作っていないことを確かめる。
-// 非公開のフィールドを持つ型（エンティティ・値オブジェクト）は、ファクトリー（New...・Restore...）でしか作らない。
-// すべてのフィールドが公開されている入れ物の型（入力・保存用・読み取り用の値）は、外で作ってよい。
+// TestDomainValuesBuiltByFactories checks that code outside domain never writes domain.X{...} for types with
+// unexported fields. Types whose fields are all exported (inputs, snapshots, read models) are allowed.
 func TestDomainValuesBuiltByFactories(t *testing.T) {
 	pkgs := listPackages(t)
 	containers := domainContainers(t, pkgs)
@@ -288,7 +282,7 @@ func TestDomainValuesBuiltByFactories(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			// このファイルで、どの名前がどのコンテキストの domain（入り口）を指すか
+			// local import name -> context, for this file's imports of a domain entry point
 			facades := map[string]string{}
 			for _, imp := range file.Imports {
 				ip, _ := strconv.Unquote(imp.Path.Value)
@@ -303,7 +297,7 @@ func TestDomainValuesBuiltByFactories(t *testing.T) {
 				facades[local] = to.top
 			}
 			if from.layer == "domain" && isContext(from.top) {
-				continue // domain の中は対象外
+				continue
 			}
 			zeroWithErr := zeroValuesReturnedWithError(file)
 			ast.Inspect(file, func(n ast.Node) bool {
@@ -332,8 +326,8 @@ func TestDomainValuesBuiltByFactories(t *testing.T) {
 	}
 }
 
-// zeroValuesReturnedWithError は、エラーと一緒に返す空のリテラル（return T{}, err）を返す。
-// 値のないことを表すゼロ値なので、ファクトリーを通さなくてよい（受け取る側はエラーを見て値を使わない）。
+// zeroValuesReturnedWithError finds empty literals returned together with an error (return T{}, err).
+// Such a zero value means "no value" and is not used by the caller.
 func zeroValuesReturnedWithError(file *ast.File) map[*ast.CompositeLit]bool {
 	allowed := map[*ast.CompositeLit]bool{}
 	ast.Inspect(file, func(n ast.Node) bool {
@@ -342,7 +336,7 @@ func zeroValuesReturnedWithError(file *ast.File) map[*ast.CompositeLit]bool {
 			return true
 		}
 		if last, ok := ret.Results[len(ret.Results)-1].(*ast.Ident); ok && last.Name == "nil" {
-			return true // エラーがない return では、ゼロ値を値として返している
+			return true // without an error, the zero value is returned as a real value
 		}
 		for _, r := range ret.Results[:len(ret.Results)-1] {
 			if lit, ok := r.(*ast.CompositeLit); ok && len(lit.Elts) == 0 {
@@ -354,13 +348,13 @@ func zeroValuesReturnedWithError(file *ast.File) map[*ast.CompositeLit]bool {
 	return allowed
 }
 
-// domainContainers は、各コンテキストの domain の入り口で公開している型のうち、
-// すべてのフィールドが公開されている構造体（外で作ってよい入れ物）を「コンテキスト.型名」で返す。
+// domainContainers returns "context.Type" for the types exported by a domain entry point
+// whose fields are all exported.
 func domainContainers(t *testing.T, pkgs []pkg) map[string]bool {
 	t.Helper()
-	// domain の中で定義された構造体が、入れ物かどうか（import パス.型名 → 入れ物か）
+	// import path.Type -> all fields exported
 	structs := map[string]bool{}
-	dirs := map[string]string{} // import パス → ディレクトリ
+	dirs := map[string]string{}
 	for _, p := range pkgs {
 		w, ok := locate(p.ImportPath)
 		if !ok || !isContext(w.top) || w.layer != "domain" {
@@ -392,7 +386,7 @@ func domainContainers(t *testing.T, pkgs []pkg) map[string]bool {
 		}
 	}
 
-	// 入り口（domain 直下）の型エイリアスをたどる
+	// follow the type aliases in the entry point
 	containers := map[string]bool{}
 	for path, dir := range dirs {
 		w, _ := locate(path)
@@ -423,7 +417,7 @@ func domainContainers(t *testing.T, pkgs []pkg) map[string]bool {
 					if !ok {
 						continue
 					}
-					target := path + "." + ts.Name.Name // 入り口で直接定義した型
+					target := path + "." + ts.Name.Name // type defined in the entry point itself
 					if sel, ok := ts.Type.(*ast.SelectorExpr); ok && ts.Assign.IsValid() {
 						if x, ok := sel.X.(*ast.Ident); ok {
 							target = imports[x.Name] + "." + sel.Sel.Name
@@ -445,7 +439,7 @@ func allFieldsExported(st *ast.StructType) bool {
 	}
 	for _, f := range st.Fields.List {
 		if len(f.Names) == 0 {
-			// 埋め込み: 型名で判断する
+			// embedded field: use the type name
 			name := ""
 			switch e := f.Type.(type) {
 			case *ast.Ident:
@@ -471,13 +465,13 @@ func allFieldsExported(st *ast.StructType) bool {
 	return true
 }
 
-// 基本型をそのまま名前付けしてよい domain の型（値ではなく、結果や種類を表す列挙）。理由を書いて足す。
+// bareTypeAllowed lists domain types that may be named basic types: result or kind enums, not values.
+// Add an entry only with a reason.
 var bareTypeAllowed = map[string]string{
-	"account/domain/internal/value.Kind":        "入力の誤りの種類（ValidationError の中身）。保存も受け渡しもしない",
-	"account/domain/internal/model.CheckResult": "検証コードを確かめた結果。ユースケースが分岐に使うだけ",
+	"account/domain/internal/value.Kind":        "kind of a validation error inside ValidationError; never stored or passed around",
+	"account/domain/internal/model.CheckResult": "result of checking a verification code; only used to branch in a use case",
 }
 
-// basicTypes は、Go の基本型の名前。
 var basicTypes = map[string]bool{
 	"string": true, "bool": true, "byte": true, "rune": true,
 	"int": true, "int8": true, "int16": true, "int32": true, "int64": true,
@@ -485,8 +479,8 @@ var basicTypes = map[string]bool{
 	"float32": true, "float64": true,
 }
 
-// bareTypes は、基本型をそのまま名前付けした型（type X string など）の名前を返す。別名（type X = string）は除く。
-// こうした型は X("なんでも") と変換するだけで作れてしまい、値の決まりを確かめられない。
+// bareTypes returns types defined as a named basic type (type X string), excluding aliases.
+// Such types can be created by a plain conversion, X("anything"), which skips validation.
 func bareTypes(file *ast.File) []string {
 	var names []string
 	for _, d := range file.Decls {
@@ -504,8 +498,7 @@ func bareTypes(file *ast.File) []string {
 	return names
 }
 
-// TestDomainValuesAreNotBareTypes は、domain の値が、基本型の名前付けではなく、
-// 非公開のフィールドを持つ構造体（ファクトリーで作る値オブジェクト）になっていることを確かめる。
+// TestDomainValuesAreNotBareTypes checks that domain values are structs with unexported fields, built by factories.
 func TestDomainValuesAreNotBareTypes(t *testing.T) {
 	for _, p := range listPackages(t) {
 		w, ok := locate(p.ImportPath)
@@ -528,7 +521,6 @@ func TestDomainValuesAreNotBareTypes(t *testing.T) {
 	}
 }
 
-// TestValueRulesDetectViolations は、値の決まりのルールが、違反を見つけられることを確かめる。
 func TestValueRulesDetectViolations(t *testing.T) {
 	parse := func(src string) *ast.File {
 		t.Helper()

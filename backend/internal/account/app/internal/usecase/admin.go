@@ -8,18 +8,16 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/account/domain"
 )
 
-// AdminResult は EnsureAdmin で作ったもの。
 type AdminResult struct {
 	AccountCreated bool
 	ProfileCreated bool
 }
 
-// EnsureAdmin は、起動時に、管理者がいなければ作る（Python 版と同じ）。
+// EnsureAdmin creates the startup admin if missing, as the Python version does:
+//   - creates the account (verified email) if no account has the email
+//   - adds the "admin" profile and admin flag if the account has no profile
 //
-//   - email のアカウントがなければ、メールアドレス検証済みで作る（メールアドレスとパスワードは、ほかと同じ決まりで確かめる）
-//   - そのアカウントにユーザー情報がなければ、「admin」で作り、管理者にする
-//
-// すでにあるものは変更しない（パスワードも上書きしない）。複数のサーバーが同時に起動しても、作るのは 1 回だけ。
+// Existing data, including the password, is never overwritten. Concurrent startups create it only once.
 func (s *Service) EnsureAdmin(ctx context.Context, email, plain string) (AdminResult, error) {
 	var result AdminResult
 	if email == "" {

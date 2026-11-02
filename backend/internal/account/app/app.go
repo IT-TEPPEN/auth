@@ -1,9 +1,4 @@
-// Package app は、account コンテキストのアプリケーション層の、外に公開する入り口。
-//
-// 中身は app/internal の下にあり、app の外からは直接 import できない。
-//
-//	internal/port     外部サービスのポート（トランザクション、ロック、パスワードのハッシュ、通知）
-//	internal/usecase  ユースケースとエラー
+// Package app is the public entry point of the account context's application layer.
 package app
 
 import (
@@ -11,7 +6,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/account/app/internal/usecase"
 )
 
-// ---- ポート（infra が実装する） ----
+// Ports (implemented by infra)
 
 type (
 	Transactor     = port.Transactor
@@ -20,7 +15,7 @@ type (
 	Notifier       = port.Notifier
 )
 
-// ---- ユースケース ----
+// Use cases
 
 type (
 	Service         = usecase.Service
@@ -31,10 +26,9 @@ type (
 	AdminResult     = usecase.AdminResult
 )
 
-// NewService はユースケースを作る。
 func NewService(d Deps) *Service { return usecase.NewService(d) }
 
-// ---- エラー ----
+// Errors
 
 var (
 	ErrSignInFailed             = usecase.ErrSignInFailed

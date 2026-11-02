@@ -5,21 +5,20 @@ import (
 	"fmt"
 )
 
-// Kind は、値が正しくない理由。
 type Kind string
 
 const (
-	KindMissing  Kind = "missing"   // 値がない
-	KindTooShort Kind = "too_short" // 文字数が足りない
-	KindTooLong  Kind = "too_long"  // 文字数が多すぎる
-	KindInvalid  Kind = "invalid"   // 形式が正しくない
+	KindMissing  Kind = "missing"
+	KindTooShort Kind = "too_short"
+	KindTooLong  Kind = "too_long"
+	KindInvalid  Kind = "invalid"
 )
 
-// Violation は、1 つの値が正しくないこと。値オブジェクトを作る関数が返す。
+// Violation is returned by value object constructors.
 type Violation struct {
 	Kind Kind
-	Min  int // KindTooShort のときの下限
-	Max  int // KindTooLong のときの上限
+	Min  int // set for KindTooShort
+	Max  int // set for KindTooLong
 }
 
 func (v *Violation) Error() string {
@@ -35,13 +34,11 @@ func (v *Violation) Error() string {
 	}
 }
 
-// FieldViolation は、項目名つきの Violation。
 type FieldViolation struct {
 	Field string
 	Violation
 }
 
-// ValidationError は、正しくない値の一覧（入力の誤り）。
 type ValidationError struct {
 	Fields []FieldViolation
 }
@@ -50,12 +47,12 @@ func (e *ValidationError) Error() string {
 	return fmt.Sprintf("正しくない値があります: %v", e.Fields)
 }
 
-// Violations は、複数の値を確かめて、正しくないものを集める。
+// Violations collects violations across several values.
 type Violations struct {
 	fields []FieldViolation
 }
 
-// Add は、err が Violation なら field の違反として記録する。
+// Add records err only if it is a Violation.
 func (v *Violations) Add(field string, err error) {
 	var vi *Violation
 	if errors.As(err, &vi) {
@@ -63,7 +60,6 @@ func (v *Violations) Add(field string, err error) {
 	}
 }
 
-// Err は、違反があれば ValidationError を、なければ nil を返す。
 func (v *Violations) Err() error {
 	if len(v.fields) == 0 {
 		return nil
@@ -71,7 +67,6 @@ func (v *Violations) Err() error {
 	return &ValidationError{Fields: v.fields}
 }
 
-// Required は、未入力（nil）なら KindMissing の Violation を返す。
 func Required(s *string) (string, error) {
 	if s == nil {
 		return "", &Violation{Kind: KindMissing}

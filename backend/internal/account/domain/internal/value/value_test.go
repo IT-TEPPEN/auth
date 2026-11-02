@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// 期待値は Python 版（pydantic の EmailStr）で確かめたもの
+// Expected values were checked against pydantic's EmailStr in the Python version.
 func TestNewEmail(t *testing.T) {
 	cases := map[string]string{
 		"User@Example.COM":     "User@example.com",
@@ -49,7 +49,7 @@ func TestLengthRules(t *testing.T) {
 	check("7 文字のパスワード", err, &Violation{Kind: KindTooShort, Min: 8})
 	_, err = NewPassword(strings.Repeat("a", 51))
 	check("51 文字のパスワード", err, &Violation{Kind: KindTooLong, Max: 50})
-	_, err = NewPassword("パスワード１２３") // 文字数で数える
+	_, err = NewPassword("パスワード１２３") // counts characters, not bytes
 	check("全角 8 文字のパスワード", err, nil)
 	_, err = NewEmployeeNum("123456789012")
 	check("12 桁の社員番号", err, &Violation{Kind: KindTooLong, Max: 11})

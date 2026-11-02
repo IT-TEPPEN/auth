@@ -54,7 +54,7 @@ func TestRefreshClaimsRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// JSON を通ると数値は float64 になる
+	// JSON numbers decode as float64.
 	c := RefreshClaims(s)
 	c["id"] = float64(7)
 	got, ok := ParseRefreshClaims(c, value.DefaultAudience())

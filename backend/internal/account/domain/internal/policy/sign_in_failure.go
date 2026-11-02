@@ -1,23 +1,19 @@
-// Package policy は、account のドメインのルールのうち、エンティティ 1 つに収まらないもの（ドメインサービス）をまとめる。
-// import してよいのは value と model だけ。
+// Package policy holds account rules that do not fit in a single entity.
+// It may import only value and model.
 package policy
 
-// 連続失敗の回数
 const (
-	WarnAfterFailures = 3 // この回数続けて失敗すると、警告のメールを送る
-	LockAfterFailures = 5 // この回数続けて失敗すると、アカウントをロックする
+	WarnAfterFailures = 3 // send a warning email
+	LockAfterFailures = 5 // lock the account
 )
 
-// FailureVerdict は、連続失敗に対して行うこと。
 type FailureVerdict struct {
-	Warn bool // 警告のメールを送る
-	Lock bool // ロックしてメールを送る
+	Warn bool
+	Lock bool
 }
 
-// JudgeFailures は、パスワードを間違えた直後に、直近の試行（新しい順、今回の失敗を含む）から、
-// 警告やロックが必要かを判定する。
-//
-// 警告は、ちょうど 3 回続けて失敗したときに 1 度だけ送る。ロックは 5 回続けて失敗したとき。
+// JudgeFailures is called right after a wrong password. recent lists the latest results,
+// newest first, including this failure. The warning is sent once, at exactly 3 failures in a row.
 func JudgeFailures(recent []bool) FailureVerdict {
 	failedFirst := func(n int) bool {
 		if len(recent) < n {

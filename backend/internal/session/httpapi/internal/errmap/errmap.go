@@ -1,5 +1,5 @@
-// Package errmap は、session のエラーを API の契約（Python 版と同じステータス・エラーコード・メッセージ）に変換する。
-// エラーコードは、ここにだけ書く。
+// Package errmap maps session errors to the API contract (status, error code and message of the Python version).
+// Error codes are written only here.
 package errmap
 
 import (
@@ -11,7 +11,6 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/session/app"
 )
 
-// errorCodes は、session のエラーを Python 版のエラー（UTK）に対応させる。
 var errorCodes = []httpx.ErrorCode{
 	{Err: app.ErrNotSignedIn, Status: http.StatusUnauthorized, Code: "UTK102", Message: "トークンがありません。"},
 	{Err: app.ErrRefreshSessionNotFound, Status: http.StatusUnauthorized, Code: "UTK104", Message: "有効なリフレッシュトークンが見つかりませんでした。"},
@@ -20,5 +19,5 @@ var errorCodes = []httpx.ErrorCode{
 	{Err: app.ErrInvalidRefreshToken, Status: http.StatusUnauthorized, Code: "UTK303", Message: "Refresh Tokenのエラーが発生しました。"},
 }
 
-// Write はエラーを返す。対応のないエラーは 500 にする。
+// Write responds 500 for unmapped errors.
 func Write(c *gin.Context, err error) { httpx.WriteError(c, err, errorCodes) }

@@ -1,9 +1,7 @@
-// Package mail はメールを送る。
+// Package mail sends emails. Subject and body follow the Python version:
 //
-// 件名・本文の形は Python 版と同じにする:
-//
-//	件名: [<APP_NAME>] <件名>
-//	本文: 自動送信の注意書き + 本文 + 問い合わせ先
+//	subject: [<APP_NAME>] <subject>
+//	body:    automatic-email notice + body + contact
 package mail
 
 import (
@@ -21,24 +19,22 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/config"
 )
 
-// Message は送るメール。
 type Message struct {
 	To      string
 	Subject string
 	Body    string
 }
 
-// SMTPSender は SMTP（STARTTLS）でメールを送る。
+// SMTPSender sends emails over SMTP with STARTTLS.
 type SMTPSender struct {
 	cfg config.MailConfig
 }
 
-// NewSMTPSender は SMTPSender を作る。
 func NewSMTPSender(cfg config.MailConfig) *SMTPSender {
 	return &SMTPSender{cfg: cfg}
 }
 
-// Send はメールを送る。SMTP_HOST か MAIL_FROM が未設定なら、送らずにログに出す（Python 版と同じ）。
+// Without SMTP_HOST or MAIL_FROM, Send logs the email instead (as the Python version does).
 func (s *SMTPSender) Send(ctx context.Context, m Message) error {
 	if s.cfg.SMTPHost == "" || s.cfg.From == "" {
 		log.Printf("SMTP_HOST, MAIL_FROM が未設定のため、メールを送りません: to=%s subject=%s", m.To, m.Subject)
@@ -62,10 +58,10 @@ func (s *SMTPSender) Send(ctx context.Context, m Message) error {
 	}
 	defer c.Close()
 
-	// Python 版（smtplib の starttls()）は証明書を検証しないため、既定では検証しない
+	// The Python version (smtplib starttls()) does not verify certificates, so verification is off by default.
 	if err := c.StartTLS(&tls.Config{
 		ServerName:         s.cfg.SMTPHost,
-		InsecureSkipVerify: !s.cfg.SMTPTLSVerify, //nolint:gosec // Python 版との互換のため。SMTP_TLS_VERIFY=true で検証する
+		InsecureSkipVerify: !s.cfg.SMTPTLSVerify, //nolint:gosec // see above; SMTP_TLS_VERIFY=true enables it
 		MinVersion:         tls.VersionTLS12,
 	}); err != nil {
 		return fmt.Errorf("STARTTLS に失敗しました: %w", err)
@@ -90,7 +86,6 @@ func (s *SMTPSender) Send(ctx context.Context, m Message) error {
 	return c.Quit()
 }
 
-// compose は、送信するメッセージ（ヘッダーと本文）を作る。
 func (s *SMTPSender) compose(m Message, now time.Time) []byte {
 	body := "※本メールはシステムからの自動返信です。返信はできません。\n\n" +
 		m.Body + "\n\n" +

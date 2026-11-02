@@ -1,5 +1,4 @@
-// Package repository は、session のリポジトリのインターフェースをまとめる（実装は session/infra）。
-// import してよいのは model だけ。
+// Package repository defines the session repository (implemented in session/infra). It may import only model.
 package repository
 
 import (
@@ -8,7 +7,6 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/session/domain/internal/model"
 )
 
-// Repository はリフレッシュセッションを保存する。
 type Repository interface {
 	Save(ctx context.Context, s model.RefreshSession) error
 	Exists(ctx context.Context, id model.RefreshSessionID) (bool, error)

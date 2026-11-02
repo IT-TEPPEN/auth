@@ -13,7 +13,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// ErrorCode は、エラーを API の契約（Python 版と同じステータス・コード・メッセージ）に対応させる。
+// ErrorCode maps an error to the API contract (status, code and message of the Python version).
 type ErrorCode struct {
 	Err     error
 	Status  int
@@ -21,7 +21,7 @@ type ErrorCode struct {
 	Message string
 }
 
-// WriteError は、codes に対応のあるエラーを「[コード] メッセージ」で返す。対応がなければ 500 にする。
+// WriteError responds "[code] message", or 500 if err has no mapping.
 func WriteError(c *gin.Context, err error, codes []ErrorCode) {
 	for _, e := range codes {
 		if errors.Is(err, e.Err) {
@@ -33,15 +33,13 @@ func WriteError(c *gin.Context, err error, codes []ErrorCode) {
 	c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"detail": "Internal Server Error"})
 }
 
-// Field は、リクエストの本文の 1 項目の定義。
 type Field struct {
 	Name     string
-	Required bool // 項目がないと 422
-	Nullable bool // null を許す
+	Required bool // 422 if missing
+	Nullable bool // null allowed
 }
 
-// BindBody は、本文の JSON を FastAPI と同じ規則で確かめ、文字列の項目を返す。
-// 合わなければ FastAPI と同じ形の 422 を返し、false を返す。
+// BindBody validates the JSON body with FastAPI's rules and responds with FastAPI's 422 format on failure.
 func BindBody(c *gin.Context, fields ...Field) (map[string]*string, bool) {
 	raw, err := io.ReadAll(c.Request.Body)
 	if err != nil {
@@ -100,12 +98,11 @@ func anyRequired(fields []Field) bool {
 	return false
 }
 
-// Unprocessable は、FastAPI と同じ形の 422 を返す。
 func Unprocessable(c *gin.Context, detail []gin.H) {
 	c.AbortWithStatusJSON(http.StatusUnprocessableEntity, gin.H{"detail": detail})
 }
 
-// Value は、必須の項目の値を返す（BindBody で確かめた後に使う）。
+// Value is for required fields after BindBody.
 func Value(v map[string]*string, name string) string {
 	if p := v[name]; p != nil {
 		return *p
@@ -113,15 +110,14 @@ func Value(v map[string]*string, name string) string {
 	return ""
 }
 
-// SetCookie は、Python 版（Starlette）と同じく、Path=/、HttpOnly、SameSite=Lax の Cookie を書く。
-// expires がゼロならセッション Cookie。
+// SetCookie uses Path=/, HttpOnly and SameSite=Lax like Starlette in the Python version.
+// A zero expires makes a session cookie.
 func SetCookie(c *gin.Context, name, value string, expires time.Time) {
 	http.SetCookie(c.Writer, &http.Cookie{
 		Name: name, Value: value, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, Expires: expires,
 	})
 }
 
-// DeleteCookie は Cookie を消す。
 func DeleteCookie(c *gin.Context, name string) {
 	http.SetCookie(c.Writer, &http.Cookie{
 		Name: name, Value: "", Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode,
@@ -129,7 +125,6 @@ func DeleteCookie(c *gin.Context, name string) {
 	})
 }
 
-// Cookie は Cookie の値を返す。なければ空。
 func Cookie(c *gin.Context, name string) string {
 	v, err := c.Cookie(name)
 	if err != nil {
@@ -138,7 +133,7 @@ func Cookie(c *gin.Context, name string) string {
 	return v
 }
 
-// Origin は、Python 版と同じく、X-Forwarded-For（なければ接続元）と User-Agent を返す。
+// Origin uses X-Forwarded-For (or the peer address) and User-Agent, as the Python version does.
 func Origin(c *gin.Context) (ip, userAgent string) {
 	ip = c.GetHeader("X-Forwarded-For")
 	if ip == "" {

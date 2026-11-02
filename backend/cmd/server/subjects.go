@@ -8,13 +8,12 @@ import (
 	sessiondomain "github.com/IT-TEPPEN/auth/internal/session/domain"
 )
 
-// subjectReader は、session の SubjectReader ポートを、account と organization のユースケースでつなぐ。
+// subjectReader implements session's SubjectReader port with the account and organization use cases.
 type subjectReader struct {
 	accounts      *accountapp.Service
 	organizations *orgapp.Service
 }
 
-// Subject は sessionapp.SubjectReader の実装。
 func (r subjectReader) Subject(ctx context.Context, id sessiondomain.AccountID) (*sessiondomain.Subject, error) {
 	a, err := r.accounts.Account(ctx, id.Int64())
 	if err != nil || a == nil {

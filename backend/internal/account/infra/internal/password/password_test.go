@@ -29,7 +29,7 @@ func TestHashUsesRandomSalt(t *testing.T) {
 	}
 }
 
-// Python 版: hashlib.sha256((salt + password).encode()).hexdigest()
+// Python version: hashlib.sha256((salt + password).encode()).hexdigest()
 func TestVerifyLegacyPythonHash(t *testing.T) {
 	// python3 -c 'import hashlib;print(hashlib.sha256(("aB3dE5gH7j"+"パスワード123").encode()).hexdigest())'
 	legacy := Legacy("aB3dE5gH7j", "74676e5985e488f1b22ff868b8dace8130efa2aa180df869a6167b0e6f601196")

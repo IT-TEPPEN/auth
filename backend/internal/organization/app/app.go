@@ -1,7 +1,4 @@
-// Package app は、organization コンテキストのアプリケーション層の、外に公開する入り口。
-//
-//	internal/port     ポート（組織の名前を読む）
-//	internal/usecase  ユースケース
+// Package app is the public entry point of the organization context's application layer.
 package app
 
 import (
@@ -15,5 +12,4 @@ type (
 	Service    = usecase.Service
 )
 
-// NewService はユースケースを作る。
 func NewService(names NameReader) *Service { return usecase.NewService(names) }

@@ -1,11 +1,11 @@
-"""Python 版の API で実際にデータを作り、Go 版の import-legacy で移せることを確かめる。
+"""Create data through the Python version's API and check that import-legacy copies it.
 
-統合テスト（backend/internal/legacy/legacy_integration_test.go）は手で作ったデータを使うので、
-こちらでは Python 版が実際に保存する形（ID の形式や日時の文字列など）で確かめる。
+The integration test uses hand-written rows; this script checks the formats the Python version
+actually stores (ID formats, datetime strings, ...).
 
     API_TESTER_DIR=../authentication/api-tester python scripts/legacy_import_check.py
 
-api-tester の requirements と psycopg2-binary、Go、Docker が必要。
+Needs api-tester's requirements, psycopg2-binary, Go and Docker.
 """
 
 import hashlib
@@ -25,14 +25,14 @@ from support.stack import AuthStack  # noqa: E402
 
 
 def seed(base: str, api: AuthApi, settings):
-    """移行で扱うテーブルに、それぞれ行ができるように API を呼ぶ。"""
+    """Call the API so that every migrated table gets rows."""
     admin = api.sign_in(settings.admin_email, settings.admin_password)
     u1 = api.new_user(admin)
     u2 = api.new_user(admin, phs_number="1234")
-    api.create_user(admin)  # パスワード未設定（設定用のトークンが残る）
-    session, _ = api.sign_up()  # ユーザー情報なし
-    assert session.post(f"{base}/auth/validate-code").status_code == 201  # 検証コード
-    requests.post(f"{base}/auth/sign-in", json={"email": u2.email, "password": "wrong"})  # 失敗の記録
+    api.create_user(admin)  # no password yet, so a password token remains
+    session, _ = api.sign_up()  # no profile
+    assert session.post(f"{base}/auth/validate-code").status_code == 201
+    requests.post(f"{base}/auth/sign-in", json={"email": u2.email, "password": "wrong"})  # failed attempt
 
     root = api.create_organization(admin, name="本社")
     child = api.create_organization(admin, name="子組織", parent=root["id"])
@@ -103,7 +103,7 @@ def main() -> None:
             assert count(cur, new) == count(legacy, old) > 0, f"{new} と {old} の件数が一致しないか、0 件です"
         assert count(cur, "signing_keys") == count(legacy, "jwk") + count(legacy, "jwk_secret") > 0
 
-        # 実際に設定したパスワードで照合できる
+        # the passwords set through the API still verify
         for user in data["users"]:
             cur.execute("SELECT password_hash FROM users WHERE id = %s", (user.id,))
             _, scheme, salt, digest = cur.fetchone()[0].split("$")

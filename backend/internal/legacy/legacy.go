@@ -1,9 +1,6 @@
-// Package legacy は、Python 版（IT-TEPPEN/authentication の auth-api）のデータベースから、
-// Go 版のデータベースへデータを移す。
+// Package legacy copies data from the Python version's database (IT-TEPPEN/authentication auth-api).
 //
-// 対応表は docs/database/README.md を参照。
-// ID（ユーザー・組織・サイト・システムユーザーなど）はそのまま引き継ぐので、
-// 他のシステムが保存している ID も変わらない。
+// See docs/database/README.md for the table mapping. IDs are kept, so IDs stored by other systems stay valid.
 package legacy
 
 import (
@@ -21,27 +18,23 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/secret"
 )
 
-// Options は移行の設定。
 type Options struct {
-	// DryRun が true なら、最後まで実行したうえで、移行先への書き込みを取り消す。
+	// DryRun runs everything and then rolls back the target.
 	DryRun bool
 }
 
-// TableReport は、1 つのテーブルの移行結果。
 type TableReport struct {
 	Table    string
-	Source   int            // 移行元で読んだ行数
-	Imported int            // 移行先に書いた行数
-	Skipped  map[string]int // 移さなかった行数（理由ごと）
+	Source   int            // rows read from the source
+	Imported int            // rows written to the target
+	Skipped  map[string]int // rows not copied, by reason
 }
 
-// Report は移行の結果。
 type Report struct {
 	Tables []TableReport
 	DryRun bool
 }
 
-// String は、結果を表にする。
 func (r Report) String() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%-26s %8s %8s  %s\n", "移行先のテーブル", "移行元", "移行", "移さなかった行")
@@ -58,21 +51,18 @@ func (r Report) String() string {
 	return b.String()
 }
 
-// targetTables は、移行先が空であることを確かめるテーブル。
+// targetTables must be empty before importing.
 var targetTables = []string{
 	"users", "organizations", "user_profiles", "email_verification_codes", "password_tokens",
 	"sign_in_attempts", "refresh_sessions", "signing_keys", "sites",
 	"system_users", "system_user_access_keys", "temporary_tokens",
 }
 
-// identityTables は、移した ID の続きから採番させるテーブル。
+// identityTables continue numbering after the imported IDs.
 var identityTables = []string{"users", "organizations", "sign_in_attempts", "refresh_sessions", "sites"}
 
-// Import は、src（Python 版）から dst（Go 版、マイグレーション済み）へデータを移す。
-//
-// 移行元は 1 つのスナップショットとして読む（読んでいる間に書き込まれても、ずれない）。
-// 移行先は 1 つのトランザクションで書くので、途中で失敗した場合は何も書き込まない。
-// 移行先が空でない場合はエラーにする。
+// Import reads src as a single snapshot and writes dst in one transaction, so a failure writes nothing.
+// It refuses a non-empty dst.
 func Import(ctx context.Context, src, dst *pgxpool.Pool, opts Options) (Report, error) {
 	report := Report{DryRun: opts.DryRun}
 
@@ -164,8 +154,7 @@ func verifyCount(ctx context.Context, tx pgx.Tx, t TableReport) error {
 	return nil
 }
 
-// copyRows は、移行元のクエリの結果を変換して、移行先に COPY する。
-// convert が nil の行を返したら、skipReason の理由で移さない。
+// copyRows skips a row with skipReason when convert returns nil.
 func copyRows(
 	ctx context.Context, src, dst pgx.Tx,
 	table string, columns []string, query string,
@@ -246,7 +235,7 @@ func importOrganizations(ctx context.Context, src, dst pgx.Tx) (TableReport, err
 			}
 			var deletedAt *time.Time
 			if deleted {
-				// Python 版は削除した時刻を持たないので、最後に更新した時刻を使う
+				// The Python version has no deletion time, so the last update time is used.
 				deletedAt = &updatedAt
 			}
 			return []any{id, name, parent, createdAt, updatedAt, deletedAt}, "", nil
@@ -343,7 +332,7 @@ func importSites(ctx context.Context, src, dst pgx.Tx) (TableReport, error) {
 		passThrough(4))
 }
 
-// Python 版のシステムユーザーは版ごとに行を持つ。現在の版（system_user_current_versions）だけを移す。
+// The Python version keeps one row per system user version; only the current version is copied.
 func importSystemUsers(ctx context.Context, src, dst pgx.Tx) (TableReport, error) {
 	return copyRows(ctx, src, dst, "system_users",
 		[]string{"id", "name", "owner_id", "is_active", "application_urls", "created_at", "updated_at", "deleted_at"},
@@ -418,7 +407,7 @@ func importAccessKeys(ctx context.Context, src, dst pgx.Tx) (TableReport, error)
 			if createdRaw == nil {
 				return nil, "", fmt.Errorf("アクセスキー %s の作成日時がありません", id)
 			}
-			// Python 版は作成日時を optional_fields.updated_at に保存している
+			// The Python version stores the creation time in optional_fields.updated_at.
 			createdAt, err := parseTime(*createdRaw)
 			if err != nil {
 				return nil, "", fmt.Errorf("アクセスキー %s の作成日時: %w", id, err)
@@ -443,7 +432,7 @@ func importTemporaryTokens(ctx context.Context, src, dst pgx.Tx) (TableReport, e
 		})
 }
 
-// HashToken は、トークンを保存するときのハッシュ（secret.Hash と同じ）。
+// HashToken matches secret.Hash.
 func HashToken(token string) string { return secret.Hash(token) }
 
 func passThrough(n int) func(pgx.Rows) ([]any, string, error) {
@@ -467,7 +456,7 @@ func parseUUID(s string) (pgtype.UUID, error) {
 	return u, nil
 }
 
-// parseTime は、Python の datetime.isoformat() の文字列を読む。タイムゾーンがなければ UTC とみなす。
+// parseTime reads Python's datetime.isoformat(). A time without a zone is UTC.
 func parseTime(s string) (time.Time, error) {
 	for _, layout := range []string{time.RFC3339Nano, "2006-01-02T15:04:05.999999999"} {
 		if t, err := time.Parse(layout, s); err == nil {

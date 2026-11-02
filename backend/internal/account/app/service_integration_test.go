@@ -1,7 +1,6 @@
 //go:build integration
 
-// account のユースケースを、実際の PostgreSQL とリポジトリの実装（infra）で確かめる。
-// infra が app のポートを実装していて import するため、外部のテストパッケージにする。
+// External test package: infra imports app to implement its ports.
 package app_test
 
 import (
@@ -38,7 +37,6 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// sentMail は、送った知らせを覚えておく Notifier。
 type sentMail struct {
 	mu       sync.Mutex
 	messages []domain.Notification
@@ -59,7 +57,6 @@ func (s *sentMail) subjects() string {
 	return strings.Join(out, ",")
 }
 
-// linkCode は、最後に送ったメールのリンクのコードを返す。
 func (s *sentMail) linkCode(t *testing.T) string {
 	t.Helper()
 	body := s.messages[len(s.messages)-1].Body()
@@ -103,7 +100,7 @@ func (f fixture) count(t *testing.T, table string) int {
 	return n
 }
 
-// ---- 起動時の管理者作成 ----
+// Startup admin
 
 func TestEnsureAdminCreatesAccountAndProfile(t *testing.T) {
 	ctx := context.Background()
@@ -135,7 +132,7 @@ func TestEnsureAdminKeepsExistingPassword(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 再起動時に別のパスワードが設定されていても、上書きしない（Python 版と同じ）
+	// A different password on restart does not overwrite the existing one (as the Python version).
 	res, err := f.svc.EnsureAdmin(ctx, "admin@example.com", "second-password")
 	if err != nil || res.AccountCreated || res.ProfileCreated {
 		t.Fatalf("res=%+v err=%v", res, err)
@@ -148,7 +145,7 @@ func TestEnsureAdminKeepsExistingPassword(t *testing.T) {
 func TestEnsureAdminAddsProfileToExistingAccount(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
-	// 移したデータなどで、アカウントだけがある場合
+	// Only the account exists, e.g. after a migration.
 	if _, err := f.pool.Exec(ctx, `INSERT INTO users (email, password_hash) VALUES ('admin@example.com', '$legacy-sha256$s$00')`); err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +164,7 @@ func TestEnsureAdminRejectsInvalidSettings(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
 
-	// パスワードの決まり（8 文字以上）は、起動時の管理者にも同じようにかかる
+	// The admin password follows the same 8-character minimum.
 	if _, err := f.svc.EnsureAdmin(ctx, "admin@example.com", "short"); err == nil || !strings.Contains(err.Error(), "APP_ADMIN_PASSWORD") {
 		t.Errorf("短いパスワード: err = %v", err)
 	}
@@ -205,9 +202,9 @@ func TestEnsureAdminConcurrentStartup(t *testing.T) {
 	}
 }
 
-// ---- ID の払い出し ----
+// ID issuance
 
-// ID は保存する前に払い出され、移したデータの ID の続きになる。
+// IDs are issued before saving and continue after migrated IDs.
 func TestNextIDContinuesSequence(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
@@ -225,9 +222,8 @@ func TestNextIDContinuesSequence(t *testing.T) {
 	}
 }
 
-// ---- サインイン ----
+// Sign-in
 
-// Python 版から移したユーザーが、今のパスワードでサインインでき、新しい方式で保存し直される。
 func TestSignInWithLegacyPasswordRehashes(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
@@ -272,7 +268,7 @@ func TestSignInLocksAfterFiveFailuresAndResetUnlocks(t *testing.T) {
 		t.Errorf("メール: %s", got)
 	}
 
-	// パスワード再設定でロックが解除される
+	// A password reset unlocks the account.
 	if err := f.svc.SendPasswordResetLink(ctx, "user@example.com"); err != nil {
 		t.Fatal(err)
 	}
@@ -287,7 +283,7 @@ func TestSignInLocksAfterFiveFailuresAndResetUnlocks(t *testing.T) {
 	if _, err := f.svc.SignIn(ctx, "user@example.com", "brand-new-password", app.Origin{}); err != nil {
 		t.Errorf("再設定後: err = %v", err)
 	}
-	// リンクのコードも、設定用のトークンも、一度しか使えない
+	// Both the link code and the reset token are single-use.
 	if _, _, err := f.svc.ExchangeResetCode(ctx, code); !errors.Is(err, app.ErrPasswordTokenNotFound) {
 		t.Errorf("リンクの再利用: err = %v", err)
 	}
@@ -314,7 +310,7 @@ func TestResetPasswordKeepsTokenWhenPasswordIsInvalid(t *testing.T) {
 	if err := f.svc.ResetPassword(ctx, next, "short"); !errors.As(err, &ve) || ve.Fields[0].Field != "password" {
 		t.Fatalf("短いパスワード: err = %v", err)
 	}
-	// 失敗したときは何も変わらず、同じトークンでやり直せる
+	// A failed attempt changes nothing, so the same token can be retried.
 	if err := f.svc.ResetPassword(ctx, next, "long-enough-password"); err != nil {
 		t.Errorf("やり直し: err = %v", err)
 	}
@@ -332,7 +328,7 @@ func TestCreateUserIsAtomic(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 社員番号が重複したら、アカウントも、パスワード設定用のトークンも作らない
+	// A duplicate employee number leaves neither an account nor a password token behind.
 	if _, err := f.svc.CreateUser(ctx, admin, in("b@example.com", "A001")); !errors.Is(err, domain.ErrDuplicateEmployeeNum) {
 		t.Fatalf("err = %v", err)
 	}

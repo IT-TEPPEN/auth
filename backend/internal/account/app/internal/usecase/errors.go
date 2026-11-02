@@ -2,26 +2,20 @@ package usecase
 
 import "errors"
 
-// ユースケースのエラー。HTTP のステータスやエラーコードへの変換は httpapi が行う。
-//
-// このほか、ドメインのエラー（*domain.ValidationError、domain.ErrDuplicateEmail、
-// domain.ErrDuplicateEmployeeNum）もそのまま返す。
+// Use case errors. httpapi maps them to HTTP responses.
+// Domain errors (*domain.ValidationError, domain.ErrDuplicateEmail, domain.ErrDuplicateEmployeeNum) are returned as is.
 var (
-	// ErrSignInFailed は、メールアドレスかパスワードが違う（ロック中を含む。理由は区別しない）。
-	ErrSignInFailed = errors.New("メールアドレスもしくはパスワードが間違っています")
-	// ErrEmailNotRegistered は、パスワード再設定で、メールアドレスが登録されていない。
+	// ErrSignInFailed does not tell a wrong email, a wrong password and a locked account apart.
+	ErrSignInFailed       = errors.New("メールアドレスもしくはパスワードが間違っています")
 	ErrEmailNotRegistered = errors.New("メールアドレスは登録されていません")
-	// ErrPasswordTokenNotFound は、パスワード設定用のトークンがない（期限切れ・使用済みを含む）。
+	// ErrPasswordTokenNotFound also covers expired and used tokens.
 	ErrPasswordTokenNotFound = errors.New("パスワード設定用のトークンがありません")
-	// ErrWrongCurrentPassword は、パスワードの変更で、今のパスワードが違う。
-	ErrWrongCurrentPassword = errors.New("パスワードが間違っています")
-	// ErrNotAllowedCreateUser は、管理者でない人がユーザーを作ろうとした。
-	ErrNotAllowedCreateUser = errors.New("ユーザーの作成権限がありません")
-	// ErrAccountNotFound は、操作する人のアカウントがない。
-	ErrAccountNotFound = errors.New("アカウントがありません")
+	ErrWrongCurrentPassword  = errors.New("パスワードが間違っています")
+	ErrNotAllowedCreateUser  = errors.New("ユーザーの作成権限がありません")
+	ErrAccountNotFound       = errors.New("アカウントがありません")
 
 	ErrNoVerificationCode       = errors.New("検証用コードがありません")
 	ErrVerificationCodeMismatch = errors.New("検証用コードが違います")
-	// ErrVerificationCodeReissued は、間違えた回数が上限に達し、コードを作り直して送った。
+	// ErrVerificationCodeReissued: too many mistakes, so a new code was sent.
 	ErrVerificationCodeReissued = errors.New("検証用コードを作り直しました")
 )

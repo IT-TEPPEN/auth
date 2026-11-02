@@ -2,7 +2,7 @@ package usecase
 
 import "errors"
 
-// ユースケースのエラー。HTTP のステータスやエラーコードへの変換は httpapi が行う。
+// httpapi maps these errors to HTTP responses.
 var (
 	ErrNotSignedIn            = errors.New("トークンがありません")
 	ErrInvalidAccessToken     = errors.New("アクセストークンが正しくありません")

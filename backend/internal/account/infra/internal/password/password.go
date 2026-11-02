@@ -1,15 +1,14 @@
-// Package password は、パスワードのハッシュを作り、照合する（app.PasswordHasher の実装）。
+// Package password hashes and verifies passwords.
 //
-// 新しく保存するパスワードは argon2id で、PHC 形式の文字列にする:
+// New passwords use argon2id in PHC format:
 //
 //	$argon2id$v=19$m=19456,t=2,p=1$<salt(base64)>$<hash(base64)>
 //
-// Python 版から移したパスワードは、Python 版と同じ「salt + パスワード」の SHA-256 で照合する:
+// Passwords migrated from the Python version keep its SHA-256 of salt + password:
 //
 //	$legacy-sha256$<salt>$<hex>
 //
-// 移したパスワードは、照合に成功したときに NeedsRehash が true になるので、
-// argon2id で作り直して保存し直す。
+// Verify reports needsRehash for them, so they are rehashed with argon2id on sign-in.
 package password
 
 import (
@@ -28,7 +27,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/account/domain"
 )
 
-// OWASP Password Storage Cheat Sheet の推奨値
+// Values recommended by the OWASP Password Storage Cheat Sheet.
 const (
 	argonMemoryKiB = 19 * 1024
 	argonTime      = 2
@@ -39,10 +38,8 @@ const (
 
 const legacyPrefix = "$legacy-sha256$"
 
-// ErrUnknownFormat は、ハッシュの形式がわからないときのエラー。
 var ErrUnknownFormat = errors.New("パスワードのハッシュの形式がわかりません")
 
-// Hash は、パスワードを argon2id でハッシュにする。
 func Hash(password string) (string, error) {
 	salt := make([]byte, argonSaltLen)
 	if _, err := rand.Read(salt); err != nil {
@@ -54,8 +51,6 @@ func Hash(password string) (string, error) {
 		b64.EncodeToString(salt), b64.EncodeToString(key)), nil
 }
 
-// Verify は、パスワードがハッシュと一致するかを返す。
-// needsRehash が true なら、Hash で作り直して保存し直すとよい。
 func Verify(encoded, password string) (ok, needsRehash bool, err error) {
 	switch {
 	case strings.HasPrefix(encoded, "$argon2id$"):
@@ -69,7 +64,7 @@ func Verify(encoded, password string) (ok, needsRehash bool, err error) {
 	}
 }
 
-// Legacy は、Python 版の salt とハッシュ（authentications.password）を、保存する形式にする。
+// Legacy converts the Python version's salt and hash (authentications.password) into the stored format.
 func Legacy(salt, sha256Hex string) string {
 	return legacyPrefix + salt + "$" + sha256Hex
 }
@@ -118,12 +113,10 @@ func verifyLegacy(encoded, password string) (bool, error) {
 	return subtle.ConstantTimeCompare(got[:], want) == 1, nil
 }
 
-// Hasher は app.PasswordHasher の実装。
 type Hasher struct{}
 
 var _ app.PasswordHasher = Hasher{}
 
-// Hash は app.PasswordHasher の実装（argon2id）。
 func (Hasher) Hash(p domain.Password) (domain.PasswordHash, error) {
 	h, err := Hash(p.Plain())
 	if err != nil {
@@ -132,7 +125,6 @@ func (Hasher) Hash(p domain.Password) (domain.PasswordHash, error) {
 	return domain.NewPasswordHash(h)
 }
 
-// Verify は app.PasswordHasher の実装。
 func (Hasher) Verify(hash domain.PasswordHash, plain string) (ok, needsRehash bool, err error) {
 	return Verify(hash.String(), plain)
 }

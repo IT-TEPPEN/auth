@@ -14,11 +14,10 @@ import (
 
 var _ app.TokenCodec = (*Manager)(nil)
 
-// Claims はトークンの中身。
 type Claims = map[string]any
 
-// Manager は app.TokenCodec の実装。1 つの種類のトークンを RS256 で発行・検証する。
-// 検証のエラーは domain.ErrToken* で返す（署名鍵がないか期限切れなら ErrTokenInvalid）。
+// Manager signs and verifies one kind of token with RS256.
+// An unknown or expired signing key is reported as domain.ErrTokenInvalid.
 type Manager struct {
 	keys     *Keys
 	issuer   string
@@ -26,18 +25,15 @@ type Manager struct {
 	now      func() time.Time
 }
 
-// NewManager は Manager を作る。
 func NewManager(keys *Keys, issuer string, lifetime time.Duration) *Manager {
 	return &Manager{keys: keys, issuer: issuer, lifetime: lifetime, now: time.Now}
 }
 
-// Keys は、このトークンの署名鍵。
 func (m *Manager) Keys() *Keys { return m.keys }
 
-// Lifetime はトークンの有効期間。
 func (m *Manager) Lifetime() time.Duration { return m.lifetime }
 
-// Encode は、claims に jti・token_type・iss・iat・exp を足して署名する（Python 版と同じ）。
+// Encode adds jti, token_type, iss, iat and exp, as the Python version does.
 func (m *Manager) Encode(ctx context.Context, claims Claims) (string, error) {
 	key, err := m.keys.signer(ctx)
 	if err != nil {
@@ -59,7 +55,6 @@ func (m *Manager) Encode(ctx context.Context, claims Claims) (string, error) {
 	return t.SignedString(key.private)
 }
 
-// Decode は app.TokenCodec の実装。
 func (m *Manager) Decode(ctx context.Context, raw string, audience *domain.Audience) (Claims, error) {
 	if raw == "" {
 		return nil, domain.ErrTokenMissing
@@ -88,12 +83,11 @@ func (m *Manager) Decode(ctx context.Context, raw string, audience *domain.Audie
 	case errors.Is(err, jwt.ErrTokenInvalidAudience):
 		return nil, domain.ErrTokenAudience
 	default:
-		// 署名の不一致、形式の誤り、署名鍵がない（ErrUnknownKey）など
+		// bad signature, malformed token, unknown key (ErrUnknownKey), ...
 		return nil, domain.ErrTokenInvalid
 	}
 }
 
-// Peek は app.TokenCodec の実装。
 func (m *Manager) Peek(raw string) (Claims, error) {
 	if raw == "" {
 		return nil, domain.ErrTokenMissing
@@ -105,5 +99,4 @@ func (m *Manager) Peek(raw string) (Claims, error) {
 	return claims, nil
 }
 
-// jwtParser は、ヘッダーを読むだけのときに使う。
 var jwtParser = jwt.NewParser()

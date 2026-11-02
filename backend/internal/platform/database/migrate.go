@@ -14,25 +14,22 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// migrations/NNNN_<名前>.sql を番号順に適用する。
-// 適用済みのものは schema_migrations テーブルに記録し、二度は適用しない。
+// migrations/NNNN_<name>.sql are applied in order and recorded in schema_migrations.
 
 //go:embed migrations/*.sql
 var migrationFiles embed.FS
 
-// Migration は 1 つのマイグレーション。
 type Migration struct {
-	// Version はファイル名から .sql を除いたもの（例: 0001_initial）。
+	// Version is the file name without .sql, e.g. 0001_initial.
 	Version string
 	SQL     string
 }
 
 var migrationName = regexp.MustCompile(`^\d{4}_[a-z0-9_]+\.sql$`)
 
-// advisoryLockKey は、複数のサーバーが同時にマイグレーションしないためのロックの番号。
+// advisoryLockKey keeps several servers from migrating at the same time.
 const advisoryLockKey = 0x617574685f6d6967 // "auth_mig"
 
-// Migrations は、埋め込んだマイグレーションを適用順に返す。
 func Migrations() ([]Migration, error) {
 	entries, err := fs.ReadDir(migrationFiles, "migrations")
 	if err != nil {
@@ -60,11 +57,8 @@ func Migrations() ([]Migration, error) {
 	return migrations, nil
 }
 
-// Migrate は、未適用のマイグレーションを適用し、適用したものを返す。
-//
-// 全体を 1 つのトランザクションで実行するので、途中で失敗した場合は何も変更しない。
-// データベースに、このプログラムが知らないマイグレーションが適用されている場合は
-// （より新しいバージョンで更新された後など）、エラーにする。
+// Migrate applies pending migrations in one transaction, so a failure changes nothing.
+// It fails if the database has a migration this binary does not know (e.g. after an upgrade).
 func Migrate(ctx context.Context, pool *pgxpool.Pool) ([]string, error) {
 	migrations, err := Migrations()
 	if err != nil {

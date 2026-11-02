@@ -6,7 +6,7 @@ func TestJudgeFailures(t *testing.T) {
 	const ok, ng = true, false
 	cases := []struct {
 		name   string
-		recent []bool // 新しい順
+		recent []bool // newest first
 		want   FailureVerdict
 	}{
 		{"2 回目の失敗", []bool{ng, ng, ok}, FailureVerdict{}},

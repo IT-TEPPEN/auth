@@ -1,4 +1,4 @@
-// Package secret は、秘密の値（トークンやコード）を作り、保存用のハッシュにする。I/O はしない。
+// Package secret creates secret values (tokens, codes) and their storage hashes. It does no I/O.
 package secret
 
 import (
@@ -11,7 +11,7 @@ import (
 
 const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 
-// RandomString は、英数字のランダムな文字列を作る（暗号用の乱数を使う）。
+// RandomString uses crypto/rand.
 func RandomString(n int) (string, error) {
 	b := make([]byte, n)
 	max := big.NewInt(int64(len(alphabet)))
@@ -25,7 +25,6 @@ func RandomString(n int) (string, error) {
 	return string(b), nil
 }
 
-// RandomDigits は、n 桁の数字の文字列を作る。
 func RandomDigits(n int) (string, error) {
 	max := new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(n)), nil)
 	r, err := rand.Int(rand.Reader, max)
@@ -35,7 +34,7 @@ func RandomDigits(n int) (string, error) {
 	return fmt.Sprintf("%0*d", n, r.Int64()), nil
 }
 
-// Hash は、秘密の値を保存するときのハッシュ（SHA-256 の 16 進）。値そのものは保存しない。
+// Hash is the SHA-256 hex stored instead of the secret.
 func Hash(value string) string {
 	sum := sha256.Sum256([]byte(value))
 	return hex.EncodeToString(sum[:])

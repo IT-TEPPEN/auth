@@ -1,9 +1,5 @@
-// Package usecase は、account のユースケース（サインアップ、サインイン、パスワード再設定、
-// メールアドレス検証、ユーザー作成、起動時の管理者作成）と、そのエラーをまとめる。
-//
-// 業務のルールは domain にあり、ここでは、それらを組み合わせて、保存・通知・トランザクションを扱う。
-// トークンの発行は session コンテキストの役目なので、ここでは扱わない。
-// import してよいのは、domain（入り口）・port・platform/secret だけ。
+// Package usecase combines domain rules with persistence, notifications and transactions.
+// Issuing tokens belongs to the session context. It may import only domain, port and platform/secret.
 package usecase
 
 import (
@@ -16,7 +12,6 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/secret"
 )
 
-// Deps は Service が使うもの。
 type Deps struct {
 	Tx             port.Transactor
 	Locker         port.Locker
@@ -26,16 +21,14 @@ type Deps struct {
 	Codes          domain.VerificationCodes
 	Hasher         port.PasswordHasher
 	Notifier       port.Notifier
-	// APHost は、メール本文のリンクのホスト名（AP_HOST）。
+	// APHost is the host used in email links (AP_HOST).
 	APHost string
-	// Now は今の時刻（テストで差し替える）。nil なら time.Now。
+	// Now defaults to time.Now; tests replace it.
 	Now func() time.Time
 }
 
-// Service は account のユースケース。
 type Service struct{ d Deps }
 
-// NewService は Service を作る。
 func NewService(d Deps) *Service {
 	if d.Now == nil {
 		d.Now = time.Now
@@ -43,19 +36,17 @@ func NewService(d Deps) *Service {
 	return &Service{d: d}
 }
 
-// Actor は、サインインを確かめた、操作する人（アクセストークンの値）。
+// Actor is the signed-in user, taken from the access token.
 type Actor struct {
 	AccountID int64
 	IsAdmin   bool
 }
 
-// Origin はリクエストの送り元。
 type Origin struct {
 	IP        string
 	UserAgent string
 }
 
-// SignUp は、自分でアカウントを作る。
 func (s *Service) SignUp(ctx context.Context, emailIn, passwordIn string) (*domain.Account, error) {
 	email, pw, err := domain.ValidateSignUp(emailIn, passwordIn)
 	if err != nil {
@@ -77,7 +68,7 @@ func (s *Service) SignUp(ctx context.Context, emailIn, passwordIn string) (*doma
 		if err := s.d.Accounts.Create(ctx, a); err != nil {
 			return err
 		}
-		// Python 版と同じく、サインアップも成功した試行として記録する（送り元は記録しない）
+		// The Python version records a sign-up as a successful attempt, without the origin.
 		return s.d.Attempts.Record(ctx, domain.SucceededAttempt(email.String(), domain.NewOrigin("", "")))
 	})
 	if err != nil {
@@ -86,8 +77,7 @@ func (s *Service) SignUp(ctx context.Context, emailIn, passwordIn string) (*doma
 	return a, nil
 }
 
-// SignIn は、メールアドレスとパスワードを確かめ、サインインしたアカウントを返す。
-// 3 回続けて間違えると警告を、5 回続けて間違えるとロックして知らせる。
+// SignIn sends a warning after 3 failures in a row and locks the account after 5.
 func (s *Service) SignIn(ctx context.Context, email, plain string, from Origin) (*domain.Account, error) {
 	origin := domain.NewOrigin(from.IP, from.UserAgent)
 	fail := func(reason domain.FailureReason) error {
@@ -124,7 +114,7 @@ func (s *Service) SignIn(ctx context.Context, email, plain string, from Origin) 
 	if err := s.d.Attempts.Record(ctx, domain.SucceededAttempt(email, origin)); err != nil {
 		return nil, err
 	}
-	// Python 版から移したパスワードは、新しい方式で保存し直す
+	// Passwords migrated from the Python version are rehashed with the current scheme.
 	if rehash {
 		if pw, err := domain.NewPassword(plain); err == nil {
 			if hash, err := s.d.Hasher.Hash(pw); err == nil && a.Rehash(hash) == nil {
@@ -160,12 +150,9 @@ func (s *Service) handleConsecutiveFailures(ctx context.Context, a *domain.Accou
 	return nil
 }
 
-// CreateUserInput は、管理者がユーザーを作るときの入力（未入力は nil）。
 type CreateUserInput = domain.NewUserInput
 
-// CreateUser は、管理者がユーザーを作り、パスワード設定の案内を送る。
-//
-// Python 版と同じく、メールアドレスが正しくなければ、ユーザー情報は確かめずにそのエラーだけを返す。
+// As in the Python version, the profile is not validated when the email is invalid.
 func (s *Service) CreateUser(ctx context.Context, actor Actor, in CreateUserInput) (*domain.Account, error) {
 	if !actor.IsAdmin {
 		return nil, ErrNotAllowedCreateUser
@@ -174,7 +161,7 @@ func (s *Service) CreateUser(ctx context.Context, actor Actor, in CreateUserInpu
 	if err != nil {
 		return nil, err
 	}
-	// パスワードは、誰も知らない値のハッシュにしておく（案内のメールから設定するまでサインインできない）
+	// Nobody knows this password, so the user cannot sign in until setting one through the emailed link.
 	random, err := secret.RandomString(32)
 	if err != nil {
 		return nil, err
@@ -214,7 +201,6 @@ func (s *Service) CreateUser(ctx context.Context, actor Actor, in CreateUserInpu
 	return a, nil
 }
 
-// SendPasswordResetLink は、パスワード再設定のリンクをメールで送る。
 func (s *Service) SendPasswordResetLink(ctx context.Context, email string) error {
 	a, err := s.d.Accounts.FindByEmail(ctx, email)
 	if err != nil {
@@ -231,8 +217,7 @@ func (s *Service) SendPasswordResetLink(ctx context.Context, email string) error
 	return s.d.Notifier.Notify(ctx, domain.PasswordResetRequested(a.Email(), link))
 }
 
-// ExchangeResetCode は、メールのリンクのコードを使い、新しいパスワードを設定するためのトークンと期限を返す。
-// リンクのコードは一度しか使えない。
+// ExchangeResetCode trades the one-time link code for a token used to set the new password.
 func (s *Service) ExchangeResetCode(ctx context.Context, rawCode string) (string, time.Time, error) {
 	code, err := domain.NewTokenSecret(rawCode)
 	if err != nil {
@@ -272,7 +257,6 @@ func (s *Service) ExchangeResetCode(ctx context.Context, rawCode string) (string
 	return next, expiresAt, nil
 }
 
-// ResetPassword は、ExchangeResetCode のトークンでパスワードを設定する（ロックも解除される）。
 func (s *Service) ResetPassword(ctx context.Context, rawToken, newPassword string) error {
 	resetToken, err := domain.NewTokenSecret(rawToken)
 	if err != nil {
@@ -300,7 +284,6 @@ func (s *Service) ResetPassword(ctx context.Context, rawToken, newPassword strin
 	})
 }
 
-// UpdatePassword は、今のパスワードを確かめてから、パスワードを変える。
 func (s *Service) UpdatePassword(ctx context.Context, actor Actor, current, next *string) error {
 	a, err := s.findActor(ctx, actor)
 	if errors.Is(err, ErrAccountNotFound) || (err == nil && current == nil) {
@@ -315,7 +298,6 @@ func (s *Service) UpdatePassword(ctx context.Context, actor Actor, current, next
 	return s.changePassword(ctx, a, next)
 }
 
-// changePassword は、新しいパスワードを確かめて保存する。
 func (s *Service) changePassword(ctx context.Context, a *domain.Account, plain *string) error {
 	pw, err := domain.ValidateNewPassword(plain)
 	if err != nil {
@@ -331,7 +313,6 @@ func (s *Service) changePassword(ctx context.Context, a *domain.Account, plain *
 	return s.d.Accounts.Update(ctx, a)
 }
 
-// SendVerificationCode は、メールアドレス検証用のコードを作り直して送る。
 func (s *Service) SendVerificationCode(ctx context.Context, actor Actor) error {
 	a, err := s.findActor(ctx, actor)
 	if err != nil {
@@ -355,7 +336,7 @@ func (s *Service) SendVerificationCode(ctx context.Context, actor Actor) error {
 	return s.d.Notifier.Notify(ctx, domain.VerificationCodeIssued(a.Email(), code))
 }
 
-// VerifyEmail は、コードでメールアドレスを検証する。間違えた回数が上限に達したら、コードを作り直して送る。
+// VerifyEmail sends a new code after too many mistakes.
 func (s *Service) VerifyEmail(ctx context.Context, actor Actor, input *string) error {
 	a, err := s.findActor(ctx, actor)
 	if err != nil {
@@ -412,7 +393,7 @@ func (s *Service) findActor(ctx context.Context, actor Actor) (*domain.Account, 
 	return a, nil
 }
 
-// issuePasswordToken は、パスワード設定用のトークンを保存し、メールのリンクに入れる値を返す。
+// issuePasswordToken returns the secret for the email link.
 func (s *Service) issuePasswordToken(ctx context.Context, id domain.ID, purpose domain.PasswordTokenPurpose) (string, error) {
 	t, err := domain.NewPasswordToken(id, purpose, s.d.Now())
 	if err != nil {
@@ -432,7 +413,7 @@ func (s *Service) issuePasswordToken(ctx context.Context, id domain.ID, purpose 
 	return code.String(), nil
 }
 
-// Account は、アカウントを返す（session コンテキストがトークンの中身を作るため）。なければ nil。
+// Account is used by the session context to build token claims. Returns nil if not found.
 func (s *Service) Account(ctx context.Context, id int64) (*domain.Account, error) {
 	accountID, err := domain.NewID(id)
 	if err != nil {

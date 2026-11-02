@@ -1,6 +1,3 @@
-// Package model は、account のエンティティ（Account・Profile・検証コード・パスワード設定用トークン・サインインの試行）と、
-// エンティティだけが使う部品（資格情報・ロックの状態）をまとめる。
-//
-// フィールドは非公開で、状態はメソッドでだけ変わる。作る関数は、値を確かめる「新規作成」と、
-// リポジトリが使う「Restore...」だけ。import してよいのは value だけ。
+// Package model holds the account entities. Fields are unexported and change only through methods.
+// It may import only value.
 package model

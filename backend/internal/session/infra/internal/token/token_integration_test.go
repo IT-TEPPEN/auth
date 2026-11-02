@@ -41,7 +41,6 @@ func newDB(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
-// clock は、テストで時刻を進めるための時計。
 type clock struct{ t time.Time }
 
 func (c *clock) now() time.Time { return c.t }
@@ -94,7 +93,7 @@ func TestOtherServerCanVerify(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 別のサーバー（または再起動後）は、保存された公開鍵で検証する
+	// Another server, or this one after a restart, verifies with the stored public key.
 	if _, err := newManager(pool, c).Decode(ctx, raw, nil); err != nil {
 		t.Errorf("err = %v", err)
 	}
@@ -107,13 +106,13 @@ func TestKeyRotation(t *testing.T) {
 	m := newManager(pool, c)
 
 	old, _ := m.Encode(ctx, Claims{"id": 1})
-	c.t = c.t.Add(time.Hour + time.Second) // 鍵を作り直す時期を過ぎる
+	c.t = c.t.Add(time.Hour + time.Second) // past the key lifespan
 	newer, _ := m.Encode(ctx, Claims{"id": 1})
 
 	if kidOf(t, old) == kidOf(t, newer) {
 		t.Fatal("鍵が作り直されていません")
 	}
-	// 作り直した直前に発行したトークンも、有効期限までは検証できる
+	// Tokens signed just before the key was replaced stay valid until they expire.
 	if _, err := m.Decode(ctx, old, nil); err != nil && !errors.Is(err, domain.ErrTokenExpired) {
 		t.Errorf("古い鍵のトークン: err = %v", err)
 	}
@@ -122,7 +121,7 @@ func TestKeyRotation(t *testing.T) {
 		t.Errorf("jwks = %v, err = %v", jwks, err)
 	}
 
-	// 古い鍵の期限（作成から 1 時間 + トークンの有効期間 30 分）を過ぎると、JWKS に出さず、検証にも使わない
+	// After the old key expires (1 hour lifespan + 30 minute token lifetime), it is neither published nor used.
 	c.t = c.t.Add(31 * time.Minute)
 	jwks, _ = m.Keys().JWKS(ctx)
 	if len(jwks) != 1 || jwks[0].Kid != kidOf(t, newer) {

@@ -1,7 +1,7 @@
-// Package token は、JWT（RS256）の署名鍵と、トークンの発行・検証を扱う（app.TokenCodec・app.KeySet の実装）。
+// Package token manages RS256 signing keys and signs and verifies JWTs.
 //
-// Python 版と同じく、秘密鍵はメモリにだけ持ち、公開鍵を signing_keys に保存する。
-// 検証は保存した公開鍵で行うので、サーバーが複数台でも、再起動しても、発行済みのトークンを検証できる。
+// As in the Python version, private keys live only in memory and public keys are stored in signing_keys.
+// Tokens are verified with the stored public keys, so they stay valid across servers and restarts.
 package token
 
 import (
@@ -21,7 +21,6 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/session/app"
 )
 
-// Purpose は鍵の用途。
 type Purpose string
 
 const (
@@ -29,7 +28,7 @@ const (
 	RefreshToken Purpose = "refresh_token"
 )
 
-// ErrUnknownKey は、kid の公開鍵がない（期限切れを含む）ときのエラー。
+// ErrUnknownKey: no public key for the kid, or it has expired.
 var ErrUnknownKey = errors.New("署名鍵が見つかりません")
 
 type signingKey struct {
@@ -43,12 +42,11 @@ type cachedKey struct {
 	expiresAt *time.Time
 }
 
-// Keys は、1 つの用途の署名鍵を管理する。
 type Keys struct {
 	pool      *pgxpool.Pool
 	purpose   Purpose
-	lifespan  time.Duration // この期間ごとに新しい鍵で署名する
-	verifyFor time.Duration // 鍵を作り直した後も、この期間は検証に使う（トークンの有効期間）
+	lifespan  time.Duration // a new key is used for signing after this period
+	verifyFor time.Duration // a replaced key still verifies tokens for this period (the token lifetime)
 	now       func() time.Time
 
 	mu      sync.Mutex
@@ -56,8 +54,7 @@ type Keys struct {
 	cache   map[string]cachedKey
 }
 
-// NewKeys は Keys を作る。
-// lifespan は SECRET_KEY_LIFESPAN、tokenLifetime はその用途のトークンの有効期間。
+// lifespan is SECRET_KEY_LIFESPAN; tokenLifetime is the lifetime of this kind of token.
 func NewKeys(pool *pgxpool.Pool, purpose Purpose, lifespan, tokenLifetime time.Duration) *Keys {
 	return &Keys{
 		pool: pool, purpose: purpose, lifespan: lifespan, verifyFor: tokenLifetime,
@@ -65,7 +62,7 @@ func NewKeys(pool *pgxpool.Pool, purpose Purpose, lifespan, tokenLifetime time.D
 	}
 }
 
-// signer は署名に使う鍵を返す。まだないか、作り直す時期を過ぎていれば作る。
+// signer creates a new key if there is none or the current one is too old.
 func (k *Keys) signer(ctx context.Context) (*signingKey, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
@@ -92,7 +89,7 @@ func (k *Keys) signer(ctx context.Context) (*signingKey, error) {
 	return k.current, nil
 }
 
-// publicKey は、kid の公開鍵を返す。期限切れの鍵は返さない。
+// publicKey does not return expired keys.
 func (k *Keys) publicKey(ctx context.Context, kid string) (*rsa.PublicKey, error) {
 	now := k.now()
 	k.mu.Lock()
@@ -124,7 +121,6 @@ func (k *Keys) publicKey(ctx context.Context, kid string) (*rsa.PublicKey, error
 
 var _ app.KeySet = (*Keys)(nil)
 
-// JWKS は app.KeySet の実装。検証に使える公開鍵の一覧を返す。
 func (k *Keys) JWKS(ctx context.Context) ([]app.JWK, error) {
 	rows, err := k.pool.Query(ctx,
 		`SELECT kid, kty, alg, n, e FROM signing_keys
@@ -144,7 +140,6 @@ func (k *Keys) JWKS(ctx context.Context) ([]app.JWK, error) {
 	return keys, rows.Err()
 }
 
-// DeleteExpiredKeys は、期限切れの公開鍵を消す。
 func DeleteExpiredKeys(ctx context.Context, pool *pgxpool.Pool) error {
 	_, err := pool.Exec(ctx, "DELETE FROM signing_keys WHERE expires_at <= now()")
 	return err

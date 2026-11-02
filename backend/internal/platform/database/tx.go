@@ -9,7 +9,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Querier は、プールとトランザクションの共通部分。
 type Querier interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
@@ -18,16 +17,14 @@ type Querier interface {
 
 type txKey struct{}
 
-// DB はデータベース。各コンテキストのリポジトリは、WithinTx の中で呼ばれると、そのトランザクションを使う。
+// DB lets repositories use the current transaction when called inside WithinTx.
 type DB struct {
 	pool *pgxpool.Pool
 }
 
-// NewDB は DB を作る。
 func NewDB(pool *pgxpool.Pool) *DB { return &DB{pool: pool} }
 
-// WithinTx は fn を 1 つのトランザクションで実行する。fn がエラーを返せば取り消す。
-// すでにトランザクションの中なら、そのトランザクションを使う。
+// WithinTx reuses the transaction if ctx already has one.
 func (db *DB) WithinTx(ctx context.Context, fn func(ctx context.Context) error) error {
 	if _, ok := ctx.Value(txKey{}).(pgx.Tx); ok {
 		return fn(ctx)
@@ -37,13 +34,12 @@ func (db *DB) WithinTx(ctx context.Context, fn func(ctx context.Context) error) 
 	})
 }
 
-// Lock は、トランザクションが終わるまで name の排他ロックを取る（WithinTx の中で使う）。
+// Lock takes an exclusive lock on name until the transaction ends. Use inside WithinTx.
 func (db *DB) Lock(ctx context.Context, name string) error {
 	_, err := db.Q(ctx).Exec(ctx, "SELECT pg_advisory_xact_lock(hashtext($1))", name)
 	return err
 }
 
-// Q は、トランザクションの中ならトランザクションを、そうでなければプールを返す。
 func (db *DB) Q(ctx context.Context) Querier {
 	if tx, ok := ctx.Value(txKey{}).(pgx.Tx); ok {
 		return tx
@@ -51,7 +47,6 @@ func (db *DB) Q(ctx context.Context) Querier {
 	return db.pool
 }
 
-// UniqueViolation は、err が一意制約の違反なら、その制約の名前を返す。
 func UniqueViolation(err error) (constraint string, ok bool) {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {

@@ -2,10 +2,9 @@ package model
 
 import "github.com/IT-TEPPEN/auth/internal/account/domain/internal/value"
 
-// 入力の確かめ方のうち、複数の値にまたがるもの（項目名と、確かめる順番）。
-// 項目名とエラーの順番は Python 版と同じにしている。
+// Validation that spans several values. Field names and error order match the Python version.
 
-// ValidateSignUp は、サインアップのメールアドレスとパスワードを確かめる（両方の誤りをまとめて返す）。
+// ValidateSignUp reports errors for both fields together.
 func ValidateSignUp(email, password string) (value.Email, value.Password, error) {
 	var v value.Violations
 	e, err := value.NewEmail(email)
@@ -15,14 +14,12 @@ func ValidateSignUp(email, password string) (value.Email, value.Password, error)
 	return e, p, v.Err()
 }
 
-// NewUserInput は、管理者がユーザーを作るときの入力（未入力は nil）。
 type NewUserInput struct {
 	Email *string
 	ProfileInput
 }
 
-// ValidateNewUser は、管理者が作るユーザーの入力を確かめる。
-// メールアドレスが正しくなければ、ユーザー情報は確かめずにそのエラーだけを返す。
+// ValidateNewUser does not check the profile when the email is invalid (as the Python version).
 func ValidateNewUser(in NewUserInput) (value.Email, *Profile, error) {
 	var v value.Violations
 	raw, err := value.Required(in.Email)
@@ -42,7 +39,6 @@ func ValidateNewUser(in NewUserInput) (value.Email, *Profile, error) {
 	return email, profile, nil
 }
 
-// ValidateNewPassword は、新しいパスワード（再設定・変更）を確かめる。未入力は nil。
 func ValidateNewPassword(s *string) (value.Password, error) {
 	var v value.Violations
 	raw, err := value.Required(s)

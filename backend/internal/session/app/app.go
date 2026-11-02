@@ -1,7 +1,4 @@
-// Package app は、session コンテキストのアプリケーション層の、外に公開する入り口。
-//
-//	internal/port     ポート（トークンの署名、トークンの持ち主の情報、公開鍵）
-//	internal/usecase  ユースケースとエラー
+// Package app is the public entry point of the session context's application layer.
 package app
 
 import (
@@ -9,7 +6,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/session/app/internal/usecase"
 )
 
-// ---- ポート ----
+// Ports
 
 type (
 	TokenCodec    = port.TokenCodec
@@ -18,7 +15,7 @@ type (
 	JWK           = port.JWK
 )
 
-// ---- ユースケース ----
+// Use cases
 
 type (
 	Service   = usecase.Service
@@ -27,10 +24,9 @@ type (
 	Tokens    = usecase.Tokens
 )
 
-// NewService はユースケースを作る。
 func NewService(d Deps) *Service { return usecase.NewService(d) }
 
-// ---- エラー ----
+// Errors
 
 var (
 	ErrNotSignedIn            = usecase.ErrNotSignedIn

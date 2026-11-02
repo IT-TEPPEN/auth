@@ -1,5 +1,5 @@
-// Package errmap は、account のエラーを API の契約（Python 版と同じステータス・エラーコード・メッセージ）に変換する。
-// エラーコードは、ここにだけ書く。
+// Package errmap maps account errors to the API contract (status, error code and message of the Python version).
+// Error codes are written only here.
 package errmap
 
 import (
@@ -14,7 +14,6 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/httpx"
 )
 
-// errorCodes は、account のエラーを Python 版のエラー（UAU・UUI）に対応させる。エラーコードは API の契約なので、ここにだけ書く。
 var errorCodes = []httpx.ErrorCode{
 	{Err: domain.ErrDuplicateEmail, Status: http.StatusConflict, Code: "UAU002", Message: "指定されたメールアドレスは既に登録されています。"},
 	{Err: app.ErrVerificationCodeMismatch, Status: http.StatusBadRequest, Code: "UAU004", Message: "検証用コードの検証に失敗しました。"},
@@ -29,14 +28,14 @@ var errorCodes = []httpx.ErrorCode{
 	{Err: domain.ErrDuplicateEmployeeNum, Status: http.StatusConflict, Code: "UUI003", Message: "指定された社員番号は既に登録されています。"},
 }
 
-// fieldError は、入力チェックのエラー 1 件（Python 版の fastddd の形）。
+// fieldError is one validation error in the Python version's fastddd format.
 type fieldError struct {
 	Msg  string `json:"msg"`
 	Name string `json:"name"`
 	Type string `json:"type"`
 }
 
-// Write はエラーを返す。入力チェックのエラーは、Python 版（pydantic と fastddd）と同じ形にする。
+// Write formats validation errors like pydantic and fastddd in the Python version.
 func Write(c *gin.Context, err error) {
 	var ve *domain.ValidationError
 	if errors.As(err, &ve) {

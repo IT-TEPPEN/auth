@@ -12,15 +12,12 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/secret"
 )
 
-// SignInAttempts は domain.SignInAttempts の実装。
 type SignInAttempts struct{ db *database.DB }
 
 var _ domain.SignInAttempts = (*SignInAttempts)(nil)
 
-// NewSignInAttempts は SignInAttempts を作る。
 func NewSignInAttempts(db *database.DB) *SignInAttempts { return &SignInAttempts{db: db} }
 
-// Record は domain.SignInAttempts の実装。
 func (r *SignInAttempts) Record(ctx context.Context, a domain.SignInAttempt) error {
 	_, err := r.db.Q(ctx).Exec(ctx,
 		`INSERT INTO sign_in_attempts (email, attempted_at, succeeded, failure_reason, ip_address, user_agent)
@@ -28,7 +25,6 @@ func (r *SignInAttempts) Record(ctx context.Context, a domain.SignInAttempt) err
 	return err
 }
 
-// RecentResults は domain.SignInAttempts の実装。
 func (r *SignInAttempts) RecentResults(ctx context.Context, email string, limit int) ([]bool, error) {
 	rows, err := r.db.Q(ctx).Query(ctx,
 		`SELECT succeeded FROM sign_in_attempts WHERE email = $1 ORDER BY attempted_at DESC, id DESC LIMIT $2`, email, limit)
@@ -38,15 +34,13 @@ func (r *SignInAttempts) RecentResults(ctx context.Context, email string, limit 
 	return pgx.CollectRows(rows, pgx.RowTo[bool])
 }
 
-// PasswordTokens は domain.PasswordTokens の実装。値はハッシュにして保存する。
+// Only the hash of the secret is stored.
 type PasswordTokens struct{ db *database.DB }
 
 var _ domain.PasswordTokens = (*PasswordTokens)(nil)
 
-// NewPasswordTokens は PasswordTokens を作る。
 func NewPasswordTokens(db *database.DB) *PasswordTokens { return &PasswordTokens{db: db} }
 
-// Save は domain.PasswordTokens の実装。
 func (r *PasswordTokens) Save(ctx context.Context, value domain.TokenSecret, t domain.PasswordToken) error {
 	_, err := r.db.Q(ctx).Exec(ctx,
 		`INSERT INTO password_tokens (token_hash, user_id, purpose, expires_at) VALUES ($1, $2, $3, $4)`,
@@ -54,7 +48,6 @@ func (r *PasswordTokens) Save(ctx context.Context, value domain.TokenSecret, t d
 	return err
 }
 
-// Find は domain.PasswordTokens の実装。
 func (r *PasswordTokens) Find(ctx context.Context, value domain.TokenSecret, purposes ...domain.PasswordTokenPurpose) (*domain.PasswordToken, error) {
 	ps := make([]string, len(purposes))
 	for i, p := range purposes {
@@ -83,21 +76,17 @@ func (r *PasswordTokens) Find(ctx context.Context, value domain.TokenSecret, pur
 	return &t, nil
 }
 
-// Delete は domain.PasswordTokens の実装。
 func (r *PasswordTokens) Delete(ctx context.Context, value domain.TokenSecret) error {
 	_, err := r.db.Q(ctx).Exec(ctx, "DELETE FROM password_tokens WHERE token_hash = $1", secret.Hash(value.String()))
 	return err
 }
 
-// VerificationCodes は domain.VerificationCodes の実装。
 type VerificationCodes struct{ db *database.DB }
 
 var _ domain.VerificationCodes = (*VerificationCodes)(nil)
 
-// NewVerificationCodes は VerificationCodes を作る。
 func NewVerificationCodes(db *database.DB) *VerificationCodes { return &VerificationCodes{db: db} }
 
-// Find は domain.VerificationCodes の実装。
 func (r *VerificationCodes) Find(ctx context.Context, id domain.ID) (*domain.VerificationCode, error) {
 	var (
 		code      string
@@ -116,7 +105,7 @@ func (r *VerificationCodes) Find(ctx context.Context, id domain.ID) (*domain.Ver
 	return domain.RestoreVerificationCode(id, domain.RestoreSixDigitCode(code), failed, expiresAt), nil
 }
 
-// Save は domain.VerificationCodes の実装。あれば置き換える。
+// Save replaces the existing code.
 func (r *VerificationCodes) Save(ctx context.Context, c *domain.VerificationCode) error {
 	_, err := r.db.Q(ctx).Exec(ctx,
 		`INSERT INTO email_verification_codes (user_id, code, failed_count, expires_at) VALUES ($1, $2, $3, $4)

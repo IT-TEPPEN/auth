@@ -1,4 +1,3 @@
-// Package postgres は、organization のリポジトリを PostgreSQL で実装する。
 package postgres
 
 import (
@@ -11,16 +10,14 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 )
 
-// Names は app.NameReader の実装（organizations）。
 type Names struct{ db *database.DB }
 
 var _ app.NameReader = (*Names)(nil)
 
-// NewNames は Names を作る。
 func NewNames(db *database.DB) *Names { return &Names{db: db} }
 
-// Names は app.NameReader の実装。
-// 組織名は削除済みでも返し、上位を含む名前は、その組織が削除済みなら空にする（Python 版と同じ）。
+// As in the Python version, the name is returned even for a deleted organization,
+// but the full name is empty.
 func (r *Names) Names(ctx context.Context, id int64) (*app.Names, error) {
 	var n app.Names
 	err := r.db.Q(ctx).QueryRow(ctx, `

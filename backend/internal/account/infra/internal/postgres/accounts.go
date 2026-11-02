@@ -1,4 +1,3 @@
-// Package postgres は、account のリポジトリを PostgreSQL で実装する。
 package postgres
 
 import (
@@ -11,12 +10,10 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 )
 
-// Accounts は domain.Repository の実装（users と user_profiles）。
 type Accounts struct{ db *database.DB }
 
 var _ domain.Repository = (*Accounts)(nil)
 
-// NewAccounts は Accounts を作る。
 func NewAccounts(db *database.DB) *Accounts { return &Accounts{db: db} }
 
 const accountSelect = `
@@ -47,24 +44,21 @@ func scanAccount(row pgx.Row) (*domain.Account, error) {
 	return domain.RestoreAccount(s), nil
 }
 
-// NextID は domain.Repository の実装。users の ID のシーケンスから払い出す。
+// NextID takes the next value of the users ID sequence.
 func (r *Accounts) NextID(ctx context.Context) (domain.ID, error) {
 	var id int64
 	err := r.db.Q(ctx).QueryRow(ctx, "SELECT nextval(pg_get_serial_sequence('users', 'id'))").Scan(&id)
 	return domain.RestoreID(id), err
 }
 
-// FindByEmail は domain.Repository の実装。
 func (r *Accounts) FindByEmail(ctx context.Context, email string) (*domain.Account, error) {
 	return scanAccount(r.db.Q(ctx).QueryRow(ctx, accountSelect+"WHERE u.email = $1", email))
 }
 
-// FindByID は domain.Repository の実装。
 func (r *Accounts) FindByID(ctx context.Context, id domain.ID) (*domain.Account, error) {
 	return scanAccount(r.db.Q(ctx).QueryRow(ctx, accountSelect+"WHERE u.id = $1", id.Int64()))
 }
 
-// Create は domain.Repository の実装。
 func (r *Accounts) Create(ctx context.Context, a *domain.Account) error {
 	s := a.Snapshot()
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
@@ -78,7 +72,6 @@ func (r *Accounts) Create(ctx context.Context, a *domain.Account) error {
 	})
 }
 
-// Update は domain.Repository の実装。
 func (r *Accounts) Update(ctx context.Context, a *domain.Account) error {
 	s := a.Snapshot()
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {

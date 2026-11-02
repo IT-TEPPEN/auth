@@ -1,6 +1,5 @@
 //go:build integration
 
-// session のユースケースを、実際の PostgreSQL とトークンの実装（infra）で確かめる。
 package app_test
 
 import (
@@ -32,7 +31,7 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// subjects は、決まった持ち主を返す SubjectReader（account・organization の代わり）。
+// subjects stands in for the account and organization contexts.
 type subjects map[domain.AccountID]domain.Subject
 
 func (s subjects) Subject(_ context.Context, id domain.AccountID) (*domain.Subject, error) {
@@ -51,7 +50,7 @@ func newService(t *testing.T) *app.Service {
 	if _, err := database.Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	// refresh_sessions は users を参照するので、持ち主のアカウントを用意する
+	// refresh_sessions references users.
 	if _, err := pool.Exec(ctx, `INSERT INTO users (id, email, password_hash) VALUES (7, 'a@example.com', 'x')`); err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +99,7 @@ func TestRefreshKeepsUsedRefreshTokenValidUntilSignOut(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 同時に届いたリクエストが、同じリフレッシュトークンでそれぞれリフレッシュしても失敗しない（Python 版と同じ）
+	// Concurrent refreshes with the same token all succeed (as in the Python version).
 	for i := 0; i < 2; i++ {
 		if _, err := svc.Refresh(ctx, tokens.RefreshToken); err != nil {
 			t.Fatalf("%d 回目: err = %v", i+1, err)

@@ -1,7 +1,5 @@
-// Package config は、環境変数からサーバーの設定を読み込む。
-//
-// 環境変数の名前と既定値は現行の Python 版（IT-TEPPEN/authentication の auth-api）に合わせている。
-// 一覧は docs/api/legacy/README.md を参照。
+// Package config reads the server settings from environment variables.
+// Names and defaults match the Python version; see docs/api/legacy/README.md.
 package config
 
 import (
@@ -11,17 +9,13 @@ import (
 	"time"
 )
 
-// Config はサーバーの設定。
 type Config struct {
-	// Port は待ち受けるポート番号。
 	Port string
-	// FrontendDir は、ビルド済みのフロントエンドを置くディレクトリ。
-	// 空なら静的ファイルは配信しない。
+	// FrontendDir holds the built frontend. Empty disables static files.
 	FrontendDir string
-	// DatabaseURL は PostgreSQL の接続先（postgres://...）。空なら未設定。
+	// DatabaseURL is empty if not configured.
 	DatabaseURL string
-	// AdminEmail と AdminPassword は、起動時に作る管理者（Python 版の APP_ADMIN_EMAIL / APP_ADMIN_PASSWORD）。
-	// AdminEmail が空なら作らない。
+	// AdminEmail and AdminPassword define the startup admin (APP_ADMIN_EMAIL / APP_ADMIN_PASSWORD). Empty AdminEmail skips it.
 	AdminEmail    string
 	AdminPassword string
 
@@ -29,37 +23,33 @@ type Config struct {
 	Mail  MailConfig
 }
 
-// TokenConfig はトークンの設定。
 type TokenConfig struct {
-	// Issuer はトークンの iss（JWT_ISS）。
+	// JWT_ISS
 	Issuer string
-	// AccessTokenLifetime はアクセストークンの有効期間（ACCESS_TOKEN_LIMIT、分）。
+	// ACCESS_TOKEN_LIMIT, in minutes
 	AccessTokenLifetime time.Duration
-	// RefreshTokenLifetime はリフレッシュトークンの有効期間（REFRESH_TOKEN_LIMIT、分）。
+	// REFRESH_TOKEN_LIMIT, in minutes
 	RefreshTokenLifetime time.Duration
-	// KeyLifespan は、署名鍵を作り直すまでの期間（SECRET_KEY_LIFESPAN、分）。
+	// SECRET_KEY_LIFESPAN, in minutes: how long a signing key is used
 	KeyLifespan time.Duration
 }
 
-// MailConfig はメール送信の設定。
 type MailConfig struct {
-	// AppName は件名の先頭に付けるアプリ名（APP_NAME）。
+	// APP_NAME, prefixed to the subject
 	AppName string
-	// From は送信元（MAIL_FROM）。
+	// MAIL_FROM
 	From string
-	// SMTPHost と SMTPPort は SMTP サーバー（SMTP_HOST / SMTP_PORT）。SMTPHost か From が空なら送らずにログに出す。
+	// SMTP_HOST / SMTP_PORT. Without SMTPHost or From, emails are logged instead of sent.
 	SMTPHost string
 	SMTPPort string
-	// SMTPTLSVerify が true なら、STARTTLS でサーバー証明書を検証する（SMTP_TLS_VERIFY）。
-	// Python 版は検証していないため、既定は false。
+	// SMTP_TLS_VERIFY. Defaults to false because the Python version does not verify certificates.
 	SMTPTLSVerify bool
-	// AdminContact は本文の末尾に載せる問い合わせ先（ADMIN_MAILING_LIST）。
+	// ADMIN_MAILING_LIST, shown at the end of the body
 	AdminContact string
-	// APHost はメール本文のリンクのホスト名（AP_HOST）。
+	// AP_HOST, used in email links
 	APHost string
 }
 
-// Load は環境変数から設定を読み込む。
 func Load() Config {
 	return Config{
 		Port:          getenv("PORT", "8080"),
@@ -85,11 +75,8 @@ func Load() Config {
 	}
 }
 
-// databaseURL は DB の接続先を組み立てる。
-//
-// Python 版と同じ DB_PG_USER / DB_PG_PASSWORD / DB_PG_HOST / DB_PG_NAME を優先する。
-// DB_PG_HOST は Python 版と同じく「ホスト名」または「ホスト名:ポート」を受け付ける。
-// これらがなければ、開発環境で使っている DATABASE_URL をそのまま使う。
+// databaseURL prefers DB_PG_USER / DB_PG_PASSWORD / DB_PG_HOST / DB_PG_NAME as the Python version does
+// (DB_PG_HOST may include a port) and falls back to DATABASE_URL used in development.
 func databaseURL() string {
 	host := os.Getenv("DB_PG_HOST")
 	if host == "" {
@@ -111,7 +98,6 @@ func getenv(key, fallback string) string {
 	return fallback
 }
 
-// minutes は、分で指定された環境変数を読む。読めなければ既定値。
 func minutes(key string, fallback int) time.Duration {
 	n, err := strconv.Atoi(os.Getenv(key))
 	if err != nil {

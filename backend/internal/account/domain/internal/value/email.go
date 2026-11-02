@@ -6,13 +6,13 @@ import (
 	"unicode/utf8"
 )
 
-// Email はメールアドレス。前後の空白を除き、ドメインを小文字にして持つ。
+// Email is trimmed and has a lower-cased domain part.
 type Email struct{ value string }
 
-// 予約されていて、メールアドレスに使えないドメイン
+// Special-use domains that cannot be used in an email address.
 var specialUseDomains = []string{"arpa", "invalid", "local", "localhost", "onion", "test"}
 
-// NewEmail は、メールアドレスを確かめて正規化する（Python 版の pydantic の EmailStr と同じ範囲）。
+// NewEmail accepts the same addresses as pydantic's EmailStr in the Python version.
 func NewEmail(s string) (Email, error) {
 	invalid := &Violation{Kind: KindInvalid}
 	s = strings.TrimSpace(s)
@@ -52,8 +52,7 @@ func NewEmail(s string) (Email, error) {
 	return Email{value: local + "@" + domain}, nil
 }
 
-// RestoreEmail は、保存済みの値から Email を作り直す。値は確かめない。
-// 呼んでよいのは、このコンテキストの domain と infra だけ（archtest で確かめる）。
+// Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
 func RestoreEmail(s string) Email { return Email{value: s} }
 
 func (e Email) String() string { return e.value }
