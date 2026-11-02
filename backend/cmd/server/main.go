@@ -12,7 +12,10 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -37,7 +40,9 @@ const dbConnectTimeout = 60 * time.Second
 
 func main() {
 	cfg := config.Load()
-	ctx := context.Background()
+	// SIGTERM (docker stop, Kubernetes) and Ctrl-C stop the server gracefully and roll back an import.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 
 	command := ""
 	if len(os.Args) > 1 {
@@ -120,10 +125,15 @@ func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool) {
 		RequireAccessToken: sessionHandler.RequireAccessToken(),
 	}).Register(api)
 
-	log.Printf("Starting server on port %s", cfg.Port)
-	if err := router.Run(":" + cfg.Port); err != nil {
+	ln, err := net.Listen("tcp", ":"+cfg.Port)
+	if err != nil {
 		log.Fatalf("Failed to start server: %v", err)
 	}
+	log.Printf("Starting server on port %s", cfg.Port)
+	if err := httpx.Serve(ctx, ln, router); err != nil {
+		log.Fatalf("Server stopped with an error: %v", err)
+	}
+	log.Print("Server stopped")
 }
 
 func importLegacy(ctx context.Context, dst *pgxpool.Pool, args []string) {

@@ -17,9 +17,9 @@ type Locker interface {
 }
 
 type PasswordHasher interface {
-	Hash(p domain.Password) (domain.PasswordHash, error)
+	Hash(ctx context.Context, p domain.Password) (domain.PasswordHash, error)
 	// needsRehash means the hash uses an old scheme and should be replaced.
-	Verify(hash domain.PasswordHash, plain string) (ok, needsRehash bool, err error)
+	Verify(ctx context.Context, hash domain.PasswordHash, plain string) (ok, needsRehash bool, err error)
 }
 
 type Notifier interface {

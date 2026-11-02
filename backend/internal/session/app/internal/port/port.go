@@ -15,7 +15,7 @@ type TokenCodec interface {
 	// Decode checks aud only if audience is not nil. Refresh tokens have no aud.
 	Decode(ctx context.Context, raw string, audience *domain.Audience) (map[string]any, error)
 	// Peek reads claims without verifying them; sign-out uses it to find the session to delete.
-	Peek(raw string) (map[string]any, error)
+	Peek(ctx context.Context, raw string) (map[string]any, error)
 	Lifetime() time.Duration
 }
 

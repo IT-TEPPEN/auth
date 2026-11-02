@@ -737,3 +737,81 @@ func (r *R) private() error { return nil }`, parser.SkipObjectResolution)
 		t.Errorf("unwrappedMethods = %v", got)
 	}
 }
+
+// methodsWithoutContext returns interface methods that return an error but do not take
+// context.Context first. Ports may be implemented by remote services, so they must accept cancellation.
+func methodsWithoutContext(file *ast.File) []string {
+	var names []string
+	ast.Inspect(file, func(n ast.Node) bool {
+		ts, ok := n.(*ast.TypeSpec)
+		if !ok {
+			return true
+		}
+		it, ok := ts.Type.(*ast.InterfaceType)
+		if !ok {
+			return false
+		}
+		for _, m := range it.Methods.List {
+			fn, ok := m.Type.(*ast.FuncType)
+			if !ok || len(m.Names) == 0 || fn.Results == nil {
+				continue
+			}
+			last := fn.Results.List[len(fn.Results.List)-1]
+			if id, ok := last.Type.(*ast.Ident); !ok || id.Name != "error" {
+				continue
+			}
+			if !firstParamIsContext(fn) {
+				names = append(names, ts.Name.Name+"."+m.Names[0].Name)
+			}
+		}
+		return false
+	})
+	return names
+}
+
+func firstParamIsContext(fn *ast.FuncType) bool {
+	if fn.Params == nil || len(fn.Params.List) == 0 {
+		return false
+	}
+	sel, ok := fn.Params.List[0].Type.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	pkg, ok := sel.X.(*ast.Ident)
+	return ok && pkg.Name == "context" && sel.Sel.Name == "Context"
+}
+
+// TestPortsTakeContext checks the ports (app/internal/port) and repositories (domain/internal/repository).
+func TestPortsTakeContext(t *testing.T) {
+	for _, p := range listPackages(t) {
+		w, ok := locate(p.ImportPath)
+		if !ok || !isContext(w.top) || !((w.layer == "app" && w.sub == "port") || (w.layer == "domain" && w.sub == "repository")) {
+			continue
+		}
+		for _, name := range p.GoFiles {
+			path := filepath.Join(p.Dir, name)
+			f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, m := range methodsWithoutContext(f) {
+				t.Errorf("%s の %s が context.Context を最初の引数に取っていません", path, m)
+			}
+		}
+	}
+}
+
+func TestContextRuleDetectsViolations(t *testing.T) {
+	f, err := parser.ParseFile(token.NewFileSet(), "x.go", `package port
+type P interface {
+	WithCtx(ctx context.Context, s string) error
+	Missing(s string) (int, error)
+	NoError() time.Duration
+}`, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := methodsWithoutContext(f); !slices.Equal(got, []string{"P.Missing"}) {
+		t.Errorf("methodsWithoutContext = %v", got)
+	}
+}

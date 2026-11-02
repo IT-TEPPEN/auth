@@ -63,7 +63,13 @@ func (r *Accounts) FindByID(ctx context.Context, id domain.ID) (_ *domain.Accoun
   - それ以外: `{"detail":"[<コード>] <メッセージ>"}`
 - 新しい API（OIDC など）で形式を変えるときは、そのときに決める（例: RFC 9457 の Problem Details に、項目ごとの `field` と `code` を足す）。変えるのは `errmap` だけで、domain と app は変えない。
 
-### 5. 入力の誤りは、まとめて返す
+### 5. 中断（context）を下まで届ける
+
+- ハンドラーはユースケースに `*gin.Context` を `context.Context` として渡す。gin の `ContextWithFallback` をオンにして、リクエストの中断と期限が、ユースケース・リポジトリ・SMTP まで届くようにする（`platform/httpx` の `New`）。
+- サーバーは停止の合図（SIGTERM・Ctrl-C）で新しい接続を受け付けなくなり、処理中のリクエストが終わるのを待ってから止まる（`httpx.Serve`）。読み込み・書き込みのタイムアウトも設定する。
+- 中断されたときのエラー（`context.Canceled` など）は、ほかの想定外の失敗と同じく、包んで返す。
+
+### 6. 入力の誤りは、まとめて返す
 
 - 形の誤り（必須か、文字列か）は、すべての項目をまとめて 422 で返す（FastAPI と同じ）。
 - 値の誤りは、1 回の確認で、すべての項目をまとめて 400 で返す。

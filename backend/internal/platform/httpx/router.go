@@ -14,6 +14,9 @@ import (
 // New is separate from Run so that tests can build the router.
 func New(cfg config.Config) (*gin.Engine, *gin.RouterGroup) {
 	router := gin.New()
+	// Handlers pass *gin.Context to use cases as their context.Context. Without this, it carries
+	// neither the request's cancellation nor its deadline, so queries keep running after the client is gone.
+	router.ContextWithFallback = true
 	router.Use(gin.Logger(), gin.Recovery())
 	// 405 for a known path with a wrong method, like FastAPI.
 	router.HandleMethodNotAllowed = true

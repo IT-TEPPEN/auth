@@ -12,6 +12,7 @@
 package password
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -118,8 +119,12 @@ type Hasher struct{}
 
 var _ app.PasswordHasher = Hasher{}
 
-func (Hasher) Hash(p domain.Password) (_ domain.PasswordHash, err error) {
+// argon2 cannot be interrupted, so ctx is only checked before hashing.
+func (Hasher) Hash(ctx context.Context, p domain.Password) (_ domain.PasswordHash, err error) {
 	defer derrors.Wrap(&err, "account.Hasher.Hash")
+	if err := ctx.Err(); err != nil {
+		return domain.PasswordHash{}, err
+	}
 	h, err := Hash(p.Plain())
 	if err != nil {
 		return domain.PasswordHash{}, err
@@ -127,7 +132,10 @@ func (Hasher) Hash(p domain.Password) (_ domain.PasswordHash, err error) {
 	return domain.NewPasswordHash(h)
 }
 
-func (Hasher) Verify(hash domain.PasswordHash, plain string) (ok, needsRehash bool, err error) {
+func (Hasher) Verify(ctx context.Context, hash domain.PasswordHash, plain string) (ok, needsRehash bool, err error) {
 	defer derrors.Wrap(&err, "account.Hasher.Verify")
+	if err := ctx.Err(); err != nil {
+		return false, false, err
+	}
 	return Verify(hash.String(), plain)
 }

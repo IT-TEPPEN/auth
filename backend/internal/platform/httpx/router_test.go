@@ -1,10 +1,12 @@
 package httpx
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -59,5 +61,27 @@ func TestWrongMethodReturnsJSON405(t *testing.T) {
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodDelete, "/api/health-check", nil))
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("status = %d", rec.Code)
+	}
+}
+
+func TestRequestCancellationReachesHandlerContext(t *testing.T) {
+	router, api := New(config.Config{Port: "0"})
+	var got error
+	api.GET("/probe", func(c *gin.Context) {
+		var ctx context.Context = c // what handlers pass to use cases
+		select {
+		case <-ctx.Done():
+			got = ctx.Err()
+		case <-time.After(time.Second):
+		}
+	})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	req := httptest.NewRequest(http.MethodGet, "/api/probe", nil).WithContext(ctx)
+	router.ServeHTTP(httptest.NewRecorder(), req)
+
+	if got != context.Canceled {
+		t.Errorf("ctx.Err() = %v, want context.Canceled", got)
 	}
 }

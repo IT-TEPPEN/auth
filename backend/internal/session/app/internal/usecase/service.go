@@ -158,7 +158,7 @@ func (s *Service) SignOut(ctx context.Context, raw string) (err error) {
 	if raw == "" {
 		return ErrNotSignedIn
 	}
-	claims, err := s.d.RefreshTokens.Peek(raw)
+	claims, err := s.d.RefreshTokens.Peek(ctx, raw)
 	if err != nil {
 		return nil // nothing to revoke
 	}

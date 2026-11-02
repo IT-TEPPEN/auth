@@ -69,7 +69,7 @@ func (s *Service) newAdmin(ctx context.Context, email, plain string) (*domain.Ac
 	if err != nil {
 		return nil, fmt.Errorf("APP_ADMIN_PASSWORD が正しくありません: %w", err)
 	}
-	hash, err := s.d.Hasher.Hash(pw)
+	hash, err := s.d.Hasher.Hash(ctx, pw)
 	if err != nil {
 		return nil, err
 	}

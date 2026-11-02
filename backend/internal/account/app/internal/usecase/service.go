@@ -54,7 +54,7 @@ func (s *Service) SignUp(ctx context.Context, emailIn, passwordIn string) (_ *do
 	if err != nil {
 		return nil, err
 	}
-	hash, err := s.d.Hasher.Hash(pw)
+	hash, err := s.d.Hasher.Hash(ctx, pw)
 	if err != nil {
 		return nil, err
 	}
@@ -100,7 +100,7 @@ func (s *Service) SignIn(ctx context.Context, email, plain string, from Origin) 
 	if !a.CanSignIn() {
 		return nil, fail(domain.FailureLocked)
 	}
-	ok, rehash, err := s.d.Hasher.Verify(a.PasswordHash(), plain)
+	ok, rehash, err := s.d.Hasher.Verify(ctx, a.PasswordHash(), plain)
 	if err != nil {
 		return nil, err
 	}
@@ -120,7 +120,7 @@ func (s *Service) SignIn(ctx context.Context, email, plain string, from Origin) 
 	// Passwords migrated from the Python version are rehashed with the current scheme.
 	if rehash {
 		if pw, err := domain.NewPassword(plain); err == nil {
-			if hash, err := s.d.Hasher.Hash(pw); err == nil && a.Rehash(hash) == nil {
+			if hash, err := s.d.Hasher.Hash(ctx, pw); err == nil && a.Rehash(hash) == nil {
 				if err := s.d.Accounts.Update(ctx, a); err != nil {
 					return nil, err
 				}
@@ -174,7 +174,7 @@ func (s *Service) CreateUser(ctx context.Context, actor Actor, in CreateUserInpu
 	if err != nil {
 		return nil, err
 	}
-	unusable, err := s.d.Hasher.Hash(pw)
+	unusable, err := s.d.Hasher.Hash(ctx, pw)
 	if err != nil {
 		return nil, err
 	}
@@ -287,7 +287,7 @@ func (s *Service) UpdatePassword(ctx context.Context, actor Actor, current, next
 	if err != nil {
 		return err
 	}
-	if ok, _, err := s.d.Hasher.Verify(a.PasswordHash(), *current); err != nil || !ok {
+	if ok, _, err := s.d.Hasher.Verify(ctx, a.PasswordHash(), *current); err != nil || !ok {
 		return ErrWrongCurrentPassword
 	}
 	return s.changePassword(ctx, a, next)
@@ -298,7 +298,7 @@ func (s *Service) changePassword(ctx context.Context, a *domain.Account, plain *
 	if err != nil {
 		return err
 	}
-	hash, err := s.d.Hasher.Hash(pw)
+	hash, err := s.d.Hasher.Hash(ctx, pw)
 	if err != nil {
 		return err
 	}

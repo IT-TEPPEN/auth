@@ -91,7 +91,7 @@ func (m *Manager) Decode(ctx context.Context, raw string, audience *domain.Audie
 	}
 }
 
-func (m *Manager) Peek(raw string) (_ Claims, err error) {
+func (m *Manager) Peek(_ context.Context, raw string) (_ Claims, err error) {
 	defer derrors.Wrap(&err, "session.Manager.Peek")
 	if raw == "" {
 		return nil, domain.ErrTokenMissing
