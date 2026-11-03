@@ -73,6 +73,9 @@ func ValidateSignUp(email, password string) (Email, Password, error) {
 
 func ValidateNewUser(in NewUserInput) (Email, *Profile, error) { return value.ValidateNewUser(in) }
 
+// NewProfile reports all invalid fields in one ValidationError.
+func NewProfile(in ProfileInput) (*Profile, error) { return value.NewProfile(in) }
+
 func ValidateNewPassword(s *string) (Password, error) { return value.ValidateNewPassword(s) }
 
 func NewOrigin(ip, userAgent string) Origin { return value.NewOrigin(ip, userAgent) }
@@ -124,6 +127,7 @@ var (
 	ErrDuplicateEmail       = model.ErrDuplicateEmail
 	ErrDuplicateEmployeeNum = model.ErrDuplicateEmployeeNum
 	ErrProfileExists        = model.ErrProfileExists
+	ErrNoProfile            = model.ErrNoProfile
 )
 
 func SignUp(id ID, email Email, hash PasswordHash) (*Account, error) {
@@ -206,4 +210,5 @@ type (
 	SignInAttempts    = repository.SignInAttempts
 	PasswordTokens    = repository.PasswordTokens
 	VerificationCodes = repository.VerificationCodes
+	UserFilter        = repository.UserFilter
 )

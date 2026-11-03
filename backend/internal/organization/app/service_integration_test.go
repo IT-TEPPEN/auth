@@ -1,0 +1,134 @@
+//go:build integration
+
+package app_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"testing"
+
+	"github.com/IT-TEPPEN/auth/internal/organization/app"
+	"github.com/IT-TEPPEN/auth/internal/organization/domain"
+	"github.com/IT-TEPPEN/auth/internal/organization/infra"
+	"github.com/IT-TEPPEN/auth/internal/platform/database"
+	"github.com/IT-TEPPEN/auth/internal/platform/pgtest"
+)
+
+var pg *pgtest.Server
+
+func TestMain(m *testing.M) {
+	ctx := context.Background()
+	var err error
+	if pg, err = pgtest.Start(ctx); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	code := m.Run()
+	pg.Stop(ctx)
+	os.Exit(code)
+}
+
+// noMembers stands in for the account context.
+type noMembers struct{}
+
+func (noMembers) Members(context.Context, int64) ([]app.Member, error) { return nil, nil }
+
+var admin = app.Actor{AccountID: 1, IsAdmin: true}
+
+func newService(t *testing.T) *app.Service {
+	t.Helper()
+	pool := pg.Connect(t, pg.NewDatabase(t))
+	if _, err := database.Migrate(context.Background(), pool); err != nil {
+		t.Fatal(err)
+	}
+	db := database.NewDB(pool)
+	return app.NewService(app.Deps{
+		Tx: db, Locker: db, Organizations: infra.NewOrganizations(db), Names: infra.NewNames(db), Members: noMembers{},
+	})
+}
+
+func add(t *testing.T, svc *app.Service, name string, parent *domain.Organization) *domain.Organization {
+	t.Helper()
+	var p *int64
+	if parent != nil {
+		id := parent.ID().Int64()
+		p = &id
+	}
+	o, err := svc.Add(context.Background(), admin, name, p)
+	if err != nil {
+		t.Fatalf("Add(%s): %v", name, err)
+	}
+	return o
+}
+
+func ids(orgs []*domain.Organization) []int64 {
+	out := make([]int64, len(orgs))
+	for i, o := range orgs {
+		out[i] = o.ID().Int64()
+	}
+	return out
+}
+
+func TestTreeAndRemoval(t *testing.T) {
+	ctx := context.Background()
+	svc := newService(t)
+	root := add(t, svc, "部", nil)
+	section := add(t, svc, "課", root)
+	team := add(t, svc, "チーム", section)
+
+	parents, err := svc.Parents(ctx, team.ID().Int64())
+	if err != nil || fmt.Sprint(ids(parents)) != fmt.Sprint([]int64{root.ID().Int64(), section.ID().Int64(), team.ID().Int64()}) {
+		t.Errorf("Parents = %v, %v", ids(parents), err)
+	}
+	children, err := svc.Children(ctx, root.ID().Int64())
+	if err != nil || len(children) != 3 {
+		t.Errorf("Children = %v, %v", ids(children), err)
+	}
+
+	if err := svc.Remove(ctx, admin, section.ID().Int64()); !errors.Is(err, domain.ErrHasChildren) {
+		t.Fatalf("removing a parent: %v", err)
+	}
+	if err := svc.Remove(ctx, admin, team.ID().Int64()); err != nil {
+		t.Fatal(err)
+	}
+	// Unlike the Python version, deleted children no longer block the removal of their parent.
+	if err := svc.Remove(ctx, admin, section.ID().Int64()); err != nil {
+		t.Errorf("removing a parent whose children are deleted: %v", err)
+	}
+	if _, err := svc.Parents(ctx, team.ID().Int64()); !errors.Is(err, app.ErrNotFound) {
+		t.Errorf("Parents of a deleted organization: %v", err)
+	}
+	list, _ := svc.List(ctx)
+	if fmt.Sprint(ids(list)) != fmt.Sprint([]int64{root.ID().Int64()}) {
+		t.Errorf("List = %v", ids(list))
+	}
+	// Deleted organizations keep their names for issued tokens and user details.
+	names, err := svc.NamesOf(ctx, []int64{team.ID().Int64()})
+	if err != nil || names[team.ID().Int64()] != "チーム" {
+		t.Errorf("NamesOf = %v, %v", names, err)
+	}
+}
+
+func TestDuplicateNamesAmongSiblingsOnly(t *testing.T) {
+	ctx := context.Background()
+	svc := newService(t)
+	root := add(t, svc, "部", nil)
+	add(t, svc, "課", root)
+
+	if _, err := svc.Add(ctx, admin, "部", nil); !errors.Is(err, domain.ErrDuplicateName) {
+		t.Errorf("duplicate top level: %v", err)
+	}
+	// The Python version rejected this: it compared a new top-level organization with every organization.
+	if _, err := svc.Add(ctx, admin, "課", nil); err != nil {
+		t.Errorf("top level named like a child: %v", err)
+	}
+	missing := int64(999)
+	if _, err := svc.Add(ctx, admin, "x", &missing); !errors.Is(err, domain.ErrParentNotFound) {
+		t.Errorf("missing parent: %v", err)
+	}
+	if _, err := svc.Add(ctx, app.Actor{AccountID: 2}, "x", nil); !errors.Is(err, app.ErrNotAllowedAdd) {
+		t.Errorf("not admin: %v", err)
+	}
+}

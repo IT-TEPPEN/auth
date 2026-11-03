@@ -9,10 +9,11 @@ import (
 // Ports (implemented by infra)
 
 type (
-	Transactor     = port.Transactor
-	Locker         = port.Locker
-	PasswordHasher = port.PasswordHasher
-	Notifier       = port.Notifier
+	Transactor            = port.Transactor
+	Locker                = port.Locker
+	PasswordHasher        = port.PasswordHasher
+	Notifier              = port.Notifier
+	OrganizationDirectory = port.OrganizationDirectory
 )
 
 // Use cases
@@ -24,6 +25,9 @@ type (
 	Origin          = usecase.Origin
 	CreateUserInput = usecase.CreateUserInput
 	AdminResult     = usecase.AdminResult
+	User            = usecase.User
+	UserQuery       = usecase.UserQuery
+	ProfileInput    = usecase.ProfileInput
 )
 
 func NewService(d Deps) *Service { return usecase.NewService(d) }
@@ -40,4 +44,10 @@ var (
 	ErrNoVerificationCode       = usecase.ErrNoVerificationCode
 	ErrVerificationCodeMismatch = usecase.ErrVerificationCodeMismatch
 	ErrVerificationCodeReissued = usecase.ErrVerificationCodeReissued
+	ErrUserNotFound             = usecase.ErrUserNotFound
+	ErrNotAllowedSetAdmin       = usecase.ErrNotAllowedSetAdmin
+	ErrCantSetOwnAdmin          = usecase.ErrCantSetOwnAdmin
+	ErrNotAllowedAssign         = usecase.ErrNotAllowedAssign
+	ErrNotAllowedUnassign       = usecase.ErrNotAllowedUnassign
+	ErrOrganizationNotFound     = usecase.ErrOrganizationNotFound
 )

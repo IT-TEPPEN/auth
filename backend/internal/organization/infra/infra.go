@@ -6,6 +6,11 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 )
 
-type Names = postgres.Names
+type (
+	Names         = postgres.Names
+	Organizations = postgres.Organizations
+)
 
 func NewNames(db *database.DB) *Names { return postgres.NewNames(db) }
+
+func NewOrganizations(db *database.DB) *Organizations { return postgres.NewOrganizations(db) }

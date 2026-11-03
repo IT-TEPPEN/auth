@@ -75,3 +75,10 @@ func (p *Profile) FirstName() PersonName { return p.firstName }
 func (p *Profile) PhsNumber() *PhsNumber { return p.phsNumber }
 
 func (p *Profile) OrganizationID() *OrganizationID { return p.organizationID }
+
+// WithOrganization returns a copy that belongs to the organization (nil: none).
+func (p *Profile) WithOrganization(id *OrganizationID) *Profile {
+	c := *p
+	c.organizationID = id
+	return &c
+}

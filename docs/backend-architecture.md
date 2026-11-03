@@ -6,21 +6,25 @@
 backend/
 ├── cmd/server/          組み立て（composition root）。コンテキストどうしをつなぐのはここだけ
 │   ├── main.go          各コンテキストを組み立て、HTTP に登録する
-│   └── subjects.go      session のポート（トークンの持ち主の情報）を、account と organization につなぐ
+│   ├── subjects.go      session のポート（トークンの持ち主の情報）を、account と organization につなぐ
+│   └── organizations.go account のポート（組織の存在と名前）と organization のポート（組織のメンバー）を、互いのユースケースにつなぐ
 └── internal/
-    ├── account/         アカウント: サインアップ、サインイン、ロック、メールアドレス検証、パスワード再設定・変更、ユーザー作成
+    ├── account/         アカウント: サインアップ、サインイン、ロック、メールアドレス検証、パスワード再設定・変更、ユーザー作成、
+    │                    ユーザー情報と管理者権限（/api/users）、組織への割り当て（/api/organizations/{id}/members）
     │   ├── domain/      domain.go（入り口）、internal/: value・model・policy・notification・repository
     │   ├── app/         app.go（入り口）、internal/: port（ハッシュ・通知・トランザクション・ロック）・usecase
     │   ├── infra/       infra.go（入り口）、internal/: postgres・password（argon2id と移行したパスワード）・mail
-    │   └── httpapi/     httpapi.go（入り口）、internal/: handler（/api/auth のうち account の分）・errmap（UAU・UUI）
+    │   └── httpapi/     httpapi.go（入り口）、internal/: handler（/api/auth のうち account の分、/api/users、組織のメンバー）・errmap（UAU・UUI）
     ├── session/         サインイン状態: トークンの発行・確認・リフレッシュ・サインアウト、JWKS
     │   ├── domain/      domain.go、internal/: value（アカウントの ID・セッションを区別する値・宛先・セッションを特定する組・トークンの持ち主）・model（リフレッシュセッション）・claims（トークンの中身と検証のエラー）・repository
     │   ├── app/         app.go、internal/: port（トークンの署名、持ち主の情報、公開鍵）・usecase
     │   ├── infra/       infra.go、internal/: token（JWT・署名鍵・JWKS）・postgres（リフレッシュセッション）
     │   └── httpapi/     httpapi.go、internal/: handler（サインイン状態・サインアウト・リフレッシュ・JWKS・ミドルウェア）・errmap（UTK）
-    ├── organization/    組織（今は、トークンに入れる組織名を読むだけ）
-    │   ├── app/         app.go、internal/: port・usecase
-    │   └── infra/       infra.go、internal/: postgres
+    ├── organization/    組織: 一覧・詳細・親子・追加・削除（/api/organizations）
+    │   ├── domain/      domain.go、internal/: value（ID・名前）・model（組織）・policy（重複と親子の決まり）・repository
+    │   ├── app/         app.go、internal/: port（組織名、メンバーの読み取り）・usecase
+    │   ├── infra/       infra.go、internal/: postgres
+    │   └── httpapi/     httpapi.go、internal/: handler・errmap（UOR）
     ├── platform/        技術的な共通部品（業務の知識は持たない）
     │   ├── config/      設定（環境変数）
     │   ├── database/    接続、マイグレーション（migrations/）、トランザクション

@@ -170,3 +170,45 @@ func TestPasswordTokenLifetime(t *testing.T) {
 		t.Errorf("再設定: %v", got)
 	}
 }
+
+func TestProfileOperations(t *testing.T) {
+	num, last, first := "A001", "山田", "太郎"
+	p, err := value.NewProfile(value.ProfileInput{EmployeeNum: &num, LastName: &last, FirstName: &first})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, _ := SignUp(id(1), mustEmail(t, "a@example.com"), hash("h"))
+	org := value.RestoreOrganizationID(5)
+
+	for name, op := range map[string]func() error{
+		"UpdateProfile":        func() error { return a.UpdateProfile(p) },
+		"SetAdmin":             func() error { return a.SetAdmin(true) },
+		"AssignOrganization":   func() error { return a.AssignOrganization(org) },
+		"UnassignOrganization": func() error { return a.UnassignOrganization() },
+	} {
+		if err := op(); !errors.Is(err, ErrNoProfile) {
+			t.Errorf("%s without a profile: %v", name, err)
+		}
+	}
+
+	if err := a.RegisterProfile(p); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.RegisterProfile(p); !errors.Is(err, ErrProfileExists) {
+		t.Errorf("second RegisterProfile: %v", err)
+	}
+	if err := a.AssignOrganization(org); err != nil || *a.Profile().OrganizationID() != org {
+		t.Errorf("AssignOrganization: %v", err)
+	}
+	newLast := "佐藤"
+	p2, _ := value.NewProfile(value.ProfileInput{EmployeeNum: &num, LastName: &newLast, FirstName: &first})
+	if err := a.UpdateProfile(p2); err != nil || a.Profile().LastName().String() != "佐藤" || *a.Profile().OrganizationID() != org {
+		t.Errorf("UpdateProfile must keep the organization: %v", err)
+	}
+	if err := a.UnassignOrganization(); err != nil || a.Profile().OrganizationID() != nil {
+		t.Errorf("UnassignOrganization: %v", err)
+	}
+	if err := a.SetAdmin(true); err != nil || !a.IsAdmin() {
+		t.Errorf("SetAdmin: %v", err)
+	}
+}

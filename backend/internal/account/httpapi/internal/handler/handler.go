@@ -45,6 +45,8 @@ func (h *Handler) Register(api *gin.RouterGroup) {
 	g.GET("/validate-code", h.exchangeResetCode)
 	g.POST("/reset-password", h.resetPassword)
 	g.PATCH("/password", h.guards.RequireSignIn, h.updatePassword)
+
+	h.registerUsers(api)
 }
 
 func actor(c *gin.Context) app.Actor {

@@ -19,6 +19,8 @@ type Repository interface {
 	// Create returns model.ErrDuplicateEmail or model.ErrDuplicateEmployeeNum on duplicates.
 	Create(ctx context.Context, a *model.Account) error
 	Update(ctx context.Context, a *model.Account) error
+	// List returns the accounts with a profile that match the filter, ordered by ID.
+	List(ctx context.Context, f UserFilter) ([]*model.Account, error)
 }
 
 type SignInAttempts interface {
@@ -38,4 +40,13 @@ type PasswordTokens interface {
 type VerificationCodes interface {
 	Find(ctx context.Context, id value.ID) (*model.VerificationCode, error)
 	Save(ctx context.Context, c *model.VerificationCode) error
+}
+
+// UserFilter selects accounts that have a profile. Empty fields do not filter.
+type UserFilter struct {
+	IDs            []value.ID
+	Email          *string
+	OrganizationID *value.OrganizationID
+	OnlyUnassigned bool
+	ExcludeEmail   *string
 }

@@ -6,10 +6,32 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/organization/app/internal/usecase"
 )
 
+// Ports (implemented by infra and cmd/server)
+
 type (
-	Names      = port.Names
-	NameReader = port.NameReader
-	Service    = usecase.Service
+	Transactor   = port.Transactor
+	Locker       = port.Locker
+	Names        = port.Names
+	NameReader   = port.NameReader
+	Member       = port.Member
+	MemberReader = port.MemberReader
 )
 
-func NewService(names NameReader) *Service { return usecase.NewService(names) }
+// Use cases
+
+type (
+	Service = usecase.Service
+	Deps    = usecase.Deps
+	Actor   = usecase.Actor
+	Detail  = usecase.Detail
+)
+
+func NewService(d Deps) *Service { return usecase.NewService(d) }
+
+// Errors
+
+var (
+	ErrNotFound         = usecase.ErrNotFound
+	ErrNotAllowedAdd    = usecase.ErrNotAllowedAdd
+	ErrNotAllowedRemove = usecase.ErrNotAllowedRemove
+)

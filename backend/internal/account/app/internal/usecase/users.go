@@ -1,0 +1,219 @@
+package usecase
+
+import (
+	"context"
+
+	"github.com/IT-TEPPEN/auth/internal/account/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
+)
+
+// User is an account with a profile, plus the name of its organization (from the organization context).
+type User struct {
+	Account          *domain.Account
+	OrganizationName *string
+}
+
+// UserQuery filters users. Empty fields do not filter.
+type UserQuery struct {
+	IDs            []int64
+	Email          *string
+	OrganizationID *int64
+	OnlyUnassigned bool
+	// IncludeAdmin keeps the startup admin, which lists leave out (as the Python version does).
+	IncludeAdmin bool
+}
+
+// ProfileInput is a profile as sent by the user (missing values are nil).
+type ProfileInput = domain.ProfileInput
+
+func (s *Service) Users(ctx context.Context, q UserQuery) (_ []User, err error) {
+	defer derrors.Wrap(&err, "account.Service.Users")
+	f := domain.UserFilter{Email: q.Email, OnlyUnassigned: q.OnlyUnassigned}
+	for _, raw := range q.IDs {
+		if id, err := domain.NewID(raw); err == nil {
+			f.IDs = append(f.IDs, id)
+		}
+	}
+	if len(q.IDs) > 0 && len(f.IDs) == 0 {
+		return []User{}, nil // only invalid IDs: nothing matches
+	}
+	if q.OrganizationID != nil {
+		org, err := domain.NewOrganizationID(*q.OrganizationID)
+		if err != nil {
+			return []User{}, nil
+		}
+		f.OrganizationID = &org
+	}
+	if !q.IncludeAdmin && s.d.AdminEmail != "" {
+		f.ExcludeEmail = &s.d.AdminEmail
+	}
+	accounts, err := s.d.Accounts.List(ctx, f)
+	if err != nil {
+		return nil, err
+	}
+	return s.withOrganizationNames(ctx, accounts)
+}
+
+func (s *Service) User(ctx context.Context, id int64) (_ User, err error) {
+	defer derrors.Wrap(&err, "account.Service.User")
+	a, err := s.findUser(ctx, id)
+	if err != nil {
+		return User{}, err
+	}
+	return s.user(ctx, a)
+}
+
+// RegisterProfile adds the signed-in user's profile after sign-up.
+func (s *Service) RegisterProfile(ctx context.Context, actor Actor, in ProfileInput) (_ User, err error) {
+	defer derrors.Wrap(&err, "account.Service.RegisterProfile")
+	p, err := domain.NewProfile(in)
+	if err != nil {
+		return User{}, err
+	}
+	a, err := s.findActor(ctx, actor)
+	if err != nil {
+		return User{}, err
+	}
+	if err := a.RegisterProfile(p); err != nil {
+		return User{}, err
+	}
+	if err := s.d.Accounts.Update(ctx, a); err != nil {
+		return User{}, err
+	}
+	return s.user(ctx, a)
+}
+
+// UpdateProfile replaces the signed-in user's profile. The organization stays.
+func (s *Service) UpdateProfile(ctx context.Context, actor Actor, in ProfileInput) (_ User, err error) {
+	defer derrors.Wrap(&err, "account.Service.UpdateProfile")
+	p, err := domain.NewProfile(in)
+	if err != nil {
+		return User{}, err
+	}
+	a, err := s.findUser(ctx, actor.AccountID)
+	if err != nil {
+		return User{}, err
+	}
+	if err := a.UpdateProfile(p); err != nil {
+		return User{}, err
+	}
+	if err := s.d.Accounts.Update(ctx, a); err != nil {
+		return User{}, err
+	}
+	return s.user(ctx, a)
+}
+
+// SetAdmin checks in the Python version's order: permission, own account, then existence.
+func (s *Service) SetAdmin(ctx context.Context, actor Actor, id int64, admin bool) (_ User, err error) {
+	defer derrors.Wrap(&err, "account.Service.SetAdmin")
+	if !actor.IsAdmin {
+		return User{}, ErrNotAllowedSetAdmin
+	}
+	if id == actor.AccountID {
+		return User{}, ErrCantSetOwnAdmin
+	}
+	a, err := s.findUser(ctx, id)
+	if err != nil {
+		return User{}, err
+	}
+	if err := a.SetAdmin(admin); err != nil {
+		return User{}, err
+	}
+	if err := s.d.Accounts.Update(ctx, a); err != nil {
+		return User{}, err
+	}
+	return s.user(ctx, a)
+}
+
+func (s *Service) AssignOrganization(ctx context.Context, actor Actor, userID, organizationID int64) (_ User, err error) {
+	defer derrors.Wrap(&err, "account.Service.AssignOrganization")
+	if !actor.IsAdmin {
+		return User{}, ErrNotAllowedAssign
+	}
+	a, err := s.findUser(ctx, userID)
+	if err != nil {
+		return User{}, err
+	}
+	org, err := domain.NewOrganizationID(organizationID)
+	if err != nil {
+		return User{}, ErrOrganizationNotFound
+	}
+	exists, err := s.d.Organizations.Exists(ctx, organizationID)
+	if err != nil {
+		return User{}, err
+	}
+	if !exists {
+		return User{}, ErrOrganizationNotFound
+	}
+	if err := a.AssignOrganization(org); err != nil {
+		return User{}, err
+	}
+	if err := s.d.Accounts.Update(ctx, a); err != nil {
+		return User{}, err
+	}
+	return s.user(ctx, a)
+}
+
+// UnassignOrganization removes the user from whatever organization it belongs to (as the Python version does).
+func (s *Service) UnassignOrganization(ctx context.Context, actor Actor, userID int64) (err error) {
+	defer derrors.Wrap(&err, "account.Service.UnassignOrganization")
+	if !actor.IsAdmin {
+		return ErrNotAllowedUnassign
+	}
+	a, err := s.findUser(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if err := a.UnassignOrganization(); err != nil {
+		return err
+	}
+	return s.d.Accounts.Update(ctx, a)
+}
+
+// findUser returns an account that has a profile.
+func (s *Service) findUser(ctx context.Context, id int64) (*domain.Account, error) {
+	accountID, err := domain.NewID(id)
+	if err != nil {
+		return nil, ErrUserNotFound
+	}
+	a, err := s.d.Accounts.FindByID(ctx, accountID)
+	if err != nil {
+		return nil, err
+	}
+	if a == nil || a.Profile() == nil {
+		return nil, ErrUserNotFound
+	}
+	return a, nil
+}
+
+func (s *Service) user(ctx context.Context, a *domain.Account) (User, error) {
+	users, err := s.withOrganizationNames(ctx, []*domain.Account{a})
+	if err != nil {
+		return User{}, err
+	}
+	return users[0], nil
+}
+
+func (s *Service) withOrganizationNames(ctx context.Context, accounts []*domain.Account) ([]User, error) {
+	var ids []int64
+	for _, a := range accounts {
+		if org := a.Profile().OrganizationID(); org != nil {
+			ids = append(ids, org.Int64())
+		}
+	}
+	names, err := s.d.Organizations.NamesOf(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	users := make([]User, 0, len(accounts))
+	for _, a := range accounts {
+		u := User{Account: a}
+		if org := a.Profile().OrganizationID(); org != nil {
+			if name, ok := names[org.Int64()]; ok {
+				u.OrganizationName = &name
+			}
+		}
+		users = append(users, u)
+	}
+	return users, nil
+}

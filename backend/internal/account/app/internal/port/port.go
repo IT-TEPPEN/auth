@@ -25,3 +25,11 @@ type PasswordHasher interface {
 type Notifier interface {
 	Notify(ctx context.Context, n domain.Notification) error
 }
+
+// OrganizationDirectory reads organizations from the organization context.
+type OrganizationDirectory interface {
+	// Exists reports whether a not deleted organization has the ID.
+	Exists(ctx context.Context, id int64) (bool, error)
+	// NamesOf returns organization names by ID, including deleted organizations (as the Python version does).
+	NamesOf(ctx context.Context, ids []int64) (map[int64]string, error)
+}

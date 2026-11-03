@@ -30,6 +30,7 @@ import (
 	accounthttp "github.com/IT-TEPPEN/auth/internal/account/httpapi"
 	accountinfra "github.com/IT-TEPPEN/auth/internal/account/infra"
 	orgapp "github.com/IT-TEPPEN/auth/internal/organization/app"
+	orghttp "github.com/IT-TEPPEN/auth/internal/organization/httpapi"
 	orginfra "github.com/IT-TEPPEN/auth/internal/organization/infra"
 	sessionapp "github.com/IT-TEPPEN/auth/internal/session/app"
 	sessionhttp "github.com/IT-TEPPEN/auth/internal/session/httpapi"
@@ -80,7 +81,14 @@ func connectAndMigrate(ctx context.Context, cfg config.Config) *pgxpool.Pool {
 func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool) {
 	db := database.NewDB(pool)
 
-	organizations := orgapp.NewService(orginfra.NewNames(db))
+	members := &memberReader{}
+	organizations := orgapp.NewService(orgapp.Deps{
+		Tx:            db,
+		Locker:        db,
+		Organizations: orginfra.NewOrganizations(db),
+		Names:         orginfra.NewNames(db),
+		Members:       members,
+	})
 
 	accounts := accountapp.NewService(accountapp.Deps{
 		Tx:             db,
@@ -92,7 +100,10 @@ func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool) {
 		Hasher:         accountinfra.Hasher{},
 		Notifier:       accountinfra.NewMailNotifier(mail.NewSMTPSender(cfg.Mail)),
 		APHost:         cfg.Mail.APHost,
+		Organizations:  organizationDirectory{organizations: organizations},
+		AdminEmail:     cfg.AdminEmail,
 	})
+	members.accounts = accounts
 
 	tc := cfg.Token
 	accessKeys := sessioninfra.NewKeys(pool, sessioninfra.AccessToken, tc.KeyLifespan, tc.AccessTokenLifetime)
@@ -124,6 +135,7 @@ func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool) {
 		RequireSignIn:      sessionHandler.RequireSignIn(),
 		RequireAccessToken: sessionHandler.RequireAccessToken(),
 	}).Register(api)
+	orghttp.NewHandler(organizations, sessionHandler.RequireSignIn()).Register(api)
 
 	ln, err := net.Listen("tcp", ":"+cfg.Port)
 	if err != nil {
