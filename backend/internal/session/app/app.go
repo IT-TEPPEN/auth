@@ -9,19 +9,23 @@ import (
 // Ports
 
 type (
-	TokenCodec    = port.TokenCodec
-	SubjectReader = port.SubjectReader
-	KeySet        = port.KeySet
-	JWK           = port.JWK
+	TokenCodec     = port.TokenCodec
+	SubjectReader  = port.SubjectReader
+	KeySet         = port.KeySet
+	JWK            = port.JWK
+	SessionRow     = port.SessionRow
+	SessionListing = port.SessionListing
 )
 
 // Use cases
 
 type (
-	Service   = usecase.Service
-	Deps      = usecase.Deps
-	Principal = usecase.Principal
-	Tokens    = usecase.Tokens
+	Service     = usecase.Service
+	Deps        = usecase.Deps
+	Principal   = usecase.Principal
+	Tokens      = usecase.Tokens
+	Actor       = usecase.Actor
+	SessionView = usecase.SessionView
 )
 
 func NewService(d Deps) *Service { return usecase.NewService(d) }
@@ -34,4 +38,6 @@ var (
 	ErrAccessTokenExpired     = usecase.ErrAccessTokenExpired
 	ErrInvalidRefreshToken    = usecase.ErrInvalidRefreshToken
 	ErrRefreshSessionNotFound = usecase.ErrRefreshSessionNotFound
+	ErrNotInitialized         = usecase.ErrNotInitialized
+	ErrNotAllowedListAll      = usecase.ErrNotAllowedListAll
 )

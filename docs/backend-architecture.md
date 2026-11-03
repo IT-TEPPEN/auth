@@ -17,9 +17,9 @@ backend/
     │   └── httpapi/     httpapi.go（入り口）、internal/: handler（/api/auth のうち account の分、/api/users、組織のメンバー）・errmap（UAU・UUI）
     ├── session/         サインイン状態: トークンの発行・確認・リフレッシュ・サインアウト、JWKS
     │   ├── domain/      domain.go、internal/: value（アカウントの ID・セッションを区別する値・宛先・セッションを特定する組・トークンの持ち主）・model（リフレッシュセッション）・claims（トークンの中身と検証のエラー）・repository
-    │   ├── app/         app.go、internal/: port（トークンの署名、持ち主の情報、公開鍵）・usecase
+    │   ├── app/         app.go、internal/: port（トークンの署名、持ち主の情報、公開鍵、セッションの一覧）・usecase
     │   ├── infra/       infra.go、internal/: token（JWT・署名鍵・JWKS）・postgres（リフレッシュセッション）
-    │   └── httpapi/     httpapi.go、internal/: handler（サインイン状態・サインアウト・リフレッシュ・JWKS・ミドルウェア）・errmap（UTK）
+    │   └── httpapi/     httpapi.go、internal/: handler（サインイン状態・サインアウト・リフレッシュ・他アプリ用トークン（/api/tokens）・JWKS・ミドルウェア）・errmap（UTK）
     ├── organization/    組織: 一覧・詳細・親子・追加・削除（/api/organizations）
     │   ├── domain/      domain.go、internal/: value（ID・名前）・model（集約 Hierarchy と、木の中の組織。ADR-009）・repository
     │   ├── app/         app.go、internal/: port（削除した組織を含む組織名、メンバーの読み取り）・usecase

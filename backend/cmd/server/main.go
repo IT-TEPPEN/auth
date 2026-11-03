@@ -118,6 +118,7 @@ func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool) {
 		AccessTokens:  sessioninfra.NewManager(accessKeys, tc.Issuer, tc.AccessTokenLifetime),
 		RefreshTokens: sessioninfra.NewManager(refreshKeys, tc.Issuer, tc.RefreshTokenLifetime),
 		AccessKeys:    accessKeys,
+		Listings:      sessionRepo,
 	})
 
 	// Startup tasks, as in the Python version.

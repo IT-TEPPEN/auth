@@ -23,10 +23,11 @@ type (
 )
 
 var (
-	ErrInvalidAccountID        = value.ErrInvalidAccountID
-	ErrInvalidSessionKey       = value.ErrInvalidSessionKey
-	ErrInvalidAudience         = value.ErrInvalidAudience
-	ErrInvalidRefreshSessionID = value.ErrInvalidRefreshSessionID
+	ErrInvalidAccountID           = value.ErrInvalidAccountID
+	ErrInvalidSessionKey          = value.ErrInvalidSessionKey
+	ErrInvalidAudience            = value.ErrInvalidAudience
+	ErrInvalidRefreshSessionID    = value.ErrInvalidRefreshSessionID
+	ErrInvalidApplicationAudience = value.ErrInvalidApplicationAudience
 )
 
 func NewAccountID(v int64) (AccountID, error) { return value.NewAccountID(v) }
@@ -37,6 +38,8 @@ func NewAudience(s string) (Audience, error) { return value.NewAudience(s) }
 
 func DefaultAudience() Audience { return value.DefaultAudience() }
 
+func NewApplicationAudience(s string) (Audience, error) { return value.NewApplicationAudience(s) }
+
 func NewRefreshSessionID(account AccountID, key SessionKey, audience Audience) (RefreshSessionID, error) {
 	return value.NewRefreshSessionID(account, key, audience)
 }
@@ -45,8 +48,16 @@ func NewRefreshSessionID(account AccountID, key SessionKey, audience Audience) (
 
 type RefreshSession = model.RefreshSession
 
+const HandoffLifetime = model.HandoffLifetime
+
+var ErrHandoffForDefaultAudience = model.ErrHandoffForDefaultAudience
+
 func NewRefreshSession(id RefreshSessionID, expiresAt time.Time) (RefreshSession, error) {
 	return model.NewRefreshSession(id, expiresAt)
+}
+
+func NewHandoffSession(id RefreshSessionID, now time.Time) (RefreshSession, error) {
+	return model.NewHandoffSession(id, now)
 }
 
 // Token claims and verification errors (internal/claims)

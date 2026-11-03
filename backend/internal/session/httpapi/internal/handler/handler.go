@@ -5,7 +5,6 @@ package handler
 import (
 	"errors"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -28,6 +27,7 @@ func (h *Handler) Register(api *gin.RouterGroup) {
 	api.POST("/auth/refresh", h.refresh)
 	api.GET("/auth/sign-in-from-token", h.signInFromToken)
 	api.GET("/tokens/jwks", h.jwks)
+	h.registerTokens(api)
 }
 
 // RequireSignIn refreshes an expired access token with the refresh token and updates the cookies,
@@ -106,14 +106,12 @@ func (h *Handler) refresh(c *gin.Context) {
 
 // signInFromToken lets other applications check a Bearer token.
 func (h *Handler) signInFromToken(c *gin.Context) {
-	scheme, credentials, found := strings.Cut(c.GetHeader("Authorization"), " ")
-	if !found || !strings.EqualFold(scheme, "Bearer") || credentials == "" {
-		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"detail": "Not authenticated"})
+	credentials, ok := bearer(c)
+	if !ok {
 		return
 	}
-	usecase, ok := c.GetQuery("usecase")
+	usecase, ok := httpx.QueryRequired(c, "usecase")
 	if !ok {
-		httpx.Unprocessable(c, []gin.H{{"type": "missing", "loc": []any{"query", "usecase"}, "msg": "Field required", "input": nil}})
 		return
 	}
 	p, err := h.svc.Authenticate(c, credentials, usecase)
