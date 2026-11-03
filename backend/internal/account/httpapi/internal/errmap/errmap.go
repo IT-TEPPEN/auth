@@ -25,6 +25,15 @@ var errorCodes = []httpx.ErrorCode{
 	{Err: app.ErrWrongCurrentPassword, Status: http.StatusBadRequest, Code: "UAU012", Message: "パスワードが間違っています。"},
 	{Err: app.ErrAccountNotFound, Status: http.StatusNotFound, Code: "UAU013", Message: "指定されたユーザは存在しません。"},
 	{Err: app.ErrNotAllowedCreateUser, Status: http.StatusForbidden, Code: "UAU101", Message: "ユーザの作成権限がありません。"},
+	{Err: app.ErrUserNotFound, Status: http.StatusNotFound, Code: "UAU013", Message: "指定されたユーザは存在しません。"},
+	{Err: domain.ErrNoProfile, Status: http.StatusNotFound, Code: "UAU013", Message: "指定されたユーザは存在しません。"},
+	{Err: app.ErrCantSetOwnAdmin, Status: http.StatusBadRequest, Code: "UAU014", Message: "自身の権限を変更することはできません。"},
+	{Err: app.ErrOrganizationNotFound, Status: http.StatusNotFound, Code: "UAU017", Message: "割当先の組織が存在しないため、割り当てに失敗しました。"},
+	{Err: app.ErrNotAllowedSetAdmin, Status: http.StatusForbidden, Code: "UAU103", Message: "ユーザの権限変更権限がありません。"},
+	{Err: app.ErrNotAllowedAssign, Status: http.StatusForbidden, Code: "UAU105", Message: "組織の割り当て権限がありません。"},
+	{Err: app.ErrNotAllowedUnassign, Status: http.StatusForbidden, Code: "UAU106", Message: "組織の割り当て解除権限がありません。"},
+	// The Python version has no code for this (registering twice fails inside the database).
+	{Err: domain.ErrProfileExists, Status: http.StatusConflict, Code: "UUI002", Message: "ユーザ情報は既に登録されています。"},
 	{Err: domain.ErrDuplicateEmployeeNum, Status: http.StatusConflict, Code: "UUI003", Message: "指定された社員番号は既に登録されています。"},
 }
 

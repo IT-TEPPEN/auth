@@ -107,10 +107,51 @@ func (a *Account) Lock(now time.Time) {
 
 // AddAdminProfile turns an account without a profile into the admin (startup only).
 func (a *Account) AddAdminProfile() error {
+	if err := a.RegisterProfile(value.AdminProfile()); err != nil {
+		return err
+	}
+	a.admin = true
+	return nil
+}
+
+// RegisterProfile adds the profile after sign-up. It belongs to no organization yet.
+func (a *Account) RegisterProfile(p *value.Profile) error {
 	if a.profile != nil {
 		return ErrProfileExists
 	}
-	a.profile = value.AdminProfile()
-	a.admin = true
+	a.profile = p.WithOrganization(nil)
+	return nil
+}
+
+// UpdateProfile replaces the profile but keeps the organization.
+func (a *Account) UpdateProfile(p *value.Profile) error {
+	if a.profile == nil {
+		return ErrNoProfile
+	}
+	a.profile = p.WithOrganization(a.profile.OrganizationID())
+	return nil
+}
+
+func (a *Account) SetAdmin(admin bool) error {
+	if a.profile == nil {
+		return ErrNoProfile
+	}
+	a.admin = admin
+	return nil
+}
+
+func (a *Account) AssignOrganization(id value.OrganizationID) error {
+	if a.profile == nil {
+		return ErrNoProfile
+	}
+	a.profile = a.profile.WithOrganization(&id)
+	return nil
+}
+
+func (a *Account) UnassignOrganization() error {
+	if a.profile == nil {
+		return ErrNoProfile
+	}
+	a.profile = a.profile.WithOrganization(nil)
 	return nil
 }

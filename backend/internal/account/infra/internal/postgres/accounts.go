@@ -3,6 +3,8 @@ package postgres
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -61,6 +63,49 @@ func (r *Accounts) FindByEmail(ctx context.Context, email string) (_ *domain.Acc
 func (r *Accounts) FindByID(ctx context.Context, id domain.ID) (_ *domain.Account, err error) {
 	defer derrors.Wrap(&err, "account.Accounts.FindByID")
 	return scanAccount(r.db.Q(ctx).QueryRow(ctx, accountSelect+"WHERE u.id = $1", id.Int64()))
+}
+
+func (r *Accounts) List(ctx context.Context, f domain.UserFilter) (_ []*domain.Account, err error) {
+	defer derrors.Wrap(&err, "account.Accounts.List")
+	where := []string{"p.user_id IS NOT NULL"}
+	var args []any
+	arg := func(v any) string {
+		args = append(args, v)
+		return fmt.Sprintf("$%d", len(args))
+	}
+	if len(f.IDs) > 0 {
+		ids := make([]int64, len(f.IDs))
+		for i, id := range f.IDs {
+			ids[i] = id.Int64()
+		}
+		where = append(where, "u.id = ANY("+arg(ids)+")")
+	}
+	if f.Email != nil {
+		where = append(where, "u.email = "+arg(*f.Email))
+	}
+	if f.OrganizationID != nil {
+		where = append(where, "p.organization_id = "+arg(f.OrganizationID.Int64()))
+	}
+	if f.OnlyUnassigned {
+		where = append(where, "p.organization_id IS NULL")
+	}
+	if f.ExcludeEmail != nil {
+		where = append(where, "u.email <> "+arg(*f.ExcludeEmail))
+	}
+	rows, err := r.db.Q(ctx).Query(ctx, accountSelect+"WHERE "+strings.Join(where, " AND ")+" ORDER BY u.id", args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var accounts []*domain.Account
+	for rows.Next() {
+		a, err := scanAccount(rows)
+		if err != nil {
+			return nil, err
+		}
+		accounts = append(accounts, a)
+	}
+	return accounts, rows.Err()
 }
 
 func (r *Accounts) Create(ctx context.Context, a *domain.Account) (err error) {

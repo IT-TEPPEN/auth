@@ -22,6 +22,9 @@ type Deps struct {
 	Codes          domain.VerificationCodes
 	Hasher         port.PasswordHasher
 	Notifier       port.Notifier
+	Organizations  port.OrganizationDirectory
+	// AdminEmail (APP_ADMIN_EMAIL) is left out of user lists, as in the Python version.
+	AdminEmail string
 	// APHost is the host used in email links (AP_HOST).
 	APHost string
 	// Now defaults to time.Now; tests replace it.

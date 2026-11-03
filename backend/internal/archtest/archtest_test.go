@@ -489,6 +489,7 @@ func allFieldsExported(st *ast.StructType) bool {
 var bareTypeAllowed = map[string]string{
 	"account/domain/internal/value.Kind":        "kind of a validation error inside ValidationError; never stored or passed around",
 	"account/domain/internal/model.CheckResult": "result of checking a verification code; only used to branch in a use case",
+	"organization/domain/internal/value.Kind":   "kind of a validation error inside ValidationError; never stored or passed around",
 }
 
 var basicTypes = map[string]bool{
@@ -573,6 +574,12 @@ func single() T           { return domain.T{} }`)
 	}
 }
 
+// singletonAggregates are aggregate roots that exist once, so they have no ID of their own.
+// Add an entry only with a reason (and an ADR).
+var singletonAggregates = map[string]string{
+	"organization/domain/internal/model.Hierarchy": "every organization as one tree; its rules span the whole tree (ADR-009)",
+}
+
 // modelTypeProblems returns exported structs in a model package that are neither entities (with an ID method)
 // nor containers (all fields exported). Such types are values and belong in the value package.
 func modelTypeProblems(files []*ast.File) []string {
@@ -628,6 +635,9 @@ func TestModelHoldsOnlyEntities(t *testing.T) {
 			files = append(files, f)
 		}
 		for _, typ := range modelTypeProblems(files) {
+			if _, ok := singletonAggregates[strings.TrimPrefix(p.ImportPath, module+"/internal/")+"."+typ]; ok {
+				continue
+			}
 			t.Errorf("%s.%s は ID を持たない値です。value に置いてください（エンティティなら ID メソッドを持たせてください）", p.ImportPath, typ)
 		}
 	}
