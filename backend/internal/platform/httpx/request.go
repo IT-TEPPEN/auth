@@ -259,3 +259,13 @@ func StringTooLong(name string, max int) FieldError {
 func WriteFieldErrors(c *gin.Context, errs []FieldError) {
 	c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"detail": errs})
 }
+
+// QueryRequired reads a required query parameter. If it is missing it responds 422 like FastAPI.
+func QueryRequired(c *gin.Context, name string) (string, bool) {
+	v, ok := c.GetQuery(name)
+	if !ok {
+		Unprocessable(c, []gin.H{{"type": "missing", "loc": []any{"query", name}, "msg": "Field required", "input": nil}})
+		return "", false
+	}
+	return v, true
+}
