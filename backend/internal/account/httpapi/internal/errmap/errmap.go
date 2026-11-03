@@ -1,0 +1,77 @@
+// Package errmap maps account errors to the API contract (status, error code and message of the Python version).
+// Error codes are written only here.
+package errmap
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/IT-TEPPEN/auth/internal/account/app"
+	"github.com/IT-TEPPEN/auth/internal/account/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/httpx"
+)
+
+var errorCodes = []httpx.ErrorCode{
+	{Err: domain.ErrDuplicateEmail, Status: http.StatusConflict, Code: "UAU002", Message: "指定されたメールアドレスは既に登録されています。"},
+	{Err: app.ErrVerificationCodeMismatch, Status: http.StatusBadRequest, Code: "UAU004", Message: "検証用コードの検証に失敗しました。"},
+	{Err: app.ErrVerificationCodeReissued, Status: http.StatusBadRequest, Code: "UAU005", Message: "検証用コードの生成に失敗しました。"},
+	{Err: app.ErrNoVerificationCode, Status: http.StatusBadRequest, Code: "UAU006", Message: "検証用コードが存在しません。"},
+	{Err: app.ErrSignInFailed, Status: http.StatusBadRequest, Code: "UAU007", Message: "メールアドレスもしくはパスワードが間違っています。"},
+	{Err: app.ErrEmailNotRegistered, Status: http.StatusNotFound, Code: "UAU008", Message: "指定されたメールアドレスは登録されていません。"},
+	{Err: app.ErrPasswordTokenNotFound, Status: http.StatusNotFound, Code: "UAU009", Message: "指定されたパスワードリセットトークンは存在しません。"},
+	{Err: app.ErrWrongCurrentPassword, Status: http.StatusBadRequest, Code: "UAU012", Message: "パスワードが間違っています。"},
+	{Err: app.ErrAccountNotFound, Status: http.StatusNotFound, Code: "UAU013", Message: "指定されたユーザは存在しません。"},
+	{Err: app.ErrNotAllowedCreateUser, Status: http.StatusForbidden, Code: "UAU101", Message: "ユーザの作成権限がありません。"},
+	{Err: domain.ErrDuplicateEmployeeNum, Status: http.StatusConflict, Code: "UUI003", Message: "指定された社員番号は既に登録されています。"},
+}
+
+// fieldError is one validation error in the Python version's fastddd format.
+type fieldError struct {
+	Msg  string `json:"msg"`
+	Name string `json:"name"`
+	Type string `json:"type"`
+}
+
+// Write formats validation errors like pydantic and fastddd in the Python version.
+func Write(c *gin.Context, err error) {
+	var ve *domain.ValidationError
+	if errors.As(err, &ve) {
+		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"detail": validationDetail(ve)})
+		return
+	}
+	httpx.WriteError(c, err, errorCodes)
+}
+
+// invalidMessages are the Python version's messages for a malformed value, per field.
+var invalidMessages = map[string]string{
+	"email": "正しいメールアドレスを入力してください。",
+}
+
+func invalidMessage(field string) string {
+	if msg, ok := invalidMessages[field]; ok {
+		return msg
+	}
+	return "正しい形式で入力してください。"
+}
+
+func validationDetail(ve *domain.ValidationError) []fieldError {
+	out := make([]fieldError, 0, len(ve.Fields))
+	for _, f := range ve.Fields {
+		var typ, msg string
+		switch f.Kind {
+		case domain.KindTooShort:
+			typ, msg = "string_too_short", fmt.Sprintf("%d文字以上で入力してください。", f.Min)
+		case domain.KindTooLong:
+			typ, msg = "string_too_long", fmt.Sprintf("%d文字以内で入力してください。", f.Max)
+		case domain.KindMissing:
+			typ, msg = "string_type", "文字列で入力してください。入力タイプ(<class 'NoneType'>)"
+		default:
+			typ, msg = "value_error", invalidMessage(f.Field)
+		}
+		out = append(out, fieldError{Msg: msg, Name: f.Field, Type: typ})
+	}
+	return out
+}

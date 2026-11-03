@@ -1,0 +1,41 @@
+// Package repository defines the account repositories (implemented in account/infra).
+// It may import only value and model.
+package repository
+
+import (
+	"context"
+
+	"github.com/IT-TEPPEN/auth/internal/account/domain/internal/model"
+	"github.com/IT-TEPPEN/auth/internal/account/domain/internal/value"
+)
+
+type Repository interface {
+	// NextID issues the ID before the entity is created.
+	NextID(ctx context.Context) (value.ID, error)
+	// FindByEmail matches exactly and returns nil if not found.
+	FindByEmail(ctx context.Context, email string) (*model.Account, error)
+	// FindByID returns nil if not found.
+	FindByID(ctx context.Context, id value.ID) (*model.Account, error)
+	// Create returns model.ErrDuplicateEmail or model.ErrDuplicateEmployeeNum on duplicates.
+	Create(ctx context.Context, a *model.Account) error
+	Update(ctx context.Context, a *model.Account) error
+}
+
+type SignInAttempts interface {
+	Record(ctx context.Context, a value.SignInAttempt) error
+	// RecentResults returns whether the latest attempts succeeded, newest first.
+	RecentResults(ctx context.Context, email string, limit int) ([]bool, error)
+}
+
+type PasswordTokens interface {
+	Save(ctx context.Context, t model.PasswordToken) error
+	// Find returns an unexpired token with one of the purposes, or nil.
+	Find(ctx context.Context, secret value.TokenSecret, purposes ...value.PasswordTokenPurpose) (*model.PasswordToken, error)
+	Delete(ctx context.Context, secret value.TokenSecret) error
+}
+
+// One code per account.
+type VerificationCodes interface {
+	Find(ctx context.Context, id value.ID) (*model.VerificationCode, error)
+	Save(ctx context.Context, c *model.VerificationCode) error
+}

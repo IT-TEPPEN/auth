@@ -99,16 +99,15 @@ auth/
 │   ├── docker-compose.yml   # Docker Compose設定
 │   ├── Dockerfile           # 開発環境用Dockerfile
 │   └── init-db.sql          # データベース初期化スクリプト
-├── backend/                 # Go バックエンド
-│   ├── cmd/server/          # サーバーエントリポイント
-│   ├── internal/            # 内部パッケージ
-│   │   ├── config/          # 設定管理
-│   │   ├── handlers/        # HTTPハンドラー
-│   │   ├── middleware/      # ミドルウェア
-│   │   ├── models/          # データモデル
-│   │   ├── services/        # ビジネスロジック
-│   │   └── infrastructure/database/  # DB 接続とマイグレーション（migrations/ に SQL）
-│   └── pkg/                 # パブリックパッケージ
+├── backend/                 # Go バックエンド（構成は ADR-007 と docs/backend-architecture.md）
+│   ├── cmd/server/          # エントリポイント、コンテキストの組み立て
+│   └── internal/
+│       ├── account/         # コンテキスト（domain・app・infra・httpapi）
+│       ├── session/         # コンテキスト
+│       ├── organization/    # コンテキスト
+│       ├── platform/        # 技術的な共通部品（設定、DB、マイグレーション、HTTP、メール）
+│       ├── legacy/          # Python 版からのデータ移行
+│       └── archtest/        # 依存のルールのテスト
 ├── frontend/                # React フロントエンド
 │   ├── src/
 │   │   ├── components/      # Reactコンポーネント
@@ -123,24 +122,15 @@ auth/
 └── README.md                # プロジェクト概要
 ```
 
-## DDD & TDD サンプル実装
+## バックエンドの構成とテスト
 
-バックエンド開発標準（ADR-006）に基づくサンプル実装が `backend/internal/samples/` にあります。
+バックエンドは、境界づけられたコンテキストごとに層（domain・app・infra・httpapi）を分ける（[ADR-007](../adr/007-backend-package-structure.md)）。
+層の役割、依存のルール、どこで何を確かめるかは [backend-architecture.md](./backend-architecture.md) を参照。
 
 ```bash
-# サンプルのテスト実行
-cd backend && go test -v ./internal/samples/...
-
-# カバレッジ付きでテスト実行
-cd backend && go test -cover ./internal/samples/...
-
-# 統合デモの実行
-cd backend && go run internal/samples/demo/main.go
+cd backend && go test ./...                          # 単体テストと依存のルール（archtest）
+cd backend && go test -tags integration ./internal/... # 結合テスト（Docker が必要）
 ```
-
-**重要**: これらのサンプルは学習用であり、プロダクション環境に配備する前に削除してください。
-
-詳細は [backend/internal/samples/README.md](../backend/internal/samples/README.md) を参照してください。
 
 ## 技術仕様
 

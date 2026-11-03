@@ -139,5 +139,8 @@ FastAPI の形に合わせる。
 | `MAIL_FROM` | `no-reply@example.com` | 送信元メールアドレス |
 | `SMTP_HOST` / `SMTP_PORT` | `mail` / `1025` | SMTP サーバー（STARTTLS を使う） |
 | `AP_HOST` | `auth.example.com` | メール本文のリンクのホスト名 |
+| `APP_NAME` | `共通認証アプリ`（既定値） | メールの件名の先頭に付けるアプリ名 |
 
 API は **ポート 8000** で待ち受ける。
+
+Go 版だけの設定: `SMTP_TLS_VERIFY=true` で、STARTTLS のときに SMTP サーバーの証明書を検証する（Python 版は検証しない）。

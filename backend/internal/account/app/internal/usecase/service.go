@@ -1,0 +1,418 @@
+// Package usecase combines domain rules with persistence, notifications and transactions.
+// Issuing tokens belongs to the session context. It may import only domain, port and platform/secret.
+package usecase
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/IT-TEPPEN/auth/internal/account/app/internal/port"
+	"github.com/IT-TEPPEN/auth/internal/account/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
+	"github.com/IT-TEPPEN/auth/internal/platform/secret"
+)
+
+type Deps struct {
+	Tx             port.Transactor
+	Locker         port.Locker
+	Accounts       domain.Repository
+	Attempts       domain.SignInAttempts
+	PasswordTokens domain.PasswordTokens
+	Codes          domain.VerificationCodes
+	Hasher         port.PasswordHasher
+	Notifier       port.Notifier
+	// APHost is the host used in email links (AP_HOST).
+	APHost string
+	// Now defaults to time.Now; tests replace it.
+	Now func() time.Time
+}
+
+type Service struct{ d Deps }
+
+func NewService(d Deps) *Service {
+	if d.Now == nil {
+		d.Now = time.Now
+	}
+	return &Service{d: d}
+}
+
+// Actor is the signed-in user, taken from the access token.
+type Actor struct {
+	AccountID int64
+	IsAdmin   bool
+}
+
+type Origin struct {
+	IP        string
+	UserAgent string
+}
+
+func (s *Service) SignUp(ctx context.Context, emailIn, passwordIn string) (_ *domain.Account, err error) {
+	defer derrors.Wrap(&err, "account.Service.SignUp")
+	email, pw, err := domain.ValidateSignUp(emailIn, passwordIn)
+	if err != nil {
+		return nil, err
+	}
+	hash, err := s.d.Hasher.Hash(ctx, pw)
+	if err != nil {
+		return nil, err
+	}
+	var a *domain.Account
+	err = s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		id, err := s.d.Accounts.NextID(ctx)
+		if err != nil {
+			return err
+		}
+		if a, err = domain.SignUp(id, email, hash); err != nil {
+			return err
+		}
+		if err := s.d.Accounts.Create(ctx, a); err != nil {
+			return err
+		}
+		// The Python version records a sign-up as a successful attempt, without the origin.
+		return s.d.Attempts.Record(ctx, domain.SucceededAttempt(email.String(), domain.NewOrigin("", "")))
+	})
+	if err != nil {
+		return nil, err
+	}
+	return a, nil
+}
+
+// SignIn sends a warning after 3 failures in a row and locks the account after 5.
+func (s *Service) SignIn(ctx context.Context, email, plain string, from Origin) (_ *domain.Account, err error) {
+	defer derrors.Wrap(&err, "account.Service.SignIn")
+	origin := domain.NewOrigin(from.IP, from.UserAgent)
+	fail := func(reason domain.FailureReason) error {
+		if err := s.d.Attempts.Record(ctx, domain.FailedAttempt(email, reason, origin)); err != nil {
+			return err
+		}
+		return ErrSignInFailed
+	}
+
+	a, err := s.d.Accounts.FindByEmail(ctx, email)
+	if err != nil {
+		return nil, err
+	}
+	if a == nil {
+		return nil, fail(domain.FailureEmailNotFound)
+	}
+	if !a.CanSignIn() {
+		return nil, fail(domain.FailureLocked)
+	}
+	ok, rehash, err := s.d.Hasher.Verify(ctx, a.PasswordHash(), plain)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		if err := fail(domain.FailurePasswordIncorrect); !errors.Is(err, ErrSignInFailed) {
+			return nil, err
+		}
+		if err := s.handleConsecutiveFailures(ctx, a); err != nil {
+			return nil, err
+		}
+		return nil, ErrSignInFailed
+	}
+
+	if err := s.d.Attempts.Record(ctx, domain.SucceededAttempt(email, origin)); err != nil {
+		return nil, err
+	}
+	// Passwords migrated from the Python version are rehashed with the current scheme.
+	if rehash {
+		if pw, err := domain.NewPassword(plain); err == nil {
+			if hash, err := s.d.Hasher.Hash(ctx, pw); err == nil && a.Rehash(hash) == nil {
+				if err := s.d.Accounts.Update(ctx, a); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+	return a, nil
+}
+
+func (s *Service) handleConsecutiveFailures(ctx context.Context, a *domain.Account) error {
+	recent, err := s.d.Attempts.RecentResults(ctx, a.Email().String(), domain.LockAfterFailures)
+	if err != nil {
+		return err
+	}
+	verdict := domain.JudgeFailures(recent)
+	if verdict.Warn {
+		if err := s.d.Notifier.Notify(ctx, domain.ConsecutiveFailureWarning(a.Email())); err != nil {
+			return err
+		}
+	}
+	if verdict.Lock {
+		a.Lock(s.d.Now())
+		if err := s.d.Accounts.Update(ctx, a); err != nil {
+			return err
+		}
+		if err := s.d.Notifier.Notify(ctx, domain.AccountLocked(a.Email())); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+type CreateUserInput = domain.NewUserInput
+
+// As in the Python version, the profile is not validated when the email is invalid.
+func (s *Service) CreateUser(ctx context.Context, actor Actor, in CreateUserInput) (_ *domain.Account, err error) {
+	defer derrors.Wrap(&err, "account.Service.CreateUser")
+	if !actor.IsAdmin {
+		return nil, ErrNotAllowedCreateUser
+	}
+	email, profile, err := domain.ValidateNewUser(in)
+	if err != nil {
+		return nil, err
+	}
+	// Nobody knows this password, so the user cannot sign in until setting one through the emailed link.
+	random, err := secret.RandomString(32)
+	if err != nil {
+		return nil, err
+	}
+	pw, err := domain.NewPassword(random)
+	if err != nil {
+		return nil, err
+	}
+	unusable, err := s.d.Hasher.Hash(ctx, pw)
+	if err != nil {
+		return nil, err
+	}
+
+	var a *domain.Account
+	var token domain.PasswordToken
+	err = s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		id, err := s.d.Accounts.NextID(ctx)
+		if err != nil {
+			return err
+		}
+		if a, err = domain.CreateByAdmin(id, email, unusable, profile); err != nil {
+			return err
+		}
+		if err := s.d.Accounts.Create(ctx, a); err != nil {
+			return err
+		}
+		token, err = s.issuePasswordToken(ctx, id, domain.PurposeNewUser)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	link := domain.PasswordSetupLink(s.d.APHost, token.ID())
+	if err := s.d.Notifier.Notify(ctx, domain.NewUserCreated(email, link)); err != nil {
+		return nil, err
+	}
+	return a, nil
+}
+
+func (s *Service) SendPasswordResetLink(ctx context.Context, email string) (err error) {
+	defer derrors.Wrap(&err, "account.Service.SendPasswordResetLink")
+	a, err := s.d.Accounts.FindByEmail(ctx, email)
+	if err != nil {
+		return err
+	}
+	if a == nil {
+		return ErrEmailNotRegistered
+	}
+	token, err := s.issuePasswordToken(ctx, a.ID(), domain.PurposeResetPassword)
+	if err != nil {
+		return err
+	}
+	link := domain.PasswordSetupLink(s.d.APHost, token.ID())
+	return s.d.Notifier.Notify(ctx, domain.PasswordResetRequested(a.Email(), link))
+}
+
+// ExchangeResetCode trades the one-time link code for a token used to set the new password.
+func (s *Service) ExchangeResetCode(ctx context.Context, rawCode string) (_ string, _ time.Time, err error) {
+	defer derrors.Wrap(&err, "account.Service.ExchangeResetCode")
+	code, err := domain.NewTokenSecret(rawCode)
+	if err != nil {
+		return "", time.Time{}, ErrPasswordTokenNotFound
+	}
+	var next domain.PasswordToken
+	err = s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		t, err := s.d.PasswordTokens.Find(ctx, code, domain.LinkPurposes()...)
+		if err != nil {
+			return err
+		}
+		if t == nil {
+			return ErrPasswordTokenNotFound
+		}
+		if err := s.d.PasswordTokens.Delete(ctx, code); err != nil {
+			return err
+		}
+		next, err = s.issuePasswordToken(ctx, t.AccountID(), domain.PurposeSetNewPassword)
+		return err
+	})
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	return next.ID().String(), next.ExpiresAt(), nil
+}
+
+func (s *Service) ResetPassword(ctx context.Context, rawToken, newPassword string) (err error) {
+	defer derrors.Wrap(&err, "account.Service.ResetPassword")
+	resetToken, err := domain.NewTokenSecret(rawToken)
+	if err != nil {
+		return ErrPasswordTokenNotFound
+	}
+	return s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		t, err := s.d.PasswordTokens.Find(ctx, resetToken, domain.PurposeSetNewPassword)
+		if err != nil {
+			return err
+		}
+		if t == nil {
+			return ErrPasswordTokenNotFound
+		}
+		a, err := s.d.Accounts.FindByID(ctx, t.AccountID())
+		if err != nil {
+			return err
+		}
+		if a == nil {
+			return ErrPasswordTokenNotFound
+		}
+		if err := s.changePassword(ctx, a, &newPassword); err != nil {
+			return err
+		}
+		return s.d.PasswordTokens.Delete(ctx, resetToken)
+	})
+}
+
+func (s *Service) UpdatePassword(ctx context.Context, actor Actor, current, next *string) (err error) {
+	defer derrors.Wrap(&err, "account.Service.UpdatePassword")
+	a, err := s.findActor(ctx, actor)
+	if errors.Is(err, ErrAccountNotFound) || (err == nil && current == nil) {
+		return ErrWrongCurrentPassword
+	}
+	if err != nil {
+		return err
+	}
+	if ok, _, err := s.d.Hasher.Verify(ctx, a.PasswordHash(), *current); err != nil || !ok {
+		return ErrWrongCurrentPassword
+	}
+	return s.changePassword(ctx, a, next)
+}
+
+func (s *Service) changePassword(ctx context.Context, a *domain.Account, plain *string) error {
+	pw, err := domain.ValidateNewPassword(plain)
+	if err != nil {
+		return err
+	}
+	hash, err := s.d.Hasher.Hash(ctx, pw)
+	if err != nil {
+		return err
+	}
+	if err := a.ChangePassword(hash); err != nil {
+		return err
+	}
+	return s.d.Accounts.Update(ctx, a)
+}
+
+func (s *Service) SendVerificationCode(ctx context.Context, actor Actor) (err error) {
+	defer derrors.Wrap(&err, "account.Service.SendVerificationCode")
+	a, err := s.findActor(ctx, actor)
+	if err != nil {
+		return err
+	}
+	raw, err := secret.RandomDigits(6)
+	if err != nil {
+		return err
+	}
+	code, err := domain.NewSixDigitCode(raw)
+	if err != nil {
+		return err
+	}
+	c, err := domain.NewVerificationCode(a.ID(), code, s.d.Now())
+	if err != nil {
+		return err
+	}
+	if err := s.d.Codes.Save(ctx, c); err != nil {
+		return err
+	}
+	return s.d.Notifier.Notify(ctx, domain.VerificationCodeIssued(a.Email(), code))
+}
+
+// VerifyEmail sends a new code after too many mistakes.
+func (s *Service) VerifyEmail(ctx context.Context, actor Actor, input *string) (err error) {
+	defer derrors.Wrap(&err, "account.Service.VerifyEmail")
+	a, err := s.findActor(ctx, actor)
+	if err != nil {
+		return err
+	}
+	c, err := s.d.Codes.Find(ctx, a.ID())
+	if err != nil {
+		return err
+	}
+	if c == nil {
+		return ErrNoVerificationCode
+	}
+	switch c.Check(input, s.d.Now()) {
+	case domain.CodeVerified:
+		a.VerifyEmail()
+		return s.d.Accounts.Update(ctx, a)
+	case domain.CodeMismatch:
+		if err := s.d.Codes.Save(ctx, c); err != nil {
+			return err
+		}
+		return ErrVerificationCodeMismatch
+	default:
+		raw, err := secret.RandomDigits(6)
+		if err != nil {
+			return err
+		}
+		code, err := domain.NewSixDigitCode(raw)
+		if err != nil {
+			return err
+		}
+		c.Reissue(code, s.d.Now())
+		if err := s.d.Codes.Save(ctx, c); err != nil {
+			return err
+		}
+		if err := s.d.Notifier.Notify(ctx, domain.VerificationCodeIssued(a.Email(), code)); err != nil {
+			return err
+		}
+		return ErrVerificationCodeReissued
+	}
+}
+
+func (s *Service) findActor(ctx context.Context, actor Actor) (*domain.Account, error) {
+	id, err := domain.NewID(actor.AccountID)
+	if err != nil {
+		return nil, ErrAccountNotFound
+	}
+	a, err := s.d.Accounts.FindByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if a == nil {
+		return nil, ErrAccountNotFound
+	}
+	return a, nil
+}
+
+// issuePasswordToken creates and saves a token with a random secret.
+func (s *Service) issuePasswordToken(ctx context.Context, id domain.ID, purpose domain.PasswordTokenPurpose) (domain.PasswordToken, error) {
+	raw, err := secret.RandomString(64)
+	if err != nil {
+		return domain.PasswordToken{}, err
+	}
+	tokenSecret, err := domain.NewTokenSecret(raw)
+	if err != nil {
+		return domain.PasswordToken{}, err
+	}
+	t, err := domain.NewPasswordToken(tokenSecret, id, purpose, s.d.Now())
+	if err != nil {
+		return domain.PasswordToken{}, err
+	}
+	return t, s.d.PasswordTokens.Save(ctx, t)
+}
+
+// Account is used by the session context to build token claims. Returns nil if not found.
+func (s *Service) Account(ctx context.Context, id int64) (_ *domain.Account, err error) {
+	defer derrors.Wrap(&err, "account.Service.Account")
+	accountID, err := domain.NewID(id)
+	if err != nil {
+		return nil, nil
+	}
+	return s.d.Accounts.FindByID(ctx, accountID)
+}

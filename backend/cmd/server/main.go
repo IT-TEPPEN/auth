@@ -1,8 +1,10 @@
-// サーバーを起動する。
+// Command server runs the API server.
 //
-//	server                         マイグレーションを適用してから、サーバーを起動する
-//	server migrate                 マイグレーションだけを適用して終了する
-//	server import-legacy [-dry-run] Python 版のデータベース（LEGACY_DATABASE_URL）からデータを移す
+//	server                          apply migrations, create the admin if missing, then serve
+//	server migrate                  apply migrations and exit
+//	server import-legacy [-dry-run] copy data from the Python version's database (LEGACY_DATABASE_URL)
+//
+// This is the composition root: the only place that wires contexts together (ADR-007).
 package main
 
 import (
@@ -10,21 +12,37 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
-	"github.com/IT-TEPPEN/auth/internal/config"
-	"github.com/IT-TEPPEN/auth/internal/infrastructure/database"
-	"github.com/IT-TEPPEN/auth/internal/infrastructure/legacyimport"
-	"github.com/IT-TEPPEN/auth/internal/interfaces/httpapi"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/IT-TEPPEN/auth/internal/legacy"
+	"github.com/IT-TEPPEN/auth/internal/platform/config"
+	"github.com/IT-TEPPEN/auth/internal/platform/database"
+	"github.com/IT-TEPPEN/auth/internal/platform/httpx"
+	"github.com/IT-TEPPEN/auth/internal/platform/mail"
+
+	accountapp "github.com/IT-TEPPEN/auth/internal/account/app"
+	accounthttp "github.com/IT-TEPPEN/auth/internal/account/httpapi"
+	accountinfra "github.com/IT-TEPPEN/auth/internal/account/infra"
+	orgapp "github.com/IT-TEPPEN/auth/internal/organization/app"
+	orginfra "github.com/IT-TEPPEN/auth/internal/organization/infra"
+	sessionapp "github.com/IT-TEPPEN/auth/internal/session/app"
+	sessionhttp "github.com/IT-TEPPEN/auth/internal/session/httpapi"
+	sessioninfra "github.com/IT-TEPPEN/auth/internal/session/infra"
 )
 
 const dbConnectTimeout = 60 * time.Second
 
 func main() {
 	cfg := config.Load()
-	ctx := context.Background()
+	// SIGTERM (docker stop, Kubernetes) and Ctrl-C stop the server gracefully and roll back an import.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 
 	command := ""
 	if len(os.Args) > 1 {
@@ -36,9 +54,9 @@ func main() {
 
 	switch command {
 	case "":
-		serve(cfg)
+		serve(ctx, cfg, pool)
 	case "migrate":
-		// マイグレーションは connectAndMigrate で済んでいる
+		// connectAndMigrate has already applied the migrations.
 	case "import-legacy":
 		importLegacy(ctx, pool, os.Args[2:])
 	default:
@@ -59,12 +77,63 @@ func connectAndMigrate(ctx context.Context, cfg config.Config) *pgxpool.Pool {
 	return pool
 }
 
-func serve(cfg config.Config) {
-	router := httpapi.NewRouter(cfg)
-	log.Printf("Starting server on port %s", cfg.Port)
-	if err := router.Run(":" + cfg.Port); err != nil {
+func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool) {
+	db := database.NewDB(pool)
+
+	organizations := orgapp.NewService(orginfra.NewNames(db))
+
+	accounts := accountapp.NewService(accountapp.Deps{
+		Tx:             db,
+		Locker:         db,
+		Accounts:       accountinfra.NewAccounts(db),
+		Attempts:       accountinfra.NewSignInAttempts(db),
+		PasswordTokens: accountinfra.NewPasswordTokens(db),
+		Codes:          accountinfra.NewVerificationCodes(db),
+		Hasher:         accountinfra.Hasher{},
+		Notifier:       accountinfra.NewMailNotifier(mail.NewSMTPSender(cfg.Mail)),
+		APHost:         cfg.Mail.APHost,
+	})
+
+	tc := cfg.Token
+	accessKeys := sessioninfra.NewKeys(pool, sessioninfra.AccessToken, tc.KeyLifespan, tc.AccessTokenLifetime)
+	refreshKeys := sessioninfra.NewKeys(pool, sessioninfra.RefreshToken, tc.KeyLifespan, tc.RefreshTokenLifetime)
+	sessionRepo := sessioninfra.NewSessions(db)
+	sessions := sessionapp.NewService(sessionapp.Deps{
+		Sessions:      sessionRepo,
+		Subjects:      subjectReader{accounts: accounts, organizations: organizations},
+		AccessTokens:  sessioninfra.NewManager(accessKeys, tc.Issuer, tc.AccessTokenLifetime),
+		RefreshTokens: sessioninfra.NewManager(refreshKeys, tc.Issuer, tc.RefreshTokenLifetime),
+		AccessKeys:    accessKeys,
+	})
+
+	// Startup tasks, as in the Python version.
+	if _, err := accounts.EnsureAdmin(ctx, cfg.AdminEmail, cfg.AdminPassword); err != nil {
+		log.Fatalf("管理者を用意できません: %v", err)
+	}
+	if err := sessioninfra.DeleteExpiredKeys(ctx, pool); err != nil {
+		log.Fatal(err)
+	}
+	if err := sessionRepo.DeleteExpired(ctx); err != nil {
+		log.Fatal(err)
+	}
+
+	router, api := httpx.New(cfg)
+	sessionHandler := sessionhttp.NewHandler(sessions)
+	sessionHandler.Register(api)
+	accounthttp.NewHandler(accounts, sessionHandler, accounthttp.Guards{
+		RequireSignIn:      sessionHandler.RequireSignIn(),
+		RequireAccessToken: sessionHandler.RequireAccessToken(),
+	}).Register(api)
+
+	ln, err := net.Listen("tcp", ":"+cfg.Port)
+	if err != nil {
 		log.Fatalf("Failed to start server: %v", err)
 	}
+	log.Printf("Starting server on port %s", cfg.Port)
+	if err := httpx.Serve(ctx, ln, router); err != nil {
+		log.Fatalf("Server stopped with an error: %v", err)
+	}
+	log.Print("Server stopped")
 }
 
 func importLegacy(ctx context.Context, dst *pgxpool.Pool, args []string) {
@@ -79,7 +148,7 @@ func importLegacy(ctx context.Context, dst *pgxpool.Pool, args []string) {
 	}
 	defer src.Close()
 
-	report, err := legacyimport.Import(ctx, src, dst, legacyimport.Options{DryRun: *dryRun})
+	report, err := legacy.Import(ctx, src, dst, legacy.Options{DryRun: *dryRun})
 	if err != nil {
 		log.Fatalf("データの移行に失敗しました（移行先は変更していません）: %v", err)
 	}

@@ -1,0 +1,27 @@
+// Package port defines the ports the account use cases depend on (implemented in account/infra).
+package port
+
+import (
+	"context"
+
+	"github.com/IT-TEPPEN/auth/internal/account/domain"
+)
+
+type Transactor interface {
+	WithinTx(ctx context.Context, fn func(ctx context.Context) error) error
+}
+
+// Locker takes a named exclusive lock for the rest of the transaction.
+type Locker interface {
+	Lock(ctx context.Context, name string) error
+}
+
+type PasswordHasher interface {
+	Hash(ctx context.Context, p domain.Password) (domain.PasswordHash, error)
+	// needsRehash means the hash uses an old scheme and should be replaced.
+	Verify(ctx context.Context, hash domain.PasswordHash, plain string) (ok, needsRehash bool, err error)
+}
+
+type Notifier interface {
+	Notify(ctx context.Context, n domain.Notification) error
+}

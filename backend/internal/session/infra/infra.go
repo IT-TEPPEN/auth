@@ -1,0 +1,45 @@
+// Package infra is the public entry point of the session context's infrastructure layer.
+package infra
+
+import (
+	"context"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/IT-TEPPEN/auth/internal/platform/database"
+	"github.com/IT-TEPPEN/auth/internal/session/infra/internal/postgres"
+	"github.com/IT-TEPPEN/auth/internal/session/infra/internal/token"
+)
+
+// Tokens (internal/token)
+
+type (
+	Purpose = token.Purpose
+	Keys    = token.Keys
+	Manager = token.Manager
+)
+
+const (
+	AccessToken  = token.AccessToken
+	RefreshToken = token.RefreshToken
+)
+
+// lifespan is how long a key signs; tokenLifetime is how long its tokens stay valid.
+func NewKeys(pool *pgxpool.Pool, purpose Purpose, lifespan, tokenLifetime time.Duration) *Keys {
+	return token.NewKeys(pool, purpose, lifespan, tokenLifetime)
+}
+
+func NewManager(keys *Keys, issuer string, lifetime time.Duration) *Manager {
+	return token.NewManager(keys, issuer, lifetime)
+}
+
+func DeleteExpiredKeys(ctx context.Context, pool *pgxpool.Pool) error {
+	return token.DeleteExpiredKeys(ctx, pool)
+}
+
+// Repositories (internal/postgres)
+
+type Sessions = postgres.Sessions
+
+func NewSessions(db *database.DB) *Sessions { return postgres.NewSessions(db) }

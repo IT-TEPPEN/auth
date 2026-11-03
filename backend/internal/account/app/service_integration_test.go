@@ -1,0 +1,377 @@
+//go:build integration
+
+// External test package: infra imports app to implement its ports.
+package app_test
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/IT-TEPPEN/auth/internal/account/app"
+	"github.com/IT-TEPPEN/auth/internal/account/domain"
+	"github.com/IT-TEPPEN/auth/internal/account/infra"
+	"github.com/IT-TEPPEN/auth/internal/platform/database"
+	"github.com/IT-TEPPEN/auth/internal/platform/pgtest"
+)
+
+var pg *pgtest.Server
+
+func TestMain(m *testing.M) {
+	ctx := context.Background()
+	var err error
+	if pg, err = pgtest.Start(ctx); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	code := m.Run()
+	pg.Stop(ctx)
+	os.Exit(code)
+}
+
+type sentMail struct {
+	mu       sync.Mutex
+	messages []domain.Notification
+}
+
+func (s *sentMail) Notify(_ context.Context, n domain.Notification) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.messages = append(s.messages, n)
+	return nil
+}
+
+func (s *sentMail) subjects() string {
+	var out []string
+	for _, m := range s.messages {
+		out = append(out, m.Subject())
+	}
+	return strings.Join(out, ",")
+}
+
+func (s *sentMail) linkCode(t *testing.T) string {
+	t.Helper()
+	body := s.messages[len(s.messages)-1].Body()
+	start, end := strings.Index(body, "code="), strings.Index(body, "\n※")
+	if start < 0 || end < 0 {
+		t.Fatalf("リンクがありません: %s", body)
+	}
+	return body[start+5 : end]
+}
+
+type fixture struct {
+	svc      *app.Service
+	pool     *pgxpool.Pool
+	accounts *infra.Accounts
+	mail     *sentMail
+}
+
+func newFixture(t *testing.T) fixture {
+	t.Helper()
+	pool := pg.Connect(t, pg.NewDatabase(t))
+	if _, err := database.Migrate(context.Background(), pool); err != nil {
+		t.Fatal(err)
+	}
+	db := database.NewDB(pool)
+	f := fixture{pool: pool, accounts: infra.NewAccounts(db), mail: &sentMail{}}
+	f.svc = app.NewService(app.Deps{
+		Tx: db, Locker: db, Accounts: f.accounts,
+		Attempts: infra.NewSignInAttempts(db), PasswordTokens: infra.NewPasswordTokens(db),
+		Codes: infra.NewVerificationCodes(db), Hasher: infra.Hasher{}, Notifier: f.mail,
+		APHost: "auth.example.com",
+	})
+	return f
+}
+
+func (f fixture) count(t *testing.T, table string) int {
+	t.Helper()
+	var n int
+	if err := f.pool.QueryRow(context.Background(), "SELECT count(*) FROM "+table).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// Startup admin
+
+func TestEnsureAdminCreatesAccountAndProfile(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+
+	res, err := f.svc.EnsureAdmin(ctx, "admin@example.com", "admin-password")
+	if err != nil || !res.AccountCreated || !res.ProfileCreated {
+		t.Fatalf("res=%+v err=%v", res, err)
+	}
+	a, err := f.accounts.FindByEmail(ctx, "admin@example.com")
+	if err != nil || a == nil {
+		t.Fatal(err)
+	}
+	if !a.EmailVerified() || !a.IsAdmin() || a.Profile().EmployeeNum().String() != "admin" || a.Profile().LastName().String() != "admin" {
+		t.Errorf("admin = %+v", a.Snapshot())
+	}
+	if !strings.HasPrefix(a.PasswordHash().String(), "$argon2id$") {
+		t.Errorf("hash = %s", a.PasswordHash())
+	}
+	if _, err := f.svc.SignIn(ctx, "admin@example.com", "admin-password", app.Origin{}); err != nil {
+		t.Errorf("作った管理者でサインインできません: %v", err)
+	}
+}
+
+func TestEnsureAdminKeepsExistingPassword(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	if _, err := f.svc.EnsureAdmin(ctx, "admin@example.com", "first-password"); err != nil {
+		t.Fatal(err)
+	}
+
+	// A different password on restart does not overwrite the existing one (as the Python version).
+	res, err := f.svc.EnsureAdmin(ctx, "admin@example.com", "second-password")
+	if err != nil || res.AccountCreated || res.ProfileCreated {
+		t.Fatalf("res=%+v err=%v", res, err)
+	}
+	if _, err := f.svc.SignIn(ctx, "admin@example.com", "first-password", app.Origin{}); err != nil {
+		t.Errorf("元のパスワードでサインインできません: %v", err)
+	}
+}
+
+func TestEnsureAdminAddsProfileToExistingAccount(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	// Only the account exists, e.g. after a migration.
+	if _, err := f.pool.Exec(ctx, `INSERT INTO users (email, password_hash) VALUES ('admin@example.com', '$legacy-sha256$s$00')`); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := f.svc.EnsureAdmin(ctx, "admin@example.com", "admin-password")
+	if err != nil || res.AccountCreated || !res.ProfileCreated {
+		t.Fatalf("res=%+v err=%v", res, err)
+	}
+	a, _ := f.accounts.FindByEmail(ctx, "admin@example.com")
+	if !a.IsAdmin() || !a.Initialized() || a.PasswordHash().String() != "$legacy-sha256$s$00" {
+		t.Errorf("admin = %+v", a.Snapshot())
+	}
+}
+
+func TestEnsureAdminRejectsInvalidSettings(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+
+	// The admin password follows the same 8-character minimum.
+	if _, err := f.svc.EnsureAdmin(ctx, "admin@example.com", "short"); err == nil || !strings.Contains(err.Error(), "APP_ADMIN_PASSWORD") {
+		t.Errorf("短いパスワード: err = %v", err)
+	}
+	if _, err := f.svc.EnsureAdmin(ctx, "not-an-email", "admin-password"); err == nil || !strings.Contains(err.Error(), "APP_ADMIN_EMAIL") {
+		t.Errorf("正しくないメールアドレス: err = %v", err)
+	}
+	if n := f.count(t, "users"); n != 0 {
+		t.Errorf("users = %d", n)
+	}
+}
+
+func TestEnsureAdminConcurrentStartup(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+
+	var wg sync.WaitGroup
+	errs := make(chan error, 4)
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := f.svc.EnsureAdmin(ctx, "admin@example.com", "admin-password")
+			errs <- err
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Error(err)
+		}
+	}
+	if n := f.count(t, "users"); n != 1 {
+		t.Errorf("users = %d", n)
+	}
+}
+
+// ID issuance
+
+// IDs are issued before saving and continue after migrated IDs.
+func TestNextIDContinuesSequence(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	if _, err := f.pool.Exec(ctx, `INSERT INTO users (id, email, password_hash) VALUES (41, 'old@example.com', 'x');
+		SELECT setval(pg_get_serial_sequence('users', 'id'), 41)`); err != nil {
+		t.Fatal(err)
+	}
+
+	a, err := f.svc.SignUp(ctx, "new@example.com", "right-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.ID().Int64() != 42 {
+		t.Errorf("id = %d", a.ID())
+	}
+}
+
+// Sign-in
+
+func TestSignInWithLegacyPasswordRehashes(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	sum := sha256.Sum256([]byte("Salt012345" + "legacy-pass"))
+	if _, err := f.pool.Exec(ctx, `INSERT INTO users (email, email_verified, password_hash) VALUES ('old@example.com', true, $1)`,
+		infra.Legacy("Salt012345", hex.EncodeToString(sum[:]))); err != nil {
+		t.Fatal(err)
+	}
+
+	a, err := f.svc.SignIn(ctx, "old@example.com", "legacy-pass", app.Origin{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Email().String() != "old@example.com" || a.Initialized() {
+		t.Errorf("account = %+v", a.Snapshot())
+	}
+	saved, _ := f.accounts.FindByEmail(ctx, "old@example.com")
+	if !strings.HasPrefix(saved.PasswordHash().String(), "$argon2id$") {
+		t.Errorf("保存し直されていません: %s", saved.PasswordHash())
+	}
+	if _, err := f.svc.SignIn(ctx, "old@example.com", "legacy-pass", app.Origin{}); err != nil {
+		t.Errorf("保存し直した後: err = %v", err)
+	}
+}
+
+func TestSignInLocksAfterFiveFailuresAndResetUnlocks(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	if _, err := f.svc.SignUp(ctx, "user@example.com", "right-password"); err != nil {
+		t.Fatal(err)
+	}
+
+	for i := 0; i < 5; i++ {
+		if _, err := f.svc.SignIn(ctx, "user@example.com", "wrong", app.Origin{}); !errors.Is(err, app.ErrSignInFailed) {
+			t.Fatalf("%d 回目: err = %v", i+1, err)
+		}
+	}
+	if _, err := f.svc.SignIn(ctx, "user@example.com", "right-password", app.Origin{}); !errors.Is(err, app.ErrSignInFailed) {
+		t.Errorf("ロック後: err = %v", err)
+	}
+	if got := f.mail.subjects(); got != "3回連続でログインに失敗しました,アカウントがロックされました" {
+		t.Errorf("メール: %s", got)
+	}
+
+	// A password reset unlocks the account.
+	if err := f.svc.SendPasswordResetLink(ctx, "user@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	code := f.mail.linkCode(t)
+	next, _, err := f.svc.ExchangeResetCode(ctx, code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.ResetPassword(ctx, next, "brand-new-password"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.SignIn(ctx, "user@example.com", "brand-new-password", app.Origin{}); err != nil {
+		t.Errorf("再設定後: err = %v", err)
+	}
+	// Both the link code and the reset token are single-use.
+	if _, _, err := f.svc.ExchangeResetCode(ctx, code); !errors.Is(err, app.ErrPasswordTokenNotFound) {
+		t.Errorf("リンクの再利用: err = %v", err)
+	}
+	if err := f.svc.ResetPassword(ctx, next, "another-password"); !errors.Is(err, app.ErrPasswordTokenNotFound) {
+		t.Errorf("トークンの再利用: err = %v", err)
+	}
+}
+
+func TestResetPasswordKeepsTokenWhenPasswordIsInvalid(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	if _, err := f.svc.SignUp(ctx, "user@example.com", "right-password"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.SendPasswordResetLink(ctx, "user@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	next, _, err := f.svc.ExchangeResetCode(ctx, f.mail.linkCode(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var ve *domain.ValidationError
+	if err := f.svc.ResetPassword(ctx, next, "short"); !errors.As(err, &ve) || ve.Fields[0].Field != "password" {
+		t.Fatalf("短いパスワード: err = %v", err)
+	}
+	// A failed attempt changes nothing, so the same token can be retried.
+	if err := f.svc.ResetPassword(ctx, next, "long-enough-password"); err != nil {
+		t.Errorf("やり直し: err = %v", err)
+	}
+}
+
+func TestCreateUserIsAtomic(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	admin := app.Actor{AccountID: 1, IsAdmin: true}
+	in := func(email, num string) app.CreateUserInput {
+		last, first := "山田", "太郎"
+		return app.CreateUserInput{Email: &email, ProfileInput: domain.ProfileInput{EmployeeNum: &num, LastName: &last, FirstName: &first}}
+	}
+	if _, err := f.svc.CreateUser(ctx, admin, in("a@example.com", "A001")); err != nil {
+		t.Fatal(err)
+	}
+
+	// A duplicate employee number leaves neither an account nor a password token behind.
+	if _, err := f.svc.CreateUser(ctx, admin, in("b@example.com", "A001")); !errors.Is(err, domain.ErrDuplicateEmployeeNum) {
+		t.Fatalf("err = %v", err)
+	}
+	if n := f.count(t, "users"); n != 1 {
+		t.Errorf("users = %d", n)
+	}
+	if n := f.count(t, "password_tokens"); n != 1 {
+		t.Errorf("password_tokens = %d", n)
+	}
+	if got := f.mail.subjects(); got != "ユーザー作成のお知らせ" {
+		t.Errorf("メール: %s", got)
+	}
+	if _, err := f.svc.CreateUser(ctx, app.Actor{AccountID: 1}, in("c@example.com", "A003")); !errors.Is(err, app.ErrNotAllowedCreateUser) {
+		t.Errorf("管理者でない: err = %v", err)
+	}
+}
+
+func TestVerifyEmail(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	a, err := f.svc.SignUp(ctx, "user@example.com", "right-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor := app.Actor{AccountID: a.ID().Int64()}
+	if err := f.svc.SendVerificationCode(ctx, actor); err != nil {
+		t.Fatal(err)
+	}
+	body := f.mail.messages[0].Body()
+	code := body[strings.Index(body, "[")+1 : strings.Index(body, "]")]
+
+	wrong := "000000"
+	if code == wrong {
+		wrong = "111111"
+	}
+	if err := f.svc.VerifyEmail(ctx, actor, &wrong); !errors.Is(err, app.ErrVerificationCodeMismatch) {
+		t.Errorf("間違い: err = %v", err)
+	}
+	if err := f.svc.VerifyEmail(ctx, actor, &code); err != nil {
+		t.Fatal(err)
+	}
+	saved, _ := f.accounts.FindByID(ctx, a.ID())
+	if !saved.EmailVerified() {
+		t.Error("検証済みになっていません")
+	}
+}

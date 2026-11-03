@@ -1,0 +1,116 @@
+package model
+
+import (
+	"errors"
+	"time"
+
+	"github.com/IT-TEPPEN/auth/internal/account/domain/internal/value"
+)
+
+// Account is the aggregate root. Its parts (credential, lock state, profile) are named fields
+// that own their rules; no embedding, so their methods are not promoted.
+type Account struct {
+	id         value.ID
+	credential credential
+	lock       lockState
+	admin      bool
+	profile    *value.Profile // nil until the profile is registered
+}
+
+type credential struct {
+	email         value.Email
+	passwordHash  value.PasswordHash
+	emailVerified bool
+}
+
+type lockState struct {
+	locked   bool
+	lockedAt *time.Time
+}
+
+// SignUp creates a self-registered account with an unverified email.
+func SignUp(id value.ID, email value.Email, hash value.PasswordHash) (*Account, error) {
+	if id.IsZero() {
+		return nil, value.ErrInvalidID
+	}
+	if hash.IsZero() {
+		return nil, value.ErrInvalidPasswordHash
+	}
+	return &Account{id: id, credential: credential{email: email, passwordHash: hash}}, nil
+}
+
+// CreateByAdmin creates an account with a verified email and an unusable password,
+// which the user replaces through the emailed link.
+func CreateByAdmin(id value.ID, email value.Email, unusable value.PasswordHash, profile *value.Profile) (*Account, error) {
+	if id.IsZero() {
+		return nil, value.ErrInvalidID
+	}
+	if unusable.IsZero() {
+		return nil, value.ErrInvalidPasswordHash
+	}
+	if profile == nil {
+		return nil, errors.New("ユーザー情報が必要です")
+	}
+	return &Account{id: id, credential: credential{email: email, passwordHash: unusable, emailVerified: true}, profile: profile}, nil
+}
+
+// NewAdmin creates the startup admin (verified email, profile "admin").
+func NewAdmin(id value.ID, email value.Email, hash value.PasswordHash) (*Account, error) {
+	a, err := CreateByAdmin(id, email, hash, value.AdminProfile())
+	if err != nil {
+		return nil, err
+	}
+	a.admin = true
+	return a, nil
+}
+
+func (a *Account) ID() value.ID { return a.id }
+
+func (a *Account) Email() value.Email { return a.credential.email }
+
+func (a *Account) EmailVerified() bool { return a.credential.emailVerified }
+
+func (a *Account) PasswordHash() value.PasswordHash { return a.credential.passwordHash }
+
+func (a *Account) IsAdmin() bool { return a.admin }
+
+func (a *Account) Profile() *value.Profile { return a.profile }
+
+func (a *Account) Initialized() bool { return a.profile != nil }
+
+func (a *Account) CanSignIn() bool { return !a.lock.locked }
+
+func (a *Account) VerifyEmail() { a.credential.emailVerified = true }
+
+// ChangePassword also unlocks the account (unlock by password reset).
+func (a *Account) ChangePassword(hash value.PasswordHash) error {
+	if hash.IsZero() {
+		return value.ErrInvalidPasswordHash
+	}
+	a.credential.passwordHash = hash
+	a.lock.locked = false
+	return nil
+}
+
+// Rehash stores the same password with a newer scheme and keeps the lock state.
+func (a *Account) Rehash(hash value.PasswordHash) error {
+	if hash.IsZero() {
+		return value.ErrInvalidPasswordHash
+	}
+	a.credential.passwordHash = hash
+	return nil
+}
+
+func (a *Account) Lock(now time.Time) {
+	a.lock = lockState{locked: true, lockedAt: &now}
+}
+
+// AddAdminProfile turns an account without a profile into the admin (startup only).
+func (a *Account) AddAdminProfile() error {
+	if a.profile != nil {
+		return ErrProfileExists
+	}
+	a.profile = value.AdminProfile()
+	a.admin = true
+	return nil
+}

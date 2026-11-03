@@ -1,5 +1,4 @@
-# API サーバー（Go 版）のイメージ。
-# 現行の Python 版と同じく、ポート 8000 で待ち受ける。
+# Listens on port 8000, like the Python version.
 FROM golang:1.23-alpine AS build
 
 WORKDIR /src

@@ -3,8 +3,8 @@
 Go 版は、Python 版（[IT-TEPPEN/authentication](https://github.com/IT-TEPPEN/authentication) の `auth-api`）とは別の、
 新しいスキーマを使う。切り替えるときに、Python 版のデータベースからデータを移す（`server import-legacy`）。
 
-- スキーマ: [`backend/internal/infrastructure/database/migrations/`](../../backend/internal/infrastructure/database/migrations/)
-- データ移行: [`backend/internal/infrastructure/legacyimport/`](../../backend/internal/infrastructure/legacyimport/)
+- スキーマ: [`backend/internal/platform/database/migrations/`](../../backend/internal/platform/database/migrations/)
+- データ移行: [`backend/internal/legacy/`](../../backend/internal/legacy/)
 
 ## マイグレーション
 
@@ -61,6 +61,7 @@ server import-legacy            # 本番の移行
 ```
 
 - 移行先は、マイグレーション済みで空のデータベースにする（空でなければ何もしない）
+  - `server import-legacy` は、マイグレーションを適用してから移行する。**移行の前に Go 版のサーバーを起動しない**（起動時に管理者のアカウントを作るため、移行先が空でなくなる）
 - 移行元は 1 つのスナップショットとして読む。移行先は 1 つのトランザクションで書くので、途中で失敗しても何も書き込まない
 - テーブルごとに、移行元の件数・移した件数・移さなかった件数（理由ごと）を表示し、合わないときは失敗にする
 - 移した ID の続きから採番する
@@ -70,15 +71,15 @@ server import-legacy            # 本番の移行
 1. 新しいインフラに、空の PostgreSQL と Go 版を用意する
 2. 本番の Python 版のデータベースに対して `server import-legacy -dry-run` を実行し、件数と移さない行を確認する
 3. Python 版を止める（または読み取り専用にする）
-4. `server import-legacy` を実行する
-5. Go 版に切り替える
+4. `server import-legacy` を実行する（Go 版のサーバーはまだ起動しない）
+5. Go 版のサーバーを起動し、切り替える。管理者（`APP_ADMIN_EMAIL`）は移したデータにあるので、新しくは作られない
 6. 問題があれば Python 版に戻す。Python 版のデータベースは変更しないので、そのまま戻せる。ただし、切り替え後に Go 版に書き込まれたデータは戻らない
 
 ## テスト
 
 | テスト | 内容 |
 | --- | --- |
-| `go test -tags integration ./internal/infrastructure/...`（`make test-integration`） | PostgreSQL と Python 版のイメージで、マイグレーションとデータ移行を確かめる。移行元は Python 版の Alembic で作り、代表的なデータを入れる |
+| `go test -tags integration ./internal/...`（`make test-integration`） | PostgreSQL と Python 版のイメージで、マイグレーションとデータ移行を確かめる。移行元は Python 版の Alembic で作り、代表的なデータを入れる |
 | `scripts/legacy_import_check.py` | Python 版の API で実際にデータを作り、移せることを確かめる（ID の形式や日時の文字列など、Python 版が実際に保存する形で確かめるため） |
 
 どちらも CI の Backend ワークフローで実行する。

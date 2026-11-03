@@ -6,7 +6,9 @@
 *.dylib
 bin/
 tmp/
-server
+# Binary from go build ./cmd/server (not the cmd/server directory)
+/server
+/backend/server
 
 # Test binary, built with `go test -c`
 *.test
@@ -54,3 +56,8 @@ frontend/dist/
 
 # Docker
 .dockerignore
+# Python (scripts/, api-tester)
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/

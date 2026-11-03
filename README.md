@@ -81,6 +81,23 @@ Go 版は、現行の Python 版（[IT-TEPPEN/authentication](https://github.com
 Go 版は新しいスキーマを使い、切り替えるときに Python 版のデータベースからデータを移す（`server import-legacy`）。
 スキーマの設計、Python 版との対応表、切り替えの手順は [docs/database](./docs/database/) を参照。
 
+### バックエンドの構成
+
+DDD の層（domain・application・infrastructure・interfaces）と、どこで何を確かめるかは [docs/backend-architecture.md](./docs/backend-architecture.md) を参照。
+
+### 実装済みの API と、Python 版との違い
+
+実装済み: `/api/auth`（サインアップ、サインイン、サインアウト、リフレッシュ、ユーザー作成、メール検証、パスワード再設定・変更）、`/api/tokens/jwks`。
+エラーコード、メールの文面、Cookie、アカウントロックの条件などは Python 版と同じにしている。違いは次のとおり。
+
+| 項目 | Python 版 | Go 版 |
+| --- | --- | --- |
+| パスワードの保存 | salt 付きの SHA-256 | argon2id。移したパスワードはサインインに成功したときに保存し直す |
+| トークンや salt の乱数 | 暗号用ではない乱数（`random`） | 暗号用の乱数（`crypto/rand`） |
+| 署名鍵の作り直し | 作り直すと古い鍵を消すため、直前に発行したトークンが使えなくなる | 古い鍵も、その鍵で発行したトークンの期限までは検証に使う |
+| SMTP の証明書 | 検証しない | 既定では同じく検証しない。`SMTP_TLS_VERIFY=true` で検証する |
+| 形式が不正なトークン | 500 になることがある | 401（`UTK201`） |
+
 ### 手元で試す
 
 Docker が必要。

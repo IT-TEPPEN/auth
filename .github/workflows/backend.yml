@@ -26,9 +26,9 @@ jobs:
           cache-dependency-path: backend/go.sum
       - run: go vet ./...
       - run: go test ./...
-      # マイグレーションと、Python 版からのデータ移行を、PostgreSQL と Python 版のイメージで確かめる
+      # Migrations and the data migration, against PostgreSQL and the Python version's image
       - name: Integration test (PostgreSQL + Python image)
-        run: go test -tags integration ./internal/infrastructure/...
+        run: go test -tags integration ./internal/...
 
   compat-test:
     name: Compatibility test (api-tester)
@@ -39,8 +39,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # IT-TEPPEN/authentication は private のため、読み取り用のトークンが必要。
-      # Secrets の AUTHENTICATION_REPO_TOKEN が未登録なら、このジョブは警告を出して何もしない。
+      # IT-TEPPEN/authentication is private. Without the AUTHENTICATION_REPO_TOKEN secret,
+      # this job only prints a warning.
       - name: Check token
         id: token
         env:
@@ -53,7 +53,7 @@ jobs:
             echo "ok=false" >> "$GITHUB_OUTPUT"
           fi
 
-      # 現行の Python 版の動きを検証しているテスト集を、そのまま Go 版に流す
+      # Run the tests written against the Python version on the Go version
       - uses: actions/checkout@v4
         if: steps.token.outputs.ok == 'true'
         with:
@@ -84,22 +84,22 @@ jobs:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
 
-      # Python 版の API で作ったデータを、Go 版の import-legacy で移せること（必須）
+      # Data created through the Python version's API must import with import-legacy (required)
       - name: Legacy data import check (required)
         if: steps.token.outputs.ok == 'true'
         env:
           API_TESTER_DIR: authentication/api-tester
-          # 移行元として Python 版を起動する
+          # the Python version is the import source
           TARGET_IMAGE: iteppen/auth-back:0.0.16
         run: python scripts/legacy_import_check.py
 
-      # 起動してヘルスチェックに応答することは、今の時点でも必須にする
+      # Startup and health check are already required
       - name: Startup check (required)
         if: steps.token.outputs.ok == 'true'
         working-directory: authentication/api-tester
         run: pytest "tests/base/test_health_check.py::test_正常系_ヘルスチェックが200を返す"
 
-      # 移行の途中なので、全体の結果は失敗にせず、進み具合として表示する
+      # The port is in progress, so the full suite reports progress instead of failing
       - name: Full suite (progress)
         if: steps.token.outputs.ok == 'true'
         working-directory: authentication/api-tester

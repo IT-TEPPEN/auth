@@ -1,6 +1,6 @@
-"""api-tester の JUnit XML から、互換テストの進み具合を Markdown で出力する。
+"""Print api-tester progress as Markdown from its JUnit XML.
 
-使い方: python scripts/compat_summary.py report.xml >> "$GITHUB_STEP_SUMMARY"
+Usage: python scripts/compat_summary.py report.xml >> "$GITHUB_STEP_SUMMARY"
 """
 
 import sys
@@ -13,7 +13,7 @@ def main(path: str) -> None:
     by_area: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
 
     for case in root.iter("testcase"):
-        # classname は "tests.auth.test_サインイン" のような形
+        # e.g. "tests.auth.test_サインイン"
         parts = (case.get("classname") or "").split(".")
         area = parts[1] if len(parts) > 2 else "(other)"
         kinds = {child.tag for child in case}

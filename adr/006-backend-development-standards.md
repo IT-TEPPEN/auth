@@ -1,7 +1,7 @@
 # ADR-006: Backend Development Standards (DDD & TDD)
 
 ## Status
-Accepted
+Accepted（「ディレクトリ構造」と「レイヤー設計」は [ADR-007](./007-backend-package-structure.md) で置き換え）
 
 ## Context
 バックエンド開発において、チーム開発の効率性と品質を確保するため、Domain-Driven Design (DDD) とTest-Driven Development (TDD) を基盤とした開発標準を策定する必要がある。これにより、一貫性のあるコード品質とアーキテクチャの維持を実現する。
@@ -17,6 +17,10 @@ Accepted
 - **責任の分離** - 各レイヤーの責任を明確に分離する
 
 #### ディレクトリ構造
+
+> この節と次の「レイヤー設計」は [ADR-007](./007-backend-package-structure.md) で置き換えた。
+> 層を最上位に置くのではなく、境界づけられたコンテキストを最上位にし、その中で層を分ける。以下は経緯として残す。
+
 ```
 backend/
 ├── cmd/                    # エントリポイント
@@ -113,6 +117,14 @@ internal/
 - インターフェース名は `-er` 接尾辞を使用（例：`UserRepository` → `UserRepositorier`ではなく標準的な`UserRepository`）
 - エラーハンドリングはGo言語の慣例に従う
 
+#### コメント
+- **コードのコメントは英語で書く。** Go・SQL・スクリプト・Dockerfile・CI などの設定ファイルが対象。ドキュメント（`docs/`・`adr/`・README）は日本語のままでよい。
+- **必要なコメントだけを書く。** 名前・型・シグネチャを読めば分かることは書かない。
+  - 書かない例: `// Save は Repository の実装`、`// NewX は X を作る`、getter の説明、`// ---- エラー ----` のような見出しの言い換え
+  - 書く例: そうしている理由、Python 版との互換のための動き、守るべき決まり（例: `Restore...` を呼んでよい場所）、単位や形式など、コードから読み取れないこと
+- 公開している名前すべてにドキュメントコメントを付ける、という golint の決まりは採らない。
+- エラーメッセージやテストの失敗メッセージは文字列であり、この決まりの対象外。
+
 ### 4. 依存性注入（Dependency Injection）
 
 #### 基本方針
@@ -134,6 +146,8 @@ func NewUserService(userRepo UserRepository) *UserService {
 ```
 
 ### 5. エラーハンドリング
+
+> この節は [ADR-008](./008-error-handling.md) で置き換えた。
 
 #### 標準的なパターン
 - `error` インターフェースの使用
