@@ -12,7 +12,7 @@ type (
 	Transactor   = port.Transactor
 	Locker       = port.Locker
 	Names        = port.Names
-	NameReader   = port.NameReader
+	NameHistory  = port.NameHistory
 	Member       = port.Member
 	MemberReader = port.MemberReader
 )
@@ -31,7 +31,6 @@ func NewService(d Deps) *Service { return usecase.NewService(d) }
 // Errors
 
 var (
-	ErrNotFound         = usecase.ErrNotFound
 	ErrNotAllowedAdd    = usecase.ErrNotAllowedAdd
 	ErrNotAllowedRemove = usecase.ErrNotAllowedRemove
 )

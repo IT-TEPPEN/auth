@@ -15,14 +15,12 @@ type Locker interface {
 
 type Names struct {
 	Name     string
-	FullName string // names from the root down to this organization, joined by spaces; empty if it is deleted
+	FullName string // names from the top level down to this organization, joined by spaces; empty if it is deleted
 }
 
-// NameReader also returns the names of deleted organizations, as the Python version does.
-type NameReader interface {
-	// Names returns nil if the organization does not exist.
-	Names(ctx context.Context, id int64) (*Names, error)
-	// NamesOf returns the names of the organizations that exist, by ID.
+// NameHistory reads names of organizations, deleted ones included (they stay in issued tokens and user details).
+type NameHistory interface {
+	// NamesOf returns the names by ID; unknown IDs are left out.
 	NamesOf(ctx context.Context, ids []int64) (map[int64]string, error)
 }
 

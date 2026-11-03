@@ -14,7 +14,7 @@ import (
 )
 
 var errorCodes = []httpx.ErrorCode{
-	{Err: app.ErrNotFound, Status: http.StatusNotFound, Code: "UOR002", Message: "組織が見つかりません。"},
+	{Err: domain.ErrNotFound, Status: http.StatusNotFound, Code: "UOR002", Message: "組織が見つかりません。"},
 	{Err: app.ErrNotAllowedAdd, Status: http.StatusForbidden, Code: "UOR101", Message: "組織の追加が許可されていません。"},
 	{Err: domain.ErrParentNotFound, Status: http.StatusBadRequest, Code: "UOR102", Message: "親組織が存在しないため、組織の追加ができません。"},
 	{Err: domain.ErrDuplicateName, Status: http.StatusConflict, Code: "UOR103", Message: "同じ名前の組織が既に存在するため、組織の追加ができません。"},

@@ -116,7 +116,7 @@ func (h *Handler) tree(c *gin.Context, read func(context.Context, int64) ([]*dom
 // minimum matches ReadMinimum in the Python version.
 func minimum(o *domain.Organization) gin.H {
 	var parent *int64
-	if p := o.Parent(); p != nil {
+	if p := o.ParentID(); p != nil {
 		v := p.Int64()
 		parent = &v
 	}

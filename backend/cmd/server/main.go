@@ -86,7 +86,7 @@ func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool) {
 		Tx:            db,
 		Locker:        db,
 		Organizations: orginfra.NewOrganizations(db),
-		Names:         orginfra.NewNames(db),
+		History:       orginfra.NewNames(db),
 		Members:       members,
 	})
 

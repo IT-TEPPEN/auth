@@ -2,9 +2,8 @@ package usecase
 
 import "errors"
 
-// httpapi maps these errors to HTTP responses.
+// httpapi maps these errors to HTTP responses. A missing organization is domain.ErrNotFound.
 var (
-	ErrNotFound         = errors.New("組織が見つかりません")
 	ErrNotAllowedAdd    = errors.New("組織の追加が許可されていません")
 	ErrNotAllowedRemove = errors.New("組織の削除が許可されていません")
 )

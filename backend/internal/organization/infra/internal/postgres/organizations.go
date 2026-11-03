@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"errors"
 
 	"github.com/jackc/pgx/v5"
 
@@ -24,90 +23,49 @@ func (r *Organizations) NextID(ctx context.Context) (_ domain.ID, err error) {
 	return domain.RestoreID(id), err
 }
 
-func (r *Organizations) List(ctx context.Context) (_ []*domain.Organization, err error) {
-	defer derrors.Wrap(&err, "organization.Organizations.List")
-	return r.query(ctx, `SELECT id, name, parent_id FROM organizations WHERE deleted_at IS NULL ORDER BY id`)
-}
-
-func (r *Organizations) Find(ctx context.Context, id domain.ID) (_ *domain.Organization, err error) {
-	defer derrors.Wrap(&err, "organization.Organizations.Find")
-	orgs, err := r.query(ctx, `SELECT id, name, parent_id FROM organizations WHERE id = $1 AND deleted_at IS NULL`, id.Int64())
-	if err != nil || len(orgs) == 0 {
-		return nil, err
-	}
-	return orgs[0], nil
-}
-
-// Unlike the Python version, deleted organizations are skipped while walking the tree too.
-func (r *Organizations) Ancestors(ctx context.Context, id domain.ID) (_ []*domain.Organization, err error) {
-	defer derrors.Wrap(&err, "organization.Organizations.Ancestors")
-	return r.query(ctx, `
-WITH RECURSIVE chain AS (
-    SELECT id, name, parent_id, 0 AS layer FROM organizations WHERE id = $1 AND deleted_at IS NULL
-    UNION ALL
-    SELECT o.id, o.name, o.parent_id, c.layer - 1
-      FROM organizations o JOIN chain c ON o.id = c.parent_id
-     WHERE o.deleted_at IS NULL
-)
-SELECT id, name, parent_id FROM chain ORDER BY layer`, id.Int64())
-}
-
-func (r *Organizations) Descendants(ctx context.Context, id domain.ID) (_ []*domain.Organization, err error) {
-	defer derrors.Wrap(&err, "organization.Organizations.Descendants")
-	return r.query(ctx, `
-WITH RECURSIVE tree AS (
-    SELECT id, name, parent_id, 0 AS layer FROM organizations WHERE id = $1 AND deleted_at IS NULL
-    UNION ALL
-    SELECT o.id, o.name, o.parent_id, t.layer + 1
-      FROM organizations o JOIN tree t ON o.parent_id = t.id
-     WHERE o.deleted_at IS NULL
-)
-SELECT id, name, parent_id FROM tree ORDER BY layer, id`, id.Int64())
-}
-
-func (r *Organizations) Create(ctx context.Context, o *domain.Organization) (err error) {
-	defer derrors.Wrap(&err, "organization.Organizations.Create")
-	var parent *int64
-	if p := o.Parent(); p != nil {
-		v := p.Int64()
-		parent = &v
-	}
-	_, err = r.db.Q(ctx).Exec(ctx, `INSERT INTO organizations (id, name, parent_id) VALUES ($1, $2, $3)`,
-		o.ID().Int64(), o.Name().String(), parent)
-	return err
-}
-
-// Delete keeps the row (Python version: delete_flag) so that names in issued tokens and history stay readable.
-func (r *Organizations) Delete(ctx context.Context, id domain.ID) (err error) {
-	defer derrors.Wrap(&err, "organization.Organizations.Delete")
-	_, err = r.db.Q(ctx).Exec(ctx,
-		`UPDATE organizations SET deleted_at = now(), updated_at = now() WHERE id = $1 AND deleted_at IS NULL`, id.Int64())
-	return err
-}
-
-func (r *Organizations) query(ctx context.Context, sql string, args ...any) ([]*domain.Organization, error) {
-	rows, err := r.db.Q(ctx).Query(ctx, sql, args...)
+func (r *Organizations) Load(ctx context.Context) (_ *domain.Hierarchy, err error) {
+	defer derrors.Wrap(&err, "organization.Organizations.Load")
+	rows, err := r.db.Q(ctx).Query(ctx, `SELECT id, name, parent_id FROM organizations WHERE deleted_at IS NULL`)
 	if err != nil {
 		return nil, err
 	}
-	orgs, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (*domain.Organization, error) {
-		var (
-			id     int64
-			name   string
-			parent *int64
-		)
-		if err := row.Scan(&id, &name, &parent); err != nil {
-			return nil, err
-		}
-		var p *domain.ID
-		if parent != nil {
-			v := domain.RestoreID(*parent)
-			p = &v
-		}
-		return domain.RestoreOrganization(domain.RestoreID(id), domain.RestoreName(name), p), nil
+	saved, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.Snapshot, error) {
+		var s domain.Snapshot
+		err := row.Scan(&s.ID, &s.Name, &s.ParentID)
+		return s, err
 	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
+	if err != nil {
+		return nil, err
 	}
-	return orgs, err
+	return domain.RestoreHierarchy(saved), nil
+}
+
+// Deleted organizations keep their row (Python version: delete_flag), so their names stay readable.
+func (r *Organizations) Save(ctx context.Context, h *domain.Hierarchy) (err error) {
+	defer derrors.Wrap(&err, "organization.Organizations.Save")
+	added, removed := h.PendingChanges()
+	return r.db.WithinTx(ctx, func(ctx context.Context) error {
+		for _, id := range removed {
+			if _, err := r.db.Q(ctx).Exec(ctx,
+				`UPDATE organizations SET deleted_at = now(), updated_at = now() WHERE id = $1 AND deleted_at IS NULL`,
+				id.Int64()); err != nil {
+				return err
+			}
+		}
+		for _, o := range added {
+			var parent *int64
+			if p := o.ParentID(); p != nil {
+				v := p.Int64()
+				parent = &v
+			}
+			if _, err := r.db.Q(ctx).Exec(ctx, `INSERT INTO organizations (id, name, parent_id) VALUES ($1, $2, $3)`,
+				o.ID().Int64(), o.Name().String(), parent); err != nil {
+				if constraint, ok := database.UniqueViolation(err); ok && constraint == "organizations_sibling_name_key" {
+					return domain.ErrDuplicateName
+				}
+				return err
+			}
+		}
+		return nil
+	})
 }

@@ -1,4 +1,5 @@
 // Package usecase holds the organization use cases. It may import only domain, port and platform/derrors.
+// The hierarchy is small and rarely changed, so each use case loads it whole (ADR-009).
 package usecase
 
 import (
@@ -14,7 +15,7 @@ type Deps struct {
 	Tx            port.Transactor
 	Locker        port.Locker
 	Organizations domain.Repository
-	Names         port.NameReader
+	History       port.NameHistory
 	Members       port.MemberReader
 }
 
@@ -33,19 +34,27 @@ type Detail struct {
 	Members      []port.Member
 }
 
-// treeLock serializes changes to the tree, so that two additions cannot both pass the duplicate check.
-const treeLock = "organization.tree"
+// hierarchyLock serializes changes, so that each change is checked against the latest hierarchy.
+const hierarchyLock = "organization.hierarchy"
 
 func (s *Service) List(ctx context.Context) (_ []*domain.Organization, err error) {
 	defer derrors.Wrap(&err, "organization.Service.List")
-	return s.d.Organizations.List(ctx)
+	h, err := s.d.Organizations.Load(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return h.All(), nil
 }
 
 func (s *Service) Detail(ctx context.Context, id int64) (_ *Detail, err error) {
 	defer derrors.Wrap(&err, "organization.Service.Detail")
-	o, err := s.find(ctx, id)
+	h, oid, err := s.load(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	o := h.Find(oid)
+	if o == nil {
+		return nil, domain.ErrNotFound
 	}
 	members, err := s.d.Members.Members(ctx, id)
 	if err != nil {
@@ -57,28 +66,21 @@ func (s *Service) Detail(ctx context.Context, id int64) (_ *Detail, err error) {
 // Parents returns the organizations from the top level down to id.
 func (s *Service) Parents(ctx context.Context, id int64) (_ []*domain.Organization, err error) {
 	defer derrors.Wrap(&err, "organization.Service.Parents")
-	return s.tree(ctx, id, s.d.Organizations.Ancestors)
+	h, oid, err := s.load(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return h.Path(oid)
 }
 
 // Children returns id and every organization below it.
 func (s *Service) Children(ctx context.Context, id int64) (_ []*domain.Organization, err error) {
 	defer derrors.Wrap(&err, "organization.Service.Children")
-	return s.tree(ctx, id, s.d.Organizations.Descendants)
-}
-
-func (s *Service) tree(ctx context.Context, id int64, read func(context.Context, domain.ID) ([]*domain.Organization, error)) ([]*domain.Organization, error) {
-	oid, err := domain.NewID(id)
-	if err != nil {
-		return nil, ErrNotFound
-	}
-	orgs, err := read(ctx, oid)
+	h, oid, err := s.load(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	if len(orgs) == 0 {
-		return nil, ErrNotFound
-	}
-	return orgs, nil
+	return h.Subtree(oid)
 }
 
 func (s *Service) Add(ctx context.Context, actor Actor, name string, parent *int64) (_ *domain.Organization, err error) {
@@ -98,33 +100,19 @@ func (s *Service) Add(ctx context.Context, actor Actor, name string, parent *int
 		}
 		parentID = &p
 	}
-	var created *domain.Organization
-	err = s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		if err := s.d.Locker.Lock(ctx, treeLock); err != nil {
-			return err
-		}
-		existing, err := s.d.Organizations.List(ctx)
-		if err != nil {
-			return err
-		}
+	var added *domain.Organization
+	err = s.change(ctx, func(ctx context.Context, h *domain.Hierarchy) error {
 		id, err := s.d.Organizations.NextID(ctx)
 		if err != nil {
 			return err
 		}
-		o, err := domain.NewOrganization(id, n, parentID)
-		if err != nil {
-			return err
-		}
-		if err := domain.CheckAddition(existing, o); err != nil {
-			return err
-		}
-		created = o
-		return s.d.Organizations.Create(ctx, o)
+		added, err = h.Add(id, n, parentID)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	return created, nil
+	return added, nil
 }
 
 func (s *Service) Remove(ctx context.Context, actor Actor, id int64) (err error) {
@@ -132,56 +120,82 @@ func (s *Service) Remove(ctx context.Context, actor Actor, id int64) (err error)
 	if !actor.IsAdmin {
 		return ErrNotAllowedRemove
 	}
-	return s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		if err := s.d.Locker.Lock(ctx, treeLock); err != nil {
-			return err
-		}
-		o, err := s.find(ctx, id)
-		if err != nil {
-			return err
-		}
-		descendants, err := s.d.Organizations.Descendants(ctx, o.ID())
-		if err != nil {
-			return err
-		}
-		if err := domain.CheckRemoval(descendants); err != nil {
-			return err
-		}
-		return s.d.Organizations.Delete(ctx, o.ID())
-	})
+	oid, err := domain.NewID(id)
+	if err != nil {
+		return domain.ErrNotFound
+	}
+	return s.change(ctx, func(_ context.Context, h *domain.Hierarchy) error { return h.Remove(oid) })
 }
 
-// Exists reports whether a not deleted organization has the ID (used by the account context).
+// Exists reports whether an organization in the hierarchy (not deleted) has the ID (used by the account context).
 func (s *Service) Exists(ctx context.Context, id int64) (_ bool, err error) {
 	defer derrors.Wrap(&err, "organization.Service.Exists")
-	o, err := s.find(ctx, id)
-	if errors.Is(err, ErrNotFound) {
+	h, oid, err := s.load(ctx, id)
+	if errors.Is(err, domain.ErrNotFound) {
 		return false, nil
 	}
-	return o != nil, err
+	if err != nil {
+		return false, err
+	}
+	return h.Find(oid) != nil, nil
 }
 
+// Names is used for token claims. A deleted organization keeps its name but has no full name,
+// as in the Python version. It returns nil if the ID was never used.
 func (s *Service) Names(ctx context.Context, id int64) (_ *port.Names, err error) {
 	defer derrors.Wrap(&err, "organization.Service.Names")
-	return s.d.Names.Names(ctx, id)
+	h, oid, err := s.load(ctx, id)
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if o := h.Find(oid); o != nil {
+		full, err := h.FullName(oid)
+		if err != nil {
+			return nil, err
+		}
+		return &port.Names{Name: o.Name().String(), FullName: full}, nil
+	}
+	names, err := s.d.History.NamesOf(ctx, []int64{id})
+	if err != nil {
+		return nil, err
+	}
+	if name, ok := names[id]; ok {
+		return &port.Names{Name: name}, nil
+	}
+	return nil, nil
 }
 
 func (s *Service) NamesOf(ctx context.Context, ids []int64) (_ map[int64]string, err error) {
 	defer derrors.Wrap(&err, "organization.Service.NamesOf")
-	return s.d.Names.NamesOf(ctx, ids)
+	return s.d.History.NamesOf(ctx, ids)
 }
 
-func (s *Service) find(ctx context.Context, id int64) (*domain.Organization, error) {
+// load returns domain.ErrNotFound for an ID that cannot exist.
+func (s *Service) load(ctx context.Context, id int64) (*domain.Hierarchy, domain.ID, error) {
 	oid, err := domain.NewID(id)
 	if err != nil {
-		return nil, ErrNotFound
+		return nil, oid, domain.ErrNotFound
 	}
-	o, err := s.d.Organizations.Find(ctx, oid)
-	if err != nil {
-		return nil, err
-	}
-	if o == nil {
-		return nil, ErrNotFound
-	}
-	return o, nil
+	h, err := s.d.Organizations.Load(ctx)
+	return h, oid, err
+}
+
+// change loads the latest hierarchy under the lock, applies fn and saves the result in one transaction.
+func (s *Service) change(ctx context.Context, fn func(context.Context, *domain.Hierarchy) error) error {
+	return s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		if err := s.d.Locker.Lock(ctx, hierarchyLock); err != nil {
+			return err
+		}
+		h, err := s.d.Organizations.Load(ctx)
+		if err != nil {
+			return err
+		}
+		if err := fn(ctx, h); err != nil {
+			return err
+		}
+		return s.d.Organizations.Save(ctx, h)
+	})
 }

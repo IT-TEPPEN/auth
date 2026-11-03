@@ -39,14 +39,20 @@ var admin = app.Actor{AccountID: 1, IsAdmin: true}
 
 func newService(t *testing.T) *app.Service {
 	t.Helper()
+	svc, _ := newServiceAndDB(t)
+	return svc
+}
+
+func newServiceAndDB(t *testing.T) (*app.Service, *database.DB) {
+	t.Helper()
 	pool := pg.Connect(t, pg.NewDatabase(t))
 	if _, err := database.Migrate(context.Background(), pool); err != nil {
 		t.Fatal(err)
 	}
 	db := database.NewDB(pool)
 	return app.NewService(app.Deps{
-		Tx: db, Locker: db, Organizations: infra.NewOrganizations(db), Names: infra.NewNames(db), Members: noMembers{},
-	})
+		Tx: db, Locker: db, Organizations: infra.NewOrganizations(db), History: infra.NewNames(db), Members: noMembers{},
+	}), db
 }
 
 func add(t *testing.T, svc *app.Service, name string, parent *domain.Organization) *domain.Organization {
@@ -97,7 +103,7 @@ func TestTreeAndRemoval(t *testing.T) {
 	if err := svc.Remove(ctx, admin, section.ID().Int64()); err != nil {
 		t.Errorf("removing a parent whose children are deleted: %v", err)
 	}
-	if _, err := svc.Parents(ctx, team.ID().Int64()); !errors.Is(err, app.ErrNotFound) {
+	if _, err := svc.Parents(ctx, team.ID().Int64()); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("Parents of a deleted organization: %v", err)
 	}
 	list, _ := svc.List(ctx)
@@ -130,5 +136,53 @@ func TestDuplicateNamesAmongSiblingsOnly(t *testing.T) {
 	}
 	if _, err := svc.Add(ctx, app.Actor{AccountID: 2}, "x", nil); !errors.Is(err, app.ErrNotAllowedAdd) {
 		t.Errorf("not admin: %v", err)
+	}
+}
+
+func TestNamesForTokens(t *testing.T) {
+	ctx := context.Background()
+	svc := newService(t)
+	root := add(t, svc, "部", nil)
+	team := add(t, svc, "チーム", root)
+
+	n, err := svc.Names(ctx, team.ID().Int64())
+	if err != nil || n == nil || n.Name != "チーム" || n.FullName != "部 チーム" {
+		t.Errorf("live: %+v, %v", n, err)
+	}
+	if err := svc.Remove(ctx, admin, team.ID().Int64()); err != nil {
+		t.Fatal(err)
+	}
+	// As in the Python version, a deleted organization keeps its name but has no full name.
+	n, err = svc.Names(ctx, team.ID().Int64())
+	if err != nil || n == nil || n.Name != "チーム" || n.FullName != "" {
+		t.Errorf("deleted: %+v, %v", n, err)
+	}
+	if n, err := svc.Names(ctx, 999); err != nil || n != nil {
+		t.Errorf("unknown: %+v, %v", n, err)
+	}
+}
+
+// The unique index catches a duplicate that slipped past the aggregate, e.g. two changes saved without the lock.
+func TestDatabaseRejectsDuplicateSiblings(t *testing.T) {
+	ctx := context.Background()
+	_, db := newServiceAndDB(t)
+	repo := infra.NewOrganizations(db)
+	name, _ := domain.NewName("部")
+
+	h1, _ := repo.Load(ctx)
+	h2, _ := repo.Load(ctx)
+	id1, _ := repo.NextID(ctx)
+	id2, _ := repo.NextID(ctx)
+	if _, err := h1.Add(id1, name, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h2.Add(id2, name, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Save(ctx, h1); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Save(ctx, h2); !errors.Is(err, domain.ErrDuplicateName) {
+		t.Errorf("second save: %v", err)
 	}
 }

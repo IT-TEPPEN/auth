@@ -21,8 +21,8 @@ backend/
     │   ├── infra/       infra.go、internal/: token（JWT・署名鍵・JWKS）・postgres（リフレッシュセッション）
     │   └── httpapi/     httpapi.go、internal/: handler（サインイン状態・サインアウト・リフレッシュ・JWKS・ミドルウェア）・errmap（UTK）
     ├── organization/    組織: 一覧・詳細・親子・追加・削除（/api/organizations）
-    │   ├── domain/      domain.go、internal/: value（ID・名前）・model（組織）・policy（重複と親子の決まり）・repository
-    │   ├── app/         app.go、internal/: port（組織名、メンバーの読み取り）・usecase
+    │   ├── domain/      domain.go、internal/: value（ID・名前）・model（集約 Hierarchy と、木の中の組織。ADR-009）・repository
+    │   ├── app/         app.go、internal/: port（削除した組織を含む組織名、メンバーの読み取り）・usecase
     │   ├── infra/       infra.go、internal/: postgres
     │   └── httpapi/     httpapi.go、internal/: handler・errmap（UOR）
     ├── platform/        技術的な共通部品（業務の知識は持たない）

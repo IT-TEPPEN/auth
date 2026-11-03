@@ -1,5 +1,5 @@
 // Package repository defines the organization repository (implemented in organization/infra).
-// It may import only value and model. Deleted organizations are never returned.
+// It may import only value and model.
 package repository
 
 import (
@@ -9,15 +9,12 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/organization/domain/internal/value"
 )
 
+// Repository loads and saves the whole hierarchy (the aggregate, see ADR-009).
 type Repository interface {
 	NextID(ctx context.Context) (value.ID, error)
-	List(ctx context.Context) ([]*model.Organization, error)
-	// Find returns nil if the organization does not exist.
-	Find(ctx context.Context, id value.ID) (*model.Organization, error)
-	// Ancestors returns the organizations from the top level down to id, or nothing if id does not exist.
-	Ancestors(ctx context.Context, id value.ID) ([]*model.Organization, error)
-	// Descendants returns id and every organization below it, or nothing if id does not exist.
-	Descendants(ctx context.Context, id value.ID) ([]*model.Organization, error)
-	Create(ctx context.Context, o *model.Organization) error
-	Delete(ctx context.Context, id value.ID) error
+	// Load returns every organization that is not deleted.
+	Load(ctx context.Context) (*model.Hierarchy, error)
+	// Save stores the hierarchy's pending changes.
+	// A sibling with the same name (caught by the database) is model.ErrDuplicateName.
+	Save(ctx context.Context, h *model.Hierarchy) error
 }
