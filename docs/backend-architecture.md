@@ -25,6 +25,11 @@ backend/
     │   ├── app/         app.go、internal/: port（削除した組織を含む組織名、メンバーの読み取り）・usecase
     │   ├── infra/       infra.go、internal/: postgres
     │   └── httpapi/     httpapi.go、internal/: handler・errmap（UOR）
+    ├── site/            連携サイトと OGP（/api/sites、/api/ogp）
+    │   ├── domain/      domain.go、internal/: value（ID・正規化した URL・OGP）・model（サイト）・repository
+    │   ├── app/         app.go、internal/: port（ページの OGP を読む。登録済みのサイトだけを受け取る）・usecase
+    │   ├── infra/       infra.go、internal/: postgres・ogp（HTTP でページを読む）
+    │   └── httpapi/     httpapi.go、internal/: handler・errmap（USI）
     ├── platform/        技術的な共通部品（業務の知識は持たない）
     │   ├── config/      設定（環境変数）
     │   ├── database/    接続、マイグレーション（migrations/）、トランザクション

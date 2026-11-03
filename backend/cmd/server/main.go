@@ -35,6 +35,9 @@ import (
 	sessionapp "github.com/IT-TEPPEN/auth/internal/session/app"
 	sessionhttp "github.com/IT-TEPPEN/auth/internal/session/httpapi"
 	sessioninfra "github.com/IT-TEPPEN/auth/internal/session/infra"
+	siteapp "github.com/IT-TEPPEN/auth/internal/site/app"
+	sitehttp "github.com/IT-TEPPEN/auth/internal/site/httpapi"
+	siteinfra "github.com/IT-TEPPEN/auth/internal/site/infra"
 )
 
 const dbConnectTimeout = 60 * time.Second
@@ -136,6 +139,8 @@ func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool) {
 		RequireAccessToken: sessionHandler.RequireAccessToken(),
 	}).Register(api)
 	orghttp.NewHandler(organizations, sessionHandler.RequireSignIn()).Register(api)
+	sites := siteapp.NewService(siteapp.Deps{Sites: siteinfra.NewSites(db), Pages: siteinfra.NewPageReader()})
+	sitehttp.NewHandler(sites, sessionHandler.RequireSignIn()).Register(api)
 
 	ln, err := net.Listen("tcp", ":"+cfg.Port)
 	if err != nil {
