@@ -9,4 +9,7 @@ var (
 	ErrAccessTokenExpired     = errors.New("アクセストークンの期限が切れています")
 	ErrInvalidRefreshToken    = errors.New("リフレッシュトークンが正しくありません")
 	ErrRefreshSessionNotFound = errors.New("有効なリフレッシュセッションがありません")
+	// ErrNotInitialized: tokens for other applications need a registered profile.
+	ErrNotInitialized    = errors.New("ユーザー情報が登録されていません")
+	ErrNotAllowedListAll = errors.New("すべてのリフレッシュセッションを見る権限がありません")
 )

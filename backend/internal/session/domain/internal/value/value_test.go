@@ -69,3 +69,17 @@ func TestNewRefreshSessionID(t *testing.T) {
 		t.Errorf("sid = %+v, err = %v", sid, err)
 	}
 }
+
+func TestNewApplicationAudience(t *testing.T) {
+	for _, s := range []string{"", "authentication"} {
+		if _, err := NewApplicationAudience(s); !errors.Is(err, ErrInvalidApplicationAudience) {
+			t.Errorf("%q: %v", s, err)
+		}
+	}
+	if a, err := NewApplicationAudience("other_app"); err != nil || a.String() != "other_app" || a.IsDefault() {
+		t.Errorf("other_app: %v, %v", a, err)
+	}
+	if !DefaultAudience().IsDefault() {
+		t.Error("DefaultAudience is not default")
+	}
+}

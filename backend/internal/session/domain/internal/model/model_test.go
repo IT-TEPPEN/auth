@@ -21,3 +21,23 @@ func TestNewRefreshSession(t *testing.T) {
 		t.Errorf("ゼロ値の組でセッションを作れました: %v", err)
 	}
 }
+
+func TestHandoffSession(t *testing.T) {
+	id, _ := value.NewAccountID(7)
+	key, _ := value.NewSessionKey("k")
+	now := time.Unix(1000, 0)
+	app, _ := value.NewApplicationAudience("other_app")
+	sid, _ := value.NewRefreshSessionID(id, key, app)
+
+	s, err := NewHandoffSession(sid, now)
+	if err != nil || !s.ExpiresAt().Equal(now.Add(5*time.Minute)) {
+		t.Fatalf("s = %+v, %v", s, err)
+	}
+	if s.IsExpired(now.Add(4*time.Minute)) || !s.IsExpired(now.Add(5*time.Minute)) {
+		t.Error("IsExpired")
+	}
+	own, _ := value.NewRefreshSessionID(id, key, value.DefaultAudience())
+	if _, err := NewHandoffSession(own, now); !errors.Is(err, ErrHandoffForDefaultAudience) {
+		t.Errorf("default audience: %v", err)
+	}
+}

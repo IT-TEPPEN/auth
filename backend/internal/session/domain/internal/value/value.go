@@ -53,6 +53,20 @@ func NewAudience(s string) (Audience, error) {
 	return Audience{value: s}, nil
 }
 
+// ErrInvalidApplicationAudience: another application's audience is empty or this application's own.
+var ErrInvalidApplicationAudience = errors.New("他アプリの宛先が正しくありません")
+
+// NewApplicationAudience is the audience of another application. It must not be this application's own,
+// so that a token issued for another application cannot be used here.
+func NewApplicationAudience(s string) (Audience, error) {
+	if s == "" || s == defaultAudience {
+		return Audience{}, ErrInvalidApplicationAudience
+	}
+	return Audience{value: s}, nil
+}
+
+func (a Audience) IsDefault() bool { return a.value == defaultAudience }
+
 func (a Audience) String() string { return a.value }
 
 func (a Audience) IsZero() bool { return a.value == "" }
@@ -91,6 +105,9 @@ type Subject struct {
 	Profile       *SubjectProfile // nil until the profile is registered
 	Organization  *Organization   // nil if the user belongs to no organization
 }
+
+// Initialized reports whether the profile is registered. Tokens for other applications need it.
+func (s Subject) Initialized() bool { return s.Profile != nil }
 
 type SubjectProfile struct {
 	EmployeeNum string

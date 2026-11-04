@@ -2,6 +2,7 @@
 package model
 
 import (
+	"errors"
 	"time"
 
 	"github.com/IT-TEPPEN/auth/internal/session/domain/internal/value"
@@ -20,6 +21,23 @@ func NewRefreshSession(id value.RefreshSessionID, expiresAt time.Time) (RefreshS
 	return RefreshSession{id: id, expiresAt: expiresAt}, nil
 }
 
+// HandoffLifetime is how long the first refresh session for another application lives: the
+// application receives it from the browser and is expected to refresh it right away (Python version: 5 minutes).
+const HandoffLifetime = 5 * time.Minute
+
+var ErrHandoffForDefaultAudience = errors.New("このアプリ自身のセッションは受け渡しに使えません")
+
+// NewHandoffSession is the first refresh session issued for another application.
+func NewHandoffSession(id value.RefreshSessionID, now time.Time) (RefreshSession, error) {
+	if id.Audience().IsDefault() {
+		return RefreshSession{}, ErrHandoffForDefaultAudience
+	}
+	return NewRefreshSession(id, now.Add(HandoffLifetime))
+}
+
 func (s RefreshSession) ID() value.RefreshSessionID { return s.id }
+
+// IsExpired: an expired session cannot be refreshed, even if its token has not expired yet.
+func (s RefreshSession) IsExpired(now time.Time) bool { return !now.Before(s.expiresAt) }
 
 func (s RefreshSession) ExpiresAt() time.Time { return s.expiresAt }

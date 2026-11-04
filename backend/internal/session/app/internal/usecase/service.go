@@ -19,8 +19,16 @@ type Deps struct {
 	AccessTokens  port.TokenCodec
 	RefreshTokens port.TokenCodec
 	AccessKeys    port.KeySet
+	// Listings reads refresh sessions for the session lists.
+	Listings port.SessionListing
 	// Now defaults to time.Now; tests replace it.
 	Now func() time.Time
+}
+
+// Actor is the signed-in user, taken from the access token.
+type Actor struct {
+	AccountID int64
+	IsAdmin   bool
 }
 
 type Service struct{ d Deps }
@@ -65,6 +73,14 @@ func (s *Service) Issue(ctx context.Context, accountID int64) (_ *Tokens, err er
 
 func (s *Service) issue(ctx context.Context, id domain.AccountID) (*Tokens, error) {
 	aud := domain.DefaultAudience()
+	return s.issueFor(ctx, id, aud, func(sid domain.RefreshSessionID) (domain.RefreshSession, error) {
+		return domain.NewRefreshSession(sid, s.d.Now().Add(s.d.RefreshTokens.Lifetime()))
+	})
+}
+
+// issueFor issues an access token for aud and a refresh token for a new session made by newSession.
+func (s *Service) issueFor(ctx context.Context, id domain.AccountID, aud domain.Audience,
+	newSession func(domain.RefreshSessionID) (domain.RefreshSession, error)) (*Tokens, error) {
 	subject, err := s.d.Subjects.Subject(ctx, id)
 	if err != nil {
 		return nil, err
@@ -88,7 +104,7 @@ func (s *Service) issue(ctx context.Context, id domain.AccountID) (*Tokens, erro
 	if err != nil {
 		return nil, err
 	}
-	rs, err := domain.NewRefreshSession(sid, s.d.Now().Add(s.d.RefreshTokens.Lifetime()))
+	rs, err := newSession(sid)
 	if err != nil {
 		return nil, err
 	}
@@ -135,20 +151,9 @@ func (s *Service) Authenticate(ctx context.Context, raw, audience string) (_ *Pr
 // so concurrent requests that refresh with the same token all succeed.
 func (s *Service) Refresh(ctx context.Context, raw string) (_ *Tokens, err error) {
 	defer derrors.Wrap(&err, "session.Service.Refresh")
-	claims, err := s.d.RefreshTokens.Decode(ctx, raw, nil)
-	if err != nil {
-		return nil, ErrInvalidRefreshToken
-	}
-	sid, ok := domain.ParseRefreshClaims(claims, domain.DefaultAudience())
-	if !ok {
-		return nil, ErrInvalidRefreshToken
-	}
-	exists, err := s.d.Sessions.Exists(ctx, sid)
+	sid, err := s.validSession(ctx, raw, domain.DefaultAudience())
 	if err != nil {
 		return nil, err
-	}
-	if !exists {
-		return nil, ErrRefreshSessionNotFound
 	}
 	return s.issue(ctx, sid.AccountID())
 }
@@ -167,6 +172,26 @@ func (s *Service) SignOut(ctx context.Context, raw string) (err error) {
 		return nil
 	}
 	return s.d.Sessions.Delete(ctx, sid)
+}
+
+// validSession checks a refresh token and returns its session for aud, which must exist and not be expired.
+func (s *Service) validSession(ctx context.Context, raw string, aud domain.Audience) (domain.RefreshSessionID, error) {
+	claims, err := s.d.RefreshTokens.Decode(ctx, raw, nil)
+	if err != nil {
+		return domain.RefreshSessionID{}, ErrInvalidRefreshToken
+	}
+	sid, ok := domain.ParseRefreshClaims(claims, aud)
+	if !ok {
+		return domain.RefreshSessionID{}, ErrInvalidRefreshToken
+	}
+	exists, err := s.d.Sessions.Exists(ctx, sid)
+	if err != nil {
+		return domain.RefreshSessionID{}, err
+	}
+	if !exists {
+		return domain.RefreshSessionID{}, ErrRefreshSessionNotFound
+	}
+	return sid, nil
 }
 
 func (s *Service) JWKS(ctx context.Context) (_ []port.JWK, err error) {

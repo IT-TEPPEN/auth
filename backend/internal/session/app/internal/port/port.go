@@ -38,3 +38,19 @@ type JWK struct {
 type KeySet interface {
 	JWKS(ctx context.Context) ([]JWK, error)
 }
+
+// SessionRow is a refresh session as listed to users (a read model).
+type SessionRow struct {
+	ID        int64 // row ID
+	AccountID domain.AccountID
+	Key       string
+	Audience  string
+	ExpiresAt time.Time
+	UpdatedAt time.Time
+}
+
+// SessionListing lists the sessions of other applications (never this application's own).
+type SessionListing interface {
+	// ApplicationSessions lists every account's sessions if account is nil, ordered by account and audience.
+	ApplicationSessions(ctx context.Context, account *domain.AccountID) ([]SessionRow, error)
+}

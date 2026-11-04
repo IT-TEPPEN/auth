@@ -41,9 +41,18 @@ func (s subjects) Subject(_ context.Context, id domain.AccountID) (*domain.Subje
 	return nil, nil
 }
 
-var id7, _ = domain.NewAccountID(7)
+var (
+	id7, _ = domain.NewAccountID(7)
+	id8, _ = domain.NewAccountID(8)
+)
 
 func newService(t *testing.T) *app.Service {
+	t.Helper()
+	return newServiceAt(t, nil)
+}
+
+// newServiceAt uses now as the service's clock (nil: time.Now). The database clock is not changed.
+func newServiceAt(t *testing.T, now func() time.Time) *app.Service {
 	t.Helper()
 	pool := pg.Connect(t, pg.NewDatabase(t))
 	ctx := context.Background()
@@ -51,13 +60,19 @@ func newService(t *testing.T) *app.Service {
 		t.Fatal(err)
 	}
 	// refresh_sessions references users.
-	if _, err := pool.Exec(ctx, `INSERT INTO users (id, email, password_hash) VALUES (7, 'a@example.com', 'x')`); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO users (id, email, password_hash) VALUES (7, 'a@example.com', 'x'), (8, 'b@example.com', 'x')`); err != nil {
 		t.Fatal(err)
 	}
 	accessKeys := infra.NewKeys(pool, infra.AccessToken, time.Hour, time.Hour)
+	sessions := infra.NewSessions(database.NewDB(pool))
 	return app.NewService(app.Deps{
-		Sessions:      infra.NewSessions(database.NewDB(pool)),
-		Subjects:      subjects{id7: {AccountID: id7, Email: "a@example.com", Profile: &domain.SubjectProfile{LastName: "山田", FirstName: "太郎"}}},
+		Sessions: sessions,
+		Listings: sessions,
+		Subjects: subjects{
+			id7: {AccountID: id7, Email: "a@example.com", Profile: &domain.SubjectProfile{LastName: "山田", FirstName: "太郎"}},
+			id8: {AccountID: id8, Email: "b@example.com"}, // no profile yet
+		},
+		Now:           now,
 		AccessTokens:  infra.NewManager(accessKeys, "iss", time.Hour),
 		RefreshTokens: infra.NewManager(infra.NewKeys(pool, infra.RefreshToken, time.Hour, time.Hour), "iss", time.Hour),
 		AccessKeys:    accessKeys,
@@ -113,5 +128,75 @@ func TestRefreshKeepsUsedRefreshTokenValidUntilSignOut(t *testing.T) {
 	}
 	if _, err := svc.Refresh(ctx, "not-a-token"); !errors.Is(err, app.ErrInvalidRefreshToken) {
 		t.Errorf("形式が不正: err = %v", err)
+	}
+}
+
+func TestTokensForAnotherApplication(t *testing.T) {
+	ctx := context.Background()
+	svc := newService(t)
+
+	if _, err := svc.IssueForApplication(ctx, 7, "authentication"); !errors.Is(err, domain.ErrInvalidApplicationAudience) {
+		t.Errorf("own audience: %v", err)
+	}
+	if _, err := svc.IssueForApplication(ctx, 8, "other_app"); !errors.Is(err, app.ErrNotInitialized) {
+		t.Errorf("no profile: %v", err)
+	}
+
+	issued, err := svc.IssueForApplication(ctx, 7, "other_app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, err := svc.Authenticate(ctx, issued.AccessToken, "other_app"); err != nil || p.AccountID != 7 {
+		t.Errorf("access token for other_app: %+v, %v", p, err)
+	}
+	if _, err := svc.Authenticate(ctx, issued.AccessToken, ""); !errors.Is(err, app.ErrInvalidAccessToken) {
+		t.Errorf("used here: %v", err)
+	}
+	if _, err := svc.RefreshForApplication(ctx, issued.RefreshToken, "another_app"); !errors.Is(err, app.ErrRefreshSessionNotFound) {
+		t.Errorf("refresh for another audience: %v", err)
+	}
+	if _, err := svc.RefreshForApplication(ctx, issued.RefreshToken, "other_app"); err != nil {
+		t.Fatal(err)
+	}
+
+	// This application's own session never shows up; the handoff session stays after a refresh.
+	if _, err := svc.Issue(ctx, 7); err != nil {
+		t.Fatal(err)
+	}
+	mine, err := svc.Sessions(ctx, app.Actor{AccountID: 7}, false)
+	if err != nil || len(mine) != 2 || mine[0].Audience != "other_app" || mine[0].Owner == nil || mine[0].Owner.Email != "a@example.com" {
+		t.Fatalf("Sessions = %+v, %v", mine, err)
+	}
+	if _, err := svc.Sessions(ctx, app.Actor{AccountID: 7}, true); !errors.Is(err, app.ErrNotAllowedListAll) {
+		t.Errorf("everyone, not admin: %v", err)
+	}
+
+	// Removing by key only touches the actor's own sessions.
+	if err := svc.RemoveMySession(ctx, app.Actor{AccountID: 8}, mine[0].Key); err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := svc.Sessions(ctx, app.Actor{AccountID: 7}, false); len(left) != 2 {
+		t.Errorf("someone else's key removed a session: %d left", len(left))
+	}
+	if err := svc.RemoveMySession(ctx, app.Actor{AccountID: 7}, mine[0].Key); err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := svc.Sessions(ctx, app.Actor{AccountID: 7}, false); len(left) != 1 {
+		t.Errorf("after removal: %d left", len(left))
+	}
+}
+
+// The handoff session lives 5 minutes, even though its refresh token lives longer.
+func TestHandoffSessionExpires(t *testing.T) {
+	ctx := context.Background()
+	// The service's clock runs 10 minutes behind, so the session is saved as expired 5 minutes ago;
+	// the repository compares with the database clock.
+	svc := newServiceAt(t, func() time.Time { return time.Now().Add(-10 * time.Minute) })
+	issued, err := svc.IssueForApplication(ctx, 7, "other_app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.RefreshForApplication(ctx, issued.RefreshToken, "other_app"); !errors.Is(err, app.ErrRefreshSessionNotFound) {
+		t.Errorf("expired handoff: %v", err)
 	}
 }
