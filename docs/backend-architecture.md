@@ -7,7 +7,8 @@ backend/
 ├── cmd/server/          組み立て（composition root）。コンテキストどうしをつなぐのはここだけ
 │   ├── main.go          各コンテキストを組み立て、HTTP に登録する
 │   ├── subjects.go      session のポート（トークンの持ち主の情報）を、account と organization につなぐ
-│   └── organizations.go account のポート（組織の存在と名前）と organization のポート（組織のメンバー）を、互いのユースケースにつなぐ
+│   ├── organizations.go account のポート（組織の存在と名前）と organization のポート（組織のメンバー）を、互いのユースケースにつなぐ
+│   └── systemusers.go   session のポート（システムユーザーの読み取りとアクセスキーの確認）を、systemuser につなぐ
 └── internal/
     ├── account/         アカウント: サインアップ、サインイン、ロック、メールアドレス検証、パスワード再設定・変更、ユーザー作成、
     │                    ユーザー情報と管理者権限（/api/users）、組織への割り当て（/api/organizations/{id}/members）
@@ -16,10 +17,10 @@ backend/
     │   ├── infra/       infra.go（入り口）、internal/: postgres・password（argon2id と移行したパスワード）・mail
     │   └── httpapi/     httpapi.go（入り口）、internal/: handler（/api/auth のうち account の分、/api/users、組織のメンバー）・errmap（UAU・UUI）
     ├── session/         サインイン状態: トークンの発行・確認・リフレッシュ・サインアウト、JWKS
-    │   ├── domain/      domain.go、internal/: value（アカウントの ID・セッションを区別する値・宛先・セッションを特定する組・トークンの持ち主）・model（リフレッシュセッション）・claims（トークンの中身と検証のエラー）・repository
-    │   ├── app/         app.go、internal/: port（トークンの署名、持ち主の情報、公開鍵、セッションの一覧）・usecase
-    │   ├── infra/       infra.go、internal/: token（JWT・署名鍵・JWKS）・postgres（リフレッシュセッション）
-    │   └── httpapi/     httpapi.go、internal/: handler（サインイン状態・サインアウト・リフレッシュ・他アプリ用トークン（/api/tokens）・JWKS・ミドルウェア）・errmap（UTK）
+    │   ├── domain/      domain.go、internal/: value（アカウントの ID・セッションを区別する値・宛先・セッションを特定する組・トークンの持ち主・システムユーザーの持ち主・一時トークンの値）・model（リフレッシュセッション、一時トークン）・claims（トークンの中身と検証のエラー。システムユーザー用を含む）・repository
+    │   ├── app/         app.go、internal/: port（トークンの署名、持ち主の情報、公開鍵、セッションの一覧、システムユーザーの読み取り）・usecase
+    │   ├── infra/       infra.go、internal/: token（JWT・署名鍵・JWKS）・postgres（リフレッシュセッション、一時トークン）
+    │   └── httpapi/     httpapi.go、internal/: handler（サインイン状態・サインアウト・リフレッシュ・他アプリ用トークン（/api/tokens）・システムユーザー用トークン（/api/v2/tokens、/api/v2/temporary-tokens）・JWKS・ミドルウェア）・errmap（UTK、USU203 など）
     ├── organization/    組織: 一覧・詳細・親子・追加・削除（/api/organizations）
     │   ├── domain/      domain.go、internal/: value（ID・名前）・model（集約 Hierarchy と、木の中の組織。ADR-009）・repository
     │   ├── app/         app.go、internal/: port（削除した組織を含む組織名、メンバーの読み取り）・usecase
@@ -30,6 +31,11 @@ backend/
     │   ├── app/         app.go、internal/: port（ページの OGP を読む。登録済みのサイトだけを受け取る）・usecase
     │   ├── infra/       infra.go、internal/: postgres・ogp（HTTP でページを読む）
     │   └── httpapi/     httpapi.go、internal/: handler・errmap（USI）
+    ├── systemuser/      システムユーザーとアクセスキー（/api/v2/system-users）
+    │   ├── domain/      domain.go、internal/: value（ID・名前・アプリケーション URL・アクセスキーの ID・名前・説明・値・ハッシュ・期限・一覧の絞り込み）・model（集約 SystemUser と、その中のアクセスキー）・repository
+    │   ├── app/         app.go、internal/: port（トランザクション）・usecase
+    │   ├── infra/       infra.go、internal/: postgres
+    │   └── httpapi/     httpapi.go、internal/: handler・errmap（USU）
     ├── platform/        技術的な共通部品（業務の知識は持たない）
     │   ├── config/      設定（環境変数）
     │   ├── database/    接続、マイグレーション（migrations/）、トランザクション
@@ -68,7 +74,8 @@ ADR-007 の「1.1 層の中」のとおり。どの層も、入り口（`domain.
   - account の `value`: ID・メールアドレス・パスワード・ハッシュ・社員番号・氏名・PHS 番号・組織の ID・6 桁の検証コード・トークンの値と用途・サインインの失敗の理由・ユーザー情報（`Profile`）・送り元・サインインの試行の記録
   - account の `model`: アカウント、検証コード（ID はアカウントの ID）、パスワード設定用トークン（ID はトークンの値）
   - session の `value`: アカウントの ID・セッションを区別する値・トークンの宛先・この 3 つの組（`RefreshSessionID`）・トークンの持ち主（`Subject`）
-  - session の `model`: リフレッシュセッション（ID は `RefreshSessionID`）
+  - session の `model`: リフレッシュセッション（ID は `RefreshSessionID`）、一時トークン（ID は値のハッシュ）
+  - systemuser の `model`: システムユーザー（集約のルート）と、その中のアクセスキー。決まり（削除したら変えられない、期限内のアクセスキーがあれば削除できない、期限切れのアクセスキーは無いものとして扱う、有効で期限内のキーだけでサインインできる）は `SystemUser` が持つ。名前の一意性はシステムユーザーをまたぐので、リポジトリと一意インデックスで守る
   - サインインの試行に記録するメールアドレスだけは、入力されたままの文字列にする（存在しない値や形式が正しくない値も記録するため）
 - ID は値オブジェクト（`value.ID`）。「1 以上」という決まりはここだけにある。エンティティを作る前に払い出し（`Repository.NextID`、DB のシーケンス）、エンティティは `IsZero` で払い出し済みかを確かめる
 - 複数の値にまたがる入力の確かめ方（サインアップ、管理者が作るユーザー、新しいパスワード）は `value` にあり、ユースケースはそれを呼ぶだけ

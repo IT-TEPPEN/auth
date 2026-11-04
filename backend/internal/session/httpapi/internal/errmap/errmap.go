@@ -22,6 +22,14 @@ var errorCodes = []httpx.ErrorCode{
 	// The Python version answers this from its authentication use case, hence the UAU code.
 	{Err: app.ErrNotAllowedListAll, Status: http.StatusForbidden, Code: "UAU104", Message: "全てのリフレッシュセッションの取得権限がありません。"},
 	{Err: app.ErrInvalidRefreshToken, Status: http.StatusUnauthorized, Code: "UTK303", Message: "Refresh Tokenのエラーが発生しました。"},
+
+	// System users (/api/v2). The Python version answers an invalid refresh token with 400 and an expired one with 401.
+	{Err: app.ErrInvalidAccessKey, Status: http.StatusBadRequest, Code: "USU203", Message: "指定されたアクセスキーは無効です"},
+	{Err: app.ErrSystemUserNotFound, Status: http.StatusBadRequest, Code: "USU004", Message: "指定されたIDのシステムユーザは存在しません。"},
+	{Err: app.ErrInvalidSystemRefreshToken, Status: http.StatusBadRequest, Code: "UTK301", Message: "Refresh Tokenが不正です。"},
+	{Err: app.ErrSystemRefreshTokenExpired, Status: http.StatusUnauthorized, Code: "UTK304", Message: "Refresh Tokenの期限が切れています。"},
+	{Err: domain.ErrSystemUserUnavailable, Status: http.StatusBadRequest, Code: "UTK502", Message: "トークンを生成する対象のシステムユーザが見つかりません。"},
+	{Err: domain.ErrNoApplication, Status: http.StatusBadRequest, Code: "UTK503", Message: "トークンを生成する対象のシステムユーザが利用するアプリケーションを指定していません。"},
 }
 
 // Write responds 500 for unmapped errors.

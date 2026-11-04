@@ -40,6 +40,11 @@ func DeleteExpiredKeys(ctx context.Context, pool *pgxpool.Pool) error {
 
 // Repositories (internal/postgres)
 
-type Sessions = postgres.Sessions
+type (
+	Sessions        = postgres.Sessions
+	TemporaryTokens = postgres.TemporaryTokens
+)
 
 func NewSessions(db *database.DB) *Sessions { return postgres.NewSessions(db) }
+
+func NewTemporaryTokens(db *database.DB) *TemporaryTokens { return postgres.NewTemporaryTokens(db) }

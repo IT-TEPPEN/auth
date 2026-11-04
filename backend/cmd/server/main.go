@@ -38,6 +38,9 @@ import (
 	siteapp "github.com/IT-TEPPEN/auth/internal/site/app"
 	sitehttp "github.com/IT-TEPPEN/auth/internal/site/httpapi"
 	siteinfra "github.com/IT-TEPPEN/auth/internal/site/infra"
+	systemuserapp "github.com/IT-TEPPEN/auth/internal/systemuser/app"
+	systemuserhttp "github.com/IT-TEPPEN/auth/internal/systemuser/httpapi"
+	systemuserinfra "github.com/IT-TEPPEN/auth/internal/systemuser/infra"
 )
 
 const dbConnectTimeout = 60 * time.Second
@@ -108,10 +111,13 @@ func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool) {
 	})
 	members.accounts = accounts
 
+	systemUsers := systemuserapp.NewService(systemuserapp.Deps{Tx: db, SystemUsers: systemuserinfra.NewSystemUsers(db)})
+
 	tc := cfg.Token
 	accessKeys := sessioninfra.NewKeys(pool, sessioninfra.AccessToken, tc.KeyLifespan, tc.AccessTokenLifetime)
 	refreshKeys := sessioninfra.NewKeys(pool, sessioninfra.RefreshToken, tc.KeyLifespan, tc.RefreshTokenLifetime)
 	sessionRepo := sessioninfra.NewSessions(db)
+	temporaryTokens := sessioninfra.NewTemporaryTokens(db)
 	sessions := sessionapp.NewService(sessionapp.Deps{
 		Sessions:      sessionRepo,
 		Subjects:      subjectReader{accounts: accounts, organizations: organizations},
@@ -119,6 +125,9 @@ func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool) {
 		RefreshTokens: sessioninfra.NewManager(refreshKeys, tc.Issuer, tc.RefreshTokenLifetime),
 		AccessKeys:    accessKeys,
 		Listings:      sessionRepo,
+
+		SystemUsers:     systemUserDirectory{systemUsers: systemUsers},
+		TemporaryTokens: temporaryTokens,
 	})
 
 	// Startup tasks, as in the Python version.
@@ -129,6 +138,9 @@ func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool) {
 		log.Fatal(err)
 	}
 	if err := sessionRepo.DeleteExpired(ctx); err != nil {
+		log.Fatal(err)
+	}
+	if err := temporaryTokens.DeleteExpired(ctx); err != nil {
 		log.Fatal(err)
 	}
 
@@ -142,6 +154,10 @@ func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool) {
 	orghttp.NewHandler(organizations, sessionHandler.RequireSignIn()).Register(api)
 	sites := siteapp.NewService(siteapp.Deps{Sites: siteinfra.NewSites(db), Pages: siteinfra.NewPageReader()})
 	sitehttp.NewHandler(sites, sessionHandler.RequireSignIn()).Register(api)
+
+	v2 := api.Group("/v2")
+	sessionHandler.RegisterV2(v2)
+	systemuserhttp.NewHandler(systemUsers, sessionHandler.RequireSignIn()).Register(v2)
 
 	ln, err := net.Listen("tcp", ":"+cfg.Port)
 	if err != nil {

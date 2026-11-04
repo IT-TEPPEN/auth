@@ -20,7 +20,14 @@ type (
 	Subject          = value.Subject
 	SubjectProfile   = value.SubjectProfile
 	Organization     = value.Organization
+
+	SystemUserID         = value.SystemUserID
+	SystemSubject        = value.SystemSubject
+	TemporaryTokenSecret = value.TemporaryTokenSecret
+	TemporaryTokenHash   = value.TemporaryTokenHash
 )
+
+const TemporaryTokenSecretRandomLength = value.TemporaryTokenSecretRandomLength
 
 var (
 	ErrInvalidAccountID           = value.ErrInvalidAccountID
@@ -28,7 +35,16 @@ var (
 	ErrInvalidAudience            = value.ErrInvalidAudience
 	ErrInvalidRefreshSessionID    = value.ErrInvalidRefreshSessionID
 	ErrInvalidApplicationAudience = value.ErrInvalidApplicationAudience
+
+	ErrInvalidSystemUserID         = value.ErrInvalidSystemUserID
+	ErrInvalidTemporaryTokenSecret = value.ErrInvalidTemporaryTokenSecret
 )
+
+func NewSystemUserID(s string) (SystemUserID, error) { return value.NewSystemUserID(s) }
+
+func NewTemporaryTokenSecret(random string) (TemporaryTokenSecret, error) {
+	return value.NewTemporaryTokenSecret(random)
+}
 
 func NewAccountID(v int64) (AccountID, error) { return value.NewAccountID(v) }
 
@@ -46,7 +62,16 @@ func NewRefreshSessionID(account AccountID, key SessionKey, audience Audience) (
 
 // Entities (internal/model)
 
-type RefreshSession = model.RefreshSession
+type (
+	RefreshSession = model.RefreshSession
+	TemporaryToken = model.TemporaryToken
+)
+
+const TemporaryTokenLifetime = model.TemporaryTokenLifetime
+
+func NewTemporaryToken(secret TemporaryTokenSecret, systemUser SystemUserID, now time.Time) (TemporaryToken, error) {
+	return model.NewTemporaryToken(secret, systemUser, now)
+}
 
 const HandoffLifetime = model.HandoffLifetime
 
@@ -79,8 +104,26 @@ func ParseRefreshClaims(c map[string]any, audience Audience) (RefreshSessionID, 
 	return claims.ParseRefreshClaims(c, audience)
 }
 
+var (
+	ErrSystemUserUnavailable = claims.ErrSystemUserUnavailable
+	ErrNoApplication         = claims.ErrNoApplication
+)
+
+func SystemAccessClaims(s SystemSubject) (map[string]any, error) { return claims.SystemAccessClaims(s) }
+
+func SystemRefreshClaims(s SystemSubject) (map[string]any, error) {
+	return claims.SystemRefreshClaims(s)
+}
+
+func ParseSystemRefreshClaims(c map[string]any) (SystemUserID, bool) {
+	return claims.ParseSystemRefreshClaims(c)
+}
+
 func Int64Claim(c map[string]any, name string) (int64, bool) { return claims.Int64Claim(c, name) }
 
 // Repositories (internal/repository)
 
-type Repository = repository.Repository
+type (
+	Repository               = repository.Repository
+	TemporaryTokenRepository = repository.TemporaryTokenRepository
+)

@@ -16,3 +16,7 @@ type Repository interface {
 	// DeleteByKey deletes the account's sessions with the key, whatever their audience.
 	DeleteByKey(ctx context.Context, account value.AccountID, key value.SessionKey) error
 }
+
+type TemporaryTokenRepository interface {
+	Save(ctx context.Context, t model.TemporaryToken) error
+}

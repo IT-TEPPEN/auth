@@ -21,6 +21,9 @@ type Deps struct {
 	AccessKeys    port.KeySet
 	// Listings reads refresh sessions for the session lists.
 	Listings port.SessionListing
+	// SystemUsers and TemporaryTokens serve the system users' tokens (/api/v2).
+	SystemUsers     port.SystemUserDirectory
+	TemporaryTokens domain.TemporaryTokenRepository
 	// Now defaults to time.Now; tests replace it.
 	Now func() time.Time
 }
