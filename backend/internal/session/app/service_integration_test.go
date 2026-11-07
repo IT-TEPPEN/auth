@@ -63,6 +63,10 @@ func newServiceAt(t *testing.T, now func() time.Time) *app.Service {
 	if _, err := pool.Exec(ctx, `INSERT INTO users (id, email, password_hash) VALUES (7, 'a@example.com', 'x'), (8, 'b@example.com', 'x')`); err != nil {
 		t.Fatal(err)
 	}
+	// temporary_tokens references system_users.
+	if _, err := pool.Exec(ctx, `INSERT INTO system_users (id, name, owner_id, is_active) VALUES ('sysuser-abcd1234', 'batch', 7, true)`); err != nil {
+		t.Fatal(err)
+	}
 	accessKeys := infra.NewKeys(pool, infra.AccessToken, time.Hour, time.Hour)
 	sessions := infra.NewSessions(database.NewDB(pool))
 	return app.NewService(app.Deps{
@@ -76,6 +80,9 @@ func newServiceAt(t *testing.T, now func() time.Time) *app.Service {
 		AccessTokens:  infra.NewManager(accessKeys, "iss", time.Hour),
 		RefreshTokens: infra.NewManager(infra.NewKeys(pool, infra.RefreshToken, time.Hour, time.Hour), "iss", time.Hour),
 		AccessKeys:    accessKeys,
+
+		SystemUsers:     systemUsers,
+		TemporaryTokens: infra.NewTemporaryTokens(database.NewDB(pool)),
 	})
 }
 

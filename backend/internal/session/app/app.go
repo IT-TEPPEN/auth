@@ -15,6 +15,8 @@ type (
 	JWK            = port.JWK
 	SessionRow     = port.SessionRow
 	SessionListing = port.SessionListing
+
+	SystemUserDirectory = port.SystemUserDirectory
 )
 
 // Use cases
@@ -26,6 +28,9 @@ type (
 	Tokens      = usecase.Tokens
 	Actor       = usecase.Actor
 	SessionView = usecase.SessionView
+
+	SystemTokens         = usecase.SystemTokens
+	IssuedTemporaryToken = usecase.IssuedTemporaryToken
 )
 
 func NewService(d Deps) *Service { return usecase.NewService(d) }
@@ -40,4 +45,9 @@ var (
 	ErrRefreshSessionNotFound = usecase.ErrRefreshSessionNotFound
 	ErrNotInitialized         = usecase.ErrNotInitialized
 	ErrNotAllowedListAll      = usecase.ErrNotAllowedListAll
+
+	ErrInvalidAccessKey          = usecase.ErrInvalidAccessKey
+	ErrSystemUserNotFound        = usecase.ErrSystemUserNotFound
+	ErrInvalidSystemRefreshToken = usecase.ErrInvalidSystemRefreshToken
+	ErrSystemRefreshTokenExpired = usecase.ErrSystemRefreshTokenExpired
 )
