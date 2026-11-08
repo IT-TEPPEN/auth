@@ -127,6 +127,8 @@ DDD の層（domain・application・infrastructure・interfaces）と、どこ�
 | `FRONTEND_DIR` を設定したときの `/` | — | フロントエンドを返す（Go 版だけの構成。未設定なら Python 版と同じく `/docs` へ転送） |
 | 応答の JSON のオブジェクトのキーの順番 | 定義した順 | 名前の順（JSON ではキーの順番に意味はない。誤りの `input` に返す、送られた本文のキーの順番は同じ） |
 
+方針: Python 版が 500 になる場合は、そこまで再現せず、Go 版は適切な 4xx を返す。ヘルスチェックは 200 番台で返ることだけを見ているので、文言は揃えない。
+
 上の表のほかは、Python 版と同じに揃えている。FastAPI・Starlette が API の外側で返すもの（CORS、`/docs`・`/openapi.json`、
 存在しないパスの 404、405 と `Allow`、末尾の `/` の転送、本文の読み込みの誤り、500、Cookie の書式）も同じにしている。
 確かめ方は、上の「現行の Python 版からの移行」の CI の項（`scripts/compat_diff.py`）を参照。
