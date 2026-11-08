@@ -34,7 +34,8 @@
     "key issue bad unit": "Python 版は知らない期限の単位で 500。Go 版は 400（項目の誤り）",
     "key issue negative": "Python 版は負の期限で 500。Go 版は 400（項目の誤り）",
     "v2 refresh junk": "Python 版はリフレッシュトークンが壊れていると 500。Go 版は 400（UTK301）",
-    "v2 token basic empty": "`Authorization: Basic `（値が空）。Go の HTTP サーバーは末尾の空白を取り除くため、`Basic` だけと区別できない"
+    "v2 token basic empty": "`Authorization: Basic `（値が空）。Go の HTTP サーバーは末尾の空白を取り除くため、`Basic` だけと区別できない",
+    "root": "Go 版は画面も同じコンテナで配信するので、/ はアプリのトップ（Python 版は /docs へ 307）"
   },
   "cors": {
     "cors get 'https://app1.example.com'": "ヘルスチェックの文言（CORS のヘッダーは同じ）",

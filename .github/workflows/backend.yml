@@ -6,7 +6,10 @@ on:
   pull_request:
     paths:
       - "backend/**"
+      - "frontend/**"
       - "scripts/**"
+      - "Dockerfile"
+      - ".dockerignore"
       - ".github/workflows/backend.yml"
   workflow_dispatch:
 
@@ -63,9 +66,10 @@ jobs:
           sparse-checkout: api-tester
           token: ${{ secrets.AUTHENTICATION_REPO_TOKEN }}
 
-      - name: Build Go image
+      # The image that is deployed: the Go server and the built frontend
+      - name: Build image
         if: steps.token.outputs.ok == 'true'
-        run: docker build -t "$TARGET_IMAGE" backend
+        run: docker build -t "$TARGET_IMAGE" .
 
       - uses: actions/setup-python@v5
         if: steps.token.outputs.ok == 'true'

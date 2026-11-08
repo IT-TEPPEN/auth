@@ -42,25 +42,41 @@ make dev
 
 | Service | URL | Description |
 |---------|-----|-------------|
-| Frontend | http://localhost:3000 | React開発サーバー |
+| Frontend | http://localhost:3000 | Vite の開発サーバー（`/api` は Backend へ転送） |
 | Backend API | http://localhost:8080 | Go APIサーバー |
 | pgAdmin | http://localhost:8081 | データベース管理 |
 
-## 単一サーバーデプロイメント
+## フロントエンド
 
-本アプリケーションは単一サーバーでの動作を前提として設計されています：
-
-1. Reactアプリケーションをビルド (`npm run build`)
-2. Goサーバーが静的ファイルとAPIの両方を配信
-3. PostgreSQLデータベースと同じサーバーまたは近接サーバーで動作
+`frontend/` は Vite + React 19 + React Router + Tailwind CSS 4 の SPA。画面だけの確認とテストには、偽の `/api`（[MSW](https://mswjs.io/)。`src/mocks`）を使うので、バックエンドはいらない。
 
 ```bash
-# プロダクション用ビルド
-make build
-
-# 単一バイナリでサーバー起動
-./bin/auth-server
+cd frontend
+npm run dev:mock          # 偽の /api で画面を開く。?mock-role=admin|user|anonymous|unverified|uninitialized でサインイン状態を選ぶ
+npm run dev               # 本物の API（既定は localhost:8080。API_TARGET で変更）につなぐ
+npm run lint && npm run typecheck
+npm test                  # Vitest。画面の単体テスト（偽の /api）
+npm run test:e2e          # Playwright。偽の /api の上で画面を通しで操作する
+# サーバーとデータベースまで通しで確かめる
+docker compose -f e2e/compose.yaml up -d --build --wait
+npm run test:e2e:stack
+docker compose -f e2e/compose.yaml down -v
 ```
+
+偽の API の応答（`src/mocks/fixtures.json`）は Go 版の API から取ったもの。
+
+## デプロイ（1 つのコンテナ）
+
+リポジトリ直下の `Dockerfile` が、フロントエンドをビルドして Go のサーバーと 1 つのイメージにまとめる。
+サーバーは `/api` 以下を API として、それ以外を画面（`index.html` とビルドしたファイル）として返すので、
+ALB などでパスごとにフロントエンドとバックエンドへ振り分ける必要はない。ポートは Python 版と同じ 8000。
+
+```bash
+docker build -t auth-go:local .
+```
+
+設定は Python 版と同じ環境変数（`DB_PG_*`、`APP_ADMIN_*`、`JWT_ISS` など）。例は [`frontend/e2e/compose.yaml`](./frontend/e2e/compose.yaml)。
+コンテナを使わない場合は `make build` で `frontend/dist` と `bin/auth-server` を作り、`FRONTEND_DIR` に `frontend/dist` を指定する。
 
 ## 参照仕様
 - [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html)
@@ -124,7 +140,7 @@ DDD の層（domain・application・infrastructure・interfaces）と、どこ�
 | ヘルスチェックの文言 | `Health Check O.K. (FastAPI)` | `Health Check O.K. (Go)` |
 | `Authorization: Basic `（値が空） | `USU203`（無効なアクセスキー） | `Invalid Authorization header format`。Go の HTTP サーバーが末尾の空白を取り除き、`Basic` だけと区別できないため |
 | 失敗した追加でも ID を消費する | 消費する（ID が飛ぶ） | 消費しない。ID の値そのものは API の約束ではない |
-| `FRONTEND_DIR` を設定したときの `/` | — | フロントエンドを返す（Go 版だけの構成。未設定なら Python 版と同じく `/docs` へ転送） |
+| `/` と、`/api` の外の存在しないパス | `/` は `/docs` へ 307、ほかは JSON の 404 | 画面を返す（イメージは画面も配信する。`FRONTEND_DIR` を空にすると Python 版と同じ） |
 | 応答の JSON のオブジェクトのキーの順番 | 定義した順 | 名前の順（JSON ではキーの順番に意味はない。誤りの `input` に返す、送られた本文のキーの順番は同じ） |
 
 方針: Python 版が 500 になる場合は、そこまで再現せず、Go 版は適切な 4xx を返す。ヘルスチェックは 200 番台で返ることだけを見ているので、文言は揃えない。
@@ -138,7 +154,7 @@ DDD の層（domain・application・infrastructure・interfaces）と、どこ�
 Docker が必要。
 
 ```bash
-docker build -t auth-go:local backend
+docker build -t auth-go:local .
 git clone https://github.com/IT-TEPPEN/authentication.git
 cd authentication/api-tester
 pip install -r requirements.txt

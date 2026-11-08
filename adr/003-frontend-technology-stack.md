@@ -10,7 +10,7 @@ Our OIDC authentication application requires a modern, maintainable frontend tha
 We will use the following frontend technology stack:
 
 ### UI Framework
-- **React 18.2+** - Component-based UI library
+- **React 19** - Component-based UI library, with React Router 7 (SPA served by the Go server)
   - Rationale: Mature ecosystem, excellent TypeScript support, large community
   - Alternative considered: Vue.js (rejected due to smaller enterprise adoption)
 
@@ -20,12 +20,12 @@ We will use the following frontend technology stack:
   - Alternative considered: Plain JavaScript (rejected due to lack of type safety)
 
 ### Styling
-- **Tailwind CSS 3.3+** - Utility-first CSS framework
+- **Tailwind CSS 4** - Utility-first CSS framework
   - Rationale: Rapid development, consistent design system, smaller bundle size
   - Alternative considered: Styled Components (rejected due to runtime overhead)
 
 ### Build Tool
-- **Vite 4.4+** - Fast build tool and development server
+- **Vite 7** - Fast build tool and development server
   - Rationale: Fast HMR, optimized builds, excellent TypeScript support
   - Alternative considered: Create React App (rejected due to slower build times)
 

@@ -321,7 +321,7 @@ func noRoute(frontend gin.HandlerFunc) gin.HandlerFunc {
 				return
 			}
 		}
-		if frontend != nil && !strings.HasPrefix(path, "/api/") {
+		if frontend != nil && !isAPIPath(path) {
 			frontend(c)
 			return
 		}

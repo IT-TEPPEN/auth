@@ -1,0 +1,36 @@
+import { expect, test } from "@playwright/test";
+
+// The screens on the fake /api (src/mocks). ?mock-role= chooses who is signed in.
+
+test("an admin sees every admin menu", async ({ page }) => {
+  await page.goto("/admin?mock-role=admin");
+  await expect(page.getByText("管理者メニュー")).toBeVisible();
+
+  await page.goto("/admin/organizations");
+  await expect(page.getByText("大阪支社")).toBeVisible();
+  await page.goto("/admin/users");
+  await expect(page.getByText("yamada@example.com")).toBeVisible();
+});
+
+test("signing in leads to the home page", async ({ page }) => {
+  await page.goto("/sign-in?mock-role=anonymous");
+  await page.getByLabel(/メールアドレス|email/i).fill("yamada@example.com");
+  await page.getByLabel(/パスワード|password/i).fill("password1");
+  await page.getByRole("button", { name: /サインイン|sign in/i }).click();
+
+  await expect(page).toHaveURL("/");
+  await expect(page.getByText("連携サービス")).toBeVisible();
+});
+
+test("a page that needs sign-in sends an anonymous visitor to sign-in", async ({ page }) => {
+  await page.goto("/management-session?mock-role=anonymous");
+
+  await expect(page).toHaveURL(/\/sign-in/);
+});
+
+test("a developer sees the system users", async ({ page }) => {
+  await page.goto("/developer-menu?mock-role=user");
+
+  await expect(page.getByText("batch-server")).toBeVisible();
+  await expect(page.getByText("report-job")).toBeVisible();
+});

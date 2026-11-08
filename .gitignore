@@ -54,8 +54,6 @@ frontend/dist/
 *.db
 *.sqlite
 
-# Docker
-.dockerignore
 # Python (scripts/, api-tester)
 __pycache__/
 *.py[cod]

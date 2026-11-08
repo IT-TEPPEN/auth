@@ -1,0 +1,38 @@
+# The app as it is deployed (one container: the Go server and the built frontend) with its database.
+#   docker compose -f e2e/compose.yaml up -d --build --wait
+#   npm run test:e2e:stack
+#   docker compose -f e2e/compose.yaml down -v
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: auth
+      POSTGRES_PASSWORD: auth
+      POSTGRES_DB: auth
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "auth"]
+      interval: 1s
+      retries: 30
+
+  app:
+    build:
+      context: ../..
+    image: ${E2E_IMAGE:-auth-go:e2e}
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_PG_HOST: db
+      DB_PG_USER: auth
+      DB_PG_PASSWORD: auth
+      DB_PG_NAME: auth
+      APP_ADMIN_EMAIL: admin@example.com
+      APP_ADMIN_PASSWORD: admin-password
+      JWT_ISS: http://localhost:8000
+      AP_HOST: http://localhost:8000
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8000/api/health-check"]
+      interval: 1s
+      retries: 60
