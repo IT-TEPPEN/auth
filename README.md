@@ -125,6 +125,7 @@ DDD の層（domain・application・infrastructure・interfaces）と、どこ�
 | `Authorization: Basic `（値が空） | `USU203`（無効なアクセスキー） | `Invalid Authorization header format`。Go の HTTP サーバーが末尾の空白を取り除き、`Basic` だけと区別できないため |
 | 失敗した追加でも ID を消費する | 消費する（ID が飛ぶ） | 消費しない。ID の値そのものは API の約束ではない |
 | `FRONTEND_DIR` を設定したときの `/` | — | フロントエンドを返す（Go 版だけの構成。未設定なら Python 版と同じく `/docs` へ転送） |
+| 応答の JSON のオブジェクトのキーの順番 | 定義した順 | 名前の順（JSON ではキーの順番に意味はない。誤りの `input` に返す、送られた本文のキーの順番は同じ） |
 
 上の表のほかは、Python 版と同じに揃えている。FastAPI・Starlette が API の外側で返すもの（CORS、`/docs`・`/openapi.json`、
 存在しないパスの 404、405 と `Allow`、末尾の `/` の転送、本文の読み込みの誤り、500、Cookie の書式）も同じにしている。
