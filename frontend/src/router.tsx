@@ -1,0 +1,86 @@
+import { Outlet, createBrowserRouter, type RouteObject } from "react-router";
+
+import RootLayout from "@/app/layout";
+import AuthedLayout from "@/app/(authed)/layout";
+import AdminLayout from "@/app/(authed)/admin/layout";
+import AdminMenuLayout from "@/app/(authed)/admin/(menus)/layout";
+import ValidateEmailLayout from "@/app/(unauthed)/validate-email/layout";
+
+import HomePage from "@/app/(authed)/page";
+import AdminPage from "@/app/(authed)/admin/page";
+import AdminOrganizationsPage from "@/app/(authed)/admin/(menus)/organizations/page";
+import AdminSitesPage from "@/app/(authed)/admin/(menus)/sites/page";
+import AdminUsersPage from "@/app/(authed)/admin/(menus)/users/page";
+import DeveloperMenuPage from "@/app/(authed)/developer-menu/page";
+import ManagementSessionPage from "@/app/(authed)/management-session/page";
+import UpdatePasswordPage from "@/app/(authed)/update-password/page";
+import UpdateUserInfoPage from "@/app/(authed)/update-user-info/page";
+import CompletedResetPasswordPage from "@/app/(unauthed)/completed-reset-password/page";
+import CompletedSignUpPage from "@/app/(unauthed)/completed-sign-up/page";
+import GetTokensPage from "@/app/(unauthed)/get-tokens/page";
+import PasswordResetPage from "@/app/(unauthed)/password-reset/page";
+import RegisterUserInfoPage from "@/app/(unauthed)/register-user-info/page";
+import SignInPage from "@/app/(unauthed)/sign-in/page";
+import SignUpPage from "@/app/(unauthed)/sign-up/page";
+import UpdatePasswordNoLoginPage from "@/app/(unauthed)/update-password-no-login/page";
+import ValidatePasswordResetCodePage from "@/app/(unauthed)/vaildate-password-reset-code/page";
+import ValidateEmailPage from "@/app/(unauthed)/validate-email/page";
+
+// The layouts take their page as children (they were Next.js layouts).
+function withLayout(Layout: React.ComponentType<{ children: React.JSX.Element }>) {
+  return (
+    <Layout>
+      <Outlet />
+    </Layout>
+  );
+}
+
+// The paths are the Next.js version's; other applications open some of them (get-tokens).
+export const routes: RouteObject[] = [
+  {
+    element: <RootLayout />,
+    children: [
+      {
+        element: withLayout(AuthedLayout),
+        children: [
+          { index: true, element: <HomePage /> },
+          { path: "developer-menu", element: <DeveloperMenuPage /> },
+          { path: "management-session", element: <ManagementSessionPage /> },
+          { path: "update-password", element: <UpdatePasswordPage /> },
+          { path: "update-user-info", element: <UpdateUserInfoPage /> },
+          {
+            path: "admin",
+            element: withLayout(AdminLayout),
+            children: [
+              { index: true, element: <AdminPage /> },
+              {
+                element: withLayout(AdminMenuLayout),
+                children: [
+                  { path: "organizations", element: <AdminOrganizationsPage /> },
+                  { path: "sites", element: <AdminSitesPage /> },
+                  { path: "users", element: <AdminUsersPage /> },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      { path: "completed-reset-password", element: <CompletedResetPasswordPage /> },
+      { path: "completed-sign-up", element: <CompletedSignUpPage /> },
+      { path: "get-tokens", element: <GetTokensPage /> },
+      { path: "password-reset", element: <PasswordResetPage /> },
+      { path: "register-user-info", element: <RegisterUserInfoPage /> },
+      { path: "sign-in", element: <SignInPage /> },
+      { path: "sign-up", element: <SignUpPage /> },
+      { path: "update-password-no-login", element: <UpdatePasswordNoLoginPage /> },
+      { path: "vaildate-password-reset-code", element: <ValidatePasswordResetCodePage /> },
+      {
+        path: "validate-email",
+        element: withLayout(ValidateEmailLayout),
+        children: [{ index: true, element: <ValidateEmailPage /> }],
+      },
+    ],
+  },
+];
+
+export const createRouter = () => createBrowserRouter(routes);
