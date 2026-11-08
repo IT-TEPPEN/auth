@@ -73,7 +73,11 @@ Go 版は、現行の Python 版（[IT-TEPPEN/authentication](https://github.com
 
 - 現行 API の仕様: [docs/api/legacy](./docs/api/legacy/)
 - 正解の動き: `authentication` リポジトリの `api-tester`。HTTP だけで外から検証するテスト集で、Go 版にもそのまま流せる
-- CI の「Compatibility test (api-tester)」ジョブが、Go 版のイメージに `api-tester` を流し、何件通ったかを実行結果のサマリーに表示する
+- CI の「Compatibility test (api-tester)」ジョブが、Go 版のイメージで次を確かめる（どれも必須）
+  - `api-tester` がすべて通ること
+  - [`scripts/compat_diff.py`](./scripts/compat_diff.py) で、公開済みの Python 版と Go 版に同じリクエスト（約 400 件。正しい入力・誤った入力・壊れた本文・ヘッダー・CORS・メールなど）を送り、答えが同じこと。
+    違ってよいもの（Python 版の 500 を直したものなど）は [`scripts/compat_known_differences.json`](./scripts/compat_known_differences.json) に理由と一緒に書く。それ以外の違いと、書いてあるのに違わなくなったものは失敗にする
+  - Python 版の API で作ったデータを `server import-legacy` で移せること（`scripts/legacy_import_check.py`）
   - `IT-TEPPEN/authentication` は private のため、このリポジトリの Secrets に `AUTHENTICATION_REPO_TOKEN`（`authentication` の Contents を読める fine-grained personal access token）が必要。未登録のあいだは、このジョブは警告を出して省略される
 
 ### データベース
@@ -87,7 +91,7 @@ DDD の層（domain・application・infrastructure・interfaces）と、どこ�
 
 ### 実装済みの API と、Python 版との違い
 
-実装済み: `/api/auth`（サインアップ、サインイン、サインアウト、リフレッシュ、ユーザー作成、メール検証、パスワード再設定・変更）、`/api/users`、`/api/organizations`（メンバーを含む）、`/api/sites`、`/api/ogp`、`/api/tokens`（他アプリ用トークンとリフレッシュセッション、JWKS）、`/api/v2`（システムユーザー、アクセスキー、システムユーザー用のトークンと一時トークン）。Python 版の API はすべて移した。
+実装済み: `/api/auth`（サインアップ、サインイン、サインアウト、リフレッシュ、ユーザー作成、メール検証、パスワード再設定・変更）、`/api/users`、`/api/organizations`（メンバーを含む）、`/api/sites`、`/api/ogp`、`/api/tokens`（他アプリ用トークンとリフレッシュセッション、JWKS）、`/api/v2`（システムユーザー、アクセスキー、システムユーザー用のトークンと一時トークン）。Python 版（`iteppen/auth-back:0.0.18` と `s-v1` の `auth-api`）の API と設定はすべて移した。
 エラーコード、メールの文面、Cookie、アカウントロックの条件などは Python 版と同じにしている。違いは次のとおり。
 
 | 項目 | Python 版 | Go 版 |
@@ -110,6 +114,21 @@ DDD の層（domain・application・infrastructure・interfaces）と、どこ�
 | アクセスキーの入力の誤り（名前がない・65 文字以上、期限の単位がない・知らない単位、期限が負） | 500 | 400（項目の誤り）。期限の `0` は、Python 版と同じく期限なし |
 | ユーザーのリフレッシュトークンでのシステムユーザー用トークンの再発行 | 500 | 400（`UTK301`） |
 | アクセスキーなしで Cookie だけを付けた一時トークンの発行 | 500（応答の形が合わない） | 501（未実装。仕様を決めるまで） |
+| 他アプリ用トークンの宛先が空（`ALLOWED_APPLICATION_HOSTS` が未設定のとき） | 空の宛先で発行する | 400（`UTK002`）。設定したときは Python 版も 400 |
+| POST の本文が JSON として読めない（壊れた JSON、フォーム形式など） | 500（リクエストを記録する処理が失敗する） | FastAPI と同じ形の 422（`json_invalid` など）。PATCH・DELETE は Python 版も同じ 422 |
+| メールアドレスの検証で、コードを送らない（`code` がない・`null`） | 500 | 400（`UAU004`）。失敗の回数には数えない（Python 版も数えない） |
+| Cookie のトークンが壊れている（サインイン状態の確認、サインアウト、`/auth/refresh`、Bearer の確認） | 500 | 401（`UTK201`・`UTK102`・`UTK303`）。トークンが壊れていてもサインアウトは成功する（204） |
+| 管理者によるユーザー作成で、項目がない | 500 | 400（項目の誤り） |
+| パスワードの変更で、項目がない・`null` | 500 | 400（`UAU012`、または項目の誤り） |
+| ユーザー情報を登録していないユーザーの更新 | 500 | 404（`UAU013`） |
+| ヘルスチェックの文言 | `Health Check O.K. (FastAPI)` | `Health Check O.K. (Go)` |
+| `Authorization: Basic `（値が空） | `USU203`（無効なアクセスキー） | `Invalid Authorization header format`。Go の HTTP サーバーが末尾の空白を取り除き、`Basic` だけと区別できないため |
+| 失敗した追加でも ID を消費する | 消費する（ID が飛ぶ） | 消費しない。ID の値そのものは API の約束ではない |
+| `FRONTEND_DIR` を設定したときの `/` | — | フロントエンドを返す（Go 版だけの構成。未設定なら Python 版と同じく `/docs` へ転送） |
+
+上の表のほかは、Python 版と同じに揃えている。FastAPI・Starlette が API の外側で返すもの（CORS、`/docs`・`/openapi.json`、
+存在しないパスの 404、405 と `Allow`、末尾の `/` の転送、本文の読み込みの誤り、500、Cookie の書式）も同じにしている。
+確かめ方は、上の「現行の Python 版からの移行」の CI の項（`scripts/compat_diff.py`）を参照。
 
 ### 手元で試す
 

@@ -143,7 +143,11 @@ func TestVerificationCode(t *testing.T) {
 	}
 	wrong, right := "000000", "123456"
 
-	if c.Check(&wrong, now) != CodeMismatch || c.Check(nil, now) != CodeMismatch {
+	// A missing code is not an attempt (as in the Python version).
+	if c.Check(nil, now) != CodeMissing || c.FailedCount() != 0 {
+		t.Fatal("a missing code must not count")
+	}
+	if c.Check(&wrong, now) != CodeMismatch || c.Check(&wrong, now) != CodeMismatch {
 		t.Fatal("1・2 回目の間違い")
 	}
 	if c.Check(&wrong, now) != CodeReissue {

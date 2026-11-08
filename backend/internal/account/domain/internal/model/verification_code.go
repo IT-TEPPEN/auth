@@ -48,11 +48,17 @@ const (
 	CodeVerified CheckResult = iota
 	CodeMismatch             // failure counted
 	CodeReissue              // too many failures; call Reissue
+	// CodeMissing: no code was sent. It is not an attempt, as in the Python version (which fails
+	// before checking).
+	CodeMissing
 )
 
 // Check counts an expired code as a mistake even if it matches.
 func (c *VerificationCode) Check(input *string, now time.Time) CheckResult {
-	if input != nil && c.code.Matches(*input) && now.Before(c.expiresAt) {
+	if input == nil {
+		return CodeMissing
+	}
+	if c.code.Matches(*input) && now.Before(c.expiresAt) {
 		return CodeVerified
 	}
 	c.failedCount++

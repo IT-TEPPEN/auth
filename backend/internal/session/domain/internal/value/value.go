@@ -2,7 +2,10 @@
 // A zero value can still be declared in Go, so receivers check IsZero.
 package value
 
-import "errors"
+import (
+	"errors"
+	"strings"
+)
 
 var (
 	ErrInvalidAccountID  = errors.New("アカウントの ID が正しくありません")
@@ -120,4 +123,23 @@ type Organization struct {
 	ID       int64
 	Name     string
 	FullName string // names from the root down to the organization, joined by spaces; empty if it is deleted
+}
+
+// ApplicationAllowlist holds the applications (host names, as the token's audience) that may
+// receive tokens. An empty list allows every application, as before the list existed.
+// Names compare without case, as in the Python version.
+type ApplicationAllowlist struct{ hosts map[string]bool }
+
+func NewApplicationAllowlist(hosts []string) ApplicationAllowlist {
+	l := ApplicationAllowlist{hosts: map[string]bool{}}
+	for _, h := range hosts {
+		if h = strings.TrimSpace(h); h != "" {
+			l.hosts[strings.ToLower(h)] = true
+		}
+	}
+	return l
+}
+
+func (l ApplicationAllowlist) Allows(audience Audience) bool {
+	return len(l.hosts) == 0 || l.hosts[strings.ToLower(audience.String())]
 }

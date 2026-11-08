@@ -1,7 +1,6 @@
 package httpx
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,6 +8,7 @@ import (
 	"log"
 	"math"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -33,7 +33,7 @@ func WriteError(c *gin.Context, err error, codes []ErrorCode) {
 		}
 	}
 	log.Printf("内部エラー: %s %s: %v", c.Request.Method, c.Request.URL.Path, err)
-	c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"detail": "Internal Server Error"})
+	writeServerError(c)
 }
 
 type Field struct {
@@ -46,34 +46,33 @@ type Field struct {
 }
 
 // BindBody validates the JSON body with FastAPI's rules and responds with FastAPI's 422 format on failure.
+// Every body of the Python version is required: an empty body (or JSON null) is a missing body.
 func BindBody(c *gin.Context, fields ...Field) (map[string]*string, bool) {
-	raw, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		WriteError(c, err, nil)
+	var body parsedBody
+	if v, ok := c.Get(bodyKey); ok {
+		body = v.(parsedBody)
+	} else if body, ok = parseRequestBody(c); !ok {
 		return nil, false
 	}
-	if len(bytes.TrimSpace(raw)) == 0 {
-		if anyRequired(fields) {
-			Unprocessable(c, []gin.H{{"type": "missing", "loc": []any{"body"}, "msg": "Field required", "input": nil}})
-			return nil, false
-		}
-		raw = []byte("{}")
+	if body.missing {
+		Unprocessable(c, []gin.H{{"type": "missing", "loc": []any{"body"}, "msg": "Field required", "input": nil}})
+		return nil, false
 	}
-	var body map[string]any
-	if err := json.Unmarshal(raw, &body); err != nil || body == nil {
+	obj, ok := body.value.(*pyObject)
+	if !ok {
 		Unprocessable(c, []gin.H{{"type": "model_attributes_type", "loc": []any{"body"},
-			"msg": "Input should be a valid dictionary or object to extract fields from", "input": string(raw)}})
+			"msg": "Input should be a valid dictionary or object to extract fields from", "input": body.value}})
 		return nil, false
 	}
 
 	values := map[string]*string{}
 	var problems []gin.H
 	for _, f := range fields {
-		v, present := body[f.Name]
+		v, present := obj.get(f.Name)
 		switch {
 		case !present:
 			if f.Required {
-				problems = append(problems, gin.H{"type": "missing", "loc": []any{"body", f.Name}, "msg": "Field required", "input": body})
+				problems = append(problems, gin.H{"type": "missing", "loc": []any{"body", f.Name}, "msg": "Field required", "input": obj})
 			}
 		case v == nil:
 			if !f.Nullable {
@@ -124,13 +123,11 @@ func BindBody(c *gin.Context, fields ...Field) (map[string]*string, bool) {
 	return values, true
 }
 
-func anyRequired(fields []Field) bool {
-	for _, f := range fields {
-		if f.Required {
-			return true
-		}
+func readAll(c *gin.Context) ([]byte, error) {
+	if c.Request.Body == nil {
+		return nil, nil
 	}
-	return false
+	return io.ReadAll(c.Request.Body)
 }
 
 func Unprocessable(c *gin.Context, detail []gin.H) {
@@ -145,19 +142,19 @@ func Value(v map[string]*string, name string) string {
 	return ""
 }
 
-// SetCookie uses Path=/, HttpOnly and SameSite=Lax like Starlette in the Python version.
-// A zero expires makes a session cookie.
+// SetCookie writes the cookie as Starlette's set_cookie(httponly=True) does in the Python version.
+// A zero expires makes a session cookie. Values are tokens, which need no quoting.
 func SetCookie(c *gin.Context, name, value string, expires time.Time) {
-	http.SetCookie(c.Writer, &http.Cookie{
-		Name: name, Value: value, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, Expires: expires,
-	})
+	cookie := name + "=" + value
+	if !expires.IsZero() {
+		cookie += "; expires=" + expires.UTC().Format(http.TimeFormat)
+	}
+	c.Writer.Header().Add("Set-Cookie", cookie+"; HttpOnly; Path=/; SameSite=lax")
 }
 
+// DeleteCookie writes Starlette's delete_cookie: an empty value that expires now (without HttpOnly).
 func DeleteCookie(c *gin.Context, name string) {
-	http.SetCookie(c.Writer, &http.Cookie{
-		Name: name, Value: "", Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode,
-		MaxAge: -1, Expires: time.Unix(0, 0),
-	})
+	c.Writer.Header().Add("Set-Cookie", name+`=""; expires=`+time.Now().UTC().Format(http.TimeFormat)+"; Max-Age=0; Path=/; SameSite=lax")
 }
 
 func Cookie(c *gin.Context, name string) string {
@@ -215,14 +212,24 @@ func laxBool(v any) (bool, gin.H) {
 	switch x := v.(type) {
 	case bool:
 		return x, nil
-	case float64:
-		switch x {
-		case 0:
+	case pyInt:
+		switch x.text {
+		case "0", "-0":
 			return false, nil
-		case 1:
+		case "1":
 			return true, nil
 		}
 		return false, unable
+	case pyFloat:
+		switch {
+		case x.value == 0:
+			return false, nil
+		case x.value == 1:
+			return true, nil
+		case x.value == math.Trunc(x.value):
+			return false, unable
+		}
+		return false, gin.H{"type": "bool_type", "msg": "Input should be a valid boolean", "input": v}
 	case string:
 		switch strings.ToLower(x) {
 		case "1", "on", "t", "true", "y", "yes":
@@ -273,18 +280,23 @@ func IntValue(v map[string]*string, name string) *int64 {
 // laxInt converts a JSON value like pydantic's int in lax mode and returns its error otherwise.
 func laxInt(v any) (int64, gin.H) {
 	switch x := v.(type) {
-	case float64:
-		if x != math.Trunc(x) {
+	case pyInt:
+		return x.int64(), nil
+	case pyFloat:
+		if x.value != math.Trunc(x.value) || math.IsNaN(x.value) {
 			return 0, gin.H{"type": "int_from_float", "msg": "Input should be a valid integer, got a number with a fractional part", "input": v}
 		}
-		return int64(x), nil
+		if bigFloat(x.value) {
+			return 0, gin.H{"type": "int_parsing_size", "msg": "Unable to parse input string as an integer, exceeded maximum size", "input": v}
+		}
+		return int64(x.value), nil
 	case bool:
 		if x {
 			return 1, nil
 		}
 		return 0, nil
 	case string:
-		if n, err := strconv.ParseInt(strings.TrimSpace(x), 10, 64); err == nil {
+		if n, ok := laxIntString(x); ok {
 			return n, nil
 		}
 		return 0, gin.H{"type": "int_parsing", "msg": "Input should be a valid integer, unable to parse string as an integer", "input": v}
@@ -293,11 +305,25 @@ func laxInt(v any) (int64, gin.H) {
 	}
 }
 
+// laxIntPattern is pydantic's integer string: surrounding spaces, a sign, underscores between
+// digits, and a fraction of zeros ("1.0").
+var laxIntPattern = regexp.MustCompile(`^([+-]?)([0-9]+(?:_[0-9]+)*)(?:\.0+)?$`)
+
+// laxIntString parses a string like pydantic. Python has no size limit, so values beyond int64
+// saturate: no ID is that large, so they answer as unknown IDs do.
+func laxIntString(s string) (int64, bool) {
+	m := laxIntPattern.FindStringSubmatch(strings.TrimSpace(s))
+	if m == nil {
+		return 0, false
+	}
+	return pyInt{text: m[1] + strings.ReplaceAll(m[2], "_", "")}.int64(), true
+}
+
 // PathInt reads an integer path parameter. On failure it responds 422 like FastAPI and returns false.
 func PathInt(c *gin.Context, name string) (int64, bool) {
 	raw := c.Param(name)
-	n, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil {
+	n, ok := laxIntString(raw)
+	if !ok {
 		Unprocessable(c, []gin.H{{"type": "int_parsing", "loc": []any{"path", name},
 			"msg": "Input should be a valid integer, unable to parse string as an integer", "input": raw}})
 		return 0, false
@@ -310,8 +336,8 @@ func QueryInts(c *gin.Context, name string) ([]int64, bool) {
 	var out []int64
 	var problems []gin.H
 	for i, raw := range c.QueryArray(name) {
-		n, err := strconv.ParseInt(raw, 10, 64)
-		if err != nil {
+		n, ok := laxIntString(raw)
+		if !ok {
 			problems = append(problems, gin.H{"type": "int_parsing", "loc": []any{"query", name, i},
 				"msg": "Input should be a valid integer, unable to parse string as an integer", "input": raw})
 			continue
@@ -378,8 +404,8 @@ func QueryInt(c *gin.Context, name string) (*int64, bool) {
 	if !ok {
 		return nil, true
 	}
-	n, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
-	if err != nil {
+	n, ok := laxIntString(raw)
+	if !ok {
 		Unprocessable(c, []gin.H{{"type": "int_parsing", "loc": []any{"query", name},
 			"msg": "Input should be a valid integer, unable to parse string as an integer", "input": raw}})
 		return nil, false
@@ -410,4 +436,14 @@ func QueryChoice(c *gin.Context, name, def string, choices ...string) (string, b
 	Unprocessable(c, []gin.H{{"type": "enum", "loc": []any{"query", name}, "msg": "Input should be " + expected,
 		"input": raw, "ctx": gin.H{"expected": expected}}})
 	return "", false
+}
+
+// Timestamp writes a time as pydantic does in the Python version's responses: UTC with "Z",
+// and microseconds only when they are not zero.
+func Timestamp(t time.Time) string {
+	t = t.UTC().Truncate(time.Microsecond)
+	if t.Nanosecond() == 0 {
+		return t.Format("2006-01-02T15:04:05Z")
+	}
+	return t.Format("2006-01-02T15:04:05.000000Z")
 }

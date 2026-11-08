@@ -14,11 +14,13 @@ type RefreshSession struct {
 	expiresAt time.Time
 }
 
+// NewRefreshSession keeps the expiry in whole seconds, like a token's exp (the Python version
+// stores and lists it that way).
 func NewRefreshSession(id value.RefreshSessionID, expiresAt time.Time) (RefreshSession, error) {
 	if id.IsZero() {
 		return RefreshSession{}, value.ErrInvalidRefreshSessionID
 	}
-	return RefreshSession{id: id, expiresAt: expiresAt}, nil
+	return RefreshSession{id: id, expiresAt: expiresAt.Truncate(time.Second)}, nil
 }
 
 // HandoffLifetime is how long the first refresh session for another application lives: the

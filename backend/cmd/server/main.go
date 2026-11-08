@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -33,6 +34,7 @@ import (
 	orghttp "github.com/IT-TEPPEN/auth/internal/organization/httpapi"
 	orginfra "github.com/IT-TEPPEN/auth/internal/organization/infra"
 	sessionapp "github.com/IT-TEPPEN/auth/internal/session/app"
+	sessiondomain "github.com/IT-TEPPEN/auth/internal/session/domain"
 	sessionhttp "github.com/IT-TEPPEN/auth/internal/session/httpapi"
 	sessioninfra "github.com/IT-TEPPEN/auth/internal/session/infra"
 	siteapp "github.com/IT-TEPPEN/auth/internal/site/app"
@@ -125,6 +127,7 @@ func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool) {
 		RefreshTokens: sessioninfra.NewManager(refreshKeys, tc.Issuer, tc.RefreshTokenLifetime),
 		AccessKeys:    accessKeys,
 		Listings:      sessionRepo,
+		Applications:  sessiondomain.NewApplicationAllowlist(tc.AllowedApplicationHosts),
 
 		SystemUsers:     systemUserDirectory{systemUsers: systemUsers},
 		TemporaryTokens: temporaryTokens,
@@ -144,20 +147,10 @@ func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool) {
 		log.Fatal(err)
 	}
 
-	router, api := httpx.New(cfg)
-	sessionHandler := sessionhttp.NewHandler(sessions)
-	sessionHandler.Register(api)
-	accounthttp.NewHandler(accounts, sessionHandler, accounthttp.Guards{
-		RequireSignIn:      sessionHandler.RequireSignIn(),
-		RequireAccessToken: sessionHandler.RequireAccessToken(),
-	}).Register(api)
-	orghttp.NewHandler(organizations, sessionHandler.RequireSignIn()).Register(api)
 	sites := siteapp.NewService(siteapp.Deps{Sites: siteinfra.NewSites(db), Pages: siteinfra.NewPageReader()})
-	sitehttp.NewHandler(sites, sessionHandler.RequireSignIn()).Register(api)
-
-	v2 := api.Group("/v2")
-	sessionHandler.RegisterV2(v2)
-	systemuserhttp.NewHandler(systemUsers, sessionHandler.RequireSignIn()).Register(v2)
+	router := newRouter(cfg, services{
+		accounts: accounts, sessions: sessions, organizations: organizations, sites: sites, systemUsers: systemUsers,
+	})
 
 	ln, err := net.Listen("tcp", ":"+cfg.Port)
 	if err != nil {
@@ -168,6 +161,30 @@ func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool) {
 		log.Fatalf("Server stopped with an error: %v", err)
 	}
 	log.Print("Server stopped")
+}
+
+type services struct {
+	accounts      *accountapp.Service
+	sessions      *sessionapp.Service
+	organizations *orgapp.Service
+	sites         *siteapp.Service
+	systemUsers   *systemuserapp.Service
+}
+
+func newRouter(cfg config.Config, s services) http.Handler {
+	router, api := httpx.New(cfg)
+	sessionHandler := sessionhttp.NewHandler(s.sessions)
+	sessionHandler.Register(api)
+	accounthttp.NewHandler(s.accounts, sessionHandler, accounthttp.Guards{
+		RequireSignIn:      sessionHandler.RequireSignIn(),
+		RequireAccessToken: sessionHandler.RequireAccessToken(),
+	}).Register(api)
+	orghttp.NewHandler(s.organizations, sessionHandler.RequireSignIn()).Register(api)
+	sitehttp.NewHandler(s.sites, sessionHandler.RequireSignIn()).Register(api)
+	v2 := api.Group("/v2")
+	sessionHandler.RegisterV2(v2)
+	systemuserhttp.NewHandler(s.systemUsers, sessionHandler.RequireSignIn()).Register(v2)
+	return router
 }
 
 func importLegacy(ctx context.Context, dst *pgxpool.Pool, args []string) {

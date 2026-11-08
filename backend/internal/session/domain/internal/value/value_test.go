@@ -83,3 +83,18 @@ func TestNewApplicationAudience(t *testing.T) {
 		t.Error("DefaultAudience is not default")
 	}
 }
+
+func TestApplicationAllowlist(t *testing.T) {
+	app1, _ := NewApplicationAudience("App1.example.com")
+	other, _ := NewApplicationAudience("other.example.com")
+	if l := NewApplicationAllowlist(nil); !l.Allows(app1) || !l.Allows(other) {
+		t.Error("an empty list allows every application")
+	}
+	l := NewApplicationAllowlist([]string{" app1.example.com ", "", "localhost:3000"})
+	if !l.Allows(app1) {
+		t.Error("names compare without case")
+	}
+	if l.Allows(other) {
+		t.Error("an application not in the list must not receive tokens")
+	}
+}
