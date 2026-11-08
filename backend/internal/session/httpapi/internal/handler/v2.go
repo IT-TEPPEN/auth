@@ -91,6 +91,6 @@ func (h *Handler) issueTemporaryToken(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusCreated, gin.H{
-		"temporary_token": t.Token, "expired_at": t.ExpiresAt.UTC().Format("2006-01-02T15:04:05.000000Z07:00"),
+		"temporary_token": t.Token, "expired_at": httpx.Timestamp(t.ExpiresAt),
 	})
 }

@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -18,6 +19,10 @@ type Config struct {
 	// AdminEmail and AdminPassword define the startup admin (APP_ADMIN_EMAIL / APP_ADMIN_PASSWORD). Empty AdminEmail skips it.
 	AdminEmail    string
 	AdminPassword string
+
+	// CORSAllowedOrigins are the browser origins allowed to call the API (CORS_ALLOWED_ORIGINS,
+	// comma-separated, without a trailing slash). Unset means every origin ("*").
+	CORSAllowedOrigins []string
 
 	Token TokenConfig
 	Mail  MailConfig
@@ -32,6 +37,9 @@ type TokenConfig struct {
 	RefreshTokenLifetime time.Duration
 	// SECRET_KEY_LIFESPAN, in minutes: how long a signing key is used
 	KeyLifespan time.Duration
+	// ALLOWED_APPLICATION_HOSTS (comma-separated): the applications that may receive tokens.
+	// Empty allows every application.
+	AllowedApplicationHosts []string
 }
 
 type MailConfig struct {
@@ -52,16 +60,18 @@ type MailConfig struct {
 
 func Load() Config {
 	return Config{
-		Port:          getenv("PORT", "8080"),
-		FrontendDir:   getenv("FRONTEND_DIR", "./frontend/dist"),
-		DatabaseURL:   databaseURL(),
-		AdminEmail:    os.Getenv("APP_ADMIN_EMAIL"),
-		AdminPassword: os.Getenv("APP_ADMIN_PASSWORD"),
+		Port:               getenv("PORT", "8080"),
+		FrontendDir:        getenv("FRONTEND_DIR", "./frontend/dist"),
+		DatabaseURL:        databaseURL(),
+		AdminEmail:         os.Getenv("APP_ADMIN_EMAIL"),
+		AdminPassword:      os.Getenv("APP_ADMIN_PASSWORD"),
+		CORSAllowedOrigins: corsOrigins(),
 		Token: TokenConfig{
-			Issuer:               os.Getenv("JWT_ISS"),
-			AccessTokenLifetime:  minutes("ACCESS_TOKEN_LIMIT", 60),
-			RefreshTokenLifetime: minutes("REFRESH_TOKEN_LIMIT", 10080),
-			KeyLifespan:          minutes("SECRET_KEY_LIFESPAN", 1440),
+			Issuer:                  os.Getenv("JWT_ISS"),
+			AccessTokenLifetime:     minutes("ACCESS_TOKEN_LIMIT", 60),
+			RefreshTokenLifetime:    minutes("REFRESH_TOKEN_LIMIT", 10080),
+			KeyLifespan:             minutes("SECRET_KEY_LIFESPAN", 1440),
+			AllowedApplicationHosts: list("ALLOWED_APPLICATION_HOSTS"),
 		},
 		Mail: MailConfig{
 			AppName:       getenv("APP_NAME", "共通認証アプリ"),
@@ -73,6 +83,28 @@ func Load() Config {
 			APHost:        os.Getenv("AP_HOST"),
 		},
 	}
+}
+
+// list reads a comma-separated variable, dropping blank items.
+func list(name string) []string {
+	var out []string
+	for _, item := range strings.Split(os.Getenv(name), ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			out = append(out, item)
+		}
+	}
+	return out
+}
+
+func corsOrigins() []string {
+	origins := list("CORS_ALLOWED_ORIGINS")
+	for i, o := range origins {
+		origins[i] = strings.TrimRight(o, "/")
+	}
+	if len(origins) == 0 {
+		return []string{"*"}
+	}
+	return origins
 }
 
 // databaseURL prefers DB_PG_USER / DB_PG_PASSWORD / DB_PG_HOST / DB_PG_NAME as the Python version does

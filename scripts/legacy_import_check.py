@@ -50,7 +50,7 @@ def seed(base: str, api: AuthApi, settings):
     api.create_access_key(u1, sys1["id"])
     res = requests.post(f"{base}/v2/temporary-tokens", headers={"Authorization": f"Basic {key['access_key']}"})
     assert res.status_code == 201, res.text
-    res = u1.session.post(f"{base}/tokens", json={"usecase": "other-app"})
+    res = u1.session.post(f"{base}/tokens", json={"usecase": "app1"})
     assert res.status_code in (200, 201), res.text
 
     return {"users": [admin, u1, u2], "system_user": sys1["id"], "deleted_system_user": sys2["id"],

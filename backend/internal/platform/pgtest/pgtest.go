@@ -27,7 +27,7 @@ const (
 
 var (
 	// LegacyImage is the Python version's image.
-	LegacyImage = getenv("LEGACY_IMAGE", "iteppen/auth-back:0.0.16")
+	LegacyImage = getenv("LEGACY_IMAGE", "iteppen/auth-back:0.0.18")
 	pgImage     = getenv("POSTGRES_IMAGE", "postgres:16")
 )
 

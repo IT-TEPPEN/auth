@@ -228,7 +228,7 @@ func systemUserBase(u *domain.SystemUser) gin.H {
 	return gin.H{
 		"id": u.ID().String(), "username": u.Name().String(), "owner_id": u.Owner().Int64(),
 		"is_active": u.IsActive(), "applications": []any{}, "application_urls": urls,
-		"created_at": timestamp(u.CreatedAt()), "updated_at": timestamp(u.UpdatedAt()),
+		"created_at": httpx.Timestamp(u.CreatedAt()), "updated_at": httpx.Timestamp(u.UpdatedAt()),
 		"deleted_at": optionalTimestamp(u.DeletedAt()),
 	}
 }
@@ -246,17 +246,14 @@ func accessKey(k *domain.AccessKey) gin.H {
 	return gin.H{
 		"id": k.ID().String(), "name": k.Name().String(), "description": k.Description().Ptr(),
 		"is_active": k.IsActive(), "created_by": k.CreatedBy().Int64(),
-		"created_at": timestamp(k.CreatedAt()), "expired_at": optionalTimestamp(k.ExpiresAt()),
+		"created_at": httpx.Timestamp(k.CreatedAt()), "expired_at": optionalTimestamp(k.ExpiresAt()),
 	}
 }
-
-// timestamp writes microseconds, like pydantic and PostgreSQL.
-func timestamp(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.000000Z07:00") }
 
 func optionalTimestamp(t *time.Time) *string {
 	if t == nil {
 		return nil
 	}
-	s := timestamp(*t)
+	s := httpx.Timestamp(*t)
 	return &s
 }

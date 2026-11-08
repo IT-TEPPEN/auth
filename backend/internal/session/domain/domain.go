@@ -21,6 +21,8 @@ type (
 	SubjectProfile   = value.SubjectProfile
 	Organization     = value.Organization
 
+	ApplicationAllowlist = value.ApplicationAllowlist
+
 	SystemUserID         = value.SystemUserID
 	SystemSubject        = value.SystemSubject
 	TemporaryTokenSecret = value.TemporaryTokenSecret
@@ -39,6 +41,10 @@ var (
 	ErrInvalidSystemUserID         = value.ErrInvalidSystemUserID
 	ErrInvalidTemporaryTokenSecret = value.ErrInvalidTemporaryTokenSecret
 )
+
+func NewApplicationAllowlist(hosts []string) ApplicationAllowlist {
+	return value.NewApplicationAllowlist(hosts)
+}
 
 func NewSystemUserID(s string) (SystemUserID, error) { return value.NewSystemUserID(s) }
 

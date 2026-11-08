@@ -353,6 +353,8 @@ func (s *Service) VerifyEmail(ctx context.Context, actor Actor, input *string) (
 	case domain.CodeVerified:
 		a.VerifyEmail()
 		return s.d.Accounts.Update(ctx, a)
+	case domain.CodeMissing:
+		return ErrVerificationCodeMismatch
 	case domain.CodeMismatch:
 		if err := s.d.Codes.Save(ctx, c); err != nil {
 			return err

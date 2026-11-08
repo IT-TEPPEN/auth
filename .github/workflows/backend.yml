@@ -33,7 +33,7 @@ jobs:
   compat-test:
     name: Compatibility test (api-tester)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       TARGET_IMAGE: auth-go:ci
     steps:
@@ -90,7 +90,7 @@ jobs:
         env:
           API_TESTER_DIR: authentication/api-tester
           # the Python version is the import source
-          TARGET_IMAGE: iteppen/auth-back:0.0.16
+          TARGET_IMAGE: iteppen/auth-back:0.0.18
         run: python scripts/legacy_import_check.py
 
       # Startup and health check are already required
@@ -99,18 +99,30 @@ jobs:
         working-directory: authentication/api-tester
         run: pytest "tests/base/test_health_check.py::test_正常系_ヘルスチェックが200を返す"
 
-      # The port is in progress, so the full suite reports progress instead of failing
-      - name: Full suite (progress)
+      # Every API of the Python version is ported, so the whole suite must pass (required)
+      - name: Full suite (required)
         if: steps.token.outputs.ok == 'true'
         working-directory: authentication/api-tester
-        continue-on-error: true
         run: pytest -n 4 -q --junitxml=report.xml --html=report.html --self-contained-html
 
-      - name: Summarize progress
+      # Same requests to the published Python version and the Go version; any difference not in
+      # scripts/compat_known_differences.json fails (required)
+      - name: Compare with the Python version (required)
+        if: always() && steps.token.outputs.ok == 'true'
+        env:
+          API_TESTER_DIR: authentication/api-tester
+          PYTHON_IMAGE: iteppen/auth-back:0.0.18
+          COMPAT_OUT_DIR: compat-diff
+        run: python scripts/compat_diff.py
+
+      - name: Summarize
         if: always() && steps.token.outputs.ok == 'true'
         run: |
           if [ -f authentication/api-tester/report.xml ]; then
             python scripts/compat_summary.py authentication/api-tester/report.xml >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ -f compat-diff/compat-diff.md ]; then
+            head -c 60000 compat-diff/compat-diff.md >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Upload report
@@ -118,4 +130,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: compat-test-report
-          path: authentication/api-tester/report.html
+          path: |
+            authentication/api-tester/report.html
+            compat-diff/compat-diff.md
+            compat-diff/compat-diff.json

@@ -16,6 +16,9 @@ func (s *Service) IssueForApplication(ctx context.Context, accountID int64, audi
 	if err != nil {
 		return nil, err
 	}
+	if !s.d.Applications.Allows(aud) {
+		return nil, domain.ErrInvalidApplicationAudience
+	}
 	id, err := domain.NewAccountID(accountID)
 	if err != nil {
 		return nil, err

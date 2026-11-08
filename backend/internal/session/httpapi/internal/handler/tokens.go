@@ -3,7 +3,6 @@ package handler
 import (
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -26,11 +25,16 @@ func actor(c *gin.Context) app.Actor {
 	return app.Actor{AccountID: p.AccountID, IsAdmin: p.IsAdmin}
 }
 
-// bearer answers 403 like FastAPI's HTTPBearer when the header is missing.
+// bearer answers 403 like FastAPI's HTTPBearer: "Not authenticated" without credentials,
+// "Invalid authentication credentials" for another scheme.
 func bearer(c *gin.Context) (string, bool) {
-	scheme, credentials, found := strings.Cut(c.GetHeader("Authorization"), " ")
-	if !found || !strings.EqualFold(scheme, "Bearer") || credentials == "" {
+	scheme, credentials, _ := strings.Cut(c.GetHeader("Authorization"), " ")
+	if scheme == "" || credentials == "" {
 		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"detail": "Not authenticated"})
+		return "", false
+	}
+	if !strings.EqualFold(scheme, "Bearer") {
+		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"detail": "Invalid authentication credentials"})
 		return "", false
 	}
 	return credentials, true
@@ -105,8 +109,8 @@ func (h *Handler) removeMySession(c *gin.Context) {
 func sessionResponse(v app.SessionView) gin.H {
 	res := gin.H{
 		"id": v.ID, "user_id": v.AccountID.Int64(), "key": v.Key, "usecase": v.Audience,
-		"token_exp": v.ExpiresAt.UTC().Format(time.RFC3339Nano), "exp": nil,
-		"updated_at": v.UpdatedAt.UTC().Format(time.RFC3339Nano),
+		"token_exp": httpx.Timestamp(v.ExpiresAt), "exp": nil,
+		"updated_at": httpx.Timestamp(v.UpdatedAt),
 		"email":      nil, "employee_num": nil, "name": nil, "last_name": nil, "first_name": nil, "phs_number": nil,
 		"organization_id": nil, "organization_name": nil,
 	}

@@ -41,3 +41,13 @@ func TestHandoffSession(t *testing.T) {
 		t.Errorf("default audience: %v", err)
 	}
 }
+
+func TestRefreshSessionExpiryIsInWholeSeconds(t *testing.T) {
+	account, _ := value.NewAccountID(7)
+	key, _ := value.NewSessionKey("k")
+	id, _ := value.NewRefreshSessionID(account, key, value.DefaultAudience())
+	s, err := NewRefreshSession(id, time.Date(2026, 1, 1, 0, 0, 5, 999_999_999, time.UTC))
+	if err != nil || !s.ExpiresAt().Equal(time.Date(2026, 1, 1, 0, 0, 5, 0, time.UTC)) {
+		t.Errorf("expires at %v, %v", s.ExpiresAt(), err)
+	}
+}

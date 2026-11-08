@@ -21,6 +21,9 @@ func respond(t *testing.T, err error) (int, any) {
 	c, _ := gin.CreateTestContext(rec)
 	c.Request = httptest.NewRequest("GET", "/", nil)
 	Write(c, err)
+	if rec.Code == 500 {
+		return rec.Code, rec.Body.String()
+	}
 	var body map[string]any
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
@@ -73,6 +76,7 @@ func TestInvalidFormatMessageDependsOnField(t *testing.T) {
 	}
 }
 
+// Starlette's 500 is plain text.
 func TestUnknownErrorIs500(t *testing.T) {
 	status, detail := respond(t, errors.New("DB が落ちた"))
 	if status != 500 || detail != "Internal Server Error" {

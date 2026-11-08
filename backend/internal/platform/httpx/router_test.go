@@ -13,7 +13,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/config"
 )
 
-func newTestRouter(t *testing.T) *gin.Engine {
+func newTestRouter(t *testing.T) http.Handler {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	router, _ := New(config.Config{Port: "0"})

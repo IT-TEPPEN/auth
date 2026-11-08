@@ -203,7 +203,7 @@ func newTokenPayload(c map[string]any) tokenPayload {
 		Email: s.Email, Validated: s.Validated, IsAdmin: s.IsAdmin, OrganizationID: s.OrganizationID,
 		OrganizationName: s.OrganizationName, OrganizationFullName: s.OrganizationFullName,
 		Iss: s.Iss, Aud: s.Aud, Iat: s.Iat, Exp: s.Exp,
-		DtIat: time.Unix(iat, 0).UTC().Format(time.RFC3339), DtExp: time.Unix(exp, 0).UTC().Format(time.RFC3339),
+		DtIat: httpx.Timestamp(time.Unix(iat, 0)), DtExp: httpx.Timestamp(time.Unix(exp, 0)),
 		Name: s.Name, Initialized: s.Initialized,
 	}
 }

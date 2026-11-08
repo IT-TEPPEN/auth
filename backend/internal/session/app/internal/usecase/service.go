@@ -19,6 +19,8 @@ type Deps struct {
 	AccessTokens  port.TokenCodec
 	RefreshTokens port.TokenCodec
 	AccessKeys    port.KeySet
+	// Applications may receive tokens for other applications (empty: all of them).
+	Applications domain.ApplicationAllowlist
 	// Listings reads refresh sessions for the session lists.
 	Listings port.SessionListing
 	// SystemUsers and TemporaryTokens serve the system users' tokens (/api/v2).

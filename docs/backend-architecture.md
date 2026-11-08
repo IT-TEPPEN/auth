@@ -39,7 +39,8 @@ backend/
     ├── platform/        技術的な共通部品（業務の知識は持たない）
     │   ├── config/      設定（環境変数）
     │   ├── database/    接続、マイグレーション（migrations/）、トランザクション
-    │   ├── httpx/       ルーターの土台、リクエストの形の確認（FastAPI と同じ 422）、Cookie、エラーの書き出し
+    │   ├── httpx/       ルーターの土台、リクエストの形の確認（FastAPI と同じ 422）、Cookie、エラーの書き出し。
+    │   │                Python 版のフレームワーク（FastAPI・Starlette）と同じ答え方（CORS、404・405、末尾の / の転送、本文の読み込み、500、/docs・/openapi.json）
     │   ├── mail/        SMTP でのメール送信
     │   ├── secret/      乱数とハッシュ（I/O をしない）
     │   ├── derrors/     エラーに操作名を付ける

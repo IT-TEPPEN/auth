@@ -3,7 +3,8 @@
 Go 版は、現行の Python 版（[IT-TEPPEN/authentication](https://github.com/IT-TEPPEN/authentication) の `auth-api`）と
 同じ API を提供することから始める。このディレクトリは、その「同じ」の基準をまとめたもの。
 
-- [`openapi-0.0.16.json`](./openapi-0.0.16.json): 公開済みイメージ `iteppen/auth-back:0.0.16` が出力した OpenAPI（FastAPI の自動生成）
+- [`openapi-0.0.16.json`](./openapi-0.0.16.json): 公開済みイメージ `iteppen/auth-back:0.0.16` が出力した OpenAPI（FastAPI の自動生成）。
+  0.0.18 と、その後の `s-v1` の `auth-api` も同じ内容を出力する。Go 版は、この内容をそのまま `/openapi.json` で返す（`/docs`・`/redoc` も同じ）
 - 動きの正解: `authentication` リポジトリの [`api-tester`](https://github.com/IT-TEPPEN/authentication/tree/s-v1/api-tester)（HTTP だけで外から検証する 206 件のテスト）
 
 OpenAPI はリクエストとレスポンスの形しか表さない。エラーメッセージ、権限、メール送信などの
@@ -140,6 +141,8 @@ FastAPI の形に合わせる。
 | `SMTP_HOST` / `SMTP_PORT` | `mail` / `1025` | SMTP サーバー（STARTTLS を使う） |
 | `AP_HOST` | `auth.example.com` | メール本文のリンクのホスト名 |
 | `APP_NAME` | `共通認証アプリ`（既定値） | メールの件名の先頭に付けるアプリ名 |
+| `ALLOWED_APPLICATION_HOSTS` | `app1,app2` | 他アプリ用トークン（`POST /api/tokens`）を発行してよいアプリ（カンマ区切り、大文字小文字は区別しない）。未設定ならすべて（0.0.18 から） |
+| `CORS_ALLOWED_ORIGINS` | `https://auth.example.com,https://app1.example.com` | API を呼び出してよいブラウザのオリジン（カンマ区切り、末尾の `/` は除く）。未設定ならすべて（`s-v1` の `auth-api` から。0.0.18 にはまだない） |
 
 API は **ポート 8000** で待ち受ける。
 

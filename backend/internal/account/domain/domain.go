@@ -117,6 +117,7 @@ const (
 	CodeVerified = model.CodeVerified
 	CodeMismatch = model.CodeMismatch
 	CodeReissue  = model.CodeReissue
+	CodeMissing  = model.CodeMissing
 )
 
 var (
