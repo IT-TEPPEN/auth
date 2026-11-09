@@ -141,7 +141,7 @@ cd backend && go test -tags integration ./internal/... # 結合テスト（Docke
 ## 技術仕様
 
 ### バックエンド技術スタック
-- **Go 1.23** - プログラミング言語
+- **Go 1.27** - プログラミング言語
 - **Gin** - Webフレームワーク
 - **PostgreSQL** - データベース
 - **JWT** - 認証トークン

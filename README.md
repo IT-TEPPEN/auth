@@ -13,7 +13,7 @@ OpenID Connect (OIDC) 1.0仕様に準拠した認証アプリケーションサ�
 
 ### 主要技術
 - **フロントエンド**: React 18 + TypeScript + Vite + Tailwind CSS
-- **バックエンド**: Go 1.23 + Gin + PostgreSQL 16
+- **バックエンド**: Go 1.27 + Gin + PostgreSQL 16
 - **開発環境**: Docker + DevContainer + pgAdmin
 
 ## 開発環境のセットアップ
