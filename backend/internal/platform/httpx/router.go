@@ -3,7 +3,6 @@ package httpx
 
 import (
 	"net/http"
-	"path/filepath"
 
 	"github.com/gin-gonic/gin"
 
@@ -37,11 +36,8 @@ func New(cfg config.Config) (http.Handler, *gin.RouterGroup) {
 	// Single-server setup: the built frontend is served too, at "/" instead of the redirect to /docs.
 	var frontend gin.HandlerFunc
 	if cfg.FrontendDir != "" {
-		router.Static("/static", filepath.Join(cfg.FrontendDir, "static"))
-		router.StaticFile("/", filepath.Join(cfg.FrontendDir, "index.html"))
-		// Client-side routing.
-		index := filepath.Join(cfg.FrontendDir, "index.html")
-		frontend = func(c *gin.Context) { c.File(index) }
+		frontend = spaHandler(cfg.FrontendDir)
+		router.GET("/", frontend)
 	}
 	registerDocuments(router, cfg.FrontendDir != "")
 	router.NoRoute(noRoute(frontend))

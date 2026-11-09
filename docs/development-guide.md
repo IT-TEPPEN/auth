@@ -72,6 +72,12 @@ make dev-backend
 # フロントエンドのみ起動
 make dev-frontend
 
+# フロントエンドを偽の API で起動（バックエンド不要。?mock-role= でサインイン状態を選ぶ）
+make dev-mock
+
+# 配布するイメージ（Go のサーバー + フロントエンド）をビルド
+make image
+
 # プロダクション用ビルド
 make build
 
@@ -135,7 +141,7 @@ cd backend && go test -tags integration ./internal/... # 結合テスト（Docke
 ## 技術仕様
 
 ### バックエンド技術スタック
-- **Go 1.23** - プログラミング言語
+- **Go 1.27** - プログラミング言語
 - **Gin** - Webフレームワーク
 - **PostgreSQL** - データベース
 - **JWT** - 認証トークン

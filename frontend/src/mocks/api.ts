@@ -1,0 +1,232 @@
+// A fake /api for working on the screens without the server: npm run dev:mock, the unit tests
+// and the Playwright mock project all use it. It starts from fixtures.json, which was recorded
+// from the real API, and keeps changes in memory (until the page is reloaded).
+import fixtures from "./fixtures.json";
+
+export type MockRole = "admin" | "user" | "anonymous" | "unverified" | "uninitialized";
+export const mockRoles: MockRole[] = ["admin", "user", "anonymous", "unverified", "uninitialized"];
+
+export type MockResponse = { status: number; body?: unknown };
+type Json = Record<string, unknown>;
+type Fixtures = typeof fixtures;
+type Handler = (req: { query: URLSearchParams; params: string[]; body: Json }) => MockResponse;
+
+const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
+const ok = (body: unknown, status = 200): MockResponse => ({ status, body });
+const noContent: MockResponse = { status: 204 };
+const notFound = (detail = "Not Found"): MockResponse => ({ status: 404, body: { detail } });
+const now = () => new Date().toISOString().replace(/\.\d+Z$/, "Z");
+
+export class MockApi {
+  role: MockRole;
+  private fx: Fixtures;
+  private nextId = 1000;
+  private routes: [string, RegExp, Handler][];
+
+  constructor(role: MockRole = "admin") {
+    this.role = role;
+    this.fx = clone(fixtures);
+    this.routes = this.buildRoutes();
+  }
+
+  handle(method: string, url: string, body?: unknown): MockResponse {
+    const u = new URL(url, "http://localhost");
+    for (const [m, re, fn] of this.routes) {
+      const match = method.toUpperCase() === m ? u.pathname.match(re) : null;
+      if (match) return fn({ query: u.searchParams, params: match.slice(1), body: (body ?? {}) as Json });
+    }
+    return notFound();
+  }
+
+  private signedIn(): MockResponse | null {
+    return this.role === "anonymous" ? { status: 401, body: { detail: "[UTK102] トークンがありません。" } } : null;
+  }
+
+  private claims() {
+    const c: Json = clone(this.role === "admin" ? this.fx.signInAdmin : this.fx.signInUser);
+    if (this.role === "unverified") c.validated = false;
+    if (this.role === "uninitialized") {
+      Object.assign(c, { initialized: false, employee_num: null, last_name: null, first_name: null, name: null });
+    }
+    return c;
+  }
+
+  private buildRoutes(): [string, RegExp, Handler][] {
+    const fx = this.fx;
+    const auth = (h: Handler): Handler => (req) => this.signedIn() ?? h(req);
+    const systemUser = (id: string) => (fx.systemUserDetails as Record<string, Json>)[id];
+    const keys = (id: string) => ((fx.accessKeys as Record<string, Json[]>)[id] ??= []);
+
+    return [
+      // ---- authentication ----
+      ["GET", /^\/api\/auth\/sign-in$/, () => this.signedIn() ?? ok(this.claims())],
+      ["POST", /^\/api\/auth\/sign-in$/, ({ body }) => {
+        if (!body.email || !body.password) return { status: 400, body: { detail: "[UAU007] メールアドレスもしくはパスワードが間違っています。" } };
+        this.role = body.email === fx.signInAdmin.email ? "admin" : "user";
+        return ok(null, 201);
+      }],
+      ["DELETE", /^\/api\/auth\/sign-in$/, () => {
+        this.role = "anonymous";
+        return noContent;
+      }],
+      ["POST", /^\/api\/auth\/sign-up$/, ({ body }) => {
+        this.role = "unverified";
+        return ok({ user_id: ++this.nextId, email: body.email, validated: false }, 201);
+      }],
+      ["POST", /^\/api\/auth\/refresh$/, () => this.signedIn() ?? ok(null, 201)],
+      ["POST", /^\/api\/auth\/validate-code$/, () => this.signedIn() ?? ok(null, 201)],
+      ["POST", /^\/api\/auth\/validate-email$/, ({ body }) => {
+        if (body.code !== "123456") return { status: 400, body: { detail: "[UAU004] 検証用コードの検証に失敗しました。" } };
+        this.role = "uninitialized";
+        return ok(null, 201);
+      }],
+      ["GET", /^\/api\/auth\/validate-code$/, () => ok(null)],
+      ["POST", /^\/api\/auth\/reset-password-send-url$/, () => ok(null, 201)],
+      ["POST", /^\/api\/auth\/reset-password$/, () => ok(null, 201)],
+      ["PATCH", /^\/api\/auth\/password$/, auth(() => noContent)],
+      ["POST", /^\/api\/auth\/users$/, auth(({ body }) => {
+        const id = ++this.nextId;
+        fx.users.push({ id, email: String(body.email), employee_num: String(body.employee_num), last_name: String(body.last_name),
+          first_name: String(body.first_name), name: `${body.last_name} ${body.first_name}`, phs_number: (body.phs_number as string) ?? null,
+          is_admin: false, organization_id: null as unknown as number, organization_name: null as unknown as string });
+        return ok({ user_id: id, email: body.email, validated: false }, 201);
+      })],
+
+      // ---- users ----
+      ["GET", /^\/api\/users$/, ({ query }) => ok(query.get("only_before_assign") ? fx.users.filter((u) => !u.organization_id) : fx.users)],
+      ["GET", /^\/api\/users\/(\d+)$/, ({ params: [id] }) => {
+        const u = fx.users.find((x) => String(x.id) === id);
+        return u ? ok(u) : notFound("[UAU013] 指定されたユーザは存在しません。");
+      }],
+      ["POST", /^\/api\/users$/, auth(({ body }) => {
+        this.role = "user";
+        return ok({ ...this.claims(), ...body }, 201);
+      })],
+      ["PATCH", /^\/api\/users$/, auth(({ body }) => ok({ ...this.claims(), ...body }))],
+      ["PATCH", /^\/api\/users\/(\d+)\/admin\/([01])$/, auth(({ params: [id, flag] }) => {
+        const u = fx.users.find((x) => String(x.id) === id);
+        if (!u) return notFound("[UAU013] 指定されたユーザは存在しません。");
+        u.is_admin = flag === "1";
+        return ok(u);
+      })],
+
+      // ---- organizations ----
+      ["GET", /^\/api\/organizations$/, () => ok(fx.organizations)],
+      ["GET", /^\/api\/organizations\/(\d+)$/, ({ params: [id] }) => {
+        const o = fx.organizations.find((x) => String(x.id) === id);
+        if (!o) return notFound("[UOR002] 組織が見つかりません。");
+        return ok({ ...o, users: fx.users.filter((u) => String(u.organization_id) === id) });
+      }],
+      ["GET", /^\/api\/organizations\/(\d+)\/parents$/, ({ params: [id] }) => {
+        const path = [];
+        for (let o = fx.organizations.find((x) => String(x.id) === id); o; o = fx.organizations.find((x) => x.id === o!.parent)) path.unshift(o);
+        return ok(path);
+      }],
+      ["GET", /^\/api\/organizations\/(\d+)\/members$/, ({ params: [id] }) => ok(fx.users.filter((u) => String(u.organization_id) === id))],
+      ["POST", /^\/api\/organizations$/, auth(({ body }) => {
+        const o = { id: ++this.nextId, name: String(body.name), parent: (body.parent as number) ?? null };
+        fx.organizations.push(o as (typeof fx.organizations)[number]);
+        return ok(o, 201);
+      })],
+      ["DELETE", /^\/api\/organizations\/(\d+)$/, auth(({ params: [id] }) => {
+        fx.organizations = fx.organizations.filter((o) => String(o.id) !== id);
+        return noContent;
+      })],
+      ["POST", /^\/api\/organizations\/(\d+)\/members$/, auth(({ params: [id], body }) => {
+        const u = fx.users.find((x) => x.id === Number(body.user_id));
+        const o = fx.organizations.find((x) => String(x.id) === id);
+        if (!u || !o) return notFound();
+        Object.assign(u, { organization_id: o.id, organization_name: o.name });
+        return ok(u, 201);
+      })],
+      ["DELETE", /^\/api\/organizations\/(\d+)\/members\/(\d+)$/, auth(({ params: [, userId] }) => {
+        const u = fx.users.find((x) => String(x.id) === userId);
+        if (u) Object.assign(u, { organization_id: null, organization_name: null });
+        return noContent;
+      })],
+
+      // ---- sites ----
+      ["GET", /^\/api\/sites$/, auth(() => ok(fx.sites))],
+      ["POST", /^\/api\/sites$/, auth(({ body }) => {
+        const s = { id: ++this.nextId, url: String(body.url) };
+        fx.sites.push(s);
+        return ok(s, 201);
+      })],
+      ["DELETE", /^\/api\/sites\/(\d+)$/, auth(({ params: [id] }) => {
+        fx.sites = fx.sites.filter((s) => String(s.id) !== id);
+        return noContent;
+      })],
+      ["GET", /^\/api\/ogp$/, auth(({ query }) => ok({ open_graph: {
+        title: "サイトのタイトル", description: "サイトの説明", image: null, site_name: new URL(query.get("url") ?? "http://x").host,
+      } }))],
+
+      // ---- refresh sessions ----
+      ["GET", /^\/api\/tokens\/my$/, auth(() => ok(fx.tokensMy))],
+      ["GET", /^\/api\/tokens$/, auth(() => ok(fx.tokensAll))],
+      ["POST", /^\/api\/tokens$/, auth(() => ok({ access_token: "mock-access-token", refresh_token: "mock-refresh-token" }))],
+      ["DELETE", /^\/api\/tokens\/my\/key\/([^/]+)$/, auth(({ params: [key] }) => {
+        fx.tokensMy = fx.tokensMy.filter((t) => t.key !== key);
+        return noContent;
+      })],
+
+      // ---- system users ----
+      ["GET", /^\/api\/v2\/system-users$/, auth(() => ok(fx.systemUsers))],
+      ["GET", /^\/api\/v2\/system-users\/([^/]+)$/, auth(({ params: [id] }) => {
+        const s = systemUser(id);
+        return s ? ok({ ...s, access_keys: keys(id) }) : notFound("[USU004] 指定されたIDのシステムユーザは存在しません。");
+      })],
+      ["POST", /^\/api\/v2\/system-users$/, auth(({ body }) => {
+        const id = `sysuser-mock${++this.nextId}`;
+        const s = { id, username: String(body.username), owner_id: Number(this.claims().id), is_active: true, applications: [],
+          application_urls: (body.application_urls as string[]) ?? [], created_at: now(), updated_at: now(), deleted_at: null };
+        fx.systemUsers.system_users.push(s);
+        fx.systemUsers.total_count = fx.systemUsers.system_users.length;
+        (fx.systemUserDetails as Record<string, Json>)[id] = { ...s, access_keys: [] };
+        return ok({ ...s, access_keys: [] }, 201);
+      })],
+      ["PATCH", /^\/api\/v2\/system-users\/([^/]+)$/, auth(({ params: [id], body }) => {
+        const s = systemUser(id);
+        if (!s) return notFound("[USU004] 指定されたIDのシステムユーザは存在しません。");
+        Object.assign(s, { username: body.username, updated_at: now() });
+        return ok({ ...s, access_keys: keys(id) });
+      })],
+      ["DELETE", /^\/api\/v2\/system-users\/([^/]+)$/, auth(({ params: [id] }) => {
+        if (keys(id).length > 0) return { status: 400, body: { detail: "[USU202] アクセスキーを持つシステムユーザは削除できません。" } };
+        fx.systemUsers.system_users = fx.systemUsers.system_users.filter((s) => s.id !== id);
+        fx.systemUsers.total_count = fx.systemUsers.system_users.length;
+        return noContent;
+      })],
+      ["POST", /^\/api\/v2\/system-users\/([^/]+)\/application-urls$/, auth(({ params: [id], body }) => {
+        const s = systemUser(id);
+        if (!s) return notFound("[USU004] 指定されたIDのシステムユーザは存在しません。");
+        const urls = new Set([...(s.application_urls as string[]), ...((body.application_urls as string[]) ?? [])]);
+        s.application_urls = [...urls];
+        return ok({ ...s, access_keys: keys(id) });
+      })],
+      ["DELETE", /^\/api\/v2\/system-users\/([^/]+)\/application-urls$/, auth(({ params: [id], body }) => {
+        const s = systemUser(id);
+        if (!s) return notFound("[USU004] 指定されたIDのシステムユーザは存在しません。");
+        const remove = new Set((body.application_urls as string[]) ?? []);
+        s.application_urls = (s.application_urls as string[]).filter((u) => !remove.has(u));
+        return ok({ ...s, access_keys: keys(id) });
+      })],
+      ["GET", /^\/api\/v2\/system-users\/([^/]+)\/access-keys$/, auth(({ params: [id] }) => ok(keys(id)))],
+      ["POST", /^\/api\/v2\/system-users\/([^/]+)\/access-keys$/, auth(({ params: [id], body }) => {
+        const key = { id: crypto.randomUUID(), name: String(body.name ?? ""), description: (body.description as string) ?? null,
+          is_active: true, created_by: Number(this.claims().id), created_at: now(), expired_at: null };
+        keys(id).push(key);
+        return ok({ ...key, access_key: "SYSUSER-ACCESS-KEY-mock" }, 201);
+      })],
+      ["PATCH", /^\/api\/v2\/system-users\/([^/]+)\/access-keys\/([^/]+)$/, auth(({ params: [id, keyId], body }) => {
+        const key = keys(id).find((k) => k.id === keyId);
+        if (!key) return notFound("[USU201] 指定されたIDのアクセスキーは存在しません。");
+        if (typeof body.is_active === "boolean") key.is_active = body.is_active;
+        return ok(key);
+      })],
+      ["DELETE", /^\/api\/v2\/system-users\/([^/]+)\/access-keys\/([^/]+)$/, auth(({ params: [id, keyId] }) => {
+        (fx.accessKeys as Record<string, Json[]>)[id] = keys(id).filter((k) => k.id !== keyId);
+        return noContent;
+      })],
+    ];
+  }
+}

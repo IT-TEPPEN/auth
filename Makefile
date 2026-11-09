@@ -1,4 +1,4 @@
-.PHONY: setup dev build test test-integration clean docker-up docker-down migrate help
+.PHONY: setup dev dev-mock build image test test-integration clean docker-up docker-down migrate help
 
 # Variables
 BACKEND_DIR = backend
@@ -26,6 +26,9 @@ dev-backend: ## Start backend development server
 dev-frontend: ## Start frontend development server
 	cd $(FRONTEND_DIR) && npm run dev
 
+dev-mock: ## Start the frontend on the fake API (no backend needed)
+	cd $(FRONTEND_DIR) && npm run dev:mock
+
 build: ## Build the application for production
 	@echo "Building application..."
 	cd $(FRONTEND_DIR) && npm run build
@@ -33,7 +36,10 @@ build: ## Build the application for production
 
 test: ## Run tests
 	cd $(BACKEND_DIR) && go test ./...
-	cd $(FRONTEND_DIR) && npm run type-check
+	cd $(FRONTEND_DIR) && npm run typecheck && npm test
+
+image: ## Build the deployed image (Go server + frontend)
+	docker build -t auth-go:local .
 
 clean: ## Clean build artifacts
 	rm -rf bin/

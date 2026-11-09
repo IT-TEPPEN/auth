@@ -1,26 +1,33 @@
-import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
+/// <reference types="vitest/config" />
+import { rmSync } from "node:fs";
+import { fileURLToPath, URL } from "node:url";
+import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { defineConfig, type Plugin } from "vite";
 
-// https://vitejs.dev/config/
-export default defineConfig({
-  plugins: [react(), tailwindcss()],
-  server: {
-    host: true,
-    port: 3000,
-    proxy: {
-      '/api': {
-        target: 'http://localhost:8080',
-        changeOrigin: true,
-      },
-      '/.well-known': {
-        target: 'http://localhost:8080',
-        changeOrigin: true,
-      }
-    }
+// public/mockServiceWorker.js is only for npm run dev:mock; a release does not ship it.
+const dropMockWorker = (): Plugin => ({
+  name: "drop-mock-worker",
+  apply: "build",
+  closeBundle() {
+    rmSync(fileURLToPath(new URL("./dist/mockServiceWorker.js", import.meta.url)), { force: true });
   },
-  build: {
-    outDir: 'dist',
-    assetsDir: 'static',
-  }
-})
+});
+
+// npm run dev: /api goes to the Go server (API_TARGET, default http://localhost:8080).
+// npm run dev:mock: /api is answered in the browser from src/mocks (.env.mock).
+export default defineConfig({
+  plugins: [react(), tailwindcss(), dropMockWorker()],
+  resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
+  server: {
+    port: 3000,
+    proxy: { "/api": { target: process.env.API_TARGET ?? "http://localhost:8080", changeOrigin: true } },
+  },
+  test: {
+    environment: "jsdom",
+    globals: true,
+    setupFiles: ["./src/test/setup.ts"],
+    include: ["src/**/*.test.{ts,tsx}"],
+    css: false,
+  },
+});

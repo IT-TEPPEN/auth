@@ -1,0 +1,40 @@
+@import "tailwindcss";
+@source "../../node_modules/@teppen/react-ui/dist";
+
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+
+  --background-image-gradient-radial: radial-gradient(var(--tw-gradient-stops));
+  --background-image-gradient-conic: conic-gradient(from 180deg at 50% 50%, var(--tw-gradient-stops));
+
+  --color-base-white: #f7fafc;
+  --color-base-black: #1a202c;
+  --color-title: #111111;
+  --color-explanation: #333333;
+  --color-label: #555555;
+  --color-primary: #4fd1c5;
+}
+
+/*
+  Tailwind CSS v4 changed some defaults. These keep the v3 look the screens were made with
+  (from the official upgrade guide): gray borders, pointer cursor on buttons, gray placeholders.
+*/
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentColor);
+  }
+
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--color-gray-400);
+  }
+}

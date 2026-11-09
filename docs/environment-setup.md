@@ -36,7 +36,7 @@ If you prefer not to use DevContainers:
 
 ### System Requirements
 
-- Go 1.23+
+- Go 1.27+
 - Node.js 22+
 - PostgreSQL 16+
 - Make

@@ -6,7 +6,10 @@ on:
   pull_request:
     paths:
       - "backend/**"
+      - "frontend/**"
       - "scripts/**"
+      - "Dockerfile"
+      - ".dockerignore"
       - ".github/workflows/backend.yml"
   workflow_dispatch:
 
@@ -25,6 +28,8 @@ jobs:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
       - run: go vet ./...
+      # Known vulnerabilities reachable from our code, in dependencies and the Go version
+      - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
       - run: go test ./...
       # Migrations and the data migration, against PostgreSQL and the Python version's image
       - name: Integration test (PostgreSQL + Python image)
@@ -63,9 +68,10 @@ jobs:
           sparse-checkout: api-tester
           token: ${{ secrets.AUTHENTICATION_REPO_TOKEN }}
 
-      - name: Build Go image
+      # The image that is deployed: the Go server and the built frontend
+      - name: Build image
         if: steps.token.outputs.ok == 'true'
-        run: docker build -t "$TARGET_IMAGE" backend
+        run: docker build -t "$TARGET_IMAGE" .
 
       - uses: actions/setup-python@v5
         if: steps.token.outputs.ok == 'true'

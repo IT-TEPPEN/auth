@@ -1,0 +1,1 @@
+export { schemaApplication } from "./application";
