@@ -25,7 +25,7 @@ const schema = z.object({
     .optional(),
 });
 
-type TSchema = z.infer<typeof schema>;
+type TSchema = z.output<typeof schema>;
 
 export function P_SystemUser_GenerateAccessKeyForm(props: {
   systemUser: SystemUser;
@@ -35,7 +35,7 @@ export function P_SystemUser_GenerateAccessKeyForm(props: {
     register,
     handleSubmit,
     formState: { errors },
-  } = useForm<TSchema>({
+  } = useForm<z.input<typeof schema>, unknown, TSchema>({
     resolver: zodResolver(schema),
     defaultValues: {
       name: "",
