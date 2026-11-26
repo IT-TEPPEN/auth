@@ -90,12 +90,20 @@ jobs:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
 
-      # Data created through the Python version's API must import with import-legacy (required)
-      - name: Legacy data import check (required)
+      # Data created through the Python version's API must import with import-legacy, and the Go
+      # version must accept the passwords and tokens issued before the cutover (required).
+      # Production runs 0.0.12 (no system users); 0.0.18 is the last Python version.
+      - name: Legacy data import check, production version 0.0.12 (required)
         if: steps.token.outputs.ok == 'true'
         env:
           API_TESTER_DIR: authentication/api-tester
-          # the Python version is the import source
+          TARGET_IMAGE: iteppen/auth-back:0.0.12
+        run: python scripts/legacy_import_check.py
+
+      - name: Legacy data import check, last version 0.0.18 (required)
+        if: steps.token.outputs.ok == 'true'
+        env:
+          API_TESTER_DIR: authentication/api-tester
           TARGET_IMAGE: iteppen/auth-back:0.0.18
         run: python scripts/legacy_import_check.py
 

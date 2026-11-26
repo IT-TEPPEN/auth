@@ -64,6 +64,7 @@ server import-legacy            # 本番の移行
 
 - 移行先は、マイグレーション済みで空のデータベースにする（空でなければ何もしない）
   - `server import-legacy` は、マイグレーションを適用してから移行する。**移行の前に Go 版のサーバーを起動しない**（起動時に管理者のアカウントを作るため、移行先が空でなくなる）
+- 移行元は 0.0.12 以降の Python 版。0.0.12（本番で動いている版）にはシステムユーザーのテーブル（`system_users`・`system_user_versions`・`system_user_current_versions`・`system_user_access_keys`・`expired_system_user_access_keys`・`temporary_tokens`）がない。そのときは、システムユーザー・アクセスキー・一時トークンを 0 件として扱い、表示に「移行元にテーブルがない」と出す。ほかのテーブルは 0.0.12 と 0.0.18 で同じ
 - 移行元は 1 つのスナップショットとして読む。移行先は 1 つのトランザクションで書くので、途中で失敗しても何も書き込まない
 - テーブルごとに、移行元の件数・移した件数・移さなかった件数（理由ごと）を表示し、合わないときは失敗にする
 - 移した ID の続きから採番する
@@ -82,6 +83,6 @@ server import-legacy            # 本番の移行
 | テスト | 内容 |
 | --- | --- |
 | `go test -tags integration ./internal/...`（`make test-integration`） | PostgreSQL と Python 版のイメージで、マイグレーションとデータ移行を確かめる。移行元は Python 版の Alembic で作り、代表的なデータを入れる |
-| `scripts/legacy_import_check.py` | Python 版の API で実際にデータを作り、移せることを確かめる（ID の形式や日時の文字列など、Python 版が実際に保存する形で確かめるため） |
+| `scripts/legacy_import_check.py` | Python 版の API で実際にデータを作り、移せることを確かめる（ID の形式や日時の文字列など、Python 版が実際に保存する形で確かめるため）。移した後に Go 版を起動し、移行前のパスワード・ブラウザのトークン・他アプリのトークンがそのまま使えることも確かめる。CI では 0.0.12（本番）と 0.0.18 の両方で実行する |
 
 どちらも CI の Backend ワークフローで実行する。

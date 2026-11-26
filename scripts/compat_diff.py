@@ -12,6 +12,7 @@ a listed one that no longer differs, so that the list stays true.
     API_TESTER_DIR=../authentication/api-tester PYTHON_IMAGE=iteppen/auth-back:0.0.18 \
     TARGET_IMAGE=auth-go:local python scripts/compat_diff.py
 
+COMPAT_SYSTEM_USERS=0 skips the system user requests, for Python images older than 0.0.13.
 COMPAT_MODE=cors runs only the CORS checks with CORS_ALLOWED_ORIGINS set (needs a Python image
 built from s-v1's auth-api; 0.0.18 does not read that setting).
 Needs api-tester's requirements and Docker. Writes compat-diff.json and compat-diff.md.
@@ -30,6 +31,7 @@ API_TESTER_DIR = Path(os.getenv("API_TESTER_DIR", ROOT.parent / "authentication"
 PYTHON_IMAGE = os.getenv("PYTHON_IMAGE", "iteppen/auth-back:0.0.18")
 TARGET_IMAGE = os.getenv("TARGET_IMAGE", "auth-go:local")
 MODE = os.getenv("COMPAT_MODE", "full")
+SYSTEM_USERS = os.getenv("COMPAT_SYSTEM_USERS", "1") != "0"
 OUT_DIR = Path(os.getenv("COMPAT_OUT_DIR", "."))
 KNOWN = ROOT / "scripts" / "compat_known_differences.json"
 sys.path.insert(0, str(API_TESTER_DIR))
@@ -530,119 +532,121 @@ def scenario(r: Recorder, stack: AuthStack):
     r.req("app refresh bearer lower", anon, "POST", rf, json={"usecase": "app1"}, headers={"Authorization": "bearer abc"})
     r.req("app refresh no body", anon, "POST", rf, headers={"Authorization": "Bearer abc"})
 
-    # ---- system users ----
-    v2 = A + "/v2"
-    sy = v2 + "/system-users"
-    r.req("sysusers anon", anon, "GET", sy)
-    for label, body in [("empty", {}), ("blank", {"username": ""}), ("long", {"username": "a" * 65}),
-                        ("null name", {"username": None}), ("int name", {"username": 1}),
-                        ("urls not list", {"username": uniq("sy"), "application_urls": "x"}),
-                        ("urls ints", {"username": uniq("sy"), "application_urls": [1]}),
-                        ("ids not list", {"username": uniq("sy"), "application_ids": "x"})]:
-        r.req("sysuser create " + label, u1, "POST", sy, json=body)
-    name = uniq("sy")
-    sx = r.req("sysuser create ok", u1, "POST", sy, json={"username": name, "application_ids": ["a"], "application_urls": ["https://a", "https://b"]}).json()
-    r.req("sysuser create dup", u1, "POST", sy, json={"username": name})
-    sx2 = r.req("sysuser create second", su, "POST", sy, json={"username": uniq("sy")}).json()
-    sid = sx["id"]
-    for label, params in [("default", {}), ("owner", {"owner_id": u1_id}), ("owner bad", {"owner_id": "abc"}),
-                          ("active all", {"is_active": "all"}), ("active bad", {"is_active": "1"}),
-                          ("deleted true", {"is_deleted": "true"}), ("owner 0", {"owner_id": 0})]:
-        res = r.req("sysuser list " + label, admin, "GET", sy, params=params)
-    r.req("sysuser detail", su, "GET", f"{sy}/{sid}")
-    r.req("sysuser detail unknown", su, "GET", f"{sy}/sysuser-xxxx")
-    r.req("sysuser detail weird id", su, "GET", f"{sy}/abc")
-    r.req("sysuser rename other", su, "PATCH", f"{sy}/{sid}", json={"username": "x"})
-    r.req("sysuser rename empty body", u1, "PATCH", f"{sy}/{sid}", json={})
-    r.req("sysuser rename to dup", u1, "PATCH", f"{sy}/{sid}", json={"username": sx2["username"]})
-    r.req("sysuser rename ok", u1, "PATCH", f"{sy}/{sid}", json={"username": uniq("sy")})
-    au_ = f"{sy}/{sid}/application-urls"
-    r.req("urls add", u1, "POST", au_, json={"application_urls": ["https://c", "https://a"]})
-    r.req("urls add empty body", u1, "POST", au_, json={})
-    r.req("urls add not list", u1, "POST", au_, json={"application_urls": "x"})
-    r.req("urls remove", u1, "DELETE", au_, json={"application_urls": ["https://a"]})
-    r.req("urls remove no body", u1, "DELETE", au_)
-    r.req("urls add no body", u1, "POST", au_)
-    r.req("sysuser create no body", u1, "POST", sy)
-    r.req("sysuser rename no body", u1, "PATCH", f"{sy}/{sid}")
-    r.req("urls add other", su, "POST", au_, json={"application_urls": ["https://z"]})
-    ak = f"{sy}/{sid}/access-keys"
-    for label, body in [("empty", {}), ("name null", {"name": None}), ("long name", {"name": "a" * 65}),
-                        ("amount no unit", {"name": "k", "expires_in": 1}), ("unit only", {"name": "k", "expires_in_unit": "day"}),
-                        ("bad unit", {"name": "k", "expires_in": 1, "expires_in_unit": "week"}),
-                        ("negative", {"name": "k", "expires_in": -1, "expires_in_unit": "day"}),
-                        ("amount string", {"name": "k", "expires_in": "1", "expires_in_unit": "day"}),
-                        ("amount float", {"name": "k", "expires_in": 1.5, "expires_in_unit": "day"}),
-                        ("zero", {"name": "k0", "expires_in": 0, "expires_in_unit": "day"}),
-                        ("empty name", {"name": ""})]:
-        r.req("key issue " + label, u1, "POST", ak, json=body)
-    r.req("key issue other", su, "POST", ak, json={"name": "k"})
-    k1 = r.req("key issue ok", u1, "POST", ak, json={"name": "k1", "description": "d", "expires_in": 1, "expires_in_unit": "year"}).json()
-    r.req("keys list", su, "GET", ak)
-    r.req("keys list unknown user", su, "GET", f"{sy}/sysuser-xxxx/access-keys")
-    r.req("key detail", su, "GET", f"{ak}/{k1['id']}")
-    r.req("key detail unknown", su, "GET", f"{ak}/00000000-0000-4000-8000-000000000000")
-    r.req("key detail bad", su, "GET", f"{ak}/abc")
-    for label, body in [("empty", {}), ("null", {"is_active": None}), ("string yes", {"is_active": "yes"}),
-                        ("string bad", {"is_active": "maybe"}), ("int 0", {"is_active": 0}), ("int 2", {"is_active": 2})]:
-        r.req("key patch " + label, u1, "PATCH", f"{ak}/{k1['id']}", json=body)
-    r.req("key patch true", u1, "PATCH", f"{ak}/{k1['id']}", json={"is_active": True})
-    r.req("key patch no body", u1, "PATCH", f"{ak}/{k1['id']}")
-    r.req("key issue no body", u1, "POST", ak)
+    # 0.0.12 and older have no system users
+    if SYSTEM_USERS:
+        # ---- system users ----
+        v2 = A + "/v2"
+        sy = v2 + "/system-users"
+        r.req("sysusers anon", anon, "GET", sy)
+        for label, body in [("empty", {}), ("blank", {"username": ""}), ("long", {"username": "a" * 65}),
+                            ("null name", {"username": None}), ("int name", {"username": 1}),
+                            ("urls not list", {"username": uniq("sy"), "application_urls": "x"}),
+                            ("urls ints", {"username": uniq("sy"), "application_urls": [1]}),
+                            ("ids not list", {"username": uniq("sy"), "application_ids": "x"})]:
+            r.req("sysuser create " + label, u1, "POST", sy, json=body)
+        name = uniq("sy")
+        sx = r.req("sysuser create ok", u1, "POST", sy, json={"username": name, "application_ids": ["a"], "application_urls": ["https://a", "https://b"]}).json()
+        r.req("sysuser create dup", u1, "POST", sy, json={"username": name})
+        sx2 = r.req("sysuser create second", su, "POST", sy, json={"username": uniq("sy")}).json()
+        sid = sx["id"]
+        for label, params in [("default", {}), ("owner", {"owner_id": u1_id}), ("owner bad", {"owner_id": "abc"}),
+                              ("active all", {"is_active": "all"}), ("active bad", {"is_active": "1"}),
+                              ("deleted true", {"is_deleted": "true"}), ("owner 0", {"owner_id": 0})]:
+            res = r.req("sysuser list " + label, admin, "GET", sy, params=params)
+        r.req("sysuser detail", su, "GET", f"{sy}/{sid}")
+        r.req("sysuser detail unknown", su, "GET", f"{sy}/sysuser-xxxx")
+        r.req("sysuser detail weird id", su, "GET", f"{sy}/abc")
+        r.req("sysuser rename other", su, "PATCH", f"{sy}/{sid}", json={"username": "x"})
+        r.req("sysuser rename empty body", u1, "PATCH", f"{sy}/{sid}", json={})
+        r.req("sysuser rename to dup", u1, "PATCH", f"{sy}/{sid}", json={"username": sx2["username"]})
+        r.req("sysuser rename ok", u1, "PATCH", f"{sy}/{sid}", json={"username": uniq("sy")})
+        au_ = f"{sy}/{sid}/application-urls"
+        r.req("urls add", u1, "POST", au_, json={"application_urls": ["https://c", "https://a"]})
+        r.req("urls add empty body", u1, "POST", au_, json={})
+        r.req("urls add not list", u1, "POST", au_, json={"application_urls": "x"})
+        r.req("urls remove", u1, "DELETE", au_, json={"application_urls": ["https://a"]})
+        r.req("urls remove no body", u1, "DELETE", au_)
+        r.req("urls add no body", u1, "POST", au_)
+        r.req("sysuser create no body", u1, "POST", sy)
+        r.req("sysuser rename no body", u1, "PATCH", f"{sy}/{sid}")
+        r.req("urls add other", su, "POST", au_, json={"application_urls": ["https://z"]})
+        ak = f"{sy}/{sid}/access-keys"
+        for label, body in [("empty", {}), ("name null", {"name": None}), ("long name", {"name": "a" * 65}),
+                            ("amount no unit", {"name": "k", "expires_in": 1}), ("unit only", {"name": "k", "expires_in_unit": "day"}),
+                            ("bad unit", {"name": "k", "expires_in": 1, "expires_in_unit": "week"}),
+                            ("negative", {"name": "k", "expires_in": -1, "expires_in_unit": "day"}),
+                            ("amount string", {"name": "k", "expires_in": "1", "expires_in_unit": "day"}),
+                            ("amount float", {"name": "k", "expires_in": 1.5, "expires_in_unit": "day"}),
+                            ("zero", {"name": "k0", "expires_in": 0, "expires_in_unit": "day"}),
+                            ("empty name", {"name": ""})]:
+            r.req("key issue " + label, u1, "POST", ak, json=body)
+        r.req("key issue other", su, "POST", ak, json={"name": "k"})
+        k1 = r.req("key issue ok", u1, "POST", ak, json={"name": "k1", "description": "d", "expires_in": 1, "expires_in_unit": "year"}).json()
+        r.req("keys list", su, "GET", ak)
+        r.req("keys list unknown user", su, "GET", f"{sy}/sysuser-xxxx/access-keys")
+        r.req("key detail", su, "GET", f"{ak}/{k1['id']}")
+        r.req("key detail unknown", su, "GET", f"{ak}/00000000-0000-4000-8000-000000000000")
+        r.req("key detail bad", su, "GET", f"{ak}/abc")
+        for label, body in [("empty", {}), ("null", {"is_active": None}), ("string yes", {"is_active": "yes"}),
+                            ("string bad", {"is_active": "maybe"}), ("int 0", {"is_active": 0}), ("int 2", {"is_active": 2})]:
+            r.req("key patch " + label, u1, "PATCH", f"{ak}/{k1['id']}", json=body)
+        r.req("key patch true", u1, "PATCH", f"{ak}/{k1['id']}", json={"is_active": True})
+        r.req("key patch no body", u1, "PATCH", f"{ak}/{k1['id']}")
+        r.req("key issue no body", u1, "POST", ak)
 
-    # tokens for system users
-    tok = v2 + "/tokens"
-    secret = k1["access_key"]
-    for label, kw in [
-        ("no header", {"json": {"grant_type": "access_key"}}),
-        ("no body", {"headers": {"Authorization": "Basic " + secret}}),
-        ("bad grant", {"json": {"grant_type": "password"}, "headers": {"Authorization": "Basic " + secret}}),
-        ("bearer for key", {"json": {"grant_type": "access_key"}, "headers": {"Authorization": "Bearer " + secret}}),
-        ("basic lower", {"json": {"grant_type": "access_key"}, "headers": {"Authorization": "basic " + secret}}),
-        ("unknown key", {"json": {"grant_type": "access_key"}, "headers": {"Authorization": "Basic nope"}}),
-        ("basic empty", {"json": {"grant_type": "access_key"}, "headers": {"Authorization": "Basic "}}),
-        ("only scheme", {"json": {"grant_type": "access_key"}, "headers": {"Authorization": "Basic"}}),
-        ("grant int", {"json": {"grant_type": 1}, "headers": {"Authorization": "Basic " + secret}}),
-        ("no body no header", {}),
-        ("no body with header", {"headers": {"Authorization": "Basic " + secret}}),
-    ]:
-        r.req("v2 token " + label, anon, "POST", tok, **kw)
-    t2 = r.req("v2 token ok", anon, "POST", tok, json={"grant_type": "access_key"}, headers={"Authorization": "Basic " + secret}).json()
-    r.req("v2 refresh basic", anon, "POST", tok, json={"grant_type": "refresh_token"}, headers={"Authorization": "Basic " + t2["refresh_token"]})
-    r.req("v2 refresh junk", anon, "POST", tok, json={"grant_type": "refresh_token"}, headers={"Authorization": "Bearer abc"})
-    r.req("v2 refresh with access token", anon, "POST", tok, json={"grant_type": "refresh_token"}, headers={"Authorization": "Bearer " + t2["access_token"]})
-    r.req("v2 refresh ok", anon, "POST", tok, json={"grant_type": "refresh_token"}, headers={"Authorization": "Bearer " + t2["refresh_token"]})
-    r.req("v2 token for user status", anon, "GET", si, cookies={"access_token": t2["access_token"]})
-    tt = v2 + "/temporary-tokens"
-    r.req("temp none", anon, "POST", tt)
-    r.req("temp bearer", anon, "POST", tt, headers={"Authorization": "Bearer " + secret})
-    r.req("temp unknown", anon, "POST", tt, headers={"Authorization": "Basic nope"})
-    r.req("temp ok", anon, "POST", tt, headers={"Authorization": "Basic " + secret})
-    r.req("temp ok with body", anon, "POST", tt, headers={"Authorization": "Basic " + secret}, json={"x": 1})
-    # inactive key
-    r.req("key patch false", u1, "PATCH", f"{ak}/{k1['id']}", json={"is_active": False})
-    r.req("v2 token inactive key", anon, "POST", tok, json={"grant_type": "access_key"}, headers={"Authorization": "Basic " + secret})
-    r.req("v2 refresh after key off", anon, "POST", tok, json={"grant_type": "refresh_token"}, headers={"Authorization": "Bearer " + t2["refresh_token"]})
-    # no urls
-    nourl = r.req("sysuser create no urls", u1, "POST", sy, json={"username": uniq("sy")}).json()
-    k3 = r.req("key issue for no urls", u1, "POST", f"{sy}/{nourl['id']}/access-keys", json={"name": "k"}).json()
-    r.req("v2 token no urls", anon, "POST", tok, json={"grant_type": "access_key"}, headers={"Authorization": "Basic " + k3["access_key"]})
-    # delete
-    r.req("sysuser delete with keys", u1, "DELETE", f"{sy}/{sid}")
-    r.req("key delete other", su, "DELETE", f"{ak}/{k1['id']}")
-    r.req("key delete unknown", u1, "DELETE", f"{ak}/00000000-0000-4000-8000-000000000000")
-    r.req("key delete ok", u1, "DELETE", f"{ak}/{k1['id']}")
-    r.req("key delete again", u1, "DELETE", f"{ak}/{k1['id']}")
-    r.req("sysuser delete other", su, "DELETE", f"{sy}/{sid}")
-    r.req("sysuser delete ok", u1, "DELETE", f"{sy}/{sid}")
-    r.req("sysuser delete again", u1, "DELETE", f"{sy}/{sid}")
-    r.req("sysuser detail deleted", u1, "GET", f"{sy}/{sid}")
-    r.req("sysuser rename deleted", u1, "PATCH", f"{sy}/{sid}", json={"username": uniq("sy")})
-    r.req("key issue deleted", u1, "POST", ak, json={"name": "k"})
-    r.req("keys list deleted", u1, "GET", ak)
-    r.req("sysuser list deleted", admin, "GET", sy, params={"is_deleted": "true", "is_active": "all"})
-    r.req("v2 refresh deleted", anon, "POST", tok, json={"grant_type": "refresh_token"}, headers={"Authorization": "Bearer " + t2["refresh_token"]})
-    r.req("sysuser create name of deleted", u1, "POST", sy, json={"username": sx["username"]})
+        # tokens for system users
+        tok = v2 + "/tokens"
+        secret = k1["access_key"]
+        for label, kw in [
+            ("no header", {"json": {"grant_type": "access_key"}}),
+            ("no body", {"headers": {"Authorization": "Basic " + secret}}),
+            ("bad grant", {"json": {"grant_type": "password"}, "headers": {"Authorization": "Basic " + secret}}),
+            ("bearer for key", {"json": {"grant_type": "access_key"}, "headers": {"Authorization": "Bearer " + secret}}),
+            ("basic lower", {"json": {"grant_type": "access_key"}, "headers": {"Authorization": "basic " + secret}}),
+            ("unknown key", {"json": {"grant_type": "access_key"}, "headers": {"Authorization": "Basic nope"}}),
+            ("basic empty", {"json": {"grant_type": "access_key"}, "headers": {"Authorization": "Basic "}}),
+            ("only scheme", {"json": {"grant_type": "access_key"}, "headers": {"Authorization": "Basic"}}),
+            ("grant int", {"json": {"grant_type": 1}, "headers": {"Authorization": "Basic " + secret}}),
+            ("no body no header", {}),
+            ("no body with header", {"headers": {"Authorization": "Basic " + secret}}),
+        ]:
+            r.req("v2 token " + label, anon, "POST", tok, **kw)
+        t2 = r.req("v2 token ok", anon, "POST", tok, json={"grant_type": "access_key"}, headers={"Authorization": "Basic " + secret}).json()
+        r.req("v2 refresh basic", anon, "POST", tok, json={"grant_type": "refresh_token"}, headers={"Authorization": "Basic " + t2["refresh_token"]})
+        r.req("v2 refresh junk", anon, "POST", tok, json={"grant_type": "refresh_token"}, headers={"Authorization": "Bearer abc"})
+        r.req("v2 refresh with access token", anon, "POST", tok, json={"grant_type": "refresh_token"}, headers={"Authorization": "Bearer " + t2["access_token"]})
+        r.req("v2 refresh ok", anon, "POST", tok, json={"grant_type": "refresh_token"}, headers={"Authorization": "Bearer " + t2["refresh_token"]})
+        r.req("v2 token for user status", anon, "GET", si, cookies={"access_token": t2["access_token"]})
+        tt = v2 + "/temporary-tokens"
+        r.req("temp none", anon, "POST", tt)
+        r.req("temp bearer", anon, "POST", tt, headers={"Authorization": "Bearer " + secret})
+        r.req("temp unknown", anon, "POST", tt, headers={"Authorization": "Basic nope"})
+        r.req("temp ok", anon, "POST", tt, headers={"Authorization": "Basic " + secret})
+        r.req("temp ok with body", anon, "POST", tt, headers={"Authorization": "Basic " + secret}, json={"x": 1})
+        # inactive key
+        r.req("key patch false", u1, "PATCH", f"{ak}/{k1['id']}", json={"is_active": False})
+        r.req("v2 token inactive key", anon, "POST", tok, json={"grant_type": "access_key"}, headers={"Authorization": "Basic " + secret})
+        r.req("v2 refresh after key off", anon, "POST", tok, json={"grant_type": "refresh_token"}, headers={"Authorization": "Bearer " + t2["refresh_token"]})
+        # no urls
+        nourl = r.req("sysuser create no urls", u1, "POST", sy, json={"username": uniq("sy")}).json()
+        k3 = r.req("key issue for no urls", u1, "POST", f"{sy}/{nourl['id']}/access-keys", json={"name": "k"}).json()
+        r.req("v2 token no urls", anon, "POST", tok, json={"grant_type": "access_key"}, headers={"Authorization": "Basic " + k3["access_key"]})
+        # delete
+        r.req("sysuser delete with keys", u1, "DELETE", f"{sy}/{sid}")
+        r.req("key delete other", su, "DELETE", f"{ak}/{k1['id']}")
+        r.req("key delete unknown", u1, "DELETE", f"{ak}/00000000-0000-4000-8000-000000000000")
+        r.req("key delete ok", u1, "DELETE", f"{ak}/{k1['id']}")
+        r.req("key delete again", u1, "DELETE", f"{ak}/{k1['id']}")
+        r.req("sysuser delete other", su, "DELETE", f"{sy}/{sid}")
+        r.req("sysuser delete ok", u1, "DELETE", f"{sy}/{sid}")
+        r.req("sysuser delete again", u1, "DELETE", f"{sy}/{sid}")
+        r.req("sysuser detail deleted", u1, "GET", f"{sy}/{sid}")
+        r.req("sysuser rename deleted", u1, "PATCH", f"{sy}/{sid}", json={"username": uniq("sy")})
+        r.req("key issue deleted", u1, "POST", ak, json={"name": "k"})
+        r.req("keys list deleted", u1, "GET", ak)
+        r.req("sysuser list deleted", admin, "GET", sy, params={"is_deleted": "true", "is_active": "all"})
+        r.req("v2 refresh deleted", anon, "POST", tok, json={"grant_type": "refresh_token"}, headers={"Authorization": "Bearer " + t2["refresh_token"]})
+        r.req("sysuser create name of deleted", u1, "POST", sy, json={"username": sx["username"]})
 
     # ---- sign out & cookies ----
     r.req("sign-out u1", u1, "DELETE", si)

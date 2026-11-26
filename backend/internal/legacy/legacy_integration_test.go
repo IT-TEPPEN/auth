@@ -380,3 +380,36 @@ func mustScan(t *testing.T, row scanner, dest ...any) {
 		t.Fatal(err)
 	}
 }
+
+// Production runs Python version 0.0.12, whose last migration is 60cf9bceba08: no system user tables.
+func TestImportFromVersionWithoutSystemUsers(t *testing.T) {
+	ctx := context.Background()
+	db := pg.NewDatabase(t)
+	pg.Alembic(t, db, "upgrade", "60cf9bceba08")
+	src := pg.Connect(t, db)
+	seed := legacySeed[:strings.Index(legacySeed, "INSERT INTO system_users")]
+	if _, err := src.Exec(ctx, seed); err != nil {
+		t.Fatal(err)
+	}
+	dst := newTarget(t)
+
+	report, err := Import(ctx, src, dst, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]TableReport{}
+	for _, tr := range report.Tables {
+		got[tr.Table] = tr
+	}
+	for _, table := range []string{"system_users", "system_user_access_keys", "temporary_tokens"} {
+		if tr := got[table]; !tr.NoSource || tr.Source != 0 || tr.Imported != 0 {
+			t.Errorf("%s: %+v", table, tr)
+		}
+	}
+	if tr := got["users"]; tr.NoSource || tr.Imported != 3 {
+		t.Errorf("users: %+v", tr)
+	}
+	if !strings.Contains(report.String(), "移行元にテーブルがない") {
+		t.Errorf("report:\n%s", report)
+	}
+}
