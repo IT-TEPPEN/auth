@@ -78,6 +78,31 @@ docker build -t auth-go:local .
 設定は Python 版と同じ環境変数（`DB_PG_*`、`APP_ADMIN_*`、`JWT_ISS` など）。例は [`frontend/e2e/compose.yaml`](./frontend/e2e/compose.yaml)。
 コンテナを使わない場合は `make build` で `frontend/dist` と `bin/auth-server` を作り、`FRONTEND_DIR` に `frontend/dist` を指定する。
 
+Python 版からの切り替え（データの移行を含む）は [docs/database の「切り替えの手順」](./docs/database/README.md#切り替えの手順)。`LEGACY_DATABASE_URL` を設定すると、起動時にデータを移す。
+
+## リリース
+
+`v1.0.0` のようなタグを push すると（または Actions の「Release」から実行すると）、
+イメージをビルドし、互換の確認（api-tester・Python 版との比較・本番の 0.0.12 からのデータ移行と切り替え）を通ったものだけを
+Docker Hub の `iteppen/auth` に公開する（[`.github/workflows/release.yml`](./.github/workflows/release.yml)）。
+
+- 公開するタグは `1.2.3`・`1.2`・`1`。`1` や `1.2` を指定すれば、互換を保ったまま修正や機能を受け取れる。`latest` は作らない
+- 公開済みのバージョンは上書きしない。`main` に入っていないコミットは公開しない
+
+### バージョンの付け方
+
+外から使う側（ブラウザの画面・他アプリ・`fastauth` や react-auth などのライブラリ・運用者）から見た互換で決める。
+
+| 上げる番号 | いつ | 例 |
+| --- | --- | --- |
+| メジャー（`2.0.0`） | 使う側が何かを変えないと動かなくなる | API やトークンの中身の削除・意味の変更、環境変数の削除・改名、切り替えに手作業が要る変更 |
+| マイナー（`1.1.0`） | 使う側はそのままで動き、できることが増える | API・画面・トークンの項目・環境変数の追加、データベースのマイグレーション（追加だけ） |
+| パッチ（`1.0.1`） | 使う側はそのままで動き、できることも変わらない | 不具合の修正、依存ライブラリの更新 |
+
+- マイグレーションを含む版は、適用したあとで前の版に戻すと起動しない（データベースの「マイグレーション」を参照）。マイナー以上にして、戻すときはデータベースのバックアップから戻す
+- Python 版（`iteppen/auth-back`・`iteppen/auth-front`）の後継で、API・トークン・ID・環境変数は Python 版と互換。データベースだけは移行が要る（[docs/database](./docs/database/)）。そのため、最初の版は `1.0.0`
+- 今の認証の流れを OIDC などに置き換えて、古い API をなくすときに `2.0.0` にする
+
 ## 参照仕様
 - [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html)
 - [OAuth 2.0 RFC 6749](https://tools.ietf.org/html/rfc6749)

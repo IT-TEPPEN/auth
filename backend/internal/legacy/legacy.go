@@ -28,6 +28,8 @@ type TableReport struct {
 	Source   int            // rows read from the source
 	Imported int            // rows written to the target
 	Skipped  map[string]int // rows not copied, by reason
+	// NoSource: the source has no such tables (system users came with Python version 0.0.13).
+	NoSource bool
 }
 
 type Report struct {
@@ -43,6 +45,9 @@ func (r Report) String() string {
 		for reason, n := range t.Skipped {
 			skipped = append(skipped, fmt.Sprintf("%s: %d", reason, n))
 		}
+		if t.NoSource {
+			skipped = append(skipped, "移行元にテーブルがない（0.0.12 以前の版）")
+		}
 		fmt.Fprintf(&b, "%-26s %8d %8d  %s\n", t.Table, t.Source, t.Imported, strings.Join(skipped, ", "))
 	}
 	if r.DryRun {
@@ -50,6 +55,13 @@ func (r Report) String() string {
 	}
 	return b.String()
 }
+
+// ErrTargetNotEmpty: the target already has data (imported before, or used by the Go version).
+var ErrTargetNotEmpty = errors.New("移行先が空ではありません")
+
+// importLockKey makes servers that import at startup wait for each other; the later ones then
+// find the target not empty.
+const importLockKey = 0x617574685f6c6567 // "auth_leg"
 
 // targetTables must be empty before importing.
 var targetTables = []string{
@@ -78,11 +90,14 @@ func Import(ctx context.Context, src, dst *pgxpool.Pool, opts Options) (Report, 
 	}
 	defer dstTx.Rollback(ctx)
 
+	if _, err := dstTx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", int64(importLockKey)); err != nil {
+		return report, err
+	}
 	if err := ensureEmpty(ctx, dstTx); err != nil {
 		return report, err
 	}
 
-	steps := []func(context.Context, pgx.Tx, pgx.Tx) (TableReport, error){
+	steps := []step{
 		importUsers,
 		importOrganizations,
 		importUserProfiles,
@@ -92,9 +107,9 @@ func Import(ctx context.Context, src, dst *pgxpool.Pool, opts Options) (Report, 
 		importRefreshSessions,
 		importSigningKeys,
 		importSites,
-		importSystemUsers,
-		importAccessKeys,
-		importTemporaryTokens,
+		ifSourceHas("system_users", importSystemUsers, "system_users", "system_user_versions", "system_user_current_versions"),
+		ifSourceHas("system_user_access_keys", importAccessKeys, "system_user_access_keys", "expired_system_user_access_keys"),
+		ifSourceHas("temporary_tokens", importTemporaryTokens, "temporary_tokens"),
 	}
 	for _, step := range steps {
 		t, err := step(ctx, srcTx, dstTx)
@@ -123,6 +138,25 @@ func Import(ctx context.Context, src, dst *pgxpool.Pool, opts Options) (Report, 
 	return report, nil
 }
 
+type step = func(context.Context, pgx.Tx, pgx.Tx) (TableReport, error)
+
+// ifSourceHas runs the step only if the source has all the tables. Python versions before 0.0.13
+// (0.0.12 is in production) have no system user tables; there is nothing to copy then.
+func ifSourceHas(table string, run step, sources ...string) step {
+	return func(ctx context.Context, src, dst pgx.Tx) (TableReport, error) {
+		for _, name := range sources {
+			var exists bool
+			if err := src.QueryRow(ctx, "SELECT to_regclass($1) IS NOT NULL", name).Scan(&exists); err != nil {
+				return TableReport{Table: table}, err
+			}
+			if !exists {
+				return TableReport{Table: table, Skipped: map[string]int{}, NoSource: true}, nil
+			}
+		}
+		return run(ctx, src, dst)
+	}
+}
+
 func ensureEmpty(ctx context.Context, tx pgx.Tx) error {
 	for _, table := range targetTables {
 		var exists bool
@@ -130,7 +164,7 @@ func ensureEmpty(ctx context.Context, tx pgx.Tx) error {
 			return fmt.Errorf("移行先のテーブル %s を確認できません（マイグレーションは済んでいますか）: %w", table, err)
 		}
 		if exists {
-			return fmt.Errorf("移行先のテーブル %s が空ではありません。空のデータベースに移行してください", table)
+			return fmt.Errorf("%w（%s に行があります）。空のデータベースに移行してください", ErrTargetNotEmpty, table)
 		}
 	}
 	return nil

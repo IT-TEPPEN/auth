@@ -4,6 +4,7 @@ package legacy
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -325,8 +326,42 @@ func TestImportRefusesNonEmptyTarget(t *testing.T) {
 	}
 
 	_, err := Import(ctx, src, dst, Options{})
-	if err == nil || !strings.Contains(err.Error(), "空ではありません") {
+	if !errors.Is(err, ErrTargetNotEmpty) {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// Several servers that start together with LEGACY_DATABASE_URL: one imports, the others find the
+// target not empty.
+func TestConcurrentImportsImportOnce(t *testing.T) {
+	ctx := context.Background()
+	src, dst := newLegacy(t), newTarget(t)
+	const n = 3
+	errs := make(chan error, n)
+	for range n {
+		go func() {
+			_, err := Import(ctx, src, dst, Options{})
+			errs <- err
+		}()
+	}
+	var ok, notEmpty int
+	for range n {
+		switch err := <-errs; {
+		case err == nil:
+			ok++
+		case errors.Is(err, ErrTargetNotEmpty):
+			notEmpty++
+		default:
+			t.Errorf("err = %v", err)
+		}
+	}
+	if ok != 1 || notEmpty != n-1 {
+		t.Errorf("imported %d times, not empty %d times", ok, notEmpty)
+	}
+	var users int
+	mustScan(t, dst.QueryRow(ctx, "SELECT count(*) FROM users"), &users)
+	if users != 3 {
+		t.Errorf("users = %d", users)
 	}
 }
 
@@ -378,5 +413,38 @@ func mustScan(t *testing.T, row scanner, dest ...any) {
 	t.Helper()
 	if err := row.Scan(dest...); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Production runs Python version 0.0.12, whose last migration is 60cf9bceba08: no system user tables.
+func TestImportFromVersionWithoutSystemUsers(t *testing.T) {
+	ctx := context.Background()
+	db := pg.NewDatabase(t)
+	pg.Alembic(t, db, "upgrade", "60cf9bceba08")
+	src := pg.Connect(t, db)
+	seed := legacySeed[:strings.Index(legacySeed, "INSERT INTO system_users")]
+	if _, err := src.Exec(ctx, seed); err != nil {
+		t.Fatal(err)
+	}
+	dst := newTarget(t)
+
+	report, err := Import(ctx, src, dst, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]TableReport{}
+	for _, tr := range report.Tables {
+		got[tr.Table] = tr
+	}
+	for _, table := range []string{"system_users", "system_user_access_keys", "temporary_tokens"} {
+		if tr := got[table]; !tr.NoSource || tr.Source != 0 || tr.Imported != 0 {
+			t.Errorf("%s: %+v", table, tr)
+		}
+	}
+	if tr := got["users"]; tr.NoSource || tr.Imported != 3 {
+		t.Errorf("users: %+v", tr)
+	}
+	if !strings.Contains(report.String(), "移行元にテーブルがない") {
+		t.Errorf("report:\n%s", report)
 	}
 }

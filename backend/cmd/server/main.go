@@ -1,6 +1,7 @@
 // Command server runs the API server.
 //
-//	server                          apply migrations, create the admin if missing, then serve
+//	server                          apply migrations, import the Python version's data if LEGACY_DATABASE_URL
+//	                                is set and the database is empty, create the admin if missing, then serve
 //	server migrate                  apply migrations and exit
 //	server import-legacy [-dry-run] copy data from the Python version's database (LEGACY_DATABASE_URL)
 //
@@ -9,6 +10,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -133,6 +135,11 @@ func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool) {
 		TemporaryTokens: temporaryTokens,
 	})
 
+	// Before EnsureAdmin, which would make the database non-empty.
+	if cfg.LegacyDatabaseURL != "" {
+		importOnStartup(ctx, cfg.LegacyDatabaseURL, pool)
+	}
+
 	// Startup tasks, as in the Python version.
 	if _, err := accounts.EnsureAdmin(ctx, cfg.AdminEmail, cfg.AdminPassword); err != nil {
 		log.Fatalf("管理者を用意できません: %v", err)
@@ -204,4 +211,24 @@ func importLegacy(ctx context.Context, dst *pgxpool.Pool, args []string) {
 		log.Fatalf("データの移行に失敗しました（移行先は変更していません）: %v", err)
 	}
 	fmt.Print(report.String())
+}
+
+// importOnStartup copies the Python version's data into an empty database. A failure writes nothing
+// and stops the server, so that it never serves a half-imported or empty database by mistake.
+func importOnStartup(ctx context.Context, from string, dst *pgxpool.Pool) {
+	src, err := database.Connect(ctx, from, dbConnectTimeout)
+	if err != nil {
+		log.Fatalf("データの移行: 移行元（LEGACY_DATABASE_URL）に接続できません: %v", err)
+	}
+	defer src.Close()
+
+	report, err := legacy.Import(ctx, src, dst, legacy.Options{})
+	switch {
+	case errors.Is(err, legacy.ErrTargetNotEmpty):
+		log.Print("データの移行: 移行先にデータがあるため行いません（移行済み）。LEGACY_DATABASE_URL は外してかまいません")
+	case err != nil:
+		log.Fatalf("データの移行に失敗しました（移行先は変更していません）: %v", err)
+	default:
+		log.Printf("データの移行: Python 版のデータを移しました\n%s", report)
+	}
 }

@@ -14,6 +14,9 @@ type Config struct {
 	Port string
 	// FrontendDir holds the built frontend. Empty disables static files.
 	FrontendDir string
+	// LegacyDatabaseURL (LEGACY_DATABASE_URL) is the Python version's database. When set, the
+	// server copies its data at startup if its own database is still empty.
+	LegacyDatabaseURL string
 	// DatabaseURL is empty if not configured.
 	DatabaseURL string
 	// AdminEmail and AdminPassword define the startup admin (APP_ADMIN_EMAIL / APP_ADMIN_PASSWORD). Empty AdminEmail skips it.
@@ -62,6 +65,7 @@ func Load() Config {
 	return Config{
 		Port:               getenv("PORT", "8080"),
 		FrontendDir:        getenv("FRONTEND_DIR", "./frontend/dist"),
+		LegacyDatabaseURL:  os.Getenv("LEGACY_DATABASE_URL"),
 		DatabaseURL:        databaseURL(),
 		AdminEmail:         os.Getenv("APP_ADMIN_EMAIL"),
 		AdminPassword:      os.Getenv("APP_ADMIN_PASSWORD"),
