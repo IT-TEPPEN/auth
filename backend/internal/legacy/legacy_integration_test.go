@@ -4,6 +4,7 @@ package legacy
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -325,8 +326,42 @@ func TestImportRefusesNonEmptyTarget(t *testing.T) {
 	}
 
 	_, err := Import(ctx, src, dst, Options{})
-	if err == nil || !strings.Contains(err.Error(), "空ではありません") {
+	if !errors.Is(err, ErrTargetNotEmpty) {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// Several servers that start together with LEGACY_DATABASE_URL: one imports, the others find the
+// target not empty.
+func TestConcurrentImportsImportOnce(t *testing.T) {
+	ctx := context.Background()
+	src, dst := newLegacy(t), newTarget(t)
+	const n = 3
+	errs := make(chan error, n)
+	for range n {
+		go func() {
+			_, err := Import(ctx, src, dst, Options{})
+			errs <- err
+		}()
+	}
+	var ok, notEmpty int
+	for range n {
+		switch err := <-errs; {
+		case err == nil:
+			ok++
+		case errors.Is(err, ErrTargetNotEmpty):
+			notEmpty++
+		default:
+			t.Errorf("err = %v", err)
+		}
+	}
+	if ok != 1 || notEmpty != n-1 {
+		t.Errorf("imported %d times, not empty %d times", ok, notEmpty)
+	}
+	var users int
+	mustScan(t, dst.QueryRow(ctx, "SELECT count(*) FROM users"), &users)
+	if users != 3 {
+		t.Errorf("users = %d", users)
 	}
 }
 

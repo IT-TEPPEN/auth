@@ -56,6 +56,13 @@ func (r Report) String() string {
 	return b.String()
 }
 
+// ErrTargetNotEmpty: the target already has data (imported before, or used by the Go version).
+var ErrTargetNotEmpty = errors.New("移行先が空ではありません")
+
+// importLockKey makes servers that import at startup wait for each other; the later ones then
+// find the target not empty.
+const importLockKey = 0x617574685f6c6567 // "auth_leg"
+
 // targetTables must be empty before importing.
 var targetTables = []string{
 	"users", "organizations", "user_profiles", "email_verification_codes", "password_tokens",
@@ -83,6 +90,9 @@ func Import(ctx context.Context, src, dst *pgxpool.Pool, opts Options) (Report, 
 	}
 	defer dstTx.Rollback(ctx)
 
+	if _, err := dstTx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", int64(importLockKey)); err != nil {
+		return report, err
+	}
 	if err := ensureEmpty(ctx, dstTx); err != nil {
 		return report, err
 	}
@@ -154,7 +164,7 @@ func ensureEmpty(ctx context.Context, tx pgx.Tx) error {
 			return fmt.Errorf("移行先のテーブル %s を確認できません（マイグレーションは済んでいますか）: %w", table, err)
 		}
 		if exists {
-			return fmt.Errorf("移行先のテーブル %s が空ではありません。空のデータベースに移行してください", table)
+			return fmt.Errorf("%w（%s に行があります）。空のデータベースに移行してください", ErrTargetNotEmpty, table)
 		}
 	}
 	return nil

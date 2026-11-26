@@ -6,6 +6,8 @@ database and checks the cutover: passwords and tokens issued by the Python versi
 
     API_TESTER_DIR=../authentication/api-tester python scripts/legacy_import_check.py
 
+It also checks the import at startup (LEGACY_DATABASE_URL) the same way.
+
 TARGET_IMAGE picks the Python version (default: api-tester's). Versions before 0.0.13 (production
 runs 0.0.12) have no system users; the script then skips them.
 
@@ -100,63 +102,83 @@ def kid(token: str) -> str:
     return json.loads(base64.urlsafe_b64decode(header + "=" * (-len(header) % 4)))["kid"]
 
 
-def check_cutover(dst: str, settings, data: dict, cur) -> None:
-    """Start the Go version on the imported database, with the Python version's settings."""
-    port = free_port()
-    env = dict(os.environ, **settings.api_env())
-    for k in ("DB_PG_HOST", "DB_PG_USER", "DB_PG_PASSWORD", "DB_PG_NAME"):
-        env.pop(k, None)
-    env.update(DATABASE_URL=dst, PORT=str(port), FRONTEND_DIR="", SMTP_HOST="")
-    work = Path(tempfile.mkdtemp())
-    # a built binary, not "go run": stopping "go run" leaves the server running
-    subprocess.run(["go", "build", "-o", str(work / "server"), "./cmd/server"], cwd=ROOT / "backend", check=True)
-    log = open(work / "server.log", "w+")
-    server = subprocess.Popen([str(work / "server")], env=env, stdout=log, stderr=subprocess.STDOUT)
-    base = f"http://127.0.0.1:{port}/api"
-    try:
-        for _ in range(240):
-            try:
-                if requests.get(f"{base}/health-check", timeout=1).status_code == 200:
-                    break
-            except requests.ConnectionError:
-                pass
-            time.sleep(0.5)
-        else:
+class GoServer:
+    """The Go version on dst, with the Python version's settings."""
+
+    def __init__(self, dst: str, settings, legacy: str | None = None):
+        self.port = free_port()
+        env = dict(os.environ, **settings.api_env())
+        for k in ("DB_PG_HOST", "DB_PG_USER", "DB_PG_PASSWORD", "DB_PG_NAME"):
+            env.pop(k, None)
+        env.update(DATABASE_URL=dst, PORT=str(self.port), FRONTEND_DIR="", SMTP_HOST="", LEGACY_DATABASE_URL=legacy or "")
+        work = Path(tempfile.mkdtemp())
+        # a built binary, not "go run": stopping "go run" leaves the server running
+        subprocess.run(["go", "build", "-o", str(work / "server"), "./cmd/server"], cwd=ROOT / "backend", check=True)
+        self.log = open(work / "server.log", "w+")
+        self.proc = subprocess.Popen([str(work / "server")], env=env, stdout=self.log, stderr=subprocess.STDOUT)
+        self.base = f"http://127.0.0.1:{self.port}/api"
+
+    def __enter__(self):
+        try:
+            for _ in range(240):
+                if self.proc.poll() is not None:
+                    raise SystemExit("Go 版が止まりました")
+                try:
+                    if requests.get(f"{self.base}/health-check", timeout=1).status_code == 200:
+                        return self
+                except requests.ConnectionError:
+                    pass
+                time.sleep(0.5)
             raise SystemExit("Go 版が起動しません")
+        except BaseException:
+            self.__exit__(*sys.exc_info())
+            raise
 
-        viewer = data["viewer"]
-        access = viewer.session.cookies.get("access_token")
-        refresh = viewer.session.cookies.get("refresh_token")
-        res = requests.get(f"{base}/auth/sign-in", cookies={"access_token": access, "refresh_token": refresh})
-        assert res.status_code == 200 and res.json()["id"] == viewer.id, ("access token", res.status_code, res.text)
-        res = requests.post(f"{base}/auth/refresh", cookies={"refresh_token": refresh})
-        assert res.status_code == 201, ("refresh token", res.status_code, res.text)
+    def output(self) -> str:
+        self.log.flush()
+        self.log.seek(0)
+        return self.log.read()
 
-        app = data["app_tokens"]
-        res = requests.get(f"{base}/auth/sign-in-from-token", params={"usecase": "app1"},
-                           headers={"Authorization": f"Bearer {app['access_token']}"})
-        assert res.status_code == 200, ("application access token", res.status_code, res.text)
-        res = requests.post(f"{base}/tokens/refresh", json={"usecase": "app1"},
-                            headers={"Authorization": f"Bearer {app['refresh_token']}"})
-        assert res.status_code == 200, ("application refresh token", res.status_code, res.text)
+    def __exit__(self, exc_type, *_):
+        if exc_type is not None:
+            print(self.output()[-4000:], file=sys.stderr)
+        self.proc.terminate()
+        self.proc.wait()
+        self.log.close()
 
-        kids = {k["kid"] for k in requests.get(f"{base}/tokens/jwks").json()["keys"]}
-        assert kid(app["access_token"]) in kids, "JWKS に移行前の鍵がありません"
 
-        user = data["users"][1]
-        res = requests.post(f"{base}/auth/sign-in", json={"email": user.email, "password": user.password})
-        assert res.status_code in (200, 201), ("password", res.status_code, res.text)
-        cur.execute("SELECT password_hash FROM users WHERE id = %s", (user.id,))
-        assert cur.fetchone()[0].startswith("$argon2id$"), "サインインしてもパスワードが保存し直されていません"
-        print("OK: 移行前のパスワードとトークンが Go 版で使えます")
-    except BaseException:
-        log.seek(0)
-        print(log.read()[-4000:], file=sys.stderr)
-        raise
-    finally:
-        server.terminate()
-        server.wait()
-        log.close()
+def check_cutover(base: str, data: dict, cur) -> None:
+    """Passwords and tokens issued by the Python version keep working on the Go version."""
+    viewer = data["viewer"]
+    access = viewer.session.cookies.get("access_token")
+    refresh = viewer.session.cookies.get("refresh_token")
+    res = requests.get(f"{base}/auth/sign-in", cookies={"access_token": access, "refresh_token": refresh})
+    assert res.status_code == 200 and res.json()["id"] == viewer.id, ("access token", res.status_code, res.text)
+    res = requests.post(f"{base}/auth/refresh", cookies={"refresh_token": refresh})
+    assert res.status_code == 201, ("refresh token", res.status_code, res.text)
+
+    app = data["app_tokens"]
+    res = requests.get(f"{base}/auth/sign-in-from-token", params={"usecase": "app1"},
+                       headers={"Authorization": f"Bearer {app['access_token']}"})
+    assert res.status_code == 200, ("application access token", res.status_code, res.text)
+    res = requests.post(f"{base}/tokens/refresh", json={"usecase": "app1"},
+                        headers={"Authorization": f"Bearer {app['refresh_token']}"})
+    assert res.status_code == 200, ("application refresh token", res.status_code, res.text)
+
+    kids = {k["kid"] for k in requests.get(f"{base}/tokens/jwks").json()["keys"]}
+    assert kid(app["access_token"]) in kids, "JWKS に移行前の鍵がありません"
+
+    user = data["users"][1]
+    res = requests.post(f"{base}/auth/sign-in", json={"email": user.email, "password": user.password})
+    assert res.status_code in (200, 201), ("password", res.status_code, res.text)
+    cur.execute("SELECT password_hash FROM users WHERE id = %s", (user.id,))
+    assert cur.fetchone()[0].startswith("$argon2id$"), "サインインしてもパスワードが保存し直されていません"
+
+
+def connect(url: str):
+    conn = psycopg2.connect(url)
+    conn.autocommit = True
+    return conn.cursor()
 
 
 def count(cur, table: str) -> int:
@@ -182,9 +204,7 @@ def main() -> None:
         import_legacy(src, dst, "-dry-run")
         import_legacy(src, dst)
 
-        dst_conn = psycopg2.connect(dst)
-        dst_conn.autocommit = True
-        cur = dst_conn.cursor()
+        cur = connect(dst)
         has_system_users = "system_user" in data
         pairs = {
             "users": "authentications", "user_profiles": "users", "organizations": "organizations",
@@ -216,7 +236,22 @@ def main() -> None:
             assert cur.fetchone()[0] == 1
         print("OK: Python 版のデータを移せました")
 
-        check_cutover(dst, stack.settings, data, cur)
+        with GoServer(dst, stack.settings) as server:
+            check_cutover(server.base, data, cur)
+        print("OK: 移行前のパスワードとトークンが Go 版で使えます（import-legacy）")
+
+        # The same cutover with LEGACY_DATABASE_URL: the server imports at startup.
+        auto = f"postgres://user:password@{host}:{port}/auto?sslmode=disable"
+        legacy.execute("CREATE DATABASE auto")
+        auto_cur = connect(auto)
+        with GoServer(auto, stack.settings, legacy=src) as server:
+            assert "Python 版のデータを移しました" in server.output(), "起動時にデータを移していません"
+            for table in pairs:
+                assert count(auto_cur, table) == count(legacy, pairs[table]), f"{table} の件数が一致しません（起動時の移行）"
+            check_cutover(server.base, data, auto_cur)
+        with GoServer(auto, stack.settings, legacy=src) as server:
+            assert "移行先にデータがあるため行いません" in server.output(), "2 回目の起動で移行を飛ばしていません"
+        print("OK: 起動時のデータの移行（LEGACY_DATABASE_URL）でも同じように使え、2 回目の起動では移行しません")
     finally:
         stack.stop()
 
