@@ -78,7 +78,7 @@ docker build -t auth-go:local .
 設定は Python 版と同じ環境変数（`DB_PG_*`、`APP_ADMIN_*`、`JWT_ISS` など）。例は [`frontend/e2e/compose.yaml`](./frontend/e2e/compose.yaml)。
 コンテナを使わない場合は `make build` で `frontend/dist` と `bin/auth-server` を作り、`FRONTEND_DIR` に `frontend/dist` を指定する。
 
-Python 版からの切り替え（データの移行を含む）は [docs/database の「切り替えの手順」](./docs/database/README.md#切り替えの手順)。`LEGACY_DATABASE_URL` を設定すると、起動時にデータを移す。
+Python 版からの切り替え（ECR・ECS へのデプロイとデータの移行）は [docs/deployment.md](./docs/deployment.md)。`LEGACY_DATABASE_URL` を設定すると、起動時にデータを移す。
 
 ## リリース
 

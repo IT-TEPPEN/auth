@@ -82,6 +82,8 @@ server import-legacy            # 本番の移行
 
 ### 切り替えの手順
 
+社内の ECS へのデプロイ（ECR・タスク定義・ALB を含む）は [deployment.md](../deployment.md)。ここでは、データベースまわりの流れだけを書く。
+
 1. 新しい PostgreSQL（空）を用意する
 2. 事前の確認：本番の Python 版のデータベースのコピー（または本番そのもの。読むだけ）に対して `server import-legacy -dry-run` を実行し、件数と移さない行を確認する
 3. Python 版（auth-back と auth-front）を止める。止めたあとに書かれたデータは移らないので、止めてから進める
