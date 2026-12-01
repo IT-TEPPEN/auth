@@ -98,9 +98,19 @@ Go 版は `DB_PG_HOST` が設定されていると `DB_PG_*` を使い、`DATABA
 | `LEGACY_DATABASE_URL` | `postgres://auth_legacy_reader:<パスワード>@<旧 DB のホスト>:5432/<旧 DB 名>` | **旧 DB（読むだけのユーザー）**。起動時の移行に使う。パスワードを含むので Secrets Manager か SSM パラメータストアから渡す。パスワードに記号（`@` `:` `/` `#` `%` など）があれば URL エンコードする（下の「接続文字列の注意」） |
 | `JWT_ISS` | **auth-back と同じ値** | 変えると、発行済みのトークンや連携アプリとの約束がずれる |
 | `APP_ADMIN_EMAIL` `APP_ADMIN_PASSWORD` | auth-back と同じ | 管理者は移したデータにあるので、新しくは作られない |
-| `AP_HOST` `APP_NAME` `MAIL_FROM` `SMTP_HOST` `SMTP_PORT` `ADMIN_MAILING_LIST` | auth-back と同じ | メールの送信とリンク |
-| `ACCESS_TOKEN_LIMIT` `REFRESH_TOKEN_LIMIT` `SECRET_KEY_LIFESPAN` | auth-back と同じ | |
+| `AP_HOST` `MAIL_FROM` `SMTP_HOST` `ADMIN_MAILING_LIST` | auth-back と同じ | メールの送信とリンク |
+| `APP_NAME` `SMTP_PORT` `ACCESS_TOKEN_LIMIT` `REFRESH_TOKEN_LIMIT` `SECRET_KEY_LIFESPAN` | auth-back で設定していれば同じ値。**設定していなければ不要** | 設定しないときは Python 版と同じ既定値になる（下の表） |
 | `LOG_LEVEL` | 不要 | Go 版は読まない（あっても害はない） |
+
+設定しないときの既定値（Python 版 0.0.12 と同じ）：
+
+| 環境変数 | 既定値 | 意味 |
+| --- | --- | --- |
+| `APP_NAME` | `共通認証アプリ` | メールの件名の頭に付く名前 |
+| `SMTP_PORT` | `25` | メール送信のポート |
+| `ACCESS_TOKEN_LIMIT` | `60`（分） | アクセストークンの期限 |
+| `REFRESH_TOKEN_LIMIT` | `10080`（分、7 日） | リフレッシュトークンの期限 |
+| `SECRET_KEY_LIFESPAN` | `1440`（分、1 日） | トークンに署名する鍵を作り直す間隔 |
 
 新しく使える設定（なくても Python 版と同じ動きになる）：`ALLOWED_APPLICATION_HOSTS`（トークンを渡してよい他アプリ）、`CORS_ALLOWED_ORIGINS`、`SMTP_TLS_VERIFY`。
 
