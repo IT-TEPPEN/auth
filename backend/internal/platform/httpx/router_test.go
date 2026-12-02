@@ -1,10 +1,13 @@
 package httpx
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -83,5 +86,27 @@ func TestRequestCancellationReachesHandlerContext(t *testing.T) {
 
 	if got != context.Canceled {
 		t.Errorf("ctx.Err() = %v, want context.Canceled", got)
+	}
+}
+
+// Load balancers call the health checks every few seconds; their lines would bury the rest.
+func TestHealthChecksAreNotLogged(t *testing.T) {
+	var logs bytes.Buffer
+	defer func(w io.Writer) { gin.DefaultWriter = w }(gin.DefaultWriter)
+	gin.DefaultWriter = &logs
+	router := newTestRouter(t)
+
+	for _, path := range []string{"/api/health-check", "/health"} {
+		if rec, _ := get(t, router, path); rec.Code != http.StatusOK {
+			t.Fatalf("%s: status %d", path, rec.Code)
+		}
+	}
+	if logs.Len() != 0 {
+		t.Errorf("health checks were logged:\n%s", logs.String())
+	}
+
+	get(t, router, "/api/no-such-endpoint")
+	if !strings.Contains(logs.String(), "/api/no-such-endpoint") {
+		t.Errorf("other requests are no longer logged:\n%s", logs.String())
 	}
 }
