@@ -55,6 +55,13 @@ func TestLengthRules(t *testing.T) {
 	check("12 桁の社員番号", err, &Violation{Kind: KindTooLong, Max: 11})
 	_, err = NewPersonName("")
 	check("空の氏名", err, &Violation{Kind: KindTooShort, Min: 1})
+	_, err = NewPersonName(" \u3000 ")
+	check("空白だけの氏名（全角の空白を含む）", err, &Violation{Kind: KindTooShort, Min: 1})
+	n, err := NewPersonName("\u3000山田 ")
+	check("前後に空白のある氏名", err, nil)
+	if n.String() != "山田" {
+		t.Errorf("前後の空白が残っています: %q", n.String())
+	}
 	_, err = NewPhsNumber("123")
 	check("3 桁の PHS 番号", err, &Violation{Kind: KindTooShort, Min: 4})
 }
