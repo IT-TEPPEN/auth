@@ -40,7 +40,7 @@ export function F_Input_FirstName(props: TPropsInput) {
 
 export function F_Input_PhsNumber(props: TPropsInput) {
   const ID = "phs-number";
-  const LABEL = "PHS番号 (4桁)";
+  const LABEL = "PHS番号 (4桁、任意)";
 
   return (
     <UI_Form_Label id={ID} label={LABEL} error={props.error}>

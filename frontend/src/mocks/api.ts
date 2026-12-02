@@ -15,6 +15,11 @@ const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 const ok = (body: unknown, status = 200): MockResponse => ({ status, body });
 const noContent: MockResponse = { status: 204 };
 const notFound = (detail = "Not Found"): MockResponse => ({ status: 404, body: { detail } });
+// As the API: the PHS number is optional (null or absent), but when sent it is exactly 4 characters.
+const phsError = (body: Record<string, unknown>): MockResponse | null =>
+  body.phs_number == null || String(body.phs_number).length === 4
+    ? null
+    : { status: 400, body: { detail: [{ loc: ["phs_number"], msg: "4 文字で入力してください" }] } };
 const now = () => new Date().toISOString().replace(/\.\d+Z$/, "Z");
 
 export class MockApi {
@@ -85,6 +90,8 @@ export class MockApi {
       ["POST", /^\/api\/auth\/reset-password$/, () => ok(null, 201)],
       ["PATCH", /^\/api\/auth\/password$/, auth(() => noContent)],
       ["POST", /^\/api\/auth\/users$/, auth(({ body }) => {
+        const invalid = phsError(body);
+        if (invalid) return invalid;
         const id = ++this.nextId;
         fx.users.push({ id, email: String(body.email), employee_num: String(body.employee_num), last_name: String(body.last_name),
           first_name: String(body.first_name), name: `${body.last_name} ${body.first_name}`, phs_number: (body.phs_number as string) ?? null,
@@ -99,10 +106,12 @@ export class MockApi {
         return u ? ok(u) : notFound("[UAU013] 指定されたユーザは存在しません。");
       }],
       ["POST", /^\/api\/users$/, auth(({ body }) => {
+        const invalid = phsError(body);
+        if (invalid) return invalid;
         this.role = "user";
         return ok({ ...this.claims(), ...body }, 201);
       })],
-      ["PATCH", /^\/api\/users$/, auth(({ body }) => ok({ ...this.claims(), ...body }))],
+      ["PATCH", /^\/api\/users$/, auth(({ body }) => phsError(body) ?? ok({ ...this.claims(), ...body }))],
       ["PATCH", /^\/api\/users\/(\d+)\/admin\/([01])$/, auth(({ params: [id, flag] }) => {
         const u = fx.users.find((x) => String(x.id) === id);
         if (!u) return notFound("[UAU013] 指定されたユーザは存在しません。");
