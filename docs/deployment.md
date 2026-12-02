@@ -1,6 +1,7 @@
-# 社内環境へのデプロイ（Python 版 0.0.12 から Go 版 1.0.0 への切り替え）
+# 社内環境へのデプロイ（Python 版 0.0.12 から Go 版 1.0.x への切り替え）
 
-本番の Python 版（ECS の auth-back 0.0.12 と auth-front 0.0.12）を、Go 版 `iteppen/auth:1.0.0` の 1 つのコンテナに切り替える手順。
+本番の Python 版（ECS の auth-back 0.0.12 と auth-front 0.0.12）を、Go 版 `iteppen/auth:1.0.x` の 1 つのコンテナに切り替える手順。
+デプロイする版は、GitHub の [Releases](https://github.com/IT-TEPPEN/auth/releases) にある 1.0 系の最新（`1.0.0` には画面の不具合があるので、`1.0.1` 以降を使う）。以下では `VERSION` に入れて使う。
 データベースは新しく用意し、Python 版のデータベースから移す。Python 版のデータベースは読むだけで変更しないので、問題があれば戻せる。
 
 ```
@@ -25,9 +26,10 @@ ALB ─ /api/* ─→ auth-back (8000) ─→ 旧 DB      ALB ─ すべて ─�
 
 ## 1. イメージを ECR に入れる
 
-Docker Hub の `iteppen/auth:1.0.0` を、そのまま ECR にコピーする。イメージは amd64 用だけなので、タスクは X86_64 で動かす（Fargate の ARM64 では動かない）。
+Docker Hub の `iteppen/auth:<VERSION>` を、そのまま ECR にコピーする。イメージは amd64 用だけなので、タスクは X86_64 で動かす（Fargate の ARM64 では動かない）。
 
 ```bash
+VERSION=<デプロイする版。例: 1.0.1>
 REGISTRY=<アカウント ID>.dkr.ecr.<リージョン>.amazonaws.com
 REPO=auth   # 新しく作る。auth-back とは別にする
 
@@ -35,18 +37,18 @@ aws ecr create-repository --repository-name "$REPO"          # 初回だけ
 aws ecr get-login-password | docker login --username AWS --password-stdin "$REGISTRY"
 
 # 中身をそのままコピーする（ビルドし直さない）
-docker buildx imagetools create --tag "$REGISTRY/$REPO:1.0.0" iteppen/auth:1.0.0
+docker buildx imagetools create --tag "$REGISTRY/$REPO:$VERSION" "iteppen/auth:$VERSION"
 ```
 
-`docker buildx` がなければ、`docker pull --platform linux/amd64 iteppen/auth:1.0.0` → `docker tag` → `docker push` でもよい。
+`docker buildx` がなければ、`docker pull --platform linux/amd64 iteppen/auth:$VERSION` → `docker tag` → `docker push` でもよい。
 
-ECR に入れると digest が Docker Hub と変わることがある。中身が 1.0.0 であることは、ラベルで確かめる。
+ECR に入れると digest が Docker Hub と変わることがある。中身がその版であることは、ラベルで確かめる。
 
 ```bash
-docker pull "$REGISTRY/$REPO:1.0.0"
-docker inspect --format '{{json .Config.Labels}}' "$REGISTRY/$REPO:1.0.0"
-# "org.opencontainers.image.version":"1.0.0"
-# "org.opencontainers.image.revision":"b399e9c5fe7ec2be500a4dea46672eca88301fcc" であること
+docker pull "$REGISTRY/$REPO:$VERSION"
+docker inspect --format '{{json .Config.Labels}}' "$REGISTRY/$REPO:$VERSION"
+# "org.opencontainers.image.version" が $VERSION で、
+# "org.opencontainers.image.revision" が、GitHub の Releases でその版のタグが指すコミットと同じであること
 ```
 
 ## 2. 新しいデータベースと、旧 DB を読むだけのユーザー
@@ -85,7 +87,7 @@ Go 版は `DB_PG_HOST` が設定されていると `DB_PG_*` を使い、`DATABA
 
 | 項目 | 値 |
 | --- | --- |
-| イメージ | `<REGISTRY>/auth:1.0.0` |
+| イメージ | `<REGISTRY>/auth:<VERSION>` |
 | ポート | 8000 |
 | CPU アーキテクチャ | X86_64 |
 | ヘルスチェック（任意） | `["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8000/api/health-check"]`（ALB のヘルスチェックだけでもよい） |
