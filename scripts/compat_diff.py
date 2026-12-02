@@ -203,7 +203,6 @@ def scenario(r: Recorder, stack: AuthStack):
     su = session()
     r.req("sign-up ok", su, "POST", up, json={"email": su_email, "password": "password1", "extra": 1})
     r.req("sign-up duplicate", session(), "POST", up, json={"email": su_email, "password": "password1"})
-    r.req("sign-up duplicate other case", session(), "POST", up, json={"email": su_email.upper(), "password": "password1"})
     r.req("signed-up status", su, "GET", A + "/auth/sign-in")
 
     # ---- email verification ----
@@ -505,7 +504,7 @@ def scenario(r: Recorder, stack: AuthStack):
     r.req("patch no body", su, "PATCH", us)
     r.req("patch json null", su, "PATCH", us, data="null", headers={"Content-Type": "application/json"})
     r.req("post form", session(), "POST", si, data={"email": su_email, "password": "password1"})
-    for label, p_ in [("1.0", "1.0"), ("+1", "+1"), ("space", "%201"), ("huge", "99999999999999999999"), ("negative", "-1"), ("hex", "0x1"), ("underscore", "1_0")]:
+    for label, p_ in [("1.0", "1.0"), ("+1", "+1"), ("space", "%201"), ("huge", "99999999999999999999"), ("negative", "-1"), ("hex", "0x1"), ("underscore", "9_999")]:
         r.req("user detail " + label, anon, "GET", f"{us}/{p_}")
     r.req("org detail huge", anon, "GET", f"{og}/99999999999999999999")
     r.req("users list csv", anon, "GET", us, params={"user_id": "1,2"})
@@ -661,6 +660,9 @@ def scenario(r: Recorder, stack: AuthStack):
             body = re.sub(r"\b\d{6}\b", "<6digits>", body)
             mails.append({"to": addr, "subject": m.subject, "body": body})
     r.records.append({"label": "mails", "mails": mails})
+
+    # Last: the Python version creates another account here, which would renumber every later user.
+    r.req("sign-up duplicate other case", session(), "POST", up, json={"email": su_email.upper(), "password": "password1"})
 
 
 def cors_scenario(r, stack):

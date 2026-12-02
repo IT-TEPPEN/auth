@@ -57,7 +57,7 @@ func (r *Accounts) NextID(ctx context.Context) (_ domain.ID, err error) {
 
 func (r *Accounts) FindByEmail(ctx context.Context, email string) (_ *domain.Account, err error) {
 	defer derrors.Wrap(&err, "account.Accounts.FindByEmail")
-	return scanAccount(r.db.Q(ctx).QueryRow(ctx, accountSelect+"WHERE u.email = $1", email))
+	return scanAccount(r.db.Q(ctx).QueryRow(ctx, accountSelect+"WHERE lower(u.email) = lower($1)", email))
 }
 
 func (r *Accounts) FindByID(ctx context.Context, id domain.ID) (_ *domain.Account, err error) {
@@ -81,7 +81,7 @@ func (r *Accounts) List(ctx context.Context, f domain.UserFilter) (_ []*domain.A
 		where = append(where, "u.id = ANY("+arg(ids)+")")
 	}
 	if f.Email != nil {
-		where = append(where, "u.email = "+arg(*f.Email))
+		where = append(where, "lower(u.email) = lower("+arg(*f.Email)+")")
 	}
 	if f.OrganizationID != nil {
 		where = append(where, "p.organization_id = "+arg(f.OrganizationID.Int64()))
@@ -90,7 +90,7 @@ func (r *Accounts) List(ctx context.Context, f domain.UserFilter) (_ []*domain.A
 		where = append(where, "p.organization_id IS NULL")
 	}
 	if f.ExcludeEmail != nil {
-		where = append(where, "u.email <> "+arg(*f.ExcludeEmail))
+		where = append(where, "lower(u.email) <> lower("+arg(*f.ExcludeEmail)+")")
 	}
 	rows, err := r.db.Q(ctx).Query(ctx, accountSelect+"WHERE "+strings.Join(where, " AND ")+" ORDER BY u.id", args...)
 	if err != nil {
@@ -154,7 +154,7 @@ func (r *Accounts) saveProfile(ctx context.Context, s domain.AccountSnapshot) er
 
 func uniqueError(err error) error {
 	switch constraint, _ := database.UniqueViolation(err); constraint {
-	case "users_email_key":
+	case "users_email_lower_key":
 		return domain.ErrDuplicateEmail
 	case "user_profiles_employee_num_key":
 		return domain.ErrDuplicateEmployeeNum

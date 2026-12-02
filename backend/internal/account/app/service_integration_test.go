@@ -375,3 +375,33 @@ func TestVerifyEmail(t *testing.T) {
 		t.Error("検証済みになっていません")
 	}
 }
+
+// Addresses are unique without regard to case (migration 0004): one address, one account.
+func TestEmailIgnoresCase(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	if _, err := f.svc.SignUp(ctx, "Taro@Example.com", "right-password"); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := f.svc.SignUp(ctx, "taro@example.com", "other-password"); !errors.Is(err, domain.ErrDuplicateEmail) {
+		t.Errorf("same address in another case: err = %v", err)
+	}
+	a, err := f.svc.SignIn(ctx, "TARO@EXAMPLE.COM", "right-password", app.Origin{})
+	if err != nil {
+		t.Fatalf("sign-in in another case: %v", err)
+	}
+	if a.Email().String() != "Taro@example.com" {
+		t.Errorf("stored as %q, want the address as entered (domain in lower case)", a.Email().String())
+	}
+
+	// Failures in any case count towards the lock.
+	for _, email := range []string{"taro@example.com", "TARO@example.com", "Taro@EXAMPLE.com", "tArO@example.com", "taro@Example.COM"} {
+		if _, err := f.svc.SignIn(ctx, email, "wrong", app.Origin{}); !errors.Is(err, app.ErrSignInFailed) {
+			t.Fatalf("%s: err = %v", email, err)
+		}
+	}
+	if _, err := f.svc.SignIn(ctx, "Taro@Example.com", "right-password", app.Origin{}); !errors.Is(err, app.ErrSignInFailed) {
+		t.Errorf("not locked after 5 failures in mixed case: err = %v", err)
+	}
+}

@@ -448,3 +448,19 @@ func TestImportFromVersionWithoutSystemUsers(t *testing.T) {
 		t.Errorf("report:\n%s", report)
 	}
 }
+
+// The Python version compared addresses exactly; the Go version ignores case (migration 0004).
+func TestImportRefusesEmailsThatDifferOnlyInCase(t *testing.T) {
+	ctx := context.Background()
+	src, dst := newLegacy(t), newTarget(t)
+	if _, err := src.Exec(ctx, `INSERT INTO authentications (id, email, password, validated, created_at, updated_at, delete_flag, is_locked)
+		VALUES (9, 'User@Example.com', 'x', true, now(), now(), false, false)`); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := Import(ctx, src, dst, Options{})
+	if err == nil || !strings.Contains(err.Error(), "user@example.com") {
+		t.Fatalf("err = %v", err)
+	}
+	assertEmpty(t, dst)
+}

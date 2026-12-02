@@ -96,6 +96,9 @@ func Import(ctx context.Context, src, dst *pgxpool.Pool, opts Options) (Report, 
 	if err := ensureEmpty(ctx, dstTx); err != nil {
 		return report, err
 	}
+	if err := ensureEmailsUnique(ctx, srcTx); err != nil {
+		return report, err
+	}
 
 	steps := []step{
 		importUsers,
@@ -166,6 +169,22 @@ func ensureEmpty(ctx context.Context, tx pgx.Tx) error {
 		if exists {
 			return fmt.Errorf("%w（%s に行があります）。空のデータベースに移行してください", ErrTargetNotEmpty, table)
 		}
+	}
+	return nil
+}
+
+// ensureEmailsUnique: addresses are unique without regard to case in the Go version (migration 0004),
+// but the Python version compared them exactly. Name the pairs instead of failing on the unique index.
+func ensureEmailsUnique(ctx context.Context, src pgx.Tx) error {
+	var duplicates *string
+	err := src.QueryRow(ctx, `SELECT string_agg(address, ', ') FROM (
+		SELECT lower(email) AS address FROM authentications GROUP BY lower(email) HAVING count(*) > 1) d`).Scan(&duplicates)
+	if err != nil {
+		return err
+	}
+	if duplicates != nil {
+		return fmt.Errorf("移行元に、大文字と小文字だけが違うメールアドレスのアカウントがあります: %s。"+
+			"Go 版では同じアドレスとして扱うため移せません。どちらかのアドレスを変えてから移行してください", *duplicates)
 	}
 	return nil
 }
