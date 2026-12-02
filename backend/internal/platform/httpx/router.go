@@ -18,7 +18,9 @@ func New(cfg config.Config) (http.Handler, *gin.RouterGroup) {
 	router.ContextWithFallback = true
 	// Starlette redirects with 307 and an absolute URL instead (see noRoute).
 	router.RedirectTrailingSlash = false
-	router.Use(gin.Logger(), gin.CustomRecovery(recoverPanic), readBody)
+	// Health checks are called every few seconds by the load balancer and would bury the other lines.
+	logger := gin.LoggerWithConfig(gin.LoggerConfig{SkipPaths: []string{"/health", "/api/health-check"}})
+	router.Use(logger, gin.CustomRecovery(recoverPanic), readBody)
 	// 405 for a known path with a wrong method, like FastAPI.
 	router.HandleMethodNotAllowed = true
 

@@ -1,25 +1,26 @@
 name: Release
 
-# Builds the image (Go server + frontend), runs the compatibility checks against that image and
-# publishes the same image to Docker Hub (iteppen/auth). See README "リリース" for the versioning rules.
+# Builds the image (Go server + frontend), runs the compatibility checks against that image,
+# publishes the same image to Docker Hub (iteppen/auth) and only then tags the commit (vX.Y.Z) and
+# creates the GitHub release. A tag therefore always names a published version.
+# See README "リリース" for the versioning rules.
 #
-# Run it either way:
-#   - push a tag:                git tag v1.0.0 && git push origin v1.0.0
-#   - from the Actions page:     "Release" -> "Run workflow", with the version
+# Run it from the Actions page: "Release" -> "Run workflow" on main, with the version.
+# If the version is already published from a commit on main but has no tag yet (the tagging failed,
+# or it was published before tags were automatic, like 1.0.0), the run skips the build and only tags
+# that commit, read from the image's org.opencontainers.image.revision label.
 #
 # Secrets: DOCKERHUB_USERNAME, DOCKERHUB_TOKEN (Read & Write on iteppen/auth),
 #          AUTHENTICATION_REPO_TOKEN (reads IT-TEPPEN/authentication for api-tester)
 
 on:
-  push:
-    tags: ["v*.*.*"]
   workflow_dispatch:
     inputs:
       version:
-        description: "公開するバージョン（例: 1.0.0）"
+        description: "公開するバージョン（例: 1.0.1）"
         required: true
       push:
-        description: "Docker Hub に公開する（外すとビルドと確認だけ行う）"
+        description: "公開してタグを付ける（外すとビルドと確認だけ行う）"
         type: boolean
         default: true
 
@@ -34,6 +35,8 @@ jobs:
   release:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    permissions:
+      contents: write # the tag and the GitHub release
     steps:
       - uses: actions/checkout@v4
         with:
@@ -45,24 +48,18 @@ jobs:
           INPUT_VERSION: ${{ inputs.version }}
           INPUT_PUSH: ${{ inputs.push }}
         run: |
-          if [ "${GITHUB_EVENT_NAME}" = "push" ]; then
-            version="${GITHUB_REF_NAME#v}"
-            push=true
-          else
-            version="${INPUT_VERSION#v}"
-            push="${INPUT_PUSH}"
-          fi
+          version="${INPUT_VERSION#v}"
           if ! echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-            echo "::error::バージョンは 1.0.0 のような形式で指定してください（指定値: $version）"
+            echo "::error::バージョンは 1.0.1 のような形式で指定してください（指定値: $version）"
             exit 1
           fi
-          major="${version%%.*}"
-          minor="${version%.*}"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "minor=$minor" >> "$GITHUB_OUTPUT"
-          echo "major=$major" >> "$GITHUB_OUTPUT"
-          echo "push=$push" >> "$GITHUB_OUTPUT"
-          echo "公開するバージョン: $version（Docker Hub に公開: $push）" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "version=$version"
+            echo "minor=${version%.*}"
+            echo "major=${version%%.*}"
+            echo "push=$INPUT_PUSH"
+          } >> "$GITHUB_OUTPUT"
+          echo "公開するバージョン: $version（公開とタグ付け: $INPUT_PUSH）" >> "$GITHUB_STEP_SUMMARY"
 
       # No reviewer approves a release, so only commits on main are published.
       - name: Require a commit on main
@@ -73,21 +70,48 @@ jobs:
             exit 1
           fi
 
-      - name: Refuse to overwrite a published version
+      - name: Refuse a tagged version
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
+            echo "::error::v$VERSION は公開済みです（タグがあります）。別のバージョンを指定してください。"
+            exit 1
+          fi
+
+      # A published version is never overwritten. One published from a commit on main without a tag is
+      # only tagged, on the commit it was built from.
+      - name: Check Docker Hub
+        id: published
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           if output=$(docker manifest inspect "$IMAGE:$VERSION" 2>&1); then
-            echo "::error::$IMAGE:$VERSION は公開済みです。別のバージョンを指定してください。"
-            exit 1
+            docker pull --quiet "$IMAGE:$VERSION" >/dev/null
+            revision=$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$IMAGE:$VERSION")
+            if [ -z "$revision" ] || ! git merge-base --is-ancestor "$revision" origin/main 2>/dev/null; then
+              echo "::error::$IMAGE:$VERSION は公開済みですが、main のコミットから作られたものか確かめられません（$revision）。別のバージョンを指定してください。"
+              exit 1
+            fi
+            {
+              echo "already=true"
+              echo "target=$revision"
+            } >> "$GITHUB_OUTPUT"
+            echo "$IMAGE:$VERSION は $revision から公開済みのため、ビルドと公開を飛ばして、そのコミットにタグだけ付けます。" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
           fi
           # go on only when the version is known not to exist (not on a network error)
           if ! echo "$output" | grep -qiE "no such manifest|not found"; then
             echo "::error::$IMAGE:$VERSION が公開済みか確認できませんでした: $output"
             exit 1
           fi
+          {
+            echo "already=false"
+            echo "target=$GITHUB_SHA"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Build image
+        if: steps.published.outputs.already == 'false'
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
@@ -98,6 +122,7 @@ jobs:
             -t "$IMAGE:$VERSION" .
 
       - uses: actions/checkout@v4
+        if: steps.published.outputs.already == 'false'
         with:
           repository: IT-TEPPEN/authentication
           ref: s-v1
@@ -106,26 +131,31 @@ jobs:
           token: ${{ secrets.AUTHENTICATION_REPO_TOKEN }}
 
       - uses: actions/setup-python@v5
+        if: steps.published.outputs.already == 'false'
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: authentication/api-tester/requirements.txt
 
-      - run: pip install -r authentication/api-tester/requirements.txt psycopg2-binary
+      - if: steps.published.outputs.already == 'false'
+        run: pip install -r authentication/api-tester/requirements.txt psycopg2-binary
 
       - uses: actions/setup-go@v5
+        if: steps.published.outputs.already == 'false'
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
 
       # The same checks as the Backend workflow, against the image to be published.
       - name: Full api-tester suite
+        if: steps.published.outputs.already == 'false'
         working-directory: authentication/api-tester
         env:
           TARGET_IMAGE: ${{ env.IMAGE }}:${{ steps.version.outputs.version }}
         run: pytest -n 4 -q --html=report.html --self-contained-html
 
       - name: Compare with the Python version
+        if: steps.published.outputs.already == 'false'
         env:
           API_TESTER_DIR: authentication/api-tester
           PYTHON_IMAGE: iteppen/auth-back:0.0.18
@@ -134,13 +164,14 @@ jobs:
         run: python scripts/compat_diff.py
 
       - name: Legacy data import and cutover, production version 0.0.12
+        if: steps.published.outputs.already == 'false'
         env:
           API_TESTER_DIR: authentication/api-tester
           TARGET_IMAGE: iteppen/auth-back:0.0.12
         run: python scripts/legacy_import_check.py
 
       - name: Upload reports
-        if: always()
+        if: always() && steps.published.outputs.already == 'false'
         uses: actions/upload-artifact@v4
         with:
           name: release-report
@@ -149,7 +180,7 @@ jobs:
             compat-diff/compat-diff.md
 
       - name: Log in to Docker Hub
-        if: steps.version.outputs.push == 'true'
+        if: steps.version.outputs.push == 'true' && steps.published.outputs.already == 'false'
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
@@ -158,7 +189,7 @@ jobs:
       # Publish the image that passed the checks (no rebuild). The minor and major tags let
       # users follow fixes or features without a breaking change; there is no "latest".
       - name: Push image
-        if: steps.version.outputs.push == 'true'
+        if: steps.version.outputs.push == 'true' && steps.published.outputs.already == 'false'
         env:
           VERSION: ${{ steps.version.outputs.version }}
           MINOR: ${{ steps.version.outputs.minor }}
@@ -178,3 +209,18 @@ jobs:
             echo "- タグ: $tags"
             echo "- digest: $(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$VERSION")"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # Only after the image is on Docker Hub. A tag made with GITHUB_TOKEN starts no other workflow.
+      - name: Tag and create the GitHub release
+        if: steps.version.outputs.push == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          TARGET: ${{ steps.published.outputs.target }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$VERSION")
+          previous=$(git tag -l 'v*' --sort=-v:refname | head -1)
+          gh release create "v$VERSION" --target "$TARGET" --title "$VERSION" --generate-notes \
+            ${previous:+--notes-start-tag "$previous"} \
+            --notes "Docker イメージ: \`$IMAGE:$VERSION\`（\`$digest\`）"
+          echo "- git タグ: v$VERSION → $TARGET（GitHub のリリースも作成）" >> "$GITHUB_STEP_SUMMARY"

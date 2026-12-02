@@ -78,16 +78,23 @@ docker build -t auth-go:local .
 設定は Python 版と同じ環境変数（`DB_PG_*`、`APP_ADMIN_*`、`JWT_ISS` など）。例は [`frontend/e2e/compose.yaml`](./frontend/e2e/compose.yaml)。
 コンテナを使わない場合は `make build` で `frontend/dist` と `bin/auth-server` を作り、`FRONTEND_DIR` に `frontend/dist` を指定する。
 
-Python 版からの切り替え（データの移行を含む）は [docs/database の「切り替えの手順」](./docs/database/README.md#切り替えの手順)。`LEGACY_DATABASE_URL` を設定すると、起動時にデータを移す。
+Python 版からの切り替え（ECR・ECS へのデプロイとデータの移行）は [docs/deployment.md](./docs/deployment.md)。`LEGACY_DATABASE_URL` を設定すると、起動時にデータを移す。
 
 ## リリース
 
-`v1.0.0` のようなタグを push すると（または Actions の「Release」から実行すると）、
-イメージをビルドし、互換の確認（api-tester・Python 版との比較・本番の 0.0.12 からのデータ移行と切り替え）を通ったものだけを
-Docker Hub の `iteppen/auth` に公開する（[`.github/workflows/release.yml`](./.github/workflows/release.yml)）。
+Actions の「Release」を `main` で実行し（「Run workflow」でバージョンを指定）、公開する（[`.github/workflows/release.yml`](./.github/workflows/release.yml)）。
 
-- 公開するタグは `1.2.3`・`1.2`・`1`。`1` や `1.2` を指定すれば、互換を保ったまま修正や機能を受け取れる。`latest` は作らない
+1. イメージを 1 回だけビルドする
+2. そのイメージで、互換の確認（api-tester・Python 版との比較・本番の 0.0.12 からのデータ移行と切り替え）をする
+3. 通ったら、同じイメージを Docker Hub の `iteppen/auth` に公開する
+4. 公開できたら、そのコミットに git タグ `vX.Y.Z` を付け、GitHub のリリースを作る
+
+タグは公開に成功したあとで付けるので、タグがあれば、その版は必ず公開されている（タグを push しても公開は始まらない）。
+
+- 公開するイメージのタグは `1.2.3`・`1.2`・`1`。`1` や `1.2` を指定すれば、互換を保ったまま修正や機能を受け取れる。`latest` は作らない
 - 公開済みのバージョンは上書きしない。`main` に入っていないコミットは公開しない
+- 「公開してタグを付ける」を外すと、ビルドと確認だけを行う（試し実行）
+- 公開したがタグがない版（タグ付けだけ失敗した場合など）は、同じバージョンでもう一度実行すれば、ビルドと公開を飛ばして、イメージが作られたコミットにタグだけを付ける
 
 ### バージョンの付け方
 

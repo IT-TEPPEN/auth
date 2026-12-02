@@ -36,21 +36,32 @@ export function P_Share_IsOpenProvider(props: { children: React.JSX.Element }) {
 export function P_Share_IsOpenButton(props: {
   children: React.JSX.Element;
   className?: string;
+  label: string;
 }) {
+  const { isOpen } = useContext(IsOpenStateContext);
   const { toggle } = useContext(IsOpenActionContext);
 
-  const onClick: React.MouseEventHandler<HTMLDivElement> = useCallback(
+  const onClick: React.MouseEventHandler<HTMLButtonElement> = useCallback(
     (e) => {
       e.preventDefault();
+      // Keep this click from reaching the document listener of P_Share_IsOpenWindow, which would
+      // close the window again in the same click (React 19 applies the new state before it).
+      e.stopPropagation();
       toggle();
     },
     [toggle]
   );
 
   return (
-    <div className={props.className} onClick={onClick}>
+    <button
+      type="button"
+      className={props.className}
+      onClick={onClick}
+      aria-label={props.label}
+      aria-expanded={isOpen}
+    >
       {props.children}
-    </div>
+    </button>
   );
 }
 

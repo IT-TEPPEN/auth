@@ -34,3 +34,30 @@ test("a developer sees the system users", async ({ page }) => {
   await expect(page.getByText("batch-server")).toBeVisible();
   await expect(page.getByText("report-job")).toBeVisible();
 });
+
+test("the user icon opens and closes the account menu", async ({ page }) => {
+  await page.goto("/?mock-role=user");
+  await expect(page.getByText("連携サービス")).toBeVisible();
+  const menu = page.getByText("ユーザ情報更新");
+  await expect(menu).toBeHidden();
+
+  await page.getByRole("button", { name: "アカウントメニュー" }).click();
+  await expect(menu).toBeVisible();
+
+  // a click elsewhere closes it
+  await page.getByText("連携サービス").click();
+  await expect(menu).toBeHidden();
+
+  // the icon toggles it
+  await page.getByRole("button", { name: "アカウントメニュー" }).click();
+  await expect(menu).toBeVisible();
+  await page.getByRole("button", { name: "アカウントメニュー" }).click();
+  await expect(menu).toBeHidden();
+});
+
+test("the header has no link to the developer menu yet", async ({ page }) => {
+  await page.goto("/?mock-role=user");
+  await expect(page.getByText("連携サービス")).toBeVisible();
+
+  await expect(page.getByText("Developer", { exact: true })).toHaveCount(0);
+});

@@ -21,15 +21,12 @@ export default function F_Site_Header() {
             </UI_Text_H1>
           </P_Page_Link>
           <div className="flex items-center gap-3">
-            <P_Page_Link pageId="User/DeveloperMenu">
-              <p className="hover:underline">Developer</p>
-            </P_Page_Link>
             <P_Authentication_CheckAdmin>
               <P_Page_Link pageId="Admin/Home">
                 <UI_Icon_Setting />
               </P_Page_Link>
             </P_Authentication_CheckAdmin>
-            <P_Share_IsOpenButton className="h-8 w-8 rounded-full">
+            <P_Share_IsOpenButton className="h-8 w-8 rounded-full" label="アカウントメニュー">
               <UI_Icon_User />
             </P_Share_IsOpenButton>
           </div>
