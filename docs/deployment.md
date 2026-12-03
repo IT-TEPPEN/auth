@@ -78,7 +78,7 @@ GRANT SELECT ON ALL TABLES IN SCHEMA public TO auth_legacy_reader;
 SELECT version_num FROM alembic_version;
 ```
 
-大文字と小文字だけが違うメールアドレスのアカウントがないことも確かめる。Go 版（1.0.2 以降）は同じアドレスとして扱うので、あると移行が止まる（アドレスを示すエラーになる）。
+大文字と小文字だけが違うメールアドレスのアカウントがないことも確かめる。Go 版（1.1.0 以降）は同じアドレスとして扱うので、あると移行が止まる（アドレスを示すエラーになる）。
 
 ```sql
 SELECT lower(email), array_agg(email), array_agg(id)
@@ -207,7 +207,7 @@ system_users                      0        0  移行元にテーブルがない�
 
 3. **ログを確かめる**
 
-   - `マイグレーション: 今回適用 4 件`（1.0.2 以降。版によって数は変わる）
+   - `マイグレーション: 今回適用 4 件`（1.1.0 以降。版によって数は変わる）
    - `データの移行: Python 版のデータを移しました` と、テーブルごとの件数（試し実行と同じ数になっているか）
    - `Starting server on port 8000`
 
