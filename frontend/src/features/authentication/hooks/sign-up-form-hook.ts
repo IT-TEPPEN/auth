@@ -3,6 +3,7 @@ import { SubmitHandler, useForm } from "react-hook-form";
 import { TFormSignUp } from "../types/form-types";
 import { reqPostSignUp } from "../requests";
 import { usePageNavigationDomainService } from "@/di/domain-service-provider";
+import { describeApiError } from "@/features/common/api-error";
 
 export function useHookSignUpForm() {
   const [error, setError] = useState("");
@@ -24,11 +25,7 @@ export function useHookSignUpForm() {
         pageNavigation.move({ id: "NoLogin/ValidateEmail" });
       })
       .catch((err) => {
-        if (err.response.status === 409) {
-          setError("既に登録されているメールアドレスです。");
-        } else {
-          setError("メールアドレスまたはパスワードが不適切です。");
-        }
+        setError(describeApiError(err, { withFields: true }).message);
       });
   };
 

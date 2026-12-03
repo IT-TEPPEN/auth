@@ -2,6 +2,7 @@ import { useState } from "react";
 import { SubmitHandler, useForm } from "react-hook-form";
 import { TFormForgotPasssword } from "../types/form-types";
 import { reqPostSendMailForResetPassword } from "../requests";
+import { describeApiError } from "@/features/common/api-error";
 
 export function useHookForgotPasswordForm() {
   const [error, setError] = useState("");
@@ -12,8 +13,8 @@ export function useHookForgotPasswordForm() {
       .then((_res) => {
         alert(`${data.email}にパスワードリセット用のURLを送付しました。`);
       })
-      .catch((_err) => {
-        setError("メールアドレスが登録されていません。");
+      .catch((err) => {
+        setError(describeApiError(err, { withFields: true }).message);
       });
   };
 

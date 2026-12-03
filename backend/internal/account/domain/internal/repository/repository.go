@@ -12,7 +12,7 @@ import (
 type Repository interface {
 	// NextID issues the ID before the entity is created.
 	NextID(ctx context.Context) (value.ID, error)
-	// FindByEmail matches exactly and returns nil if not found.
+	// FindByEmail ignores case (addresses are unique without regard to case) and returns nil if not found.
 	FindByEmail(ctx context.Context, email string) (*model.Account, error)
 	// FindByID returns nil if not found.
 	FindByID(ctx context.Context, id value.ID) (*model.Account, error)
@@ -25,7 +25,7 @@ type Repository interface {
 
 type SignInAttempts interface {
 	Record(ctx context.Context, a value.SignInAttempt) error
-	// RecentResults returns whether the latest attempts succeeded, newest first.
+	// RecentResults returns whether the latest attempts for the address (in any case) succeeded, newest first.
 	RecentResults(ctx context.Context, email string, limit int) ([]bool, error)
 }
 

@@ -22,19 +22,25 @@ export function useSWRUsersNotBelongOrganization() {
   );
 }
 
+// The PHS number is optional: a blank field is sent as null, which the API stores as none.
+function withOptionalPhs<T extends { phs_number?: string | null }>(data: T): T {
+  const phs = data.phs_number?.trim();
+  return { ...data, phs_number: phs ? phs : null };
+}
+
 export function reqPostUser(data: TRequestPostUser) {
-  return postRequest<TRequestPostUser, TResponseUserInfo>(`/api/users`, data);
+  return postRequest<TRequestPostUser, TResponseUserInfo>(`/api/users`, withOptionalPhs(data));
 }
 
 export function reqPostAnotherUser(data: TRequestPostAnotherUser) {
   return postRequest<TRequestPostAnotherUser, TResponseSignUp>(
     `/api/auth/users`,
-    data
+    withOptionalPhs(data)
   );
 }
 
 export function reqPatchUser(data: TRequestPatchUser) {
-  return patchRequest<TRequestPatchUser, TResponseUserInfo>(`/api/users`, data);
+  return patchRequest<TRequestPatchUser, TResponseUserInfo>(`/api/users`, withOptionalPhs(data));
 }
 
 export function reqPatchUserIsAdmin(userId: number, isAdmin: boolean) {

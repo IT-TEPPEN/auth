@@ -3,6 +3,7 @@ import { SubmitHandler, useForm } from "react-hook-form";
 import { TFormPasswordUpdateNoSignIn } from "../types/form-types";
 import { reqPostResetPassword } from "../requests";
 import { usePageNavigationDomainService } from "@/di/domain-service-provider";
+import { describeApiError } from "@/features/common/api-error";
 
 export function useHookPasswordUpdateNoSignInForm() {
   const [error, setError] = useState("");
@@ -23,8 +24,8 @@ export function useHookPasswordUpdateNoSignInForm() {
       .then((_res) => {
         pageNavigation.move({ id: "NoLogin/CompleteResetPassword" });
       })
-      .catch((_err) => {
-        setError("パスワードが不適切です。");
+      .catch((err) => {
+        setError(describeApiError(err, { withFields: true }).message);
       });
   };
 

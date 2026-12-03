@@ -27,7 +27,7 @@ export default function F_FormAddOrganization() {
 
           {error && (
             <div className="mt-5">
-              <p className="text-red-500">{error}</p>
+              <p className="text-red-500 whitespace-pre-line">{error}</p>
             </div>
           )}
 

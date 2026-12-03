@@ -5,11 +5,19 @@ import { useRouter } from "@/infrastructure/share/lib/navigation";
 import { reqPatchUser } from "../requests";
 import { useCacheSignInUser } from "@/presentation/authentication/cache";
 import { reqPostRefreshToken } from "@/features/authentication/requests";
+import { describeApiError, setFieldErrors } from "@/features/common/api-error";
+
+const userInfoFields = ["employee_num", "last_name", "first_name", "phs_number"] as const;
 
 export function useHookUserUpdateForm() {
   const [error, setError] = useState("");
   const cache = useCacheSignInUser();
-  const { register, handleSubmit } = useForm<TFormUserUpdate>({
+  const {
+    register,
+    handleSubmit,
+    setError: setFieldError,
+    formState: { errors },
+  } = useForm<TFormUserUpdate>({
     defaultValues: {
       employee_num:
         cache.isLoading || cache.isError ? "" : cache.data.employeeNum,
@@ -23,6 +31,7 @@ export function useHookUserUpdateForm() {
 
   const submitHandler: SubmitHandler<TFormUserUpdate> = (data) => {
     setIsRequesting(true);
+    setError("");
     reqPatchUser(data)
       .then((_res) => {
         alert("ユーザ情報を更新しました。");
@@ -39,15 +48,9 @@ export function useHookUserUpdateForm() {
         });
       })
       .catch((err) => {
-        if (err.response?.status === 409) {
-          setError(err.response.data.detail);
-        } else if (err.response?.status === 400) {
-          setError("入力内容が不適切です。");
-        } else if (err.response?.status === 401) {
-          setError(err.response.data.detail);
-        } else {
-          setError("予期せぬエラーが発生しました。");
-        }
+        const d = describeApiError(err);
+        setFieldErrors(d.fields, userInfoFields, setFieldError);
+        setError(d.message);
       })
       .finally(() => {
         setIsRequesting(false);
@@ -58,6 +61,7 @@ export function useHookUserUpdateForm() {
     onSubmitUserUpdate: handleSubmit(submitHandler),
     register,
     error,
+    errors,
     isRequesting,
   };
 }

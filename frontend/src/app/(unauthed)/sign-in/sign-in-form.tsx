@@ -22,7 +22,7 @@ export default function F_SignInForm() {
 
       {error && (
         <div className="mt-5">
-          <p className="text-red-500">{error}</p>
+          <p className="text-red-500 whitespace-pre-line">{error}</p>
         </div>
       )}
 

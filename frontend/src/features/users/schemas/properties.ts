@@ -25,9 +25,12 @@ export const password = z
 
 export const name = z
   .string()
+  .trim()
   .min(1, "1文字以上で入力してください。")
   .max(50, "50文字以内で入力してください。");
 
+// Optional: some users have no PHS. Blank is allowed; otherwise 4 digits.
 export const phsNumber = z
   .string()
-  .regex(/^\d{4}$/, "4桁の数字を入力してください。");
+  .trim()
+  .regex(/^(\d{4})?$/, "4桁の数字を入力してください（持っていなければ空のまま）。");

@@ -4,6 +4,7 @@ import { reqPostValidateEmail } from "@/features/authentication/requests";
 import { UI_Form_Submit } from "@/ui/form";
 import { useState } from "react";
 import { SubmitHandler, useForm } from "react-hook-form";
+import { describeApiError } from "@/features/common/api-error";
 
 type Inputs = {
   code: string;
@@ -20,13 +21,11 @@ export default function CC_F_ValidateEmailForm() {
         pageNavigation.move({ id: "NoLogin/CompleteSignUp" });
       })
       .catch((err) => {
-        if (err.response.status === 400) {
-          setError(err.response.data.detail);
-        } else if (err.response.status === 401) {
+        if (err.response?.status === 401) {
           pageNavigation.move({ id: "NoLogin/SignIn" });
-        } else if (err.response.status === 422) {
-          setError("入力内容が正しくありません。6桁の数字を入力してください。");
+          return;
         }
+        setError(describeApiError(err, { withFields: true }).message);
       });
   };
 
@@ -38,7 +37,7 @@ export default function CC_F_ValidateEmailForm() {
 
       {error && (
         <div className="mt-5">
-          <p className="text-red-500">{error}</p>
+          <p className="text-red-500 whitespace-pre-line">{error}</p>
         </div>
       )}
 

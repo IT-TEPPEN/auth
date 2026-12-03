@@ -30,7 +30,7 @@ func (r *SignInAttempts) Record(ctx context.Context, a domain.SignInAttempt) (er
 func (r *SignInAttempts) RecentResults(ctx context.Context, email string, limit int) (_ []bool, err error) {
 	defer derrors.Wrap(&err, "account.SignInAttempts.RecentResults")
 	rows, err := r.db.Q(ctx).Query(ctx,
-		`SELECT succeeded FROM sign_in_attempts WHERE email = $1 ORDER BY attempted_at DESC, id DESC LIMIT $2`, email, limit)
+		`SELECT succeeded FROM sign_in_attempts WHERE lower(email) = lower($1) ORDER BY attempted_at DESC, id DESC LIMIT $2`, email, limit)
 	if err != nil {
 		return nil, err
 	}

@@ -5,6 +5,7 @@ import { TFormSignIn } from "../types/form-types";
 import { reqPostSignIn } from "../requests";
 import { useCacheSignInUser } from "@/presentation/authentication/cache";
 import { usePageNavigationDomainService } from "@/di/domain-service-provider";
+import { describeApiError } from "@/features/common/api-error";
 
 export function useHookSignInForm() {
   const [error, setError] = useState("");
@@ -33,8 +34,8 @@ export function useHookSignInForm() {
           }
         });
       })
-      .catch(() => {
-        setError("メールアドレスまたはパスワードが間違っています。");
+      .catch((err) => {
+        setError(describeApiError(err, { withFields: true }).message);
       })
       .finally(() => {
         setIsRequesting(false);
