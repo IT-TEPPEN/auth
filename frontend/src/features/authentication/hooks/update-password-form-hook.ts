@@ -2,6 +2,7 @@ import { useState } from "react";
 import { SubmitHandler, useForm } from "react-hook-form";
 import { TFormPasswordUpdate } from "../types/form-types";
 import { reqPatchPassword } from "../requests";
+import { describeApiError } from "@/features/common/api-error";
 
 export function useHookPasswordUpdateForm() {
   const [error, setError] = useState("");
@@ -24,8 +25,8 @@ export function useHookPasswordUpdateForm() {
       .then((_res) => {
         alert("パスワードを変更しました。");
       })
-      .catch((_err) => {
-        setError("パスワードが不適切です。");
+      .catch((err) => {
+        setError(describeApiError(err, { withFields: true }).message);
       });
   };
 

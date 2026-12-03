@@ -5,14 +5,23 @@ import { TFormUserRegister } from "../types/form-types";
 import { useCacheSignInUser } from "@/presentation/authentication/cache";
 import { reqPostRefreshToken } from "@/features/authentication/requests";
 import { usePageNavigationDomainService } from "@/di/domain-service-provider";
+import { describeApiError, setFieldErrors } from "@/features/common/api-error";
+
+const userInfoFields = ["employee_num", "last_name", "first_name", "phs_number"] as const;
 
 export function useHookRegisterUserForm() {
   const [error, setError] = useState("");
   const cache = useCacheSignInUser();
-  const { register, handleSubmit } = useForm<TFormUserRegister>();
+  const {
+    register,
+    handleSubmit,
+    setError: setFieldError,
+    formState: { errors },
+  } = useForm<TFormUserRegister>();
   const pageNavigation = usePageNavigationDomainService();
 
   const submitHandler: SubmitHandler<TFormUserRegister> = (data) => {
+    setError("");
     reqPostUser(data)
       .then((_res) => {
         reqPostRefreshToken()
@@ -26,23 +35,18 @@ export function useHookRegisterUserForm() {
           });
       })
       .catch((err) => {
-        if (err.response?.status === 409) {
-          setError(err.response.data.detail);
-        } else if (err.response?.status === 400) {
-          setError("入力内容が不適切です。");
-        } else if (err.response?.status === 401) {
-          setError(
-            err.response.data.detail +
-              "3秒後に自動的にログインページに移動します。"
-          );
+        const d = describeApiError(err);
+        if (err.response?.status === 401) {
+          setError(d.message + "3秒後に自動的にログインページに移動します。");
           setTimeout(() => {
             pageNavigation.move({ id: "NoLogin/SignIn" });
           }, 3000);
-        } else {
-          setError("予期せぬエラーが発生しました。");
+          return;
         }
+        setFieldErrors(d.fields, userInfoFields, setFieldError);
+        setError(d.message);
       });
   };
 
-  return { onSubmitRegisterUser: handleSubmit(submitHandler), register, error };
+  return { onSubmitRegisterUser: handleSubmit(submitHandler), register, error, errors };
 }

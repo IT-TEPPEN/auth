@@ -15,11 +15,20 @@ const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 const ok = (body: unknown, status = 200): MockResponse => ({ status, body });
 const noContent: MockResponse = { status: 204 };
 const notFound = (detail = "Not Found"): MockResponse => ({ status: 404, body: { detail } });
-// As the API: the PHS number is optional (null or absent), but when sent it is exactly 4 characters.
-const phsError = (body: Record<string, unknown>): MockResponse | null =>
-  body.phs_number == null || String(body.phs_number).length === 4
-    ? null
-    : { status: 400, body: { detail: [{ loc: ["phs_number"], msg: "4 文字で入力してください" }] } };
+// Validation errors in the API's shape (400, one entry per invalid field, Japanese message).
+type FieldError = { msg: string; name: string; type: string };
+const tooShort = (name: string, min: number): FieldError => ({ msg: `${min}文字以上で入力してください。`, name, type: "string_too_short" });
+const invalid = (errors: FieldError[]): MockResponse | null => (errors.length ? { status: 400, body: { detail: errors } } : null);
+
+// As the API: employee number and names are required (surrounding spaces do not count); the PHS
+// number is optional (null or absent), but when sent it is exactly 4 characters.
+const userInfoErrors = (body: Record<string, unknown>): MockResponse | null =>
+  invalid([
+    ...(["employee_num", "last_name", "first_name"] as const)
+      .filter((f) => String(body[f] ?? "").trim() === "")
+      .map((f) => tooShort(f, 1)),
+    ...(body.phs_number == null || String(body.phs_number).length === 4 ? [] : [tooShort("phs_number", 4)]),
+  ]);
 const now = () => new Date().toISOString().replace(/\.\d+Z$/, "Z");
 
 export class MockApi {
@@ -75,6 +84,8 @@ export class MockApi {
         return noContent;
       }],
       ["POST", /^\/api\/auth\/sign-up$/, ({ body }) => {
+        const bad = invalid(String(body.password ?? "").length < 8 ? [tooShort("password", 8)] : []);
+        if (bad) return bad;
         this.role = "unverified";
         return ok({ user_id: ++this.nextId, email: body.email, validated: false }, 201);
       }],
@@ -90,8 +101,8 @@ export class MockApi {
       ["POST", /^\/api\/auth\/reset-password$/, () => ok(null, 201)],
       ["PATCH", /^\/api\/auth\/password$/, auth(() => noContent)],
       ["POST", /^\/api\/auth\/users$/, auth(({ body }) => {
-        const invalid = phsError(body);
-        if (invalid) return invalid;
+        const bad = userInfoErrors(body);
+        if (bad) return bad;
         const id = ++this.nextId;
         fx.users.push({ id, email: String(body.email), employee_num: String(body.employee_num), last_name: String(body.last_name),
           first_name: String(body.first_name), name: `${body.last_name} ${body.first_name}`, phs_number: (body.phs_number as string) ?? null,
@@ -106,12 +117,12 @@ export class MockApi {
         return u ? ok(u) : notFound("[UAU013] 指定されたユーザは存在しません。");
       }],
       ["POST", /^\/api\/users$/, auth(({ body }) => {
-        const invalid = phsError(body);
-        if (invalid) return invalid;
+        const bad = userInfoErrors(body);
+        if (bad) return bad;
         this.role = "user";
         return ok({ ...this.claims(), ...body }, 201);
       })],
-      ["PATCH", /^\/api\/users$/, auth(({ body }) => phsError(body) ?? ok({ ...this.claims(), ...body }))],
+      ["PATCH", /^\/api\/users$/, auth(({ body }) => userInfoErrors(body) ?? ok({ ...this.claims(), ...body }))],
       ["PATCH", /^\/api\/users\/(\d+)\/admin\/([01])$/, auth(({ params: [id, flag] }) => {
         const u = fx.users.find((x) => String(x.id) === id);
         if (!u) return notFound("[UAU013] 指定されたユーザは存在しません。");

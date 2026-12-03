@@ -4,6 +4,7 @@ import { useLogicDeleteOrganization } from "./logics";
 import { usePageStateUsecase } from "@/di/usecase-context";
 import { useCacheOrganizations } from "@/presentation/organization/cache";
 import { UI_Button_Base } from "@/ui/button";
+import { describeApiError } from "@/features/common/api-error";
 
 export default function F_Organizations_Table() {
   const { deleteOrganization } = useLogicDeleteOrganization();
@@ -58,7 +59,7 @@ export default function F_Organizations_Table() {
 
                 if (confirm(`組織「${row.name}」を削除しますか？`)) {
                   deleteOrganization(row.deleteId).catch((err) => {
-                    alert(err.response?.data.detail);
+                    alert(describeApiError(err).message);
                   });
                 }
               }}

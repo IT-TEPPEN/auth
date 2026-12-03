@@ -3,6 +3,7 @@ import { Table } from "@teppen/react-ui";
 import { AiFillDelete } from "react-icons/ai";
 import { useLogicDeleteMyToken } from "./logics";
 import { UI_Button_Base } from "@/ui/button";
+import { describeApiError } from "@/features/common/api-error";
 
 export default function F_Tokens_ValidRefreshTokenTable() {
   const { data, mutate } = useSWRMyTokens();
@@ -61,7 +62,7 @@ export default function F_Tokens_ValidRefreshTokenTable() {
                       mutate();
                     })
                     .catch((err) => {
-                      alert(err.response.data.detail);
+                      alert(describeApiError(err).message);
                     });
                 }
               }}

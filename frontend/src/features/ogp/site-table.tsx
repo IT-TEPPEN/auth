@@ -2,6 +2,7 @@ import { useLogicDeleteSite, useSWRSites } from "./logics";
 import { UI_Button_Base } from "@/ui/button";
 import { Table } from "@teppen/react-ui";
 import { AiFillDelete } from "react-icons/ai";
+import { describeApiError } from "@/features/common/api-error";
 
 export function F_Ogp_SiteTable() {
   const { data, isLoading, error, mutate } = useSWRSites();
@@ -51,7 +52,7 @@ export function F_Ogp_SiteTable() {
                       mutate();
                     })
                     .catch((err) => {
-                      alert(err.response?.data.detail);
+                      alert(describeApiError(err).message);
                     });
                 }
               }}

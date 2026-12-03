@@ -2,6 +2,7 @@ import { useState } from "react";
 import { SubmitHandler, useForm } from "react-hook-form";
 import { useLogicAddOrganization } from "../logics";
 import { TFormAddOrganization } from "../types/form-types";
+import { describeApiError } from "@/features/common/api-error";
 
 export function useHookAddOrganization() {
   const [error, setError] = useState("");
@@ -17,8 +18,8 @@ export function useHookAddOrganization() {
       .then((_res) => {
         alert("組織を追加しました。");
       })
-      .catch((_err) => {
-        setError("組織の追加に失敗しました。");
+      .catch((err) => {
+        setError(describeApiError(err, { withFields: true }).message);
       });
   };
 

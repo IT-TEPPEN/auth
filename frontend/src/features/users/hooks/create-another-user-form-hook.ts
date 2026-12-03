@@ -6,6 +6,9 @@ import {
 } from "../schemas/schema-create-another-user";
 import { reqPostAnotherUser, useSWRUsers } from "../requests";
 import { useState } from "react";
+import { describeApiError, setFieldErrors } from "@/features/common/api-error";
+
+const createUserFields = ["email", "employee_num", "last_name", "first_name", "phs_number"] as const;
 
 export function useHookCreateAnotherUserForm() {
   const {
@@ -13,6 +16,7 @@ export function useHookCreateAnotherUserForm() {
     handleSubmit,
     formState: { errors },
     reset,
+    setError,
   } = useForm<TSchemaCreateAnotherUser>({
     resolver: zodResolver(createAnotherUserSchema),
   });
@@ -30,20 +34,10 @@ export function useHookCreateAnotherUserForm() {
         reset();
       })
       .catch((err) => {
-        if (err.response.status === 400) {
-          alert(`${err.response.data.detail}`);
-          return;
-        } else if (err.response.status === 401) {
-          alert("セッションが切れました。再ログインしてください。");
-          return;
-        } else if (err.response.status === 403) {
-          alert("ユーザを作成する権限がありません。");
-          return;
-        } else if (err.response.status === 409) {
-          alert(err.response.data.detail);
-          return;
-        } else {
-          alert("入力内容が不適切です。");
+        const d = describeApiError(err);
+        // Field errors are shown under the inputs; anything else (a duplicate, no permission, ...) in a dialog.
+        if (!setFieldErrors(d.fields, createUserFields, setError)) {
+          alert(describeApiError(err, { withFields: true }).message);
         }
       })
       .finally(() => setIsSending(false));
