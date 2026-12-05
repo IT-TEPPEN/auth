@@ -11,7 +11,7 @@ OpenID Connect (OIDC) 1.0仕様に準拠した認証アプリケーションサ�
 - [ADR-004: Backend Technology Stack](./adr/004-backend-technology-stack.md)
 - [ADR-005: Development Environment Stack](./adr/005-development-environment-stack.md)
 
-これからの計画（OIDC によるシングルサインオン、システムユーザー、API の認証必須化）は [ADR-010](./adr/010-oidc-clients-and-api-authentication.md)。認可をこの認証アプリにまとめる構想は [ADR-011](./adr/011-central-authorization.md)。
+これからの計画（OIDC によるシングルサインオン、システムユーザー、API の認証必須化）は [ADR-010](./adr/010-oidc-clients-and-api-authentication.md)。認可をこの認証アプリにまとめる構想は [ADR-011](./adr/011-central-authorization.md)。監査ログ・アプリのログ・マスキングは [ADR-012](./adr/012-audit-log-logging-and-masking.md)。
 
 ### 主要技術
 - **フロントエンド**: React 18 + TypeScript + Vite + Tailwind CSS
