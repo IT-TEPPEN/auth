@@ -11,6 +11,8 @@ OpenID Connect (OIDC) 1.0仕様に準拠した認証アプリケーションサ�
 - [ADR-004: Backend Technology Stack](./adr/004-backend-technology-stack.md)
 - [ADR-005: Development Environment Stack](./adr/005-development-environment-stack.md)
 
+これからの計画（OIDC、クライアント、API の認証必須化）は [ADR-010](./adr/010-oidc-clients-and-api-authentication.md)。
+
 ### 主要技術
 - **フロントエンド**: React 18 + TypeScript + Vite + Tailwind CSS
 - **バックエンド**: Go 1.27 + Gin + PostgreSQL 16

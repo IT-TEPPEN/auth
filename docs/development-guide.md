@@ -161,21 +161,11 @@ cd backend && go test -tags integration ./internal/... # 結合テスト（Docke
 
 ## OIDC エンドポイント
 
-本アプリケーションは以下のOIDCエンドポイントを提供します：
-
-### 認証関連エンドポイント
-- `GET /api/v1/auth` - 認証エンドポイント
-- `POST /api/v1/token` - トークンエンドポイント
-- `GET /api/v1/userinfo` - ユーザー情報エンドポイント
-- `POST /api/v1/logout` - ログアウトエンドポイント
-
-### 発見エンドポイント
-- `GET /.well-known/openid-configuration` - OIDC設定情報
-- `GET /.well-known/jwks.json` - 公開鍵情報
+OIDC はまだ実装していない（予定と設計は [ADR-010](../adr/010-oidc-clients-and-api-authentication.md)）。今の API は Python 版と同じ（[docs/api/legacy](./api/legacy/)）。
 
 ### 開発用エンドポイント
-- `GET /health` - ヘルスチェック
-- `GET /swagger/*` - API文書（開発環境のみ）
+- `GET /health`・`GET /api/health-check` - ヘルスチェック
+- `GET /docs`・`GET /redoc`・`GET /openapi.json` - API 文書
 
 ## デバッグ・トラブルシューティング
 
