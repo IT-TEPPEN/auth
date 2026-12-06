@@ -160,7 +160,7 @@ cd backend && go test -tags integration ./...            # 結合テスト（Doc
 
 ## OIDC エンドポイント
 
-OIDC はまだ実装していない（予定と設計は [ADR-010](../adr/010-oidc-clients-and-api-authentication.md)）。今の API は Python 版と同じ（[docs/api/legacy](./api/legacy/)）。
+OIDC はまだ実装していない（予定と設計は [ADR-010](../adr/010-oidc-clients-and-api-authentication.md)）。今の API は [docs/api](./api/)。
 
 ### 開発用エンドポイント
 - `GET /health`・`GET /api/health-check` - ヘルスチェック

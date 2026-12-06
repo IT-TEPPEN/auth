@@ -1,10 +1,9 @@
-import re
 
 import pytest
 import requests
 
 from support.api import AuthApi, TestUser
-from support.stack import TARGET_IMAGE, AuthStack
+from support.stack import AuthStack
 
 
 _running_stack: AuthStack | None = None
@@ -100,38 +99,13 @@ def pytest_runtest_makereport(item, call):
     return report
 
 
-def _target_version() -> tuple[int, ...] | None:
-    """TARGET_IMAGE のタグがバージョン番号（例: 0.0.14）ならそれを返す。
-
-    ソースからビルドしたイメージ（auth:local など）は None（最新扱い）。
-    """
-    match = re.search(r":v?(\d+(?:\.\d+)*)$", TARGET_IMAGE)
-    return tuple(int(x) for x in match.group(1).split(".")) if match else None
-
-
 def pytest_collection_modifyitems(items):
-    """known_bug / fixed_in を付けたテストを strict な xfail にする。
-
-    - known_bug("内容"): まだ直っていない不具合。常に xfail。
-    - fixed_in("0.0.15", "内容"): そのバージョンで直した不具合。
-      それより古い公開イメージを対象にするときだけ xfail。
+    """known_bug（まだ直っていない不具合）を付けたテストを strict な xfail にする。
 
     strict なので、直ったのにマークが残っていると XPASS(strict) で失敗して気づける。
     """
-    version = _target_version()
     for item in items:
         marker = item.get_closest_marker("known_bug")
         if marker:
             reason = marker.args[0] if marker.args else "既知の不具合"
             item.add_marker(pytest.mark.xfail(reason=f"既知の不具合: {reason}", strict=True))
-
-        marker = item.get_closest_marker("fixed_in")
-        if marker and version is not None:
-            fixed = tuple(int(x) for x in marker.args[0].split("."))
-            if version < fixed:
-                reason = marker.args[1] if len(marker.args) > 1 else "不具合"
-                item.add_marker(
-                    pytest.mark.xfail(
-                        reason=f"{marker.args[0]} で修正済みの不具合: {reason}", strict=True
-                    )
-                )

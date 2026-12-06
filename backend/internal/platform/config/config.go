@@ -1,5 +1,5 @@
 // Package config reads the server settings from environment variables.
-// Names and defaults match the Python version; see docs/api/legacy/README.md.
+// Names and defaults match the Python version; see docs/api/README.md.
 package config
 
 import (

@@ -11,7 +11,7 @@ def by_id(items: list[dict]) -> dict[str, dict]:
     return {i["id"]: i for i in items}
 
 
-# Fields of a user response since 1.0 (ported from the Python version).
+# Fields of a user response since 1.0.
 ORIGINAL_USER_FIELDS = frozenset({
     "id", "email", "employee_num", "name", "last_name", "first_name",
     "phs_number", "is_admin", "organization_id", "organization_name",

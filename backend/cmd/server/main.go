@@ -92,10 +92,6 @@ func connectAndMigrate(ctx context.Context, cfg config.Config) *pgxpool.Pool {
 }
 
 func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool) {
-	// The import from the Python version was removed after the cutover (docs/deployment.md).
-	if os.Getenv("LEGACY_DATABASE_URL") != "" {
-		slog.Warn("LEGACY_DATABASE_URL は使われなくなりました（Python 版からのデータの移行は終了）。設定から外してください")
-	}
 	router, err := newApp(ctx, cfg, pool, mail.NewSMTPSender(cfg.Mail))
 	if err != nil {
 		fatal("起動の準備に失敗しました", errAttr(err))

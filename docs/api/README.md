@@ -1,14 +1,7 @@
-# 現行 API（Python 版）の仕様
+# API の仕様
 
-Go 版は、現行の Python 版（[IT-TEPPEN/authentication](https://github.com/IT-TEPPEN/authentication) の `auth-api`）と
-同じ API を提供することから始める。このディレクトリは、その「同じ」の基準をまとめたもの。
-
-- [`openapi-0.0.16.json`](./openapi-0.0.16.json): 公開済みイメージ `iteppen/auth-back:0.0.16` が出力した OpenAPI（FastAPI の自動生成）。
-  0.0.18 と、その後の `s-v1` の `auth-api` も同じ内容を出力する。Go 版は、この内容をそのまま `/openapi.json` で返す（`/docs`・`/redoc` も同じ）
-- 動きの正解: [`apitest`](../../../apitest/)（HTTP だけで外から検証するテスト。もとは `authentication` リポジトリの `api-tester`。1.2.0 でこのリポジトリへ移し、今は Go 版が基準）
-
-OpenAPI はリクエストとレスポンスの形しか表さない。エラーメッセージ、権限、メール送信などの
-細かい動きは `apitest` が正解になる。
+- OpenAPI: [`backend/internal/platform/httpx/fastapi/openapi.json`](../../backend/internal/platform/httpx/fastapi/openapi.json)。サーバーが `/openapi.json` で返す（`/docs`・`/redoc` も同じ）。今は 1.0 からある API だけが載っている
+- 細かい動き（エラーメッセージ、権限、メール送信など）は [`apitest`](../../apitest/)（HTTP だけで外から確かめるテスト）が正解になる
 
 ## エンドポイント一覧
 
@@ -23,7 +16,7 @@ OpenAPI はリクエストとレスポンスの形しか表さない。エラー
 
 | メソッド | パス | 認証 | 内容 |
 | --- | --- | --- | --- |
-| GET | `/` | なし | `/docs` にリダイレクト |
+| GET | `/` | なし | 画面（`FRONTEND_DIR` が空なら `/docs` にリダイレクト） |
 | GET | `/api/health-check` | なし | ヘルスチェック。`apitest` は起動確認にこれを使う |
 
 ### 認証（`/api/auth`）
@@ -55,7 +48,7 @@ OpenAPI はリクエストとレスポンスの形しか表さない。エラー
 | PATCH | `/api/users/{id}/admin/{is_admin}` | Cookie（管理者） | 管理者権限の付与・解除 |
 
 ユーザーと組織の参照 API は、`teppen-fastauth`（`authentication/libs/fastauth`）が認証なしで呼んでいる。
-認証を必須にするかは保留中（Python 版でも現状のまま）。
+認証を必須にするかは保留中。
 
 ### 組織（`/api/organizations`）
 
@@ -147,5 +140,5 @@ FastAPI の形に合わせる。
 API は **ポート 8000** で待ち受ける。
 
 Go 版だけの設定:
-- `SMTP_TLS_VERIFY=true` で、STARTTLS のときに SMTP サーバーの証明書を検証する（Python 版は検証しない）。
+- `SMTP_TLS_VERIFY=true` で、STARTTLS のときに SMTP サーバーの証明書を検証する（既定では検証しない）。
 - `LOG_FORMAT` でログの形を選ぶ。`text`（既定）か `json`。それ以外の値では起動しない（ADR-012）。

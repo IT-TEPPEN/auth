@@ -1,8 +1,4 @@
-"""/api/v2/tokens と /api/v2/temporary-tokens の検証。
-
-仕様は Docker Hub で公開している実装（iteppen/auth-back）の動きを正とする。
-docs/api/v2 の記述（grant_type=temporary_token）とは異なる点に注意。
-"""
+"""/api/v2/tokens と /api/v2/temporary-tokens の検証。"""
 
 import time
 from datetime import datetime, timedelta, timezone
