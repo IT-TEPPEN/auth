@@ -1,5 +1,7 @@
 import { useSWRUsers } from "@/features/users/requests";
 import F_Users_SwitchAdminCheck from "./f-users-switch-admin-checkbox";
+import F_Users_SwitchActiveButton from "./f-users-switch-active-button";
+import { TUserStatus } from "./types/response-types";
 import {
   reqDeleteMember,
   reqPostMember,
@@ -7,13 +9,21 @@ import {
 } from "../organizations/requests";
 import { Table } from "@teppen/react-ui";
 
-export default function F_Users_Table() {
-  const { data, isLoading, error, mutate } = useSWRUsers();
+type TProps = {
+  status?: TUserStatus;
+};
+
+export default function F_Users_Table({ status = "active" }: TProps) {
+  const { data, isLoading, error, mutate } = useSWRUsers(status);
   const { data: resOrg } = useSWROrganizations();
 
   if (isLoading) return <div>loading...</div>;
   if (error) return <div>error</div>;
   if (!data) return <></>;
+  if (data.length === 0)
+    return (
+      <div>{status === "active" ? "ユーザーがいません。" : "無効なユーザーはいません。"}</div>
+    );
 
   return (
     <Table
@@ -27,6 +37,7 @@ export default function F_Users_Table() {
         email: row.email,
         phs_number: row.phs_number ?? "",
         isAdmin: row.is_admin ? 1 : 0,
+        isActive: row.status === "deactivated" ? 0 : 1,
       }))}
       cols={[
         {
@@ -142,6 +153,20 @@ export default function F_Users_Table() {
             <F_Users_SwitchAdminCheck
               userId={row.id}
               currentIsAdmin={isAdmin === 1}
+            />
+          ),
+        },
+        {
+          key: "isActive",
+          label: "状態",
+          type: "number",
+          minWidth: 140,
+          initialWidth: 140,
+          render: (isActive, row) => (
+            <F_Users_SwitchActiveButton
+              userId={row.id}
+              name={row.name}
+              currentIsActive={isActive === 1}
             />
           ),
         },

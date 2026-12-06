@@ -48,7 +48,8 @@
       "name": "山田 太郎",
       "organization_id": 2,
       "organization_name": "営業部",
-      "phs_number": "1234"
+      "phs_number": "1234",
+      "status": "active"
     },
     {
       "email": "sato@example.com",
@@ -60,7 +61,8 @@
       "name": "佐藤 花子",
       "organization_id": 3,
       "organization_name": "開発部",
-      "phs_number": null
+      "phs_number": null,
+      "status": "active"
     },
     {
       "email": "suzuki@example.com",
@@ -72,7 +74,21 @@
       "name": "鈴木 一郎",
       "organization_id": null,
       "organization_name": null,
-      "phs_number": null
+      "phs_number": null,
+      "status": "active"
+    },
+    {
+      "email": "takahashi@example.com",
+      "employee_num": "10009",
+      "first_name": "次郎",
+      "id": 9,
+      "is_admin": false,
+      "last_name": "高橋",
+      "name": "高橋 次郎",
+      "organization_id": null,
+      "organization_name": null,
+      "phs_number": null,
+      "status": "deactivated"
     }
   ],
   "usersBeforeAssign": [
@@ -86,7 +102,8 @@
       "name": "鈴木 一郎",
       "organization_id": null,
       "organization_name": null,
-      "phs_number": null
+      "phs_number": null,
+      "status": "active"
     }
   ],
   "organizations": [
@@ -234,7 +251,8 @@
         "name": "山田 太郎",
         "organization_id": 2,
         "organization_name": "営業部",
-        "phs_number": "1234"
+        "phs_number": "1234",
+        "status": "active"
       }
     ],
     "3": [
@@ -248,7 +266,8 @@
         "name": "佐藤 花子",
         "organization_id": 3,
         "organization_name": "開発部",
-        "phs_number": null
+        "phs_number": null,
+        "status": "active"
       }
     ],
     "4": [],

@@ -12,6 +12,19 @@ test("an admin sees every admin menu", async ({ page }) => {
   await expect(page.getByText("yamada@example.com")).toBeVisible();
 });
 
+test("an admin deactivates a user and finds them in the deactivated list", async ({ page }) => {
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.goto("/admin/users?mock-role=admin");
+
+  const row = page.getByRole("row").filter({ hasText: "yamada@example.com" });
+  await row.getByRole("button", { name: "無効にする" }).click();
+  await expect(page.getByText("yamada@example.com")).toBeHidden();
+
+  await page.getByLabel("表示").selectOption("deactivated");
+  await expect(page.getByText("yamada@example.com")).toBeVisible();
+  await expect(page.getByText("takahashi@example.com")).toBeVisible();
+});
+
 test("signing in leads to the home page", async ({ page }) => {
   await page.goto("/sign-in?mock-role=anonymous");
   await page.getByLabel(/メールアドレス|email/i).fill("yamada@example.com");
