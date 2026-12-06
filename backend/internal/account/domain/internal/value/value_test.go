@@ -97,7 +97,7 @@ func TestNewPasswordHash(t *testing.T) {
 		}
 	}
 	h, err := NewPasswordHash("$argon2id$v=19$x")
-	if err != nil || h.String() != "$argon2id$v=19$x" || h.IsZero() {
+	if err != nil || h.Reveal() != "$argon2id$v=19$x" || h.IsZero() {
 		t.Errorf("h = %v, err = %v", h, err)
 	}
 }
@@ -121,7 +121,7 @@ func TestNewTokenSecret(t *testing.T) {
 	if _, err := NewTokenSecret(""); !errors.Is(err, ErrInvalidTokenSecret) {
 		t.Errorf("err = %v", err)
 	}
-	if s, err := NewTokenSecret("abc"); err != nil || s.String() != "abc" {
+	if s, err := NewTokenSecret("abc"); err != nil || s.Reveal() != "abc" {
 		t.Errorf("s = %v, err = %v", s, err)
 	}
 }

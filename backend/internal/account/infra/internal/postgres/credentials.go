@@ -48,7 +48,7 @@ func (r *PasswordTokens) Save(ctx context.Context, t domain.PasswordToken) (err 
 	defer derrors.Wrap(&err, "account.PasswordTokens.Save")
 	_, err = r.db.Q(ctx).Exec(ctx,
 		`INSERT INTO password_tokens (token_hash, user_id, purpose, expires_at) VALUES ($1, $2, $3, $4)`,
-		secret.Hash(t.ID().String()), t.AccountID().Int64(), t.Purpose().String(), t.ExpiresAt())
+		secret.Hash(t.ID().Reveal()), t.AccountID().Int64(), t.Purpose().String(), t.ExpiresAt())
 	return err
 }
 
@@ -66,7 +66,7 @@ func (r *PasswordTokens) Find(ctx context.Context, value domain.TokenSecret, pur
 	err = r.db.Q(ctx).QueryRow(ctx,
 		`SELECT user_id, purpose, expires_at FROM password_tokens
 		  WHERE token_hash = $1 AND purpose = ANY($2) AND expires_at > now()`,
-		secret.Hash(value.String()), ps).Scan(&id, &purpose, &expiresAt)
+		secret.Hash(value.Reveal()), ps).Scan(&id, &purpose, &expiresAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -83,7 +83,7 @@ func (r *PasswordTokens) Find(ctx context.Context, value domain.TokenSecret, pur
 
 func (r *PasswordTokens) Delete(ctx context.Context, value domain.TokenSecret) (err error) {
 	defer derrors.Wrap(&err, "account.PasswordTokens.Delete")
-	_, err = r.db.Q(ctx).Exec(ctx, "DELETE FROM password_tokens WHERE token_hash = $1", secret.Hash(value.String()))
+	_, err = r.db.Q(ctx).Exec(ctx, "DELETE FROM password_tokens WHERE token_hash = $1", secret.Hash(value.Reveal()))
 	return err
 }
 
@@ -119,6 +119,6 @@ func (r *VerificationCodes) Save(ctx context.Context, c *domain.VerificationCode
 		`INSERT INTO email_verification_codes (user_id, code, failed_count, expires_at) VALUES ($1, $2, $3, $4)
 		 ON CONFLICT (user_id) DO UPDATE SET code = EXCLUDED.code, failed_count = EXCLUDED.failed_count,
 		        expires_at = EXCLUDED.expires_at`,
-		c.ID().Int64(), c.Code().String(), c.FailedCount(), c.ExpiresAt())
+		c.ID().Int64(), c.Code().Reveal(), c.FailedCount(), c.ExpiresAt())
 	return err
 }

@@ -183,7 +183,7 @@ func (h *Handler) issueKey(c *gin.Context) {
 		return
 	}
 	out := accessKey(issued.Key)
-	out["access_key"] = issued.Secret.String()
+	out["access_key"] = issued.Secret.Reveal()
 	c.JSON(http.StatusCreated, out)
 }
 

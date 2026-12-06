@@ -29,7 +29,7 @@ type ProfileSnapshot struct {
 func (a *Account) Snapshot() AccountSnapshot {
 	s := AccountSnapshot{
 		ID: a.id.Int64(), Email: a.credential.email.String(), EmailVerified: a.credential.emailVerified,
-		PasswordHash: a.credential.passwordHash.String(), IsAdmin: a.admin,
+		PasswordHash: a.credential.passwordHash.Reveal(), IsAdmin: a.admin,
 		Locked: a.lock.locked, LockedAt: a.lock.lockedAt,
 	}
 	if p := a.profile; p != nil {

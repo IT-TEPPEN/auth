@@ -45,6 +45,6 @@ func Verify(encoded, plain string) (ok, needsRehash bool, err error) {
 
 type MailNotifier = mail.MailNotifier
 
-func NewMailNotifier(sender *platformmail.SMTPSender) *MailNotifier {
+func NewMailNotifier(sender platformmail.Sender) *MailNotifier {
 	return mail.NewMailNotifier(sender)
 }

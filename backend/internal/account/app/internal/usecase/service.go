@@ -250,7 +250,7 @@ func (s *Service) ExchangeResetCode(ctx context.Context, rawCode string) (_ stri
 	if err != nil {
 		return "", time.Time{}, err
 	}
-	return next.ID().String(), next.ExpiresAt(), nil
+	return next.ID().Reveal(), next.ExpiresAt(), nil
 }
 
 func (s *Service) ResetPassword(ctx context.Context, rawToken, newPassword string) (err error) {

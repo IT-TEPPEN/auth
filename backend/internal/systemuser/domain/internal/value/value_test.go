@@ -73,11 +73,11 @@ func TestNewAccessKeyName(t *testing.T) {
 func TestAccessKeySecret(t *testing.T) {
 	random := strings.Repeat("a", AccessKeySecretRandomLength)
 	s, err := NewAccessKeySecret(random)
-	if err != nil || len(s.String()) != 128 || !strings.HasPrefix(s.String(), "SYSUSER-ACCESS-KEY-") {
-		t.Fatalf("got %q, %v", s.String(), err)
+	if err != nil || len(s.Reveal()) != 128 || !strings.HasPrefix(s.Reveal(), "SYSUSER-ACCESS-KEY-") {
+		t.Fatalf("got %q, %v", s.Reveal(), err)
 	}
 	// The Python version stores sha256(value).hexdigest().
-	if s.Hash() != HashAccessKey(s.String()) || len(s.Hash().String()) != 64 {
+	if s.Hash() != HashAccessKey(s.Reveal()) || len(s.Hash().String()) != 64 {
 		t.Errorf("hash = %q", s.Hash().String())
 	}
 	for _, r := range []string{"", random[1:], random[1:] + "-"} {

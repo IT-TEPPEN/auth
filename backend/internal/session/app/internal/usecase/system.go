@@ -108,5 +108,5 @@ func (s *Service) IssueTemporaryToken(ctx context.Context, accessKey string) (_ 
 	if err := s.d.TemporaryTokens.Save(ctx, t); err != nil {
 		return nil, err
 	}
-	return &IssuedTemporaryToken{Token: sec.String(), ExpiresAt: t.ExpiresAt()}, nil
+	return &IssuedTemporaryToken{Token: sec.Reveal(), ExpiresAt: t.ExpiresAt()}, nil
 }

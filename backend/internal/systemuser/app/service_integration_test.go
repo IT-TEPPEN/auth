@@ -178,7 +178,7 @@ func TestAccessKeys(t *testing.T) {
 	}
 
 	// The key's value signs in; only its hash is stored.
-	if got, err := svc.Authenticate(ctx, forever.Secret.String()); err != nil || got.ID() != u.ID() {
+	if got, err := svc.Authenticate(ctx, forever.Secret.Reveal()); err != nil || got.ID() != u.ID() {
 		t.Errorf("Authenticate = %v, %v", got, err)
 	}
 	if _, err := svc.Authenticate(ctx, "SYSUSER-ACCESS-KEY-unknown"); !errors.Is(err, domain.ErrInvalidAccessKey) {
@@ -189,7 +189,7 @@ func TestAccessKeys(t *testing.T) {
 	if _, err := svc.SetAccessKeyActive(ctx, owner, id, forever.Key.ID().String(), ptr(false)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Authenticate(ctx, forever.Secret.String()); !errors.Is(err, domain.ErrInvalidAccessKey) {
+	if _, err := svc.Authenticate(ctx, forever.Secret.Reveal()); !errors.Is(err, domain.ErrInvalidAccessKey) {
 		t.Errorf("inactive key: %v", err)
 	}
 
@@ -198,7 +198,7 @@ func TestAccessKeys(t *testing.T) {
 	if keys, _ := svc.AccessKeys(ctx, id); len(keys) != 1 {
 		t.Errorf("after expiry: %d keys", len(keys))
 	}
-	if _, err := svc.Authenticate(ctx, short.Secret.String()); !errors.Is(err, domain.ErrInvalidAccessKey) {
+	if _, err := svc.Authenticate(ctx, short.Secret.Reveal()); !errors.Is(err, domain.ErrInvalidAccessKey) {
 		t.Errorf("expired key: %v", err)
 	}
 	if err := svc.RemoveAccessKey(ctx, owner, id, short.Key.ID().String()); !errors.Is(err, domain.ErrAccessKeyNotFound) {

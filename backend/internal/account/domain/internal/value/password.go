@@ -18,7 +18,7 @@ func NewPassword(s string) (Password, error) {
 }
 
 // Plain is only for hashing.
-func (p Password) Plain() string { return p.value }
+func (p Password) Reveal() string { return p.value }
 
 var ErrInvalidPasswordHash = errors.New("パスワードのハッシュの形式が正しくありません")
 
@@ -35,6 +35,6 @@ func NewPasswordHash(s string) (PasswordHash, error) {
 // Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
 func RestorePasswordHash(s string) PasswordHash { return PasswordHash{value: s} }
 
-func (h PasswordHash) String() string { return h.value }
+func (h PasswordHash) Reveal() string { return h.value }
 
 func (h PasswordHash) IsZero() bool { return h.value == "" }

@@ -58,7 +58,7 @@ func NewTemporaryTokenSecret(random string) (TemporaryTokenSecret, error) {
 	return TemporaryTokenSecret{value: temporaryTokenPrefix + random}, nil
 }
 
-func (s TemporaryTokenSecret) String() string { return s.value }
+func (s TemporaryTokenSecret) Reveal() string { return s.value }
 
 func (s TemporaryTokenSecret) IsZero() bool { return s.value == "" }
 

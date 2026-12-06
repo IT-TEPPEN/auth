@@ -117,7 +117,7 @@ func TestEnsureAdminCreatesAccountAndProfile(t *testing.T) {
 	if !a.EmailVerified() || !a.IsAdmin() || a.Profile().EmployeeNum().String() != "admin" || a.Profile().LastName().String() != "admin" {
 		t.Errorf("admin = %+v", a.Snapshot())
 	}
-	if !strings.HasPrefix(a.PasswordHash().String(), "$argon2id$") {
+	if !strings.HasPrefix(a.PasswordHash().Reveal(), "$argon2id$") {
 		t.Errorf("hash = %s", a.PasswordHash())
 	}
 	if _, err := f.svc.SignIn(ctx, "admin@example.com", "admin-password", app.Origin{}); err != nil {
@@ -155,7 +155,7 @@ func TestEnsureAdminAddsProfileToExistingAccount(t *testing.T) {
 		t.Fatalf("res=%+v err=%v", res, err)
 	}
 	a, _ := f.accounts.FindByEmail(ctx, "admin@example.com")
-	if !a.IsAdmin() || !a.Initialized() || a.PasswordHash().String() != "$legacy-sha256$s$00" {
+	if !a.IsAdmin() || !a.Initialized() || a.PasswordHash().Reveal() != "$legacy-sha256$s$00" {
 		t.Errorf("admin = %+v", a.Snapshot())
 	}
 }
@@ -241,7 +241,7 @@ func TestSignInWithLegacyPasswordRehashes(t *testing.T) {
 		t.Errorf("account = %+v", a.Snapshot())
 	}
 	saved, _ := f.accounts.FindByEmail(ctx, "old@example.com")
-	if !strings.HasPrefix(saved.PasswordHash().String(), "$argon2id$") {
+	if !strings.HasPrefix(saved.PasswordHash().Reveal(), "$argon2id$") {
 		t.Errorf("保存し直されていません: %s", saved.PasswordHash())
 	}
 	if _, err := f.svc.SignIn(ctx, "old@example.com", "legacy-pass", app.Origin{}); err != nil {

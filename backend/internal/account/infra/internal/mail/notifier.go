@@ -9,11 +9,11 @@ import (
 	platformmail "github.com/IT-TEPPEN/auth/internal/platform/mail"
 )
 
-type MailNotifier struct{ sender *platformmail.SMTPSender }
+type MailNotifier struct{ sender platformmail.Sender }
 
 var _ app.Notifier = (*MailNotifier)(nil)
 
-func NewMailNotifier(sender *platformmail.SMTPSender) *MailNotifier {
+func NewMailNotifier(sender platformmail.Sender) *MailNotifier {
 	return &MailNotifier{sender: sender}
 }
 

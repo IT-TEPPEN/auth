@@ -17,7 +17,7 @@ func NewTokenSecret(s string) (TokenSecret, error) {
 	return TokenSecret{value: s}, nil
 }
 
-func (t TokenSecret) String() string { return t.value }
+func (t TokenSecret) Reveal() string { return t.value }
 
 func (t TokenSecret) IsZero() bool { return t.value == "" }
 
@@ -37,7 +37,7 @@ func NewSixDigitCode(s string) (SixDigitCode, error) {
 // Codes migrated from the Python version are not validated. Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
 func RestoreSixDigitCode(s string) SixDigitCode { return SixDigitCode{value: s} }
 
-func (c SixDigitCode) String() string { return c.value }
+func (c SixDigitCode) Reveal() string { return c.value }
 
 func (c SixDigitCode) IsZero() bool { return c.value == "" }
 
