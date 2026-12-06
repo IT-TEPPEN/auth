@@ -1,17 +1,13 @@
 // Command server runs the API server.
 //
-//	server                          apply migrations, import the Python version's data if LEGACY_DATABASE_URL
-//	                                is set and the database is empty, create the admin if missing, then serve
-//	server migrate                  apply migrations and exit
-//	server import-legacy [-dry-run] copy data from the Python version's database (LEGACY_DATABASE_URL)
+//	server          apply migrations, create the admin if missing, then serve
+//	server migrate  apply migrations and exit
 //
 // This is the composition root: the only place that wires contexts together (ADR-007).
 package main
 
 import (
 	"context"
-	"errors"
-	"flag"
 	"fmt"
 	"log/slog"
 	"net"
@@ -23,7 +19,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/IT-TEPPEN/auth/internal/legacy"
 	"github.com/IT-TEPPEN/auth/internal/platform/config"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/httpx"
@@ -78,10 +73,8 @@ func main() {
 		serve(ctx, cfg, pool)
 	case "migrate":
 		// connectAndMigrate has already applied the migrations.
-	case "import-legacy":
-		importLegacy(ctx, pool, os.Args[2:])
 	default:
-		fatal("不明なコマンドです（migrate または import-legacy）", slog.String("command", command))
+		fatal("不明なコマンドです（migrate のみ）", slog.String("command", command))
 	}
 }
 
@@ -99,10 +92,6 @@ func connectAndMigrate(ctx context.Context, cfg config.Config) *pgxpool.Pool {
 }
 
 func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool) {
-	// Before EnsureAdmin (in newApp), which would make the database non-empty.
-	if cfg.LegacyDatabaseURL != "" {
-		importOnStartup(ctx, cfg.LegacyDatabaseURL, pool)
-	}
 	router, err := newApp(ctx, cfg, pool, mail.NewSMTPSender(cfg.Mail))
 	if err != nil {
 		fatal("起動の準備に失敗しました", errAttr(err))
@@ -216,47 +205,6 @@ func newRouter(cfg config.Config, s services) http.Handler {
 	sessionHandler.RegisterV2(v2)
 	systemuserhttp.NewHandler(s.systemUsers, sessionHandler.RequireSignIn()).Register(v2)
 	return router
-}
-
-func importLegacy(ctx context.Context, dst *pgxpool.Pool, args []string) {
-	fs := flag.NewFlagSet("import-legacy", flag.ExitOnError)
-	dryRun := fs.Bool("dry-run", false, "最後まで実行したうえで、移行先への書き込みを取り消す")
-	from := fs.String("from", os.Getenv("LEGACY_DATABASE_URL"), "Python 版のデータベースの接続先（既定: LEGACY_DATABASE_URL）")
-	_ = fs.Parse(args)
-
-	src, err := database.Connect(ctx, *from, dbConnectTimeout)
-	if err != nil {
-		fatal("移行元に接続できません", errAttr(err))
-	}
-	defer src.Close()
-
-	report, err := legacy.Import(ctx, src, dst, legacy.Options{DryRun: *dryRun})
-	if err != nil {
-		fatal("データの移行に失敗しました（移行先は変更していません）", errAttr(err))
-	}
-	fmt.Print(report.String())
-}
-
-// importOnStartup copies the Python version's data into an empty database. A failure writes nothing
-// and stops the server, so that it never serves a half-imported or empty database by mistake.
-func importOnStartup(ctx context.Context, from string, dst *pgxpool.Pool) {
-	src, err := database.Connect(ctx, from, dbConnectTimeout)
-	if err != nil {
-		fatal("データの移行: 移行元（LEGACY_DATABASE_URL）に接続できません", errAttr(err))
-	}
-	defer src.Close()
-
-	report, err := legacy.Import(ctx, src, dst, legacy.Options{})
-	switch {
-	case errors.Is(err, legacy.ErrTargetNotEmpty):
-		slog.Info("データの移行: 移行先にデータがあるため行いません（移行済み）。LEGACY_DATABASE_URL は外してかまいません")
-	case err != nil:
-		fatal("データの移行に失敗しました（移行先は変更していません）", errAttr(err))
-	default:
-		slog.Info("データの移行: Python 版のデータを移しました")
-		// The table of counts stays plain text, readable in either LOG_FORMAT; this runs once, at the cutover.
-		fmt.Print(report.String())
-	}
 }
 
 func fatal(msg string, attrs ...slog.Attr) {
