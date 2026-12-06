@@ -40,29 +40,37 @@ func New(w io.Writer, f Format) *slog.Logger {
 
 type requestKey struct{}
 
+// Request describes the HTTP request being served. Only ID and TraceID are added to every line; the
+// audit log also records where the request came from.
+type Request struct {
+	// ID is made by this server for every request.
+	ID string
+	// TraceID links the calls across applications and may come from the caller.
+	TraceID   string
+	IP        string
+	UserAgent string
+}
+
 // request is shared by pointer so that the actor set by the sign-in check, deep in the handler
 // chain, also reaches the request log written after the handlers return.
 type request struct {
-	id      string
-	traceID string
+	Request
 
 	mu        sync.Mutex
 	actorType string
 	actorID   string
 }
 
-// StartRequest takes the request's own ID, which this server made, and the trace ID that links the
-// calls across applications, which may come from the caller.
-func StartRequest(ctx context.Context, id, traceID string) context.Context {
-	return context.WithValue(ctx, requestKey{}, &request{id: id, traceID: traceID})
+func StartRequest(ctx context.Context, r Request) context.Context {
+	return context.WithValue(ctx, requestKey{}, &request{Request: r})
 }
 
-// RequestID is empty outside a request.
-func RequestID(ctx context.Context) string {
+// RequestOf reports false outside a request.
+func RequestOf(ctx context.Context) (Request, bool) {
 	if r := requestOf(ctx); r != nil {
-		return r.id
+		return r.Request, true
 	}
-	return ""
+	return Request{}, false
 }
 
 // SetActor does nothing outside a request. actorType is "user" or "system_user".
@@ -86,7 +94,7 @@ type requestHandler struct{ slog.Handler }
 
 func (h requestHandler) Handle(ctx context.Context, rec slog.Record) error {
 	if r := requestOf(ctx); r != nil {
-		rec.AddAttrs(slog.String("request_id", r.id), slog.String("trace_id", r.traceID))
+		rec.AddAttrs(slog.String("request_id", r.ID), slog.String("trace_id", r.TraceID))
 		r.mu.Lock()
 		if r.actorID != "" {
 			rec.AddAttrs(slog.String("actor_type", r.actorType), slog.String("actor_id", r.actorID))

@@ -5,6 +5,7 @@ import (
 	"context"
 
 	"github.com/IT-TEPPEN/auth/internal/account/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 )
 
 type Transactor interface {
@@ -14,6 +15,11 @@ type Transactor interface {
 // Locker takes a named exclusive lock for the rest of the transaction.
 type Locker interface {
 	Lock(ctx context.Context, name string) error
+}
+
+// AuditLog records an event in the transaction in ctx, if any (ADR-012).
+type AuditLog interface {
+	Record(ctx context.Context, e audit.Event) error
 }
 
 type PasswordHasher interface {

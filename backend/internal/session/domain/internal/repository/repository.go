@@ -12,9 +12,11 @@ type Repository interface {
 	Save(ctx context.Context, s model.RefreshSession) error
 	// Exists reports whether the session exists and has not expired.
 	Exists(ctx context.Context, id value.RefreshSessionID) (bool, error)
-	Delete(ctx context.Context, id value.RefreshSessionID) error
-	// DeleteByKey deletes the account's sessions with the key, whatever their audience.
-	DeleteByKey(ctx context.Context, account value.AccountID, key value.SessionKey) error
+	// Delete reports whether the session existed.
+	Delete(ctx context.Context, id value.RefreshSessionID) (bool, error)
+	// DeleteByKey deletes the account's sessions with the key, whatever their audience, and
+	// returns how many it deleted.
+	DeleteByKey(ctx context.Context, account value.AccountID, key value.SessionKey) (int64, error)
 }
 
 type TemporaryTokenRepository interface {

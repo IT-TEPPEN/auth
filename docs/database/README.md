@@ -31,6 +31,7 @@ Go 版は、Python 版（[IT-TEPPEN/authentication](https://github.com/IT-TEPPEN
 | 削除されていない組織で、同じ親の下（最上位どうしを含む）の名前が重ならないことを、部分一意インデックスで守る（`0002`） | 組織体系の集約（ADR-009）が守る決まりの安全網 |
 | システムユーザーの名前が重ならないことを、一意インデックスで守る（`0003`。削除したシステムユーザーを含む） | Python 版は保存の前に確かめるだけだった。同時に作られても重複しないようにする |
 | メールアドレスの重複を、大文字と小文字を区別せずに一意インデックスで守る（`0004`。`lower(email)`）。サインインの連続失敗も、大文字小文字を区別せずに数える | 大文字小文字だけが違うアドレスは、同じ宛先に届くため。アドレスは入力したまま保存する。大文字小文字だけが違うアカウントがすでにあると、`0004` はアドレスを示して止まる（データの移行も同じ） |
+| 監査ログのテーブル `audit_events` を足した（`0005`。ADR-012）。持ち主は `audit` コンテキストで、ほかのコンテキストは `audit` の書き込み口（`cmd/server` でつなぐ）を通して書く。`UPDATE`・`DELETE`・`TRUNCATE` はトリガーで止める（追記だけ）。誰が・何に対しては、外部キーのないテキストで持つ | ユーザーやセッションが消えても、記録は残すため。ID が数字でないもの（システムユーザー、セッションのキー）もあるため |
 
 ID（ユーザー・組織・サイト・システムユーザー・アクセスキーなど）は Python 版の値をそのまま引き継ぐ。
 他のシステムが保存している ID も、発行済みのトークンに入っている ID も変わらない。
@@ -51,6 +52,7 @@ ID（ユーザー・組織・サイト・システムユーザー・アクセス
 | `system_users` | `system_users` + 現在の版の `system_user_versions` | `username` → `name`。`optional_fields` の日時とアプリケーション URL を列にする |
 | `system_user_access_keys` | `system_user_access_keys` + `expired_system_user_access_keys` | `optional_fields.updated_at`（実際は作成日時）→ `created_at` |
 | `temporary_tokens` | `temporary_tokens` | 値を SHA-256 にする。`token_for` → `audience` |
+| `audit_events` | なし | Go 版で新しく作った。移すものはない |
 
 ## データ移行（`server import-legacy`）
 

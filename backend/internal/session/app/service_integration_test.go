@@ -7,9 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/pgtest"
 	"github.com/IT-TEPPEN/auth/internal/session/app"
@@ -54,6 +56,12 @@ func newService(t *testing.T) *app.Service {
 // newServiceAt uses now as the service's clock (nil: time.Now). The database clock is not changed.
 func newServiceAt(t *testing.T, now func() time.Time) *app.Service {
 	t.Helper()
+	svc, _ := newAuditedService(t, now)
+	return svc
+}
+
+func newAuditedService(t *testing.T, now func() time.Time) (*app.Service, *auditEvents) {
+	t.Helper()
 	pool := pg.Connect(t, pg.NewDatabase(t))
 	ctx := context.Background()
 	if _, err := database.Migrate(ctx, pool); err != nil {
@@ -68,8 +76,12 @@ func newServiceAt(t *testing.T, now func() time.Time) *app.Service {
 		t.Fatal(err)
 	}
 	accessKeys := infra.NewKeys(pool, infra.AccessToken, time.Hour, time.Hour)
-	sessions := infra.NewSessions(database.NewDB(pool))
+	db := database.NewDB(pool)
+	sessions := infra.NewSessions(db)
+	events := &auditEvents{}
 	return app.NewService(app.Deps{
+		Tx:       db,
+		Audit:    events,
 		Sessions: sessions,
 		Listings: sessions,
 		Subjects: subjects{
@@ -82,8 +94,28 @@ func newServiceAt(t *testing.T, now func() time.Time) *app.Service {
 		AccessKeys:    accessKeys,
 
 		SystemUsers:     systemUsers,
-		TemporaryTokens: infra.NewTemporaryTokens(database.NewDB(pool)),
-	})
+		TemporaryTokens: infra.NewTemporaryTokens(db),
+	}), events
+}
+
+// auditEvents stands in for the audit context. The writer itself is tested there.
+type auditEvents struct{ events []audit.Event }
+
+func (a *auditEvents) Record(_ context.Context, e audit.Event) error {
+	if err := e.Validate(); err != nil {
+		return err
+	}
+	a.events = append(a.events, e)
+	return nil
+}
+
+// summary lists the events as "actor action target".
+func (a *auditEvents) summary() string {
+	var out []string
+	for _, e := range a.events {
+		out = append(out, fmt.Sprintf("%s/%s %s %s/%s %s", e.Actor.Type, e.Actor.ID, e.Action, e.Target.Type, e.Target.ID, e.Result))
+	}
+	return strings.Join(out, "\n")
 }
 
 func TestIssueAndAuthenticate(t *testing.T) {
@@ -115,7 +147,7 @@ func TestIssueAndAuthenticate(t *testing.T) {
 
 func TestRefreshKeepsUsedRefreshTokenValidUntilSignOut(t *testing.T) {
 	ctx := context.Background()
-	svc := newService(t)
+	svc, events := newAuditedService(t, nil)
 	tokens, err := svc.Issue(ctx, 7)
 	if err != nil {
 		t.Fatal(err)
@@ -133,6 +165,13 @@ func TestRefreshKeepsUsedRefreshTokenValidUntilSignOut(t *testing.T) {
 	if _, err := svc.Refresh(ctx, tokens.RefreshToken); !errors.Is(err, app.ErrRefreshSessionNotFound) {
 		t.Errorf("サインアウト後: err = %v", err)
 	}
+	// Signing out again deletes nothing, so it is not recorded.
+	if err := svc.SignOut(ctx, tokens.RefreshToken); err != nil {
+		t.Fatal(err)
+	}
+	if got := events.summary(); !strings.HasPrefix(got, "user/7 auth:sign_out sessions/") || strings.Count(got, "\n") != 0 {
+		t.Errorf("audit log: %s", got)
+	}
 	if _, err := svc.Refresh(ctx, "not-a-token"); !errors.Is(err, app.ErrInvalidRefreshToken) {
 		t.Errorf("形式が不正: err = %v", err)
 	}
@@ -140,7 +179,7 @@ func TestRefreshKeepsUsedRefreshTokenValidUntilSignOut(t *testing.T) {
 
 func TestTokensForAnotherApplication(t *testing.T) {
 	ctx := context.Background()
-	svc := newService(t)
+	svc, events := newAuditedService(t, nil)
 
 	if _, err := svc.IssueForApplication(ctx, 7, "authentication"); !errors.Is(err, domain.ErrInvalidApplicationAudience) {
 		t.Errorf("own audience: %v", err)
@@ -190,6 +229,10 @@ func TestTokensForAnotherApplication(t *testing.T) {
 	}
 	if left, _ := svc.Sessions(ctx, app.Actor{AccountID: 7}, false); len(left) != 1 {
 		t.Errorf("after removal: %d left", len(left))
+	}
+	// Only the removal that deleted something is recorded.
+	if got, want := events.summary(), "user/7 sessions:delete sessions/"+mine[0].Key+" success"; got != want {
+		t.Errorf("audit log = %q, want %q", got, want)
 	}
 }
 

@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 	"github.com/IT-TEPPEN/auth/internal/session/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/session/domain"
@@ -103,5 +104,14 @@ func (s *Service) RemoveMySession(ctx context.Context, actor Actor, key string) 
 	if err != nil {
 		return nil
 	}
-	return s.d.Sessions.DeleteByKey(ctx, id, k)
+	return s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		n, err := s.d.Sessions.DeleteByKey(ctx, id, k)
+		if err != nil || n == 0 {
+			return err
+		}
+		return s.d.Audit.Record(ctx, audit.Event{
+			Actor: audit.UserActor(id.Int64()), Action: actionDeleteSession,
+			Target: sessionTarget(k), Result: audit.Success,
+		})
+	})
 }

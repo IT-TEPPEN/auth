@@ -24,7 +24,8 @@ func TestRequestValues(t *testing.T) {
 	log := New(&out, JSON)
 
 	log.InfoContext(context.Background(), "outside")
-	ctx := StartRequest(context.Background(), "req-1", "trace-1")
+	req := Request{ID: "req-1", TraceID: "trace-1", IP: "192.0.2.1", UserAgent: "agent"}
+	ctx := StartRequest(context.Background(), req)
 	log.InfoContext(ctx, "before sign-in")
 	SetActor(ctx, "user", "42")
 	log.With("k", "v").InfoContext(ctx, "after sign-in")
@@ -53,7 +54,10 @@ func TestRequestValues(t *testing.T) {
 			}
 		}
 	}
-	if RequestID(ctx) != "req-1" || RequestID(context.Background()) != "" {
-		t.Error("RequestID")
+	if got, ok := RequestOf(ctx); !ok || got != req {
+		t.Errorf("RequestOf = %v, %v", got, ok)
+	}
+	if _, ok := RequestOf(context.Background()); ok {
+		t.Error("RequestOf outside a request")
 	}
 }

@@ -9,6 +9,8 @@ import (
 // Ports
 
 type (
+	Transactor     = port.Transactor
+	AuditLog       = port.AuditLog
 	TokenCodec     = port.TokenCodec
 	SubjectReader  = port.SubjectReader
 	KeySet         = port.KeySet

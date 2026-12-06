@@ -30,7 +30,9 @@ func requestID(c *gin.Context) {
 	if trace == "" {
 		trace = randomHex(16)
 	}
-	c.Request = c.Request.WithContext(logging.StartRequest(c.Request.Context(), id, trace))
+	c.Request = c.Request.WithContext(logging.StartRequest(c.Request.Context(), logging.Request{
+		ID: id, TraceID: trace, IP: c.ClientIP(), UserAgent: c.Request.UserAgent(),
+	}))
 	c.Header("X-Request-Id", id)
 	c.Next()
 }

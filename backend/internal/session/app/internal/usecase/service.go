@@ -1,5 +1,5 @@
 // Package usecase issues, verifies, refreshes and revokes tokens.
-// It may import only domain, port and platform/secret.
+// It may import only domain, port and the platform packages ADR-007 allows (secret, derrors, audit).
 package usecase
 
 import (
@@ -7,6 +7,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 	"github.com/IT-TEPPEN/auth/internal/platform/secret"
 	"github.com/IT-TEPPEN/auth/internal/session/app/internal/port"
@@ -14,6 +15,8 @@ import (
 )
 
 type Deps struct {
+	Tx            port.Transactor
+	Audit         port.AuditLog
 	Sessions      domain.Repository
 	Subjects      port.SubjectReader
 	AccessTokens  port.TokenCodec
@@ -176,7 +179,16 @@ func (s *Service) SignOut(ctx context.Context, raw string) (err error) {
 	if !ok {
 		return nil
 	}
-	return s.d.Sessions.Delete(ctx, sid)
+	return s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		deleted, err := s.d.Sessions.Delete(ctx, sid)
+		if err != nil || !deleted {
+			return err
+		}
+		return s.d.Audit.Record(ctx, audit.Event{
+			Actor: audit.UserActor(sid.AccountID().Int64()), Action: actionSignOut,
+			Target: sessionTarget(sid.Key()), Result: audit.Success,
+		})
+	})
 }
 
 // validSession checks a refresh token and returns its session for aud, which must exist and not be expired.

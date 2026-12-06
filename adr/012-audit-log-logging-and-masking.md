@@ -79,13 +79,21 @@ ALB のアクセスログ、ブラウザの履歴、`Referer`、各アプリの�
 | 項目 | 内容 |
 | --- | --- |
 | `occurred_at` | いつ |
-| `actor_type`・`actor_id` | 誰が（ユーザー・システムユーザー・サインインしていない人・システム自身） |
-| `action` | 何を（`user.create`、`user.admin.grant`、`access_key.revoke` など、決めた名前） |
-| `target_type`・`target_id` | 何に対して |
-| `result` | 成功・失敗・拒否と、失敗の理由のコード |
-| `ip`・`user_agent` | どこから |
+| `actor_type`・`actor_id` | 誰が：`user`（ユーザー）・`system_user`（システムユーザー）・`anonymous`（サインインしていない人。ID なし）・`system`（サーバー自身。ID なし） |
+| `action` | 何を（下の「操作の名前」） |
+| `target_type`・`target_id` | 何に対して。`target_type` は操作の名前のリソース（`users`・`sessions` など） |
+| `result`・`reason` | `success`（成功）・`failure`（失敗。パスワードの誤りなど）・`denied`（権限がなく断った）。失敗と拒否には、理由のコード（`incorrect_password` のような英小文字とアンダースコア） |
+| `ip`・`user_agent` | どこから。IP はリクエストのログと同じ値（ALB を通した送り元） |
 | `request_id`・`trace_id` | アプリのログと結び付ける |
-| `details` | 操作ごとに決めた項目（変更前と変更後の値など）。秘密は入れない |
+| `details` | 操作ごとに決めた項目（下の「変更前と変更後」）。秘密は入れない |
+
+**操作の名前**：`<リソース>:<動詞>` を英小文字とアンダースコアで書く（例：`auth:sign_in`・`users:lock`・`users:grant_admin`・`access_keys:revoke`）。
+
+- リソースは、1.3.0 の API のスコープ（`users:read`・`organizations:read`）と同じ名前（複数形）にする。認可のポリシー（1.6.0）の操作名も、同じ形にそろえる。
+- 区切りをコロンにするのは、AWS の IAM（`s3:GetObject`）に慣れたメンバーが読みやすく、スコープと同じ形で検索できるため。CloudWatch Logs Insights でも、`filter audit.action like /^users:/` のように、リソースで絞り込める。
+- サインイン・サインアウトのように、リソースを作り変えるというより「認証」の出来事は、`auth:` にまとめる。
+
+**変更前と変更後**：値を変える操作は、`details` に `{"before": {...}, "after": {...}}` として、変わった項目だけの両方の値を残す（例：ロック `{"before": {"is_locked": false}, "after": {"is_locked": true}}`）。パスワードなどの秘密は、前後とも残さない（変えたことだけを、操作の名前で残す）。個人の情報（メールアドレスや氏名）は残してよい（1）。
 
 **対象の操作**（最初に入れるもの）：
 
@@ -102,9 +110,14 @@ ALB のアクセスログ、ブラウザの履歴、`Referer`、各アプリの�
 **書き方**：
 
 - 操作と**同じトランザクション**で書く。記録できなければ、操作も失敗にする（記録のない操作を作らない）。拒否や失敗の記録は、操作のトランザクションの外で書く。
+  - 書く仕組み：`audit` コンテキストの書き込み口が、`ctx` にあるトランザクションに入って `audit_events` に書く。各コンテキストの `app` は、自分の `AuditLog` のポートに 1 件（`platform/audit` の `Event`）を渡すだけにする（ADR-007）。リクエスト ID・トレース ID・IP・User-Agent は、書き込み口が `ctx` から読む。誰が（`actor`）は、ユースケースが渡す（サインインの失敗のように、サインインした人とは限らないため）。
 - **追記だけ**にする。`UPDATE` と `DELETE` を止めるトリガーを付ける。これはアプリの不具合で書き換わるのを防ぐもので、DB の持ち主の権限があれば外せる。外から書き換えられないことは、下の CloudWatch Logs の写しで補う。
 - 同じ内容を、アプリのログにも 1 行（`"log_type": "audit"`）で出す。DB とは別の場所（CloudWatch Logs）に写しが残る。
-- `sign_in_attempts` は、連続失敗のロックのために今のまま使う。サインインの監査ログは別に出す。
+  - 項目は `audit` の下にまとめる（`audit.action`・`audit.actor_id` など）。その行にはリクエストの `actor_*` も付くので、名前がぶつからないようにする。
+  - トランザクションがコミットされてから出す。取り消された操作がログにだけ残ることはない。
+- `sign_in_attempts` は、連続失敗のロックのために今のまま使う。サインインの監査ログは別に出す（両方に残る）。
+  - サインインの失敗は `anonymous` が `auth:sign_in` に `failure`（理由は `email_not_found`・`incorrect_password`・`account_locked`）、メールアドレスを `details.email` に残す。連続失敗でロックしたときは、`system` が `users:lock` を別に残す。
+  - 同じ削除が 2 度来たとき（サインアウトのやり直しなど）、何も消えなければ記録しない。
 
 **保存期間**：法令や社内の決まりはない。
 
