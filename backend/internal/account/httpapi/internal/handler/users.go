@@ -18,6 +18,7 @@ func (h *Handler) registerUsers(api *gin.RouterGroup) {
 	api.PATCH("/users", h.guards.RequireSignIn, h.updateProfile)
 	api.GET("/users/:id", h.getUser)
 	api.PATCH("/users/:id/admin/:is_admin", h.guards.RequireSignIn, h.setAdmin)
+	api.PATCH("/users/:id/active/:is_active", h.guards.RequireSignIn, h.setActive)
 
 	api.GET("/organizations/:id/members", h.listMembers)
 	api.POST("/organizations/:id/members", h.guards.RequireSignIn, h.assignMember)
@@ -33,7 +34,11 @@ func (h *Handler) listUsers(c *gin.Context) {
 	if !ok {
 		return
 	}
-	q := app.UserQuery{IDs: ids, OnlyUnassigned: unassigned}
+	status, ok := httpx.QueryChoice(c, "status", "active", "active", "deactivated")
+	if !ok {
+		return
+	}
+	q := app.UserQuery{IDs: ids, OnlyUnassigned: unassigned, Status: status}
 	if email, ok := c.GetQuery("email"); ok {
 		q.Email = &email
 	}
@@ -101,6 +106,19 @@ func (h *Handler) setAdmin(c *gin.Context) {
 	h.writeUser(c, http.StatusOK, u, err)
 }
 
+func (h *Handler) setActive(c *gin.Context) {
+	id, ok := httpx.PathInt(c, "id")
+	if !ok {
+		return
+	}
+	flag, ok := httpx.PathInt(c, "is_active")
+	if !ok {
+		return
+	}
+	u, err := h.svc.SetActive(c, actor(c), id, flag == 1)
+	h.writeUser(c, http.StatusOK, u, err)
+}
+
 func (h *Handler) assignMember(c *gin.Context) {
 	orgID, ok := httpx.PathInt(c, "id")
 	if !ok {
@@ -151,7 +169,7 @@ func bindProfile(c *gin.Context) (app.ProfileInput, bool) {
 	}, true
 }
 
-// userResponse matches UserSchema.Read in the Python version.
+// userResponse matches UserSchema.Read in the Python version, plus status (ADR-013).
 func userResponse(u app.User) gin.H {
 	a := u.Account
 	p := a.Profile()
@@ -176,5 +194,6 @@ func userResponse(u app.User) gin.H {
 		"is_admin":          a.IsAdmin(),
 		"organization_id":   orgID,
 		"organization_name": u.OrganizationName,
+		"status":            a.Status().String(),
 	}
 }

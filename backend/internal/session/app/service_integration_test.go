@@ -46,6 +46,7 @@ func (s subjects) Subject(_ context.Context, id domain.AccountID) (*domain.Subje
 var (
 	id7, _ = domain.NewAccountID(7)
 	id8, _ = domain.NewAccountID(8)
+	id9, _ = domain.NewAccountID(9)
 )
 
 func newService(t *testing.T) *app.Service {
@@ -68,7 +69,7 @@ func newAuditedService(t *testing.T, now func() time.Time) (*app.Service, *audit
 		t.Fatal(err)
 	}
 	// refresh_sessions references users.
-	if _, err := pool.Exec(ctx, `INSERT INTO users (id, email, password_hash) VALUES (7, 'a@example.com', 'x'), (8, 'b@example.com', 'x')`); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO users (id, email, password_hash) VALUES (7, 'a@example.com', 'x'), (8, 'b@example.com', 'x'), (9, 'c@example.com', 'x')`); err != nil {
 		t.Fatal(err)
 	}
 	// temporary_tokens references system_users.
@@ -87,6 +88,7 @@ func newAuditedService(t *testing.T, now func() time.Time) (*app.Service, *audit
 		Subjects: subjects{
 			id7: {AccountID: id7, Email: "a@example.com", Profile: &domain.SubjectProfile{LastName: "山田", FirstName: "太郎"}},
 			id8: {AccountID: id8, Email: "b@example.com"}, // no profile yet
+			id9: {AccountID: id9, Email: "c@example.com", Deactivated: true, Profile: &domain.SubjectProfile{LastName: "佐藤", FirstName: "花子"}},
 		},
 		Now:           now,
 		AccessTokens:  infra.NewManager(accessKeys, "iss", time.Hour),

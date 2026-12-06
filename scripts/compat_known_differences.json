@@ -1,4 +1,7 @@
 {
+  "added_user_fields": {
+    "status": "ADR-013：ユーザーの状態（active・deactivated）。Python 版にはユーザーを止める操作がないので、項目もない"
+  },
   "full": {
     "health": "ヘルスチェックの文言が実装名を表す（FastAPI / Go）",
     "cors simple": "ヘルスチェックの文言（CORS のヘッダーは同じ）",
