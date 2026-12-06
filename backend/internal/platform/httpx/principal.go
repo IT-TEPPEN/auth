@@ -1,6 +1,12 @@
 package httpx
 
-import "github.com/gin-gonic/gin"
+import (
+	"strconv"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/IT-TEPPEN/auth/internal/platform/logging"
+)
 
 // Principal is the signed-in user. The session middleware sets it; other contexts' handlers read it.
 type Principal struct {
@@ -12,7 +18,11 @@ type Principal struct {
 
 const principalKey = "httpx.principal"
 
-func SetPrincipal(c *gin.Context, p *Principal) { c.Set(principalKey, p) }
+// SetPrincipal also names the user in the request's log lines.
+func SetPrincipal(c *gin.Context, p *Principal) {
+	c.Set(principalKey, p)
+	logging.SetActor(c, "user", strconv.FormatInt(p.AccountID, 10))
+}
 
 // PrincipalOf returns nil if sign-in was not checked.
 func PrincipalOf(c *gin.Context) *Principal {

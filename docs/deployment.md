@@ -123,7 +123,7 @@ Go 版は `DB_PG_HOST` が設定されていると `DB_PG_*` を使い、`DATABA
 | `REFRESH_TOKEN_LIMIT` | `10080`（分、7 日） | リフレッシュトークンの期限 |
 | `SECRET_KEY_LIFESPAN` | `1440`（分、1 日） | トークンに署名する鍵を作り直す間隔 |
 
-新しく使える設定（なくても Python 版と同じ動きになる）：`ALLOWED_APPLICATION_HOSTS`（トークンを渡してよい他アプリ）、`CORS_ALLOWED_ORIGINS`、`SMTP_TLS_VERIFY`。
+新しく使える設定（なくても Python 版と同じ動きになる）：`ALLOWED_APPLICATION_HOSTS`（トークンを渡してよい他アプリ）、`CORS_ALLOWED_ORIGINS`、`SMTP_TLS_VERIFY`、`LOG_FORMAT`（ログの形。`text` が既定、`json` にすると CloudWatch Logs Insights で項目ごとに検索できる。1.2.0 から）。
 
 #### 接続文字列の注意
 

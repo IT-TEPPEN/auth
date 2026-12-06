@@ -5,7 +5,7 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
-	"log"
+	"log/slog"
 	"regexp"
 	"sort"
 	"strings"
@@ -109,7 +109,7 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) ([]string, error) {
 		return nil, err
 	}
 	for _, v := range applied {
-		log.Printf("マイグレーションを適用しました: %s", v)
+		slog.InfoContext(ctx, "マイグレーションを適用しました: "+v, slog.String("migration", v))
 	}
 	return applied, nil
 }

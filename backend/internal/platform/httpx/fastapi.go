@@ -4,7 +4,7 @@ import (
 	"embed"
 	"encoding/json"
 	"fmt"
-	"log"
+	"log/slog"
 	"mime"
 	"net/http"
 	"slices"
@@ -169,7 +169,7 @@ func writeServerError(c *gin.Context) {
 }
 
 func recoverPanic(c *gin.Context, err any) {
-	log.Printf("panic: %s %s: %v", c.Request.Method, c.Request.URL.Path, err)
+	slog.ErrorContext(c, "panic", slog.String("method", c.Request.Method), slog.String("route", c.FullPath()), slog.Any("error", err))
 	writeServerError(c)
 }
 

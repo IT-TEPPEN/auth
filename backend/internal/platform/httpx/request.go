@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"math"
 	"net/http"
 	"regexp"
@@ -32,7 +32,7 @@ func WriteError(c *gin.Context, err error, codes []ErrorCode) {
 			return
 		}
 	}
-	log.Printf("内部エラー: %s %s: %v", c.Request.Method, c.Request.URL.Path, err)
+	slog.ErrorContext(c, "内部エラー", slog.String("method", c.Request.Method), slog.String("route", c.FullPath()), slog.Any("error", err))
 	writeServerError(c)
 }
 

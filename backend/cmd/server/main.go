@@ -13,7 +13,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -27,6 +27,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/config"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/httpx"
+	"github.com/IT-TEPPEN/auth/internal/platform/logging"
 	"github.com/IT-TEPPEN/auth/internal/platform/mail"
 
 	accountapp "github.com/IT-TEPPEN/auth/internal/account/app"
@@ -51,6 +52,14 @@ const dbConnectTimeout = 60 * time.Second
 
 func main() {
 	cfg := config.Load()
+	format, err := logging.ParseFormat(cfg.LogFormat)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	// Also routes the standard "log" package (used by libraries) through the same handler.
+	slog.SetDefault(logging.New(os.Stdout, format))
+
 	// SIGTERM (docker stop, Kubernetes) and Ctrl-C stop the server gracefully and roll back an import.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -71,20 +80,20 @@ func main() {
 	case "import-legacy":
 		importLegacy(ctx, pool, os.Args[2:])
 	default:
-		log.Fatalf("不明なコマンドです: %s（migrate または import-legacy）", command)
+		fatal("不明なコマンドです（migrate または import-legacy）", slog.String("command", command))
 	}
 }
 
 func connectAndMigrate(ctx context.Context, cfg config.Config) *pgxpool.Pool {
 	pool, err := database.Connect(ctx, cfg.DatabaseURL, dbConnectTimeout)
 	if err != nil {
-		log.Fatal(err)
+		fatal("データベースに接続できません", errAttr(err))
 	}
 	applied, err := database.Migrate(ctx, pool)
 	if err != nil {
-		log.Fatalf("マイグレーションに失敗しました: %v", err)
+		fatal("マイグレーションに失敗しました", errAttr(err))
 	}
-	log.Printf("マイグレーション: 今回適用 %d 件", len(applied))
+	slog.Info(fmt.Sprintf("マイグレーション: 今回適用 %d 件", len(applied)), slog.Int("applied", len(applied)))
 	return pool
 }
 
@@ -142,16 +151,16 @@ func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool) {
 
 	// Startup tasks, as in the Python version.
 	if _, err := accounts.EnsureAdmin(ctx, cfg.AdminEmail, cfg.AdminPassword); err != nil {
-		log.Fatalf("管理者を用意できません: %v", err)
+		fatal("管理者を用意できません", errAttr(err))
 	}
 	if err := sessioninfra.DeleteExpiredKeys(ctx, pool); err != nil {
-		log.Fatal(err)
+		fatal("期限切れの署名の鍵を削除できません", errAttr(err))
 	}
 	if err := sessionRepo.DeleteExpired(ctx); err != nil {
-		log.Fatal(err)
+		fatal("期限切れのセッションを削除できません", errAttr(err))
 	}
 	if err := temporaryTokens.DeleteExpired(ctx); err != nil {
-		log.Fatal(err)
+		fatal("期限切れの一時トークンを削除できません", errAttr(err))
 	}
 
 	sites := siteapp.NewService(siteapp.Deps{Sites: siteinfra.NewSites(db), Pages: siteinfra.NewPageReader()})
@@ -161,13 +170,13 @@ func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool) {
 
 	ln, err := net.Listen("tcp", ":"+cfg.Port)
 	if err != nil {
-		log.Fatalf("Failed to start server: %v", err)
+		fatal("Failed to start server", errAttr(err))
 	}
-	log.Printf("Starting server on port %s", cfg.Port)
+	slog.Info("Starting server on port "+cfg.Port, slog.String("port", cfg.Port))
 	if err := httpx.Serve(ctx, ln, router); err != nil {
-		log.Fatalf("Server stopped with an error: %v", err)
+		fatal("Server stopped with an error", errAttr(err))
 	}
-	log.Print("Server stopped")
+	slog.Info("Server stopped")
 }
 
 type services struct {
@@ -202,13 +211,13 @@ func importLegacy(ctx context.Context, dst *pgxpool.Pool, args []string) {
 
 	src, err := database.Connect(ctx, *from, dbConnectTimeout)
 	if err != nil {
-		log.Fatalf("移行元: %v", err)
+		fatal("移行元に接続できません", errAttr(err))
 	}
 	defer src.Close()
 
 	report, err := legacy.Import(ctx, src, dst, legacy.Options{DryRun: *dryRun})
 	if err != nil {
-		log.Fatalf("データの移行に失敗しました（移行先は変更していません）: %v", err)
+		fatal("データの移行に失敗しました（移行先は変更していません）", errAttr(err))
 	}
 	fmt.Print(report.String())
 }
@@ -218,17 +227,26 @@ func importLegacy(ctx context.Context, dst *pgxpool.Pool, args []string) {
 func importOnStartup(ctx context.Context, from string, dst *pgxpool.Pool) {
 	src, err := database.Connect(ctx, from, dbConnectTimeout)
 	if err != nil {
-		log.Fatalf("データの移行: 移行元（LEGACY_DATABASE_URL）に接続できません: %v", err)
+		fatal("データの移行: 移行元（LEGACY_DATABASE_URL）に接続できません", errAttr(err))
 	}
 	defer src.Close()
 
 	report, err := legacy.Import(ctx, src, dst, legacy.Options{})
 	switch {
 	case errors.Is(err, legacy.ErrTargetNotEmpty):
-		log.Print("データの移行: 移行先にデータがあるため行いません（移行済み）。LEGACY_DATABASE_URL は外してかまいません")
+		slog.Info("データの移行: 移行先にデータがあるため行いません（移行済み）。LEGACY_DATABASE_URL は外してかまいません")
 	case err != nil:
-		log.Fatalf("データの移行に失敗しました（移行先は変更していません）: %v", err)
+		fatal("データの移行に失敗しました（移行先は変更していません）", errAttr(err))
 	default:
-		log.Printf("データの移行: Python 版のデータを移しました\n%s", report)
+		slog.Info("データの移行: Python 版のデータを移しました")
+		// The table of counts stays plain text, readable in either LOG_FORMAT; this runs once, at the cutover.
+		fmt.Print(report.String())
 	}
 }
+
+func fatal(msg string, attrs ...slog.Attr) {
+	slog.LogAttrs(context.Background(), slog.LevelError, msg, attrs...)
+	os.Exit(1)
+}
+
+func errAttr(err error) slog.Attr { return slog.Any("error", err) }

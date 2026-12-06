@@ -5,7 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -33,7 +33,7 @@ func Connect(ctx context.Context, databaseURL string, timeout time.Duration) (*p
 			pool.Close()
 			return nil, fmt.Errorf("データベースに接続できません: %w", err)
 		}
-		log.Printf("データベースの準備を待っています: %v", err)
+		slog.InfoContext(ctx, "データベースの準備を待っています", slog.Any("error", err))
 		time.Sleep(time.Second)
 	}
 }

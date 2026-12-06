@@ -1,10 +1,8 @@
 package httpx
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -14,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/IT-TEPPEN/auth/internal/platform/config"
+	"github.com/IT-TEPPEN/auth/internal/platform/logging"
 )
 
 func newTestRouter(t *testing.T) http.Handler {
@@ -91,9 +90,7 @@ func TestRequestCancellationReachesHandlerContext(t *testing.T) {
 
 // Load balancers call the health checks every few seconds; their lines would bury the rest.
 func TestHealthChecksAreNotLogged(t *testing.T) {
-	var logs bytes.Buffer
-	defer func(w io.Writer) { gin.DefaultWriter = w }(gin.DefaultWriter)
-	gin.DefaultWriter = &logs
+	logs := captureLogs(t, logging.Text)
 	router := newTestRouter(t)
 
 	for _, path := range []string{"/api/health-check", "/health"} {
