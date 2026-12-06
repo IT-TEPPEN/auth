@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/IT-TEPPEN/auth/internal/account/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 )
 
@@ -74,10 +75,15 @@ func (s *Service) RegisterProfile(ctx context.Context, actor Actor, in ProfileIn
 	if err != nil {
 		return User{}, err
 	}
+	before := accountFields(a)
 	if err := a.RegisterProfile(p); err != nil {
 		return User{}, err
 	}
-	if err := s.d.Accounts.Update(ctx, a); err != nil {
+	err = s.updateAndRecord(ctx, a, audit.Event{
+		Actor: actorOf(actor), Action: actionRegisterProfile, Target: userTarget(a), Result: audit.Success,
+		Details: changes(before, accountFields(a)),
+	})
+	if err != nil {
 		return User{}, err
 	}
 	return s.user(ctx, a)
@@ -94,10 +100,15 @@ func (s *Service) UpdateProfile(ctx context.Context, actor Actor, in ProfileInpu
 	if err != nil {
 		return User{}, err
 	}
+	before := accountFields(a)
 	if err := a.UpdateProfile(p); err != nil {
 		return User{}, err
 	}
-	if err := s.d.Accounts.Update(ctx, a); err != nil {
+	err = s.updateAndRecord(ctx, a, audit.Event{
+		Actor: actorOf(actor), Action: actionUpdateProfile, Target: userTarget(a), Result: audit.Success,
+		Details: changes(before, accountFields(a)),
+	})
+	if err != nil {
 		return User{}, err
 	}
 	return s.user(ctx, a)
@@ -116,10 +127,19 @@ func (s *Service) SetAdmin(ctx context.Context, actor Actor, id int64, admin boo
 	if err != nil {
 		return User{}, err
 	}
+	before := accountFields(a)
 	if err := a.SetAdmin(admin); err != nil {
 		return User{}, err
 	}
-	if err := s.d.Accounts.Update(ctx, a); err != nil {
+	action := actionRevokeAdmin
+	if admin {
+		action = actionGrantAdmin
+	}
+	err = s.updateAndRecord(ctx, a, audit.Event{
+		Actor: actorOf(actor), Action: action, Target: userTarget(a), Result: audit.Success,
+		Details: changes(before, accountFields(a)),
+	})
+	if err != nil {
 		return User{}, err
 	}
 	return s.user(ctx, a)
@@ -145,10 +165,15 @@ func (s *Service) AssignOrganization(ctx context.Context, actor Actor, userID, o
 	if !exists {
 		return User{}, ErrOrganizationNotFound
 	}
+	before := accountFields(a)
 	if err := a.AssignOrganization(org); err != nil {
 		return User{}, err
 	}
-	if err := s.d.Accounts.Update(ctx, a); err != nil {
+	err = s.updateAndRecord(ctx, a, audit.Event{
+		Actor: actorOf(actor), Action: actionAssignOrganization, Target: userTarget(a), Result: audit.Success,
+		Details: changes(before, accountFields(a)),
+	})
+	if err != nil {
 		return User{}, err
 	}
 	return s.user(ctx, a)
@@ -164,10 +189,14 @@ func (s *Service) UnassignOrganization(ctx context.Context, actor Actor, userID 
 	if err != nil {
 		return err
 	}
+	before := accountFields(a)
 	if err := a.UnassignOrganization(); err != nil {
 		return err
 	}
-	return s.d.Accounts.Update(ctx, a)
+	return s.updateAndRecord(ctx, a, audit.Event{
+		Actor: actorOf(actor), Action: actionUnassignOrganization, Target: userTarget(a), Result: audit.Success,
+		Details: changes(before, accountFields(a)),
+	})
 }
 
 // findUser returns an account that has a profile.

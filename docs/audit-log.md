@@ -1,0 +1,50 @@
+# 監査ログの操作の一覧
+
+監査ログ（`audit_events`）に残す操作と、それぞれの中身。決まりは [ADR-012](../adr/012-audit-log-logging-and-masking.md) の 4。
+
+- どの API がどの操作を残すかは、`backend/cmd/server/routes_audit_test.go` の `routeAudit` にある。
+- 操作の名前は、各コンテキストのユースケース（`internal/*/app/internal/usecase/audit.go`）で定義する。この一覧に載っていない操作をコードに足すと、テスト（`TestAuditActionsAreDocumented`）が落ちる。
+
+## 共通
+
+| 項目 | 内容 |
+| --- | --- |
+| `actor_type`・`actor_id` | `user`（サインインしたユーザー）・`anonymous`（サインインしていない人）・`system`（サーバー自身）・`system_user` |
+| `target_type`・`target_id` | `users/<ユーザー ID>`・`sessions/<セッションのキー>` など |
+| `details` の `before`・`after` | 変わった項目だけ。アカウントの項目は `email`・`email_verified`・`is_admin`・`is_locked`・`employee_num`・`last_name`・`first_name`・`phs_number`・`organization_id`。パスワードは残さない |
+
+## 認証（`auth:`）
+
+| 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
+| --- | --- | --- | --- | --- |
+| `auth:sign_in` | サインイン | 成功は本人、失敗は `anonymous` | `email_not_found`・`incorrect_password`・`account_locked` | 失敗のとき `email` |
+| `auth:sign_out` | サインアウト（セッションが消えたときだけ） | 本人 | | |
+
+## ユーザー（`users:`）
+
+| 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
+| --- | --- | --- | --- | --- |
+| `users:create` | サインアップ（`anonymous`）、管理者による作成（管理者） | 左のとおり | | `after` にアカウントの全項目 |
+| `users:lock` | サインインに 5 回続けて失敗した | `system` | | `is_locked` の前後 |
+| `users:send_verification_code` | メールアドレスの検証コードを送った | 本人 | | |
+| `users:verify_email` | 検証コードを確かめた | 本人 | `code_missing`・`code_mismatch`・`code_reissued`（間違いが続いたか期限切れで、新しいコードを送った） | 成功のとき `email_verified` の前後 |
+| `users:change_password` | パスワードの変更（今のパスワードを入れる） | 本人 | `incorrect_password` | ロックが外れたとき `is_locked` の前後 |
+| `users:request_password_reset` | パスワード再設定のリンクを送った | `anonymous` | `email_not_found` | 失敗のとき `email` |
+| `users:open_password_link` | メールのリンクを開いた（コードを、パスワード設定用のトークンに交換した） | `anonymous` | | `purpose`（再設定か、管理者が作ったユーザーの最初の設定か） |
+| `users:set_password` | リンクからパスワードを設定した | `anonymous` | | ロックが外れたとき `is_locked` の前後 |
+| `users:register_profile` | サインアップの後に、ユーザー情報を登録した | 本人 | | 登録した項目の前後 |
+| `users:update_profile` | ユーザー情報の変更 | 本人 | | 変わった項目の前後 |
+| `users:grant_admin`・`users:revoke_admin` | 管理者権限の付け外し | 管理者 | | `is_admin` の前後 |
+| `users:assign_organization`・`users:unassign_organization` | 組織への割り当てと外し | 管理者 | | `organization_id` の前後 |
+
+## セッション（`sessions:`）
+
+| 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
+| --- | --- | --- | --- | --- |
+| `sessions:delete` | 他アプリのセッションを、一覧から消した（消えたときだけ） | 本人 | | |
+
+## 記録しないもの
+
+- トークンの更新（`/api/auth/refresh`）と、他アプリ用のトークンの発行・更新（`/api/tokens`・`/api/tokens/refresh`）。サインインの記録に含める。
+- 起動時に管理者を用意する処理（`APP_ADMIN_EMAIL`）。人の操作ではない。
+- 失敗のうち、推測で当てられないもの（パスワード設定用のリンクやトークンが違う）。検証コード（6 桁）とパスワードの失敗は残す。

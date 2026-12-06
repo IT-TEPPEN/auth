@@ -80,6 +80,8 @@ func (a *Account) Initialized() bool { return a.profile != nil }
 
 func (a *Account) CanSignIn() bool { return !a.lock.locked }
 
+func (a *Account) Locked() bool { return a.lock.locked }
+
 func (a *Account) VerifyEmail() { a.credential.emailVerified = true }
 
 // ChangePassword also unlocks the account (unlock by password reset).
