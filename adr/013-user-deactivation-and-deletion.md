@@ -85,7 +85,9 @@ Accepted（2026-12）
 
 - API は、今の管理者の操作（`PATCH /api/users/{id}/admin/{is_admin}`）と同じ並びに置く。新しい API の形（`docs/design-concerns.md` の 3）が決まったら、そちらに合わせる。
 - 画面は、管理者のユーザー一覧に、状態・無効にする・有効に戻す・削除するを足す。システムユーザーの画面に、管理者の一覧と、足す・外すを足す。
-- 監査ログ（ADR-012）には、`user.deactivate`・`user.reactivate`・`user.delete`・`system_user.manager.add`・`system_user.manager.remove` と、強制で止めたシステムユーザーの `system_user.deactivate`・`system_user.delete` を記録する。監査ログの仕組みと、この機能のどちらが先に入っても、後から入るほうで記録を足す。
+- 監査ログ（ADR-012）には、`users:deactivate`・`users:reactivate`・`users:delete`・`system_users:add_manager`・`system_users:remove_manager` と、強制で止めたシステムユーザーの `system_users:deactivate`・`system_users:delete` を記録する（名前の付け方は ADR-012 の「操作の名前」）。
+  - 無効にしたときの `details` には、状態の変更前と変更後に加えて、取り消したリフレッシュセッションの数（`revoked_sessions`）を残す。セッションごとの記録（`sessions:delete`）は出さない。
+  - 無効なアカウントでのサインインは、`auth:sign_in` の失敗として、理由 `account_deactivated` で残す。監査ログの仕組みと、この機能のどちらが先に入っても、後から入るほうで記録を足す。
 
 ## 決めたこと（2026-12、PR #31 のレビュー）
 

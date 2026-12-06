@@ -116,7 +116,7 @@ ALB のアクセスログ、ブラウザの履歴、`Referer`、各アプリの�
   - 項目は `audit` の下にまとめる（`audit.action`・`audit.actor_id` など）。その行にはリクエストの `actor_*` も付くので、名前がぶつからないようにする。
   - トランザクションがコミットされてから出す。取り消された操作がログにだけ残ることはない。
 - `sign_in_attempts` は、連続失敗のロックのために今のまま使う。サインインの監査ログは別に出す（両方に残る）。
-  - サインインの失敗は `anonymous` が `auth:sign_in` に `failure`（理由は `email_not_found`・`incorrect_password`・`account_locked`）、メールアドレスを `details.email` に残す。連続失敗でロックしたときは、`system` が `users:lock` を別に残す。
+  - サインインの失敗は `anonymous` が `auth:sign_in` に `failure`（理由は `email_not_found`・`incorrect_password`・`account_locked`、無効にしたアカウントなら `account_deactivated`（ADR-013））、メールアドレスを `details.email` に残す。連続失敗でロックしたときは、`system` が `users:lock` を別に残す。
   - 同じ削除が 2 度来たとき（サインアウトのやり直しなど）、何も消えなければ記録しない。
 
 **保存期間**：法令や社内の決まりはない。

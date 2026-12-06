@@ -22,6 +22,12 @@ var (
 	ErrNotAllowedUnassign   = errors.New("組織の割り当てを解除する権限がありません")
 	ErrOrganizationNotFound = errors.New("割り当て先の組織がありません")
 
+	ErrNotAllowedSetActive = errors.New("ユーザーを無効にしたり有効に戻したりする権限がありません")
+	ErrCantSetOwnActive    = errors.New("自分を無効にしたり有効に戻したりすることはできません")
+	// ErrCantDeactivateAdmin: the startup admin (APP_ADMIN_EMAIL) always stays active, so that an admin remains.
+	ErrCantDeactivateAdmin  = errors.New("起動時の管理者は無効にできません")
+	ErrInvalidAccountStatus = errors.New("ユーザーの状態の指定が正しくありません")
+
 	ErrNoVerificationCode       = errors.New("検証用コードがありません")
 	ErrVerificationCodeMismatch = errors.New("検証用コードが違います")
 	// ErrVerificationCodeReissued: too many mistakes, so a new code was sent.

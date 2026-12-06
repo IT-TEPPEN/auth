@@ -7,7 +7,8 @@ framework's own answers (CORS, /docs, 404, 405, redirects, cookies) and the emai
 Random values (IDs, tokens, keys, times) are replaced with placeholders before comparing.
 Differences listed in scripts/compat_known_differences.json are expected (the Go version fixes
 a bug of the Python version, or cannot answer the same); any other difference fails, and so does
-a listed one that no longer differs, so that the list stays true.
+a listed one that no longer differs, so that the list stays true. Its added_user_fields are fields
+the Go version adds to users on purpose; they are left out of the Go answers before comparing.
 
     API_TESTER_DIR=../authentication/api-tester PYTHON_IMAGE=iteppen/auth-back:0.0.18 \
     TARGET_IMAGE=auth-go:local python scripts/compat_diff.py
@@ -754,13 +755,22 @@ def canonical(v, maps, label, key=None, parent=None):
     return v
 
 
-def compare(py, go):
+def without_added(v, added):
+    """Drops the added fields from users (objects with an employee number) at any depth."""
+    if isinstance(v, dict):
+        return {k: without_added(x, added) for k, x in v.items() if not ("employee_num" in v and k in added)}
+    if isinstance(v, list):
+        return [without_added(x, added) for x in v]
+    return v
+
+
+def compare(py, go, added_user_fields=()):
     maps_py = {k: IdMap() for k in ("user", "org", "site")}
     maps_go = {k: IdMap() for k in ("user", "org", "site")}
     diffs = {}
     for a, b in zip(py, go):
         a2 = canonical(a, maps_py, a["label"])
-        b2 = canonical(b, maps_go, b["label"])
+        b2 = canonical(without_added(b, set(added_user_fields)), maps_go, b["label"])
         if a2 != b2:
             diffs[a["label"]] = {k: {"python": a2.get(k), "go": b2.get(k)}
                                  for k in sorted(set(a2) | set(b2)) if a2.get(k) != b2.get(k)}
@@ -777,8 +787,9 @@ def main():
         print(f"NG: the runs differ in length ({len(results['python'])} / {len(results['go'])})")
         return 1
 
-    diffs = compare(results["python"], results["go"])
-    known = json.loads(KNOWN.read_text())[MODE]
+    known_all = json.loads(KNOWN.read_text())
+    diffs = compare(results["python"], results["go"], known_all.get("added_user_fields", {}))
+    known = known_all[MODE]
     unexpected = [label for label in diffs if label not in known]
     gone = [label for label in known if label not in diffs]
 

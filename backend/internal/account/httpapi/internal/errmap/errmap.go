@@ -32,6 +32,10 @@ var errorCodes = []httpx.ErrorCode{
 	{Err: app.ErrNotAllowedSetAdmin, Status: http.StatusForbidden, Code: "UAU103", Message: "ユーザの権限変更権限がありません。"},
 	{Err: app.ErrNotAllowedAssign, Status: http.StatusForbidden, Code: "UAU105", Message: "組織の割り当て権限がありません。"},
 	{Err: app.ErrNotAllowedUnassign, Status: http.StatusForbidden, Code: "UAU106", Message: "組織の割り当て解除権限がありません。"},
+	// Not in the Python version, which cannot deactivate users (ADR-013).
+	{Err: app.ErrNotAllowedSetActive, Status: http.StatusForbidden, Code: "UAU107", Message: "ユーザの無効化・有効化の権限がありません。"},
+	{Err: app.ErrCantSetOwnActive, Status: http.StatusBadRequest, Code: "UAU018", Message: "自身を無効化・有効化することはできません。"},
+	{Err: app.ErrCantDeactivateAdmin, Status: http.StatusBadRequest, Code: "UAU019", Message: "起動時の管理者は無効化できません。"},
 	// The Python version has no code for this (registering twice fails inside the database).
 	{Err: domain.ErrProfileExists, Status: http.StatusConflict, Code: "UUI002", Message: "ユーザ情報は既に登録されています。"},
 	{Err: domain.ErrDuplicateEmployeeNum, Status: http.StatusConflict, Code: "UUI003", Message: "指定された社員番号は既に登録されています。"},

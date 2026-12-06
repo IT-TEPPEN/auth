@@ -5,8 +5,17 @@ import (
 
 	accountapp "github.com/IT-TEPPEN/auth/internal/account/app"
 	orgapp "github.com/IT-TEPPEN/auth/internal/organization/app"
+	sessionapp "github.com/IT-TEPPEN/auth/internal/session/app"
 	sessiondomain "github.com/IT-TEPPEN/auth/internal/session/domain"
 )
+
+// sessionRevoker implements account's SessionRevoker port with the session use cases.
+// sessions is set after both services exist, because each one uses the other.
+type sessionRevoker struct{ sessions *sessionapp.Service }
+
+func (r *sessionRevoker) RevokeAll(ctx context.Context, accountID int64) (int64, error) {
+	return r.sessions.RevokeAll(ctx, accountID)
+}
 
 // subjectReader implements session's SubjectReader port with the account and organization use cases.
 type subjectReader struct {
@@ -21,6 +30,7 @@ func (r subjectReader) Subject(ctx context.Context, id sessiondomain.AccountID) 
 	}
 	s := &sessiondomain.Subject{
 		AccountID: id, Email: a.Email().String(), EmailVerified: a.EmailVerified(), IsAdmin: a.IsAdmin(),
+		Deactivated: !a.IsActive(),
 	}
 	p := a.Profile()
 	if p == nil {

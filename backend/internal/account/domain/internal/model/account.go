@@ -7,12 +7,13 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/account/domain/internal/value"
 )
 
-// Account is the aggregate root. Its parts (credential, lock state, profile) are named fields
+// Account is the aggregate root. Its parts (credential, lock state, activity, profile) are named fields
 // that own their rules; no embedding, so their methods are not promoted.
 type Account struct {
 	id         value.ID
 	credential credential
 	lock       lockState
+	activity   activity
 	admin      bool
 	profile    *value.Profile // nil until the profile is registered
 }
@@ -26,6 +27,11 @@ type credential struct {
 type lockState struct {
 	locked   bool
 	lockedAt *time.Time
+}
+
+// activity is set by admins (ADR-013), unlike the lock, which the user clears by resetting the password.
+type activity struct {
+	deactivatedAt *time.Time // nil while active
 }
 
 // SignUp creates a self-registered account with an unverified email.
@@ -78,7 +84,38 @@ func (a *Account) Profile() *value.Profile { return a.profile }
 
 func (a *Account) Initialized() bool { return a.profile != nil }
 
+// CanSignIn reports the lock only; IsActive is checked separately so that sign-in can record why it failed.
 func (a *Account) CanSignIn() bool { return !a.lock.locked }
+
+func (a *Account) IsActive() bool { return a.activity.deactivatedAt == nil }
+
+func (a *Account) Status() value.AccountStatus {
+	if a.IsActive() {
+		return value.StatusActive
+	}
+	return value.StatusDeactivated
+}
+
+func (a *Account) DeactivatedAt() *time.Time { return a.activity.deactivatedAt }
+
+// Deactivate reports whether the account was active. Profile, admin flag and organization stay,
+// so that reactivating restores the account as it was.
+func (a *Account) Deactivate(now time.Time) bool {
+	if !a.IsActive() {
+		return false
+	}
+	a.activity.deactivatedAt = &now
+	return true
+}
+
+// Reactivate reports whether the account was deactivated.
+func (a *Account) Reactivate() bool {
+	if a.IsActive() {
+		return false
+	}
+	a.activity.deactivatedAt = nil
+	return true
+}
 
 func (a *Account) VerifyEmail() { a.credential.emailVerified = true }
 

@@ -15,6 +15,7 @@ type (
 	Notifier              = port.Notifier
 	AuditLog              = port.AuditLog
 	OrganizationDirectory = port.OrganizationDirectory
+	SessionRevoker        = port.SessionRevoker
 )
 
 // Use cases
@@ -51,4 +52,8 @@ var (
 	ErrNotAllowedAssign         = usecase.ErrNotAllowedAssign
 	ErrNotAllowedUnassign       = usecase.ErrNotAllowedUnassign
 	ErrOrganizationNotFound     = usecase.ErrOrganizationNotFound
+	ErrNotAllowedSetActive      = usecase.ErrNotAllowedSetActive
+	ErrCantSetOwnActive         = usecase.ErrCantSetOwnActive
+	ErrCantDeactivateAdmin      = usecase.ErrCantDeactivateAdmin
+	ErrInvalidAccountStatus     = usecase.ErrInvalidAccountStatus
 )

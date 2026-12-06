@@ -2,8 +2,10 @@ package usecase
 
 import (
 	"context"
+	"strings"
 
 	"github.com/IT-TEPPEN/auth/internal/account/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 )
 
@@ -19,6 +21,8 @@ type UserQuery struct {
 	Email          *string
 	OrganizationID *int64
 	OnlyUnassigned bool
+	// Status is "active" (the default when empty) or "deactivated" (ADR-013).
+	Status string
 	// IncludeAdmin keeps the startup admin, which lists leave out (as the Python version does).
 	IncludeAdmin bool
 }
@@ -28,7 +32,14 @@ type ProfileInput = domain.ProfileInput
 
 func (s *Service) Users(ctx context.Context, q UserQuery) (_ []User, err error) {
 	defer derrors.Wrap(&err, "account.Service.Users")
-	f := domain.UserFilter{Email: q.Email, OnlyUnassigned: q.OnlyUnassigned}
+	status := domain.StatusActive
+	if q.Status != "" {
+		var err error
+		if status, err = domain.ParseAccountStatus(q.Status); err != nil {
+			return nil, ErrInvalidAccountStatus
+		}
+	}
+	f := domain.UserFilter{Email: q.Email, OnlyUnassigned: q.OnlyUnassigned, Status: &status}
 	for _, raw := range q.IDs {
 		if id, err := domain.NewID(raw); err == nil {
 			f.IDs = append(f.IDs, id)
@@ -120,6 +131,61 @@ func (s *Service) SetAdmin(ctx context.Context, actor Actor, id int64, admin boo
 		return User{}, err
 	}
 	if err := s.d.Accounts.Update(ctx, a); err != nil {
+		return User{}, err
+	}
+	return s.user(ctx, a)
+}
+
+// SetActive deactivates the user or makes it active again (ADR-013). Deactivating also revokes every
+// refresh session of the user, in the same transaction. Access tokens already issued stay valid
+// until they expire.
+func (s *Service) SetActive(ctx context.Context, actor Actor, id int64, active bool) (_ User, err error) {
+	defer derrors.Wrap(&err, "account.Service.SetActive")
+	if !actor.IsAdmin {
+		return User{}, ErrNotAllowedSetActive
+	}
+	if id == actor.AccountID {
+		return User{}, ErrCantSetOwnActive
+	}
+	var a *domain.Account
+	err = s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		if a, err = s.findUser(ctx, id); err != nil {
+			return err
+		}
+		if !active && s.d.AdminEmail != "" && strings.EqualFold(a.Email().String(), s.d.AdminEmail) {
+			return ErrCantDeactivateAdmin
+		}
+		before := a.Status()
+		action, changed := actionDeactivate, false
+		if active {
+			action, changed = actionReactivate, a.Reactivate()
+		} else {
+			changed = a.Deactivate(s.d.Now())
+		}
+		// Repeating the request changes nothing and records nothing.
+		if !changed {
+			return nil
+		}
+		if err := s.d.Accounts.Update(ctx, a); err != nil {
+			return err
+		}
+		details := map[string]any{
+			"before": map[string]any{"status": before.String()},
+			"after":  map[string]any{"status": a.Status().String()},
+		}
+		if !active {
+			revoked, err := s.d.Sessions.RevokeAll(ctx, id)
+			if err != nil {
+				return err
+			}
+			details["revoked_sessions"] = revoked
+		}
+		return s.d.Audit.Record(ctx, audit.Event{
+			Actor: audit.UserActor(actor.AccountID), Action: action, Target: userTarget(a),
+			Result: audit.Success, Details: details,
+		})
+	})
+	if err != nil {
 		return User{}, err
 	}
 	return s.user(ctx, a)

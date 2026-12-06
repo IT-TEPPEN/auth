@@ -93,7 +93,9 @@ func (s *Service) issueFor(ctx context.Context, id domain.AccountID, aud domain.
 	if err != nil {
 		return nil, err
 	}
-	if subject == nil {
+	// A deactivated account's sessions are revoked when it is deactivated; this also stops a session
+	// saved by a refresh that ran at the same moment (ADR-013).
+	if subject == nil || subject.Deactivated {
 		return nil, ErrRefreshSessionNotFound
 	}
 	access, err := s.d.AccessTokens.Encode(ctx, domain.AccessClaims(*subject, aud))
@@ -164,6 +166,17 @@ func (s *Service) Refresh(ctx context.Context, raw string) (_ *Tokens, err error
 		return nil, err
 	}
 	return s.issue(ctx, sid.AccountID())
+}
+
+// RevokeAll deletes every refresh session of the account, for this application and the others.
+// The account context calls it when the account is deactivated and records the event itself.
+func (s *Service) RevokeAll(ctx context.Context, accountID int64) (_ int64, err error) {
+	defer derrors.Wrap(&err, "session.Service.RevokeAll")
+	id, err := domain.NewAccountID(accountID)
+	if err != nil {
+		return 0, err
+	}
+	return s.d.Sessions.DeleteAll(ctx, id)
 }
 
 func (s *Service) SignOut(ctx context.Context, raw string) (err error) {

@@ -61,6 +61,15 @@ func (r *Sessions) DeleteByKey(ctx context.Context, account domain.AccountID, ke
 	return tag.RowsAffected(), nil
 }
 
+func (r *Sessions) DeleteAll(ctx context.Context, account domain.AccountID) (_ int64, err error) {
+	defer derrors.Wrap(&err, "session.Sessions.DeleteAll")
+	tag, err := r.db.Q(ctx).Exec(ctx, `DELETE FROM refresh_sessions WHERE user_id = $1`, account.Int64())
+	if err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
+}
+
 func (r *Sessions) ApplicationSessions(ctx context.Context, account *domain.AccountID) (_ []app.SessionRow, err error) {
 	defer derrors.Wrap(&err, "session.Sessions.ApplicationSessions")
 	sql := `SELECT id, user_id, session_key, audience, expires_at, updated_at FROM refresh_sessions WHERE audience <> $1`
