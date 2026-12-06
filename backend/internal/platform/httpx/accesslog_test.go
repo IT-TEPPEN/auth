@@ -87,17 +87,18 @@ func TestRequestLogFields(t *testing.T) {
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 
-	const traceID = "1-67891233-abcdef012345678912345678"
-	if got := rec.Header().Get("X-Request-Id"); got != traceID {
-		t.Errorf("X-Request-Id = %q, want %q", got, traceID)
+	requestID := rec.Header().Get("X-Request-Id")
+	if len(requestID) != 32 {
+		t.Errorf("X-Request-Id = %q, want 32 hex digits", requestID)
 	}
 	lines := jsonLines(t, out)
 	if len(lines) != 2 {
 		t.Fatalf("lines = %d, want 2: %v", len(lines), lines)
 	}
 	for _, l := range lines {
-		if l["request_id"] != traceID || l["actor_type"] != "user" || l["actor_id"] != "7" {
-			t.Errorf("request_id / actor missing: %v", l)
+		if l["request_id"] != requestID || l["trace_id"] != "67891233abcdef012345678912345678" ||
+			l["actor_type"] != "user" || l["actor_id"] != "7" {
+			t.Errorf("request_id / trace_id / actor: %v", l)
 		}
 	}
 	want := map[string]any{"msg": "request", "method": "GET", "route": "/api/me", "status": float64(200), "user_agent": "test-agent"}
@@ -108,25 +109,48 @@ func TestRequestLogFields(t *testing.T) {
 	}
 }
 
-func TestRequestIDWithoutTraceHeader(t *testing.T) {
-	cases := map[string]string{
-		"none":    "",
-		"invalid": "Root=1-67891233-abc\nforged=1",
-		"no root": "Self=1-67891233-abcdef012345678912345678",
+func TestTraceID(t *testing.T) {
+	const (
+		w3c  = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+		amzn = "Self=1-67891234-12456789abcdef012345678;Root=1-67891233-abcdef012345678912345678"
+	)
+	cases := []struct{ name, w3c, amzn, want string }{
+		{"traceparent first", w3c, amzn, "4bf92f3577b34da6a3ce929d0e0e4736"},
+		{"later traceparent version", "01-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01-extra", "", "4bf92f3577b34da6a3ce929d0e0e4736"},
+		{"ALB", "", amzn, "67891233abcdef012345678912345678"},
+		{"invalid traceparent falls back", "00-xyz", amzn, "67891233abcdef012345678912345678"},
+		{"version ff", "ff-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01", "", ""},
+		{"zero trace ID", "00-00000000000000000000000000000000-00f067aa0ba902b7-01", "", ""},
+		{"upper case", "00-4BF92F3577B34DA6A3CE929D0E0E4736-00f067aa0ba902b7-01", "", ""},
+		{"text in the ALB header", "", "Root=1-67891233-abc\nforged=1", ""},
+		{"none", "", "", ""},
 	}
+	for _, tc := range cases {
+		if got := traceID(tc.w3c, tc.amzn); got != tc.want {
+			t.Errorf("%s: traceID = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+// Without a trace from the caller, a new one starts; the request ID is new every time.
+func TestRequestIDsAreNew(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	out := captureLogs(t, logging.JSON)
 	router := newTestRouter(t)
 	seen := map[string]bool{}
-	for name, header := range cases {
-		req := httptest.NewRequest(http.MethodGet, "/api/health-check", nil)
-		if header != "" {
-			req.Header.Set("X-Amzn-Trace-Id", header)
-		}
+	for range 3 {
 		rec := httptest.NewRecorder()
-		router.ServeHTTP(rec, req)
-		id := rec.Header().Get("X-Request-Id")
-		if len(id) != 32 || seen[id] {
-			t.Errorf("%s: X-Request-Id = %q, want a new 32-digit hex ID", name, id)
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/no-such-endpoint", nil))
+		seen[rec.Header().Get("X-Request-Id")] = true
+	}
+	for _, l := range jsonLines(t, out) {
+		trace, _ := l["trace_id"].(string)
+		if len(trace) != 32 || seen[trace] {
+			t.Errorf("trace_id = %q, want a new one", trace)
 		}
-		seen[id] = true
+		seen[trace] = true
+	}
+	if len(seen) != 6 {
+		t.Errorf("IDs are reused: %v", seen)
 	}
 }

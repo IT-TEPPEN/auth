@@ -24,7 +24,7 @@ func TestRequestValues(t *testing.T) {
 	log := New(&out, JSON)
 
 	log.InfoContext(context.Background(), "outside")
-	ctx := StartRequest(context.Background(), "req-1")
+	ctx := StartRequest(context.Background(), "req-1", "trace-1")
 	log.InfoContext(ctx, "before sign-in")
 	SetActor(ctx, "user", "42")
 	log.With("k", "v").InfoContext(ctx, "after sign-in")
@@ -32,8 +32,8 @@ func TestRequestValues(t *testing.T) {
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
 	want := []map[string]any{
 		{"msg": "outside"},
-		{"msg": "before sign-in", "request_id": "req-1"},
-		{"msg": "after sign-in", "request_id": "req-1", "actor_type": "user", "actor_id": "42", "k": "v"},
+		{"msg": "before sign-in", "request_id": "req-1", "trace_id": "trace-1"},
+		{"msg": "after sign-in", "request_id": "req-1", "trace_id": "trace-1", "actor_type": "user", "actor_id": "42", "k": "v"},
 	}
 	for i, l := range lines {
 		var got map[string]any

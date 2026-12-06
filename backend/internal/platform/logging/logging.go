@@ -1,5 +1,5 @@
 // Package logging builds the server's log/slog logger. Lines logged with a request's context also
-// carry that request's ID and, once sign-in is checked, who made it (ADR-012).
+// carry that request's ID, its trace ID and, once sign-in is checked, who made it (ADR-012).
 package logging
 
 import (
@@ -43,15 +43,18 @@ type requestKey struct{}
 // request is shared by pointer so that the actor set by the sign-in check, deep in the handler
 // chain, also reaches the request log written after the handlers return.
 type request struct {
-	id string
+	id      string
+	traceID string
 
 	mu        sync.Mutex
 	actorType string
 	actorID   string
 }
 
-func StartRequest(ctx context.Context, id string) context.Context {
-	return context.WithValue(ctx, requestKey{}, &request{id: id})
+// StartRequest takes the request's own ID, which this server made, and the trace ID that links the
+// calls across applications, which may come from the caller.
+func StartRequest(ctx context.Context, id, traceID string) context.Context {
+	return context.WithValue(ctx, requestKey{}, &request{id: id, traceID: traceID})
 }
 
 // RequestID is empty outside a request.
@@ -83,7 +86,7 @@ type requestHandler struct{ slog.Handler }
 
 func (h requestHandler) Handle(ctx context.Context, rec slog.Record) error {
 	if r := requestOf(ctx); r != nil {
-		rec.AddAttrs(slog.String("request_id", r.id))
+		rec.AddAttrs(slog.String("request_id", r.id), slog.String("trace_id", r.traceID))
 		r.mu.Lock()
 		if r.actorID != "" {
 			rec.AddAttrs(slog.String("actor_type", r.actorType), slog.String("actor_id", r.actorID))
