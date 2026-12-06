@@ -54,7 +54,7 @@ frontend/dist/
 *.db
 *.sqlite
 
-# Python (scripts/, api-tester)
+# Python (scripts/, apitest)
 __pycache__/
 *.py[cod]
 .venv/

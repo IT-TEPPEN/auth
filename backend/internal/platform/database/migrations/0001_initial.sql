@@ -1,4 +1,3 @@
--- Mapping from the Python version's schema: docs/database/README.md.
 -- Never change an applied migration; add a new file instead.
 
 -- Python version: authentications, salts and users.is_admin.

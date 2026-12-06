@@ -40,6 +40,7 @@ var routeAudit = map[string]auditing{
 	"POST /api/users":                                records("users:register_profile"),
 	"PATCH /api/users":                               records("users:update_profile"),
 	"PATCH /api/users/:id/admin/:is_admin":           records("users:grant_admin", "users:revoke_admin"),
+	"PATCH /api/users/:id/active/:is_active":         records("users:deactivate", "users:reactivate"),
 	"POST /api/organizations/:id/members":            records("users:assign_organization"),
 	"DELETE /api/organizations/:id/members/:user_id": records("users:unassign_organization"),
 
@@ -85,7 +86,7 @@ var routeAudit = map[string]auditing{
 	"GET /api/v2/system-users/:id/access-keys/:key_id": readOnly,
 }
 
-// auditing is one of: the action recorded, a reason for not recording, the version that will
+// auditing is one of: the actions recorded, a reason for not recording, the version that will
 // record, or nothing to record because the route changes no data.
 type auditing struct {
 	actions         []string

@@ -28,7 +28,7 @@ func New(cfg config.Config) (http.Handler, *gin.RouterGroup) {
 	})
 
 	api := router.Group("/api")
-	// Same as the Python version apart from the name. api-tester uses it to wait for the API.
+	// Same as the Python version apart from the name. apitest uses it to wait for the API.
 	api.GET("/health-check", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"message": "Health Check O.K. (Go)"})
 	})

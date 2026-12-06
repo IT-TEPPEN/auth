@@ -16,6 +16,8 @@ const (
 
 	actionCreate               = "users:create"
 	actionLock                 = "users:lock"
+	actionDeactivate           = "users:deactivate"
+	actionReactivate           = "users:reactivate"
 	actionSendVerificationCode = "users:send_verification_code"
 	actionVerifyEmail          = "users:verify_email"
 	actionChangePassword       = "users:change_password"
@@ -52,6 +54,7 @@ func accountFields(a *domain.Account) map[string]any {
 		"email_verified": a.EmailVerified(),
 		"is_admin":       a.IsAdmin(),
 		"is_locked":      a.Locked(),
+		"status":         a.Status().String(),
 	}
 	p := a.Profile()
 	if p == nil {

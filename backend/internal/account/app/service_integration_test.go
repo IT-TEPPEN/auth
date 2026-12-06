@@ -134,27 +134,60 @@ func (s *sentMail) linkCode(t *testing.T) string {
 	return body[start+5 : end]
 }
 
+// revokedSessions stands in for the session context.
+type revokedSessions struct {
+	mu       sync.Mutex
+	accounts []int64
+	err      error
+}
+
+func (r *revokedSessions) RevokeAll(_ context.Context, accountID int64) (int64, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.err != nil {
+		return 0, r.err
+	}
+	r.accounts = append(r.accounts, accountID)
+	return 2, nil
+}
+
+// noOrganizations stands in for the organization context, which has no organizations.
+type noOrganizations struct{}
+
+func (noOrganizations) Exists(context.Context, int64) (bool, error) { return false, nil }
+
+func (noOrganizations) NamesOf(context.Context, []int64) (map[int64]string, error) {
+	return map[int64]string{}, nil
+}
+
 type fixture struct {
 	svc      *app.Service
 	pool     *pgxpool.Pool
 	accounts *infra.Accounts
 	mail     *sentMail
 	audit    *auditEvents
+	sessions *revokedSessions
 }
 
 func newFixture(t *testing.T) fixture {
+	t.Helper()
+	return newFixtureWithAdmin(t, "")
+}
+
+// newFixtureWithAdmin sets the startup admin's email (APP_ADMIN_EMAIL).
+func newFixtureWithAdmin(t *testing.T, adminEmail string) fixture {
 	t.Helper()
 	pool := pg.Connect(t, pg.NewDatabase(t))
 	if _, err := database.Migrate(context.Background(), pool); err != nil {
 		t.Fatal(err)
 	}
 	db := database.NewDB(pool)
-	f := fixture{pool: pool, accounts: infra.NewAccounts(db), mail: &sentMail{}, audit: &auditEvents{}}
+	f := fixture{pool: pool, accounts: infra.NewAccounts(db), mail: &sentMail{}, audit: &auditEvents{}, sessions: &revokedSessions{}}
 	f.svc = app.NewService(app.Deps{
 		Tx: db, Locker: db, Accounts: f.accounts,
 		Attempts: infra.NewSignInAttempts(db), PasswordTokens: infra.NewPasswordTokens(db),
 		Codes: infra.NewVerificationCodes(db), Hasher: infra.Hasher{}, Notifier: f.mail, Audit: f.audit,
-		Organizations: organizations{}, APHost: "auth.example.com",
+		Sessions: f.sessions, Organizations: organizations{}, APHost: "auth.example.com", AdminEmail: adminEmail,
 	})
 	return f
 }
@@ -562,7 +595,7 @@ func TestUserChangesAreAudited(t *testing.T) {
 	}
 	details := map[string]string{
 		"users:create": "map[after:map[email:hanako@example.com email_verified:true employee_num:A001 first_name:花子 " +
-			"is_admin:false is_locked:false last_name:山田 organization_id:<nil> phs_number:<nil>]]",
+			"is_admin:false is_locked:false last_name:山田 organization_id:<nil> phs_number:<nil> status:active]]",
 		"users:grant_admin":           "map[after:map[is_admin:true] before:map[is_admin:false]]",
 		"users:assign_organization":   "map[after:map[organization_id:5] before:map[organization_id:<nil>]]",
 		"users:unassign_organization": "map[after:map[organization_id:<nil>] before:map[organization_id:5]]",

@@ -25,6 +25,7 @@ type Deps struct {
 	Notifier       port.Notifier
 	Audit          port.AuditLog
 	Organizations  port.OrganizationDirectory
+	Sessions       port.SessionRevoker
 	// AdminEmail (APP_ADMIN_EMAIL) is left out of user lists, as in the Python version.
 	AdminEmail string
 	// APHost is the host used in email links (AP_HOST).
@@ -118,6 +119,9 @@ func (s *Service) SignIn(ctx context.Context, email, plain string, from Origin) 
 	}
 	if a == nil {
 		return nil, fail(nil, domain.FailureEmailNotFound)
+	}
+	if !a.IsActive() {
+		return nil, fail(a, domain.FailureDeactivated)
 	}
 	if !a.CanSignIn() {
 		return nil, fail(a, domain.FailureLocked)
@@ -264,6 +268,10 @@ func (s *Service) SendPasswordResetLink(ctx context.Context, email string) (err 
 		}
 		return ErrEmailNotRegistered
 	}
+	// No mail for a deactivated account, but the same answer as for an active one (ADR-013).
+	if !a.IsActive() {
+		return nil
+	}
 	token, err := s.newPasswordToken(a.ID(), domain.PurposeResetPassword)
 	if err != nil {
 		return err
@@ -297,6 +305,12 @@ func (s *Service) ExchangeResetCode(ctx context.Context, rawCode string) (_ stri
 			return err
 		}
 		if t == nil {
+			return ErrPasswordTokenNotFound
+		}
+		// A link sent before the account was deactivated no longer works.
+		if a, err := s.d.Accounts.FindByID(ctx, t.AccountID()); err != nil {
+			return err
+		} else if a == nil || !a.IsActive() {
 			return ErrPasswordTokenNotFound
 		}
 		if err := s.d.PasswordTokens.Delete(ctx, code); err != nil {
@@ -338,7 +352,7 @@ func (s *Service) ResetPassword(ctx context.Context, rawToken, newPassword strin
 		if err != nil {
 			return err
 		}
-		if a == nil {
+		if a == nil || !a.IsActive() {
 			return ErrPasswordTokenNotFound
 		}
 		before := accountFields(a)

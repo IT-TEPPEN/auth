@@ -58,7 +58,7 @@ docker-logs: ## View Docker logs
 migrate: ## Apply database migrations (uses DB_PG_* or DATABASE_URL)
 	cd $(BACKEND_DIR) && go run ./cmd/server migrate
 
-test-integration: ## Run integration tests (migrations, legacy import, secrets kept out of logs) against PostgreSQL and the Python image (requires Docker)
+test-integration: ## Run integration tests (migrations, repositories, secrets kept out of logs) against PostgreSQL (requires Docker)
 	cd $(BACKEND_DIR) && go test -tags integration ./...
 
 lint: ## Run linters

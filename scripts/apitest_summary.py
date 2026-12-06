@@ -1,6 +1,6 @@
-"""Print api-tester progress as Markdown from its JUnit XML.
+"""Print apitest progress as Markdown from its JUnit XML.
 
-Usage: python scripts/compat_summary.py report.xml >> "$GITHUB_STEP_SUMMARY"
+Usage: python scripts/apitest_summary.py report.xml >> "$GITHUB_STEP_SUMMARY"
 """
 
 import sys
@@ -31,7 +31,7 @@ def main(path: str) -> None:
             total[k] += v
     target = total["passed"] + total["failed"]
 
-    print("## 現行 API との互換テスト（api-tester）")
+    print("## ほかのアプリとの約束のテスト（apitest）")
     print()
     print(f"**{total['passed']} / {target} 件が成功**（スキップ {total['skipped']} 件）")
     print()

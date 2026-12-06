@@ -216,3 +216,52 @@ func TestProfileOperations(t *testing.T) {
 		t.Errorf("SetAdmin: %v", err)
 	}
 }
+
+func TestDeactivateAndReactivate(t *testing.T) {
+	a, err := SignUp(id(1), mustEmail(t, "a@example.com"), hash("h"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.IsActive() || a.Status() != value.StatusActive || a.DeactivatedAt() != nil {
+		t.Fatalf("新しいアカウントが有効ではありません: %+v", a.Snapshot())
+	}
+
+	now := time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC)
+	if !a.Deactivate(now) {
+		t.Fatal("Deactivate が変化を返しません")
+	}
+	if a.IsActive() || a.Status() != value.StatusDeactivated || !a.DeactivatedAt().Equal(now) {
+		t.Fatalf("無効になっていません: %+v", a.Snapshot())
+	}
+	if a.Deactivate(now.Add(time.Hour)) || !a.DeactivatedAt().Equal(now) {
+		t.Error("無効なアカウントをもう一度無効にすると、時刻が変わります")
+	}
+	// The lock is separate: a deactivated account is not locked.
+	if !a.CanSignIn() {
+		t.Error("無効にするとロックもかかります")
+	}
+
+	restored := RestoreAccount(a.Snapshot())
+	if restored.IsActive() || !restored.DeactivatedAt().Equal(now) {
+		t.Errorf("復元で無効の状態が失われます: %+v", restored.Snapshot())
+	}
+
+	if !a.Reactivate() || !a.IsActive() || a.DeactivatedAt() != nil {
+		t.Fatalf("有効に戻りません: %+v", a.Snapshot())
+	}
+	if a.Reactivate() {
+		t.Error("有効なアカウントを有効に戻すと、変化を返します")
+	}
+}
+
+func TestDeactivateKeepsAdminAndProfile(t *testing.T) {
+	a, err := NewAdmin(id(1), mustEmail(t, "a@example.com"), hash("h"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Deactivate(time.Now())
+	a.Reactivate()
+	if !a.IsAdmin() || a.Profile() == nil {
+		t.Errorf("無効にして戻すと、管理者の権限かユーザー情報が失われます: %+v", a.Snapshot())
+	}
+}

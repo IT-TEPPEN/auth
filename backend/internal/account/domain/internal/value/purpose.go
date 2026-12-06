@@ -61,6 +61,8 @@ var (
 	FailureEmailNotFound     = FailureReason{value: "email not found"}
 	FailurePasswordIncorrect = FailureReason{value: "incorrect password"}
 	FailureLocked            = FailureReason{value: "account locked"}
+	// FailureDeactivated is not in the Python version, which cannot deactivate accounts (ADR-013).
+	FailureDeactivated = FailureReason{value: "account deactivated"}
 )
 
 func (r FailureReason) String() string { return r.value }

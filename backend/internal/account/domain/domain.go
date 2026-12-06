@@ -27,6 +27,7 @@ type (
 	TokenSecret          = value.TokenSecret
 	PasswordTokenPurpose = value.PasswordTokenPurpose
 	FailureReason        = value.FailureReason
+	AccountStatus        = value.AccountStatus
 	Profile              = value.Profile
 	ProfileInput         = value.ProfileInput
 	NewUserInput         = value.NewUserInput
@@ -44,7 +45,15 @@ var (
 	FailureEmailNotFound     = value.FailureEmailNotFound
 	FailurePasswordIncorrect = value.FailurePasswordIncorrect
 	FailureLocked            = value.FailureLocked
+	FailureDeactivated       = value.FailureDeactivated
 )
+
+var (
+	StatusActive      = value.StatusActive
+	StatusDeactivated = value.StatusDeactivated
+)
+
+func ParseAccountStatus(s string) (AccountStatus, error) { return value.ParseAccountStatus(s) }
 
 func NewID(v int64) (ID, error) { return value.NewID(v) }
 
@@ -125,6 +134,7 @@ var (
 	ErrInvalidPasswordHash  = value.ErrInvalidPasswordHash
 	ErrInvalidSixDigitCode  = value.ErrInvalidSixDigitCode
 	ErrInvalidTokenSecret   = value.ErrInvalidTokenSecret
+	ErrInvalidAccountStatus = value.ErrInvalidAccountStatus
 	ErrDuplicateEmail       = model.ErrDuplicateEmail
 	ErrDuplicateEmployeeNum = model.ErrDuplicateEmployeeNum
 	ErrProfileExists        = model.ErrProfileExists

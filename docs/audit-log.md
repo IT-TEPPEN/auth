@@ -11,13 +11,13 @@
 | --- | --- |
 | `actor_type`・`actor_id` | `user`（サインインしたユーザー）・`anonymous`（サインインしていない人）・`system`（サーバー自身）・`system_user` |
 | `target_type`・`target_id` | `users/<ユーザー ID>`・`sessions/<セッションのキー>` など |
-| `details` の `before`・`after` | 変わった項目だけ。アカウントの項目は `email`・`email_verified`・`is_admin`・`is_locked`・`employee_num`・`last_name`・`first_name`・`phs_number`・`organization_id`。パスワードは残さない |
+| `details` の `before`・`after` | 変わった項目だけ。アカウントの項目は `email`・`email_verified`・`is_admin`・`is_locked`・`status`・`employee_num`・`last_name`・`first_name`・`phs_number`・`organization_id`。パスワードは残さない |
 
 ## 認証（`auth:`）
 
 | 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
 | --- | --- | --- | --- | --- |
-| `auth:sign_in` | サインイン | 成功は本人、失敗は `anonymous` | `email_not_found`・`incorrect_password`・`account_locked` | 失敗のとき `email` |
+| `auth:sign_in` | サインイン | 成功は本人、失敗は `anonymous` | `email_not_found`・`incorrect_password`・`account_locked`・`account_deactivated` | 失敗のとき `email` |
 | `auth:sign_out` | サインアウト（セッションが消えたときだけ） | 本人 | | |
 
 ## ユーザー（`users:`）
@@ -36,6 +36,7 @@
 | `users:update_profile` | ユーザー情報の変更 | 本人 | | 変わった項目の前後 |
 | `users:grant_admin`・`users:revoke_admin` | 管理者権限の付け外し | 管理者 | | `is_admin` の前後 |
 | `users:assign_organization`・`users:unassign_organization` | 組織への割り当てと外し | 管理者 | | `organization_id` の前後 |
+| `users:deactivate`・`users:reactivate` | ユーザーの無効化と、有効に戻す（変わったときだけ。ADR-013） | 管理者 | | `status` の前後。無効化では、取り消したセッションの数（`revoked_sessions`） |
 
 ## セッション（`sessions:`）
 

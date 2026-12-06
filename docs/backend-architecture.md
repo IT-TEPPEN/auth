@@ -14,7 +14,7 @@ backend/
     │                    ユーザー情報と管理者権限（/api/users）、組織への割り当て（/api/organizations/{id}/members）
     │   ├── domain/      domain.go（入り口）、internal/: value・model・policy・notification・repository
     │   ├── app/         app.go（入り口）、internal/: port（ハッシュ・通知・トランザクション・ロック）・usecase
-    │   ├── infra/       infra.go（入り口）、internal/: postgres・password（argon2id と移行したパスワード）・mail
+    │   ├── infra/       infra.go（入り口）、internal/: postgres・password（argon2id と古い形式のパスワード）・mail
     │   └── httpapi/     httpapi.go（入り口）、internal/: handler（/api/auth のうち account の分、/api/users、組織のメンバー）・errmap（UAU・UUI）
     ├── session/         サインイン状態: トークンの発行・確認・リフレッシュ・サインアウト、JWKS
     │   ├── domain/      domain.go、internal/: value（アカウントの ID・セッションを区別する値・宛先・セッションを特定する組・トークンの持ち主・システムユーザーの持ち主・一時トークンの値）・model（リフレッシュセッション、一時トークン）・claims（トークンの中身と検証のエラー。システムユーザー用を含む）・repository
@@ -45,7 +45,6 @@ backend/
     │   ├── secret/      乱数とハッシュ（I/O をしない）
     │   ├── derrors/     エラーに操作名を付ける
     │   └── pgtest/      結合テスト用の PostgreSQL（Testcontainers）
-    ├── legacy/          Python 版からのデータ移行（切り替えが終われば消す）
     └── archtest/        依存のルールのテスト
 ```
 
@@ -110,4 +109,4 @@ ADR-007 の「1.1 層の中」のとおり。どの層も、入り口（`domain.
 | `infra` | 結合テスト（Testcontainers の PostgreSQL） |
 | `httpapi`・`platform/httpx` | 単体テスト |
 | 依存 | `archtest` |
-| 全体 | `api-tester`（Python 版と同じ動きかを、HTTP で外から確かめる） |
+| 全体 | `apitest`（ほかのアプリとの約束を守っているかを、HTTP で外から確かめる） |
