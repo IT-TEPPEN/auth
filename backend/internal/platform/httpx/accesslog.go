@@ -1,8 +1,7 @@
 package httpx
 
 import (
-	"fmt"
-	"io"
+	"log/slog"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -11,29 +10,27 @@ import (
 // Paths called every few seconds by the load balancer; they would bury the other lines.
 var unloggedPaths = map[string]bool{"/health": true, "/api/health-check": true}
 
-// requestLog writes one line per request in gin's default layout, but never the query string:
-// it carries secrets (the password reset code in /vaildate-password-reset-code?code= and
-// /api/validate-code?code=) and personal data (/api/users?email=). A routed request is logged by
-// its route ("/api/users/:id"), anything else by its path alone.
-func requestLog(out io.Writer) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		if unloggedPaths[c.Request.URL.Path] {
-			c.Next()
-			return
-		}
-		start := time.Now()
+// requestLog writes one line per request with a fixed set of fields (an allowlist, ADR-012). The
+// query string, body and headers other than User-Agent are never logged: the query string carries
+// secrets such as the password reset code (/vaildate-password-reset-code?code=). A routed request
+// is logged by its route ("/api/users/:id"), anything else by its path alone.
+func requestLog(c *gin.Context) {
+	if unloggedPaths[c.Request.URL.Path] {
 		c.Next()
-		path := c.FullPath()
-		if path == "" {
-			path = c.Request.URL.Path
-		}
-		fmt.Fprintf(out, "[GIN] %s | %3d | %13v | %15s | %-7s %q\n",
-			start.Format("2006/01/02 - 15:04:05"),
-			c.Writer.Status(),
-			time.Since(start),
-			c.ClientIP(),
-			c.Request.Method,
-			path,
-		)
+		return
 	}
+	start := time.Now()
+	c.Next()
+	route := c.FullPath()
+	if route == "" {
+		route = c.Request.URL.Path
+	}
+	slog.InfoContext(c, "request",
+		slog.String("method", c.Request.Method),
+		slog.String("route", route),
+		slog.Int("status", c.Writer.Status()),
+		slog.Int64("duration_ms", time.Since(start).Milliseconds()),
+		slog.String("ip", c.ClientIP()),
+		slog.String("user_agent", c.Request.UserAgent()),
+	)
 }

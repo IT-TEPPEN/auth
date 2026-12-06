@@ -3,7 +3,7 @@ package usecase
 import (
 	"context"
 	"fmt"
-	"log"
+	"log/slog"
 
 	"github.com/IT-TEPPEN/auth/internal/account/domain"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
@@ -53,9 +53,9 @@ func (s *Service) EnsureAdmin(ctx context.Context, email, plain string) (_ Admin
 		return AdminResult{}, err
 	}
 	if result.AccountCreated {
-		log.Printf("管理者のアカウントを作りました: %s", email)
+		slog.InfoContext(ctx, "管理者のアカウントを作りました", slog.String("email", email))
 	} else if result.ProfileCreated {
-		log.Printf("管理者のユーザー情報を作りました: %s", email)
+		slog.InfoContext(ctx, "管理者のユーザー情報を作りました", slog.String("email", email))
 	}
 	return result, nil
 }

@@ -146,4 +146,6 @@ FastAPI の形に合わせる。
 
 API は **ポート 8000** で待ち受ける。
 
-Go 版だけの設定: `SMTP_TLS_VERIFY=true` で、STARTTLS のときに SMTP サーバーの証明書を検証する（Python 版は検証しない）。
+Go 版だけの設定:
+- `SMTP_TLS_VERIFY=true` で、STARTTLS のときに SMTP サーバーの証明書を検証する（Python 版は検証しない）。
+- `LOG_FORMAT` でログの形を選ぶ。`text`（既定）か `json`。それ以外の値では起動しない（ADR-012）。

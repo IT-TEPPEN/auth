@@ -9,7 +9,7 @@ import (
 	"crypto/tls"
 	"encoding/base64"
 	"fmt"
-	"log"
+	"log/slog"
 	"mime"
 	"net"
 	"net/smtp"
@@ -37,7 +37,7 @@ func NewSMTPSender(cfg config.MailConfig) *SMTPSender {
 // Without SMTP_HOST or MAIL_FROM, Send logs the email instead (as the Python version does).
 func (s *SMTPSender) Send(ctx context.Context, m Message) error {
 	if s.cfg.SMTPHost == "" || s.cfg.From == "" {
-		log.Printf("SMTP_HOST, MAIL_FROM が未設定のため、メールを送りません: to=%s subject=%s", m.To, m.Subject)
+		slog.InfoContext(ctx, "SMTP_HOST, MAIL_FROM が未設定のため、メールを送りません", slog.String("to", m.To), slog.String("subject", m.Subject))
 		return nil
 	}
 	addr := net.JoinHostPort(s.cfg.SMTPHost, s.cfg.SMTPPort)
@@ -82,7 +82,7 @@ func (s *SMTPSender) Send(ctx context.Context, m Message) error {
 	if err := w.Close(); err != nil {
 		return err
 	}
-	log.Printf("メールを送りました: to=%s subject=%s", m.To, m.Subject)
+	slog.InfoContext(ctx, "メールを送りました", slog.String("to", m.To), slog.String("subject", m.Subject))
 	return c.Quit()
 }
 

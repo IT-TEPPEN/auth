@@ -12,6 +12,8 @@ import (
 
 type Config struct {
 	Port string
+	// LogFormat (LOG_FORMAT) is "text" (default) or "json".
+	LogFormat string
 	// FrontendDir holds the built frontend. Empty disables static files.
 	FrontendDir string
 	// LegacyDatabaseURL (LEGACY_DATABASE_URL) is the Python version's database. When set, the
@@ -63,6 +65,7 @@ type MailConfig struct {
 
 func Load() Config {
 	return Config{
+		LogFormat:          os.Getenv("LOG_FORMAT"),
 		Port:               getenv("PORT", "8080"),
 		FrontendDir:        getenv("FRONTEND_DIR", "./frontend/dist"),
 		LegacyDatabaseURL:  os.Getenv("LEGACY_DATABASE_URL"),
