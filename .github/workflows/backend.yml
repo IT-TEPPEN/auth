@@ -8,6 +8,7 @@ on:
       - "backend/**"
       - "frontend/**"
       - "scripts/**"
+      - "apitest/**"
       - "Dockerfile"
       - ".dockerignore"
       - ".github/workflows/backend.yml"
@@ -31,9 +32,8 @@ jobs:
       # Known vulnerabilities reachable from our code, in dependencies and the Go version
       - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
       - run: go test ./...
-      # Migrations, the data migration and secrets kept out of the logs (cmd/server), against
-      # PostgreSQL and the Python version's image
-      - name: Integration test (PostgreSQL + Python image)
+      # Migrations and secrets kept out of the logs (cmd/server), against PostgreSQL
+      - name: Integration test (PostgreSQL)
         run: go test -tags integration ./...
 
   # Upgrade from the latest published version, roll back to it and upgrade again (ADR-014). A
@@ -61,6 +61,7 @@ jobs:
         run: python scripts/rollback_check.py
 
   compat-test:
+    # The job name is a required status check; keep it.
     name: Compatibility test (api-tester)
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -69,107 +70,34 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # IT-TEPPEN/authentication is private. Without the AUTHENTICATION_REPO_TOKEN secret,
-      # this job only prints a warning.
-      - name: Check token
-        id: token
-        env:
-          TOKEN: ${{ secrets.AUTHENTICATION_REPO_TOKEN }}
-        run: |
-          if [ -n "$TOKEN" ]; then
-            echo "ok=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::warning::Secrets に AUTHENTICATION_REPO_TOKEN が登録されていないため、互換テストを省略しました。"
-            echo "ok=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      # Run the tests written against the Python version on the Go version
-      - uses: actions/checkout@v4
-        if: steps.token.outputs.ok == 'true'
-        with:
-          repository: IT-TEPPEN/authentication
-          ref: s-v1
-          path: authentication
-          sparse-checkout: api-tester
-          token: ${{ secrets.AUTHENTICATION_REPO_TOKEN }}
-
       # The image that is deployed: the Go server and the built frontend
       - name: Build image
-        if: steps.token.outputs.ok == 'true'
         run: docker build -t "$TARGET_IMAGE" .
 
       - uses: actions/setup-python@v5
-        if: steps.token.outputs.ok == 'true'
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: authentication/api-tester/requirements.txt
+          cache-dependency-path: apitest/requirements.txt
 
-      - name: Install api-tester
-        if: steps.token.outputs.ok == 'true'
-        run: pip install -r authentication/api-tester/requirements.txt psycopg2-binary
+      - name: Install apitest
+        run: pip install -r apitest/requirements.txt
 
-      - uses: actions/setup-go@v5
-        if: steps.token.outputs.ok == 'true'
-        with:
-          go-version-file: backend/go.mod
-          cache-dependency-path: backend/go.sum
-
-      # Data created through the Python version's API must import with import-legacy, and the Go
-      # version must accept the passwords and tokens issued before the cutover (required).
-      # Production runs 0.0.12 (no system users); 0.0.18 is the last Python version.
-      - name: Legacy data import check, production version 0.0.12 (required)
-        if: steps.token.outputs.ok == 'true'
-        env:
-          API_TESTER_DIR: authentication/api-tester
-          TARGET_IMAGE: iteppen/auth-back:0.0.12
-        run: python scripts/legacy_import_check.py
-
-      - name: Legacy data import check, last version 0.0.18 (required)
-        if: steps.token.outputs.ok == 'true'
-        env:
-          API_TESTER_DIR: authentication/api-tester
-          TARGET_IMAGE: iteppen/auth-back:0.0.18
-        run: python scripts/legacy_import_check.py
-
-      # Startup and health check are already required
-      - name: Startup check (required)
-        if: steps.token.outputs.ok == 'true'
-        working-directory: authentication/api-tester
-        run: pytest "tests/base/test_health_check.py::test_正常系_ヘルスチェックが200を返す"
-
-      # Every API of the Python version is ported, so the whole suite must pass (required)
-      - name: Full suite (required)
-        if: steps.token.outputs.ok == 'true'
-        working-directory: authentication/api-tester
+      # The contract with other apps and libraries, checked over HTTP only (required)
+      - name: apitest
+        working-directory: apitest
         run: pytest -n 4 -q --junitxml=report.xml --html=report.html --self-contained-html
 
-      # Same requests to the published Python version and the Go version; any difference not in
-      # scripts/compat_known_differences.json fails (required)
-      - name: Compare with the Python version (required)
-        if: always() && steps.token.outputs.ok == 'true'
-        env:
-          API_TESTER_DIR: authentication/api-tester
-          PYTHON_IMAGE: iteppen/auth-back:0.0.18
-          COMPAT_OUT_DIR: compat-diff
-        run: python scripts/compat_diff.py
-
       - name: Summarize
-        if: always() && steps.token.outputs.ok == 'true'
+        if: always()
         run: |
-          if [ -f authentication/api-tester/report.xml ]; then
-            python scripts/compat_summary.py authentication/api-tester/report.xml >> "$GITHUB_STEP_SUMMARY"
-          fi
-          if [ -f compat-diff/compat-diff.md ]; then
-            head -c 60000 compat-diff/compat-diff.md >> "$GITHUB_STEP_SUMMARY"
+          if [ -f apitest/report.xml ]; then
+            python scripts/apitest_summary.py apitest/report.xml >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Upload report
-        if: always() && steps.token.outputs.ok == 'true'
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: compat-test-report
-          path: |
-            authentication/api-tester/report.html
-            compat-diff/compat-diff.md
-            compat-diff/compat-diff.json
+          path: apitest/report.html

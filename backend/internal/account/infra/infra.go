@@ -33,13 +33,9 @@ func NewVerificationCodes(db *database.DB) *VerificationCodes {
 
 type Hasher = password.Hasher
 
-// Legacy converts a Python version salt and hash into the stored format (used by the data migration).
+// Legacy converts a Python version salt and hash into the stored format. Accounts imported at the
+// cutover keep that format until their next sign-in rehashes it.
 func Legacy(salt, sha256Hex string) string { return password.Legacy(salt, sha256Hex) }
-
-// Verify is used by the data migration check.
-func Verify(encoded, plain string) (ok, needsRehash bool, err error) {
-	return password.Verify(encoded, plain)
-}
 
 // Email (internal/mail)
 

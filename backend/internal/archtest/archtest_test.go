@@ -18,7 +18,7 @@ import (
 const module = "github.com/IT-TEPPEN/auth"
 
 // packages directly under internal that are not contexts
-var nonContexts = map[string]bool{"platform": true, "legacy": true, "archtest": true}
+var nonContexts = map[string]bool{"platform": true, "archtest": true}
 
 var layers = map[string]bool{"domain": true, "app": true, "infra": true, "httpapi": true}
 
@@ -82,8 +82,6 @@ func allowed(from, to where, toPath string) bool {
 	switch {
 	case from.top == "platform":
 		return to.top == "platform"
-	case from.top == "legacy":
-		return to.top == "platform" || (isContext(to.top) && to.layer == "infra")
 	case from.top == "archtest":
 		return false
 	}
@@ -268,8 +266,6 @@ func TestRulesDetectViolations(t *testing.T) {
 		{"account/app", "platform/derrors", true},
 		{"account/app/internal/usecase", "platform/derrors", true},
 		{"platform/mail", "account/domain", false},
-		{"legacy", "account/infra", true},
-		{"legacy", "account/app", false},
 		{"account/app", "account/domain/internal/model", false},
 		{"account/infra", "account/domain/internal/value", false},
 		{"account/domain", "account/domain/internal/model", true},
