@@ -195,7 +195,7 @@ func (u *SystemUser) IssueAccessKey(id value.AccessKeyID, name value.AccessKeyNa
 	if id.IsZero() {
 		return nil, value.ErrInvalidAccessKeyID
 	}
-	if secret.String() == "" {
+	if secret.Reveal() == "" {
 		return nil, value.ErrInvalidAccessKeySecret
 	}
 	if createdBy.IsZero() {

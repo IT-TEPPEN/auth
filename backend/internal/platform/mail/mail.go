@@ -25,6 +25,10 @@ type Message struct {
 	Body    string
 }
 
+type Sender interface {
+	Send(ctx context.Context, m Message) error
+}
+
 // SMTPSender sends emails over SMTP with STARTTLS.
 type SMTPSender struct {
 	cfg config.MailConfig

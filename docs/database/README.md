@@ -99,7 +99,7 @@ server import-legacy            # 本番の移行
 
 | テスト | 内容 |
 | --- | --- |
-| `go test -tags integration ./internal/...`（`make test-integration`） | PostgreSQL と Python 版のイメージで、マイグレーションとデータ移行を確かめる。移行元は Python 版の Alembic で作り、代表的なデータを入れる |
+| `go test -tags integration ./...`（`make test-integration`） | PostgreSQL と Python 版のイメージで、マイグレーションとデータ移行を確かめる。ログに秘密が出ないこと（`cmd/server`）も確かめる。移行元は Python 版の Alembic で作り、代表的なデータを入れる |
 | `scripts/legacy_import_check.py` | Python 版の API で実際にデータを作り、移せることを確かめる（ID の形式や日時の文字列など、Python 版が実際に保存する形で確かめるため）。移した後に Go 版を起動し、移行前のパスワード・ブラウザのトークン・他アプリのトークンがそのまま使えることも確かめる。CI では 0.0.12（本番）と 0.0.18 の両方で実行する |
 
 どちらも CI の Backend ワークフローで実行する。

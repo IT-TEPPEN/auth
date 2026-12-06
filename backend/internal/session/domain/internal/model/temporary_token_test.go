@@ -10,8 +10,8 @@ import (
 
 func TestTemporaryToken(t *testing.T) {
 	sec, err := value.NewTemporaryTokenSecret(strings.Repeat("a", value.TemporaryTokenSecretRandomLength))
-	if err != nil || len(sec.String()) != 256 || !strings.HasPrefix(sec.String(), "TEMPORARY-TOKEN-") {
-		t.Fatalf("secret %q, %v", sec.String(), err)
+	if err != nil || len(sec.Reveal()) != 256 || !strings.HasPrefix(sec.Reveal(), "TEMPORARY-TOKEN-") {
+		t.Fatalf("secret %q, %v", sec.Reveal(), err)
 	}
 	id, _ := value.NewSystemUserID("sysuser-abcd1234")
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)

@@ -135,7 +135,7 @@ auth/
 
 ```bash
 cd backend && go test ./...                          # 単体テストと依存のルール（archtest）
-cd backend && go test -tags integration ./internal/... # 結合テスト（Docker が必要）
+cd backend && go test -tags integration ./...            # 結合テスト（Docker が必要）
 ```
 
 ## 技術仕様

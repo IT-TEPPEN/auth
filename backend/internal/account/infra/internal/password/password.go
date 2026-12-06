@@ -125,7 +125,7 @@ func (Hasher) Hash(ctx context.Context, p domain.Password) (_ domain.PasswordHas
 	if err := ctx.Err(); err != nil {
 		return domain.PasswordHash{}, err
 	}
-	h, err := Hash(p.Plain())
+	h, err := Hash(p.Reveal())
 	if err != nil {
 		return domain.PasswordHash{}, err
 	}
@@ -137,5 +137,5 @@ func (Hasher) Verify(ctx context.Context, hash domain.PasswordHash, plain string
 	if err := ctx.Err(); err != nil {
 		return false, false, err
 	}
-	return Verify(hash.String(), plain)
+	return Verify(hash.Reveal(), plain)
 }

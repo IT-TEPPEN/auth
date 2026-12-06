@@ -98,6 +98,28 @@ func connectAndMigrate(ctx context.Context, cfg config.Config) *pgxpool.Pool {
 }
 
 func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool) {
+	// Before EnsureAdmin (in newApp), which would make the database non-empty.
+	if cfg.LegacyDatabaseURL != "" {
+		importOnStartup(ctx, cfg.LegacyDatabaseURL, pool)
+	}
+	router, err := newApp(ctx, cfg, pool, mail.NewSMTPSender(cfg.Mail))
+	if err != nil {
+		fatal("起動の準備に失敗しました", errAttr(err))
+	}
+
+	ln, err := net.Listen("tcp", ":"+cfg.Port)
+	if err != nil {
+		fatal("Failed to start server", errAttr(err))
+	}
+	slog.Info("Starting server on port "+cfg.Port, slog.String("port", cfg.Port))
+	if err := httpx.Serve(ctx, ln, router); err != nil {
+		fatal("Server stopped with an error", errAttr(err))
+	}
+	slog.Info("Server stopped")
+}
+
+// newApp wires the contexts and runs the startup tasks. Tests pass their own mail sender.
+func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender mail.Sender) (http.Handler, error) {
 	db := database.NewDB(pool)
 
 	members := &memberReader{}
@@ -117,7 +139,7 @@ func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool) {
 		PasswordTokens: accountinfra.NewPasswordTokens(db),
 		Codes:          accountinfra.NewVerificationCodes(db),
 		Hasher:         accountinfra.Hasher{},
-		Notifier:       accountinfra.NewMailNotifier(mail.NewSMTPSender(cfg.Mail)),
+		Notifier:       accountinfra.NewMailNotifier(sender),
 		APHost:         cfg.Mail.APHost,
 		Organizations:  organizationDirectory{organizations: organizations},
 		AdminEmail:     cfg.AdminEmail,
@@ -144,39 +166,24 @@ func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool) {
 		TemporaryTokens: temporaryTokens,
 	})
 
-	// Before EnsureAdmin, which would make the database non-empty.
-	if cfg.LegacyDatabaseURL != "" {
-		importOnStartup(ctx, cfg.LegacyDatabaseURL, pool)
-	}
-
 	// Startup tasks, as in the Python version.
 	if _, err := accounts.EnsureAdmin(ctx, cfg.AdminEmail, cfg.AdminPassword); err != nil {
-		fatal("管理者を用意できません", errAttr(err))
+		return nil, fmt.Errorf("管理者を用意できません: %w", err)
 	}
 	if err := sessioninfra.DeleteExpiredKeys(ctx, pool); err != nil {
-		fatal("期限切れの署名の鍵を削除できません", errAttr(err))
+		return nil, fmt.Errorf("期限切れの署名の鍵を削除できません: %w", err)
 	}
 	if err := sessionRepo.DeleteExpired(ctx); err != nil {
-		fatal("期限切れのセッションを削除できません", errAttr(err))
+		return nil, fmt.Errorf("期限切れのセッションを削除できません: %w", err)
 	}
 	if err := temporaryTokens.DeleteExpired(ctx); err != nil {
-		fatal("期限切れの一時トークンを削除できません", errAttr(err))
+		return nil, fmt.Errorf("期限切れの一時トークンを削除できません: %w", err)
 	}
 
 	sites := siteapp.NewService(siteapp.Deps{Sites: siteinfra.NewSites(db), Pages: siteinfra.NewPageReader()})
-	router := newRouter(cfg, services{
+	return newRouter(cfg, services{
 		accounts: accounts, sessions: sessions, organizations: organizations, sites: sites, systemUsers: systemUsers,
-	})
-
-	ln, err := net.Listen("tcp", ":"+cfg.Port)
-	if err != nil {
-		fatal("Failed to start server", errAttr(err))
-	}
-	slog.Info("Starting server on port "+cfg.Port, slog.String("port", cfg.Port))
-	if err := httpx.Serve(ctx, ln, router); err != nil {
-		fatal("Server stopped with an error", errAttr(err))
-	}
-	slog.Info("Server stopped")
+	}), nil
 }
 
 type services struct {

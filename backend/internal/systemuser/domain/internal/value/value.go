@@ -221,7 +221,7 @@ func NewAccessKeySecret(random string) (AccessKeySecret, error) {
 	return AccessKeySecret{value: accessKeySecretPrefix + random}, nil
 }
 
-func (s AccessKeySecret) String() string { return s.value }
+func (s AccessKeySecret) Reveal() string { return s.value }
 
 func (s AccessKeySecret) Hash() AccessKeyHash { return HashAccessKey(s.value) }
 

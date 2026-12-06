@@ -52,11 +52,11 @@ func VerificationCodeIssued(to value.Email, code value.SixDigitCode) Notificatio
 	return Notification{to: to.String(), subject: "メールアドレスの検証用コードの通知",
 		body: "あなたのメールアドレスで新規ユーザが作成されました。\n" +
 			"メールアドレスの検証が必要なため、サイトで以下の6桁のコードを入力してください。\n\n" +
-			"コード: [" + code.String() + "]\n" +
+			"コード: [" + code.Reveal() + "]\n" +
 			"有効期限は10分間です。"}
 }
 
 // PasswordSetupLink keeps the Python version's spelling.
 func PasswordSetupLink(host string, code value.TokenSecret) string {
-	return "http://" + host + "/vaildate-password-reset-code?code=" + code.String()
+	return "http://" + host + "/vaildate-password-reset-code?code=" + code.Reveal()
 }
