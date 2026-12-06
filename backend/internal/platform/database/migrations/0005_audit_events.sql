@@ -1,3 +1,4 @@
+-- rollback-to: 0004_email_case_insensitive
 -- Audit log (ADR-012). Owned by the audit context; other contexts write through it.
 -- Actors and targets are kept as text with no foreign keys: rows must outlive the users,
 -- sessions and other things they name, and some IDs are not numbers.

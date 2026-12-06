@@ -36,6 +36,30 @@ jobs:
       - name: Integration test (PostgreSQL + Python image)
         run: go test -tags integration ./...
 
+  # Upgrade from the latest published version, roll back to it and upgrade again (ADR-014). A
+  # migration that the previous version cannot run with fails here, before the release.
+  rollback-test:
+    name: Rollback test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Find the latest published version
+        id: previous
+        run: |
+          latest=$(git ls-remote --tags --refs origin 'v*' | sed 's|.*refs/tags/v||' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+          echo "image=iteppen/auth:$latest" >> "$GITHUB_OUTPUT"
+      - run: docker build -t auth-go:ci .
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests
+      - name: Rollback check (required)
+        env:
+          PREVIOUS_IMAGE: ${{ steps.previous.outputs.image }}
+          TARGET_IMAGE: auth-go:ci
+        run: python scripts/rollback_check.py
+
   compat-test:
     name: Compatibility test (api-tester)
     runs-on: ubuntu-latest
