@@ -39,6 +39,7 @@ var routeAudit = map[string]auditing{
 	"POST /api/users":                                planned("1.2.0 #4"),
 	"PATCH /api/users":                               planned("1.2.0 #4"),
 	"PATCH /api/users/:id/admin/:is_admin":           planned("1.2.0 #4"),
+	"PATCH /api/users/:id/active/:is_active":         records("users:deactivate", "users:reactivate"),
 	"POST /api/organizations/:id/members":            planned("1.2.0 #4"),
 	"DELETE /api/organizations/:id/members/:user_id": planned("1.2.0 #4"),
 
@@ -84,15 +85,18 @@ var routeAudit = map[string]auditing{
 	"GET /api/v2/system-users/:id/access-keys/:key_id": readOnly,
 }
 
-// auditing is one of: the action recorded, a reason for not recording, the version that will
+// auditing is one of: the actions recorded, a reason for not recording, the version that will
 // record, or nothing to record because the route changes no data.
-type auditing struct{ action, exempt, planned string }
+type auditing struct {
+	actions         []string
+	exempt, planned string
+}
 
 var readOnly = auditing{}
 
-func records(action string) auditing { return auditing{action: action} }
-func exempt(reason string) auditing  { return auditing{exempt: reason} }
-func planned(in string) auditing     { return auditing{planned: in} }
+func records(actions ...string) auditing { return auditing{actions: actions} }
+func exempt(reason string) auditing      { return auditing{exempt: reason} }
+func planned(in string) auditing         { return auditing{planned: in} }
 
 func TestEveryRouteDecidesItsAuditRecord(t *testing.T) {
 	routes := httpx.Routes(newRouter(config.Config{}, services{}))
@@ -124,8 +128,10 @@ func TestRouteAuditActionsExist(t *testing.T) {
 		t.Fatal("no action constants found")
 	}
 	for r, a := range routeAudit {
-		if a.action != "" && !defined[a.action] {
-			t.Errorf("%s: 操作 %q を定義しているユースケースがありません", r, a.action)
+		for _, action := range a.actions {
+			if !defined[action] {
+				t.Errorf("%s: 操作 %q を定義しているユースケースがありません", r, action)
+			}
 		}
 	}
 }

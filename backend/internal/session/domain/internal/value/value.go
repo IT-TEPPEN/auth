@@ -105,8 +105,10 @@ type Subject struct {
 	Email         string
 	EmailVerified bool
 	IsAdmin       bool
-	Profile       *SubjectProfile // nil until the profile is registered
-	Organization  *Organization   // nil if the user belongs to no organization
+	// Deactivated accounts get no tokens (ADR-013). The zero value is an active account.
+	Deactivated  bool
+	Profile      *SubjectProfile // nil until the profile is registered
+	Organization *Organization   // nil if the user belongs to no organization
 }
 
 // Initialized reports whether the profile is registered. Tokens for other applications need it.

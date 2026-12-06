@@ -149,3 +149,17 @@ func TestParsePasswordTokenPurpose(t *testing.T) {
 		}
 	}
 }
+
+func TestParseAccountStatus(t *testing.T) {
+	for _, s := range []AccountStatus{StatusActive, StatusDeactivated} {
+		got, err := ParseAccountStatus(s.String())
+		if err != nil || got != s {
+			t.Errorf("ParseAccountStatus(%q) = %v, %v", s, got, err)
+		}
+	}
+	for _, s := range []string{"", "deleted", "Active"} {
+		if _, err := ParseAccountStatus(s); !errors.Is(err, ErrInvalidAccountStatus) {
+			t.Errorf("ParseAccountStatus(%q): err = %v", s, err)
+		}
+	}
+}

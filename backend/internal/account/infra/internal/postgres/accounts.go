@@ -20,7 +20,7 @@ var _ domain.Repository = (*Accounts)(nil)
 func NewAccounts(db *database.DB) *Accounts { return &Accounts{db: db} }
 
 const accountSelect = `
-SELECT u.id, u.email, u.email_verified, u.password_hash, u.is_admin, u.is_locked, u.locked_at,
+SELECT u.id, u.email, u.email_verified, u.password_hash, u.is_admin, u.is_locked, u.locked_at, u.deactivated_at,
        p.employee_num, p.last_name, p.first_name, p.phs_number, p.organization_id
   FROM users u LEFT JOIN user_profiles p ON p.user_id = u.id `
 
@@ -31,7 +31,7 @@ func scanAccount(row pgx.Row) (*domain.Account, error) {
 		phs                              *string
 		orgID                            *int64
 	)
-	err := row.Scan(&s.ID, &s.Email, &s.EmailVerified, &s.PasswordHash, &s.IsAdmin, &s.Locked, &s.LockedAt,
+	err := row.Scan(&s.ID, &s.Email, &s.EmailVerified, &s.PasswordHash, &s.IsAdmin, &s.Locked, &s.LockedAt, &s.DeactivatedAt,
 		&employeeNum, &lastName, &firstName, &phs, &orgID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -92,6 +92,15 @@ func (r *Accounts) List(ctx context.Context, f domain.UserFilter) (_ []*domain.A
 	if f.ExcludeEmail != nil {
 		where = append(where, "lower(u.email) <> lower("+arg(*f.ExcludeEmail)+")")
 	}
+	switch {
+	case f.Status == nil:
+	case *f.Status == domain.StatusActive:
+		where = append(where, "u.deactivated_at IS NULL")
+	case *f.Status == domain.StatusDeactivated:
+		where = append(where, "u.deactivated_at IS NOT NULL")
+	default:
+		return nil, domain.ErrInvalidAccountStatus
+	}
 	rows, err := r.db.Q(ctx).Query(ctx, accountSelect+"WHERE "+strings.Join(where, " AND ")+" ORDER BY u.id", args...)
 	if err != nil {
 		return nil, err
@@ -113,9 +122,9 @@ func (r *Accounts) Create(ctx context.Context, a *domain.Account) (err error) {
 	s := a.Snapshot()
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
 		if _, err := r.db.Q(ctx).Exec(ctx,
-			`INSERT INTO users (id, email, email_verified, password_hash, is_admin, is_locked, locked_at)
-			 VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-			s.ID, s.Email, s.EmailVerified, s.PasswordHash, s.IsAdmin, s.Locked, s.LockedAt); err != nil {
+			`INSERT INTO users (id, email, email_verified, password_hash, is_admin, is_locked, locked_at, deactivated_at)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+			s.ID, s.Email, s.EmailVerified, s.PasswordHash, s.IsAdmin, s.Locked, s.LockedAt, s.DeactivatedAt); err != nil {
 			return uniqueError(err)
 		}
 		return r.saveProfile(ctx, s)
@@ -128,9 +137,9 @@ func (r *Accounts) Update(ctx context.Context, a *domain.Account) (err error) {
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
 		if _, err := r.db.Q(ctx).Exec(ctx,
 			`UPDATE users SET email_verified = $2, password_hash = $3, is_admin = $4, is_locked = $5, locked_at = $6,
-			        updated_at = now()
+			        deactivated_at = $7, updated_at = now()
 			  WHERE id = $1`,
-			s.ID, s.EmailVerified, s.PasswordHash, s.IsAdmin, s.Locked, s.LockedAt); err != nil {
+			s.ID, s.EmailVerified, s.PasswordHash, s.IsAdmin, s.Locked, s.LockedAt, s.DeactivatedAt); err != nil {
 			return err
 		}
 		return r.saveProfile(ctx, s)

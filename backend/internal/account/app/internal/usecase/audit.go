@@ -10,8 +10,10 @@ import (
 
 // Audit log actions of the account context (ADR-012).
 const (
-	actionSignIn = "auth:sign_in"
-	actionLock   = "users:lock"
+	actionSignIn     = "auth:sign_in"
+	actionLock       = "users:lock"
+	actionDeactivate = "users:deactivate"
+	actionReactivate = "users:reactivate"
 )
 
 func userTarget(a *domain.Account) *audit.Target {

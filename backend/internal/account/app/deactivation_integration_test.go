@@ -1,0 +1,211 @@
+//go:build integration
+
+package app_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/IT-TEPPEN/auth/internal/account/app"
+	"github.com/IT-TEPPEN/auth/internal/account/domain"
+)
+
+// signedUpUser signs up and registers a profile, so that the user appears in lists and can sign in.
+func signedUpUser(t *testing.T, f fixture, email, employeeNum string) int64 {
+	t.Helper()
+	ctx := context.Background()
+	a, err := f.svc.SignUp(ctx, email, "right-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	last, first := "山田", "太郎"
+	in := app.ProfileInput{EmployeeNum: &employeeNum, LastName: &last, FirstName: &first}
+	if _, err := f.svc.RegisterProfile(ctx, app.Actor{AccountID: a.ID().Int64()}, in); err != nil {
+		t.Fatal(err)
+	}
+	return a.ID().Int64()
+}
+
+func listedIDs(t *testing.T, f fixture, q app.UserQuery) []int64 {
+	t.Helper()
+	users, err := f.svc.Users(context.Background(), q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []int64
+	for _, u := range users {
+		ids = append(ids, u.Account.ID().Int64())
+	}
+	return ids
+}
+
+func TestDeactivateAndReactivate(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	adminID := signedUpUser(t, f, "admin@example.com", "A001")
+	admin := app.Actor{AccountID: adminID, IsAdmin: true}
+	userID := signedUpUser(t, f, "user@example.com", "A002")
+	f.audit.events = nil
+
+	u, err := f.svc.SetActive(ctx, admin, userID, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.Account.Status() != domain.StatusDeactivated {
+		t.Errorf("status = %s", u.Account.Status())
+	}
+	if !slices.Equal(f.sessions.accounts, []int64{userID}) {
+		t.Errorf("取り消したセッションの持ち主 = %v", f.sessions.accounts)
+	}
+
+	// A deactivated user cannot sign in, and the answer is the same as for a wrong password.
+	if _, err := f.svc.SignIn(ctx, "user@example.com", "right-password", app.Origin{}); !errors.Is(err, app.ErrSignInFailed) {
+		t.Errorf("無効でのサインイン: err = %v", err)
+	}
+
+	// Lists show active users only unless asked; the detail shows the status.
+	if got := listedIDs(t, f, app.UserQuery{}); !slices.Equal(got, []int64{adminID}) {
+		t.Errorf("一覧 = %v", got)
+	}
+	if got := listedIDs(t, f, app.UserQuery{Status: "deactivated"}); !slices.Equal(got, []int64{userID}) {
+		t.Errorf("無効の一覧 = %v", got)
+	}
+	if _, err := f.svc.Users(ctx, app.UserQuery{Status: "deleted"}); !errors.Is(err, app.ErrInvalidAccountStatus) {
+		t.Errorf("知らない状態: err = %v", err)
+	}
+	if got, err := f.svc.User(ctx, userID); err != nil || got.Account.Status() != domain.StatusDeactivated {
+		t.Errorf("詳細: %v, %v", got.Account, err)
+	}
+
+	// Repeating changes nothing: no second revocation, no second record.
+	if _, err := f.svc.SetActive(ctx, admin, userID, false); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.sessions.accounts) != 1 {
+		t.Errorf("繰り返しでもセッションを取り消しました: %v", f.sessions.accounts)
+	}
+
+	if _, err := f.svc.SetActive(ctx, admin, userID, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.SignIn(ctx, "user@example.com", "right-password", app.Origin{}); err != nil {
+		t.Errorf("有効に戻したあとのサインイン: err = %v", err)
+	}
+	if got := listedIDs(t, f, app.UserQuery{}); !slices.Equal(got, []int64{adminID, userID}) {
+		t.Errorf("戻したあとの一覧 = %v", got)
+	}
+
+	admin1, user := fmt.Sprint(adminID), fmt.Sprint(userID)
+	want := []string{
+		"user/" + admin1 + " users:deactivate users/" + user + " success",
+		"anonymous auth:sign_in users/" + user + " failure account_deactivated",
+		"user/" + admin1 + " users:reactivate users/" + user + " success",
+		"user/" + user + " auth:sign_in users/" + user + " success",
+	}
+	if got := f.audit.summary(); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("audit log:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	d := f.audit.events[0].Details
+	if fmt.Sprint(d["before"], d["after"], d["revoked_sessions"]) != "map[status:active] map[status:deactivated] 2" {
+		t.Errorf("details = %v", d)
+	}
+}
+
+func TestSetActiveIsRefused(t *testing.T) {
+	ctx := context.Background()
+	f := newFixtureWithAdmin(t, "Root@example.com")
+	if _, err := f.svc.EnsureAdmin(ctx, "root@example.com", "root-password"); err != nil {
+		t.Fatal(err)
+	}
+	root, err := f.accounts.FindByEmail(ctx, "root@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	adminID := signedUpUser(t, f, "admin@example.com", "A001")
+	admin := app.Actor{AccountID: adminID, IsAdmin: true}
+	userID := signedUpUser(t, f, "user@example.com", "A002")
+
+	for name, c := range map[string]struct {
+		actor app.Actor
+		id    int64
+		want  error
+	}{
+		"管理者でない":    {app.Actor{AccountID: userID}, adminID, app.ErrNotAllowedSetActive},
+		"自分":        {admin, adminID, app.ErrCantSetOwnActive},
+		"起動時の管理者":   {admin, root.ID().Int64(), app.ErrCantDeactivateAdmin},
+		"ユーザー情報がない": {admin, 9999, app.ErrUserNotFound},
+	} {
+		if _, err := f.svc.SetActive(ctx, c.actor, c.id, false); !errors.Is(err, c.want) {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+	if len(f.sessions.accounts) != 0 {
+		t.Errorf("断ったのにセッションを取り消しました: %v", f.sessions.accounts)
+	}
+}
+
+// Deactivation and the revocation of sessions succeed or fail together.
+func TestDeactivateRollsBackWhenRevocationFails(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	adminID := signedUpUser(t, f, "admin@example.com", "A001")
+	userID := signedUpUser(t, f, "user@example.com", "A002")
+	f.audit.events = nil
+	f.sessions.err = errors.New("session store is down")
+
+	if _, err := f.svc.SetActive(ctx, app.Actor{AccountID: adminID, IsAdmin: true}, userID, false); !errors.Is(err, f.sessions.err) {
+		t.Fatalf("err = %v", err)
+	}
+	u, err := f.svc.User(ctx, userID)
+	if err != nil || u.Account.Status() != domain.StatusActive {
+		t.Errorf("取り消せなかったのに無効になりました: %v, %v", u.Account, err)
+	}
+	if len(f.audit.events) != 0 {
+		t.Errorf("audit log: %v", f.audit.summary())
+	}
+}
+
+func TestDeactivatedUserCannotResetPassword(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	adminID := signedUpUser(t, f, "admin@example.com", "A001")
+	admin := app.Actor{AccountID: adminID, IsAdmin: true}
+	userID := signedUpUser(t, f, "user@example.com", "A002")
+
+	// A link sent before the deactivation stops working.
+	if err := f.svc.SendPasswordResetLink(ctx, "user@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	code := f.mail.linkCode(t)
+	next, _, err := f.svc.ExchangeResetCode(ctx, code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.SendPasswordResetLink(ctx, "user@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	unused := f.mail.linkCode(t)
+
+	if _, err := f.svc.SetActive(ctx, admin, userID, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.ResetPassword(ctx, next, "brand-new-password"); !errors.Is(err, app.ErrPasswordTokenNotFound) {
+		t.Errorf("再設定: err = %v", err)
+	}
+	if _, _, err := f.svc.ExchangeResetCode(ctx, unused); !errors.Is(err, app.ErrPasswordTokenNotFound) {
+		t.Errorf("リンク: err = %v", err)
+	}
+
+	// Asking again answers as for an active account but sends nothing.
+	sent := len(f.mail.messages)
+	if err := f.svc.SendPasswordResetLink(ctx, "user@example.com"); err != nil {
+		t.Errorf("err = %v", err)
+	}
+	if len(f.mail.messages) != sent {
+		t.Errorf("無効のアカウントにメールを送りました: %s", f.mail.subjects())
+	}
+}

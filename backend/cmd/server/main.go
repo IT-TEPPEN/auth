@@ -133,6 +133,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		Members:       members,
 	})
 
+	revoker := &sessionRevoker{}
 	accounts := accountapp.NewService(accountapp.Deps{
 		Tx:             db,
 		Locker:         db,
@@ -145,6 +146,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		Audit:          auditLog,
 		APHost:         cfg.Mail.APHost,
 		Organizations:  organizationDirectory{organizations: organizations},
+		Sessions:       revoker,
 		AdminEmail:     cfg.AdminEmail,
 	})
 	members.accounts = accounts
@@ -170,6 +172,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		SystemUsers:     systemUserDirectory{systemUsers: systemUsers},
 		TemporaryTokens: temporaryTokens,
 	})
+	revoker.sessions = sessions
 
 	// Startup tasks, as in the Python version.
 	if _, err := accounts.EnsureAdmin(ctx, cfg.AdminEmail, cfg.AdminPassword); err != nil {

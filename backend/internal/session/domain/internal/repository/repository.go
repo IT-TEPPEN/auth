@@ -17,6 +17,8 @@ type Repository interface {
 	// DeleteByKey deletes the account's sessions with the key, whatever their audience, and
 	// returns how many it deleted.
 	DeleteByKey(ctx context.Context, account value.AccountID, key value.SessionKey) (int64, error)
+	// DeleteAll deletes every session of the account, whatever its audience, and returns how many it deleted.
+	DeleteAll(ctx context.Context, account value.AccountID) (int64, error)
 }
 
 type TemporaryTokenRepository interface {

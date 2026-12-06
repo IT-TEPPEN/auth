@@ -32,6 +32,12 @@ type Notifier interface {
 	Notify(ctx context.Context, n domain.Notification) error
 }
 
+// SessionRevoker ends sessions in the session context.
+type SessionRevoker interface {
+	// RevokeAll deletes every refresh session of the account and returns how many it deleted.
+	RevokeAll(ctx context.Context, accountID int64) (int64, error)
+}
+
 // OrganizationDirectory reads organizations from the organization context.
 type OrganizationDirectory interface {
 	// Exists reports whether a not deleted organization has the ID.

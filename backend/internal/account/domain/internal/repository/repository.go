@@ -49,4 +49,5 @@ type UserFilter struct {
 	OrganizationID *value.OrganizationID
 	OnlyUnassigned bool
 	ExcludeEmail   *string
+	Status         *value.AccountStatus
 }
