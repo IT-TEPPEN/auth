@@ -516,3 +516,17 @@ func RouteDifferences(h http.Handler) (missing, extra []string) {
 	slices.Sort(extra)
 	return missing, extra
 }
+
+// Routes lists the routes of h as "METHOD /path" with gin's parameters (:id), sorted.
+func Routes(h http.Handler) []string {
+	a, ok := h.(*app)
+	if !ok {
+		return nil
+	}
+	var out []string
+	for _, r := range a.engine.Routes() {
+		out = append(out, r.Method+" "+r.Path)
+	}
+	slices.Sort(out)
+	return out
+}
