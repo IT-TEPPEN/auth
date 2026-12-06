@@ -110,4 +110,4 @@ ADR-007 の「1.1 層の中」のとおり。どの層も、入り口（`domain.
 | `infra` | 結合テスト（Testcontainers の PostgreSQL） |
 | `httpapi`・`platform/httpx` | 単体テスト |
 | 依存 | `archtest` |
-| 全体 | `api-tester`（Python 版と同じ動きかを、HTTP で外から確かめる） |
+| 全体 | `apitest`（ほかのアプリとの約束を守っているかを、HTTP で外から確かめる） |

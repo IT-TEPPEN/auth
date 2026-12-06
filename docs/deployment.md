@@ -1,5 +1,7 @@
 # 社内環境へのデプロイ（Python 版 0.0.12 から Go 版 1.0.x への切り替え）
 
+> **記録です。** 切り替えは終わりました。データの移行（`import-legacy`・`LEGACY_DATABASE_URL`）は 1.2.0 で外したので、この手順は 1.1 系までの版でしか使えません。
+
 本番の Python 版（ECS の auth-back 0.0.12 と auth-front 0.0.12）を、Go 版 `iteppen/auth:1.0.x` の 1 つのコンテナに切り替える手順。
 デプロイする版は、GitHub の [Releases](https://github.com/IT-TEPPEN/auth/releases) にある 1.0 系の最新（`1.0.0` には画面の不具合があるので、`1.0.1` 以降を使う）。以下では `VERSION` に入れて使う。
 データベースは新しく用意し、Python 版のデータベースから移す。Python 版のデータベースは読むだけで変更しないので、問題があれば戻せる。

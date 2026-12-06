@@ -5,10 +5,10 @@ Go 版は、現行の Python 版（[IT-TEPPEN/authentication](https://github.com
 
 - [`openapi-0.0.16.json`](./openapi-0.0.16.json): 公開済みイメージ `iteppen/auth-back:0.0.16` が出力した OpenAPI（FastAPI の自動生成）。
   0.0.18 と、その後の `s-v1` の `auth-api` も同じ内容を出力する。Go 版は、この内容をそのまま `/openapi.json` で返す（`/docs`・`/redoc` も同じ）
-- 動きの正解: `authentication` リポジトリの [`api-tester`](https://github.com/IT-TEPPEN/authentication/tree/s-v1/api-tester)（HTTP だけで外から検証する 206 件のテスト）
+- 動きの正解: [`apitest`](../../../apitest/)（HTTP だけで外から検証するテスト。もとは `authentication` リポジトリの `api-tester`。1.2.0 でこのリポジトリへ移し、今は Go 版が基準）
 
 OpenAPI はリクエストとレスポンスの形しか表さない。エラーメッセージ、権限、メール送信などの
-細かい動きは `api-tester` が正解になる。Go 版は `api-tester` が全部通ることを完了の条件にする。
+細かい動きは `apitest` が正解になる。
 
 ## エンドポイント一覧
 
@@ -24,7 +24,7 @@ OpenAPI はリクエストとレスポンスの形しか表さない。エラー
 | メソッド | パス | 認証 | 内容 |
 | --- | --- | --- | --- |
 | GET | `/` | なし | `/docs` にリダイレクト |
-| GET | `/api/health-check` | なし | ヘルスチェック。`api-tester` は起動確認にこれを使う |
+| GET | `/api/health-check` | なし | ヘルスチェック。`apitest` は起動確認にこれを使う |
 
 ### 認証（`/api/auth`）
 
@@ -124,8 +124,8 @@ FastAPI の形に合わせる。
 
 ## 設定（環境変数）
 
-`api-tester` は、次の環境変数を渡して API のコンテナを起動する
-（`authentication/api-tester/support/stack.py` の `api_env()`）。Go 版も同じ名前で受け取る。
+`apitest` は、次の環境変数を渡して API のコンテナを起動する
+（`apitest/support/stack.py` の `api_env()`）。Go 版も同じ名前で受け取る。
 
 | 環境変数 | 例 | 用途 |
 | --- | --- | --- |

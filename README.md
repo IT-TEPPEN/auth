@@ -80,14 +80,14 @@ docker build -t auth-go:local .
 設定は Python 版と同じ環境変数（`DB_PG_*`、`APP_ADMIN_*`、`JWT_ISS` など）。例は [`frontend/e2e/compose.yaml`](./frontend/e2e/compose.yaml)。
 コンテナを使わない場合は `make build` で `frontend/dist` と `bin/auth-server` を作り、`FRONTEND_DIR` に `frontend/dist` を指定する。
 
-Python 版からの切り替え（ECR・ECS へのデプロイとデータの移行）は [docs/deployment.md](./docs/deployment.md)。`LEGACY_DATABASE_URL` を設定すると、起動時にデータを移す。
+Python 版からの切り替え（ECR・ECS へのデプロイとデータの移行）の記録は [docs/deployment.md](./docs/deployment.md)。データの移行は 1.2.0 で外した（1.1 系まで）。
 
 ## リリース
 
 Actions の「Release」を `main` で実行し（「Run workflow」でバージョンを指定）、公開する（[`.github/workflows/release.yml`](./.github/workflows/release.yml)）。
 
 1. イメージを 1 回だけビルドする
-2. そのイメージで、互換の確認（api-tester・Python 版との比較・本番の 0.0.12 からのデータ移行と切り替え）をする
+2. そのイメージで、[apitest](./apitest/)（ほかのアプリとの約束を HTTP で確かめるテスト）を流す
 3. 通ったら、同じイメージを Docker Hub の `iteppen/auth` に公開する
 4. 公開できたら、そのコミットに git タグ `vX.Y.Z` を付け、GitHub のリリースを作る
 
@@ -111,29 +111,25 @@ Actions の「Release」を `main` で実行し（「Run workflow」でバージ
 - マイグレーションを含む版は、適用したあとで前の版に戻すと起動しない（データベースの「マイグレーション」を参照）。マイナー以上にして、戻すときはデータベースのバックアップから戻す
 - Python 版（`iteppen/auth-back`・`iteppen/auth-front`）の後継で、API・トークン・ID・環境変数は Python 版と互換。データベースだけは移行が要る（[docs/database](./docs/database/)）。そのため、最初の版は `1.0.0`
 - 今の認証の流れを OIDC などに置き換えて、古い API をなくすときに `2.0.0` にする
+- 例外：Python 版からの切り替えのためだけの機能（`server import-legacy` と `LEGACY_DATABASE_URL`）は、切り替えが終わり使う環境がなくなったので、1.2.0（マイナー）で外した。`LEGACY_DATABASE_URL` が残っていても、起動時に警告を出すだけで動く
 
 ## 参照仕様
 - [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html)
 - [OAuth 2.0 RFC 6749](https://tools.ietf.org/html/rfc6749)
 - [JSON Web Token (JWT) RFC 7519](https://tools.ietf.org/html/rfc7519)
 - [JSON Web Signature (JWS) RFC 7515](https://tools.ietf.org/html/rfc7515)
-## 現行の Python 版からの移行
+## Python 版からの移行
 
-Go 版は、現行の Python 版（[IT-TEPPEN/authentication](https://github.com/IT-TEPPEN/authentication)）と同じ API を提供することから始める。
+Go 版は、Python 版（[IT-TEPPEN/authentication](https://github.com/IT-TEPPEN/authentication)）と同じ API を提供することから始め、本番を切り替えた。Python 版はもう動いていない。
 
-- 現行 API の仕様: [docs/api/legacy](./docs/api/legacy/)
-- 正解の動き: `authentication` リポジトリの `api-tester`。HTTP だけで外から検証するテスト集で、Go 版にもそのまま流せる
-- CI の「Compatibility test (api-tester)」ジョブが、Go 版のイメージで次を確かめる（どれも必須）
-  - `api-tester` がすべて通ること
-  - [`scripts/compat_diff.py`](./scripts/compat_diff.py) で、公開済みの Python 版と Go 版に同じリクエスト（約 400 件。正しい入力・誤った入力・壊れた本文・ヘッダー・CORS・メールなど）を送り、答えが同じこと。
-    違ってよいもの（Python 版の 500 を直したものなど）は [`scripts/compat_known_differences.json`](./scripts/compat_known_differences.json) に理由と一緒に書く。それ以外の違いと、書いてあるのに違わなくなったものは失敗にする
-  - Python 版の API で作ったデータを `server import-legacy` で移せること（`scripts/legacy_import_check.py`）
-  - `IT-TEPPEN/authentication` は private のため、このリポジトリの Secrets に `AUTHENTICATION_REPO_TOKEN`（`authentication` の Contents を読める fine-grained personal access token）が必要。未登録のあいだは、このジョブは警告を出して省略される
+- 移した API の仕様: [docs/api/legacy](./docs/api/legacy/)
+- ほかのアプリとの約束: [apitest](./apitest/)。HTTP だけで外から確かめるテスト集で、もとは Python 版の `api-tester`。今は Go 版が基準で、CI の「Compatibility test (api-tester)」ジョブ（必須）で流す
+  - 項目や API を足すのはよい（テストは足された項目を外して比べる）。消したり意味を変えたりするのはメジャー（「バージョンの付け方」）
 
 ### データベース
 
-Go 版は新しいスキーマを使い、切り替えるときに Python 版のデータベースからデータを移す（`server import-legacy`）。
-スキーマの設計、Python 版との対応表、切り替えの手順は [docs/database](./docs/database/) を参照。
+Go 版は新しいスキーマを使う。切り替えのときに Python 版のデータベースからデータを移した。
+スキーマの設計、Python 版との対応表は [docs/database](./docs/database/) を参照。
 
 ### バックエンドの構成
 
@@ -183,16 +179,15 @@ DDD の層（domain・application・infrastructure・interfaces）と、どこ�
 
 上の表のほかは、Python 版と同じに揃えている。FastAPI・Starlette が API の外側で返すもの（CORS、`/docs`・`/openapi.json`、
 存在しないパスの 404、405 と `Allow`、末尾の `/` の転送、本文の読み込みの誤り、500、Cookie の書式）も同じにしている。
-確かめ方は、上の「現行の Python 版からの移行」の CI の項（`scripts/compat_diff.py`）を参照。
+切り替えまでは、公開済みの Python 版と Go 版に同じリクエストを送って比べていた（1.1 系の `scripts/compat_diff.py`）。今は [apitest](./apitest/) で、この約束を守っていることを確かめる。
 
 ### 手元で試す
 
 Docker が必要。
 
 ```bash
-docker build -t auth-go:local .
-git clone https://github.com/IT-TEPPEN/authentication.git
-cd authentication/api-tester
+docker build -t auth:local .
+cd apitest
 pip install -r requirements.txt
-TARGET_IMAGE=auth-go:local pytest -n 4
+pytest -n 4   # TARGET_IMAGE の既定は auth:local
 ```

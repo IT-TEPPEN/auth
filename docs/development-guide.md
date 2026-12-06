@@ -112,7 +112,6 @@ auth/
 │       ├── session/         # コンテキスト
 │       ├── organization/    # コンテキスト
 │       ├── platform/        # 技術的な共通部品（設定、DB、マイグレーション、HTTP、メール）
-│       ├── legacy/          # Python 版からのデータ移行
 │       └── archtest/        # 依存のルールのテスト
 ├── frontend/                # React フロントエンド
 │   ├── src/
