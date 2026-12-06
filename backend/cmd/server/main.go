@@ -33,6 +33,7 @@ import (
 	accountapp "github.com/IT-TEPPEN/auth/internal/account/app"
 	accounthttp "github.com/IT-TEPPEN/auth/internal/account/httpapi"
 	accountinfra "github.com/IT-TEPPEN/auth/internal/account/infra"
+	auditinfra "github.com/IT-TEPPEN/auth/internal/audit/infra"
 	orgapp "github.com/IT-TEPPEN/auth/internal/organization/app"
 	orghttp "github.com/IT-TEPPEN/auth/internal/organization/httpapi"
 	orginfra "github.com/IT-TEPPEN/auth/internal/organization/infra"
@@ -121,6 +122,7 @@ func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool) {
 // newApp wires the contexts and runs the startup tasks. Tests pass their own mail sender.
 func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender mail.Sender) (http.Handler, error) {
 	db := database.NewDB(pool)
+	auditLog := auditinfra.NewWriter(db)
 
 	members := &memberReader{}
 	organizations := orgapp.NewService(orgapp.Deps{
@@ -140,6 +142,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		Codes:          accountinfra.NewVerificationCodes(db),
 		Hasher:         accountinfra.Hasher{},
 		Notifier:       accountinfra.NewMailNotifier(sender),
+		Audit:          auditLog,
 		APHost:         cfg.Mail.APHost,
 		Organizations:  organizationDirectory{organizations: organizations},
 		AdminEmail:     cfg.AdminEmail,
@@ -154,6 +157,8 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	sessionRepo := sessioninfra.NewSessions(db)
 	temporaryTokens := sessioninfra.NewTemporaryTokens(db)
 	sessions := sessionapp.NewService(sessionapp.Deps{
+		Tx:            db,
+		Audit:         auditLog,
 		Sessions:      sessionRepo,
 		Subjects:      subjectReader{accounts: accounts, organizations: organizations},
 		AccessTokens:  sessioninfra.NewManager(accessKeys, tc.Issuer, tc.AccessTokenLifetime),

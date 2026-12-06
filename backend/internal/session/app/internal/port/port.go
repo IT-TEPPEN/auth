@@ -5,8 +5,18 @@ import (
 	"context"
 	"time"
 
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/session/domain"
 )
+
+type Transactor interface {
+	WithinTx(ctx context.Context, fn func(ctx context.Context) error) error
+}
+
+// AuditLog records an event in the transaction in ctx, if any (ADR-012).
+type AuditLog interface {
+	Record(ctx context.Context, e audit.Event) error
+}
 
 // TokenCodec signs and verifies one kind of token. Verification errors are domain.ErrToken*.
 type TokenCodec interface {

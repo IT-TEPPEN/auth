@@ -150,6 +150,7 @@ func allowedInLayer(layer, from, to string) bool {
 var appPlatform = map[string]bool{
 	module + "/internal/platform/secret":  true,
 	module + "/internal/platform/derrors": true,
+	module + "/internal/platform/audit":   true,
 }
 
 // isExternal reports whether imp is a third-party package (not the standard library or this module).

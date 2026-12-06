@@ -19,6 +19,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/account/app"
 	"github.com/IT-TEPPEN/auth/internal/account/domain"
 	"github.com/IT-TEPPEN/auth/internal/account/infra"
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/pgtest"
 )
@@ -35,6 +36,45 @@ func TestMain(m *testing.M) {
 	code := m.Run()
 	pg.Stop(ctx)
 	os.Exit(code)
+}
+
+// auditEvents stands in for the audit context. The writer itself is tested there.
+type auditEvents struct {
+	mu     sync.Mutex
+	events []audit.Event
+}
+
+func (a *auditEvents) Record(_ context.Context, e audit.Event) error {
+	if err := e.Validate(); err != nil {
+		return err
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.events = append(a.events, e)
+	return nil
+}
+
+// summary lists the events as "actor action target result reason".
+func (a *auditEvents) summary() []string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	var out []string
+	for _, e := range a.events {
+		target := "-"
+		if e.Target != nil {
+			target = e.Target.Type + "/" + e.Target.ID
+		}
+		out = append(out, strings.TrimSpace(fmt.Sprintf("%s%s %s %s %s %s",
+			e.Actor.Type, prefixed(e.Actor.ID), e.Action, target, e.Result, e.Reason)))
+	}
+	return out
+}
+
+func prefixed(id string) string {
+	if id == "" {
+		return ""
+	}
+	return "/" + id
 }
 
 type sentMail struct {
@@ -72,6 +112,7 @@ type fixture struct {
 	pool     *pgxpool.Pool
 	accounts *infra.Accounts
 	mail     *sentMail
+	audit    *auditEvents
 }
 
 func newFixture(t *testing.T) fixture {
@@ -81,11 +122,11 @@ func newFixture(t *testing.T) fixture {
 		t.Fatal(err)
 	}
 	db := database.NewDB(pool)
-	f := fixture{pool: pool, accounts: infra.NewAccounts(db), mail: &sentMail{}}
+	f := fixture{pool: pool, accounts: infra.NewAccounts(db), mail: &sentMail{}, audit: &auditEvents{}}
 	f.svc = app.NewService(app.Deps{
 		Tx: db, Locker: db, Accounts: f.accounts,
 		Attempts: infra.NewSignInAttempts(db), PasswordTokens: infra.NewPasswordTokens(db),
-		Codes: infra.NewVerificationCodes(db), Hasher: infra.Hasher{}, Notifier: f.mail,
+		Codes: infra.NewVerificationCodes(db), Hasher: infra.Hasher{}, Notifier: f.mail, Audit: f.audit,
 		APHost: "auth.example.com",
 	})
 	return f
@@ -252,8 +293,12 @@ func TestSignInWithLegacyPasswordRehashes(t *testing.T) {
 func TestSignInLocksAfterFiveFailuresAndResetUnlocks(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
-	if _, err := f.svc.SignUp(ctx, "user@example.com", "right-password"); err != nil {
+	user, err := f.svc.SignUp(ctx, "user@example.com", "right-password")
+	if err != nil {
 		t.Fatal(err)
+	}
+	if _, err := f.svc.SignIn(ctx, "nobody@example.com", "wrong", app.Origin{}); !errors.Is(err, app.ErrSignInFailed) {
+		t.Fatalf("unknown email: err = %v", err)
 	}
 
 	for i := 0; i < 5; i++ {
@@ -282,6 +327,20 @@ func TestSignInLocksAfterFiveFailuresAndResetUnlocks(t *testing.T) {
 	}
 	if _, err := f.svc.SignIn(ctx, "user@example.com", "brand-new-password", app.Origin{}); err != nil {
 		t.Errorf("再設定後: err = %v", err)
+	}
+
+	// The audit log has every attempt and the lock (ADR-012).
+	id := fmt.Sprint(user.ID().Int64())
+	wrong := "anonymous auth:sign_in users/" + id + " failure incorrect_password"
+	want := []string{
+		"anonymous auth:sign_in - failure email_not_found",
+		wrong, wrong, wrong, wrong, wrong,
+		"system users:lock users/" + id + " success",
+		"anonymous auth:sign_in users/" + id + " failure account_locked",
+		"user/" + id + " auth:sign_in users/" + id + " success",
+	}
+	if got := f.audit.summary(); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("audit log:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 	// Both the link code and the reset token are single-use.
 	if _, _, err := f.svc.ExchangeResetCode(ctx, code); !errors.Is(err, app.ErrPasswordTokenNotFound) {

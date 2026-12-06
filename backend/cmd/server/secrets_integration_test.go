@@ -248,7 +248,34 @@ func TestSecretsStayOutOfLogs(t *testing.T) {
 
 	admin.ok("DELETE", "/api/auth/sign-in", nil, nil)
 
+	// The audit log, in the database and as log lines, is also searched for secrets below.
+	rows, err := pool.Query(ctx, `SELECT action || ' ' || result || coalesce(' ' || reason, '') FROM audit_events
+		WHERE request_id IS NOT NULL AND trace_id IS NOT NULL AND ip IS NOT NULL ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var recorded []string
+	for rows.Next() {
+		var r string
+		if err := rows.Scan(&r); err != nil {
+			t.Fatal(err)
+		}
+		recorded = append(recorded, r)
+	}
+	want := []string{"auth:sign_in failure incorrect_password", "auth:sign_in success", "auth:sign_out success"}
+	if strings.Join(recorded, ",") != strings.Join(want, ",") {
+		t.Errorf("audit_events = %v, want %v", recorded, want)
+	}
+	var detailsText string
+	if err := pool.QueryRow(ctx, `SELECT coalesce(string_agg(details::text, ' '), '') FROM audit_events`).Scan(&detailsText); err != nil {
+		t.Fatal(err)
+	}
+
 	out := logs.String()
+	if n := strings.Count(out, `"log_type":"audit"`); n != len(want) {
+		t.Errorf("audit log lines = %d, want %d", n, len(want))
+	}
+	out += detailsText
 	if strings.Count(out, `"msg":"request"`) < 20 {
 		t.Fatalf("too few request lines; is the log captured?\n%s", out)
 	}

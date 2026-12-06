@@ -1,0 +1,18 @@
+package usecase
+
+import (
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
+	"github.com/IT-TEPPEN/auth/internal/session/domain"
+)
+
+// Audit log actions of the session context (ADR-012).
+const (
+	actionSignOut       = "auth:sign_out"
+	actionDeleteSession = "sessions:delete"
+)
+
+// sessionTarget names a session by its key, which the session lists show; the key cannot refresh
+// a token without the signed refresh token.
+func sessionTarget(k domain.SessionKey) *audit.Target {
+	return &audit.Target{Type: "sessions", ID: k.String()}
+}

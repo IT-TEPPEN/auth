@@ -1,5 +1,5 @@
 // Package usecase combines domain rules with persistence, notifications and transactions.
-// Issuing tokens belongs to the session context. It may import only domain, port and platform/secret.
+// Issuing tokens belongs to the session context. It may import only domain, port and the platform packages ADR-007 allows (secret, derrors, audit).
 package usecase
 
 import (
@@ -9,6 +9,7 @@ import (
 
 	"github.com/IT-TEPPEN/auth/internal/account/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/account/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 	"github.com/IT-TEPPEN/auth/internal/platform/secret"
 )
@@ -22,6 +23,7 @@ type Deps struct {
 	Codes          domain.VerificationCodes
 	Hasher         port.PasswordHasher
 	Notifier       port.Notifier
+	Audit          port.AuditLog
 	Organizations  port.OrganizationDirectory
 	// AdminEmail (APP_ADMIN_EMAIL) is left out of user lists, as in the Python version.
 	AdminEmail string
@@ -86,8 +88,19 @@ func (s *Service) SignUp(ctx context.Context, emailIn, passwordIn string) (_ *do
 func (s *Service) SignIn(ctx context.Context, email, plain string, from Origin) (_ *domain.Account, err error) {
 	defer derrors.Wrap(&err, "account.Service.SignIn")
 	origin := domain.NewOrigin(from.IP, from.UserAgent)
-	fail := func(reason domain.FailureReason) error {
+	// A failure is recorded outside a transaction: the attempt counts toward the lock.
+	fail := func(a *domain.Account, reason domain.FailureReason) error {
 		if err := s.d.Attempts.Record(ctx, domain.FailedAttempt(email, reason, origin)); err != nil {
+			return err
+		}
+		e := audit.Event{
+			Actor: audit.AnonymousActor, Action: actionSignIn, Result: audit.Failure,
+			Reason: failureCode(reason), Details: map[string]any{"email": email},
+		}
+		if a != nil {
+			e.Target = userTarget(a)
+		}
+		if err := s.d.Audit.Record(ctx, e); err != nil {
 			return err
 		}
 		return ErrSignInFailed
@@ -98,17 +111,17 @@ func (s *Service) SignIn(ctx context.Context, email, plain string, from Origin) 
 		return nil, err
 	}
 	if a == nil {
-		return nil, fail(domain.FailureEmailNotFound)
+		return nil, fail(nil, domain.FailureEmailNotFound)
 	}
 	if !a.CanSignIn() {
-		return nil, fail(domain.FailureLocked)
+		return nil, fail(a, domain.FailureLocked)
 	}
 	ok, rehash, err := s.d.Hasher.Verify(ctx, a.PasswordHash(), plain)
 	if err != nil {
 		return nil, err
 	}
 	if !ok {
-		if err := fail(domain.FailurePasswordIncorrect); !errors.Is(err, ErrSignInFailed) {
+		if err := fail(a, domain.FailurePasswordIncorrect); !errors.Is(err, ErrSignInFailed) {
 			return nil, err
 		}
 		if err := s.handleConsecutiveFailures(ctx, a); err != nil {
@@ -117,18 +130,26 @@ func (s *Service) SignIn(ctx context.Context, email, plain string, from Origin) 
 		return nil, ErrSignInFailed
 	}
 
-	if err := s.d.Attempts.Record(ctx, domain.SucceededAttempt(email, origin)); err != nil {
-		return nil, err
-	}
-	// Passwords migrated from the Python version are rehashed with the current scheme.
-	if rehash {
-		if pw, err := domain.NewPassword(plain); err == nil {
-			if hash, err := s.d.Hasher.Hash(ctx, pw); err == nil && a.Rehash(hash) == nil {
-				if err := s.d.Accounts.Update(ctx, a); err != nil {
-					return nil, err
+	err = s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		if err := s.d.Attempts.Record(ctx, domain.SucceededAttempt(email, origin)); err != nil {
+			return err
+		}
+		// Passwords migrated from the Python version are rehashed with the current scheme.
+		if rehash {
+			if pw, err := domain.NewPassword(plain); err == nil {
+				if hash, err := s.d.Hasher.Hash(ctx, pw); err == nil && a.Rehash(hash) == nil {
+					if err := s.d.Accounts.Update(ctx, a); err != nil {
+						return err
+					}
 				}
 			}
 		}
+		return s.d.Audit.Record(ctx, audit.Event{
+			Actor: audit.UserActor(a.ID().Int64()), Action: actionSignIn, Target: userTarget(a), Result: audit.Success,
+		})
+	})
+	if err != nil {
+		return nil, err
 	}
 	return a, nil
 }
@@ -146,7 +167,19 @@ func (s *Service) handleConsecutiveFailures(ctx context.Context, a *domain.Accou
 	}
 	if verdict.Lock {
 		a.Lock(s.d.Now())
-		if err := s.d.Accounts.Update(ctx, a); err != nil {
+		err := s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
+			if err := s.d.Accounts.Update(ctx, a); err != nil {
+				return err
+			}
+			return s.d.Audit.Record(ctx, audit.Event{
+				Actor: audit.SystemActor, Action: actionLock, Target: userTarget(a), Result: audit.Success,
+				Details: map[string]any{
+					"before": map[string]any{"is_locked": false},
+					"after":  map[string]any{"is_locked": true},
+				},
+			})
+		})
+		if err != nil {
 			return err
 		}
 		if err := s.d.Notifier.Notify(ctx, domain.AccountLocked(a.Email())); err != nil {

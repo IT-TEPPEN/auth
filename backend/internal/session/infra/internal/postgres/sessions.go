@@ -40,19 +40,25 @@ func (r *Sessions) Exists(ctx context.Context, id domain.RefreshSessionID) (_ bo
 	return ok, err
 }
 
-func (r *Sessions) Delete(ctx context.Context, id domain.RefreshSessionID) (err error) {
+func (r *Sessions) Delete(ctx context.Context, id domain.RefreshSessionID) (_ bool, err error) {
 	defer derrors.Wrap(&err, "session.Sessions.Delete")
-	_, err = r.db.Q(ctx).Exec(ctx,
+	tag, err := r.db.Q(ctx).Exec(ctx,
 		`DELETE FROM refresh_sessions WHERE user_id = $1 AND session_key = $2 AND audience = $3`,
 		id.AccountID().Int64(), id.Key().String(), id.Audience().String())
-	return err
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() > 0, nil
 }
 
-func (r *Sessions) DeleteByKey(ctx context.Context, account domain.AccountID, key domain.SessionKey) (err error) {
+func (r *Sessions) DeleteByKey(ctx context.Context, account domain.AccountID, key domain.SessionKey) (_ int64, err error) {
 	defer derrors.Wrap(&err, "session.Sessions.DeleteByKey")
-	_, err = r.db.Q(ctx).Exec(ctx, `DELETE FROM refresh_sessions WHERE user_id = $1 AND session_key = $2`,
+	tag, err := r.db.Q(ctx).Exec(ctx, `DELETE FROM refresh_sessions WHERE user_id = $1 AND session_key = $2`,
 		account.Int64(), key.String())
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
 }
 
 func (r *Sessions) ApplicationSessions(ctx context.Context, account *domain.AccountID) (_ []app.SessionRow, err error) {

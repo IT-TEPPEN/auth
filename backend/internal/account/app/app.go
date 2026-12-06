@@ -13,6 +13,7 @@ type (
 	Locker                = port.Locker
 	PasswordHasher        = port.PasswordHasher
 	Notifier              = port.Notifier
+	AuditLog              = port.AuditLog
 	OrganizationDirectory = port.OrganizationDirectory
 )
 
