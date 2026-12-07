@@ -366,7 +366,10 @@
         "is_active": true,
         "owner_id": 2,
         "updated_at": "2026-11-01T09:00:00Z",
-        "username": "report-job"
+        "username": "report-job",
+        "manager_ids": [
+          2
+        ]
       },
       {
         "application_urls": [
@@ -380,7 +383,10 @@
         "is_active": true,
         "owner_id": 2,
         "updated_at": "2026-11-01T09:00:00Z",
-        "username": "batch-server"
+        "username": "batch-server",
+        "manager_ids": [
+          2
+        ]
       }
     ],
     "total_count": 2
@@ -396,7 +402,10 @@
       "is_active": true,
       "owner_id": 2,
       "updated_at": "2026-11-01T09:00:00Z",
-      "username": "report-job"
+      "username": "report-job",
+      "manager_ids": [
+        2
+      ]
     },
     "sysuser-8J1YBpZn": {
       "access_keys": [
@@ -430,7 +439,10 @@
       "is_active": true,
       "owner_id": 2,
       "updated_at": "2026-11-01T09:00:00Z",
-      "username": "batch-server"
+      "username": "batch-server",
+      "manager_ids": [
+        2
+      ]
     }
   },
   "accessKeys": {

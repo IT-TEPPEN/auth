@@ -107,6 +107,81 @@ export class SystemUserUseCase implements ISystemUserUsecase {
     return Promise.resolve();
   }
 
+  addManager(args: {
+    systemUser: SystemUser;
+    userId: number;
+    userLabel: string;
+    onSuccess?: (systemUser: SystemUser) => void;
+  }): Promise<SystemUser | null> {
+    return this.systemUserAdapter
+      .addManager({ id: args.systemUser.id, userId: args.userId })
+      .then((res) => {
+        if (res.isError) {
+          this.alertRepository.save(
+            Alert.new({
+              title: "管理者の追加失敗",
+              message: res.message,
+              type: "error",
+            })
+          );
+          return null;
+        }
+
+        this.alertRepository.save(
+          Alert.new({
+            title: "管理者の追加成功",
+            message: `${args.userLabel} を管理者に追加しました`,
+            type: "success",
+          })
+        );
+        args.onSuccess?.(res.data);
+        return res.data;
+      });
+  }
+
+  removeManager(args: {
+    systemUser: SystemUser;
+    userId: number;
+    userLabel: string;
+    onSuccess?: (systemUser: SystemUser) => void;
+  }): Promise<void> {
+    this.alertRepository.save(
+      Alert.new({
+        title: "管理者を外す",
+        message: `${args.userLabel} をシステムユーザー ${args.systemUser.username} の管理者から外しますか？`,
+        type: "confirm",
+        onConfirm: () => {
+          this.systemUserAdapter
+            .removeManager({ id: args.systemUser.id, userId: args.userId })
+            .then((res) => {
+              if (res.isError) {
+                this.alertRepository.save(
+                  Alert.new({
+                    title: "管理者を外せませんでした",
+                    message: res.message,
+                    type: "error",
+                  })
+                );
+                return;
+              }
+
+              this.alertRepository.save(
+                Alert.new({
+                  title: "管理者を外しました",
+                  message: `${args.userLabel} を管理者から外しました`,
+                  type: "success",
+                })
+              );
+              args.onSuccess?.(res.data);
+            });
+        },
+        onCancel: () => {},
+      })
+    );
+
+    return Promise.resolve();
+  }
+
   addApplicationUrls(args: {
     systemUser: SystemUser;
     applicationUrl: string;

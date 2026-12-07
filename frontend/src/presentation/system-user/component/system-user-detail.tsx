@@ -3,6 +3,7 @@ import { SystemUser } from "@/domain/system-user/entity";
 import { P_SystemUser_MovePageToGenerateAccessKeyForm } from "./move-page-to-generate-access-key-form";
 import { P_AccessKey_List } from "./access-key-list";
 import { P_SystemUser_ApplicationUrlList } from "./application-url-list";
+import { P_SystemUser_ManagerList } from "./manager-list";
 import { UI_Text_H1, UI_Text_H2 } from "@/ui/text";
 
 export function P_SystemUser_Detail(props: {
@@ -74,6 +75,19 @@ export function P_SystemUser_Detail(props: {
             </div>
           </div>
         </div>
+      </div>
+
+      <div className="flex flex-col gap-4">
+        <UI_Text_H2>管理者</UI_Text_H2>
+        <p className="text-sm text-slate-600">
+          このシステムユーザーを変更できる人です。管理者は、ほかのユーザーを管理者に追加したり、外したりできます。有効な管理者が
+          1 人もいなくなるようには外せません。
+        </p>
+
+        <P_SystemUser_ManagerList
+          systemUser={systemUser}
+          mutate={props.mutate}
+        />
       </div>
 
       <div className="flex flex-col gap-4">

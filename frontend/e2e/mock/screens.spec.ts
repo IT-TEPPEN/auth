@@ -63,6 +63,17 @@ test("a developer sees the system users", async ({ page }) => {
   await expect(page.getByText("report-job")).toBeVisible();
 });
 
+test("a manager adds another manager to a system user", async ({ page }) => {
+  await page.goto("/developer-menu?mock-role=user&action=detail&system-user-id=sysuser-1m0TLAji");
+  const managers = page.getByRole("list", { name: "管理者" });
+  await expect(managers.getByText("山田 太郎（yamada@example.com）・作成者")).toBeVisible();
+
+  page.on("dialog", (d) => d.accept());
+  await page.getByLabel("管理者に追加するユーザー").selectOption({ label: "佐藤 花子（sato@example.com）" });
+  await page.getByRole("button", { name: "管理者に追加" }).click();
+  await expect(managers.getByText("佐藤 花子（sato@example.com）")).toBeVisible();
+});
+
 test("the user icon opens and closes the account menu", async ({ page }) => {
   await page.goto("/?mock-role=user");
   await expect(page.getByText("連携サービス")).toBeVisible();

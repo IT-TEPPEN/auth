@@ -18,6 +18,14 @@ export interface ISystemUserAdapter {
     applicationUrls: string[];
   }): Promise<ResponseResult<SystemUser>>;
   delete(args: { id: string }): Promise<ResponseResult<null>>;
+  addManager(args: {
+    id: string;
+    userId: number;
+  }): Promise<ResponseResult<SystemUser>>;
+  removeManager(args: {
+    id: string;
+    userId: number;
+  }): Promise<ResponseResult<SystemUser>>;
   generateAccessKey(args: {
     systemUser: SystemUser;
     name: string;
