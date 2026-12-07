@@ -18,6 +18,7 @@ const MENUS: {
     pageId: "Admin/OrganizationsSetting",
   },
   { id: 3, name: "連携サイトリスト", pageId: "Admin/SiteSetting" },
+  { id: 4, name: "監査ログ", pageId: "Admin/AuditEvents" },
 ];
 
 export default function AdminPage() {

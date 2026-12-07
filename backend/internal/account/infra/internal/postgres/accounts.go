@@ -67,7 +67,10 @@ func (r *Accounts) FindByID(ctx context.Context, id domain.ID) (_ *domain.Accoun
 
 func (r *Accounts) List(ctx context.Context, f domain.UserFilter) (_ []*domain.Account, err error) {
 	defer derrors.Wrap(&err, "account.Accounts.List")
-	where := []string{"p.user_id IS NOT NULL"}
+	where := []string{"true"}
+	if !f.WithoutProfile {
+		where = append(where, "p.user_id IS NOT NULL")
+	}
 	var args []any
 	arg := func(v any) string {
 		args = append(args, v)

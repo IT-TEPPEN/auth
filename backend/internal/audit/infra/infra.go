@@ -6,6 +6,11 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 )
 
-type Writer = postgres.Writer
+type (
+	Writer = postgres.Writer
+	Reader = postgres.Reader
+)
 
 func NewWriter(db *database.DB) *Writer { return postgres.NewWriter(db) }
+
+func NewReader(db *database.DB) *Reader { return postgres.NewReader(db) }

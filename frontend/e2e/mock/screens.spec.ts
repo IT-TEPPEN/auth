@@ -12,6 +12,21 @@ test("an admin sees every admin menu", async ({ page }) => {
   await expect(page.getByText("yamada@example.com")).toBeVisible();
 });
 
+test("an admin reads the audit log and downloads it as CSV", async ({ page }) => {
+  await page.goto("/admin?mock-role=admin");
+  await page.getByText("監査ログ").click();
+  await expect(page.getByText("users:deactivate")).toBeVisible();
+
+  await page.getByLabel("結果").selectOption("failure");
+  await page.getByRole("button", { name: "絞り込む" }).click();
+  await expect(page.getByText("失敗（incorrect_password）")).toBeVisible();
+  await expect(page.getByText("users:deactivate")).toBeHidden();
+
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "CSV で書き出す" }).click();
+  expect((await download).suggestedFilename()).toBe("audit-events-mock.csv");
+});
+
 test("an admin deactivates a user and finds them in the deactivated list", async ({ page }) => {
   page.on("dialog", (dialog) => dialog.accept());
   await page.goto("/admin/users?mock-role=admin");

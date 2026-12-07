@@ -65,6 +65,22 @@ func (s *Service) Users(ctx context.Context, q UserQuery) (_ []User, err error) 
 	return s.withOrganizationNames(ctx, accounts)
 }
 
+// AccountsByID returns the accounts with the IDs whatever their status, with or without a profile:
+// the audit log names every account it records. Invalid and unknown IDs are left out.
+func (s *Service) AccountsByID(ctx context.Context, ids []int64) (_ []*domain.Account, err error) {
+	defer derrors.Wrap(&err, "account.Service.AccountsByID")
+	f := domain.UserFilter{WithoutProfile: true}
+	for _, raw := range ids {
+		if id, err := domain.NewID(raw); err == nil {
+			f.IDs = append(f.IDs, id)
+		}
+	}
+	if len(f.IDs) == 0 {
+		return nil, nil
+	}
+	return s.d.Accounts.List(ctx, f)
+}
+
 func (s *Service) User(ctx context.Context, id int64) (_ User, err error) {
 	defer derrors.Wrap(&err, "account.Service.User")
 	a, err := s.findUser(ctx, id)
