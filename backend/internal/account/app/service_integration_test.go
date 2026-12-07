@@ -151,6 +151,31 @@ func (r *revokedSessions) RevokeAll(_ context.Context, accountID int64) (int64, 
 	return 2, nil
 }
 
+// managedSystemUsers stands in for the systemuser context: solely maps an account to the system users
+// it alone manages.
+type managedSystemUsers struct {
+	mu          sync.Mutex
+	solely      map[int64][]app.SystemUserRef
+	deactivated []string
+	err         error
+}
+
+func (m *managedSystemUsers) SolelyManaged(_ context.Context, accountID int64) ([]app.SystemUserRef, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.solely[accountID], nil
+}
+
+func (m *managedSystemUsers) Deactivate(_ context.Context, _ int64, id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.err != nil {
+		return m.err
+	}
+	m.deactivated = append(m.deactivated, id)
+	return nil
+}
+
 // noOrganizations stands in for the organization context, which has no organizations.
 type noOrganizations struct{}
 
@@ -167,6 +192,7 @@ type fixture struct {
 	mail     *sentMail
 	audit    *auditEvents
 	sessions *revokedSessions
+	systems  *managedSystemUsers
 }
 
 func newFixture(t *testing.T) fixture {
@@ -182,12 +208,13 @@ func newFixtureWithAdmin(t *testing.T, adminEmail string) fixture {
 		t.Fatal(err)
 	}
 	db := database.NewDB(pool)
-	f := fixture{pool: pool, accounts: infra.NewAccounts(db), mail: &sentMail{}, audit: &auditEvents{}, sessions: &revokedSessions{}}
+	f := fixture{pool: pool, accounts: infra.NewAccounts(db), mail: &sentMail{}, audit: &auditEvents{}, sessions: &revokedSessions{},
+		systems: &managedSystemUsers{solely: map[int64][]app.SystemUserRef{}}}
 	f.svc = app.NewService(app.Deps{
 		Tx: db, Locker: db, Accounts: f.accounts,
 		Attempts: infra.NewSignInAttempts(db), PasswordTokens: infra.NewPasswordTokens(db),
 		Codes: infra.NewVerificationCodes(db), Hasher: infra.Hasher{}, Notifier: f.mail, Audit: f.audit,
-		Sessions: f.sessions, Organizations: organizations{}, APHost: "auth.example.com", AdminEmail: adminEmail,
+		Sessions: f.sessions, SystemUsers: f.systems, Organizations: organizations{}, APHost: "auth.example.com", AdminEmail: adminEmail,
 	})
 	return f
 }

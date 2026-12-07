@@ -38,6 +38,22 @@ type SessionRevoker interface {
 	RevokeAll(ctx context.Context, accountID int64) (int64, error)
 }
 
+// SystemUsers reads and stops system users in the systemuser context (ADR-013 6). It works in the
+// transaction in ctx, so that the account and its system users change together.
+type SystemUsers interface {
+	// SolelyManaged returns the system users (not deleted) whose only active manager is the account,
+	// ordered by ID. The account's own state is not looked at.
+	SolelyManaged(ctx context.Context, accountID int64) ([]SystemUserRef, error)
+	// Deactivate stops the system user, recorded as done by the actor.
+	Deactivate(ctx context.Context, actorID int64, id string) error
+}
+
+type SystemUserRef struct {
+	ID     string
+	Name   string
+	Active bool
+}
+
 // OrganizationDirectory reads organizations from the organization context.
 type OrganizationDirectory interface {
 	// Exists reports whether a not deleted organization has the ID.

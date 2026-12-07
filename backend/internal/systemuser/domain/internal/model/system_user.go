@@ -196,6 +196,20 @@ func (u *SystemUser) RemoveApplicationURLs(urls []value.ApplicationURL, now time
 	return nil
 }
 
+// SetActive stops the system user (its access keys no longer get tokens) or lets it run again.
+// It reports whether the state changed.
+func (u *SystemUser) SetActive(active bool, now time.Time) (bool, error) {
+	if u.IsDeleted() {
+		return false, ErrDeleted
+	}
+	if u.active == active {
+		return false, nil
+	}
+	u.active = active
+	u.updatedAt = now
+	return true, nil
+}
+
 // Delete keeps the record (deleted system users can still be read) and makes it inactive.
 func (u *SystemUser) Delete(now time.Time) error {
 	if u.IsDeleted() {

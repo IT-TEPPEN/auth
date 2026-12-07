@@ -33,6 +33,7 @@ func (h *Handler) Register(v2 *gin.RouterGroup) {
 	g.DELETE("/:id", h.remove)
 	g.POST("/:id/application-urls", h.addURLs)
 	g.DELETE("/:id/application-urls", h.removeURLs)
+	g.PATCH("/:id/active/:is_active", h.setActive)
 	g.POST("/:id/managers", h.addManager)
 	g.DELETE("/:id/managers/:user_id", h.removeManager)
 	g.GET("/:id/access-keys", h.listKeys)
@@ -138,6 +139,16 @@ func (h *Handler) removeURLs(c *gin.Context) {
 		return
 	}
 	u, err := h.svc.RemoveApplicationURLs(c, actor(c), c.Param("id"), urls)
+	h.writeSystemUser(c, http.StatusOK, u, err)
+}
+
+// setActive takes 1 or 0, as PATCH /api/users/{id}/active/{is_active} does.
+func (h *Handler) setActive(c *gin.Context) {
+	flag, ok := httpx.PathInt(c, "is_active")
+	if !ok {
+		return
+	}
+	u, err := h.svc.SetActive(c, actor(c), c.Param("id"), flag == 1)
 	h.writeSystemUser(c, http.StatusOK, u, err)
 }
 

@@ -46,6 +46,7 @@
 | POST | `/api/users` | Cookie | サインアップ後のユーザー情報（社員番号・氏名など）の登録 |
 | PATCH | `/api/users` | Cookie | 自分のユーザー情報の更新 |
 | PATCH | `/api/users/{id}/admin/{is_admin}` | Cookie（管理者） | 管理者権限の付与・解除 |
+| PATCH | `/api/users/{id}/active/{is_active}` | Cookie（管理者） | 無効にする（`0`）・有効に戻す（`1`）。ADR-013。そのユーザーだけが管理する（ほかに有効な管理者のいない）動いているシステムユーザーがあれば、409（UAU020）で断り、`system_users`（`id`・`username`）を返す。`?force=1` で、それらのシステムユーザーも止める（有効に戻しても、システムユーザーは止まったまま） |
 
 ユーザーと組織の参照 API は、`teppen-fastauth`（`authentication/libs/fastauth`）が認証なしで呼んでいる。
 認証を必須にするかは保留中。
@@ -91,6 +92,7 @@
 | GET | `/api/v2/system-users` | Cookie | 一覧（`owner_id`、`is_active`、`is_deleted` で絞り込み） |
 | POST | `/api/v2/system-users` | Cookie | 作成 |
 | GET / PATCH / DELETE | `/api/v2/system-users/{system_user_id}` | Cookie | 詳細・名前の更新・削除（変更はシステムユーザーの管理者か、管理者。応答に `manager_ids`） |
+| PATCH | `/api/v2/system-users/{system_user_id}/active/{is_active}` | Cookie | システムユーザーを止める（`0`）・動かす（`1`）。止めている間は、アクセスキーでトークンを取れない。変更はシステムユーザーの管理者か、管理者 |
 | POST / DELETE | `/api/v2/system-users/{system_user_id}/managers`・`…/managers/{user_id}` | Cookie | システムユーザーの管理者を足す（本文 `{"user_id": n}`。有効なユーザーだけ）・外す（有効な管理者がいなくなるなら断る）。ADR-013 |
 | POST / DELETE | `/api/v2/system-users/{system_user_id}/application-urls` | Cookie | アプリケーション URL の追加・削除 |
 | GET / POST | `/api/v2/system-users/{system_user_id}/access-keys` | Cookie | アクセスキーの一覧・作成（作成時だけキーの値を返す） |

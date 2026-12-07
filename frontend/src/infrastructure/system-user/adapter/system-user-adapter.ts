@@ -223,6 +223,21 @@ export class SystemUserAdapter implements ISystemUserAdapter {
       });
   }
 
+  setActive(args: {
+    id: string;
+    isActive: boolean;
+  }): Promise<ResponseResult<SystemUser>> {
+    const url = `${this.baseUrl}/api/v2/system-users/${args.id}/active/${args.isActive ? 1 : 0}`;
+
+    return requests
+      .patch<IResponseSystemUserDetail, undefined>(url, undefined)
+      .then((res) => ({
+        isError: false as const,
+        data: this.__convertResponseToSystemUser(res.data),
+      }))
+      .catch((err: AxiosError<IResponseError>) => this.__changeError(err));
+  }
+
   addManager(args: {
     id: string;
     userId: number;
@@ -237,7 +252,7 @@ export class SystemUserAdapter implements ISystemUserAdapter {
         isError: false as const,
         data: this.__convertResponseToSystemUser(res.data),
       }))
-      .catch((err: AxiosError<IResponseError>) => this.__managerError(err));
+      .catch((err: AxiosError<IResponseError>) => this.__changeError(err));
   }
 
   removeManager(args: {
@@ -252,11 +267,11 @@ export class SystemUserAdapter implements ISystemUserAdapter {
         isError: false as const,
         data: this.__convertResponseToSystemUser(res.data),
       }))
-      .catch((err: AxiosError<IResponseError>) => this.__managerError(err));
+      .catch((err: AxiosError<IResponseError>) => this.__changeError(err));
   }
 
-  // The API explains each refusal (not a manager, the last active manager, ...) in detail.
-  private __managerError(err: AxiosError<IResponseError>): ResponseResult<SystemUser> {
+  // The API explains each refusal (not allowed, the last active manager, ...) in detail.
+  private __changeError(err: AxiosError<IResponseError>): ResponseResult<SystemUser> {
     if (isAxiosError(err) && err.response) {
       const detail = err.response.data?.detail;
       const message = typeof detail === "string" ? detail : "Unknown error";

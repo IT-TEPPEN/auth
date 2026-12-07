@@ -15,6 +15,12 @@ export interface ISystemUserUsecase {
 
   delete(args: { systemUser: SystemUser; mutate?: () => void }): Promise<void>;
 
+  setActive(args: {
+    systemUser: SystemUser;
+    isActive: boolean;
+    onSuccess?: (systemUser: SystemUser) => void;
+  }): Promise<void>;
+
   addManager(args: {
     systemUser: SystemUser;
     userId: number;

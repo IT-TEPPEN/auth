@@ -126,6 +126,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	})
 
 	revoker := &sessionRevoker{}
+	managed := &managedSystemUsers{}
 	accounts := accountapp.NewService(accountapp.Deps{
 		Tx:             db,
 		Locker:         db,
@@ -139,6 +140,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		APHost:         cfg.Mail.APHost,
 		Organizations:  organizationDirectory{organizations: organizations},
 		Sessions:       revoker,
+		SystemUsers:    managed,
 		AdminEmail:     cfg.AdminEmail,
 	})
 	members.accounts = accounts
@@ -146,6 +148,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	systemUsers := systemuserapp.NewService(systemuserapp.Deps{
 		Tx: db, Audit: auditLog, SystemUsers: systemuserinfra.NewSystemUsers(db), Accounts: accountReader{accounts: accounts},
 	})
+	managed.systemUsers = systemUsers
 
 	tc := cfg.Token
 	accessKeys := sessioninfra.NewKeys(pool, sessioninfra.AccessToken, tc.KeyLifespan, tc.AccessTokenLifetime)

@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/IT-TEPPEN/auth/internal/platform/config"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 )
@@ -20,30 +22,7 @@ import (
 // contexts is checked too (ADR-013).
 func TestDeactivateUser(t *testing.T) {
 	ctx := context.Background()
-	pool := pg.Connect(t, pg.NewDatabase(t))
-	if _, err := database.Migrate(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("APP_ADMIN_EMAIL", "admin@example.com")
-	t.Setenv("APP_ADMIN_PASSWORD", "admin-password")
-	handler, err := newApp(ctx, config.Load(), pool, &mailbox{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	server := httptest.NewServer(handler)
-	defer server.Close()
-	secrets := &secretSet{values: map[string]bool{}}
-	newClient := func() *client {
-		jar, _ := cookiejar.New(nil)
-		return &client{t: t, base: server.URL, http: &http.Client{Jar: jar}, secrets: secrets}
-	}
-	expect := func(c *client, method, path string, body any, header map[string]string, status int, contains string) {
-		t.Helper()
-		got, out := c.do(method, path, body, header)
-		if got != status || !strings.Contains(string(out), contains) {
-			t.Errorf("%s %s = %d %s, want %d with %s", method, path, got, out, status, contains)
-		}
-	}
+	pool, newClient, expect := startApp(t)
 
 	admin := newClient()
 	admin.ok("POST", "/api/auth/sign-in", map[string]any{"email": "admin@example.com", "password": "admin-password"}, nil)
@@ -95,5 +74,104 @@ func TestDeactivateUser(t *testing.T) {
 	}
 	if want := fmt.Sprintf("user/%d users/1 true", me.ID); denied != want {
 		t.Errorf("denied = %s, want %s", denied, want)
+	}
+}
+
+type expectFunc func(c *client, method, path string, body any, header map[string]string, status int, contains string)
+
+// startApp serves the app on a new database, with admin@example.com as the startup admin.
+func startApp(t *testing.T) (*pgxpool.Pool, func() *client, expectFunc) {
+	t.Helper()
+	ctx := context.Background()
+	pool := pg.Connect(t, pg.NewDatabase(t))
+	if _, err := database.Migrate(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("APP_ADMIN_EMAIL", "admin@example.com")
+	t.Setenv("APP_ADMIN_PASSWORD", "admin-password")
+	handler, err := newApp(ctx, config.Load(), pool, &mailbox{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+	secrets := &secretSet{values: map[string]bool{}}
+	newClient := func() *client {
+		jar, _ := cookiejar.New(nil)
+		return &client{t: t, base: server.URL, http: &http.Client{Jar: jar}, secrets: secrets}
+	}
+	expect := func(c *client, method, path string, body any, header map[string]string, status int, contains string) {
+		t.Helper()
+		got, out := c.do(method, path, body, header)
+		if got != status || !strings.Contains(string(out), contains) {
+			t.Errorf("%s %s = %d %s, want %d with %s", method, path, got, out, status, contains)
+		}
+	}
+	return pool, newClient, expect
+}
+
+// signedUp signs up a user with a profile and returns the client signed in as them and their ID.
+func signedUp(newClient func() *client, email, employeeNum string) (*client, int64) {
+	c := newClient()
+	c.ok("POST", "/api/auth/sign-up", map[string]any{"email": email, "password": "user-password"}, nil)
+	var me struct {
+		ID int64 `json:"id"`
+	}
+	_ = json.Unmarshal(c.ok("POST", "/api/users", map[string]any{"employee_num": employeeNum, "last_name": "山田", "first_name": "太郎"}, nil), &me)
+	return c, me.ID
+}
+
+// Deactivating the only manager of a system user is refused unless forced; forcing stops the system
+// user in the same request, and its manager starts it again after coming back (ADR-013 6).
+func TestDeactivateTheOnlyManagerOfASystemUser(t *testing.T) {
+	ctx := context.Background()
+	pool, newClient, expect := startApp(t)
+	admin := newClient()
+	admin.ok("POST", "/api/auth/sign-in", map[string]any{"email": "admin@example.com", "password": "admin-password"}, nil)
+	user, userID := signedUp(newClient, "user@example.com", "A001")
+	colleague, colleagueID := signedUp(newClient, "colleague@example.com", "A002")
+
+	var alone, shared struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal(user.ok("POST", "/api/v2/system-users", map[string]any{"username": "alone"}, nil), &alone)
+	_ = json.Unmarshal(user.ok("POST", "/api/v2/system-users", map[string]any{"username": "shared"}, nil), &shared)
+	user.ok("POST", "/api/v2/system-users/"+shared.ID+"/managers", map[string]any{"user_id": colleagueID}, nil)
+
+	usersPath := fmt.Sprintf("/api/users/%d", userID)
+	expect(admin, "PATCH", usersPath+"/active/0", nil, nil, http.StatusConflict,
+		`"system_users":[{"id":"`+alone.ID+`","username":"alone"}]`)
+	expect(admin, "PATCH", usersPath+"/active/0?force=yes", nil, nil, http.StatusUnprocessableEntity, "force")
+	expect(admin, "GET", usersPath, nil, nil, http.StatusOK, `"status":"active"`)
+
+	expect(admin, "PATCH", usersPath+"/active/0?force=1", nil, nil, http.StatusOK, `"status":"deactivated"`)
+	expect(admin, "GET", "/api/v2/system-users/"+alone.ID, nil, nil, http.StatusOK, `"is_active":false`)
+	expect(admin, "GET", "/api/v2/system-users/"+shared.ID, nil, nil, http.StatusOK, `"is_active":true`)
+	// The colleague still manages the shared one; the deactivated user stays its manager.
+	expect(colleague, "PATCH", "/api/v2/system-users/"+shared.ID, map[string]any{"username": "shared2"}, nil, http.StatusOK, `"manager_ids":[`)
+
+	// Coming back does not start the system user; its manager does, after checking it.
+	expect(admin, "PATCH", usersPath+"/active/1", nil, nil, http.StatusOK, `"status":"active"`)
+	expect(admin, "GET", "/api/v2/system-users/"+alone.ID, nil, nil, http.StatusOK, `"is_active":false`)
+	user = newClient()
+	user.ok("POST", "/api/auth/sign-in", map[string]any{"email": "user@example.com", "password": "user-password"}, nil)
+	expect(colleague, "PATCH", "/api/v2/system-users/"+alone.ID+"/active/1", nil, nil, http.StatusForbidden, "USU309")
+	expect(user, "PATCH", "/api/v2/system-users/"+alone.ID+"/active/1", nil, nil, http.StatusOK, `"is_active":true`)
+
+	var recorded string
+	if err := pool.QueryRow(ctx, `SELECT string_agg(action || ' ' || result || ' ' || target_type, ',' ORDER BY id)
+		FROM audit_events WHERE action IN ('users:deactivate', 'users:reactivate', 'system_users:deactivate', 'system_users:reactivate')`).Scan(&recorded); err != nil {
+		t.Fatal(err)
+	}
+	if want := "system_users:deactivate success system_users,users:deactivate success users,users:reactivate success users," +
+		"system_users:reactivate denied system_users,system_users:reactivate success system_users"; recorded != want {
+		t.Errorf("audit_events = %s, want %s", recorded, want)
+	}
+	var details string
+	if err := pool.QueryRow(ctx, `SELECT details->>'deactivated_system_users' FROM audit_events WHERE action = 'users:deactivate'`).Scan(&details); err != nil {
+		t.Fatal(err)
+	}
+	if want := `["` + alone.ID + `"]`; details != want {
+		t.Errorf("deactivated_system_users = %s, want %s", details, want)
 	}
 }

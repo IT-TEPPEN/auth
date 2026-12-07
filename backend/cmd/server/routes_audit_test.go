@@ -53,6 +53,7 @@ var routeAudit = map[string]auditing{
 	"DELETE /api/v2/system-users/:id":                     records("system_users:delete"),
 	"POST /api/v2/system-users/:id/application-urls":      records("system_users:update"),
 	"DELETE /api/v2/system-users/:id/application-urls":    records("system_users:update"),
+	"PATCH /api/v2/system-users/:id/active/:is_active":    records("system_users:deactivate", "system_users:reactivate"),
 	"POST /api/v2/system-users/:id/managers":              records("system_users:add_manager"),
 	"DELETE /api/v2/system-users/:id/managers/:user_id":   records("system_users:remove_manager"),
 	"POST /api/v2/system-users/:id/access-keys":           records("access_keys:create"),

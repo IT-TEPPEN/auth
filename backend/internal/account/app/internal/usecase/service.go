@@ -26,6 +26,7 @@ type Deps struct {
 	Audit          port.AuditLog
 	Organizations  port.OrganizationDirectory
 	Sessions       port.SessionRevoker
+	SystemUsers    port.SystemUsers
 	// AdminEmail (APP_ADMIN_EMAIL) is left out of user lists, as in the Python version.
 	AdminEmail string
 	// APHost is the host used in email links (AP_HOST).

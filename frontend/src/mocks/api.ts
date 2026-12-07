@@ -93,6 +93,11 @@ export class MockApi {
     };
     const isActive = (userId: number) =>
       userId === Number(fx.signInAdmin.id) || fx.users.some((u) => u.id === userId && u.status === "active");
+    const setActive = (id: string, active: boolean) => {
+      systemUser(id).is_active = active;
+      const listed = fx.systemUsers.system_users.find((x) => x.id === id);
+      if (listed) listed.is_active = active;
+    };
     const mayChange = (s: Json) => this.role === "admin" || managers(s).includes(Number(this.claims().id));
     const notAllowedUpdate: MockResponse = { status: 403, body: { detail: "[USU309] システムユーザの更新は許可されていません。" } };
 
@@ -157,11 +162,21 @@ export class MockApi {
         u.is_admin = flag === "1";
         return ok(u);
       })],
-      ["PATCH", /^\/api\/users\/(\d+)\/active\/([01])$/, auth(({ params: [id, flag] }) => {
+      ["PATCH", /^\/api\/users\/(\d+)\/active\/([01])$/, auth(({ params: [id, flag], query }) => {
         if (this.role !== "admin") return { status: 403, body: { detail: "[UAU107] ユーザの無効化・有効化の権限がありません。" } };
         if (id === String(fx.signInAdmin.id)) return { status: 400, body: { detail: "[UAU018] 自身を無効化・有効化することはできません。" } };
         const u = fx.users.find((x) => String(x.id) === id);
         if (!u) return notFound("[UAU013] 指定されたユーザは存在しません。");
+        if (flag === "0" && u.status === "active") {
+          // ADR-013: running system users with no other active manager are named, or stopped with force=1.
+          const alone = fx.systemUsers.system_users.filter((s) => s.is_active && managers(s).includes(u.id) &&
+            !managers(s).some((m) => m !== u.id && isActive(m)));
+          if (alone.length > 0 && query.get("force") !== "1") {
+            return { status: 409, body: { detail: "[UAU020] このユーザだけが管理するシステムユーザがあります。",
+              system_users: alone.map((s) => ({ id: s.id, username: s.username })) } };
+          }
+          alone.forEach((s) => setActive(s.id, false));
+        }
         u.status = flag === "1" ? "active" : "deactivated";
         return ok(u);
       })],
@@ -267,6 +282,13 @@ export class MockApi {
         fx.systemUsers.system_users = fx.systemUsers.system_users.filter((s) => s.id !== id);
         fx.systemUsers.total_count = fx.systemUsers.system_users.length;
         return noContent;
+      })],
+      ["PATCH", /^\/api\/v2\/system-users\/([^/]+)\/active\/([01])$/, auth(({ params: [id, flag] }) => {
+        const s = systemUser(id);
+        if (!s) return notFound("[USU004] 指定されたIDのシステムユーザは存在しません。");
+        if (!mayChange(s)) return notAllowedUpdate;
+        setActive(id, flag === "1");
+        return ok({ ...s, access_keys: keys(id) });
       })],
       // Managers (ADR-013): an admin or a manager may change them; deactivated users do not count.
       ["POST", /^\/api\/v2\/system-users\/([^/]+)\/managers$/, auth(({ params: [id], body }) => {

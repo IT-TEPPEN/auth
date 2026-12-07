@@ -1,6 +1,7 @@
 import { memo, useState } from "react";
 import { useLogicSwitchActive } from "./logics";
 import { describeApiError } from "@/features/common/api-error";
+import { unmanagedSystemUsers } from "./requests";
 
 type TProps = {
   userId: number;
@@ -24,6 +25,23 @@ const F_Users_SwitchActiveButton = memo(function SwitchActiveButton({
 
     setSending(true);
     switchActive(userId, !currentIsActive)
+      .catch((err) => {
+        // Only this user manages some system users: stop them too, or leave it to the admin to add
+        // another manager first (ADR-013).
+        const systemUsers = unmanagedSystemUsers(err);
+        if (!systemUsers) throw err;
+        const list = systemUsers.map((s) => `・${s.username}（${s.id}）`).join("\n");
+        if (
+          !confirm(
+            `${name}さんのほかに有効な管理者がいないシステムユーザーがあります。\n${list}\n\n` +
+              "これらのシステムユーザーも止めて、無効にしますか。止めたシステムユーザーは、アクセスキーでトークンを取れなくなります。" +
+              `${name}さんを有効に戻しても、止まったままです（管理者が確かめてから動かします）。\n\n` +
+              "止めたくない場合は、キャンセルして、先にほかの人を管理者に追加してください。"
+          )
+        )
+          return;
+        return switchActive(userId, false, true);
+      })
       .catch((err) => {
         alert(
           `${currentIsActive ? "無効化" : "有効化"}に失敗しました。\n${describeApiError(err).message}`

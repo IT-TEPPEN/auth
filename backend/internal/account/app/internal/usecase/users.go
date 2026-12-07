@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/IT-TEPPEN/auth/internal/account/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/account/domain"
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
@@ -170,7 +171,11 @@ func (s *Service) SetAdmin(ctx context.Context, actor Actor, id int64, admin boo
 // SetActive deactivates the user or makes it active again (ADR-013). Deactivating also revokes every
 // refresh session of the user, in the same transaction. Access tokens already issued stay valid
 // until they expire.
-func (s *Service) SetActive(ctx context.Context, actor Actor, id int64, active bool) (_ User, err error) {
+//
+// Deactivating the only active manager of active system users is refused with
+// *UnmanagedSystemUsersError, unless force: then those system users are deactivated too. Reactivating
+// the user does not reactivate them; their managers do that after checking them.
+func (s *Service) SetActive(ctx context.Context, actor Actor, id int64, active, force bool) (_ User, err error) {
 	defer derrors.Wrap(&err, "account.Service.SetActive")
 	if !actor.IsAdmin {
 		return User{}, audit.Deny(ErrNotAllowedSetActive, activeAction(active), userTargetID64(id))
@@ -205,6 +210,13 @@ func (s *Service) SetActive(ctx context.Context, actor Actor, id int64, active b
 			"after":  map[string]any{"status": a.Status().String()},
 		}
 		if !active {
+			stopped, err := s.stopSolelyManaged(ctx, actor, id, force)
+			if err != nil {
+				return err
+			}
+			if len(stopped) > 0 {
+				details["deactivated_system_users"] = stopped
+			}
 			revoked, err := s.d.Sessions.RevokeAll(ctx, id)
 			if err != nil {
 				return err
@@ -323,4 +335,30 @@ func (s *Service) withOrganizationNames(ctx context.Context, accounts []*domain.
 		users = append(users, u)
 	}
 	return users, nil
+}
+
+// stopSolelyManaged deactivates the active system users that only the account manages, if force, and
+// returns their IDs. Inactive ones are already stopped and are left as they are.
+func (s *Service) stopSolelyManaged(ctx context.Context, actor Actor, id int64, force bool) ([]string, error) {
+	refs, err := s.d.SystemUsers.SolelyManaged(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	var running []port.SystemUserRef
+	for _, r := range refs {
+		if r.Active {
+			running = append(running, r)
+		}
+	}
+	if len(running) > 0 && !force {
+		return nil, &UnmanagedSystemUsersError{SystemUsers: running}
+	}
+	ids := make([]string, 0, len(running))
+	for _, r := range running {
+		if err := s.d.SystemUsers.Deactivate(ctx, actor.AccountID, r.ID); err != nil {
+			return nil, err
+		}
+		ids = append(ids, r.ID)
+	}
+	return ids, nil
 }

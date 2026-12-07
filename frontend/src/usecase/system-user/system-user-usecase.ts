@@ -107,6 +107,53 @@ export class SystemUserUseCase implements ISystemUserUsecase {
     return Promise.resolve();
   }
 
+  setActive(args: {
+    systemUser: SystemUser;
+    isActive: boolean;
+    onSuccess?: (systemUser: SystemUser) => void;
+  }): Promise<void> {
+    const { systemUser, isActive } = args;
+    const verb = isActive ? "動かす" : "止める";
+
+    this.alertRepository.save(
+      Alert.new({
+        title: `システムユーザーを${verb}`,
+        message: isActive
+          ? `システムユーザー ${systemUser.username} を動かしますか？\nアクセスキーで、またトークンを取れるようになります。`
+          : `システムユーザー ${systemUser.username} を止めますか？\n止めている間は、アクセスキーでトークンを取れません。発行済みのトークンは期限まで使えます。`,
+        type: "confirm",
+        onConfirm: () => {
+          this.systemUserAdapter
+            .setActive({ id: systemUser.id, isActive })
+            .then((res) => {
+              if (res.isError) {
+                this.alertRepository.save(
+                  Alert.new({
+                    title: `システムユーザーを${verb}ことができませんでした`,
+                    message: res.message,
+                    type: "error",
+                  })
+                );
+                return;
+              }
+
+              this.alertRepository.save(
+                Alert.new({
+                  title: `システムユーザーを${isActive ? "動かしました" : "止めました"}`,
+                  message: `システムユーザー ${systemUser.username} を${isActive ? "動かしました" : "止めました"}`,
+                  type: "success",
+                })
+              );
+              args.onSuccess?.(res.data);
+            });
+        },
+        onCancel: () => {},
+      })
+    );
+
+    return Promise.resolve();
+  }
+
   addManager(args: {
     systemUser: SystemUser;
     userId: number;

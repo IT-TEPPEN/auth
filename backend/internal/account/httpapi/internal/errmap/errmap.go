@@ -36,6 +36,7 @@ var errorCodes = []httpx.ErrorCode{
 	{Err: app.ErrNotAllowedSetActive, Status: http.StatusForbidden, Code: "UAU107", Message: "ユーザの無効化・有効化の権限がありません。"},
 	{Err: app.ErrCantSetOwnActive, Status: http.StatusBadRequest, Code: "UAU018", Message: "自身を無効化・有効化することはできません。"},
 	{Err: app.ErrCantDeactivateAdmin, Status: http.StatusBadRequest, Code: "UAU019", Message: "起動時の管理者は無効化できません。"},
+	{Err: app.ErrLeavesSystemUsersUnmanaged, Status: http.StatusConflict, Code: "UAU020", Message: "このユーザだけが管理するシステムユーザがあります。"},
 	// The Python version has no code for this (registering twice fails inside the database).
 	{Err: domain.ErrProfileExists, Status: http.StatusConflict, Code: "UUI002", Message: "ユーザ情報は既に登録されています。"},
 	{Err: domain.ErrDuplicateEmployeeNum, Status: http.StatusConflict, Code: "UUI003", Message: "指定された社員番号は既に登録されています。"},
@@ -53,6 +54,11 @@ func Write(c *gin.Context, err error) {
 	var ve *domain.ValidationError
 	if errors.As(err, &ve) {
 		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"detail": validationDetail(ve)})
+		return
+	}
+	var unmanaged *app.UnmanagedSystemUsersError
+	if errors.As(err, &unmanaged) {
+		writeUnmanaged(c, unmanaged)
 		return
 	}
 	httpx.WriteError(c, err, errorCodes)
@@ -87,4 +93,18 @@ func validationDetail(ve *domain.ValidationError) []fieldError {
 		out = append(out, fieldError{Msg: msg, Name: f.Field, Type: typ})
 	}
 	return out
+}
+
+// writeUnmanaged adds the system users to the error, so that the admin can give them another manager first.
+func writeUnmanaged(c *gin.Context, e *app.UnmanagedSystemUsersError) {
+	users := make([]gin.H, 0, len(e.SystemUsers))
+	for _, u := range e.SystemUsers {
+		users = append(users, gin.H{"id": u.ID, "username": u.Name})
+	}
+	for _, code := range errorCodes {
+		if code.Err == app.ErrLeavesSystemUsersUnmanaged {
+			c.AbortWithStatusJSON(code.Status, gin.H{"detail": fmt.Sprintf("[%s] %s", code.Code, code.Message), "system_users": users})
+			return
+		}
+	}
 }
