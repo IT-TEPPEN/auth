@@ -1,6 +1,4 @@
 export interface IPageStateUsecase {
-  getMenuKey(): string | null;
-  setMenuKey(menuKey: string): void;
   getAction(): string | null;
   setAction(subMenuKey: string): void;
   clearAction(): void;

@@ -7,7 +7,6 @@ import { PageStateUsecase } from "@/usecase/page-state";
 import { UserUsecase } from "@/usecase/user";
 import { OrganizationUsecase } from "@/usecase/organization";
 import { useAlertRepository } from "@/infrastructure/alert/repository";
-import { usePageNavigationDomainService } from "./domain-service-provider";
 
 export function UsecaseProvider({
   children,
@@ -15,7 +14,6 @@ export function UsecaseProvider({
   children: React.ReactNode;
 }): React.JSX.Element {
   const adapters = useAdapters();
-  const pageNavigation = usePageNavigationDomainService();
   const alertRepository = useAlertRepository();
 
   const usecaseValue = useMemo(
@@ -25,7 +23,6 @@ export function UsecaseProvider({
       ),
       systemUserUsecase: new SystemUserUseCase(
         adapters.systemUserAdapter,
-        pageNavigation,
         alertRepository
       ),
       userUsecase: new UserUsecase(adapters.userAdapter),

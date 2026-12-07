@@ -1,7 +1,6 @@
 import { usePageStateUsecase } from "@/di/usecase-context";
 import { UI_Button_Base } from "@/ui/button";
 import { UI_Card_Frame } from "@/ui/card";
-import { AiFillPlusSquare } from "react-icons/ai";
 import { GrClose } from "react-icons/gr";
 
 export function P_Site_Modal(props: {
@@ -32,14 +31,16 @@ export function P_Site_OpenModal_Add() {
   const pageStateUsecase = usePageStateUsecase();
 
   return (
-    <UI_Button_Base
+    <button
+      type="button"
+      className="rounded-md bg-sky-600 px-4 py-2 text-sm font-medium text-white hover:bg-sky-700"
       onClick={(e) => {
         e.preventDefault();
         pageStateUsecase.setAction("add");
       }}
     >
-      <AiFillPlusSquare size={24} />
-    </UI_Button_Base>
+      サイトを追加
+    </button>
   );
 }
 

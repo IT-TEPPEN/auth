@@ -2,19 +2,23 @@ import { expect, test } from "@playwright/test";
 
 // The screens on the fake /api (src/mocks). ?mock-role= chooses who is signed in.
 
-test("an admin sees every admin menu", async ({ page }) => {
+test("an admin moves between the admin menus with the tabs", async ({ page }) => {
   await page.goto("/admin?mock-role=admin");
-  await expect(page.getByText("管理者メニュー")).toBeVisible();
+  await expect(page).toHaveURL("/admin/users");
+  await expect(page.getByText("yamada@example.com")).toBeVisible();
 
-  await page.goto("/admin/organizations");
+  const tabs = page.getByRole("navigation", { name: "管理者メニュー" });
+  await tabs.getByRole("link", { name: "組織" }).click();
   await expect(page.getByText("大阪支社")).toBeVisible();
-  await page.goto("/admin/users");
+  await tabs.getByRole("link", { name: "連携サイト" }).click();
+  await expect(page.getByText("https://wiki.example.com/")).toBeVisible();
+  await tabs.getByRole("link", { name: "ユーザー" }).click();
   await expect(page.getByText("yamada@example.com")).toBeVisible();
 });
 
 test("an admin reads the audit log and downloads it as CSV", async ({ page }) => {
   await page.goto("/admin?mock-role=admin");
-  await page.getByText("監査ログ").click();
+  await page.getByRole("link", { name: "監査ログ" }).click();
   await expect(page.getByText("users:deactivate")).toBeVisible();
 
   await page.getByLabel("結果").selectOption("failure");
@@ -35,7 +39,7 @@ test("an admin deactivates a user and finds them in the deactivated list", async
   await row.getByRole("button", { name: "無効にする" }).click();
   await expect(page.getByText("yamada@example.com")).toBeHidden();
 
-  await page.getByLabel("表示").selectOption("deactivated");
+  await page.getByRole("tab", { name: /^無効/ }).click();
   await expect(page.getByText("yamada@example.com")).toBeVisible();
   await expect(page.getByText("takahashi@example.com")).toBeVisible();
 });
@@ -56,11 +60,15 @@ test("a page that needs sign-in sends an anonymous visitor to sign-in", async ({
   await expect(page).toHaveURL(/\/sign-in/);
 });
 
-test("a developer sees the system users", async ({ page }) => {
+test("a developer opens a system user from the list beside it", async ({ page }) => {
   await page.goto("/developer-menu?mock-role=user");
+  const list = page.getByRole("list", { name: "システムユーザー一覧" });
+  await expect(list.getByText("report-job")).toBeVisible();
 
-  await expect(page.getByText("batch-server")).toBeVisible();
-  await expect(page.getByText("report-job")).toBeVisible();
+  await list.getByText("batch-server").click();
+  await expect(page.getByRole("heading", { name: "batch-server" })).toBeVisible();
+  await expect(page.getByText("https://app1.example.com")).toBeVisible();
+  await expect(list).toBeVisible();
 });
 
 test("a manager adds another manager to a system user", async ({ page }) => {

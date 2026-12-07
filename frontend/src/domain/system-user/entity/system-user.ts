@@ -148,7 +148,7 @@ export class SystemUser extends Entity<TSchemaSystemUser> {
   }
 
   get displayIsActive(): string {
-    return this.isActive ? "Active" : "Inactive";
+    return this.isActive ? "稼働中" : "停止中";
   }
 
   get isDeleted(): boolean {

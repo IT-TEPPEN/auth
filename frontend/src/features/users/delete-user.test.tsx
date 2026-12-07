@@ -18,7 +18,7 @@ describe("deleting users", () => {
     await user.click(within(sato as HTMLElement).getByRole("button", { name: "削除" }));
     await waitFor(() => expect(screen.queryByText("sato@example.com")).toBeNull());
 
-    await user.selectOptions(screen.getByLabelText("表示"), "deleted");
+    await user.click(screen.getByRole("tab", { name: /^削除済み/ }));
     const deleted = (await screen.findByText("sato@example.com")).closest("tr")!;
     expect(within(deleted as HTMLElement).getByText("削除済み")).toBeTruthy();
     expect(within(deleted as HTMLElement).queryByRole("button")).toBeNull();

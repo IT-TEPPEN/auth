@@ -45,9 +45,10 @@ describe("stopping a system user", () => {
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole("button", { name: "止める" }));
-    expect(await screen.findByText("停止中")).toBeTruthy();
+    // Both the list and the detail show it.
+    expect(await screen.findAllByText("停止中")).toHaveLength(2);
 
     await user.click(screen.getByRole("button", { name: "動かす" }));
-    await waitFor(() => expect(screen.queryByText("停止中")).toBeNull());
+    await waitFor(() => expect(screen.queryAllByText("停止中")).toHaveLength(0));
   });
 });
