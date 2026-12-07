@@ -7,10 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
+	"github.com/IT-TEPPEN/auth/internal/platform/audit/audittest"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/pgtest"
 	"github.com/IT-TEPPEN/auth/internal/systemuser/app"
@@ -58,6 +61,12 @@ func (c *clock) Add(d time.Duration) {
 
 func newService(t *testing.T) (*app.Service, *clock) {
 	t.Helper()
+	svc, c, _ := newServiceAndLog(t)
+	return svc, c
+}
+
+func newServiceAndLog(t *testing.T) (*app.Service, *clock, *audittest.Log) {
+	t.Helper()
 	pool := pg.Connect(t, pg.NewDatabase(t))
 	ctx := context.Background()
 	if _, err := database.Migrate(ctx, pool); err != nil {
@@ -70,7 +79,8 @@ func newService(t *testing.T) (*app.Service, *clock) {
 	}
 	c := &clock{now: time.Now().Truncate(time.Microsecond)}
 	db := database.NewDB(pool)
-	return app.NewService(app.Deps{Tx: db, SystemUsers: infra.NewSystemUsers(db), Now: c.Now}), c
+	log := &audittest.Log{}
+	return app.NewService(app.Deps{Tx: db, Audit: log, SystemUsers: infra.NewSystemUsers(db), Now: c.Now}), c, log
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -300,5 +310,92 @@ func TestConcurrentChangesAreNotLost(t *testing.T) {
 	d, err := svc.Get(ctx, id)
 	if err != nil || len(d.SystemUser.ApplicationURLs()) != 10 {
 		t.Errorf("URLs = %v, %v", d.SystemUser.ApplicationURLs(), err)
+	}
+}
+
+func TestChangesAreAudited(t *testing.T) {
+	ctx := context.Background()
+	svc, c, log := newServiceAndLog(t)
+	u := create(t, svc, "batch", "https://a")
+	id := u.ID().String()
+	must := func(_ any, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(svc.Rename(ctx, owner, id, "renamed"))
+	must(svc.Rename(ctx, owner, id, "renamed")) // unchanged: not recorded
+	must(svc.AddApplicationURLs(ctx, admin, id, []string{"https://b"}))
+	must(svc.AddApplicationURLs(ctx, admin, id, []string{"https://b"})) // unchanged
+	must(svc.RemoveApplicationURLs(ctx, owner, id, []string{"https://a"}))
+	key := issue(t, svc, id, app.AccessKeyInput{ExpiresIn: ptr(int64(1)), ExpiresInUnit: ptr("day")})
+	kid := key.Key.ID().String()
+	must(svc.SetAccessKeyActive(ctx, owner, id, kid, ptr(false)))
+	must(svc.SetAccessKeyActive(ctx, owner, id, kid, ptr(false))) // unchanged
+	must(svc.SetAccessKeyActive(ctx, owner, id, kid, nil))        // only reads
+
+	// Refusals are recorded by the HTTP layer from the audit.Denial; here they record nothing.
+	refusals := []struct {
+		err    error
+		action string
+		target string
+	}{
+		{func() error { _, err := svc.Rename(ctx, other, id, "x"); return err }(), "system_users:update", "system_users/" + id},
+		{svc.Delete(ctx, other, id), "system_users:delete", "system_users/" + id},
+		{func() error {
+			_, err := svc.IssueAccessKey(ctx, other, id, app.AccessKeyInput{Name: ptr("k")})
+			return err
+		}(), "access_keys:create", "-"},
+		{svc.RemoveAccessKey(ctx, other, id, kid), "access_keys:delete", "access_keys/" + kid},
+	}
+	for _, r := range refusals {
+		d := new(audit.Denial)
+		if !errors.As(r.err, &d) {
+			t.Errorf("%s: err = %v", r.action, r.err)
+			continue
+		}
+		target := "-"
+		if d.Target != nil {
+			target = d.Target.Type + "/" + d.Target.ID
+		}
+		if d.Action != r.action || target != r.target || d.Event(audit.UserActor(8)).Validate() != nil {
+			t.Errorf("denial = %+v, want %s %s", d, r.action, r.target)
+		}
+	}
+
+	if err := svc.RemoveAccessKey(ctx, owner, id, kid); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Delete(ctx, owner, id); err != nil {
+		t.Fatal(err)
+	}
+
+	want := fmt.Sprintf(`user/7 system_users:create system_users/%[1]s success
+user/7 system_users:update system_users/%[1]s success
+user/9 system_users:update system_users/%[1]s success
+user/7 system_users:update system_users/%[1]s success
+user/7 access_keys:create access_keys/%[2]s success
+user/7 access_keys:update access_keys/%[2]s success
+user/7 access_keys:delete access_keys/%[2]s success
+user/7 system_users:delete system_users/%[1]s success`, id, kid)
+	if got := log.Summary(); got != want {
+		t.Errorf("audit log:\n%s\nwant:\n%s", got, want)
+	}
+	expires := c.Now().AddDate(0, 0, 1)
+	wantDetails := fmt.Sprintf(`map[application_urls:[https://a] name:batch]
+map[after:map[name:renamed] before:map[name:batch]]
+map[after:map[application_urls:[https://a https://b]] before:map[application_urls:[https://a]]]
+map[after:map[application_urls:[https://b]] before:map[application_urls:[https://a https://b]]]
+map[expires_at:%[2]v name:key system_user_id:%[1]s]
+map[after:map[is_active:false] before:map[is_active:true] system_user_id:%[1]s]
+map[name:key system_user_id:%[1]s]
+map[name:renamed]`, id, expires)
+	if got := log.Details(); got != wantDetails {
+		t.Errorf("details:\n%s\nwant:\n%s", got, wantDetails)
+	}
+	// The key's value is never recorded.
+	if strings.Contains(fmt.Sprint(log.Events()), key.Secret.Reveal()) {
+		t.Error("アクセスキーの値が監査ログにあります")
 	}
 }

@@ -1,11 +1,22 @@
-// Package port defines the ports of the site use cases (implemented in site/infra).
+// Package port defines the ports of the site use cases (implemented in site/infra, the audit
+// context and platform/database).
 package port
 
 import (
 	"context"
 
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/site/domain"
 )
+
+type Transactor interface {
+	WithinTx(ctx context.Context, fn func(ctx context.Context) error) error
+}
+
+// AuditLog records an event in the transaction in ctx, if any (ADR-012).
+type AuditLog interface {
+	Record(ctx context.Context, e audit.Event) error
+}
 
 // PageReader reads the Open Graph metadata of a registered site's page. It takes a Site,
 // not a URL, so only registered sites can be fetched. A page that cannot be read

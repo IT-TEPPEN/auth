@@ -198,7 +198,7 @@ type CreateUserInput = domain.NewUserInput
 func (s *Service) CreateUser(ctx context.Context, actor Actor, in CreateUserInput) (_ *domain.Account, err error) {
 	defer derrors.Wrap(&err, "account.Service.CreateUser")
 	if !actor.IsAdmin {
-		return nil, ErrNotAllowedCreateUser
+		return nil, audit.Deny(ErrNotAllowedCreateUser, actionCreate, nil)
 	}
 	email, profile, err := domain.ValidateNewUser(in)
 	if err != nil {

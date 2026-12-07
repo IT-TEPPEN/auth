@@ -36,8 +36,25 @@ func userTarget(a *domain.Account) *audit.Target {
 	return userTargetID(a.ID())
 }
 
-func userTargetID(id domain.ID) *audit.Target {
-	return &audit.Target{Type: "users", ID: strconv.FormatInt(id.Int64(), 10)}
+func userTargetID(id domain.ID) *audit.Target { return userTargetID64(id.Int64()) }
+
+// userTargetID64 names a user by an ID from the request, which may not exist.
+func userTargetID64(id int64) *audit.Target {
+	return &audit.Target{Type: "users", ID: strconv.FormatInt(id, 10)}
+}
+
+func adminAction(admin bool) string {
+	if admin {
+		return actionGrantAdmin
+	}
+	return actionRevokeAdmin
+}
+
+func activeAction(active bool) string {
+	if active {
+		return actionReactivate
+	}
+	return actionDeactivate
 }
 
 func actorOf(actor Actor) audit.Actor { return audit.UserActor(actor.AccountID) }

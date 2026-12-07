@@ -84,7 +84,16 @@ func TestDeactivateUser(t *testing.T) {
 		FROM audit_events WHERE action IN ('users:deactivate', 'users:reactivate') OR reason = 'account_deactivated'`).Scan(&recorded); err != nil {
 		t.Fatal(err)
 	}
-	if want := "users:deactivate success,auth:sign_in failure account_deactivated,users:reactivate success"; recorded != want {
+	// The refusal (403) is recorded by the HTTP layer, with who asked and from where.
+	if want := "users:deactivate denied not_allowed,users:deactivate success,auth:sign_in failure account_deactivated,users:reactivate success"; recorded != want {
 		t.Errorf("audit_events = %s, want %s", recorded, want)
+	}
+	var denied string
+	if err := pool.QueryRow(ctx, `SELECT actor_type || '/' || actor_id || ' ' || target_type || '/' || target_id || ' ' ||
+		(ip IS NOT NULL AND request_id IS NOT NULL)::text FROM audit_events WHERE result = 'denied'`).Scan(&denied); err != nil {
+		t.Fatal(err)
+	}
+	if want := fmt.Sprintf("user/%d users/1 true", me.ID); denied != want {
+		t.Errorf("denied = %s, want %s", denied, want)
 	}
 }
