@@ -11,6 +11,7 @@ import (
 type (
 	Transactor = port.Transactor
 	AuditLog   = port.AuditLog
+	Accounts   = port.Accounts
 )
 
 // Use cases
@@ -36,4 +37,6 @@ var (
 	ErrNotAllowedIssueKey  = usecase.ErrNotAllowedIssueKey
 	ErrNotAllowedRemoveKey = usecase.ErrNotAllowedRemoveKey
 	ErrNotAllowedUpdateKey = usecase.ErrNotAllowedUpdateKey
+	ErrManagerNotFound     = usecase.ErrManagerNotFound
+	ErrNoActiveManagerLeft = usecase.ErrNoActiveManagerLeft
 )

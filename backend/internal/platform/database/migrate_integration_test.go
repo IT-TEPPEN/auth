@@ -156,3 +156,35 @@ INSERT INTO schema_migrations (version) VALUES ('0001_initial')`); err != nil {
 		t.Errorf("n = %d, err = %v", n, err)
 	}
 }
+
+// 0007 makes existing owners managers, and keeps doing so for system users the previous release creates.
+func TestSystemUserOwnersBecomeManagers(t *testing.T) {
+	ctx := context.Background()
+	pool := pg.Connect(t, pg.NewDatabase(t))
+	all, err := Migrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := migrate(ctx, pool, migrationsUpTo(t, "0006_user_deactivation")); err != nil {
+		t.Fatal(err)
+	}
+	insert := func(id string) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, "INSERT INTO system_users (id, name, owner_id, is_active) VALUES ($1, $1, 1, true)", id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := pool.Exec(ctx, "INSERT INTO users (id, email, password_hash) VALUES (1, 'a@example.com', 'x')"); err != nil {
+		t.Fatal(err)
+	}
+	insert("sysuser-before")
+	if _, err := migrate(ctx, pool, all); err != nil {
+		t.Fatal(err)
+	}
+	insert("sysuser-after")
+
+	var n int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM system_user_managers WHERE account_id = 1").Scan(&n); err != nil || n != 2 {
+		t.Errorf("managers = %d, err = %v", n, err)
+	}
+}

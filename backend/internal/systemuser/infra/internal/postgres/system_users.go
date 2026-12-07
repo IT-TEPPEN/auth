@@ -1,4 +1,5 @@
-// Package postgres stores system users in system_users and their keys in system_user_access_keys.
+// Package postgres stores system users in system_users, their managers in system_user_managers and
+// their keys in system_user_access_keys.
 package postgres
 
 import (
@@ -110,8 +111,22 @@ func (r *SystemUsers) Save(ctx context.Context, u *domain.SystemUser) (err error
 				return err
 			}
 		}
-		_, err = q.Exec(ctx, `DELETE FROM system_user_access_keys WHERE system_user_id = $1 AND NOT (id::text = ANY($2))`,
-			u.ID().String(), ids)
+		if _, err = q.Exec(ctx, `DELETE FROM system_user_access_keys WHERE system_user_id = $1 AND NOT (id::text = ANY($2))`,
+			u.ID().String(), ids); err != nil {
+			return err
+		}
+
+		managers := make([]int64, 0)
+		for _, m := range u.Managers() {
+			managers = append(managers, m.Int64())
+		}
+		if _, err := q.Exec(ctx, `
+			INSERT INTO system_user_managers (system_user_id, account_id) SELECT $1, unnest($2::bigint[])
+			ON CONFLICT DO NOTHING`, u.ID().String(), managers); err != nil {
+			return err
+		}
+		_, err = q.Exec(ctx, `DELETE FROM system_user_managers WHERE system_user_id = $1 AND NOT (account_id = ANY($2))`,
+			u.ID().String(), managers)
 		return err
 	})
 }
@@ -163,9 +178,14 @@ func (r *SystemUsers) query(ctx context.Context, sql string, args ...any) ([]*do
 	if err != nil {
 		return nil, err
 	}
+	managers, err := r.managers(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
 	users := make([]*domain.SystemUser, 0, len(snaps))
 	for _, s := range snaps {
 		s.AccessKeys = keys[s.ID.String()]
+		s.Managers = managers[s.ID.String()]
 		users = append(users, domain.RestoreSystemUser(s))
 	}
 	return users, nil
@@ -196,6 +216,27 @@ func (r *SystemUsers) keys(ctx context.Context, userIDs []string) (map[string][]
 			Description: domain.RestoreDescription(description), Hash: domain.RestoreAccessKeyHash(hash),
 			Active: active, CreatedBy: domain.RestoreAccountID(createdBy), CreatedAt: createdAt, ExpiresAt: expiresAt,
 		})
+		return struct{}{}, nil
+	})
+	return out, err
+}
+
+func (r *SystemUsers) managers(ctx context.Context, userIDs []string) (map[string][]domain.AccountID, error) {
+	rows, err := r.db.Q(ctx).Query(ctx, `
+		SELECT system_user_id, account_id FROM system_user_managers WHERE system_user_id = ANY($1) ORDER BY account_id`, userIDs)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]domain.AccountID{}
+	_, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (struct{}, error) {
+		var (
+			userID  string
+			account int64
+		)
+		if err := row.Scan(&userID, &account); err != nil {
+			return struct{}{}, err
+		}
+		out[userID] = append(out[userID], domain.RestoreAccountID(account))
 		return struct{}{}, nil
 	})
 	return out, err

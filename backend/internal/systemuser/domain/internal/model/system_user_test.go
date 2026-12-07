@@ -215,3 +215,67 @@ func TestRemoveAccessKey(t *testing.T) {
 		t.Errorf("after remove: %v", got)
 	}
 }
+
+func account(t *testing.T, id int64) value.AccountID {
+	t.Helper()
+	a, err := value.NewAccountID(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+func TestOwnerIsTheFirstManager(t *testing.T) {
+	u := newUser(t)
+	if !u.IsManagedBy(u.Owner()) || len(u.Managers()) != 1 {
+		t.Errorf("managers of a new system user: %v", u.Managers())
+	}
+}
+
+func TestManagers(t *testing.T) {
+	u := newUser(t)
+	t1 := t0.Add(time.Hour)
+
+	if added, err := u.AddManager(account(t, 3), t1); !added || err != nil {
+		t.Fatalf("AddManager: %v %v", added, err)
+	}
+	if added, err := u.AddManager(account(t, 3), t1.Add(time.Hour)); added || err != nil {
+		t.Errorf("adding twice: %v %v", added, err)
+	}
+	if !u.UpdatedAt().Equal(t1) {
+		t.Errorf("adding twice changed the update time: %v", u.UpdatedAt())
+	}
+	if got := u.Managers(); len(got) != 2 || got[0].Int64() != 3 || got[1].Int64() != 7 {
+		t.Errorf("Managers are ordered by account ID: %v", got)
+	}
+
+	// The owner stays the owner after being removed as a manager.
+	if err := u.RemoveManager(u.Owner(), t1); err != nil {
+		t.Fatal(err)
+	}
+	if u.IsManagedBy(u.Owner()) || u.Owner().Int64() != 7 {
+		t.Errorf("after removing the owner: managers %v, owner %v", u.Managers(), u.Owner())
+	}
+	if err := u.RemoveManager(account(t, 7), t1); !errors.Is(err, ErrNotManager) {
+		t.Errorf("removing a non-manager: %v", err)
+	}
+	if err := u.RemoveManager(account(t, 3), t1); !errors.Is(err, ErrLastManager) {
+		t.Errorf("removing the last manager: %v", err)
+	}
+	if _, err := u.AddManager(value.AccountID{}, t1); !errors.Is(err, value.ErrInvalidAccountID) {
+		t.Errorf("zero account: %v", err)
+	}
+}
+
+func TestDeletedSystemUserKeepsItsManagers(t *testing.T) {
+	u := newUser(t)
+	if err := u.Delete(t0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := u.AddManager(account(t, 3), t0); !errors.Is(err, ErrDeleted) {
+		t.Errorf("AddManager: %v", err)
+	}
+	if err := u.RemoveManager(u.Owner(), t0); !errors.Is(err, ErrDeleted) {
+		t.Errorf("RemoveManager: %v", err)
+	}
+}

@@ -99,6 +99,8 @@ var (
 	ErrHasAccessKeys     = model.ErrHasAccessKeys
 	ErrAccessKeyNotFound = model.ErrAccessKeyNotFound
 	ErrInvalidAccessKey  = model.ErrInvalidAccessKey
+	ErrNotManager        = model.ErrNotManager
+	ErrLastManager       = model.ErrLastManager
 )
 
 func NewSystemUser(id ID, name Name, owner AccountID, urls []ApplicationURL, now time.Time) (*SystemUser, error) {

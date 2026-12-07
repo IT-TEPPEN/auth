@@ -17,6 +17,17 @@ func (r *sessionRevoker) RevokeAll(ctx context.Context, accountID int64) (int64,
 	return r.sessions.RevokeAll(ctx, accountID)
 }
 
+// accountReader implements systemuser's Accounts port with the account use cases.
+type accountReader struct{ accounts *accountapp.Service }
+
+func (r accountReader) IsActive(ctx context.Context, accountID int64) (bool, error) {
+	a, err := r.accounts.Account(ctx, accountID)
+	if err != nil || a == nil {
+		return false, err
+	}
+	return a.IsActive(), nil
+}
+
 // subjectReader implements session's SubjectReader port with the account and organization use cases.
 type subjectReader struct {
 	accounts      *accountapp.Service

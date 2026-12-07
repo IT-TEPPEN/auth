@@ -143,7 +143,9 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	})
 	members.accounts = accounts
 
-	systemUsers := systemuserapp.NewService(systemuserapp.Deps{Tx: db, Audit: auditLog, SystemUsers: systemuserinfra.NewSystemUsers(db)})
+	systemUsers := systemuserapp.NewService(systemuserapp.Deps{
+		Tx: db, Audit: auditLog, SystemUsers: systemuserinfra.NewSystemUsers(db), Accounts: accountReader{accounts: accounts},
+	})
 
 	tc := cfg.Token
 	accessKeys := sessioninfra.NewKeys(pool, sessioninfra.AccessToken, tc.KeyLifespan, tc.AccessTokenLifetime)
