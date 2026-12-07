@@ -205,16 +205,8 @@ func (s *Service) CreateUser(ctx context.Context, actor Actor, in CreateUserInpu
 	if err != nil {
 		return nil, err
 	}
-	// Nobody knows this password, so the user cannot sign in until setting one through the emailed link.
-	random, err := secret.RandomString(32)
-	if err != nil {
-		return nil, err
-	}
-	pw, err := domain.NewPassword(random)
-	if err != nil {
-		return nil, err
-	}
-	unusable, err := s.d.Hasher.Hash(ctx, pw)
+	// The user cannot sign in until setting a password through the emailed link.
+	unusable, err := s.unusablePassword(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -557,4 +549,17 @@ func (s *Service) Account(ctx context.Context, id int64) (_ *domain.Account, err
 		return nil, nil
 	}
 	return s.d.Accounts.FindByID(ctx, accountID)
+}
+
+// unusablePassword hashes a random password that nobody knows.
+func (s *Service) unusablePassword(ctx context.Context) (domain.PasswordHash, error) {
+	random, err := secret.RandomString(32)
+	if err != nil {
+		return domain.PasswordHash{}, err
+	}
+	pw, err := domain.NewPassword(random)
+	if err != nil {
+		return domain.PasswordHash{}, err
+	}
+	return s.d.Hasher.Hash(ctx, pw)
 }

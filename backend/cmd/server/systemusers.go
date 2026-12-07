@@ -67,9 +67,17 @@ func (m *managedSystemUsers) SolelyManaged(ctx context.Context, accountID int64)
 	return refs, nil
 }
 
-// Deactivate acts as an admin: only admins deactivate users, and the system user's managers may all
-// be leaving.
+// The methods act as an admin: only admins deactivate and delete users, and the system user's managers
+// may all be leaving.
 func (m *managedSystemUsers) Deactivate(ctx context.Context, actorID int64, id string) error {
 	_, err := m.systemUsers.SetActive(ctx, systemuserapp.Actor{AccountID: actorID, IsAdmin: true}, id, false)
 	return err
+}
+
+func (m *managedSystemUsers) Delete(ctx context.Context, actorID int64, id string) error {
+	return m.systemUsers.DeleteWithAccessKeys(ctx, systemuserapp.Actor{AccountID: actorID, IsAdmin: true}, id)
+}
+
+func (m *managedSystemUsers) RemoveManager(ctx context.Context, actorID, accountID int64) ([]string, error) {
+	return m.systemUsers.RemoveManagerEverywhere(ctx, systemuserapp.Actor{AccountID: actorID, IsAdmin: true}, accountID)
 }

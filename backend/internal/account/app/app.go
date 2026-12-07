@@ -62,4 +62,8 @@ var (
 	ErrInvalidAccountStatus     = usecase.ErrInvalidAccountStatus
 
 	ErrLeavesSystemUsersUnmanaged = usecase.ErrLeavesSystemUsersUnmanaged
+	ErrNotAllowedDelete           = usecase.ErrNotAllowedDelete
+	ErrCantDeleteSelf             = usecase.ErrCantDeleteSelf
+	ErrCantDeleteAdmin            = usecase.ErrCantDeleteAdmin
+	ErrUserDeleted                = usecase.ErrUserDeleted
 )

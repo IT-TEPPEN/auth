@@ -52,7 +52,7 @@ func TestDeactivateUser(t *testing.T) {
 
 	expect(anon, "GET", "/api/users", nil, nil, http.StatusOK, "[]")
 	expect(anon, "GET", "/api/users?status=deactivated", nil, nil, http.StatusOK, `"email":"user@example.com"`)
-	expect(anon, "GET", "/api/users?status=deleted", nil, nil, http.StatusUnprocessableEntity, "enum")
+	expect(anon, "GET", "/api/users?status=removed", nil, nil, http.StatusUnprocessableEntity, "enum")
 	expect(anon, "GET", usersPath, nil, nil, http.StatusOK, `"status":"deactivated"`)
 
 	expect(admin, "PATCH", usersPath+"/active/1", nil, nil, http.StatusOK, `"status":"active"`)
@@ -173,5 +173,60 @@ func TestDeactivateTheOnlyManagerOfASystemUser(t *testing.T) {
 	}
 	if want := `["` + alone.ID + `"]`; details != want {
 		t.Errorf("deactivated_system_users = %s, want %s", details, want)
+	}
+}
+
+// Deleting keeps the record and frees the email; the system users only this user managed are deleted
+// with their keys when forced, and the user stops managing the others (ADR-013 3 and 6).
+func TestDeleteUser(t *testing.T) {
+	ctx := context.Background()
+	pool, newClient, expect := startApp(t)
+	admin := newClient()
+	admin.ok("POST", "/api/auth/sign-in", map[string]any{"email": "admin@example.com", "password": "admin-password"}, nil)
+	user, userID := signedUp(newClient, "user@example.com", "A001")
+	colleague, colleagueID := signedUp(newClient, "colleague@example.com", "A002")
+
+	var alone, shared struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal(user.ok("POST", "/api/v2/system-users", map[string]any{"username": "alone"}, nil), &alone)
+	_ = json.Unmarshal(user.ok("POST", "/api/v2/system-users", map[string]any{"username": "shared"}, nil), &shared)
+	user.ok("POST", "/api/v2/system-users/"+alone.ID+"/access-keys", map[string]any{"name": "key"}, nil)
+	user.ok("POST", "/api/v2/system-users/"+shared.ID+"/managers", map[string]any{"user_id": colleagueID}, nil)
+	// Stopped system users count too: nobody could ever start them again.
+	user.ok("PATCH", "/api/v2/system-users/"+alone.ID+"/active/0", nil, nil)
+
+	usersPath := fmt.Sprintf("/api/users/%d", userID)
+	expect(user, "DELETE", fmt.Sprintf("/api/users/%d", colleagueID), nil, nil, http.StatusForbidden, "UAU108")
+	expect(admin, "DELETE", "/api/users/1", nil, nil, http.StatusBadRequest, "UAU021")
+	expect(admin, "DELETE", usersPath, nil, nil, http.StatusConflict, `"system_users":[{"id":"`+alone.ID+`","username":"alone"}]`)
+	expect(admin, "DELETE", usersPath+"?force=1", nil, nil, http.StatusOK, `"status":"deleted"`)
+
+	expect(admin, "GET", "/api/v2/system-users/"+alone.ID, nil, nil, http.StatusOK, `"access_keys":[]`)
+	expect(admin, "GET", "/api/v2/system-users?is_deleted=true&is_active=all", nil, nil, http.StatusOK, `"id":"`+alone.ID+`"`)
+	expect(admin, "GET", "/api/v2/system-users/"+shared.ID, nil, nil, http.StatusOK, fmt.Sprintf(`"manager_ids":[%d]`, colleagueID))
+	expect(colleague, "PATCH", "/api/v2/system-users/"+shared.ID, map[string]any{"username": "shared2"}, nil, http.StatusOK, `"username":"shared2"`)
+
+	// The record stays; the account is gone from lists and sign-in, and its changes are refused.
+	expect(admin, "GET", usersPath, nil, nil, http.StatusOK, `"email":"user@example.com"`)
+	expect(admin, "GET", "/api/users?status=deleted", nil, nil, http.StatusOK, `"status":"deleted"`)
+	expect(user, "POST", "/api/auth/refresh", nil, nil, http.StatusUnauthorized, "UTK104")
+	expect(newClient(), "POST", "/api/auth/sign-in", map[string]any{"email": "user@example.com", "password": "user-password"}, nil, http.StatusBadRequest, "UAU007")
+	expect(admin, "PATCH", usersPath+"/active/1", nil, nil, http.StatusBadRequest, "UAU023")
+
+	// The same person is created again with a new ID, the same email and the same employee number.
+	_, again := signedUp(newClient, "user@example.com", "A001")
+	if again == userID || again == 0 {
+		t.Errorf("new ID = %d, deleted ID = %d", again, userID)
+	}
+
+	var recorded string
+	if err := pool.QueryRow(ctx, `SELECT string_agg(action || ' ' || result, ',' ORDER BY id) FROM audit_events
+		WHERE action IN ('users:delete', 'system_users:delete', 'system_users:remove_manager') AND id > (
+			SELECT max(id) FROM audit_events WHERE action = 'system_users:deactivate')`).Scan(&recorded); err != nil {
+		t.Fatal(err)
+	}
+	if want := "users:delete denied,system_users:delete success,system_users:remove_manager success,users:delete success"; recorded != want {
+		t.Errorf("audit_events = %s, want %s", recorded, want)
 	}
 }

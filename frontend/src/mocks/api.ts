@@ -181,6 +181,33 @@ export class MockApi {
         return ok(u);
       })],
 
+      ["DELETE", /^\/api\/users\/(\d+)$/, auth(({ params: [id], query }) => {
+        if (this.role !== "admin") return { status: 403, body: { detail: "[UAU108] ユーザの削除権限がありません。" } };
+        if (id === String(fx.signInAdmin.id)) return { status: 400, body: { detail: "[UAU021] 自身を削除することはできません。" } };
+        const u = fx.users.find((x) => String(x.id) === id);
+        if (!u) return notFound("[UAU013] 指定されたユーザは存在しません。");
+        if (u.status === "deleted") return ok(u);
+        // ADR-013: unlike deactivating, stopped system users count too; force=1 deletes them.
+        const alone = fx.systemUsers.system_users.filter((s) => managers(s).includes(u.id) &&
+          !managers(s).some((m) => m !== u.id && isActive(m)));
+        if (alone.length > 0 && query.get("force") !== "1") {
+          return { status: 409, body: { detail: "[UAU020] このユーザだけが管理するシステムユーザがあります。",
+            system_users: alone.map((s) => ({ id: s.id, username: s.username })) } };
+        }
+        for (const s of alone) {
+          (fx.accessKeys as Record<string, Json[]>)[s.id] = [];
+          systemUser(s.id).deleted_at = now();
+          setActive(s.id, false);
+        }
+        fx.systemUsers.system_users = fx.systemUsers.system_users.filter((s) => !alone.includes(s));
+        fx.systemUsers.total_count = fx.systemUsers.system_users.length;
+        for (const s of fx.systemUsers.system_users) {
+          if (managers(s).includes(u.id)) setManagers(s.id, managers(s).filter((m) => m !== u.id));
+        }
+        Object.assign(u, { status: "deleted", is_admin: false });
+        return ok(u);
+      })],
+
       // ---- organizations ----
       ["GET", /^\/api\/organizations$/, () => ok(fx.organizations)],
       ["GET", /^\/api\/organizations\/(\d+)$/, ({ params: [id] }) => {

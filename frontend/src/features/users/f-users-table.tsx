@@ -1,6 +1,7 @@
 import { useSWRUsers } from "@/features/users/requests";
 import F_Users_SwitchAdminCheck from "./f-users-switch-admin-checkbox";
 import F_Users_SwitchActiveButton from "./f-users-switch-active-button";
+import F_Users_DeleteButton from "./f-users-delete-button";
 import { TUserStatus } from "./types/response-types";
 import {
   reqDeleteMember,
@@ -13,6 +14,12 @@ type TProps = {
   status?: TUserStatus;
 };
 
+const emptyMessages: Record<TUserStatus, string> = {
+  active: "ユーザーがいません。",
+  deactivated: "無効なユーザーはいません。",
+  deleted: "削除したユーザーはいません。",
+};
+
 export default function F_Users_Table({ status = "active" }: TProps) {
   const { data, isLoading, error, mutate } = useSWRUsers(status);
   const { data: resOrg } = useSWROrganizations();
@@ -20,10 +27,9 @@ export default function F_Users_Table({ status = "active" }: TProps) {
   if (isLoading) return <div>loading...</div>;
   if (error) return <div>error</div>;
   if (!data) return <></>;
-  if (data.length === 0)
-    return (
-      <div>{status === "active" ? "ユーザーがいません。" : "無効なユーザーはいません。"}</div>
-    );
+  if (data.length === 0) return <div>{emptyMessages[status]}</div>;
+  // Deleted users are a record only: nothing about them can change.
+  const deleted = status === "deleted";
 
   return (
     <Table
@@ -66,7 +72,7 @@ export default function F_Users_Table({ status = "active" }: TProps) {
                 label: org.name,
               }))
             : [],
-          editable: true,
+          editable: !deleted,
           allowEmpty: true,
           onCellBlur: (_key, organizationId, current, complete) => {
             if (organizationId === "") {
@@ -149,26 +155,35 @@ export default function F_Users_Table({ status = "active" }: TProps) {
           key: "isAdmin",
           label: "管理者",
           type: "number",
-          render: (isAdmin, row) => (
-            <F_Users_SwitchAdminCheck
-              userId={row.id}
-              currentIsAdmin={isAdmin === 1}
-            />
-          ),
+          render: (isAdmin, row) =>
+            deleted ? (
+              <span>{isAdmin === 1 ? "はい" : "-"}</span>
+            ) : (
+              <F_Users_SwitchAdminCheck
+                userId={row.id}
+                currentIsAdmin={isAdmin === 1}
+              />
+            ),
         },
         {
           key: "isActive",
           label: "状態",
           type: "number",
-          minWidth: 140,
-          initialWidth: 140,
-          render: (isActive, row) => (
-            <F_Users_SwitchActiveButton
-              userId={row.id}
-              name={row.name}
-              currentIsActive={isActive === 1}
-            />
-          ),
+          minWidth: 200,
+          initialWidth: 200,
+          render: (isActive, row) =>
+            deleted ? (
+              <span>削除済み</span>
+            ) : (
+              <div className="flex gap-2">
+                <F_Users_SwitchActiveButton
+                  userId={row.id}
+                  name={row.name}
+                  currentIsActive={isActive === 1}
+                />
+                <F_Users_DeleteButton userId={row.id} name={row.name} />
+              </div>
+            ),
         },
       ]}
       deprecatedOptions={{

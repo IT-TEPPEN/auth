@@ -1,4 +1,4 @@
-export type TUserStatus = "active" | "deactivated";
+export type TUserStatus = "active" | "deactivated" | "deleted";
 
 export type TResponseUserInfo = {
   id: number;

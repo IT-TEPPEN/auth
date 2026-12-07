@@ -16,6 +16,7 @@ type AccountSnapshot struct {
 	Locked        bool
 	LockedAt      *time.Time
 	DeactivatedAt *time.Time
+	DeletedAt     *time.Time
 	Profile       *ProfileSnapshot
 }
 
@@ -32,6 +33,7 @@ func (a *Account) Snapshot() AccountSnapshot {
 		ID: a.id.Int64(), Email: a.credential.email.String(), EmailVerified: a.credential.emailVerified,
 		PasswordHash: a.credential.passwordHash.Reveal(), IsAdmin: a.admin,
 		Locked: a.lock.locked, LockedAt: a.lock.lockedAt, DeactivatedAt: a.activity.deactivatedAt,
+		DeletedAt: a.activity.deletedAt,
 	}
 	if p := a.profile; p != nil {
 		ps := ProfileSnapshot{
@@ -58,7 +60,7 @@ func RestoreAccount(s AccountSnapshot) *Account {
 			email: value.RestoreEmail(s.Email), passwordHash: value.RestorePasswordHash(s.PasswordHash), emailVerified: s.EmailVerified,
 		},
 		lock:     lockState{locked: s.Locked, lockedAt: s.LockedAt},
-		activity: activity{deactivatedAt: s.DeactivatedAt},
+		activity: activity{deactivatedAt: s.DeactivatedAt, deletedAt: s.DeletedAt},
 		admin:    s.IsAdmin,
 	}
 	if ps := s.Profile; ps != nil {

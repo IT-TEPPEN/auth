@@ -74,7 +74,7 @@ func TestDeactivateAndReactivate(t *testing.T) {
 	if got := listedIDs(t, f, app.UserQuery{Status: "deactivated"}); !slices.Equal(got, []int64{userID}) {
 		t.Errorf("無効の一覧 = %v", got)
 	}
-	if _, err := f.svc.Users(ctx, app.UserQuery{Status: "deleted"}); !errors.Is(err, app.ErrInvalidAccountStatus) {
+	if _, err := f.svc.Users(ctx, app.UserQuery{Status: "removed"}); !errors.Is(err, app.ErrInvalidAccountStatus) {
 		t.Errorf("知らない状態: err = %v", err)
 	}
 	if got, err := f.svc.User(ctx, userID); err != nil || got.Account.Status() != domain.StatusDeactivated {

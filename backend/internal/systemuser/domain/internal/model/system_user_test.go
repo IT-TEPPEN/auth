@@ -299,3 +299,19 @@ func TestSetActive(t *testing.T) {
 		t.Errorf("deleted: %v", err)
 	}
 }
+
+func TestDeleteRemovingAccessKeys(t *testing.T) {
+	u := newUser(t)
+	issue(t, u, 1, value.KeyLifetime{})
+	issue(t, u, 2, lifetime(t, 1, "second"))
+	later := t0.Add(time.Second)
+	if removed, err := u.DeleteWithAccessKeys(later); removed != 1 || err != nil {
+		t.Fatalf("removed %d keys: %v", removed, err)
+	}
+	if !u.IsDeleted() || len(u.AllAccessKeys()) != 0 {
+		t.Errorf("deleted %v, keys %v", u.IsDeleted(), u.AllAccessKeys())
+	}
+	if _, err := u.DeleteWithAccessKeys(later); !errors.Is(err, ErrDeleted) {
+		t.Errorf("twice: %v", err)
+	}
+}

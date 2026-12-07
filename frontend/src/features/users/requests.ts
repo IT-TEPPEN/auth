@@ -1,6 +1,7 @@
 import { isAxiosError } from "axios";
 import { useSWRConfig } from "swr";
 import {
+  deleteRequest,
   patchRequest,
   postRequest,
   useSWRGetRequest,
@@ -59,6 +60,11 @@ export function reqPatchUserIsActive(userId: number, isActive: boolean, force = 
   return patchRequest<undefined, TResponseUserInfo>(
     `/api/users/${userId}/active/${isActive ? 1 : 0}${force ? "?force=1" : ""}`
   );
+}
+
+// force also deletes the system users that only this user manages, with their access keys (ADR-013).
+export function reqDeleteUser(userId: number, force = false) {
+  return deleteRequest<TResponseUserInfo>(`/api/users/${userId}${force ? "?force=1" : ""}`);
 }
 
 export type TUnmanagedSystemUser = { id: string; username: string };

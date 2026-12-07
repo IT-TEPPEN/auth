@@ -223,6 +223,17 @@ func (u *SystemUser) Delete(now time.Time) error {
 	return nil
 }
 
+// DeleteWithAccessKeys deletes the system user even if it has keys, removing them all. It is for
+// deleting a user who alone managed it (ADR-013 6). It returns how many unexpired keys it removed.
+func (u *SystemUser) DeleteWithAccessKeys(now time.Time) (int, error) {
+	if u.IsDeleted() {
+		return 0, ErrDeleted
+	}
+	removed := len(u.AccessKeys(now))
+	u.keys = nil
+	return removed, u.Delete(now)
+}
+
 // AccessKeys returns the keys that have not expired, ordered by ID (as the Python version lists them).
 func (u *SystemUser) AccessKeys(now time.Time) []*AccessKey {
 	var out []*AccessKey

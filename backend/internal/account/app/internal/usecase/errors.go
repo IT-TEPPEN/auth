@@ -31,6 +31,11 @@ var (
 	// ErrCantDeactivateAdmin: the startup admin (APP_ADMIN_EMAIL) always stays active, so that an admin remains.
 	ErrCantDeactivateAdmin  = errors.New("起動時の管理者は無効にできません")
 	ErrInvalidAccountStatus = errors.New("ユーザーの状態の指定が正しくありません")
+	ErrNotAllowedDelete     = errors.New("ユーザーを削除する権限がありません")
+	ErrCantDeleteSelf       = errors.New("自分を削除することはできません")
+	// ErrCantDeleteAdmin: the startup admin (APP_ADMIN_EMAIL) always stays, so that an admin remains.
+	ErrCantDeleteAdmin = errors.New("起動時の管理者は削除できません")
+	ErrUserDeleted     = errors.New("削除したユーザーは変更できません")
 	// ErrLeavesSystemUsersUnmanaged comes as *UnmanagedSystemUsersError, which names the system users.
 	ErrLeavesSystemUsersUnmanaged = errors.New("このユーザーだけが管理するシステムユーザーがあります")
 
@@ -40,7 +45,7 @@ var (
 	ErrVerificationCodeReissued = errors.New("検証用コードを作り直しました")
 )
 
-// UnmanagedSystemUsersError refuses to deactivate the only active manager of system users unless forced
+// UnmanagedSystemUsersError refuses to deactivate or delete the only active manager of system users unless forced
 // (ADR-013 6).
 type UnmanagedSystemUsersError struct{ SystemUsers []port.SystemUserRef }
 

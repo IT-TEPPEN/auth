@@ -19,6 +19,7 @@ func (h *Handler) registerUsers(api *gin.RouterGroup) {
 	api.GET("/users/:id", h.getUser)
 	api.PATCH("/users/:id/admin/:is_admin", h.guards.RequireSignIn, h.setAdmin)
 	api.PATCH("/users/:id/active/:is_active", h.guards.RequireSignIn, h.setActive)
+	api.DELETE("/users/:id", h.guards.RequireSignIn, h.deleteUser)
 
 	api.GET("/organizations/:id/members", h.listMembers)
 	api.POST("/organizations/:id/members", h.guards.RequireSignIn, h.assignMember)
@@ -34,7 +35,7 @@ func (h *Handler) listUsers(c *gin.Context) {
 	if !ok {
 		return
 	}
-	status, ok := httpx.QueryChoice(c, "status", "active", "active", "deactivated")
+	status, ok := httpx.QueryChoice(c, "status", "active", "active", "deactivated", "deleted")
 	if !ok {
 		return
 	}
@@ -121,6 +122,21 @@ func (h *Handler) setActive(c *gin.Context) {
 		return
 	}
 	u, err := h.svc.SetActive(c, actor(c), id, flag == 1, force == "1")
+	h.writeUser(c, http.StatusOK, u, err)
+}
+
+// deleteUser answers with the deleted user, whose detail stays readable (ADR-013).
+func (h *Handler) deleteUser(c *gin.Context) {
+	id, ok := httpx.PathInt(c, "id")
+	if !ok {
+		return
+	}
+	// force=1 also deletes the system users that only this user manages (ADR-013 6).
+	force, ok := httpx.QueryChoice(c, "force", "0", "0", "1")
+	if !ok {
+		return
+	}
+	u, err := h.svc.Delete(c, actor(c), id, force == "1")
 	h.writeUser(c, http.StatusOK, u, err)
 }
 

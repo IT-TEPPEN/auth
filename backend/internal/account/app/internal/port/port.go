@@ -46,6 +46,11 @@ type SystemUsers interface {
 	SolelyManaged(ctx context.Context, accountID int64) ([]SystemUserRef, error)
 	// Deactivate stops the system user, recorded as done by the actor.
 	Deactivate(ctx context.Context, actorID int64, id string) error
+	// Delete deletes the system user with its access keys, recorded as done by the actor.
+	Delete(ctx context.Context, actorID int64, id string) error
+	// RemoveManager removes the account from the managers of every system user (not deleted) and
+	// returns their IDs. The caller has dealt with the ones it solely manages first.
+	RemoveManager(ctx context.Context, actorID, accountID int64) ([]string, error)
 }
 
 type SystemUserRef struct {

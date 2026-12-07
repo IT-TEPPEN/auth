@@ -108,3 +108,63 @@ func TestSolelyManaged(t *testing.T) {
 		t.Errorf("after 7 is deactivated = %v, %v", names(got), err)
 	}
 }
+
+// Deleting a user who alone managed a system user deletes it with its keys (ADR-013 6).
+func TestDeleteWithAccessKeys(t *testing.T) {
+	ctx := context.Background()
+	svc, _, log := newServiceAndLog(t)
+	id := create(t, svc, "batch").ID().String()
+	issued, err := svc.IssueAccessKey(ctx, owner, id, app.AccessKeyInput{Name: ptr("key")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Delete(ctx, owner, id); !errors.Is(err, domain.ErrHasAccessKeys) {
+		t.Fatalf("the API's delete still refuses: %v", err)
+	}
+	if err := svc.DeleteWithAccessKeys(ctx, admin, id); err != nil {
+		t.Fatal(err)
+	}
+	got, err := svc.Get(ctx, id)
+	if err != nil || !got.SystemUser.IsDeleted() || len(got.AccessKeys) != 0 {
+		t.Errorf("after: %v %v", got, err)
+	}
+	if _, err := svc.Authenticate(ctx, issued.Secret.Reveal()); !errors.Is(err, domain.ErrInvalidAccessKey) {
+		t.Errorf("the removed key: %v", err)
+	}
+	events := log.Events()
+	if last := events[len(events)-1]; last.Action != "system_users:delete" || fmt.Sprint(last.Details) != "map[name:batch removed_access_keys:1]" {
+		t.Errorf("audit = %s %v", last.Action, last.Details)
+	}
+}
+
+func TestRemoveManagerEverywhere(t *testing.T) {
+	ctx := context.Background()
+	svc, _, log := newServiceAndLog(t)
+	shared := create(t, svc, "shared").ID().String()
+	deleted := create(t, svc, "deleted").ID().String()
+	create(t, svc, "not-managed-by-8")
+	for _, id := range []string{shared, deleted} {
+		if _, err := svc.AddManager(ctx, owner, id, other.AccountID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := svc.Delete(ctx, owner, deleted); err != nil {
+		t.Fatal(err)
+	}
+	before := len(log.Events())
+
+	ids, err := svc.RemoveManagerEverywhere(ctx, admin, other.AccountID)
+	if err != nil || !slices.Equal(ids, []string{shared}) {
+		t.Fatalf("removed from %v: %v", ids, err)
+	}
+	if got, _ := svc.Get(ctx, shared); !slices.Equal(managerIDs(got.SystemUser), []int64{7}) {
+		t.Errorf("managers of shared = %v", managerIDs(got.SystemUser))
+	}
+	// A deleted system user keeps its managers as a record.
+	if got, _ := svc.Get(ctx, deleted); !slices.Equal(managerIDs(got.SystemUser), []int64{7, 8}) {
+		t.Errorf("managers of deleted = %v", managerIDs(got.SystemUser))
+	}
+	if added := log.Events()[before:]; len(added) != 1 || added[0].Action != "system_users:remove_manager" {
+		t.Errorf("audit = %v", added)
+	}
+}
