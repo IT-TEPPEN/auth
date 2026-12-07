@@ -22,6 +22,10 @@ on:
         description: "公開してタグを付ける（外すとビルドと確認だけ行う）"
         type: boolean
         default: true
+      no_rollback:
+        description: "1 つ前の版に戻せない版として出す（切り戻しの確認を省き、リリースノートに書く。ADR-014）"
+        type: boolean
+        default: false
 
 concurrency:
   group: release
@@ -46,6 +50,7 @@ jobs:
         env:
           INPUT_VERSION: ${{ inputs.version }}
           INPUT_PUSH: ${{ inputs.push }}
+          NO_ROLLBACK: ${{ inputs.no_rollback }}
         run: |
           version="${INPUT_VERSION#v}"
           if ! echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
@@ -57,7 +62,12 @@ jobs:
             echo "minor=${version%.*}"
             echo "major=${version%%.*}"
             echo "push=$INPUT_PUSH"
+            # the published version just below this one; a fix for an older series rolls back within it
+            echo "previous=$(git tag -l 'v*' | sed 's/^v//' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | { cat; echo "$version"; } | sort -uV | grep -B1 -x "$version" | head -n -1)"
           } >> "$GITHUB_OUTPUT"
+          if [ "$NO_ROLLBACK" = "true" ]; then
+            echo "::warning::$version は 1 つ前の版に戻せない版として出します（切り戻しの確認を省きます）"
+          fi
           echo "公開するバージョン: $version（公開とタグ付け: $INPUT_PUSH）" >> "$GITHUB_STEP_SUMMARY"
 
       # No reviewer approves a release, so only commits on main are published.
@@ -138,6 +148,15 @@ jobs:
           TARGET_IMAGE: ${{ env.IMAGE }}:${{ steps.version.outputs.version }}
         run: pytest -n 4 -q --html=report.html --self-contained-html
 
+      # Upgrade from the previous version, roll back by the procedure of docs/upgrade.md and upgrade
+      # again; the data and the sign-ins must remain (ADR-014)
+      - name: Rollback to the previous version
+        if: steps.published.outputs.already == 'false' && inputs.no_rollback != true && steps.version.outputs.previous != ''
+        env:
+          PREVIOUS_IMAGE: ${{ env.IMAGE }}:${{ steps.version.outputs.previous }}
+          TARGET_IMAGE: ${{ env.IMAGE }}:${{ steps.version.outputs.version }}
+        run: python scripts/rollback_check.py
+
       - name: Upload report
         if: always() && steps.published.outputs.already == 'false'
         uses: actions/upload-artifact@v4
@@ -182,11 +201,16 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
           TARGET: ${{ steps.published.outputs.target }}
+          NO_ROLLBACK: ${{ inputs.no_rollback }}
           GH_TOKEN: ${{ github.token }}
         run: |
           digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$VERSION")
           previous=$(git tag -l 'v*' --sort=-v:refname | head -1)
+          notes="Docker イメージ: \`$IMAGE:$VERSION\`（\`$digest\`）"
+          if [ "$NO_ROLLBACK" = "true" ]; then
+            notes="$notes"$'\n\n'"**この版は、1 つ前の版に戻せません。** 更新の前にデータベースのスナップショットを取り、戻すときはスナップショットから復元します（docs/upgrade.md）。"
+          fi
           gh release create "v$VERSION" --target "$TARGET" --title "$VERSION" --generate-notes \
             ${previous:+--notes-start-tag "$previous"} \
-            --notes "Docker イメージ: \`$IMAGE:$VERSION\`（\`$digest\`）"
+            --notes "$notes"
           echo "- git タグ: v$VERSION → $TARGET（GitHub のリリースも作成）" >> "$GITHUB_STEP_SUMMARY"
