@@ -87,6 +87,12 @@ func (r *PasswordTokens) Delete(ctx context.Context, value domain.TokenSecret) (
 	return err
 }
 
+func (r *PasswordTokens) DeleteAll(ctx context.Context, account domain.ID) (err error) {
+	defer derrors.Wrap(&err, "account.PasswordTokens.DeleteAll")
+	_, err = r.db.Q(ctx).Exec(ctx, "DELETE FROM password_tokens WHERE user_id = $1", account.Int64())
+	return err
+}
+
 type VerificationCodes struct{ db *database.DB }
 
 var _ domain.VerificationCodes = (*VerificationCodes)(nil)
@@ -120,5 +126,11 @@ func (r *VerificationCodes) Save(ctx context.Context, c *domain.VerificationCode
 		 ON CONFLICT (user_id) DO UPDATE SET code = EXCLUDED.code, failed_count = EXCLUDED.failed_count,
 		        expires_at = EXCLUDED.expires_at`,
 		c.ID().Int64(), c.Code().Reveal(), c.FailedCount(), c.ExpiresAt())
+	return err
+}
+
+func (r *VerificationCodes) Delete(ctx context.Context, account domain.ID) (err error) {
+	defer derrors.Wrap(&err, "account.VerificationCodes.Delete")
+	_, err = r.db.Q(ctx).Exec(ctx, "DELETE FROM email_verification_codes WHERE user_id = $1", account.Int64())
 	return err
 }

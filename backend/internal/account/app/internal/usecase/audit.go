@@ -18,6 +18,7 @@ const (
 	actionLock                 = "users:lock"
 	actionDeactivate           = "users:deactivate"
 	actionReactivate           = "users:reactivate"
+	actionDelete               = "users:delete"
 	actionSendVerificationCode = "users:send_verification_code"
 	actionVerifyEmail          = "users:verify_email"
 	actionChangePassword       = "users:change_password"

@@ -36,6 +36,10 @@ var errorCodes = []httpx.ErrorCode{
 	{Err: app.ErrNotAllowedSetActive, Status: http.StatusForbidden, Code: "UAU107", Message: "ユーザの無効化・有効化の権限がありません。"},
 	{Err: app.ErrCantSetOwnActive, Status: http.StatusBadRequest, Code: "UAU018", Message: "自身を無効化・有効化することはできません。"},
 	{Err: app.ErrCantDeactivateAdmin, Status: http.StatusBadRequest, Code: "UAU019", Message: "起動時の管理者は無効化できません。"},
+	{Err: app.ErrNotAllowedDelete, Status: http.StatusForbidden, Code: "UAU108", Message: "ユーザの削除権限がありません。"},
+	{Err: app.ErrCantDeleteSelf, Status: http.StatusBadRequest, Code: "UAU021", Message: "自身を削除することはできません。"},
+	{Err: app.ErrCantDeleteAdmin, Status: http.StatusBadRequest, Code: "UAU022", Message: "起動時の管理者は削除できません。"},
+	{Err: app.ErrUserDeleted, Status: http.StatusBadRequest, Code: "UAU023", Message: "削除されたユーザは変更できません。"},
 	{Err: app.ErrLeavesSystemUsersUnmanaged, Status: http.StatusConflict, Code: "UAU020", Message: "このユーザだけが管理するシステムユーザがあります。"},
 	// The Python version has no code for this (registering twice fails inside the database).
 	{Err: domain.ErrProfileExists, Status: http.StatusConflict, Code: "UUI002", Message: "ユーザ情報は既に登録されています。"},

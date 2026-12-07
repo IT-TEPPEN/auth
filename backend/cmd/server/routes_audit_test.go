@@ -40,7 +40,8 @@ var routeAudit = map[string]auditing{
 	"POST /api/users":                                records("users:register_profile"),
 	"PATCH /api/users":                               records("users:update_profile"),
 	"PATCH /api/users/:id/admin/:is_admin":           records("users:grant_admin", "users:revoke_admin"),
-	"PATCH /api/users/:id/active/:is_active":         records("users:deactivate", "users:reactivate"),
+	"PATCH /api/users/:id/active/:is_active":         records("users:deactivate", "users:reactivate", "system_users:deactivate"),
+	"DELETE /api/users/:id":                          records("users:delete", "system_users:delete", "system_users:remove_manager"),
 	"POST /api/organizations/:id/members":            records("users:assign_organization"),
 	"DELETE /api/organizations/:id/members/:user_id": records("users:unassign_organization"),
 

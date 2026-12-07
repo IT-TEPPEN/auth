@@ -231,6 +231,53 @@ func (s *Service) SetActive(ctx context.Context, actor Actor, id string, active 
 	}))
 }
 
+// DeleteWithAccessKeys deletes the system user and its access keys. It is for deleting a user who
+// alone managed it (ADR-013 6); the API's delete still refuses a system user with keys.
+func (s *Service) DeleteWithAccessKeys(ctx context.Context, actor Actor, id string) (err error) {
+	defer derrors.Wrap(&err, "systemuser.Service.DeleteWithAccessKeys")
+	op := operation{action: actionDelete, target: systemUserTarget(id), notAllowed: ErrNotAllowedDelete}
+	_, err = s.change(ctx, actor, id, op, func(_ context.Context, u *domain.SystemUser) (*audit.Event, error) {
+		removed, err := u.DeleteWithAccessKeys(s.d.Now())
+		if err != nil {
+			return nil, err
+		}
+		return &audit.Event{Details: map[string]any{"name": u.Name().String(), "removed_access_keys": removed}}, nil
+	})
+	return err
+}
+
+// RemoveManagerEverywhere removes the account from the managers of every system user (not deleted)
+// and returns their IDs, for deleting the account (ADR-013 6). Each removal is recorded as
+// system_users:remove_manager. It does not check for an active manager left: the caller has dealt
+// with the system users the account solely manages.
+func (s *Service) RemoveManagerEverywhere(ctx context.Context, actor Actor, accountID int64) (_ []string, err error) {
+	defer derrors.Wrap(&err, "systemuser.Service.RemoveManagerEverywhere")
+	account, err := domain.NewAccountID(accountID)
+	if err != nil {
+		return nil, nil
+	}
+	managed, err := s.d.SystemUsers.List(ctx, domain.Filter{Manager: &account, Active: domain.Both, Deleted: domain.No})
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(managed))
+	for _, m := range managed {
+		id := m.ID().String()
+		_, err := s.change(ctx, actor, id, managerOp(actionRemoveManager, id, accountID),
+			func(_ context.Context, u *domain.SystemUser) (*audit.Event, error) {
+				if err := u.RemoveManager(account, s.d.Now()); err != nil {
+					return nil, err
+				}
+				return &audit.Event{Details: map[string]any{"account_id": accountID}}, nil
+			})
+		if err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, nil
+}
+
 // SolelyManaged returns the system users (not deleted) that the account manages and that have no other
 // active manager: deactivating or deleting the account would leave them unmanaged (ADR-013).
 func (s *Service) SolelyManaged(ctx context.Context, accountID int64) (_ []*domain.SystemUser, err error) {

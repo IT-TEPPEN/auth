@@ -51,6 +51,7 @@ var (
 var (
 	StatusActive      = value.StatusActive
 	StatusDeactivated = value.StatusDeactivated
+	StatusDeleted     = value.StatusDeleted
 )
 
 func ParseAccountStatus(s string) (AccountStatus, error) { return value.ParseAccountStatus(s) }

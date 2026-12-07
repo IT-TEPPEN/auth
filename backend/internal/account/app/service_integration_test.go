@@ -157,7 +157,27 @@ type managedSystemUsers struct {
 	mu          sync.Mutex
 	solely      map[int64][]app.SystemUserRef
 	deactivated []string
-	err         error
+	deleted     []string
+	// unmanaged lists the accounts removed from the managers of system users.
+	unmanaged []int64
+	err       error
+}
+
+func (m *managedSystemUsers) Delete(_ context.Context, _ int64, id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.err != nil {
+		return m.err
+	}
+	m.deleted = append(m.deleted, id)
+	return nil
+}
+
+func (m *managedSystemUsers) RemoveManager(_ context.Context, _, accountID int64) ([]string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.unmanaged = append(m.unmanaged, accountID)
+	return nil, nil
 }
 
 func (m *managedSystemUsers) SolelyManaged(_ context.Context, accountID int64) ([]app.SystemUserRef, error) {

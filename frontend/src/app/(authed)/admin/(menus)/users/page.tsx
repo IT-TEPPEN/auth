@@ -28,6 +28,7 @@ export default function UsersSettingPage() {
           >
             <option value="active">有効なユーザー</option>
             <option value="deactivated">無効なユーザー</option>
+            <option value="deleted">削除したユーザー</option>
           </select>
         </label>
         <P_User_OpenModal_Add />
