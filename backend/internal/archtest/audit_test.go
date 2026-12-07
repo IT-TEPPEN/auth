@@ -30,16 +30,7 @@ var auditExempt = map[string]string{
 	"session.Service.issueFor":            "サインインの記録（account の auth:sign_in）に含まれる。リフレッシュは記録しない",
 	"session.Service.IssueTemporaryToken": "1.3.0 で記録する（システムユーザーのトークンの発行。ADR-010）",
 	"session.Service.RevokeAll":           "ユーザーを無効にしたときの記録（account の users:deactivate）に、取り消した数を残す（ADR-013）",
-
-	// Planned in docs/roadmap.md; each PR removes its entries.
-	"organization.Service.change":   plan5,
-	"site.Service.Add":              plan5,
-	"site.Service.Delete":           plan5,
-	"systemuser.Service.Create":     plan5,
-	"systemuser.Service.withLocked": plan5,
 }
-
-const plan5 = "1.2.0 #5 で記録する（組織・サイト・システムユーザーの操作）"
 
 type auditUse struct{ writes, records bool }
 

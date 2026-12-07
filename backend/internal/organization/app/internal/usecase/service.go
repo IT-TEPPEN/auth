@@ -1,4 +1,5 @@
-// Package usecase holds the organization use cases. It may import only domain, port and platform/derrors.
+// Package usecase holds the organization use cases. It may import only domain, port, platform/audit
+// and platform/derrors.
 // The hierarchy is small and rarely changed, so each use case loads it whole (ADR-009).
 package usecase
 
@@ -8,11 +9,13 @@ import (
 
 	"github.com/IT-TEPPEN/auth/internal/organization/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/organization/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 )
 
 type Deps struct {
 	Tx            port.Transactor
+	Audit         port.AuditLog
 	Locker        port.Locker
 	Organizations domain.Repository
 	History       port.NameHistory
@@ -86,7 +89,7 @@ func (s *Service) Children(ctx context.Context, id int64) (_ []*domain.Organizat
 func (s *Service) Add(ctx context.Context, actor Actor, name string, parent *int64) (_ *domain.Organization, err error) {
 	defer derrors.Wrap(&err, "organization.Service.Add")
 	if !actor.IsAdmin {
-		return nil, ErrNotAllowedAdd
+		return nil, audit.Deny(ErrNotAllowedAdd, actionCreate, nil)
 	}
 	n, err := domain.NewName(name)
 	if err != nil {
@@ -101,13 +104,18 @@ func (s *Service) Add(ctx context.Context, actor Actor, name string, parent *int
 		parentID = &p
 	}
 	var added *domain.Organization
-	err = s.change(ctx, func(ctx context.Context, h *domain.Hierarchy) error {
+	err = s.change(ctx, func(ctx context.Context, h *domain.Hierarchy) (audit.Event, error) {
 		id, err := s.d.Organizations.NextID(ctx)
 		if err != nil {
-			return err
+			return audit.Event{}, err
 		}
-		added, err = h.Add(id, n, parentID)
-		return err
+		if added, err = h.Add(id, n, parentID); err != nil {
+			return audit.Event{}, err
+		}
+		return audit.Event{
+			Actor: actorOf(actor), Action: actionCreate, Target: organizationTarget(id), Result: audit.Success,
+			Details: map[string]any{"name": n.String(), "parent_id": parentValue(parentID)},
+		}, nil
 	})
 	if err != nil {
 		return nil, err
@@ -118,13 +126,22 @@ func (s *Service) Add(ctx context.Context, actor Actor, name string, parent *int
 func (s *Service) Remove(ctx context.Context, actor Actor, id int64) (err error) {
 	defer derrors.Wrap(&err, "organization.Service.Remove")
 	if !actor.IsAdmin {
-		return ErrNotAllowedRemove
+		return audit.Deny(ErrNotAllowedRemove, actionDelete, organizationTargetID(id))
 	}
 	oid, err := domain.NewID(id)
 	if err != nil {
 		return domain.ErrNotFound
 	}
-	return s.change(ctx, func(_ context.Context, h *domain.Hierarchy) error { return h.Remove(oid) })
+	return s.change(ctx, func(_ context.Context, h *domain.Hierarchy) (audit.Event, error) {
+		o := h.Find(oid)
+		if err := h.Remove(oid); err != nil {
+			return audit.Event{}, err
+		}
+		return audit.Event{
+			Actor: actorOf(actor), Action: actionDelete, Target: organizationTarget(oid), Result: audit.Success,
+			Details: map[string]any{"name": o.Name().String()},
+		}, nil
+	})
 }
 
 // Exists reports whether an organization in the hierarchy (not deleted) has the ID (used by the account context).
@@ -183,8 +200,9 @@ func (s *Service) load(ctx context.Context, id int64) (*domain.Hierarchy, domain
 	return h, oid, err
 }
 
-// change loads the latest hierarchy under the lock, applies fn and saves the result in one transaction.
-func (s *Service) change(ctx context.Context, fn func(context.Context, *domain.Hierarchy) error) error {
+// change loads the latest hierarchy under the lock, applies fn, and saves the result with fn's audit
+// event in one transaction.
+func (s *Service) change(ctx context.Context, fn func(context.Context, *domain.Hierarchy) (audit.Event, error)) error {
 	return s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		if err := s.d.Locker.Lock(ctx, hierarchyLock); err != nil {
 			return err
@@ -193,9 +211,13 @@ func (s *Service) change(ctx context.Context, fn func(context.Context, *domain.H
 		if err != nil {
 			return err
 		}
-		if err := fn(ctx, h); err != nil {
+		e, err := fn(ctx, h)
+		if err != nil {
 			return err
 		}
-		return s.d.Organizations.Save(ctx, h)
+		if err := s.d.Organizations.Save(ctx, h); err != nil {
+			return err
+		}
+		return s.d.Audit.Record(ctx, e)
 	})
 }

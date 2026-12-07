@@ -2,10 +2,19 @@
 // (implemented in organization/infra and, for members, in cmd/server).
 package port
 
-import "context"
+import (
+	"context"
+
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
+)
 
 type Transactor interface {
 	WithinTx(ctx context.Context, fn func(ctx context.Context) error) error
+}
+
+// AuditLog records an event in the transaction in ctx, if any (ADR-012).
+type AuditLog interface {
+	Record(ctx context.Context, e audit.Event) error
 }
 
 // Locker takes a named exclusive lock for the rest of the transaction.

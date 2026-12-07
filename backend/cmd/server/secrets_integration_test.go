@@ -268,6 +268,7 @@ func TestSecretsStayOutOfLogs(t *testing.T) {
 		"users:verify_email failure code_mismatch", "users:verify_email success",
 		"users:change_password failure incorrect_password", "users:change_password success",
 		"users:request_password_reset success", "users:open_password_link success", "users:set_password success",
+		"system_users:create success", "access_keys:create success",
 		"auth:sign_out success",
 	}
 	if strings.Join(recorded, ",") != strings.Join(want, ",") {

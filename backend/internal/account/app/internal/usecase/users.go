@@ -128,7 +128,7 @@ func (s *Service) UpdateProfile(ctx context.Context, actor Actor, in ProfileInpu
 func (s *Service) SetAdmin(ctx context.Context, actor Actor, id int64, admin bool) (_ User, err error) {
 	defer derrors.Wrap(&err, "account.Service.SetAdmin")
 	if !actor.IsAdmin {
-		return User{}, ErrNotAllowedSetAdmin
+		return User{}, audit.Deny(ErrNotAllowedSetAdmin, adminAction(admin), userTargetID64(id))
 	}
 	if id == actor.AccountID {
 		return User{}, ErrCantSetOwnAdmin
@@ -141,12 +141,8 @@ func (s *Service) SetAdmin(ctx context.Context, actor Actor, id int64, admin boo
 	if err := a.SetAdmin(admin); err != nil {
 		return User{}, err
 	}
-	action := actionRevokeAdmin
-	if admin {
-		action = actionGrantAdmin
-	}
 	err = s.updateAndRecord(ctx, a, audit.Event{
-		Actor: actorOf(actor), Action: action, Target: userTarget(a), Result: audit.Success,
+		Actor: actorOf(actor), Action: adminAction(admin), Target: userTarget(a), Result: audit.Success,
 		Details: changes(before, accountFields(a)),
 	})
 	if err != nil {
@@ -161,7 +157,7 @@ func (s *Service) SetAdmin(ctx context.Context, actor Actor, id int64, admin boo
 func (s *Service) SetActive(ctx context.Context, actor Actor, id int64, active bool) (_ User, err error) {
 	defer derrors.Wrap(&err, "account.Service.SetActive")
 	if !actor.IsAdmin {
-		return User{}, ErrNotAllowedSetActive
+		return User{}, audit.Deny(ErrNotAllowedSetActive, activeAction(active), userTargetID64(id))
 	}
 	if id == actor.AccountID {
 		return User{}, ErrCantSetOwnActive
@@ -213,7 +209,8 @@ func (s *Service) SetActive(ctx context.Context, actor Actor, id int64, active b
 func (s *Service) AssignOrganization(ctx context.Context, actor Actor, userID, organizationID int64) (_ User, err error) {
 	defer derrors.Wrap(&err, "account.Service.AssignOrganization")
 	if !actor.IsAdmin {
-		return User{}, ErrNotAllowedAssign
+		return User{}, audit.DenyWith(ErrNotAllowedAssign, actionAssignOrganization, userTargetID64(userID),
+			map[string]any{"organization_id": organizationID})
 	}
 	a, err := s.findUser(ctx, userID)
 	if err != nil {
@@ -248,7 +245,7 @@ func (s *Service) AssignOrganization(ctx context.Context, actor Actor, userID, o
 func (s *Service) UnassignOrganization(ctx context.Context, actor Actor, userID int64) (err error) {
 	defer derrors.Wrap(&err, "account.Service.UnassignOrganization")
 	if !actor.IsAdmin {
-		return ErrNotAllowedUnassign
+		return audit.Deny(ErrNotAllowedUnassign, actionUnassignOrganization, userTargetID64(userID))
 	}
 	a, err := s.findUser(ctx, userID)
 	if err != nil {

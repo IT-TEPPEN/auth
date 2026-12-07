@@ -24,10 +24,14 @@ type ErrorCode struct {
 	Message string
 }
 
-// WriteError responds "[code] message", or 500 if err has no mapping.
+// WriteError responds "[code] message", or 500 if err has no mapping. A 403 is recorded in the
+// audit log when the use case refused with audit.Deny.
 func WriteError(c *gin.Context, err error, codes []ErrorCode) {
 	for _, e := range codes {
 		if errors.Is(err, e.Err) {
+			if e.Status == http.StatusForbidden {
+				recordDenial(c, err)
+			}
 			c.AbortWithStatusJSON(e.Status, gin.H{"detail": fmt.Sprintf("[%s] %s", e.Code, e.Message)})
 			return
 		}

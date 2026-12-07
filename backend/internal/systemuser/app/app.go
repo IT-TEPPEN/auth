@@ -8,7 +8,10 @@ import (
 
 // Ports
 
-type Transactor = port.Transactor
+type (
+	Transactor = port.Transactor
+	AuditLog   = port.AuditLog
+)
 
 // Use cases
 

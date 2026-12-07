@@ -6,9 +6,13 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/site/app/internal/usecase"
 )
 
-// Ports (implemented by infra)
+// Ports (implemented by infra, the audit context and platform/database)
 
-type PageReader = port.PageReader
+type (
+	Transactor = port.Transactor
+	AuditLog   = port.AuditLog
+	PageReader = port.PageReader
+)
 
 // Use cases
 

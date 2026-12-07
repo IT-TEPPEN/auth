@@ -116,6 +116,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	members := &memberReader{}
 	organizations := orgapp.NewService(orgapp.Deps{
 		Tx:            db,
+		Audit:         auditLog,
 		Locker:        db,
 		Organizations: orginfra.NewOrganizations(db),
 		History:       orginfra.NewNames(db),
@@ -140,7 +141,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	})
 	members.accounts = accounts
 
-	systemUsers := systemuserapp.NewService(systemuserapp.Deps{Tx: db, SystemUsers: systemuserinfra.NewSystemUsers(db)})
+	systemUsers := systemuserapp.NewService(systemuserapp.Deps{Tx: db, Audit: auditLog, SystemUsers: systemuserinfra.NewSystemUsers(db)})
 
 	tc := cfg.Token
 	accessKeys := sessioninfra.NewKeys(pool, sessioninfra.AccessToken, tc.KeyLifespan, tc.AccessTokenLifetime)
@@ -177,9 +178,10 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		return nil, fmt.Errorf("期限切れの一時トークンを削除できません: %w", err)
 	}
 
-	sites := siteapp.NewService(siteapp.Deps{Sites: siteinfra.NewSites(db), Pages: siteinfra.NewPageReader()})
+	sites := siteapp.NewService(siteapp.Deps{Tx: db, Audit: auditLog, Sites: siteinfra.NewSites(db), Pages: siteinfra.NewPageReader()})
 	return newRouter(cfg, services{
 		accounts: accounts, sessions: sessions, organizations: organizations, sites: sites, systemUsers: systemUsers,
+		auditLog: auditLog,
 	}), nil
 }
 
@@ -189,10 +191,11 @@ type services struct {
 	organizations *orgapp.Service
 	sites         *siteapp.Service
 	systemUsers   *systemuserapp.Service
+	auditLog      httpx.AuditLog
 }
 
 func newRouter(cfg config.Config, s services) http.Handler {
-	router, api := httpx.New(cfg)
+	router, api := httpx.New(cfg, s.auditLog)
 	sessionHandler := sessionhttp.NewHandler(s.sessions)
 	sessionHandler.Register(api)
 	accounthttp.NewHandler(s.accounts, sessionHandler, accounthttp.Guards{

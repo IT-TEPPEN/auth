@@ -65,7 +65,7 @@ func (s *Service) Sessions(ctx context.Context, actor Actor, everyone bool) (_ [
 	var account *domain.AccountID
 	if everyone {
 		if !actor.IsAdmin {
-			return nil, ErrNotAllowedListAll
+			return nil, audit.Deny(ErrNotAllowedListAll, actionListAll, nil)
 		}
 	} else {
 		id, err := domain.NewAccountID(actor.AccountID)

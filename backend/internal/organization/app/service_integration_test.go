@@ -12,6 +12,8 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/organization/app"
 	"github.com/IT-TEPPEN/auth/internal/organization/domain"
 	"github.com/IT-TEPPEN/auth/internal/organization/infra"
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
+	"github.com/IT-TEPPEN/auth/internal/platform/audit/audittest"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/pgtest"
 )
@@ -51,8 +53,47 @@ func newServiceAndDB(t *testing.T) (*app.Service, *database.DB) {
 	}
 	db := database.NewDB(pool)
 	return app.NewService(app.Deps{
-		Tx: db, Locker: db, Organizations: infra.NewOrganizations(db), History: infra.NewNames(db), Members: noMembers{},
+		Tx: db, Audit: &audittest.Log{}, Locker: db, Organizations: infra.NewOrganizations(db), History: infra.NewNames(db), Members: noMembers{},
 	}), db
+}
+
+func TestChangesAreAudited(t *testing.T) {
+	ctx := context.Background()
+	pool := pg.Connect(t, pg.NewDatabase(t))
+	if _, err := database.Migrate(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	db := database.NewDB(pool)
+	log := &audittest.Log{}
+	svc := app.NewService(app.Deps{
+		Tx: db, Audit: log, Locker: db, Organizations: infra.NewOrganizations(db), History: infra.NewNames(db), Members: noMembers{},
+	})
+	root := add(t, svc, "部", nil)
+	section := add(t, svc, "課", root)
+	// A refused change records nothing here: the HTTP layer records the refusal (audit.Denial).
+	if err := svc.Remove(ctx, app.Actor{AccountID: 2}, section.ID().Int64()); !errors.Is(err, app.ErrNotAllowedRemove) {
+		t.Fatalf("err = %v", err)
+	} else if d := new(audit.Denial); !errors.As(err, &d) || d.Action != "organizations:delete" ||
+		*d.Target != (audit.Target{Type: "organizations", ID: fmt.Sprint(section.ID().Int64())}) {
+		t.Errorf("denial = %+v", d)
+	}
+	// A failed change records nothing either.
+	if err := svc.Remove(ctx, admin, root.ID().Int64()); !errors.Is(err, domain.ErrHasChildren) {
+		t.Fatalf("err = %v", err)
+	}
+	if err := svc.Remove(ctx, admin, section.ID().Int64()); err != nil {
+		t.Fatal(err)
+	}
+	r, sec := root.ID().Int64(), section.ID().Int64()
+	want := fmt.Sprintf("user/1 organizations:create organizations/%d success\n"+
+		"user/1 organizations:create organizations/%d success\n"+
+		"user/1 organizations:delete organizations/%d success", r, sec, sec)
+	if got := log.Summary(); got != want {
+		t.Errorf("audit log:\n%s\nwant:\n%s", got, want)
+	}
+	if got, want := log.Details(), fmt.Sprintf("map[name:部 parent_id:<nil>]\nmap[name:課 parent_id:%d]\nmap[name:課]", r); got != want {
+		t.Errorf("details:\n%s\nwant:\n%s", got, want)
+	}
 }
 
 func add(t *testing.T, svc *app.Service, name string, parent *domain.Organization) *domain.Organization {
