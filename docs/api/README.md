@@ -100,6 +100,29 @@
 `docs/api/v2` の設計書（`authentication` リポジトリ）にある `grant_type=temporary_token` は実装されていない。
 実装の動きを正とする。
 
+### 監査ログ（`/api/audit-events`）
+
+管理者の画面のための API（1.2.0）。Python 版にはない。新しい API の形（design-concerns の 3）を決めたら、そちらに移す。
+
+| メソッド | パス | 認証 | 内容 |
+| --- | --- | --- | --- |
+| GET | `/api/audit-events` | Cookie（管理者） | 一覧。新しい順に 100 件ずつ。次のページは、応答の `next_before_id` を `before_id` に渡す（最後のページでは `null`） |
+| GET | `/api/audit-events/export` | Cookie（管理者） | 同じ条件で CSV（UTF-8、BOM 付き）を返す。最大 10,000 件（超えると `UAL004`）。書き出したことを監査ログに残す |
+
+絞り込みのクエリ（どれも省略可）：
+
+| クエリ | 内容 |
+| --- | --- |
+| `from`・`to` | 期間。RFC 3339（例：`2026-12-01T00:00:00+09:00`）。`from` は含み、`to` は含まない |
+| `actor_type`・`actor_id` | 誰が。`actor_type` は `user`・`system_user`・`anonymous`・`system` |
+| `action` | 操作。`users:create` のように 1 つ、または `users:` のようにコロンで終えるとそのリソースの操作すべて |
+| `target_type`・`target_id` | 何に対して（`users` と ID など） |
+| `result` | `success`・`failure`・`denied` |
+| `before_id` | ページ送り |
+
+各行には、記録した項目（[監査ログの操作の一覧](../audit-log.md)）に加えて、actor と対象がユーザーなら、そのメールアドレスと氏名（`actor_email`・`actor_name`・`target_email`・`target_name`）が付く。
+CSV では、`=`・`+`・`-`・`@` などで始まる値の先頭に `'` を付ける（表計算ソフトが式として実行しないように。ブラウザの種類や、サインインに失敗したときのメールアドレスは誰でも入れられるため）。時刻は日本時間（`+09:00`）。
+
 ## エラーの形
 
 FastAPI の形に合わせる。

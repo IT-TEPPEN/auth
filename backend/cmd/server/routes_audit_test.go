@@ -76,6 +76,8 @@ var routeAudit = map[string]auditing{
 	"GET /api/organizations/:id/parents":               readOnly,
 	"GET /api/sites":                                   readOnly,
 	"GET /api/tokens":                                  records("sessions:list_all"),
+	"GET /api/audit-events":                            records("audit_events:list"),
+	"GET /api/audit-events/export":                     records("audit_events:export"),
 	"GET /api/tokens/jwks":                             readOnly,
 	"GET /api/tokens/my":                               readOnly,
 	"GET /api/users":                                   readOnly,

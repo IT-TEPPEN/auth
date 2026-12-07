@@ -28,6 +28,8 @@ import (
 	accountapp "github.com/IT-TEPPEN/auth/internal/account/app"
 	accounthttp "github.com/IT-TEPPEN/auth/internal/account/httpapi"
 	accountinfra "github.com/IT-TEPPEN/auth/internal/account/infra"
+	auditapp "github.com/IT-TEPPEN/auth/internal/audit/app"
+	audithttp "github.com/IT-TEPPEN/auth/internal/audit/httpapi"
 	auditinfra "github.com/IT-TEPPEN/auth/internal/audit/infra"
 	orgapp "github.com/IT-TEPPEN/auth/internal/organization/app"
 	orghttp "github.com/IT-TEPPEN/auth/internal/organization/httpapi"
@@ -179,9 +181,12 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	}
 
 	sites := siteapp.NewService(siteapp.Deps{Tx: db, Audit: auditLog, Sites: siteinfra.NewSites(db), Pages: siteinfra.NewPageReader()})
+	auditEvents := auditapp.NewService(auditapp.Deps{
+		Events: auditinfra.NewReader(db), Audit: auditLog, Users: userDirectory{accounts: accounts},
+	})
 	return newRouter(cfg, services{
 		accounts: accounts, sessions: sessions, organizations: organizations, sites: sites, systemUsers: systemUsers,
-		auditLog: auditLog,
+		auditEvents: auditEvents, auditLog: auditLog,
 	}), nil
 }
 
@@ -191,6 +196,7 @@ type services struct {
 	organizations *orgapp.Service
 	sites         *siteapp.Service
 	systemUsers   *systemuserapp.Service
+	auditEvents   *auditapp.Service
 	auditLog      httpx.AuditLog
 }
 
@@ -204,6 +210,7 @@ func newRouter(cfg config.Config, s services) http.Handler {
 	}).Register(api)
 	orghttp.NewHandler(s.organizations, sessionHandler.RequireSignIn()).Register(api)
 	sitehttp.NewHandler(s.sites, sessionHandler.RequireSignIn()).Register(api)
+	audithttp.NewHandler(s.auditEvents, sessionHandler.RequireSignIn()).Register(api)
 	v2 := api.Group("/v2")
 	sessionHandler.RegisterV2(v2)
 	systemuserhttp.NewHandler(s.systemUsers, sessionHandler.RequireSignIn()).Register(v2)

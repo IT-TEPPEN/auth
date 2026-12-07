@@ -4,6 +4,7 @@
 
 - どの API がどの操作を残すかは、`backend/cmd/server/routes_audit_test.go` の `routeAudit` にある。
 - 操作の名前は、各コンテキストのユースケース（`internal/*/app/internal/usecase/audit.go`）で定義する。この一覧に載っていない操作をコードに足すと、テスト（`TestAuditActionsAreDocumented`）が落ちる。
+- 管理者は、管理者メニューの「監査ログ」で見られる（期間・誰が・何に対して・操作・結果で絞り込み、CSV で書き出す）。API は `GET /api/audit-events` と `GET /api/audit-events/export`（`docs/api` を参照）。
 
 ## 共通
 
@@ -64,6 +65,13 @@
 | `access_keys:create` | アクセスキーの発行 | 管理者か所有者 | | `system_user_id`・`name`・`expires_at`（期限なしなら null）。キーの値は残さない |
 | `access_keys:update` | アクセスキーの有効・無効の切り替え（変わったときだけ） | 管理者か所有者 | | `system_user_id`、`is_active` の前後 |
 | `access_keys:delete` | アクセスキーの削除 | 管理者か所有者 | | `system_user_id`・`name` |
+
+## 監査ログ（`audit_events:`）
+
+| 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
+| --- | --- | --- | --- | --- |
+| `audit_events:export` | 管理者の画面から CSV に書き出した | 管理者 | | 絞り込みの条件（`from`・`to`・`actor_type`・`actor_id`・`action`・`target_type`・`target_id`・`result` のうち指定したもの）と、書き出した件数（`count`） |
+| `audit_events:list` | 管理者でない人が一覧を見ようとした（断ったときだけ残す。管理者が見たことは残さない） | 本人 | `not_allowed` | |
 
 ## 権限がなく断った操作（`denied`）
 

@@ -6,7 +6,8 @@ import fixtures from "./fixtures.json";
 export type MockRole = "admin" | "user" | "anonymous" | "unverified" | "uninitialized";
 export const mockRoles: MockRole[] = ["admin", "user", "anonymous", "unverified", "uninitialized"];
 
-export type MockResponse = { status: number; body?: unknown };
+// text is a body that is not JSON (the CSV file), sent with headers.
+export type MockResponse = { status: number; body?: unknown; text?: string; headers?: Record<string, string> };
 type Json = Record<string, unknown>;
 type Fixtures = typeof fixtures;
 type Handler = (req: { query: URLSearchParams; params: string[]; body: Json }) => MockResponse;
@@ -30,6 +31,8 @@ const userInfoErrors = (body: Record<string, unknown>): MockResponse | null =>
     ...(body.phs_number == null || String(body.phs_number).length === 4 ? [] : [tooShort("phs_number", 4)]),
   ]);
 const now = () => new Date().toISOString().replace(/\.\d+Z$/, "Z");
+// Smaller than the API's 100, so that the fixtures have a second page.
+export const mockAuditPageSize = 3;
 
 export class MockApi {
   role: MockRole;
@@ -50,6 +53,17 @@ export class MockApi {
       if (match) return fn({ query: u.searchParams, params: match.slice(1), body: (body ?? {}) as Json });
     }
     return notFound();
+  }
+
+  // The filters of the API, without the period.
+  private auditEvents(query: URLSearchParams) {
+    const action = query.get("action") ?? "";
+    return this.fx.auditEvents.filter((e) =>
+      (!action || (action.endsWith(":") ? e.action.startsWith(action) : e.action === action)) &&
+      (["actor_type", "actor_id", "target_type", "target_id", "result"] as const).every(
+        (k) => !query.get(k) || e[k] === query.get(k)
+      )
+    );
   }
 
   private signedIn(): MockResponse | null {
@@ -198,6 +212,22 @@ export class MockApi {
       ["DELETE", /^\/api\/tokens\/my\/key\/([^/]+)$/, auth(({ params: [key] }) => {
         fx.tokensMy = fx.tokensMy.filter((t) => t.key !== key);
         return noContent;
+      })],
+
+      // ---- audit log (admins only) ----
+      ["GET", /^\/api\/audit-events$/, auth(({ query }) => {
+        if (this.role !== "admin") return { status: 403, body: { detail: "[UAL001] 監査ログの閲覧が許可されていません。" } };
+        const before = Number(query.get("before_id") ?? 0);
+        const matched = this.auditEvents(query).filter((e) => !before || e.id < before);
+        const events = matched.slice(0, mockAuditPageSize);
+        const next = matched.length > mockAuditPageSize ? events[events.length - 1].id : null;
+        return ok({ events, next_before_id: next });
+      })],
+      ["GET", /^\/api\/audit-events\/export$/, auth(({ query }) => {
+        if (this.role !== "admin") return { status: 403, body: { detail: "[UAL002] 監査ログの書き出しが許可されていません。" } };
+        const rows = this.auditEvents(query).map((e) => [e.id, e.occurred_at, e.actor_type, e.action, e.result].join(","));
+        return { status: 200, text: ["id,occurred_at,actor_type,action,result", ...rows].join("\n"),
+          headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="audit-events-mock.csv"' } };
       })],
 
       // ---- system users ----

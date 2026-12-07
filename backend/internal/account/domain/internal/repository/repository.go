@@ -49,5 +49,8 @@ type UserFilter struct {
 	OrganizationID *value.OrganizationID
 	OnlyUnassigned bool
 	ExcludeEmail   *string
-	Status         *value.AccountStatus
+	// Status nil matches every status.
+	Status *value.AccountStatus
+	// WithoutProfile includes accounts that have no profile yet, which lists leave out.
+	WithoutProfile bool
 }
