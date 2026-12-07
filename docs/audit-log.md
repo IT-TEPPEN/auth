@@ -38,7 +38,7 @@
 | `users:update_profile` | ユーザー情報の変更 | 本人 | | 変わった項目の前後 |
 | `users:grant_admin`・`users:revoke_admin` | 管理者権限の付け外し | 管理者 | | `is_admin` の前後 |
 | `users:assign_organization`・`users:unassign_organization` | 組織への割り当てと外し | 管理者 | | `organization_id` の前後 |
-| `users:deactivate`・`users:reactivate` | ユーザーの無効化と、有効に戻す（変わったときだけ。ADR-013） | 管理者 | | `status` の前後。無効化では、取り消したセッションの数（`revoked_sessions`） |
+| `users:deactivate`・`users:reactivate` | ユーザーの無効化と、有効に戻す（変わったときだけ。ADR-013） | 管理者 | | `status` の前後。無効化では、取り消したセッションの数（`revoked_sessions`）と、強制で一緒に止めたシステムユーザーの ID（`deactivated_system_users`。あったときだけ） |
 
 ## セッション（`sessions:`）
 
@@ -61,6 +61,7 @@
 | --- | --- | --- | --- | --- |
 | `system_users:create` | システムユーザーの作成 | 作った人（所有者で、最初の管理者になる） | | `name`・`application_urls` |
 | `system_users:update` | 名前の変更、アプリの URL の追加と削除（変わったときだけ） | 管理者かシステムユーザーの管理者 | | `name`・`application_urls` の前後 |
+| `system_users:deactivate`・`system_users:reactivate` | システムユーザーを止める・動かす（変わったときだけ。ADR-013）。ユーザーを強制で無効にして止めたときも残す | 管理者かシステムユーザーの管理者（強制のときは、ユーザーを無効にした管理者） | | `is_active` の前後 |
 | `system_users:add_manager` | システムユーザーの管理者を足す（足したときだけ。ADR-013） | 管理者かシステムユーザーの管理者 | | `account_id`（足したユーザー） |
 | `system_users:remove_manager` | システムユーザーの管理者を外す（ADR-013） | 管理者かシステムユーザーの管理者 | | `account_id`（外したユーザー） |
 | `system_users:delete` | システムユーザーの削除（論理削除） | 管理者かシステムユーザーの管理者 | | `name` |

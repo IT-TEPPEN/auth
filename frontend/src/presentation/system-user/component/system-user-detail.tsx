@@ -4,6 +4,7 @@ import { P_SystemUser_MovePageToGenerateAccessKeyForm } from "./move-page-to-gen
 import { P_AccessKey_List } from "./access-key-list";
 import { P_SystemUser_ApplicationUrlList } from "./application-url-list";
 import { P_SystemUser_ManagerList } from "./manager-list";
+import { P_SystemUser_ActiveButton } from "./system-user-active-button";
 import { UI_Text_H1, UI_Text_H2 } from "@/ui/text";
 
 export function P_SystemUser_Detail(props: {
@@ -23,7 +24,7 @@ export function P_SystemUser_Detail(props: {
           )}
           {!systemUser.isActive && (
             <div className="bg-yellow-100 text-yellow-800 text-sm font-medium px-2 py-1 rounded-md">
-              非アクティブ
+              停止中
             </div>
           )}
           <UI_Text_H1>
@@ -36,6 +37,10 @@ export function P_SystemUser_Detail(props: {
             <>
               <P_SystemUser_MovePageToGenerateAccessKeyForm
                 systemUser={systemUser}
+              />
+              <P_SystemUser_ActiveButton
+                systemUser={systemUser}
+                mutate={props.mutate}
               />
               <P_SystemUser_Delete
                 systemUser={systemUser}

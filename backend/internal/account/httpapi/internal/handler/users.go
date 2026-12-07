@@ -115,7 +115,12 @@ func (h *Handler) setActive(c *gin.Context) {
 	if !ok {
 		return
 	}
-	u, err := h.svc.SetActive(c, actor(c), id, flag == 1)
+	// force=1 also deactivates the system users that only this user manages (ADR-013 6).
+	force, ok := httpx.QueryChoice(c, "force", "0", "0", "1")
+	if !ok {
+		return
+	}
+	u, err := h.svc.SetActive(c, actor(c), id, flag == 1, force == "1")
 	h.writeUser(c, http.StatusOK, u, err)
 }
 

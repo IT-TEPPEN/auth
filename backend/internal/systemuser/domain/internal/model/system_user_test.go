@@ -279,3 +279,23 @@ func TestDeletedSystemUserKeepsItsManagers(t *testing.T) {
 		t.Errorf("RemoveManager: %v", err)
 	}
 }
+
+func TestSetActive(t *testing.T) {
+	u := newUser(t)
+	t1 := t0.Add(time.Hour)
+	if changed, err := u.SetActive(true, t1); changed || err != nil || !u.UpdatedAt().Equal(t0) {
+		t.Errorf("already active: %v %v", changed, err)
+	}
+	if changed, err := u.SetActive(false, t1); !changed || err != nil || u.IsActive() || !u.UpdatedAt().Equal(t1) {
+		t.Errorf("deactivate: %v %v", changed, err)
+	}
+	if changed, err := u.SetActive(true, t1); !changed || err != nil || !u.IsActive() {
+		t.Errorf("reactivate: %v %v", changed, err)
+	}
+	if err := u.Delete(t1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := u.SetActive(true, t1); !errors.Is(err, ErrDeleted) {
+		t.Errorf("deleted: %v", err)
+	}
+}

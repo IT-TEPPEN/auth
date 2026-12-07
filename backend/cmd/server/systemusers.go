@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	accountapp "github.com/IT-TEPPEN/auth/internal/account/app"
 	sessionapp "github.com/IT-TEPPEN/auth/internal/session/app"
 	sessiondomain "github.com/IT-TEPPEN/auth/internal/session/domain"
 	systemuserapp "github.com/IT-TEPPEN/auth/internal/systemuser/app"
@@ -48,4 +49,27 @@ func systemSubject(u *systemuserdomain.SystemUser) (*sessiondomain.SystemSubject
 		ID: id, Name: u.Name().String(), OwnerID: u.Owner().Int64(),
 		Active: u.IsActive(), Deleted: u.IsDeleted(), ApplicationURLs: urls,
 	}, nil
+}
+
+// managedSystemUsers implements account's SystemUsers port with the system user use cases.
+// systemUsers is set after both services exist, because each one uses the other.
+type managedSystemUsers struct{ systemUsers *systemuserapp.Service }
+
+func (m *managedSystemUsers) SolelyManaged(ctx context.Context, accountID int64) ([]accountapp.SystemUserRef, error) {
+	users, err := m.systemUsers.SolelyManaged(ctx, accountID)
+	if err != nil {
+		return nil, err
+	}
+	refs := make([]accountapp.SystemUserRef, len(users))
+	for i, u := range users {
+		refs[i] = accountapp.SystemUserRef{ID: u.ID().String(), Name: u.Name().String(), Active: u.IsActive()}
+	}
+	return refs, nil
+}
+
+// Deactivate acts as an admin: only admins deactivate users, and the system user's managers may all
+// be leaving.
+func (m *managedSystemUsers) Deactivate(ctx context.Context, actorID int64, id string) error {
+	_, err := m.systemUsers.SetActive(ctx, systemuserapp.Actor{AccountID: actorID, IsAdmin: true}, id, false)
+	return err
 }

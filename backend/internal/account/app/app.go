@@ -16,6 +16,8 @@ type (
 	AuditLog              = port.AuditLog
 	OrganizationDirectory = port.OrganizationDirectory
 	SessionRevoker        = port.SessionRevoker
+	SystemUsers           = port.SystemUsers
+	SystemUserRef         = port.SystemUserRef
 )
 
 // Use cases
@@ -30,6 +32,8 @@ type (
 	User            = usecase.User
 	UserQuery       = usecase.UserQuery
 	ProfileInput    = usecase.ProfileInput
+
+	UnmanagedSystemUsersError = usecase.UnmanagedSystemUsersError
 )
 
 func NewService(d Deps) *Service { return usecase.NewService(d) }
@@ -56,4 +60,6 @@ var (
 	ErrCantSetOwnActive         = usecase.ErrCantSetOwnActive
 	ErrCantDeactivateAdmin      = usecase.ErrCantDeactivateAdmin
 	ErrInvalidAccountStatus     = usecase.ErrInvalidAccountStatus
+
+	ErrLeavesSystemUsersUnmanaged = usecase.ErrLeavesSystemUsersUnmanaged
 )

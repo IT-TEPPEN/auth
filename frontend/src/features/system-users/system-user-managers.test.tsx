@@ -35,3 +35,19 @@ describe("system user managers", () => {
     expect(within(list).getByText(/佐藤 花子/)).toBeTruthy();
   });
 });
+
+// A manager stops a system user and starts it again (ADR-013).
+describe("stopping a system user", () => {
+  it("toggles between stopped and running", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    vi.spyOn(window, "alert").mockImplementation(() => {});
+    renderApp(detail, "user");
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "止める" }));
+    expect(await screen.findByText("停止中")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "動かす" }));
+    await waitFor(() => expect(screen.queryByText("停止中")).toBeNull());
+  });
+});

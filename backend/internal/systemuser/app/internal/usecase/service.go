@@ -213,6 +213,63 @@ func (s *Service) Delete(ctx context.Context, actor Actor, id string) (err error
 	return err
 }
 
+// SetActive stops the system user (its access keys no longer get tokens, ADR-013) or lets it run
+// again. Repeating it changes nothing and records nothing.
+func (s *Service) SetActive(ctx context.Context, actor Actor, id string, active bool) (_ *Detail, err error) {
+	defer derrors.Wrap(&err, "systemuser.Service.SetActive")
+	op := operation{action: actionDeactivate, target: systemUserTarget(id), notAllowed: ErrNotAllowedUpdate}
+	if active {
+		op.action = actionReactivate
+	}
+	return s.detail(s.change(ctx, actor, id, op, func(_ context.Context, u *domain.SystemUser) (*audit.Event, error) {
+		if changed, err := u.SetActive(active, s.d.Now()); err != nil || !changed {
+			return nil, err
+		}
+		return &audit.Event{Details: map[string]any{
+			"before": map[string]any{"is_active": !active}, "after": map[string]any{"is_active": active},
+		}}, nil
+	}))
+}
+
+// SolelyManaged returns the system users (not deleted) that the account manages and that have no other
+// active manager: deactivating or deleting the account would leave them unmanaged (ADR-013).
+func (s *Service) SolelyManaged(ctx context.Context, accountID int64) (_ []*domain.SystemUser, err error) {
+	defer derrors.Wrap(&err, "systemuser.Service.SolelyManaged")
+	account, err := domain.NewAccountID(accountID)
+	if err != nil {
+		return nil, nil
+	}
+	managed, err := s.d.SystemUsers.List(ctx, domain.Filter{Manager: &account, Active: domain.Both, Deleted: domain.No})
+	if err != nil {
+		return nil, err
+	}
+	var out []*domain.SystemUser
+	for _, u := range managed {
+		others, err := s.hasOtherActiveManager(ctx, u, account)
+		if err != nil {
+			return nil, err
+		}
+		if !others {
+			out = append(out, u)
+		}
+	}
+	return out, nil
+}
+
+// hasOtherActiveManager leaves out the account itself, whose state may be changing in this transaction.
+func (s *Service) hasOtherActiveManager(ctx context.Context, u *domain.SystemUser, account domain.AccountID) (bool, error) {
+	for _, m := range u.Managers() {
+		if m == account {
+			continue
+		}
+		active, err := s.d.Accounts.IsActive(ctx, m.Int64())
+		if err != nil || active {
+			return active, err
+		}
+	}
+	return false, nil
+}
+
 // AddManager lets the account change the system user. Adding a manager twice records nothing.
 func (s *Service) AddManager(ctx context.Context, actor Actor, id string, accountID int64) (_ *Detail, err error) {
 	defer derrors.Wrap(&err, "systemuser.Service.AddManager")

@@ -15,8 +15,8 @@ export function useLogicSwitchAdmin() {
 export function useLogicSwitchActive() {
   const { mutateUsers } = useMutateUsers();
 
-  const switchActive = (userId: number, isActive: boolean) =>
-    reqPatchUserIsActive(userId, isActive).then((res) => {
+  const switchActive = (userId: number, isActive: boolean, force = false) =>
+    reqPatchUserIsActive(userId, isActive, force).then((res) => {
       mutateUsers();
       return res;
     });

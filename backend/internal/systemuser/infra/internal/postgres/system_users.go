@@ -55,17 +55,13 @@ func (r *SystemUsers) FindByAccessKey(ctx context.Context, hash domain.AccessKey
 
 func (r *SystemUsers) List(ctx context.Context, f domain.Filter) (_ []*domain.SystemUser, err error) {
 	defer derrors.Wrap(&err, "systemuser.SystemUsers.List")
-	var owner *int64
-	if f.Owner != nil {
-		v := f.Owner.Int64()
-		owner = &v
-	}
 	// $2 and $3 are 'true', 'false' or 'all'.
 	return r.query(ctx, selectUsers+`
 		WHERE ($1::bigint IS NULL OR owner_id = $1)
 		  AND ($2 = 'all' OR is_active = ($2 = 'true'))
 		  AND ($3 = 'all' OR (deleted_at IS NOT NULL) = ($3 = 'true'))
-		ORDER BY id`, owner, f.Active.String(), f.Deleted.String())
+		  AND ($4::bigint IS NULL OR id IN (SELECT system_user_id FROM system_user_managers WHERE account_id = $4))
+		ORDER BY id`, accountID(f.Owner), f.Active.String(), f.Deleted.String(), accountID(f.Manager))
 }
 
 func (r *SystemUsers) NameTaken(ctx context.Context, name domain.Name, except domain.ID) (_ bool, err error) {
@@ -240,4 +236,12 @@ func (r *SystemUsers) managers(ctx context.Context, userIDs []string) (map[strin
 		return struct{}{}, nil
 	})
 	return out, err
+}
+
+func accountID(a *domain.AccountID) *int64 {
+	if a == nil {
+		return nil
+	}
+	v := a.Int64()
+	return &v
 }

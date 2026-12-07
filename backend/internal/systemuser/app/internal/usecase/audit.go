@@ -14,6 +14,8 @@ const (
 	actionCreate        = "system_users:create"
 	actionUpdate        = "system_users:update"
 	actionDelete        = "system_users:delete"
+	actionDeactivate    = "system_users:deactivate"
+	actionReactivate    = "system_users:reactivate"
 	actionAddManager    = "system_users:add_manager"
 	actionRemoveManager = "system_users:remove_manager"
 	actionCreateKey     = "access_keys:create"
