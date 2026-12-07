@@ -1,5 +1,5 @@
 import { IKeyValueParameterRepository } from "@/domain/parameter/repository";
-import { useRouter, useSearchParams } from "@/infrastructure/share/lib/navigation";
+import { usePathname, useRouter, useSearchParams } from "@/infrastructure/share/lib/navigation";
 import { createContext, useContext, useMemo } from "react";
 
 const KeyValueParameterRepositoryContext =
@@ -12,6 +12,7 @@ export function QueryParameterRepositoryProvider({
 }) {
   const searchParams = useSearchParams();
   const router = useRouter();
+  const pathname = usePathname();
 
   const repository: IKeyValueParameterRepository = useMemo(
     () => ({
@@ -19,15 +20,11 @@ export function QueryParameterRepositoryProvider({
         return searchParams.get(key);
       },
       setParameter: (key: string, value: string) => {
-        const currentPathName =
-          typeof window !== "undefined" ? window.location.pathname : "";
         const params = new URLSearchParams(searchParams.toString());
         params.set(key, value);
-        router.push(`${currentPathName}?${params.toString()}`);
+        router.push(`${pathname}?${params.toString()}`);
       },
       setParameters: (parameters: Record<string, string>) => {
-        const currentPathName =
-          typeof window !== "undefined" ? window.location.pathname : "";
         const params = new URLSearchParams(searchParams.toString());
         Object.entries(parameters).forEach(([key, value]) => {
           if (value) {
@@ -36,33 +33,27 @@ export function QueryParameterRepositoryProvider({
             params.delete(key);
           }
         });
-        router.push(`${currentPathName}?${params.toString()}`);
+        router.push(`${pathname}?${params.toString()}`);
       },
       replaceParameters: (parameters: Record<string, string>) => {
-        const currentPathName =
-          typeof window !== "undefined" ? window.location.pathname : "";
         const params = new URLSearchParams();
         Object.entries(parameters).forEach(([key, value]) => {
           if (value) {
             params.set(key, value);
           }
         });
-        router.push(`${currentPathName}?${params.toString()}`);
+        router.push(`${pathname}?${params.toString()}`);
       },
       removeParameter: (key: string) => {
-        const currentPathName =
-          typeof window !== "undefined" ? window.location.pathname : "";
         const params = new URLSearchParams(searchParams.toString());
         params.delete(key);
-        router.push(`${currentPathName}?${params.toString()}`);
+        router.push(`${pathname}?${params.toString()}`);
       },
       clearParameters: () => {
-        const currentPathName =
-          typeof window !== "undefined" ? window.location.pathname : "";
-        router.push(currentPathName);
+        router.push(pathname);
       },
     }),
-    [router, searchParams]
+    [router, searchParams, pathname]
   );
 
   return (

@@ -3,7 +3,6 @@ import { ISystemUserUsecase } from "./i-system-user-usecase";
 import { ResponseResult } from "@/domain/share/type";
 import { SystemUser } from "@/domain/system-user/entity";
 import { AccessKey } from "@/domain/system-user/entity/access-key";
-import { DSPageNavigation } from "@/domain/page/domain-service";
 import { IAlertRepository } from "@/domain/alert/repository";
 import { Alert } from "@/domain/alert/entity";
 import { z } from "zod";
@@ -11,7 +10,6 @@ import { z } from "zod";
 export class SystemUserUseCase implements ISystemUserUsecase {
   constructor(
     private readonly systemUserAdapter: ISystemUserAdapter,
-    private readonly pageNavigation: DSPageNavigation,
     private readonly alertRepository: IAlertRepository
   ) {}
 
@@ -48,9 +46,6 @@ export class SystemUserUseCase implements ISystemUserUsecase {
           type: "success",
         })
       );
-      this.pageNavigation.move({
-        id: "User/DeveloperMenu",
-      });
       return res.data;
     });
   }

@@ -27,46 +27,40 @@ export function P_SystemUser_ManagerList(props: {
   );
 
   return (
-    <div className="flex flex-col gap-2">
-      <ul className="flex flex-col gap-2" aria-label="管理者">
+    <div className="flex flex-col gap-3">
+      <ul aria-label="管理者" className="flex flex-col divide-y divide-slate-100">
         {systemUser.managerIds.map((id) => (
-          <li
-            key={id}
-            className="flex justify-between items-center py-1 px-2 max-w-2xl"
-          >
-            <div className="w-full py-1 px-2 border border-slate-300 bg-slate-200 rounded-lg">
-              <p className="text-nowrap text-ellipsis">
-                {managerLabel(id)}
-                {id === systemUser.ownerId && "・作成者"}
-              </p>
-            </div>
+          <li key={id} className="flex items-center justify-between gap-2 py-1.5">
+            <span className="truncate text-sm">
+              {managerLabel(id)}
+              {id === systemUser.ownerId && "・作成者"}
+            </span>
             {!systemUser.isDeleted && (
-              <div className="w-fit">
-                <button
-                  className="w-20"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    usecase.removeManager({
-                      systemUser,
-                      userId: id,
-                      userLabel: managerLabel(id),
-                      onSuccess: () => props.mutate(),
-                    });
-                  }}
-                >
-                  外す
-                </button>
-              </div>
+              <button
+                type="button"
+                className="shrink-0 text-xs text-red-700 hover:underline"
+                onClick={(e) => {
+                  e.preventDefault();
+                  usecase.removeManager({
+                    systemUser,
+                    userId: id,
+                    userLabel: managerLabel(id),
+                    onSuccess: () => props.mutate(),
+                  });
+                }}
+              >
+                外す
+              </button>
             )}
           </li>
         ))}
       </ul>
 
       {!systemUser.isDeleted && (
-        <div className="flex justify-between items-center py-1 px-2 max-w-2xl gap-2">
+        <div className="flex gap-2">
           <select
             aria-label="管理者に追加するユーザー"
-            className="w-full py-1 px-2 bg-white border border-slate-300 rounded-lg"
+            className="w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm"
             value={selected}
             onChange={(e) => setSelected(e.target.value)}
           >
@@ -77,28 +71,27 @@ export function P_SystemUser_ManagerList(props: {
               </option>
             ))}
           </select>
-          <div className="w-fit">
-            <button
-              className="w-28"
-              disabled={selected === ""}
-              onClick={(e) => {
-                e.preventDefault();
-                const u = byId.get(Number(selected));
-                if (!u) return;
-                usecase.addManager({
-                  systemUser,
-                  userId: u.id,
-                  userLabel: label(u),
-                  onSuccess: () => {
-                    setSelected("");
-                    props.mutate();
-                  },
-                });
-              }}
-            >
-              管理者に追加
-            </button>
-          </div>
+          <button
+            type="button"
+            className="shrink-0 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-50"
+            disabled={selected === ""}
+            onClick={(e) => {
+              e.preventDefault();
+              const u = byId.get(Number(selected));
+              if (!u) return;
+              usecase.addManager({
+                systemUser,
+                userId: u.id,
+                userLabel: label(u),
+                onSuccess: () => {
+                  setSelected("");
+                  props.mutate();
+                },
+              });
+            }}
+          >
+            管理者に追加
+          </button>
         </div>
       )}
     </div>

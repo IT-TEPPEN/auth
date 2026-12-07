@@ -4,15 +4,6 @@ import { IPageStateUsecase } from "./i-page-state-usecase";
 export class PageStateUsecase implements IPageStateUsecase {
   constructor(private repo: IKeyValueParameterRepository) {}
 
-  getMenuKey(): string | null {
-    const menuId = this.repo.getParameter("menu");
-    return menuId;
-  }
-
-  setMenuKey(menuId: string): void {
-    this.repo.replaceParameters({ menu: menuId });
-  }
-
   getAction(): string | null {
     const subMenuId = this.repo.getParameter("action");
     return subMenuId;

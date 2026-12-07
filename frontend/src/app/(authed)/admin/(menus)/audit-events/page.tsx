@@ -1,3 +1,4 @@
+import { AdminPageHeading } from "../page-heading";
 import { useState } from "react";
 import F_AuditEvents_Filter from "@/features/audit-events/f-audit-events-filter";
 import F_AuditEvents_Table from "@/features/audit-events/f-audit-events-table";
@@ -10,6 +11,8 @@ export default function AuditEventsPage() {
 
   return (
     <>
+      <AdminPageHeading title="監査ログ" description="誰が、いつ、何をしたかの記録です。条件で絞り込み、CSV に書き出せます。" />
+      <div className="mt-5" />
       <F_AuditEvents_Filter
         onApply={setFilter}
         exporting={exporting}

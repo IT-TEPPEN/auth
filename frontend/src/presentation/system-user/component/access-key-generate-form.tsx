@@ -1,7 +1,4 @@
-import {
-  usePageStateUsecase,
-  useSystemUserUsecase,
-} from "@/di/usecase-context";
+import { useSystemUserUsecase } from "@/di/usecase-context";
 import { SystemUser } from "@/domain/system-user/entity";
 import { AccessKey } from "@/domain/system-user/entity/access-key";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -10,26 +7,36 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 
 const schema = z.object({
-  name: z.string().min(1, "Name is required"),
+  name: z.string().min(1, "キー名を入れてください"),
   description: z.string(),
   expiresIn: z
-    .preprocess((arg) => {
-      if (typeof arg === "string") {
-        return parseInt(arg);
-      }
-      return arg;
-    }, z.number().optional())
+    .preprocess((arg) => (typeof arg === "string" ? parseInt(arg) : arg), z.number().optional())
     .optional(),
-  expiresUnit: z
-    .enum(["second", "minute", "hour", "day", "month", "year"])
-    .optional(),
+  expiresUnit: z.enum(["second", "minute", "hour", "day", "month", "year"]).optional(),
 });
 
 type TSchema = z.output<typeof schema>;
 
-export function P_SystemUser_GenerateAccessKeyForm(props: {
-  systemUser: SystemUser;
-}) {
+const input = "w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm";
+
+function copy(text: string) {
+  if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text);
+  // Without the clipboard API (http other than localhost), copy through a selected textarea.
+  const textarea = document.createElement("textarea");
+  textarea.value = text;
+  textarea.style.position = "fixed";
+  textarea.style.opacity = "0";
+  document.body.appendChild(textarea);
+  textarea.select();
+  try {
+    document.execCommand("copy");
+  } finally {
+    document.body.removeChild(textarea);
+  }
+  return Promise.resolve();
+}
+
+export function P_SystemUser_GenerateAccessKeyForm(props: { systemUser: SystemUser; onClose: () => void }) {
   const { systemUser } = props;
   const {
     register,
@@ -37,16 +44,11 @@ export function P_SystemUser_GenerateAccessKeyForm(props: {
     formState: { errors },
   } = useForm<z.input<typeof schema>, unknown, TSchema>({
     resolver: zodResolver(schema),
-    defaultValues: {
-      name: "",
-      description: "",
-      expiresIn: 1,
-      expiresUnit: "month",
-    },
+    defaultValues: { name: "", description: "", expiresIn: 1, expiresUnit: "month" },
   });
   const usecase = useSystemUserUsecase();
   const [accessKey, setAccessKey] = useState<AccessKey | null>(null);
-  const pageStateUsecase = usePageStateUsecase();
+  const [copied, setCopied] = useState(false);
 
   const handleCreate = (data: TSchema) => {
     usecase
@@ -66,179 +68,83 @@ export function P_SystemUser_GenerateAccessKeyForm(props: {
       });
   };
 
-  return (
-    <div className="flex flex-col gap-8 p-8 w-full">
-      {accessKey && accessKey.key ? (
-        <>
-          <div className="relative w-full bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded-sm shadow-lg">
-            <p className="font-bold">Access Key Generated</p>
-            <p className="text-sm">Access key generated successfully!</p>
-            <div className="flex items-center gap-2 mt-2">
-              <input
-                type="text"
-                value={accessKey.key}
-                readOnly
-                className="border border-gray-300 rounded-sm px-3 py-2 w-full"
-              />
-              <button
-                onClick={() => {
-                  if (navigator.clipboard && navigator.clipboard.writeText) {
-                    navigator.clipboard.writeText(accessKey.key!);
-                  } else {
-                    const textarea = document.createElement("textarea");
-                    textarea.value = accessKey.key!;
-                    textarea.style.position = "fixed"; // Prevent scrolling to bottom of page in some browsers
-                    textarea.style.opacity = "0";
-                    document.body.appendChild(textarea);
-                    textarea.focus();
-                    textarea.select();
-                    try {
-                      document.execCommand("copy");
-                    } finally {
-                      document.body.removeChild(textarea);
-                    }
-                  }
-                  alert("Access key copied to clipboard!");
-                }}
-                className="bg-blue-500 text-white px-4 py-2 rounded-sm"
-              >
-                Copy
-              </button>
-            </div>
-            <p className="text-sm mt-2">
-              This access key will expire in {accessKey.displayExpiredAt}
-            </p>
-
-            <button
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                setAccessKey(null);
-              }}
-              className="absolute top-2 right-2 text-gray-500 hover:text-gray-700"
-              aria-label="Close"
-            >
-              <svg
-                className="w-5 h-5"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                xmlns="http://www.w3.org/2000/svg"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M6 18L18 6M6 6l12 12"
-                />
-              </svg>
-            </button>
-          </div>
-
+  if (accessKey?.key) {
+    const key = accessKey.key;
+    return (
+      <div className="rounded-md border border-emerald-300 bg-emerald-50 p-4">
+        <p className="font-bold text-emerald-900">アクセスキーを発行しました</p>
+        <p className="mt-1 text-sm text-emerald-900">
+          この値は今だけ表示します。閉じる前にコピーして、安全な場所に保存してください。期限は {accessKey.displayExpiredAt} です。
+        </p>
+        <div className="mt-3 flex gap-2">
+          <input aria-label="発行したアクセスキー" readOnly value={key} className={input + " font-mono"} />
           <button
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              pageStateUsecase.setAction("detail");
-            }}
-            className="bg-gray-300 text-gray-700 px-4 py-2 rounded-sm"
+            type="button"
+            className="shrink-0 rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-700"
+            onClick={() => copy(key).then(() => setCopied(true))}
+          >
+            {copied ? "コピーしました" : "コピー"}
+          </button>
+        </div>
+        <div className="mt-3 flex justify-end">
+          <button
+            type="button"
+            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100"
+            onClick={props.onClose}
           >
             閉じる
           </button>
-        </>
-      ) : (
-        <>
-          <h2 className="text-lg font-bold">アクセスキーの生成</h2>
+        </div>
+      </div>
+    );
+  }
 
-          <form
-            className="flex flex-col gap-4"
-            onSubmit={handleSubmit(handleCreate)}
-          >
-            <div>
-              <label className="block text-sm font-medium mb-1" htmlFor="name">
-                アクセスキー名
-              </label>
-              <input
-                className="w-full border border-gray-300 rounded-sm px-3 py-2"
-                type="text"
-                {...register("name")}
-              />
-              {errors.name && (
-                <p className="text-red-500 text-sm">{errors.name.message}</p>
-              )}
-            </div>
-
-            <div>
-              <label
-                className="block text-sm font-medium mb-1"
-                htmlFor="description"
-              >
-                説明
-              </label>
-              <textarea
-                className="w-full border border-gray-300 rounded-sm px-3 py-2"
-                {...register("description")}
-              />
-              {errors.description && <span>{errors.description.message}</span>}
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label
-                  className="block text-sm font-medium mb-1"
-                  htmlFor="expiresIn"
-                >
-                  期限
-                </label>
-                <input
-                  className="w-full border border-gray-300 rounded-sm px-3 py-2"
-                  type="number"
-                  {...register("expiresIn")}
-                />
-                {errors.expiresIn && (
-                  <p className="text-red-500 text-sm">
-                    {errors.expiresIn.message}
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label
-                  className="block text-sm font-medium mb-1"
-                  htmlFor="expiresUnit"
-                >
-                  期限単位
-                </label>
-                <select
-                  className="w-full border border-gray-300 rounded-sm px-3 py-2"
-                  {...register("expiresUnit")}
-                >
-                  <option value="second">秒</option>
-                  <option value="minute">分</option>
-                  <option value="hour">時間</option>
-                  <option value="day">日</option>
-                  <option value="month">月</option>
-                  <option value="year">年</option>
-                </select>
-                {errors.expiresUnit && (
-                  <p className="text-red-500 text-sm">
-                    {errors.expiresUnit.message}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            <div className="flex justify-end">
-              <button
-                type="submit"
-                className="bg-blue-500 text-white px-4 py-2 rounded-sm"
-              >
-                アクセスキーを生成
-              </button>
-            </div>
-          </form>
-        </>
-      )}
-    </div>
+  return (
+    <form
+      aria-label="アクセスキーの発行"
+      className="flex flex-col gap-3 rounded-md border border-slate-200 bg-slate-50 p-4"
+      onSubmit={handleSubmit(handleCreate)}
+    >
+      <div className="grid gap-3 md:grid-cols-2">
+        <label className="text-sm">
+          <span className="mb-1 block font-medium">キー名</span>
+          <input className={input} type="text" {...register("name")} />
+          {errors.name && <span className="text-xs text-red-600">{errors.name.message}</span>}
+        </label>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="text-sm">
+            <span className="mb-1 block font-medium">期限</span>
+            <input className={input} type="number" min={1} {...register("expiresIn")} />
+          </label>
+          <label className="text-sm">
+            <span className="mb-1 block font-medium">単位</span>
+            <select className={input} {...register("expiresUnit")}>
+              <option value="second">秒</option>
+              <option value="minute">分</option>
+              <option value="hour">時間</option>
+              <option value="day">日</option>
+              <option value="month">か月</option>
+              <option value="year">年</option>
+            </select>
+          </label>
+        </div>
+      </div>
+      <label className="text-sm">
+        <span className="mb-1 block font-medium">説明（任意）</span>
+        <input className={input} type="text" {...register("description")} />
+      </label>
+      <div className="flex justify-end gap-2">
+        <button
+          type="button"
+          className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100"
+          onClick={props.onClose}
+        >
+          やめる
+        </button>
+        <button type="submit" className="rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-700">
+          発行する
+        </button>
+      </div>
+    </form>
   );
 }

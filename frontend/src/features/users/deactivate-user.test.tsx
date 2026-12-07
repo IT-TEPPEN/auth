@@ -16,7 +16,7 @@ describe("deactivating users", () => {
     await user.click(within(yamada as HTMLElement).getByRole("button", { name: "無効にする" }));
     await waitFor(() => expect(screen.queryByText("yamada@example.com")).toBeNull());
 
-    await user.selectOptions(screen.getByLabelText("表示"), "deactivated");
+    await user.click(screen.getByRole("tab", { name: /^無効/ }));
     const listed = (await screen.findByText("yamada@example.com")).closest("tr")!;
     expect(screen.getByText("takahashi@example.com")).toBeTruthy();
 

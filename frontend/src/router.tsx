@@ -1,4 +1,4 @@
-import { Outlet, createBrowserRouter, type RouteObject } from "react-router";
+import { Navigate, Outlet, createBrowserRouter, type RouteObject } from "react-router";
 
 import RootLayout from "@/app/layout";
 import AuthedLayout from "@/app/(authed)/layout";
@@ -7,7 +7,6 @@ import AdminMenuLayout from "@/app/(authed)/admin/(menus)/layout";
 import ValidateEmailLayout from "@/app/(unauthed)/validate-email/layout";
 
 import HomePage from "@/app/(authed)/page";
-import AdminPage from "@/app/(authed)/admin/page";
 import AdminOrganizationsPage from "@/app/(authed)/admin/(menus)/organizations/page";
 import AdminSitesPage from "@/app/(authed)/admin/(menus)/sites/page";
 import AdminUsersPage from "@/app/(authed)/admin/(menus)/users/page";
@@ -53,7 +52,8 @@ export const routes: RouteObject[] = [
             path: "admin",
             element: withLayout(AdminLayout),
             children: [
-              { index: true, element: <AdminPage /> },
+              // The users tab is the admin home: the header's admin icon opens it in one click.
+              { index: true, element: <Navigate to="/admin/users" replace /> },
               {
                 element: withLayout(AdminMenuLayout),
                 children: [

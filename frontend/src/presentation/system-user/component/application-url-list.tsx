@@ -2,98 +2,70 @@ import { useSystemUserUsecase } from "@/di/usecase-context";
 import { SystemUser } from "@/domain/system-user/entity";
 import { useState } from "react";
 
-export function P_SystemUser_ApplicationUrlList(props: {
-  systemUser: SystemUser;
-  mutate: () => void;
-}) {
+export function P_SystemUser_ApplicationUrlList(props: { systemUser: SystemUser; mutate: () => void }) {
   const usecase = useSystemUserUsecase();
   const { systemUser } = props;
   const [url, setUrl] = useState("");
+  const editable = !systemUser.isDeleted;
 
   return (
-    <div className="flex flex-col gap-2">
-      {systemUser.applicationUrls.map((url, index) => (
-        <div
-          key={index}
-          className="flex justify-between items-center py-1 px-2 max-w-2xl"
+    <div className="flex flex-col gap-3">
+      {systemUser.applicationUrls.length === 0 ? (
+        <p className="text-sm text-slate-500">URL はまだありません。</p>
+      ) : (
+        <ul aria-label="利用アプリケーションURL" className="flex flex-col divide-y divide-slate-100">
+          {systemUser.applicationUrls.map((u) => (
+            <li key={u} className="flex items-center justify-between gap-2 py-1.5">
+              <span className="truncate text-sm">{u}</span>
+              {editable && (
+                <button
+                  type="button"
+                  className="shrink-0 text-xs text-red-700 hover:underline"
+                  onClick={() =>
+                    usecase.deleteApplicationUrls({
+                      systemUser,
+                      applicationUrls: [u],
+                      options: { onSuccess: () => props.mutate() },
+                    })
+                  }
+                >
+                  削除
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {editable && (
+        <form
+          className="flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            usecase.addApplicationUrls({
+              systemUser,
+              applicationUrl: url,
+              options: { mutate: () => props.mutate(), onSuccess: () => setUrl("") },
+            });
+          }}
         >
-          <div className="w-full py-1 px-2 border border-slate-300 bg-slate-200 rounded-lg">
-            <p className="text-nowrap text-ellipsis">{url}</p>
-          </div>
-          <div className="w-fit">
-            <button
-              className="w-20"
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-
-                usecase.deleteApplicationUrls({
-                  systemUser: systemUser,
-                  applicationUrls: [url],
-                  options: {
-                    onSuccess: (_systemUser) => {
-                      props.mutate();
-                    },
-                  },
-                });
-              }}
-            >
-              削除
-            </button>
-          </div>
-        </div>
-      ))}
-
-      <div className="flex justify-between items-center py-1 px-2 max-w-2xl">
-        <div className="w-full">
           <input
             type="text"
-            className="appearance-none w-full py-1 px-2 bg-white border border-slate-300 rounded-lg"
+            aria-label="追加する URL"
+            className="w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm"
             value={url}
             placeholder="https://example.com"
-            onChange={(e) => {
-              setUrl(e.target.value);
-            }}
+            onChange={(e) => setUrl(e.target.value)}
           />
-        </div>
-        <div className="w-fit">
           <button
-            className="w-20"
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-
-              usecase.addApplicationUrls({
-                systemUser: systemUser,
-                applicationUrl: url,
-                options: {
-                  mutate: () => {
-                    props.mutate();
-                  },
-                  onSuccess: (_systemUser) => {
-                    setUrl("");
-                  },
-                },
-              });
-            }}
+            type="submit"
+            disabled={url.trim() === ""}
+            className="shrink-0 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-50"
           >
             追加
           </button>
-        </div>
-        <div>
-          <button
-            className="w-20"
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-
-              setUrl("");
-            }}
-          >
-            キャンセル
-          </button>
-        </div>
-      </div>
+        </form>
+      )}
     </div>
   );
 }

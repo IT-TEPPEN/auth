@@ -1,22 +1,41 @@
-import { P_Page_Link } from "@/presentation/page/component/page-link";
-import { BiArrowBack } from "react-icons/bi";
+import { Link, usePathname } from "@/infrastructure/share/lib/navigation";
 
-export default function AdminMenuLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+const TABS = [
+  { path: "/admin/users", label: "ユーザー" },
+  { path: "/admin/organizations", label: "組織" },
+  { path: "/admin/sites", label: "連携サイト" },
+  { path: "/admin/audit-events", label: "監査ログ" },
+];
+
+// The admin pages share one tab bar, so moving between them takes one click (no menu page in between).
+export default function AdminMenuLayout({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+
   return (
-    <div className="px-5">
-      <div className="flex mt-10">
-        <P_Page_Link pageId="Admin/Home">
-          <div className="grid place-items-center rounded-lg w-10 h-10 hover:bg-gray-100">
-            <BiArrowBack size={32} />
-          </div>
-        </P_Page_Link>
+    <div className="mx-auto max-w-7xl px-5">
+      <div className="mt-6 flex items-end justify-between border-b border-slate-200">
+        <nav aria-label="管理者メニュー" className="flex gap-1">
+          {TABS.map((tab) => {
+            const current = pathname === tab.path;
+            return (
+              <Link
+                key={tab.path}
+                href={tab.path}
+                className={
+                  "-mb-px border-b-2 px-4 py-2 text-sm " +
+                  (current
+                    ? "border-sky-600 font-bold text-sky-700"
+                    : "border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900")
+                }
+              >
+                {tab.label}
+              </Link>
+            );
+          })}
+        </nav>
       </div>
 
-      <div className="mt-5">{children}</div>
+      <div className="mt-6 mb-10">{children}</div>
     </div>
   );
 }
