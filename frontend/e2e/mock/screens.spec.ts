@@ -48,14 +48,13 @@ test("an admin changes a user's organization from the user list", async ({ page 
   page.on("dialog", (dialog) => dialog.accept());
   await page.goto("/admin/users?mock-role=admin");
 
-  const select = page.getByRole("combobox", { name: "佐藤 花子さんの所属" });
-  // A real click: the table must not take the focus away and close the dropdown.
-  await select.click();
-  await page.waitForTimeout(300);
-  await expect(select).toBeFocused();
-
-  await select.selectOption({ label: "大阪支社" });
-  await expect(select).toHaveValue("5");
+  const row = page.getByRole("row").filter({ hasText: "sato@example.com" });
+  const cell = row.getByRole("cell", { name: "開発部" });
+  // As a person does it: the first click selects the cell, the double-click opens the options.
+  await cell.click();
+  await cell.dblclick();
+  await page.getByRole("option", { name: "大阪支社" }).click();
+  await expect(row.getByRole("cell", { name: "大阪支社" })).toBeVisible();
 });
 
 test("signing in leads to the home page", async ({ page }) => {

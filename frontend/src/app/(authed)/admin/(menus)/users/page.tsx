@@ -15,7 +15,7 @@ export default function UsersSettingPage() {
 
       <AdminPageHeading
         title="ユーザー"
-        description="所属と管理者はその場で変えられます。使わなくなった人は無効にし、二度と使わない人は削除します。"
+        description="所属はセルをダブルクリックして選び、管理者はチェックで変えます。使わなくなった人は無効にし、二度と使わない人は削除します。"
         action={<P_User_OpenModal_Add />}
       />
 
