@@ -1,8 +1,8 @@
 // Package usecase holds the system user use cases. It may import only domain, port, platform/secret,
 // platform/audit and platform/derrors.
 //
-// Only an admin or the owner may change a system user or its keys. Anyone signed in may read them
-// (as in the Python version), but key values are never returned after they are issued.
+// Only an admin or a manager of the system user may change it or its keys (ADR-013). Anyone signed in
+// may read them (as in the Python version), but key values are never returned after they are issued.
 package usecase
 
 import (
@@ -21,6 +21,7 @@ type Deps struct {
 	Tx          port.Transactor
 	Audit       port.AuditLog
 	SystemUsers domain.Repository
+	Accounts    port.Accounts
 	// Now defaults to time.Now in microseconds; tests replace it.
 	Now func() time.Time
 }
@@ -42,7 +43,11 @@ type Actor struct {
 }
 
 func (a Actor) mayChange(u *domain.SystemUser) bool {
-	return a.IsAdmin || u.Owner().Int64() == a.AccountID
+	if a.IsAdmin {
+		return true
+	}
+	id, err := domain.NewAccountID(a.AccountID)
+	return err == nil && u.IsManagedBy(id)
 }
 
 // Detail is a system user with its keys that have not expired.
@@ -208,6 +213,60 @@ func (s *Service) Delete(ctx context.Context, actor Actor, id string) (err error
 	return err
 }
 
+// AddManager lets the account change the system user. Adding a manager twice records nothing.
+func (s *Service) AddManager(ctx context.Context, actor Actor, id string, accountID int64) (_ *Detail, err error) {
+	defer derrors.Wrap(&err, "systemuser.Service.AddManager")
+	op := managerOp(actionAddManager, id, accountID)
+	return s.detail(s.change(ctx, actor, id, op, func(ctx context.Context, u *domain.SystemUser) (*audit.Event, error) {
+		account, err := domain.NewAccountID(accountID)
+		if err != nil {
+			return nil, ErrManagerNotFound
+		}
+		active, err := s.d.Accounts.IsActive(ctx, accountID)
+		if err != nil {
+			return nil, err
+		}
+		if !active {
+			return nil, ErrManagerNotFound
+		}
+		added, err := u.AddManager(account, s.d.Now())
+		if err != nil || !added {
+			return nil, err
+		}
+		return &audit.Event{Details: map[string]any{"account_id": accountID}}, nil
+	}))
+}
+
+// RemoveManager refuses to leave the system user without a manager whose account is active (ADR-013).
+// Managers may remove themselves.
+func (s *Service) RemoveManager(ctx context.Context, actor Actor, id string, accountID int64) (_ *Detail, err error) {
+	defer derrors.Wrap(&err, "systemuser.Service.RemoveManager")
+	op := managerOp(actionRemoveManager, id, accountID)
+	return s.detail(s.change(ctx, actor, id, op, func(ctx context.Context, u *domain.SystemUser) (*audit.Event, error) {
+		account, err := domain.NewAccountID(accountID)
+		if err != nil {
+			return nil, domain.ErrNotManager
+		}
+		if err := u.RemoveManager(account, s.d.Now()); err != nil {
+			return nil, err
+		}
+		if err := s.checkActiveManager(ctx, u); err != nil {
+			return nil, err
+		}
+		return &audit.Event{Details: map[string]any{"account_id": accountID}}, nil
+	}))
+}
+
+func (s *Service) checkActiveManager(ctx context.Context, u *domain.SystemUser) error {
+	for _, m := range u.Managers() {
+		active, err := s.d.Accounts.IsActive(ctx, m.Int64())
+		if err != nil || active {
+			return err
+		}
+	}
+	return ErrNoActiveManagerLeft
+}
+
 // AccessKeyInput is the request to issue a key. Pointers are fields that may be missing.
 type AccessKeyInput struct {
 	Name          *string
@@ -359,6 +418,11 @@ func (op operation) deny() error {
 
 func updateOp(id string) operation {
 	return operation{action: actionUpdate, target: systemUserTarget(id), notAllowed: ErrNotAllowedUpdate}
+}
+
+func managerOp(action, id string, accountID int64) operation {
+	return operation{action: action, target: systemUserTarget(id), details: map[string]any{"account_id": accountID},
+		notAllowed: ErrNotAllowedUpdate}
 }
 
 func keyOp(action, id, keyID string, notAllowed error) operation {

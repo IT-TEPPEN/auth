@@ -33,6 +33,8 @@ func (h *Handler) Register(v2 *gin.RouterGroup) {
 	g.DELETE("/:id", h.remove)
 	g.POST("/:id/application-urls", h.addURLs)
 	g.DELETE("/:id/application-urls", h.removeURLs)
+	g.POST("/:id/managers", h.addManager)
+	g.DELETE("/:id/managers/:user_id", h.removeManager)
 	g.GET("/:id/access-keys", h.listKeys)
 	g.POST("/:id/access-keys", h.issueKey)
 	g.GET("/:id/access-keys/:key_id", h.getKey)
@@ -139,6 +141,24 @@ func (h *Handler) removeURLs(c *gin.Context) {
 	h.writeSystemUser(c, http.StatusOK, u, err)
 }
 
+func (h *Handler) addManager(c *gin.Context) {
+	body, ok := httpx.BindBody(c, httpx.Field{Name: "user_id", Required: true, Int: true})
+	if !ok {
+		return
+	}
+	u, err := h.svc.AddManager(c, actor(c), c.Param("id"), *httpx.IntValue(body, "user_id"))
+	h.writeSystemUser(c, http.StatusOK, u, err)
+}
+
+func (h *Handler) removeManager(c *gin.Context) {
+	userID, ok := httpx.PathInt(c, "user_id")
+	if !ok {
+		return
+	}
+	u, err := h.svc.RemoveManager(c, actor(c), c.Param("id"), userID)
+	h.writeSystemUser(c, http.StatusOK, u, err)
+}
+
 func bindURLs(c *gin.Context) ([]string, bool) {
 	body, ok := httpx.BindBody(c, httpx.Field{Name: "application_urls", List: true})
 	if !ok {
@@ -225,8 +245,12 @@ func systemUserBase(u *domain.SystemUser) gin.H {
 	for _, url := range u.ApplicationURLs() {
 		urls = append(urls, url.String())
 	}
+	managers := make([]int64, 0)
+	for _, m := range u.Managers() {
+		managers = append(managers, m.Int64())
+	}
 	return gin.H{
-		"id": u.ID().String(), "username": u.Name().String(), "owner_id": u.Owner().Int64(),
+		"id": u.ID().String(), "username": u.Name().String(), "owner_id": u.Owner().Int64(), "manager_ids": managers,
 		"is_active": u.IsActive(), "applications": []any{}, "application_urls": urls,
 		"created_at": httpx.Timestamp(u.CreatedAt()), "updated_at": httpx.Timestamp(u.UpdatedAt()),
 		"deleted_at": optionalTimestamp(u.DeletedAt()),

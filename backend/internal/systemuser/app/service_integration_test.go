@@ -67,20 +67,46 @@ func newService(t *testing.T) (*app.Service, *clock) {
 
 func newServiceAndLog(t *testing.T) (*app.Service, *clock, *audittest.Log) {
 	t.Helper()
+	svc, c, log, _ := newServiceWithAccounts(t)
+	return svc, c, log
+}
+
+func newServiceWithAccounts(t *testing.T) (*app.Service, *clock, *audittest.Log, *accounts) {
+	t.Helper()
 	pool := pg.Connect(t, pg.NewDatabase(t))
 	ctx := context.Background()
 	if _, err := database.Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	// system users reference users (owner and key creator).
+	// system users reference users (owner, managers and key creator). 10 is deactivated (see accounts).
 	if _, err := pool.Exec(ctx, `INSERT INTO users (id, email, password_hash) VALUES
-		(7, 'a@example.com', 'x'), (8, 'b@example.com', 'x'), (9, 'admin@example.com', 'x')`); err != nil {
+		(7, 'a@example.com', 'x'), (8, 'b@example.com', 'x'), (9, 'admin@example.com', 'x'), (10, 'gone@example.com', 'x')`); err != nil {
 		t.Fatal(err)
 	}
 	c := &clock{now: time.Now().Truncate(time.Microsecond)}
 	db := database.NewDB(pool)
 	log := &audittest.Log{}
-	return app.NewService(app.Deps{Tx: db, Audit: log, SystemUsers: infra.NewSystemUsers(db), Now: c.Now}), c, log
+	acc := &accounts{deactivated: map[int64]bool{10: true}}
+	svc := app.NewService(app.Deps{Tx: db, Audit: log, SystemUsers: infra.NewSystemUsers(db), Accounts: acc, Now: c.Now})
+	return svc, c, log, acc
+}
+
+// accounts stands in for the account context: 7 to 10 exist; a test may deactivate them.
+type accounts struct {
+	mu          sync.Mutex
+	deactivated map[int64]bool
+}
+
+func (a *accounts) IsActive(_ context.Context, id int64) (bool, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return id >= 7 && id <= 10 && !a.deactivated[id], nil
+}
+
+func (a *accounts) deactivate(id int64) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.deactivated[id] = true
 }
 
 func ptr[T any](v T) *T { return &v }

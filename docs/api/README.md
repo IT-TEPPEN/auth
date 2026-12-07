@@ -90,7 +90,8 @@
 | --- | --- | --- | --- |
 | GET | `/api/v2/system-users` | Cookie | 一覧（`owner_id`、`is_active`、`is_deleted` で絞り込み） |
 | POST | `/api/v2/system-users` | Cookie | 作成 |
-| GET / PATCH / DELETE | `/api/v2/system-users/{system_user_id}` | Cookie | 詳細・名前の更新・削除（更新と削除は所有者か管理者） |
+| GET / PATCH / DELETE | `/api/v2/system-users/{system_user_id}` | Cookie | 詳細・名前の更新・削除（変更はシステムユーザーの管理者か、管理者。応答に `manager_ids`） |
+| POST / DELETE | `/api/v2/system-users/{system_user_id}/managers`・`…/managers/{user_id}` | Cookie | システムユーザーの管理者を足す（本文 `{"user_id": n}`。有効なユーザーだけ）・外す（有効な管理者がいなくなるなら断る）。ADR-013 |
 | POST / DELETE | `/api/v2/system-users/{system_user_id}/application-urls` | Cookie | アプリケーション URL の追加・削除 |
 | GET / POST | `/api/v2/system-users/{system_user_id}/access-keys` | Cookie | アクセスキーの一覧・作成（作成時だけキーの値を返す） |
 | GET / PATCH / DELETE | `/api/v2/system-users/{system_user_id}/access-keys/{access_key_id}` | Cookie | アクセスキーの詳細・有効無効の切り替え・削除 |

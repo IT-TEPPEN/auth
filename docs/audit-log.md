@@ -59,12 +59,14 @@
 
 | 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
 | --- | --- | --- | --- | --- |
-| `system_users:create` | システムユーザーの作成 | 作った人（所有者になる） | | `name`・`application_urls` |
-| `system_users:update` | 名前の変更、アプリの URL の追加と削除（変わったときだけ） | 管理者か所有者 | | `name`・`application_urls` の前後 |
-| `system_users:delete` | システムユーザーの削除（論理削除） | 管理者か所有者 | | `name` |
-| `access_keys:create` | アクセスキーの発行 | 管理者か所有者 | | `system_user_id`・`name`・`expires_at`（期限なしなら null）。キーの値は残さない |
-| `access_keys:update` | アクセスキーの有効・無効の切り替え（変わったときだけ） | 管理者か所有者 | | `system_user_id`、`is_active` の前後 |
-| `access_keys:delete` | アクセスキーの削除 | 管理者か所有者 | | `system_user_id`・`name` |
+| `system_users:create` | システムユーザーの作成 | 作った人（所有者で、最初の管理者になる） | | `name`・`application_urls` |
+| `system_users:update` | 名前の変更、アプリの URL の追加と削除（変わったときだけ） | 管理者かシステムユーザーの管理者 | | `name`・`application_urls` の前後 |
+| `system_users:add_manager` | システムユーザーの管理者を足す（足したときだけ。ADR-013） | 管理者かシステムユーザーの管理者 | | `account_id`（足したユーザー） |
+| `system_users:remove_manager` | システムユーザーの管理者を外す（ADR-013） | 管理者かシステムユーザーの管理者 | | `account_id`（外したユーザー） |
+| `system_users:delete` | システムユーザーの削除（論理削除） | 管理者かシステムユーザーの管理者 | | `name` |
+| `access_keys:create` | アクセスキーの発行 | 管理者かシステムユーザーの管理者 | | `system_user_id`・`name`・`expires_at`（期限なしなら null）。キーの値は残さない |
+| `access_keys:update` | アクセスキーの有効・無効の切り替え（変わったときだけ） | 管理者かシステムユーザーの管理者 | | `system_user_id`、`is_active` の前後 |
+| `access_keys:delete` | アクセスキーの削除 | 管理者かシステムユーザーの管理者 | | `system_user_id`・`name` |
 
 ## 監査ログ（`audit_events:`）
 
