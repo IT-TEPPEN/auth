@@ -331,6 +331,18 @@ func PathInt(c *gin.Context, name string) (int64, bool) {
 	return n, true
 }
 
+// PathFlag reads a path parameter that must be 0 or 1, like a FastAPI parameter typed Literal[0, 1].
+// Any other value responds 422, so that a value such as 2 cannot silently mean one of the two.
+func PathFlag(c *gin.Context, name string) (bool, bool) {
+	raw := c.Param(name)
+	if n, ok := laxIntString(raw); ok && (n == 0 || n == 1) {
+		return n == 1, true
+	}
+	Unprocessable(c, []gin.H{{"type": "literal_error", "loc": []any{"path", name},
+		"msg": "Input should be 0 or 1", "input": raw, "ctx": gin.H{"expected": "0 or 1"}}})
+	return false, false
+}
+
 // QueryInts reads a repeated integer query parameter (?id=1&id=2). On failure it responds 422 like FastAPI.
 func QueryInts(c *gin.Context, name string) ([]int64, bool) {
 	var out []int64

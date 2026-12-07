@@ -41,11 +41,12 @@
 
 | メソッド | パス | 認証 | 内容 |
 | --- | --- | --- | --- |
-| GET | `/api/users` | なし | ユーザー一覧（`user_id` 複数指定、`email`、`only_before_assign` で絞り込み） |
-| GET | `/api/users/{id}` | なし | ユーザーの詳細 |
+| GET | `/api/users` | なし | ユーザー一覧（`user_id` 複数指定、`email`、`only_before_assign`、`status` で絞り込み。`status` は `active`（既定）か `deactivated`） |
+| GET | `/api/users/{id}` | なし | ユーザーの詳細。無効にしたユーザーも返す。状態は `status`（`active`・`deactivated`） |
 | POST | `/api/users` | Cookie | サインアップ後のユーザー情報（社員番号・氏名など）の登録 |
 | PATCH | `/api/users` | Cookie | 自分のユーザー情報の更新 |
 | PATCH | `/api/users/{id}/admin/{is_admin}` | Cookie（管理者） | 管理者権限の付与・解除 |
+| PATCH | `/api/users/{id}/active/{is_active}` | Cookie（管理者） | ユーザーを無効にする（`0`）・有効に戻す（`1`）。それ以外の値は 422。無効にすると、そのユーザーのリフレッシュセッションをすべて取り消す（ADR-013） |
 
 ユーザーと組織の参照 API は、`teppen-fastauth`（`authentication/libs/fastauth`）が認証なしで呼んでいる。
 認証を必須にするかは保留中。

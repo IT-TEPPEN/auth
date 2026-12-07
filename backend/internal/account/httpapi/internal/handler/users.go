@@ -111,11 +111,11 @@ func (h *Handler) setActive(c *gin.Context) {
 	if !ok {
 		return
 	}
-	flag, ok := httpx.PathInt(c, "is_active")
+	active, ok := httpx.PathFlag(c, "is_active")
 	if !ok {
 		return
 	}
-	u, err := h.svc.SetActive(c, actor(c), id, flag == 1)
+	u, err := h.svc.SetActive(c, actor(c), id, active)
 	h.writeUser(c, http.StatusOK, u, err)
 }
 

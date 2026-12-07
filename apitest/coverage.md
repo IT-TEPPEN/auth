@@ -13,7 +13,7 @@ API（`docs/api/README.md`、`backend/cmd/server/routes_audit_test.go` の `rout
 | --- | --- | --- | --- |
 | GET `/` | base/フレームワークの応答（ドキュメント） | ○ | ― |
 | GET `/api/health-check` | base/health_check | ○ | ― |
-| GET `/health` | なし | × | Go 版の開発用。docs/api に載っていない。約束に入れるか決める |
+| GET `/health` | なし | ― | Go 版の開発用。ほかのアプリは使わないので、テストは足さない |
 | GET `/docs` `/redoc` `/docs/oauth2-redirect` `/openapi.json` | base/フレームワークの応答 | ○ | ― |
 | 404・405・307・CORS・本文と引数の読み方 | base/フレームワークの応答、base/リクエストの本文と引数 | ◎ | `CORS_ALLOWED_ORIGINS` を設定したときの動き（別の設定でスタックを立てる必要あり） |
 
@@ -43,7 +43,7 @@ API（`docs/api/README.md`、`backend/cmd/server/routes_audit_test.go` の `rout
 | GET `/users/{id}` | user/ユーザー情報、base（パスの整数） | ○ | **`status` 項目（Go 版で追加）**／ユーザー情報が未登録のユーザー（404 UAU013） |
 | POST `/users` | user/ユーザー情報 | ○ | 2回目の登録（409 UUI002。Go 版で決めたコード。Python 版は DB のエラー）／未サインイン |
 | PATCH `/users` | user/ユーザー情報 | ○ | ユーザー情報が未登録のユーザー |
-| PATCH `/users/{id}/admin/{is_admin}` | user/管理者権限の変更 | ○ | 未サインイン／`is_admin` が 0・1 以外（2 は解除扱い）や数値でない（422） |
+| PATCH `/users/{id}/admin/{is_admin}` | user/管理者権限の変更 | ○ | 未サインイン／`is_admin` が 0・1 以外（今は 2 も解除になる。直すかは 6 章） |
 | PATCH `/users/{id}/active/{is_active}` | なし | **×** | すべて（2 章） |
 
 ### 組織（`/api/organizations`）
@@ -57,7 +57,7 @@ API（`docs/api/README.md`、`backend/cmd/server/routes_audit_test.go` の `rout
 | GET `…/parents` `…/children` | organization/組織の参照 | ◎ | ― |
 | GET `…/members` | organization/組織の参照 | ○ | 無効なユーザーを外す |
 | POST `…/members` | organization/メンバーの割り当て | ◎ | ― |
-| DELETE `…/members/{user_id}` | organization/メンバーの割り当て | ○ | パスの組織とユーザーの所属が違うとき（Go 版は組織 ID を見ずに解除する。仕様確認） |
+| DELETE `…/members/{user_id}` | organization/メンバーの割り当て | ○ | パスの組織とユーザーの所属が違うとき（Python 版と同じく、組織 ID を見ずに解除する。6 章） |
 
 ### サイト・OGP
 
@@ -113,7 +113,7 @@ Go の結合テスト（`backend/cmd/server/deactivation_integration_test.go` �
 6. 起動時の管理者 → 400 `[UAU019]`（user1 を管理者にしてから試す）
 7. 存在しないユーザー → 404 `[UAU013]`
 8. 未サインイン → 401 `[UTK102]`
-9. `is_active` が 0・1 以外、数値でない（admin と同じ読み方。2 は「有効」扱いにならず「無効」になる点を確かめるか決める）
+9. `is_active` が 0・1 以外（`2`、`-1`、`abc`）→ 422 `literal_error`（`Input should be 0 or 1`）。2 が黙って「無効にする」にならないよう、2026-12 に直した
 
 **B. 無効にしたときの影響**
 1. サインインできない。応答はパスワード誤りと同じ 400 `[UAU007]`
@@ -158,14 +158,9 @@ ADR-013 の削除、システムユーザーの管理者、`force` はまだ実�
 ユーザーの応答だけは `original_user_fields` で外している。ほかの応答にも項目を足す予定（ADR-013 の 5 のシステムユーザーの管理者など）があるなら、同じ形の関数（例: 応答ごとの「1.0 からの項目」）にそろえるか、決める。
 逆に、項目が「ない」ことを確かめたいところ（例: 一覧・詳細でアクセスキーの値 `access_key` を返さない）は、丸ごと比べるのではなく、その項目がないことを個別に確かめる形にする。
 
-## 4. ドキュメントの抜け（テストではないが、整理の中で見つかったもの）
+## 4. ドキュメントの抜け
 
-`docs/api/README.md` に次が載っていない。
-
-- `PATCH /api/users/{id}/active/{is_active}`（管理者）
-- `GET /api/users` の `status`（`active`・`deactivated`、既定 `active`）と、一覧から無効なユーザーを外すこと
-- ユーザーの応答の `status` 項目
-- `GET /health`（載せるかどうか）
+無効化の API、`GET /api/users` の `status`、ユーザーの応答の `status` 項目が `docs/api/README.md` になかった。2026-12 に足した。
 
 ## 5. 順番の案
 
@@ -176,4 +171,9 @@ ADR-013 の削除、システムユーザーの管理者、`force` はまだ実�
 3. **`GET /api/auth/sign-in-from-token` の正常系**と `usecase` 不一致。fastauth が使う約束で、正常系がない
 4. **丸ごと比べているテストの見直し**（3 章）。項目を足す前に済ませておく
 5. 未サインイン・入力チェック・404 の細かい抜け（1 章の「抜け」の残り）
-6. 仕様確認が要るもの（メンバー解除で組織 ID を見ない、`/health`、`CORS_ALLOWED_ORIGINS` を設定したとき）
+6. `CORS_ALLOWED_ORIGINS` を設定したときの動き（別の設定でスタックを立てる）
+
+## 6. 決めること
+
+- **`PATCH /users/{id}/admin/{is_admin}` の 0・1 以外**: 今は 1 以外はすべて「解除」になる（`admin/2` も解除）。`active` と同じく 422 にしたいが、受け付けていた値を断るので、決まり上は意味の変更（メジャー）にあたる。画面は 0・1 しか送らない
+- **メンバーの割り当て解除で組織 ID を見ない**: ユーザーは 1 つの組織にしか所属しないので、今は困らない。困るのは、古い画面から別の組織のメンバーを外してしまうとき（その間にほかの人が付け替えた）と、組織ごとの管理者（ADR-011）を入れたとき（A の管理者が、パスに A と書けば B のメンバーを外せる）。直すなら、所属が違うときは 404 にする。今は直さず、ADR-011 で組織ごとの権限を入れるときに一緒に決める
