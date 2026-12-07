@@ -1,3 +1,5 @@
+export type TUserStatus = "active" | "deactivated";
+
 export type TResponseUserInfo = {
   id: number;
   employee_num?: string;
@@ -11,4 +13,5 @@ export type TResponseUserInfo = {
   is_admin: boolean;
   organization_id?: number;
   organization_name?: string;
+  status?: TUserStatus;
 };

@@ -1,4 +1,4 @@
-import { reqPatchUserIsAdmin, useMutateUsers } from "./requests";
+import { reqPatchUserIsActive, reqPatchUserIsAdmin, useMutateUsers } from "./requests";
 
 export function useLogicSwitchAdmin() {
   const { mutateUsers } = useMutateUsers();
@@ -10,4 +10,16 @@ export function useLogicSwitchAdmin() {
     });
 
   return { switchAdmin };
+}
+
+export function useLogicSwitchActive() {
+  const { mutateUsers } = useMutateUsers();
+
+  const switchActive = (userId: number, isActive: boolean) =>
+    reqPatchUserIsActive(userId, isActive).then((res) => {
+      mutateUsers();
+      return res;
+    });
+
+  return { switchActive };
 }
