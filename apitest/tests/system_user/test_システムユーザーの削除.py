@@ -43,3 +43,17 @@ def test_異常系_アクセスキーを持つシステムユーザは削除で�
     assert response.json() == {
         "detail": "[USU202] アクセスキーを持つシステムユーザは削除できません。"
     }
+
+
+def test_異常系_削除済みのシステムユーザーは削除できない(base_url_v2, user1, deleted_sysuser):
+    response = user1.session.delete(f"{base_url_v2}/system-users/{deleted_sysuser['id']}")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "[USU004] 指定されたIDのシステムユーザは存在しません。"}
+
+
+def test_異常系_未サインインでは削除できない(base_url_v2, anonymous, sysuser_without_keys):
+    response = anonymous.delete(f"{base_url_v2}/system-users/{sysuser_without_keys['id']}")
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "[UTK102] トークンがありません。"}

@@ -131,3 +131,13 @@ def test_異常系_未サインインでは組織を削除できない(base_url,
 
     assert response.status_code == 401
     assert "[UTK102]" in response.json()["detail"]
+
+
+def test_仕様確認_メンバーのいる組織も削除でき所属は残る(api, base_url, admin, user1, org_tree):
+    """現状の動き（docs/follow-ups.md）。削除した組織への所属が残る。"""
+    api.assign_member(admin, org_tree.team_a["id"], user1.id)
+
+    response = admin.session.delete(f"{base_url}/organizations/{org_tree.team_a['id']}")
+
+    assert response.status_code == 204
+    assert admin.session.get(f"{base_url}/users/{user1.id}").json()["organization_id"] == org_tree.team_a["id"]

@@ -1,6 +1,7 @@
 """他アプリ用トークンを発行すると作られるリフレッシュセッションの一覧と削除。"""
 
 import pytest
+import requests
 
 
 @pytest.fixture
@@ -91,3 +92,40 @@ def test_正常系_他人のセッションのキーを指定しても削除さ�
 
     assert response.status_code == 204
     assert key in [d["key"] for d in _my_sessions(sessions_of_user1.session, base_url)]
+
+
+def _refresh(base_url, refresh_token, usecase):
+    return requests.post(
+        f"{base_url}/tokens/refresh",
+        json={"usecase": usecase},
+        headers={"Authorization": f"Bearer {refresh_token}"},
+    )
+
+
+def test_正常系_削除したセッションのリフレッシュトークンは使えなくなる(base_url, user1):
+    issued = user1.session.post(f"{base_url}/tokens", json={"usecase": "app1"}).json()
+    kept = user1.session.post(f"{base_url}/tokens", json={"usecase": "app2"}).json()
+    [target] = [d["key"] for d in _my_sessions(user1.session, base_url) if d["usecase"] == "app1"]
+
+    assert user1.session.delete(f"{base_url}/tokens/my/key/{target}").status_code == 204
+
+    response = _refresh(base_url, issued["refresh_token"], "app1")
+    assert response.status_code == 401
+    assert response.json() == {"detail": "[UTK104] 有効なリフレッシュトークンが見つかりませんでした。"}
+    assert _refresh(base_url, kept["refresh_token"], "app2").status_code == 200
+
+
+def test_正常系_他人のキーを指定して削除しても他人のリフレッシュトークンは使える(base_url, user1, user2):
+    issued = user1.session.post(f"{base_url}/tokens", json={"usecase": "app1"}).json()
+    [key] = [d["key"] for d in _my_sessions(user1.session, base_url)]
+
+    user2.session.delete(f"{base_url}/tokens/my/key/{key}")
+
+    assert _refresh(base_url, issued["refresh_token"], "app1").status_code == 200
+
+
+def test_異常系_未サインインでは全ユーザーのセッションを取得できない(base_url, anonymous):
+    response = anonymous.get(f"{base_url}/tokens")
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "[UTK102] トークンがありません。"}

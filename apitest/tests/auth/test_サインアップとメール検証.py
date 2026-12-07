@@ -139,3 +139,19 @@ def test_正常系_検証コードのメール本文(base_url, mailbox):
         f"コード: [{code}]\n"
         "有効期限は10分間です。"
     ) in mail.text
+
+
+def test_異常系_コードを発行していないと検証できない(api, base_url):
+    session, _ = api.sign_up()
+
+    res = session.post(f"{base_url}/auth/validate-email", json={"code": "123456"})
+
+    assert res.status_code == 400
+    assert res.json() == {"detail": "[UAU006] 検証用コードが存在しません。"}
+
+
+def test_異常系_未サインインではメールアドレスを検証できない(base_url, anonymous):
+    res = anonymous.post(f"{base_url}/auth/validate-email", json={"code": "123456"})
+
+    assert res.status_code == 401
+    assert res.json() == {"detail": "[UTK102] トークンがありません。"}

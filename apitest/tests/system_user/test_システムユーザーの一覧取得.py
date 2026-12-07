@@ -1,3 +1,5 @@
+import pytest
+
 def test_正常系_所有者で絞り込むと自分のシステムユーザーだけが返る(
     base_url_v2, api, user1, user2
 ):
@@ -62,3 +64,39 @@ def test_異常系_未サインインでは取得できない(base_url_v2, anony
     response = anonymous.get(f"{base_url_v2}/system-users")
 
     assert response.status_code == 401
+
+
+def _listed(session, base_url_v2, **params):
+    res = session.get(f"{base_url_v2}/system-users", params=params)
+    assert res.status_code == 200, res.text
+    return {d["id"] for d in res.json()["system_users"]}
+
+
+def test_正常系_削除済みのシステムユーザーは絞り込みで取得できる(
+    base_url_v2, user1, sysuser_without_keys, deleted_sysuser
+):
+    alive, deleted = sysuser_without_keys["id"], deleted_sysuser["id"]
+
+    # 削除すると無効にもなるので、is_active も外して絞り込む
+    assert _listed(user1.session, base_url_v2, owner_id=user1.id, is_active="all", is_deleted="true") == {deleted}
+    assert _listed(user1.session, base_url_v2, owner_id=user1.id, is_active="all", is_deleted="all") == {alive, deleted}
+    assert _listed(user1.session, base_url_v2, owner_id=user1.id, is_active="false", is_deleted="all") == {deleted}
+    assert _listed(user1.session, base_url_v2, owner_id=user1.id, is_deleted="true") == set()
+
+
+@pytest.mark.parametrize("name", ["is_active", "is_deleted"])
+def test_異常系_絞り込みの値が不正なら422(base_url_v2, user1, name):
+    response = user1.session.get(f"{base_url_v2}/system-users", params={name: "maybe"})
+
+    assert response.status_code == 422
+    assert response.json() == {
+        "detail": [
+            {
+                "type": "enum",
+                "loc": ["query", name],
+                "msg": "Input should be 'all', 'true' or 'false'",
+                "input": "maybe",
+                "ctx": {"expected": "'all', 'true' or 'false'"},
+            }
+        ]
+    }

@@ -91,3 +91,15 @@ def test_異常系_未サインインでは割り当てを解除できない(bas
 
     assert response.status_code == 401
     assert "[UTK102]" in response.json()["detail"]
+
+
+def test_仕様確認_解除はパスの組織を見ずに今の所属から外す(api, base_url, admin, user1, org_tree):
+    """現状の動き（docs/follow-ups.md）。所属していない組織を指定しても外れる。"""
+    api.assign_member(admin, org_tree.logistics["id"], user1.id)
+
+    response = admin.session.delete(
+        f"{base_url}/organizations/{org_tree.manufacturing['id']}/members/{user1.id}"
+    )
+
+    assert response.status_code == 204
+    assert admin.session.get(f"{base_url}/users/{user1.id}").json()["organization_id"] is None
