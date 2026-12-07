@@ -84,6 +84,17 @@ export class MockApi {
     const auth = (h: Handler): Handler => (req) => this.signedIn() ?? h(req);
     const systemUser = (id: string) => (fx.systemUserDetails as Record<string, Json>)[id];
     const keys = (id: string) => ((fx.accessKeys as Record<string, Json[]>)[id] ??= []);
+    const managers = (s: Json) => s.manager_ids as number[];
+    // The list and the detail are separate in the fixtures; both carry manager_ids.
+    const setManagers = (id: string, ids: number[]) => {
+      systemUser(id).manager_ids = ids;
+      const listed = fx.systemUsers.system_users.find((x) => x.id === id);
+      if (listed) listed.manager_ids = ids;
+    };
+    const isActive = (userId: number) =>
+      userId === Number(fx.signInAdmin.id) || fx.users.some((u) => u.id === userId && u.status === "active");
+    const mayChange = (s: Json) => this.role === "admin" || managers(s).includes(Number(this.claims().id));
+    const notAllowedUpdate: MockResponse = { status: 403, body: { detail: "[USU309] システムユーザの更新は許可されていません。" } };
 
     return [
       // ---- authentication ----
@@ -238,7 +249,7 @@ export class MockApi {
       })],
       ["POST", /^\/api\/v2\/system-users$/, auth(({ body }) => {
         const id = `sysuser-mock${++this.nextId}`;
-        const s = { id, username: String(body.username), owner_id: Number(this.claims().id), is_active: true, applications: [],
+        const s = { id, username: String(body.username), owner_id: Number(this.claims().id), manager_ids: [Number(this.claims().id)], is_active: true, applications: [],
           application_urls: (body.application_urls as string[]) ?? [], created_at: now(), updated_at: now(), deleted_at: null };
         fx.systemUsers.system_users.push(s);
         fx.systemUsers.total_count = fx.systemUsers.system_users.length;
@@ -256,6 +267,27 @@ export class MockApi {
         fx.systemUsers.system_users = fx.systemUsers.system_users.filter((s) => s.id !== id);
         fx.systemUsers.total_count = fx.systemUsers.system_users.length;
         return noContent;
+      })],
+      // Managers (ADR-013): an admin or a manager may change them; deactivated users do not count.
+      ["POST", /^\/api\/v2\/system-users\/([^/]+)\/managers$/, auth(({ params: [id], body }) => {
+        const s = systemUser(id);
+        if (!s) return notFound("[USU004] 指定されたIDのシステムユーザは存在しません。");
+        if (!mayChange(s)) return notAllowedUpdate;
+        const userId = Number(body.user_id);
+        if (!isActive(userId)) return notFound("[USU005] 管理者に追加するユーザが存在しないか、無効です。");
+        setManagers(id, [...new Set([...managers(s), userId])].sort((a, b) => a - b));
+        return ok({ ...s, access_keys: keys(id) });
+      })],
+      ["DELETE", /^\/api\/v2\/system-users\/([^/]+)\/managers\/(\d+)$/, auth(({ params: [id, userId] }) => {
+        const s = systemUser(id);
+        if (!s) return notFound("[USU004] 指定されたIDのシステムユーザは存在しません。");
+        if (!mayChange(s)) return notAllowedUpdate;
+        if (!managers(s).includes(Number(userId))) return notFound("[USU006] 指定されたユーザはシステムユーザの管理者ではありません。");
+        const rest = managers(s).filter((m) => m !== Number(userId));
+        if (rest.length === 0) return { status: 400, body: { detail: "[USU007] 最後の管理者は外せません。" } };
+        if (!rest.some(isActive)) return { status: 400, body: { detail: "[USU008] 有効な管理者がいなくなるため外せません。" } };
+        setManagers(id, rest);
+        return ok({ ...s, access_keys: keys(id) });
       })],
       ["POST", /^\/api\/v2\/system-users\/([^/]+)\/application-urls$/, auth(({ params: [id], body }) => {
         const s = systemUser(id);
