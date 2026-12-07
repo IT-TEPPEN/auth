@@ -35,23 +35,18 @@ export default function F_Users_Table({ status = "active" }: TProps) {
   const { data: orgs } = useSWROrganizations();
   const { mutateUsers } = useMutateUsers();
 
-  if (isLoading) return <p className="text-sm text-slate-500">読み込み中…</p>;
   if (error) return <p className="text-sm text-red-700">ユーザーを読み込めませんでした。</p>;
-  if (!data) return <></>;
-  if (data.length === 0)
-    return (
-      <p className="rounded-lg border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">
-        {emptyMessages[status]}
-      </p>
-    );
   // Deleted users are a record only: nothing about them can change.
   const deleted = status === "deleted";
-  const byId = new Map(data.map((u) => [u.id, u]));
+  const users = data ?? [];
+  const byId = new Map(users.map((u) => [u.id, u]));
   const orgName = (id: number | null) => orgs?.find((o) => o.id === id)?.name ?? "";
 
   return (
     <Table
-      rows={data.map((row) => ({
+      loading={isLoading}
+      noDataMessage={emptyMessages[status]}
+      rows={users.map((row) => ({
         id: row.id,
         name: row.name ?? "",
         email: row.email,
