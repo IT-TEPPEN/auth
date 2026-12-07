@@ -81,7 +81,7 @@ func TestDeactivateUser(t *testing.T) {
 
 	var recorded string
 	if err := pool.QueryRow(ctx, `SELECT string_agg(action || ' ' || result || coalesce(' ' || reason, ''), ',' ORDER BY id)
-		FROM audit_events WHERE action LIKE 'users:%' OR reason = 'account_deactivated'`).Scan(&recorded); err != nil {
+		FROM audit_events WHERE action IN ('users:deactivate', 'users:reactivate') OR reason = 'account_deactivated'`).Scan(&recorded); err != nil {
 		t.Fatal(err)
 	}
 	if want := "users:deactivate success,auth:sign_in failure account_deactivated,users:reactivate success"; recorded != want {

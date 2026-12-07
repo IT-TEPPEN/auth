@@ -87,6 +87,8 @@ func (a *Account) Initialized() bool { return a.profile != nil }
 // CanSignIn reports the lock only; IsActive is checked separately so that sign-in can record why it failed.
 func (a *Account) CanSignIn() bool { return !a.lock.locked }
 
+func (a *Account) Locked() bool { return a.lock.locked }
+
 func (a *Account) IsActive() bool { return a.activity.deactivatedAt == nil }
 
 func (a *Account) Status() value.AccountStatus {

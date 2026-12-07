@@ -32,30 +32,14 @@ var auditExempt = map[string]string{
 	"session.Service.RevokeAll":           "ユーザーを無効にしたときの記録（account の users:deactivate）に、取り消した数を残す（ADR-013）",
 
 	// Planned in docs/roadmap.md; each PR removes its entries.
-	"account.Service.SignUp":               plan4,
-	"account.Service.SendVerificationCode": plan4,
-	"account.Service.VerifyEmail":          plan4,
-	"account.Service.changePassword":       plan4,
-	"account.Service.issuePasswordToken":   plan4,
-	"account.Service.ExchangeResetCode":    plan4,
-	"account.Service.ResetPassword":        plan4,
-	"account.Service.CreateUser":           plan4,
-	"account.Service.RegisterProfile":      plan4,
-	"account.Service.UpdateProfile":        plan4,
-	"account.Service.SetAdmin":             plan4,
-	"account.Service.AssignOrganization":   plan4,
-	"account.Service.UnassignOrganization": plan4,
-	"organization.Service.change":          plan5,
-	"site.Service.Add":                     plan5,
-	"site.Service.Delete":                  plan5,
-	"systemuser.Service.Create":            plan5,
-	"systemuser.Service.withLocked":        plan5,
+	"organization.Service.change":   plan5,
+	"site.Service.Add":              plan5,
+	"site.Service.Delete":           plan5,
+	"systemuser.Service.Create":     plan5,
+	"systemuser.Service.withLocked": plan5,
 }
 
-const (
-	plan4 = "1.2.0 #4 で記録する（アカウントの操作）"
-	plan5 = "1.2.0 #5 で記録する（組織・サイト・システムユーザーの操作）"
-)
+const plan5 = "1.2.0 #5 で記録する（組織・サイト・システムユーザーの操作）"
 
 type auditUse struct{ writes, records bool }
 

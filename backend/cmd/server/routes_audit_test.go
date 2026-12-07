@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -20,7 +21,7 @@ import (
 //
 // GET routes are listed too: GET /api/auth/validate-code changes data.
 var routeAudit = map[string]auditing{
-	"POST /api/auth/sign-in":            records("auth:sign_in"),
+	"POST /api/auth/sign-in":            records("auth:sign_in", "users:lock"),
 	"DELETE /api/auth/sign-in":          records("auth:sign_out"),
 	"DELETE /api/tokens/my/key/:key_id": records("sessions:delete"),
 
@@ -28,20 +29,20 @@ var routeAudit = map[string]auditing{
 	"POST /api/tokens":         exempt("他アプリ用のトークンの発行。サインインの記録（auth:sign_in）に含める"),
 	"POST /api/tokens/refresh": exempt("他アプリ用のトークンの更新。サインインの記録（auth:sign_in）に含める"),
 
-	"POST /api/auth/sign-up":                         planned("1.2.0 #4"),
-	"POST /api/auth/users":                           planned("1.2.0 #4"),
-	"POST /api/auth/validate-code":                   planned("1.2.0 #4"),
-	"POST /api/auth/validate-email":                  planned("1.2.0 #4"),
-	"POST /api/auth/reset-password-send-url":         planned("1.2.0 #4"),
-	"GET /api/auth/validate-code":                    planned("1.2.0 #4"),
-	"POST /api/auth/reset-password":                  planned("1.2.0 #4"),
-	"PATCH /api/auth/password":                       planned("1.2.0 #4"),
-	"POST /api/users":                                planned("1.2.0 #4"),
-	"PATCH /api/users":                               planned("1.2.0 #4"),
-	"PATCH /api/users/:id/admin/:is_admin":           planned("1.2.0 #4"),
+	"POST /api/auth/sign-up":                         records("users:create"),
+	"POST /api/auth/users":                           records("users:create"),
+	"POST /api/auth/validate-code":                   records("users:send_verification_code"),
+	"POST /api/auth/validate-email":                  records("users:verify_email"),
+	"POST /api/auth/reset-password-send-url":         records("users:request_password_reset"),
+	"GET /api/auth/validate-code":                    records("users:open_password_link"),
+	"POST /api/auth/reset-password":                  records("users:set_password"),
+	"PATCH /api/auth/password":                       records("users:change_password"),
+	"POST /api/users":                                records("users:register_profile"),
+	"PATCH /api/users":                               records("users:update_profile"),
+	"PATCH /api/users/:id/admin/:is_admin":           records("users:grant_admin", "users:revoke_admin"),
 	"PATCH /api/users/:id/active/:is_active":         records("users:deactivate", "users:reactivate"),
-	"POST /api/organizations/:id/members":            planned("1.2.0 #4"),
-	"DELETE /api/organizations/:id/members/:user_id": planned("1.2.0 #4"),
+	"POST /api/organizations/:id/members":            records("users:assign_organization"),
+	"DELETE /api/organizations/:id/members/:user_id": records("users:unassign_organization"),
 
 	"POST /api/organizations":                             planned("1.2.0 #5"),
 	"DELETE /api/organizations/:id":                       planned("1.2.0 #5"),
@@ -173,4 +174,17 @@ func useCaseActions(t *testing.T) map[string]bool {
 		}
 	}
 	return out
+}
+
+// docs/audit-log.md is what admins read to understand the audit log, so it lists every action.
+func TestAuditActionsAreDocumented(t *testing.T) {
+	doc, err := os.ReadFile("../../../docs/audit-log.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for action := range useCaseActions(t) {
+		if !strings.Contains(string(doc), "`"+action+"`") {
+			t.Errorf("docs/audit-log.md に %s がありません", action)
+		}
+	}
 }

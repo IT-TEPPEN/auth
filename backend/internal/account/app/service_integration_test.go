@@ -70,6 +70,33 @@ func (a *auditEvents) summary() []string {
 	return out
 }
 
+// details prints the details of the last event with the action (fmt prints map keys sorted).
+func (a *auditEvents) details(action string) string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for i := len(a.events) - 1; i >= 0; i-- {
+		if a.events[i].Action == action {
+			return fmt.Sprint(a.events[i].Details)
+		}
+	}
+	return "(not recorded)"
+}
+
+// organizations stands in for the organization context: organization 5 exists.
+type organizations struct{}
+
+func (organizations) Exists(_ context.Context, id int64) (bool, error) { return id == 5, nil }
+
+func (organizations) NamesOf(_ context.Context, ids []int64) (map[int64]string, error) {
+	out := map[int64]string{}
+	for _, id := range ids {
+		if id == 5 {
+			out[id] = "総務課"
+		}
+	}
+	return out, nil
+}
+
 func prefixed(id string) string {
 	if id == "" {
 		return ""
@@ -160,7 +187,7 @@ func newFixtureWithAdmin(t *testing.T, adminEmail string) fixture {
 		Tx: db, Locker: db, Accounts: f.accounts,
 		Attempts: infra.NewSignInAttempts(db), PasswordTokens: infra.NewPasswordTokens(db),
 		Codes: infra.NewVerificationCodes(db), Hasher: infra.Hasher{}, Notifier: f.mail, Audit: f.audit,
-		Sessions: f.sessions, Organizations: noOrganizations{}, APHost: "auth.example.com", AdminEmail: adminEmail,
+		Sessions: f.sessions, Organizations: organizations{}, APHost: "auth.example.com", AdminEmail: adminEmail,
 	})
 	return f
 }
@@ -366,14 +393,22 @@ func TestSignInLocksAfterFiveFailuresAndResetUnlocks(t *testing.T) {
 	id := fmt.Sprint(user.ID().Int64())
 	wrong := "anonymous auth:sign_in users/" + id + " failure incorrect_password"
 	want := []string{
+		"anonymous users:create users/" + id + " success",
 		"anonymous auth:sign_in - failure email_not_found",
 		wrong, wrong, wrong, wrong, wrong,
 		"system users:lock users/" + id + " success",
 		"anonymous auth:sign_in users/" + id + " failure account_locked",
+		"anonymous users:request_password_reset users/" + id + " success",
+		"anonymous users:open_password_link users/" + id + " success",
+		"anonymous users:set_password users/" + id + " success",
 		"user/" + id + " auth:sign_in users/" + id + " success",
 	}
 	if got := f.audit.summary(); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("audit log:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	// The reset unlocked the account.
+	if got := f.audit.details("users:set_password"); got != "map[after:map[is_locked:false] before:map[is_locked:true]]" {
+		t.Errorf("users:set_password details = %s", got)
 	}
 	// Both the link code and the reset token are single-use.
 	if _, _, err := f.svc.ExchangeResetCode(ctx, code); !errors.Is(err, app.ErrPasswordTokenNotFound) {
@@ -466,6 +501,19 @@ func TestVerifyEmail(t *testing.T) {
 	if !saved.EmailVerified() {
 		t.Error("検証済みになっていません")
 	}
+	id := fmt.Sprint(a.ID().Int64())
+	want := []string{
+		"anonymous users:create users/" + id + " success",
+		"user/" + id + " users:send_verification_code users/" + id + " success",
+		"user/" + id + " users:verify_email users/" + id + " failure code_mismatch",
+		"user/" + id + " users:verify_email users/" + id + " success",
+	}
+	if got := f.audit.summary(); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("audit log:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if got := f.audit.details("users:verify_email"); got != "map[after:map[email_verified:true] before:map[email_verified:false]]" {
+		t.Errorf("users:verify_email details = %s", got)
+	}
 }
 
 // Addresses are unique without regard to case (migration 0004): one address, one account.
@@ -495,5 +543,68 @@ func TestEmailIgnoresCase(t *testing.T) {
 	}
 	if _, err := f.svc.SignIn(ctx, "Taro@Example.com", "right-password", app.Origin{}); !errors.Is(err, app.ErrSignInFailed) {
 		t.Errorf("not locked after 5 failures in mixed case: err = %v", err)
+	}
+}
+
+// Changes keep the values before and after; the password never appears (ADR-012).
+func TestUserChangesAreAudited(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	if _, err := f.pool.Exec(ctx, "INSERT INTO organizations (id, name) VALUES (5, '総務課')"); err != nil {
+		t.Fatal(err)
+	}
+	admin := app.Actor{AccountID: 1000, IsAdmin: true}
+	email, num, last, first := "hanako@example.com", "A001", "山田", "花子"
+	created, err := f.svc.CreateUser(ctx, admin, app.CreateUserInput{
+		Email: &email, ProfileInput: domain.ProfileInput{EmployeeNum: &num, LastName: &last, FirstName: &first},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := created.ID().Int64()
+	if _, err := f.svc.SetAdmin(ctx, admin, id, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.AssignOrganization(ctx, admin, id, 5); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.UnassignOrganization(ctx, admin, id); err != nil {
+		t.Fatal(err)
+	}
+	user := app.Actor{AccountID: id}
+	newLast := "佐藤"
+	if _, err := f.svc.UpdateProfile(ctx, user, domain.ProfileInput{EmployeeNum: &num, LastName: &newLast, FirstName: &first}); err != nil {
+		t.Fatal(err)
+	}
+	wrong, next := "not-the-password", "new-password-123"
+	if err := f.svc.UpdatePassword(ctx, user, &wrong, &next); !errors.Is(err, app.ErrWrongCurrentPassword) {
+		t.Fatalf("wrong current password: %v", err)
+	}
+
+	sid := fmt.Sprint(id)
+	want := []string{
+		"user/1000 users:create users/" + sid + " success",
+		"user/1000 users:grant_admin users/" + sid + " success",
+		"user/1000 users:assign_organization users/" + sid + " success",
+		"user/1000 users:unassign_organization users/" + sid + " success",
+		"user/" + sid + " users:update_profile users/" + sid + " success",
+		"user/" + sid + " users:change_password users/" + sid + " failure incorrect_password",
+	}
+	if got := f.audit.summary(); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("audit log:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	details := map[string]string{
+		"users:create": "map[after:map[email:hanako@example.com email_verified:true employee_num:A001 first_name:花子 " +
+			"is_admin:false is_locked:false last_name:山田 organization_id:<nil> phs_number:<nil> status:active]]",
+		"users:grant_admin":           "map[after:map[is_admin:true] before:map[is_admin:false]]",
+		"users:assign_organization":   "map[after:map[organization_id:5] before:map[organization_id:<nil>]]",
+		"users:unassign_organization": "map[after:map[organization_id:<nil>] before:map[organization_id:5]]",
+		"users:update_profile":        "map[after:map[last_name:佐藤] before:map[last_name:山田]]",
+		"users:change_password":       "map[]",
+	}
+	for action, want := range details {
+		if got := f.audit.details(action); got != want {
+			t.Errorf("%s details = %s, want %s", action, got, want)
+		}
 	}
 }
