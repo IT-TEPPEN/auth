@@ -208,4 +208,11 @@ func TestDeactivatedUserCannotResetPassword(t *testing.T) {
 	if len(f.mail.messages) != sent {
 		t.Errorf("無効のアカウントにメールを送りました: %s", f.mail.subjects())
 	}
+	last := f.audit.events[len(f.audit.events)-1]
+	if got, want := f.audit.summary()[len(f.audit.events)-1], "anonymous users:request_password_reset users/"+fmt.Sprint(userID)+" failure account_deactivated"; got != want {
+		t.Errorf("audit log = %q, want %q", got, want)
+	}
+	if fmt.Sprint(last.Details) != "map[email:user@example.com]" {
+		t.Errorf("details = %v", last.Details)
+	}
 }

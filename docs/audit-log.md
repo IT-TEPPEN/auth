@@ -29,7 +29,7 @@
 | `users:send_verification_code` | メールアドレスの検証コードを送った | 本人 | | |
 | `users:verify_email` | 検証コードを確かめた | 本人 | `code_missing`・`code_mismatch`・`code_reissued`（間違いが続いたか期限切れで、新しいコードを送った） | 成功のとき `email_verified` の前後 |
 | `users:change_password` | パスワードの変更（今のパスワードを入れる） | 本人 | `incorrect_password` | ロックが外れたとき `is_locked` の前後 |
-| `users:request_password_reset` | パスワード再設定のリンクを送った | `anonymous` | `email_not_found` | 失敗のとき `email` |
+| `users:request_password_reset` | パスワード再設定のリンクを送った | `anonymous` | `email_not_found`・`account_deactivated`（無効のアカウント。リンクは送らないが、応答は有効なときと同じ） | 失敗のとき `email` |
 | `users:open_password_link` | メールのリンクを開いた（コードを、パスワード設定用のトークンに交換した） | `anonymous` | | `purpose`（再設定か、管理者が作ったユーザーの最初の設定か） |
 | `users:set_password` | リンクからパスワードを設定した | `anonymous` | | ロックが外れたとき `is_locked` の前後 |
 | `users:register_profile` | サインアップの後に、ユーザー情報を登録した | 本人 | | 登録した項目の前後 |

@@ -270,7 +270,10 @@ func (s *Service) SendPasswordResetLink(ctx context.Context, email string) (err 
 	}
 	// No mail for a deactivated account, but the same answer as for an active one (ADR-013).
 	if !a.IsActive() {
-		return nil
+		return s.d.Audit.Record(ctx, audit.Event{
+			Actor: audit.AnonymousActor, Action: actionRequestPasswordReset, Target: userTarget(a), Result: audit.Failure,
+			Reason: "account_deactivated", Details: map[string]any{"email": email},
+		})
 	}
 	token, err := s.newPasswordToken(a.ID(), domain.PurposeResetPassword)
 	if err != nil {
