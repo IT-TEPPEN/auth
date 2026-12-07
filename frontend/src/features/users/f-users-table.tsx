@@ -89,6 +89,9 @@ export default function F_Users_Table({ status = "active" }: TProps) {
                 aria-label={`${row.name}さんの所属`}
                 className="w-full rounded border border-slate-300 bg-white px-2 py-1 text-sm"
                 value={organizationId}
+                // The table takes a mousedown in a cell as a cell selection and moves the focus to its
+                // own input, which closes the dropdown before an organization can be picked.
+                onMouseDown={(e) => e.stopPropagation()}
                 onChange={(e) => {
                   changeOrganization(byId.get(row.id)!, e.target.value, orgs ?? [])
                     ?.catch((err: Error) => alert(`所属を変えられませんでした。\n${err.message}`))

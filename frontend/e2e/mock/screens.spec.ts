@@ -44,6 +44,20 @@ test("an admin deactivates a user and finds them in the deactivated list", async
   await expect(page.getByText("takahashi@example.com")).toBeVisible();
 });
 
+test("an admin changes a user's organization from the user list", async ({ page }) => {
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.goto("/admin/users?mock-role=admin");
+
+  const select = page.getByRole("combobox", { name: "佐藤 花子さんの所属" });
+  // A real click: the table must not take the focus away and close the dropdown.
+  await select.click();
+  await page.waitForTimeout(300);
+  await expect(select).toBeFocused();
+
+  await select.selectOption({ label: "大阪支社" });
+  await expect(select).toHaveValue("5");
+});
+
 test("signing in leads to the home page", async ({ page }) => {
   await page.goto("/sign-in?mock-role=anonymous");
   await page.getByLabel(/メールアドレス|email/i).fill("yamada@example.com");
