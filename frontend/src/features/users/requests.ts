@@ -9,11 +9,14 @@ import {
   TRequestPostAnotherUser,
   TRequestPostUser,
 } from "./types/request-types";
-import { TResponseUserInfo } from "./types/response-types";
+import { TResponseUserInfo, TUserStatus } from "./types/response-types";
 import { TResponseSignUp } from "../authentication/types/response-types";
 
-export function useSWRUsers() {
-  return useSWRGetRequest<TResponseUserInfo[]>("/api/users");
+// The API lists active users unless asked for another status (ADR-013).
+export function useSWRUsers(status: TUserStatus = "active") {
+  return useSWRGetRequest<TResponseUserInfo[]>(
+    status === "active" ? "/api/users" : `/api/users?status=${status}`
+  );
 }
 
 export function useSWRUsersNotBelongOrganization() {
@@ -49,12 +52,19 @@ export function reqPatchUserIsAdmin(userId: number, isAdmin: boolean) {
   );
 }
 
+export function reqPatchUserIsActive(userId: number, isActive: boolean) {
+  return patchRequest<undefined, TResponseUserInfo>(
+    `/api/users/${userId}/active/${isActive ? 1 : 0}`
+  );
+}
+
 export function useMutateUsers() {
   const { mutate } = useSWRConfig();
 
   return {
+    // Every list of users: changing a user's status moves it from one list to another.
     mutateUsers: () => {
-      mutate(`/api/users`);
+      mutate((key) => typeof key === "string" && key.startsWith("/api/users"));
     },
   };
 }

@@ -106,12 +106,15 @@ export class MockApi {
         const id = ++this.nextId;
         fx.users.push({ id, email: String(body.email), employee_num: String(body.employee_num), last_name: String(body.last_name),
           first_name: String(body.first_name), name: `${body.last_name} ${body.first_name}`, phs_number: (body.phs_number as string) ?? null,
-          is_admin: false, organization_id: null as unknown as number, organization_name: null as unknown as string });
+          is_admin: false, organization_id: null as unknown as number, organization_name: null as unknown as string, status: "active" });
         return ok({ user_id: id, email: body.email, validated: false }, 201);
       })],
 
       // ---- users ----
-      ["GET", /^\/api\/users$/, ({ query }) => ok(query.get("only_before_assign") ? fx.users.filter((u) => !u.organization_id) : fx.users)],
+      ["GET", /^\/api\/users$/, ({ query }) => {
+        const listed = fx.users.filter((u) => u.status === (query.get("status") ?? "active"));
+        return ok(query.get("only_before_assign") ? listed.filter((u) => !u.organization_id) : listed);
+      }],
       ["GET", /^\/api\/users\/(\d+)$/, ({ params: [id] }) => {
         const u = fx.users.find((x) => String(x.id) === id);
         return u ? ok(u) : notFound("[UAU013] 指定されたユーザは存在しません。");
@@ -127,6 +130,14 @@ export class MockApi {
         const u = fx.users.find((x) => String(x.id) === id);
         if (!u) return notFound("[UAU013] 指定されたユーザは存在しません。");
         u.is_admin = flag === "1";
+        return ok(u);
+      })],
+      ["PATCH", /^\/api\/users\/(\d+)\/active\/([01])$/, auth(({ params: [id, flag] }) => {
+        if (this.role !== "admin") return { status: 403, body: { detail: "[UAU107] ユーザの無効化・有効化の権限がありません。" } };
+        if (id === String(fx.signInAdmin.id)) return { status: 400, body: { detail: "[UAU018] 自身を無効化・有効化することはできません。" } };
+        const u = fx.users.find((x) => String(x.id) === id);
+        if (!u) return notFound("[UAU013] 指定されたユーザは存在しません。");
+        u.status = flag === "1" ? "active" : "deactivated";
         return ok(u);
       })],
 
