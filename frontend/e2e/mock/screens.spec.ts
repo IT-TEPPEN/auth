@@ -44,6 +44,19 @@ test("an admin deactivates a user and finds them in the deactivated list", async
   await expect(page.getByText("takahashi@example.com")).toBeVisible();
 });
 
+test("an admin changes a user's organization from the user list", async ({ page }) => {
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.goto("/admin/users?mock-role=admin");
+
+  const row = page.getByRole("row").filter({ hasText: "sato@example.com" });
+  const cell = row.getByRole("cell", { name: "開発部" });
+  // As a person does it: the first click selects the cell, the double-click opens the options.
+  await cell.click();
+  await cell.dblclick();
+  await page.getByRole("option", { name: "大阪支社" }).click();
+  await expect(row.getByRole("cell", { name: "大阪支社" })).toBeVisible();
+});
+
 test("signing in leads to the home page", async ({ page }) => {
   await page.goto("/sign-in?mock-role=anonymous");
   await page.getByLabel(/メールアドレス|email/i).fill("yamada@example.com");

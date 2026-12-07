@@ -40,7 +40,7 @@ export default function F_Users_Table({ status = "active" }: TProps) {
   const deleted = status === "deleted";
   const users = data ?? [];
   const byId = new Map(users.map((u) => [u.id, u]));
-  const orgName = (id: number | null) => orgs?.find((o) => o.id === id)?.name ?? "";
+  const orgOptions = (orgs ?? []).map((org) => ({ value: org.id.toString(), label: org.name }));
 
   return (
     <Table
@@ -74,36 +74,41 @@ export default function F_Users_Table({ status = "active" }: TProps) {
           ),
         },
         { key: "employee_num", label: "社員番号", type: "string", initialWidth: 120 },
-        {
-          key: "organizationId",
-          label: "所属",
-          type: "string",
-          initialWidth: 200,
-          sortValue: (row) => orgName(Number(row.organizationId) || null),
-          filterValue: (row) => orgName(Number(row.organizationId) || null),
-          render: (organizationId, row) =>
-            deleted ? (
-              <span>{orgName(Number(organizationId) || null) || "-"}</span>
-            ) : (
-              <select
-                aria-label={`${row.name}さんの所属`}
-                className="w-full rounded border border-slate-300 bg-white px-2 py-1 text-sm"
-                value={organizationId}
-                onChange={(e) => {
-                  changeOrganization(byId.get(row.id)!, e.target.value, orgs ?? [])
-                    ?.catch((err: Error) => alert(`所属を変えられませんでした。\n${err.message}`))
-                    .finally(mutateUsers);
-                }}
-              >
-                <option value="">（無所属）</option>
-                {(orgs ?? []).map((org) => (
-                  <option key={org.id} value={org.id.toString()}>
-                    {org.name}
-                  </option>
-                ))}
-              </select>
-            ),
-        },
+        // Deleted users are a record only. Otherwise a double-click (or F2, or typing) opens the options.
+        deleted
+          ? {
+              key: "organizationId",
+              label: "所属",
+              type: "select",
+              initialWidth: 200,
+              options: orgOptions,
+            }
+          : {
+              key: "organizationId",
+              label: "所属",
+              type: "select",
+              initialWidth: 200,
+              options: orgOptions,
+              editable: true,
+              allowEmpty: true,
+              onCellBlur: (_key, organizationId, current, completeEditing) => {
+                const user = byId.get(current.id);
+                const change =
+                  user && organizationId !== current.organizationId
+                    ? changeOrganization(user, organizationId, orgs ?? [])
+                    : undefined;
+                if (!change) {
+                  completeEditing();
+                  return;
+                }
+                change
+                  .catch((err: Error) => alert(`所属を変えられませんでした。\n${err.message}`))
+                  .finally(() => {
+                    completeEditing();
+                    mutateUsers();
+                  });
+              },
+            },
         { key: "phs_number", label: "PHS番号", type: "string", initialWidth: 110 },
         {
           key: "isAdmin",
