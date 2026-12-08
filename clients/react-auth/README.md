@@ -162,6 +162,17 @@ export default function RootLayout({
 ただし、`AuthenticationProvider`と`useAuthentication`を利用することで、ユーザの認証情報を簡単に取得することも可能である。  
 ※ `useSWRGetUserInfo`でも同じ情報を取得可能。この場合、`AuthenticationProvider`は不要
 
+## 対応する認証アプリの版
+
+| react-auth | 認証アプリ（[IT-TEPPEN/auth](https://github.com/IT-TEPPEN/auth)） | 備考 |
+| --- | --- | --- |
+| 0.3.x | 1.x | リフレッシュ用のページに URL でリフレッシュトークンを渡す流れを使う。この流れは 2.0.0 でなくす予定（認証アプリの `docs/roadmap.md`） |
+
+## 0.3.1 での変更点
+
+- 置き場所を IT-TEPPEN/authentication の `libs/react-auth` から、IT-TEPPEN/auth の `clients/react-auth` に移した。使い方は変わらない
+- 依存の下限を、既知の脆弱性が直った版に上げた（`axios` 1.20.0 以上、`@babel/runtime` 7.26.10 以上）
+
 ## 0.3.0 での変更点（0.2.x から上げる場合）
 
 - `useAuthentication()` の `payload` の型が `TAccessTokenPayload | undefined` になった。ログインしていないときは値が無いため、`payload?.name` のように書く
@@ -171,7 +182,7 @@ export default function RootLayout({
 
 ## npm への公開方法（メンテナー向け）
 
-GitHub Actions の「Publish react-auth」ワークフローで公開する。認証は npm の Trusted Publishing を使うため、npm トークンは不要。
+GitHub Actions の「Publish react-auth」ワークフロー（`.github/workflows/publish-react-auth.yml`）で公開する。認証は npm の Trusted Publishing を使うため、npm トークンは不要。
 
 事前に（初回のみ）npmjs.com の `@teppen/react-auth` → Settings → Trusted Publisher で次を登録しておくこと。
 
@@ -179,12 +190,12 @@ GitHub Actions の「Publish react-auth」ワークフローで公開する。�
 | --- | --- |
 | Publisher | GitHub Actions |
 | Organization or user | IT-TEPPEN |
-| Repository | authentication |
+| Repository | auth |
 | Workflow filename | publish-react-auth.yml |
 
-1. `package.json` の `version` を上げて `s-v1` にマージする
+1. `package.json` の `version` を上げ、この README の「対応する認証アプリの版」と変更点を直して、`main` にマージする
 2. 次のどちらかで公開する
-   - タグを push する: `git tag react-auth-v0.2.0 && git push origin react-auth-v0.2.0`（タグと `version` を一致させる）
+   - タグを push する: `git tag react-auth-v0.3.1 && git push origin react-auth-v0.3.1`（タグと `version` を一致させる）
    - Actions 画面で「Publish react-auth」→「Run workflow」を実行する（`dry-run` にチェックすると公開せずに確認だけ行う）
 
-公開済みのバージョンを指定した場合は、上書きせずにエラーで止まる。
+公開済みのバージョンを指定した場合と、`main` に入っていないコミットを指定した場合は、公開せずにエラーで止まる。

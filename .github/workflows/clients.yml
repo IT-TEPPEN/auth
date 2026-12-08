@@ -1,0 +1,43 @@
+name: Clients
+
+# Checks the libraries in clients/ on every change to them (ADR-017).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - "clients/**"
+      - ".github/workflows/clients.yml"
+  workflow_dispatch:
+
+jobs:
+  react-auth:
+    name: react-auth (typecheck, unit test, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: clients/react-auth
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: clients/react-auth/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      # Only what the apps install (high or critical fail). The dev tools are checked once they are
+      # upgraded, see docs/follow-ups.md.
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npx tsc --noEmit -p .
+      - run: npm test
+      - run: npm run build
+      # React bundled into the library breaks apps that use another copy of React
+      - name: Check React is not bundled
+        run: |
+          if find dist -path '*node_modules/react*' | grep -q .; then
+            echo "::error::dist に react / react-dom が含まれています。rollup.config.js の external を確認してください。"
+            find dist -path '*node_modules/react*'
+            exit 1
+          fi
