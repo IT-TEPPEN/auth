@@ -39,6 +39,18 @@ func AccessClaims(s value.Subject, audience value.Audience) map[string]any {
 	return c
 }
 
+// IsUserAccess reports whether c, the claims of a verified access token, are a user's: an account
+// ID and no user_type. A system user's access token whose aud names the same application is not
+// (ADR-020).
+func IsUserAccess(c map[string]any) bool {
+	if _, ok := c["user_type"]; ok {
+		return false
+	}
+	n, _ := Int64Claim(c, "id")
+	_, err := value.NewAccountID(n)
+	return err == nil
+}
+
 // RefreshClaims has no aud: only this application accepts refresh tokens.
 func RefreshClaims(s model.RefreshSession) map[string]any {
 	return map[string]any{"id": s.ID().AccountID().Int64(), "key": s.ID().Key().String()}

@@ -77,3 +77,21 @@ func TestParseRefreshClaimsRejectsBadValues(t *testing.T) {
 		}
 	}
 }
+
+func TestIsUserAccess(t *testing.T) {
+	for name, tc := range map[string]struct {
+		claims map[string]any
+		want   bool
+	}{
+		"user (decoded JSON number)": {map[string]any{"id": float64(7), "aud": "authentication"}, true},
+		"user (as issued)":           {AccessClaims(value.Subject{AccountID: accountID(t, 7)}, value.DefaultAudience()), true},
+		"system user":                {map[string]any{"sub": "sysuser-abc", "user_type": "system_user", "aud": []any{"authentication"}}, false},
+		"system user with an id":     {map[string]any{"id": float64(7), "user_type": "system_user"}, false},
+		"no id":                      {map[string]any{"aud": "authentication"}, false},
+		"id 0":                       {map[string]any{"id": float64(0)}, false},
+	} {
+		if got := IsUserAccess(tc.claims); got != tc.want {
+			t.Errorf("%s: IsUserAccess = %v, want %v", name, got, tc.want)
+		}
+	}
+}

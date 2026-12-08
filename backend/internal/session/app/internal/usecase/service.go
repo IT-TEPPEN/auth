@@ -126,7 +126,7 @@ func (s *Service) issueFor(ctx context.Context, id domain.AccountID, aud domain.
 	return &Tokens{AccessToken: access, RefreshToken: refresh, Principal: principalFrom(claims)}, nil
 }
 
-// An empty audience means this application.
+// Authenticate accepts only users' access tokens (ADR-020). An empty audience means this application.
 func (s *Service) Authenticate(ctx context.Context, raw, audience string) (_ *Principal, err error) {
 	defer derrors.Wrap(&err, "session.Service.Authenticate")
 	aud := domain.DefaultAudience()
@@ -138,6 +138,8 @@ func (s *Service) Authenticate(ctx context.Context, raw, audience string) (_ *Pr
 	}
 	claims, err := s.d.AccessTokens.Decode(ctx, raw, &aud)
 	switch {
+	case err == nil && !domain.IsUserAccessClaims(claims):
+		return nil, ErrInvalidAccessToken
 	case err == nil:
 		return principalFrom(claims), nil
 	case errors.Is(err, domain.ErrTokenMissing):

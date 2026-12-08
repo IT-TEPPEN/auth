@@ -29,7 +29,7 @@
 | GET | `/api/auth/sign-in` | Cookie | サインイン状態（アクセストークンの中身）を返す |
 | DELETE | `/api/auth/sign-in` | Cookie | サインアウト。リフレッシュトークンを無効化 |
 | POST | `/api/auth/refresh` | Cookie | トークンを再発行 |
-| GET | `/api/auth/sign-in-from-token` | Bearer | Bearer トークンでサインイン状態を確認 |
+| GET | `/api/auth/sign-in-from-token` | Bearer | Bearer トークンでサインイン状態を確認。ユーザーのトークンだけを受け付ける（システムユーザーのトークンは 401。ADR-020） |
 | POST | `/api/auth/users` | Cookie（管理者） | ユーザーを作成し、パスワード設定用のメールを送る |
 | POST | `/api/auth/validate-code` | Cookie | メールアドレス検証用の6桁のコードをメールで送る |
 | POST | `/api/auth/validate-email` | Cookie | コードでメールアドレスを検証 |
