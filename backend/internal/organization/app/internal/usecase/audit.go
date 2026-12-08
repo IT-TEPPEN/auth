@@ -19,8 +19,6 @@ func organizationTargetID(id int64) *audit.Target {
 	return &audit.Target{Type: "organizations", ID: strconv.FormatInt(id, 10)}
 }
 
-func actorOf(actor Actor) audit.Actor { return audit.UserActor(actor.AccountID) }
-
 // parentValue is nil for a top-level organization.
 func parentValue(id *domain.ID) any {
 	if id == nil {

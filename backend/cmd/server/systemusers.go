@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	accountapp "github.com/IT-TEPPEN/auth/internal/account/app"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 	sessionapp "github.com/IT-TEPPEN/auth/internal/session/app"
 	sessiondomain "github.com/IT-TEPPEN/auth/internal/session/domain"
 	systemuserapp "github.com/IT-TEPPEN/auth/internal/systemuser/app"
@@ -70,14 +71,26 @@ func (m *managedSystemUsers) SolelyManaged(ctx context.Context, accountID int64)
 // The methods act as an admin: only admins deactivate and delete users, and the system user's managers
 // may all be leaving.
 func (m *managedSystemUsers) Deactivate(ctx context.Context, actorID int64, id string) error {
-	_, err := m.systemUsers.SetActive(ctx, systemuserapp.Actor{AccountID: actorID, IsAdmin: true}, id, false)
+	admin, err := principal.User(actorID, true)
+	if err != nil {
+		return err
+	}
+	_, err = m.systemUsers.SetActive(ctx, admin, id, false)
 	return err
 }
 
 func (m *managedSystemUsers) Delete(ctx context.Context, actorID int64, id string) error {
-	return m.systemUsers.DeleteWithAccessKeys(ctx, systemuserapp.Actor{AccountID: actorID, IsAdmin: true}, id)
+	admin, err := principal.User(actorID, true)
+	if err != nil {
+		return err
+	}
+	return m.systemUsers.DeleteWithAccessKeys(ctx, admin, id)
 }
 
 func (m *managedSystemUsers) RemoveManager(ctx context.Context, actorID, accountID int64) ([]string, error) {
-	return m.systemUsers.RemoveManagerEverywhere(ctx, systemuserapp.Actor{AccountID: actorID, IsAdmin: true}, accountID)
+	admin, err := principal.User(actorID, true)
+	if err != nil {
+		return nil, err
+	}
+	return m.systemUsers.RemoveManagerEverywhere(ctx, admin, accountID)
 }

@@ -7,6 +7,7 @@ import (
 
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 	"github.com/IT-TEPPEN/auth/internal/site/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/site/domain"
 )
@@ -22,21 +23,15 @@ type Service struct{ d Deps }
 
 func NewService(d Deps) *Service { return &Service{d: d} }
 
-// Actor is the signed-in user, taken from the access token.
-type Actor struct {
-	AccountID int64
-	IsAdmin   bool
-}
-
 func (s *Service) List(ctx context.Context) (_ []*domain.Site, err error) {
 	defer derrors.Wrap(&err, "site.Service.List")
 	return s.d.Sites.List(ctx)
 }
 
 // Add checks the permission before the URL, as the Python version does. A nil URL is invalid.
-func (s *Service) Add(ctx context.Context, actor Actor, rawURL *string) (_ *domain.Site, err error) {
+func (s *Service) Add(ctx context.Context, actor principal.Principal, rawURL *string) (_ *domain.Site, err error) {
 	defer derrors.Wrap(&err, "site.Service.Add")
-	if !actor.IsAdmin {
+	if !actor.IsAdmin() {
 		return nil, audit.Deny(ErrNotAllowedAdd, actionCreate, nil)
 	}
 	if rawURL == nil {
@@ -59,7 +54,7 @@ func (s *Service) Add(ctx context.Context, actor Actor, rawURL *string) (_ *doma
 			return err
 		}
 		return s.d.Audit.Record(ctx, audit.Event{
-			Actor: actorOf(actor), Action: actionCreate, Target: siteTarget(id.Int64()), Result: audit.Success,
+			Actor: actor.Audit(), Action: actionCreate, Target: siteTarget(id.Int64()), Result: audit.Success,
 			Details: map[string]any{"url": u.String()},
 		})
 	})
@@ -69,9 +64,9 @@ func (s *Service) Add(ctx context.Context, actor Actor, rawURL *string) (_ *doma
 	return site, nil
 }
 
-func (s *Service) Delete(ctx context.Context, actor Actor, id int64) (err error) {
+func (s *Service) Delete(ctx context.Context, actor principal.Principal, id int64) (err error) {
 	defer derrors.Wrap(&err, "site.Service.Delete")
-	if !actor.IsAdmin {
+	if !actor.IsAdmin() {
 		return audit.Deny(ErrNotAllowedDelete, actionDelete, siteTarget(id))
 	}
 	sid, err := domain.NewID(id)
@@ -90,7 +85,7 @@ func (s *Service) Delete(ctx context.Context, actor Actor, id int64) (err error)
 			return err
 		}
 		return s.d.Audit.Record(ctx, audit.Event{
-			Actor: actorOf(actor), Action: actionDelete, Target: siteTarget(id), Result: audit.Success,
+			Actor: actor.Audit(), Action: actionDelete, Target: siteTarget(id), Result: audit.Success,
 			Details: map[string]any{"url": site.URL().String()},
 		})
 	})

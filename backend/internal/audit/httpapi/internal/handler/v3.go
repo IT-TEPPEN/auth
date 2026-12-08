@@ -30,7 +30,7 @@ func (h *Handler) listV3(c *gin.Context) {
 	if !ok {
 		return
 	}
-	page, err := h.svc.List(c, actor(c), f)
+	page, err := h.svc.List(c, httpx.PrincipalOf(c), f)
 	if err != nil {
 		errmap.Write(c, err)
 		return
@@ -51,7 +51,7 @@ func (h *Handler) exportV3(c *gin.Context) {
 	if !ok {
 		return
 	}
-	events, err := h.svc.Export(c, actor(c), f)
+	events, err := h.svc.Export(c, httpx.PrincipalOf(c), f)
 	if err != nil {
 		errmap.Write(c, err)
 		return

@@ -19,7 +19,6 @@ type (
 type (
 	Service = usecase.Service
 	Deps    = usecase.Deps
-	Actor   = usecase.Actor
 )
 
 func NewService(d Deps) *Service { return usecase.NewService(d) }

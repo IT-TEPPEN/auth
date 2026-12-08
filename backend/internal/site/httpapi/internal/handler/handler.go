@@ -31,11 +31,6 @@ func (h *Handler) Register(api *gin.RouterGroup) {
 	g.GET("/ogp", h.openGraph)
 }
 
-func actor(c *gin.Context) app.Actor {
-	p := httpx.PrincipalOf(c)
-	return app.Actor{AccountID: p.AccountID, IsAdmin: p.IsAdmin}
-}
-
 func (h *Handler) list(c *gin.Context) {
 	sites, err := h.svc.List(c)
 	if err != nil {
@@ -54,7 +49,7 @@ func (h *Handler) add(c *gin.Context) {
 	if !ok {
 		return
 	}
-	s, err := h.svc.Add(c, actor(c), body["url"])
+	s, err := h.svc.Add(c, httpx.PrincipalOf(c), body["url"])
 	if err != nil {
 		errmap.Write(c, err)
 		return
@@ -67,7 +62,7 @@ func (h *Handler) remove(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.svc.Delete(c, actor(c), id); err != nil {
+	if err := h.svc.Delete(c, httpx.PrincipalOf(c), id); err != nil {
 		errmap.Write(c, err)
 		return
 	}

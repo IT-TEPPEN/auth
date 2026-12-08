@@ -58,8 +58,6 @@ func activeAction(active bool) string {
 	return actionDeactivate
 }
 
-func actorOf(actor Actor) audit.Actor { return audit.UserActor(actor.AccountID) }
-
 // failureCode turns the reason stored in sign_in_attempts ("incorrect password") into a code.
 func failureCode(r domain.FailureReason) string {
 	return strings.ReplaceAll(r.String(), " ", "_")

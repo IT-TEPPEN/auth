@@ -11,6 +11,8 @@ import (
 
 	"github.com/IT-TEPPEN/auth/internal/account/app"
 	"github.com/IT-TEPPEN/auth/internal/account/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal/principaltest"
 )
 
 // Deleting keeps the record and the ID, and frees the email and the employee number (ADR-013 3).
@@ -18,7 +20,7 @@ func TestDeleteUser(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
 	adminID := signedUpUser(t, f, "admin@example.com", "A001")
-	admin := app.Actor{AccountID: adminID, IsAdmin: true}
+	admin := principaltest.User(adminID, true)
 	userID := signedUpUser(t, f, "user@example.com", "A002")
 	if _, err := f.svc.SetAdmin(ctx, admin, userID, true); err != nil {
 		t.Fatal(err)
@@ -88,18 +90,18 @@ func TestDeleteIsRefused(t *testing.T) {
 	ctx := context.Background()
 	f := newFixtureWithAdmin(t, "admin@example.com")
 	adminID := signedUpUser(t, f, "admin@example.com", "A001")
-	admin := app.Actor{AccountID: adminID, IsAdmin: true}
+	admin := principaltest.User(adminID, true)
 	otherAdminID := signedUpUser(t, f, "other@example.com", "A002")
 	userID := signedUpUser(t, f, "user@example.com", "A003")
 
 	for name, c := range map[string]struct {
-		actor app.Actor
+		actor principal.Principal
 		id    int64
 		want  error
 	}{
-		"not an admin":      {app.Actor{AccountID: userID}, otherAdminID, app.ErrNotAllowedDelete},
+		"not an admin":      {principaltest.User(userID, false), otherAdminID, app.ErrNotAllowedDelete},
 		"self":              {admin, adminID, app.ErrCantDeleteSelf},
-		"the startup admin": {app.Actor{AccountID: otherAdminID, IsAdmin: true}, adminID, app.ErrCantDeleteAdmin},
+		"the startup admin": {principaltest.User(otherAdminID, true), adminID, app.ErrCantDeleteAdmin},
 		"unknown":           {admin, 999, app.ErrUserNotFound},
 	} {
 		if _, err := f.svc.Delete(ctx, c.actor, c.id, false); !errors.Is(err, c.want) {
@@ -114,7 +116,7 @@ func TestDeletingTheOnlyManagerOfSystemUsers(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
 	adminID := signedUpUser(t, f, "admin@example.com", "A001")
-	admin := app.Actor{AccountID: adminID, IsAdmin: true}
+	admin := principaltest.User(adminID, true)
 	userID := signedUpUser(t, f, "user@example.com", "A002")
 	refs := []app.SystemUserRef{{ID: "sysuser-running", Name: "batch", Active: true}, {ID: "sysuser-stopped", Name: "old"}}
 	f.systems.solely[userID] = refs
@@ -148,7 +150,7 @@ func TestDeleteRollsBackWhenASystemUserFails(t *testing.T) {
 	f.systems.solely[userID] = []app.SystemUserRef{{ID: "sysuser-running", Name: "batch", Active: true}}
 	f.systems.err = errors.New("system user store is down")
 
-	if _, err := f.svc.Delete(ctx, app.Actor{AccountID: adminID, IsAdmin: true}, userID, true); !errors.Is(err, f.systems.err) {
+	if _, err := f.svc.Delete(ctx, principaltest.User(adminID, true), userID, true); !errors.Is(err, f.systems.err) {
 		t.Fatalf("err = %v", err)
 	}
 	if u, _ := f.svc.User(ctx, userID); u.Account.Status() != domain.StatusActive {

@@ -13,6 +13,8 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/config"
 	"github.com/IT-TEPPEN/auth/internal/platform/logging"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal/principaltest"
 )
 
 type recorded struct {
@@ -39,13 +41,13 @@ var testCodes = []ErrorCode{
 	{Err: errMissing, Status: http.StatusNotFound, Code: "T3", Message: "見つかりません。"},
 }
 
-func denialRouter(t *testing.T, log AuditLog, err error, signedIn bool) http.Handler {
+func denialRouter(t *testing.T, log AuditLog, err error, who principal.Principal) http.Handler {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	router, api := New(config.Config{Port: "0"}, log)
 	api.DELETE("/things/:id", func(c *gin.Context) {
-		if signedIn {
-			SetPrincipal(c, &Principal{AccountID: 7})
+		if !who.IsAnonymous() {
+			SetPrincipal(c, who)
 		}
 		WriteError(c, fmt.Errorf("thing.Service.Delete: %w", err), testCodes)
 	})
@@ -61,7 +63,7 @@ func callDelete(router http.Handler) int {
 func TestRefusalIsRecorded(t *testing.T) {
 	log := &recorded{}
 	denial := audit.DenyWith(errNotAllowed, "things:delete", &audit.Target{Type: "things", ID: "3"}, map[string]any{"k": "v"})
-	if code := callDelete(denialRouter(t, log, denial, true)); code != http.StatusForbidden {
+	if code := callDelete(denialRouter(t, log, denial, principaltest.User(7, false))); code != http.StatusForbidden {
 		t.Fatalf("status = %d", code)
 	}
 	if len(log.events) != 1 {
@@ -82,8 +84,21 @@ func TestRefusalIsRecorded(t *testing.T) {
 
 func TestRefusalWithoutSignInIsAnonymous(t *testing.T) {
 	log := &recorded{}
-	callDelete(denialRouter(t, log, audit.Deny(errNotAllowed, "things:delete", nil), false))
+	callDelete(denialRouter(t, log, audit.Deny(errNotAllowed, "things:delete", nil), principal.Anonymous))
 	if len(log.events) != 1 || log.events[0].Actor != audit.AnonymousActor {
+		t.Errorf("events = %+v", log.events)
+	}
+}
+
+func TestRefusalOfSystemUserNamesIt(t *testing.T) {
+	log := &recorded{}
+	sys, err := principal.SystemUser("sysuser-abc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	callDelete(denialRouter(t, log, audit.Deny(errNotAllowed, "things:delete", nil), sys))
+	want := audit.Actor{Type: audit.SystemUser, ID: "sysuser-abc"}
+	if len(log.events) != 1 || log.events[0].Actor != want {
 		t.Errorf("events = %+v", log.events)
 	}
 }
@@ -94,7 +109,7 @@ func TestOnlyLabelledRefusalsAreRecorded(t *testing.T) {
 		"Deny だが 403 ではない": audit.Deny(errMissing, "things:delete", nil),
 	} {
 		log := &recorded{}
-		callDelete(denialRouter(t, log, err, true))
+		callDelete(denialRouter(t, log, err, principaltest.User(7, false)))
 		if len(log.events) != 0 {
 			t.Errorf("%s: events = %+v", name, log.events)
 		}
@@ -104,7 +119,7 @@ func TestOnlyLabelledRefusalsAreRecorded(t *testing.T) {
 // The request has already failed: a write error is only logged.
 func TestRefusalStaysForbiddenWhenRecordingFails(t *testing.T) {
 	log := &recorded{err: errors.New("db down")}
-	if code := callDelete(denialRouter(t, log, audit.Deny(errNotAllowed, "things:delete", nil), true)); code != http.StatusForbidden {
+	if code := callDelete(denialRouter(t, log, audit.Deny(errNotAllowed, "things:delete", nil), principaltest.User(7, false))); code != http.StatusForbidden {
 		t.Errorf("status = %d", code)
 	}
 }

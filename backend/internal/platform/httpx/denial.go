@@ -36,11 +36,7 @@ func recordDenial(c *gin.Context, err error) {
 		slog.ErrorContext(c, "監査ログの記録先がないため、権限がなく断った操作を記録できません", slog.String("action", d.Action))
 		return
 	}
-	actor := audit.AnonymousActor
-	if p := PrincipalOf(c); p != nil {
-		actor = audit.UserActor(p.AccountID)
-	}
-	if err := log.Record(c, d.Event(actor)); err != nil {
+	if err := log.Record(c, d.Event(PrincipalOf(c).Audit())); err != nil {
 		slog.ErrorContext(c, "権限がなく断った操作を、監査ログに記録できません", slog.String("action", d.Action), slog.Any("error", err))
 	}
 }

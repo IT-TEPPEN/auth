@@ -27,8 +27,6 @@ func systemUserTarget(id string) *audit.Target { return &audit.Target{Type: "sys
 
 func accessKeyTarget(id string) *audit.Target { return &audit.Target{Type: "access_keys", ID: id} }
 
-func actorOf(actor Actor) audit.Actor { return audit.UserActor(actor.AccountID) }
-
 func urlStrings(u *domain.SystemUser) []string {
 	urls := u.ApplicationURLs()
 	out := make([]string, len(urls))

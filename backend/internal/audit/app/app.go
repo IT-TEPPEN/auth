@@ -19,7 +19,6 @@ type (
 type (
 	Service = usecase.Service
 	Deps    = usecase.Deps
-	Actor   = usecase.Actor
 	Event   = usecase.Event
 	Page    = usecase.Page
 )

@@ -99,7 +99,7 @@ backend/
 | パッケージ | import してよいもの |
 | --- | --- |
 | `<ctx>/domain` | 標準ライブラリと、domain の中（向きは 1.1 のとおり） |
-| `<ctx>/app` | 標準ライブラリ、同じコンテキストの `domain`、`platform/secret`（乱数とハッシュ）、`platform/derrors`（エラーに操作名を付ける）、`platform/audit`（監査ログの 1 件の形。ADR-012）。どれも I/O をしない部品なので例外として許す。外部のライブラリは使わない |
+| `<ctx>/app` | 標準ライブラリ、同じコンテキストの `domain`、`platform/secret`（乱数とハッシュ）、`platform/derrors`（エラーに操作名を付ける）、`platform/audit`（監査ログの 1 件の形。ADR-012）、`platform/principal`（リクエストの利用者。ADR-019）。どれも I/O をしない部品なので例外として許す。外部のライブラリは使わない |
 | `<ctx>/infra` | 同じコンテキストの `domain`・`app`、`platform` |
 | `<ctx>/httpapi` | 同じコンテキストの `app`・`domain`（エラーの変換のため）、`platform` |
 | `platform` | 標準ライブラリ・外部ライブラリと、ほかの `platform`（コンテキストを import しない） |

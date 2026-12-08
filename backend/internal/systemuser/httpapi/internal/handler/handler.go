@@ -43,11 +43,6 @@ func (h *Handler) Register(v2 *gin.RouterGroup) {
 	g.DELETE("/:id/access-keys/:key_id", h.removeKey)
 }
 
-func actor(c *gin.Context) app.Actor {
-	p := httpx.PrincipalOf(c)
-	return app.Actor{AccountID: p.AccountID, IsAdmin: p.IsAdmin}
-}
-
 // The order of the choices is the Python enum's (it appears in the 422 message).
 var triStates = []string{"all", "true", "false"}
 
@@ -98,7 +93,7 @@ func (h *Handler) create(c *gin.Context) {
 	if !ok {
 		return
 	}
-	u, err := h.svc.Create(c, actor(c), httpx.Value(body, "username"), httpx.ListValue(body, "application_urls"))
+	u, err := h.svc.Create(c, httpx.PrincipalOf(c), httpx.Value(body, "username"), httpx.ListValue(body, "application_urls"))
 	h.writeSystemUser(c, http.StatusCreated, u, err)
 }
 
@@ -112,12 +107,12 @@ func (h *Handler) rename(c *gin.Context) {
 	if !ok {
 		return
 	}
-	u, err := h.svc.Rename(c, actor(c), c.Param("id"), httpx.Value(body, "username"))
+	u, err := h.svc.Rename(c, httpx.PrincipalOf(c), c.Param("id"), httpx.Value(body, "username"))
 	h.writeSystemUser(c, http.StatusOK, u, err)
 }
 
 func (h *Handler) remove(c *gin.Context) {
-	if err := h.svc.Delete(c, actor(c), c.Param("id")); err != nil {
+	if err := h.svc.Delete(c, httpx.PrincipalOf(c), c.Param("id")); err != nil {
 		errmap.Write(c, err)
 		return
 	}
@@ -129,7 +124,7 @@ func (h *Handler) addURLs(c *gin.Context) {
 	if !ok {
 		return
 	}
-	u, err := h.svc.AddApplicationURLs(c, actor(c), c.Param("id"), urls)
+	u, err := h.svc.AddApplicationURLs(c, httpx.PrincipalOf(c), c.Param("id"), urls)
 	h.writeSystemUser(c, http.StatusOK, u, err)
 }
 
@@ -138,7 +133,7 @@ func (h *Handler) removeURLs(c *gin.Context) {
 	if !ok {
 		return
 	}
-	u, err := h.svc.RemoveApplicationURLs(c, actor(c), c.Param("id"), urls)
+	u, err := h.svc.RemoveApplicationURLs(c, httpx.PrincipalOf(c), c.Param("id"), urls)
 	h.writeSystemUser(c, http.StatusOK, u, err)
 }
 
@@ -148,7 +143,7 @@ func (h *Handler) setActive(c *gin.Context) {
 	if !ok {
 		return
 	}
-	u, err := h.svc.SetActive(c, actor(c), c.Param("id"), flag == 1)
+	u, err := h.svc.SetActive(c, httpx.PrincipalOf(c), c.Param("id"), flag == 1)
 	h.writeSystemUser(c, http.StatusOK, u, err)
 }
 
@@ -157,7 +152,7 @@ func (h *Handler) addManager(c *gin.Context) {
 	if !ok {
 		return
 	}
-	u, err := h.svc.AddManager(c, actor(c), c.Param("id"), *httpx.IntValue(body, "user_id"))
+	u, err := h.svc.AddManager(c, httpx.PrincipalOf(c), c.Param("id"), *httpx.IntValue(body, "user_id"))
 	h.writeSystemUser(c, http.StatusOK, u, err)
 }
 
@@ -166,7 +161,7 @@ func (h *Handler) removeManager(c *gin.Context) {
 	if !ok {
 		return
 	}
-	u, err := h.svc.RemoveManager(c, actor(c), c.Param("id"), userID)
+	u, err := h.svc.RemoveManager(c, httpx.PrincipalOf(c), c.Param("id"), userID)
 	h.writeSystemUser(c, http.StatusOK, u, err)
 }
 
@@ -205,7 +200,7 @@ func (h *Handler) issueKey(c *gin.Context) {
 	if !ok {
 		return
 	}
-	issued, err := h.svc.IssueAccessKey(c, actor(c), c.Param("id"), app.AccessKeyInput{
+	issued, err := h.svc.IssueAccessKey(c, httpx.PrincipalOf(c), c.Param("id"), app.AccessKeyInput{
 		Name: body["name"], Description: body["description"],
 		ExpiresIn: httpx.IntValue(body, "expires_in"), ExpiresInUnit: body["expires_in_unit"],
 	})
@@ -223,7 +218,7 @@ func (h *Handler) setKeyActive(c *gin.Context) {
 	if !ok {
 		return
 	}
-	k, err := h.svc.SetAccessKeyActive(c, actor(c), c.Param("id"), c.Param("key_id"), httpx.BoolValue(body, "is_active"))
+	k, err := h.svc.SetAccessKeyActive(c, httpx.PrincipalOf(c), c.Param("id"), c.Param("key_id"), httpx.BoolValue(body, "is_active"))
 	if err != nil {
 		errmap.Write(c, err)
 		return
@@ -232,7 +227,7 @@ func (h *Handler) setKeyActive(c *gin.Context) {
 }
 
 func (h *Handler) removeKey(c *gin.Context) {
-	if err := h.svc.RemoveAccessKey(c, actor(c), c.Param("id"), c.Param("key_id")); err != nil {
+	if err := h.svc.RemoveAccessKey(c, httpx.PrincipalOf(c), c.Param("id"), c.Param("key_id")); err != nil {
 		errmap.Write(c, err)
 		return
 	}
