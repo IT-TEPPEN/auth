@@ -12,7 +12,7 @@ import (
 
 type Config struct {
 	Port string
-	// LogFormat (LOG_FORMAT) is "text" (default) or "json".
+	// LogFormat (LOG_FORMAT) is "json" (default) or "text".
 	LogFormat string
 	// FrontendDir holds the built frontend. Empty disables static files.
 	FrontendDir string
