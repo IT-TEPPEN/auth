@@ -17,12 +17,13 @@ const (
 	JSON Format = "json"
 )
 
-// ParseFormat reads LOG_FORMAT. Empty means text.
+// ParseFormat reads LOG_FORMAT. Empty means JSON, which CloudWatch Logs Insights reads field by field
+// (ADR-012); text stays available for reading logs on a terminal.
 func ParseFormat(s string) (Format, error) {
 	switch Format(s) {
-	case "", Text:
+	case Text:
 		return Text, nil
-	case JSON:
+	case "", JSON:
 		return JSON, nil
 	}
 	return "", fmt.Errorf("LOG_FORMAT は text か json で指定してください（指定値: %q）", s)

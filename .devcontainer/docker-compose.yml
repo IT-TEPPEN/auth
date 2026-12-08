@@ -17,6 +17,8 @@ services:
       - POSTGRES_USER=auth_user
       - POSTGRES_PASSWORD=auth_password
       - GO_ENV=development
+      # Text is easier to read on a terminal; production uses the JSON default.
+      - LOG_FORMAT=text
       - NODE_ENV=development
     depends_on:
       - postgres

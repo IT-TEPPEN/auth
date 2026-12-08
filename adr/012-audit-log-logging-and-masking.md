@@ -147,6 +147,7 @@ ALB のアクセスログ、ブラウザの履歴、`Referer`、各アプリの�
 - **形は環境変数 `LOG_FORMAT` で選ぶ**：`text`（今の 1 行のテキストに近い形）か `json`。
   - JSON にすると、CloudWatch Logs Insights が項目を自動で読み取り、項目ごとに検索・集計できる（`filter status >= 500 | stats count() by route` など）。メトリクスフィルター（6）も項目で書ける。テキストでは、正規表現で切り出す必要がある。
   - **最終的には `json` を既定にする。** いきなり変えず、先に `json` を選べるようにして、開発環境・本番で試してから既定を切り替える（版は docs/roadmap.md）。
+    - 1.2.1 の次の版で、既定を `json` にした（roadmap の K0）。開発コンテナ（`.devcontainer`）は `text` を指定している。
   - `text` は、開発のときに読みやすいので残す。
 - 項目：`time`・`level`・`msg`・`request_id`・`trace_id`・`actor_type`・`actor_id`・`method`・`route`・`status`・`duration_ms`・`ip`・`user_agent`（リクエストのログ）、`error`（エラーのとき）。
 - **リクエスト ID とトレース ID を分ける。**
