@@ -337,3 +337,74 @@ def test_正常系_有効に戻すと組織と権限とユーザー情報がそ�
     assert response.json() == before
     assert before["organization_id"] == org["id"]
     assert before["is_admin"] is True
+
+
+# ---- システムユーザーの管理者を無効にするとき（ADR-013 の 6） -----------------
+
+
+def test_異常系_ただ一人の管理者である動いているシステムユーザーがあると無効にできない(api, base_url, admin, user1):
+    su = api.create_system_user(user1)
+
+    response = _set_active(admin.session, base_url, user1.id, 0)
+
+    assert response.status_code == 409
+    assert response.json() == {
+        "detail": "[UAU020] このユーザだけが管理するシステムユーザがあります。",
+        "system_users": [{"id": su["id"], "username": su["username"]}],
+    }
+    assert requests.get(f"{base_url}/users/{user1.id}").json()["status"] == "active"
+
+
+def test_正常系_止めてあるシステムユーザーだけなら無効にできる(api, base_url, base_url_v2, admin, user1):
+    su = api.create_system_user(user1)
+    user1.session.patch(f"{base_url_v2}/system-users/{su['id']}/active/0")
+
+    response = _set_active(admin.session, base_url, user1.id, 0)
+
+    assert response.status_code == 200
+
+
+def test_正常系_強制で無効にするとシステムユーザーも止まり有効に戻しても止まったまま(
+    api, base_url, base_url_v2, admin, user1
+):
+    su = api.create_system_user(user1, application_urls=["https://app.example.com"])
+    key = api.create_access_key(user1, su["id"])
+
+    response = admin.session.patch(f"{base_url}/users/{user1.id}/active/0", params={"force": "1"})
+
+    assert response.status_code == 200
+    assert admin.session.get(f"{base_url_v2}/system-users/{su['id']}").json()["is_active"] is False
+    token = requests.post(
+        f"{base_url_v2}/tokens",
+        json={"grant_type": "access_key"},
+        headers={"Authorization": f"Basic {key['access_key']}"},
+    )
+    assert token.status_code == 400
+    assert token.json() == {"detail": "[UTK502] トークンを生成する対象のシステムユーザが見つかりません。"}
+
+    _set_active(admin.session, base_url, user1.id, 1)
+
+    assert admin.session.get(f"{base_url_v2}/system-users/{su['id']}").json()["is_active"] is False
+
+
+def test_正常系_ほかにも有効な管理者がいれば無効にでき管理者のまま残る(api, base_url, base_url_v2, admin, user1, user2):
+    su = api.create_system_user(user1)
+    user1.session.post(f"{base_url_v2}/system-users/{su['id']}/managers", json={"user_id": user2.id})
+
+    response = _set_active(admin.session, base_url, user1.id, 0)
+
+    assert response.status_code == 200
+    detail = admin.session.get(f"{base_url_v2}/system-users/{su['id']}").json()
+    assert detail["is_active"] is True
+    assert sorted(detail["manager_ids"]) == sorted([user1.id, user2.id])
+
+
+def test_正常系_ロックされた管理者は管理者として数える(api, base_url, base_url_v2, admin, user1, user2):
+    su = api.create_system_user(user1)
+    user1.session.post(f"{base_url_v2}/system-users/{su['id']}/managers", json={"user_id": user2.id})
+    for _ in range(5):
+        requests.post(f"{base_url}/auth/sign-in", json={"email": user2.email, "password": "wrong-password"})
+
+    response = _set_active(admin.session, base_url, user1.id, 0)
+
+    assert response.status_code == 200

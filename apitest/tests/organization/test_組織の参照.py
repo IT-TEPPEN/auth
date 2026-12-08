@@ -110,3 +110,11 @@ def test_仕様確認_未サインインでも組織とメンバーを参照で�
     members = requests.get(f"{base_url}/organizations/{org_tree.root['id']}/members")
     assert members.status_code == 200
     assert members.json()[0]["email"] == user1.email
+
+
+def test_仕様確認_存在しない組織のメンバー一覧は空(base_url):
+    """現状の動き。ほかの参照 API と違い 404 にならない。"""
+    response = requests.get(f"{base_url}/organizations/99999999/members")
+
+    assert response.status_code == 200
+    assert response.json() == []

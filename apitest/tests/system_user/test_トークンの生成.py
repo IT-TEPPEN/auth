@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 import jwt
 import pytest
+import requests
 
 
 @pytest.fixture
@@ -259,3 +260,19 @@ def test_正常系_一般ユーザーのアクセストークンで一時トー�
 
     assert response.status_code == 201
     assert response.json()["temporary_token"]
+
+
+def test_異常系_システムユーザーのアクセストークンをCookieに入れてもユーザーとして通らない(
+    api, base_url, base_url_v2, anonymous, user1
+):
+    """宛先が authentication のトークンでも、ユーザーの ID がないので断る（ADR-019）。"""
+    su = api.create_system_user(user1, application_urls=["authentication"])
+    key = api.create_access_key(user1, su["id"])
+    issued = _issue_by_access_key(anonymous, base_url_v2, key["access_key"]).json()
+    session = requests.Session()
+    session.cookies.set("access_token", issued["access_token"])
+    session.cookies.set("refresh_token", issued["refresh_token"])
+
+    for response in [session.get(f"{base_url}/auth/sign-in"), session.get(f"{base_url_v2}/system-users")]:
+        assert response.status_code == 401
+        assert response.json() == {"detail": "[UTK201] Access Tokenが不正です。"}
