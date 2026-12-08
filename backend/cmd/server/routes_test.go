@@ -15,3 +15,14 @@ func TestPublishedRoutesAreServed(t *testing.T) {
 		t.Errorf("missing route: %s", r)
 	}
 }
+
+// The API document of /api/v3 is written by hand (ADR-018 §6); it must list exactly the routes served.
+func TestV3RoutesAreDocumented(t *testing.T) {
+	undocumented, unserved := httpx.V3RouteDifferences(newRouter(config.Config{}, services{}))
+	for _, r := range undocumented {
+		t.Errorf("route missing from v3/openapi.json: %s", r)
+	}
+	for _, r := range unserved {
+		t.Errorf("v3/openapi.json lists a route that is not served: %s", r)
+	}
+}

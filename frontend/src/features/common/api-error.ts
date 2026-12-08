@@ -5,6 +5,8 @@
 //   {"detail": [{"name": "last_name", "msg": "1文字以上で入力してください。", ...}]} an invalid value (Japanese)
 //   {"detail": [{"loc": ["body", "email"], "type": "missing", "msg": "Field required"}]}
 //                                                                         a request the API could not read (English)
+// and /api/v3 answers problem details (RFC 9457, ADR-018):
+//   {"code": "UAL001", "detail": "監査ログの閲覧が許可されていません。", "errors": [{"field": "from", "message": "…"}]}
 
 export type ApiErrorDescription = {
   // One message for the whole form. With withFields, it also lists each field's error on its own line.
@@ -79,8 +81,30 @@ export function fieldLabel(field: string): string {
   return fieldLabels[field] ?? field;
 }
 
+type Problem = { code?: unknown; detail?: unknown; errors?: unknown };
+type InputError = { field?: unknown; message?: unknown };
+
+// The same text as the older shape: "[code] detail", and each field's message.
+function describeProblem(p: Problem, withFields: boolean): ApiErrorDescription | undefined {
+  if (typeof p.code !== "string" || typeof p.detail !== "string") return undefined;
+  const message = `[${p.code}] ${p.detail}`;
+  if (!Array.isArray(p.errors) || p.errors.length === 0) return { message, fields: {} };
+  const fields: Record<string, string> = {};
+  const lines: string[] = [];
+  for (const e of p.errors as InputError[]) {
+    const field = typeof e.field === "string" ? e.field : "";
+    const text = typeof e.message === "string" && e.message ? e.message : "正しい形式で入力してください。";
+    if (field && !(field in fields)) fields[field] = text;
+    lines.push(field ? `${fieldLabel(field)}: ${text}` : text);
+  }
+  const head = "入力内容に誤りがあります。";
+  return { message: withFields ? [head, ...lines].join("\n") : head, fields };
+}
+
 export function describeApiError(err: unknown, options: { withFields?: boolean } = {}): ApiErrorDescription {
   const response = (err as { response?: { status?: number; data?: unknown } } | null)?.response;
+  const problem = response?.data && typeof response.data === "object" ? describeProblem(response.data as Problem, !!options.withFields) : undefined;
+  if (problem) return problem;
   const detail = (response?.data as { detail?: unknown } | undefined)?.detail;
 
   if (typeof detail === "string" && detail) {

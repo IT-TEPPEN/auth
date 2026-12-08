@@ -64,11 +64,11 @@ describe("audit log screen", () => {
 
 describe("audit event query", () => {
   it("sends a day as its start to the start of the next day, and leaves out empty conditions", () => {
-    const q = new URLSearchParams(auditEventQuery({ ...emptyFilter, from: "2026-12-01", to: "2026-12-01", action: " users: " }, 42));
+    const q = new URLSearchParams(auditEventQuery({ ...emptyFilter, from: "2026-12-01", to: "2026-12-01", action: " users: " }, "YjE6NDI"));
     expect(new Date(q.get("to")!).getTime() - new Date(q.get("from")!).getTime()).toBe(24 * 60 * 60 * 1000);
     expect(new Date(q.get("from")!).getHours()).toBe(0);
     expect(q.get("action")).toBe("users:");
-    expect(q.get("before_id")).toBe("42");
+    expect(q.get("cursor")).toBe("YjE6NDI");
     expect(q.has("result")).toBe(false);
   });
 });

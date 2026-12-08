@@ -42,4 +42,19 @@ describe("describeApiError", () => {
     expect(describeApiError(httpError(500, "Internal Server Error")).message).toMatch(/サーバーでエラーが発生しました/);
     expect(describeApiError(httpError(403, {})).message).toBe("この操作をする権限がありません。");
   });
+
+  it("reads the problem details of /api/v3 like the older shape", () => {
+    const forbidden = describeApiError(httpError(403, { type: "about:blank", status: 403, code: "UAL001", detail: "監査ログの閲覧が許可されていません。" }));
+    expect(forbidden).toEqual({ message: "[UAL001] 監査ログの閲覧が許可されていません。", fields: {} });
+
+    const input = describeApiError(
+      httpError(400, {
+        type: "about:blank", status: 400, code: "UCM001", detail: "入力に誤りがあります。",
+        errors: [{ in: "body", field: "email", code: "missing", message: "入力してください。" }],
+      }),
+      { withFields: true }
+    );
+    expect(input.fields).toEqual({ email: "入力してください。" });
+    expect(input.message).toBe("入力内容に誤りがあります。\nメールアドレス: 入力してください。");
+  });
 });

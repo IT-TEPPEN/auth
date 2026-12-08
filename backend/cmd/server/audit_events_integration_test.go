@@ -106,12 +106,120 @@ func TestAuditEventsScreenAPI(t *testing.T) {
 		t.Errorf("time = %q", rows[1][1])
 	}
 
+	// The old paths are deprecated in favour of /api/v3 (ADR-018 §7).
+	for path, successor := range map[string]string{"/api/audit-events": "/api/v3/audit-events", "/api/audit-events/export": "/api/v3/audit-events/export"} {
+		req, _ := http.NewRequest("GET", server.URL+path+"?action=none:", nil)
+		res, err := admin.http.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.Header.Get("Deprecation") == "" || res.Header.Get("Link") != "<"+successor+`>; rel="successor-version"` {
+			t.Errorf("%s: Deprecation = %q, Link = %q", path, res.Header.Get("Deprecation"), res.Header.Get("Link"))
+		}
+	}
+
 	var recorded string
 	if err := pool.QueryRow(ctx, `SELECT string_agg(action || ' ' || result, ',' ORDER BY id)
 		FROM audit_events WHERE action LIKE 'audit_events:%'`).Scan(&recorded); err != nil {
 		t.Fatal(err)
 	}
-	if want := "audit_events:list denied,audit_events:export success"; recorded != want {
+	if want := "audit_events:list denied,audit_events:export success,audit_events:export success"; recorded != want {
 		t.Errorf("recorded = %s, want %s", recorded, want)
+	}
+}
+
+// TestAuditEventsV3API reads the audit log through /api/v3 (ADR-018): problem details for every
+// failure, and pages that follow next_cursor.
+func TestAuditEventsV3API(t *testing.T) {
+	ctx := context.Background()
+	pool := pg.Connect(t, pg.NewDatabase(t))
+	if _, err := database.Migrate(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("APP_ADMIN_EMAIL", "admin@example.com")
+	t.Setenv("APP_ADMIN_PASSWORD", "admin-password")
+	handler, err := newApp(ctx, config.Load(), pool, &mailbox{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(handler)
+	defer server.Close()
+	secrets := &secretSet{values: map[string]bool{}}
+	newClient := func() *client {
+		jar, _ := cookiejar.New(nil)
+		return &client{t: t, base: server.URL, http: &http.Client{Jar: jar}, secrets: secrets}
+	}
+	admin := newClient()
+	admin.ok("POST", "/api/auth/sign-in", map[string]any{"email": "admin@example.com", "password": "admin-password"}, nil)
+	user := newClient()
+	user.ok("POST", "/api/auth/sign-up", map[string]any{"email": "user@example.com", "password": "user-password"}, nil)
+
+	type problem struct {
+		Status int    `json:"status"`
+		Code   string `json:"code"`
+		Errors []struct {
+			In    string `json:"in"`
+			Field string `json:"field"`
+			Code  string `json:"code"`
+		} `json:"errors"`
+	}
+	expectProblem := func(c *client, path string, status int, code string) problem {
+		t.Helper()
+		got, out := c.do("GET", path, nil, nil)
+		var p problem
+		if err := json.Unmarshal(out, &p); err != nil || got != status || p.Status != status || p.Code != code {
+			t.Errorf("GET %s = %d %s; want %d %s", path, got, out, status, code)
+		}
+		return p
+	}
+	expectProblem(newClient(), "/api/v3/audit-events", http.StatusUnauthorized, "UTK102")
+	expectProblem(user, "/api/v3/audit-events", http.StatusForbidden, "UAL001")
+	expectProblem(user, "/api/v3/audit-events/export", http.StatusForbidden, "UAL002")
+	p := expectProblem(admin, "/api/v3/audit-events?from=yesterday&actor_type=robot&cursor=x", http.StatusBadRequest, "UCM001")
+	if len(p.Errors) != 3 || p.Errors[0].Field != "from" || p.Errors[1].Field != "actor_type" || p.Errors[2].Field != "cursor" ||
+		p.Errors[1].Code != "not_one_of" || p.Errors[0].In != "query" {
+		t.Errorf("errors = %+v", p.Errors)
+	}
+	expectProblem(admin, "/api/v3/audit-events?from=2026-12-02T00:00:00Z&to=2026-12-01T00:00:00Z", http.StatusBadRequest, "UAL003")
+
+	// More than a page (100) of events.
+	if _, err := pool.Exec(ctx, `INSERT INTO audit_events (occurred_at, actor_type, action, result)
+		SELECT now(), 'system', 'tests:page', 'success' FROM generate_series(1, 105)`); err != nil {
+		t.Fatal(err)
+	}
+	type page struct {
+		Items []struct {
+			ID     int64  `json:"id"`
+			Action string `json:"action"`
+		} `json:"items"`
+		Next *string `json:"next_cursor"`
+	}
+	read := func(path string) page {
+		t.Helper()
+		var p page
+		if err := json.Unmarshal(admin.ok("GET", path, nil, nil), &p); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	first := read("/api/v3/audit-events?action=tests:page")
+	if len(first.Items) != 100 || first.Next == nil {
+		t.Fatalf("first page: %d items, next %v", len(first.Items), first.Next)
+	}
+	second := read("/api/v3/audit-events?action=tests:page&cursor=" + *first.Next)
+	if len(second.Items) != 5 || second.Next != nil || second.Items[0].ID >= first.Items[99].ID {
+		t.Fatalf("second page: %+v, next %v", second.Items, second.Next)
+	}
+
+	req, _ := http.NewRequest("GET", server.URL+"/api/v3/audit-events/export?action=tests:page", nil)
+	res, err := admin.http.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if rows, _ := csv.NewReader(strings.NewReader(strings.TrimPrefix(string(body), "\ufeff"))).ReadAll(); res.StatusCode != http.StatusOK || len(rows) != 106 {
+		t.Errorf("export = %d, %d rows", res.StatusCode, len(rows))
 	}
 }

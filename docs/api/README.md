@@ -1,6 +1,7 @@
 # API の仕様
 
 - OpenAPI: [`backend/internal/platform/httpx/fastapi/openapi.json`](../../backend/internal/platform/httpx/fastapi/openapi.json)。サーバーが `/openapi.json` で返す（`/docs`・`/redoc` も同じ）。今は 1.0 からある API だけが載っている
+- 新しい形の API（`/api/v3`。[ADR-018](../../adr/018-new-api-shape.md)）の OpenAPI: [`backend/internal/platform/httpx/v3/openapi.json`](../../backend/internal/platform/httpx/v3/openapi.json)。サーバーが `/api/v3/openapi.json` で返す。手で書き、`go test ./...` がルートと突き合わせる
 - 細かい動き（エラーメッセージ、権限、メール送信など）は [`apitest`](../../apitest/)（HTTP だけで外から確かめるテスト）が正解になる
 
 ## エンドポイント一覧
@@ -104,9 +105,9 @@
 `docs/api/v2` の設計書（`authentication` リポジトリ）にある `grant_type=temporary_token` は実装されていない。
 実装の動きを正とする。
 
-### 監査ログ（`/api/audit-events`）
+### 監査ログ（`/api/audit-events`。やめる予定）
 
-管理者の画面のための API（1.2.0）。Python 版にはない。新しい API の形（design-concerns の 3）を決めたら、そちらに移す。
+管理者の画面のための API（1.2.0）。Python 版にはない。**やめる予定**：同じものを `/api/v3/audit-events` に作り、画面もそちらを使う（ADR-018 の 7）。2.0.0 でなくす。応答には `Deprecation` ヘッダー（RFC 9745）と、移る先を示す `Link: </api/v3/audit-events>; rel="successor-version"` が付き、呼ばれるたびにアプリのログに `"deprecated": true` の行が出る。
 
 | メソッド | パス | 認証 | 内容 |
 | --- | --- | --- | --- |
@@ -127,9 +128,20 @@
 各行には、記録した項目（[監査ログの操作の一覧](../audit-log.md)）に加えて、actor と対象がユーザーなら、そのメールアドレスと氏名（`actor_email`・`actor_name`・`target_email`・`target_name`）が付く。
 CSV では、`=`・`+`・`-`・`@` などで始まる値の先頭に `'` を付ける（表計算ソフトが式として実行しないように。ブラウザの種類や、サインインに失敗したときのメールアドレスは誰でも入れられるため）。時刻は日本時間（`+09:00`）。
 
+### 新しい形の API（`/api/v3`）
+
+[ADR-018](../../adr/018-new-api-shape.md) の形で答える。エラーは下の「`/api/v3` のエラーの形」、一覧は `{"items": [...], "next_cursor": ...}`（次のページは `?cursor=<next_cursor>`、最後のページでは `null`）。
+エンドポイントの詳しい形は、上の OpenAPI を見る。
+
+| メソッド | パス | 認証 | 内容 |
+| --- | --- | --- | --- |
+| GET | `/api/v3/openapi.json` | なし | `/api/v3` の仕様書 |
+| GET | `/api/v3/audit-events` | Cookie（管理者） | 監査ログの一覧。絞り込みのクエリは `/api/audit-events` と同じ。ページ送りは `cursor` |
+| GET | `/api/v3/audit-events/export` | Cookie（管理者） | 監査ログの CSV。`/api/audit-events/export` と同じ |
+
 ## エラーの形
 
-FastAPI の形に合わせる。
+`/api/v3` 以外は、FastAPI の形に合わせる。
 
 ```json
 // 業務エラー（400 / 401 / 403 / 404 / 409）: 先頭にエラーコードが付く
@@ -141,6 +153,29 @@ FastAPI の形に合わせる。
 // クエリパラメータの欠落など（422）: FastAPI 標準の形
 {"detail": [{"loc": ["query", "url"], "type": "missing", "msg": "Field required", "input": null}]}
 ```
+
+### `/api/v3` のエラーの形
+
+RFC 9457 の `application/problem+json`（ADR-018 の 3）。401・404・405・500 も同じ形。呼ぶ側は `code` で分岐する（`detail` の文章は変わることがある）。
+
+```json
+// 業務エラー: code は上の形の [コード] と同じ一覧
+{"type": "about:blank", "title": "Forbidden", "status": 403, "code": "UAL001",
+ "detail": "監査ログの閲覧が許可されていません。", "request_id": "4f1c…"}
+
+// 入力の誤り（400）: 形の誤りも値の誤りも、すべての項目をまとめて返す
+{"type": "about:blank", "title": "Bad Request", "status": 400, "code": "UCM001", "detail": "入力に誤りがあります。",
+ "request_id": "4f1c…",
+ "errors": [{"in": "query", "field": "from", "code": "invalid_format", "message": "日時は RFC 3339（例：2026-12-01T00:00:00+09:00）で指定してください。"}]}
+```
+
+| `code` | ステータス | いつ |
+| --- | --- | --- |
+| `UCM001` | 400 | 入力の誤り（`errors` に項目ごと） |
+| `UCM002` | 404 | `/api/v3` の下に、そのパスがない |
+| `UCM003` | 405 | そのメソッドがない（`Allow` ヘッダーに使えるメソッド） |
+| `UCM004` | 500 | サーバーの中の失敗 |
+| そのほか | | 各 API のエラーコード（`UTK102`・`UAL001` など） |
 
 ## 設定（環境変数）
 

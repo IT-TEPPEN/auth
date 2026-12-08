@@ -40,8 +40,10 @@ func New(cfg config.Config, auditLog AuditLog) (http.Handler, *gin.RouterGroup) 
 		router.GET("/", frontend)
 	}
 	registerDocuments(router, cfg.FrontendDir != "")
-	router.NoRoute(noRoute(frontend))
-	router.NoMethod(noMethod(frontend))
+	registerV3Document(router)
+	routes := func() gin.RoutesInfo { return router.Routes() }
+	router.NoRoute(noRoute(frontend, routes))
+	router.NoMethod(noMethod(frontend, routes))
 
 	return &app{engine: router, cors: newCORSPolicy(cfg.CORSAllowedOrigins)}, api
 }
