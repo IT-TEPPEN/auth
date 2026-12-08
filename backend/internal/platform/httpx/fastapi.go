@@ -161,8 +161,13 @@ func readsBody(method, fullPath string) bool {
 // the CORS middleware, so a 500 carries no CORS headers. compatWriter removes the header.
 const noCORSHeader = "X-Httpx-No-Cors"
 
-// writeServerError is Starlette's 500: plain text and no CORS headers.
+// writeServerError is Starlette's 500: plain text and no CORS headers. Under /api/v3 it is a
+// problem (ADR-018).
 func writeServerError(c *gin.Context) {
+	if isV3(c) {
+		writeV3ServerError(c)
+		return
+	}
 	c.Header(noCORSHeader, "1")
 	c.Data(http.StatusInternalServerError, "text/plain; charset=utf-8", []byte("Internal Server Error"))
 	c.Abort()
@@ -304,8 +309,13 @@ func (w *compatWriter) Flush() {
 
 // noRoute answers a path gin does not route: 405 if another method takes it, a redirect if the
 // path with or without a trailing slash exists (Starlette's redirect_slashes), else 404.
-func noRoute(frontend gin.HandlerFunc) gin.HandlerFunc {
+// Paths under /api/v3 are answered by v3NoRoute with the routes gin has.
+func noRoute(frontend gin.HandlerFunc, routes func() gin.RoutesInfo) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		if isV3(c) {
+			v3NoRoute(c, routes())
+			return
+		}
 		path := c.Request.URL.Path
 		if r, ok := firstRoute(path); ok {
 			methodNotAllowed(c, r)
@@ -331,8 +341,8 @@ func noRoute(frontend gin.HandlerFunc) gin.HandlerFunc {
 
 // noMethod relies on the Python version's routes, not gin's tree: gin also gets here for some
 // paths that no route has.
-func noMethod(frontend gin.HandlerFunc) gin.HandlerFunc {
-	notFound := noRoute(frontend)
+func noMethod(frontend gin.HandlerFunc, routes func() gin.RoutesInfo) gin.HandlerFunc {
+	notFound := noRoute(frontend, routes)
 	return func(c *gin.Context) {
 		if r, ok := firstRoute(c.Request.URL.Path); ok {
 			methodNotAllowed(c, r)

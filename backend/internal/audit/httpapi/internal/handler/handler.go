@@ -1,4 +1,4 @@
-// Package handler serves /api/audit-events, the admin screen's audit log (ADR-012 §4). It may import
+// Package handler serves /api/audit-events and /api/v3/audit-events, the admin screen's audit log (ADR-012 §4, ADR-018). It may import
 // errmap and other layers' entry points only.
 package handler
 

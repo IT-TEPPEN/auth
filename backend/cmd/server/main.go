@@ -215,10 +215,14 @@ func newRouter(cfg config.Config, s services) http.Handler {
 	}).Register(api)
 	orghttp.NewHandler(s.organizations, sessionHandler.RequireSignIn()).Register(api)
 	sitehttp.NewHandler(s.sites, sessionHandler.RequireSignIn()).Register(api)
-	audithttp.NewHandler(s.auditEvents, sessionHandler.RequireSignIn()).Register(api)
+	auditHandler := audithttp.NewHandler(s.auditEvents, sessionHandler.RequireSignIn())
+	auditHandler.Register(api)
 	v2 := api.Group("/v2")
 	sessionHandler.RegisterV2(v2)
 	systemuserhttp.NewHandler(s.systemUsers, sessionHandler.RequireSignIn()).Register(v2)
+	// New APIs go under /api/v3 (ADR-018).
+	v3 := api.Group("/v3")
+	auditHandler.RegisterV3(v3)
 	return router
 }
 
