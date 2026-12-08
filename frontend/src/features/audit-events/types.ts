@@ -1,4 +1,4 @@
-// GET /api/audit-events (docs/api/README.md). Empty values are null.
+// GET /api/v3/audit-events (docs/api/README.md, ADR-018). Empty values are null.
 export type TAuditEvent = {
   id: number;
   occurred_at: string;
@@ -21,8 +21,9 @@ export type TAuditEvent = {
 };
 
 export type TAuditEventPage = {
-  events: TAuditEvent[];
-  next_before_id: number | null;
+  items: TAuditEvent[];
+  // Passed back as cursor for the next page; null on the last page. Never read or made here.
+  next_cursor: string | null;
 };
 
 // The conditions as entered on the screen; empty strings mean "any".

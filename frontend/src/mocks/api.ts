@@ -16,6 +16,12 @@ const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 const ok = (body: unknown, status = 200): MockResponse => ({ status, body });
 const noContent: MockResponse = { status: 204 };
 const notFound = (detail = "Not Found"): MockResponse => ({ status: 404, body: { detail } });
+// The error shape of /api/v3 (RFC 9457, ADR-018).
+const problem = (status: number, code: string, detail: string): MockResponse => ({
+  status,
+  body: { type: "about:blank", title: "", status, code, detail, request_id: "mock-request" },
+  headers: { "Content-Type": "application/problem+json" },
+});
 // Validation errors in the API's shape (400, one entry per invalid field, Japanese message).
 type FieldError = { msg: string; name: string; type: string };
 const tooShort = (name: string, min: number): FieldError => ({ msg: `${min}文字以上で入力してください。`, name, type: "string_too_short" });
@@ -268,16 +274,17 @@ export class MockApi {
       })],
 
       // ---- audit log (admins only) ----
-      ["GET", /^\/api\/audit-events$/, auth(({ query }) => {
-        if (this.role !== "admin") return { status: 403, body: { detail: "[UAL001] 監査ログの閲覧が許可されていません。" } };
-        const before = Number(query.get("before_id") ?? 0);
+      // The cursor is the ID to page below, like the server's (which also encodes it).
+      ["GET", /^\/api\/v3\/audit-events$/, auth(({ query }) => {
+        if (this.role !== "admin") return problem(403, "UAL001", "監査ログの閲覧が許可されていません。");
+        const before = Number(query.get("cursor") ?? 0);
         const matched = this.auditEvents(query).filter((e) => !before || e.id < before);
-        const events = matched.slice(0, mockAuditPageSize);
-        const next = matched.length > mockAuditPageSize ? events[events.length - 1].id : null;
-        return ok({ events, next_before_id: next });
+        const items = matched.slice(0, mockAuditPageSize);
+        const next = matched.length > mockAuditPageSize ? String(items[items.length - 1].id) : null;
+        return ok({ items, next_cursor: next });
       })],
-      ["GET", /^\/api\/audit-events\/export$/, auth(({ query }) => {
-        if (this.role !== "admin") return { status: 403, body: { detail: "[UAL002] 監査ログの書き出しが許可されていません。" } };
+      ["GET", /^\/api\/v3\/audit-events\/export$/, auth(({ query }) => {
+        if (this.role !== "admin") return problem(403, "UAL002", "監査ログの書き出しが許可されていません。");
         const rows = this.auditEvents(query).map((e) => [e.id, e.occurred_at, e.actor_type, e.action, e.result].join(","));
         return { status: 200, text: ["id,occurred_at,actor_type,action,result", ...rows].join("\n"),
           headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="audit-events-mock.csv"' } };

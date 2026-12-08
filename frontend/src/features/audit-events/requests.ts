@@ -11,7 +11,7 @@ function startOfDay(date: string, plusDays = 0): string {
   return d.toISOString();
 }
 
-export function auditEventQuery(f: TAuditEventFilter, beforeId?: number): string {
+export function auditEventQuery(f: TAuditEventFilter, cursor?: string): string {
   const q = new URLSearchParams();
   if (f.from) q.set("from", startOfDay(f.from));
   if (f.to) q.set("to", startOfDay(f.to, 1));
@@ -19,25 +19,25 @@ export function auditEventQuery(f: TAuditEventFilter, beforeId?: number): string
     const v = f[key].trim();
     if (v) q.set(key, v);
   }
-  if (beforeId) q.set("before_id", String(beforeId));
+  if (cursor) q.set("cursor", cursor);
   return q.toString();
 }
 
-// Pages of 100, newest first; each next page starts below the previous page's last event.
+// Pages of 100, newest first; each next page is asked for with the previous page's next_cursor.
 export function useSWRAuditEvents(filter: TAuditEventFilter) {
   return useSWRInfinite<TAuditEventPage>(
     (index: number, previous: TAuditEventPage | null) => {
-      if (index > 0 && !previous?.next_before_id) return null;
-      return `/api/audit-events?${auditEventQuery(filter, previous?.next_before_id ?? undefined)}`;
+      if (index > 0 && !previous?.next_cursor) return null;
+      return `/api/v3/audit-events?${auditEventQuery(filter, previous?.next_cursor ?? undefined)}`;
     },
     (url: string) => getRequest<TAuditEventPage>(url).then((res) => res.data),
     { revalidateFirstPage: false }
   );
 }
 
-// Downloads the CSV file the API makes. An error comes back as JSON, described like the others.
+// Downloads the CSV file the API makes. An error comes back as problem details, described like the others.
 export async function downloadAuditEventsCsv(filter: TAuditEventFilter): Promise<void> {
-  const res = await fetch(`/api/audit-events/export?${auditEventQuery(filter)}`, { credentials: "include" });
+  const res = await fetch(`/api/v3/audit-events/export?${auditEventQuery(filter)}`, { credentials: "include" });
   if (!res.ok) {
     let data: unknown;
     try {

@@ -106,12 +106,25 @@ func TestAuditEventsScreenAPI(t *testing.T) {
 		t.Errorf("time = %q", rows[1][1])
 	}
 
+	// The old paths are deprecated in favour of /api/v3 (ADR-018 §7).
+	for path, successor := range map[string]string{"/api/audit-events": "/api/v3/audit-events", "/api/audit-events/export": "/api/v3/audit-events/export"} {
+		req, _ := http.NewRequest("GET", server.URL+path+"?action=none:", nil)
+		res, err := admin.http.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.Header.Get("Deprecation") == "" || res.Header.Get("Link") != "<"+successor+`>; rel="successor-version"` {
+			t.Errorf("%s: Deprecation = %q, Link = %q", path, res.Header.Get("Deprecation"), res.Header.Get("Link"))
+		}
+	}
+
 	var recorded string
 	if err := pool.QueryRow(ctx, `SELECT string_agg(action || ' ' || result, ',' ORDER BY id)
 		FROM audit_events WHERE action LIKE 'audit_events:%'`).Scan(&recorded); err != nil {
 		t.Fatal(err)
 	}
-	if want := "audit_events:list denied,audit_events:export success"; recorded != want {
+	if want := "audit_events:list denied,audit_events:export success,audit_events:export success"; recorded != want {
 		t.Errorf("recorded = %s, want %s", recorded, want)
 	}
 }
