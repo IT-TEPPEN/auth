@@ -24,13 +24,18 @@ type ErrorCode struct {
 	Message string
 }
 
-// WriteError responds "[code] message", or 500 if err has no mapping. A 403 is recorded in the
-// audit log when the use case refused with audit.Deny.
+// WriteError responds "[code] message", or a problem with the same code and message under /api/v3
+// (ADR-018), or 500 if err has no mapping. A 403 is recorded in the audit log when the use case
+// refused with audit.Deny.
 func WriteError(c *gin.Context, err error, codes []ErrorCode) {
 	for _, e := range codes {
 		if errors.Is(err, e.Err) {
 			if e.Status == http.StatusForbidden {
 				recordDenial(c, err)
+			}
+			if isV3(c) {
+				writeProblem(c, e.Status, e.Code, e.Message, nil)
+				return
 			}
 			c.AbortWithStatusJSON(e.Status, gin.H{"detail": fmt.Sprintf("[%s] %s", e.Code, e.Message)})
 			return
