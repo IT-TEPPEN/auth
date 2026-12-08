@@ -267,7 +267,7 @@ L0a〜L0c（今のライブラリを移す）は、ほかの列を待たずに�
 | L0a | react-auth を移す | IT-TEPPEN/authentication の `libs/react-auth` を `clients/react-auth/` に移す（履歴は持ち込まない）。PR のたびに流す CI（`npm ci`・`npm audit`・lint・型・テスト・ビルド・React を同梱していないかの確認。パスで絞る）。公開のワークフロー（タグ `react-auth-v*`）。**マージの前に** npmjs.com の Trusted Publisher を `IT-TEPPEN/auth` に付け替え、試し実行のあと 0.3.1 を出して確かめる | なし |
 | L0b | `fastauth` を移す | `libs/fastauth` を `clients/fastauth/` に移し、`setup.py` を `pyproject.toml` にする（公開の道具だけが並んだ `requirements.txt` は消す）。対応する Python は 3.10 以上。テストを作る：単体（`aud` の組み立て、ユーザーとシステムユーザーの見分け、エラーの状態コード）と、`apitest/support/stack.py` で起動した認証アプリのイメージに向けたもの（JWKS での確かめ、システムユーザーのトークンの取得）。PyPI の Trusted Publishing で公開するワークフロー（タグ `fastauth-v*`）。PyPI に Publisher を登録し、0.2.3 を出して確かめる | なし（L0a の CI に足す） |
 | L0c | 元のリポジトリを閉じる | IT-TEPPEN/authentication から `libs/` と `publish-react-auth.yml` を消し、README に移った先を書く。npm・PyPI のリポジトリの URL を直す。そのあと IT-TEPPEN/authentication をアーカイブする | L0a・L0b の公開 |
-| L0 | 新しい TypeScript のライブラリの土台 | L0a の `clients/` の CI と公開のやり方に合わせて、新しいライブラリのパッケージ管理（ワークスペースにするか）、lint、テスト、公開のワークフローを作る | G6・L0a |
+| L0 | 新しい TypeScript のライブラリの土台 | L0a の `clients/` の CI と公開のやり方に合わせて、新しいライブラリのパッケージ管理（ワークスペースにするか）、lint、テスト、公開のワークフローを作る。エラーは `/api/v3` の形（RFC 9457。`code` で分ける。ADR-018）を読む共通の部品にする | G6・L0a |
 | L1 | 境界 MCP 用の認可ライブラリ | 登録、交換とキャッシュ、資格情報の取り直し、ツールの絞り込み、制約の丸め、Webhook の受け口、エラーと記録の形（ADR-015 の 12）。適合テストも出す。E に合わせて PR を分ける | L0・E2（以降、E4・E6） |
 | L2 | 秘密の取り出しクライアント | システムユーザーのトークンで取り出し、キャッシュしてよい秒数を守る。種類ごとの型（`ssh:connection` など） | L0・V3 |
 
