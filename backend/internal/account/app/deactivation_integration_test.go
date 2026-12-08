@@ -12,6 +12,8 @@ import (
 
 	"github.com/IT-TEPPEN/auth/internal/account/app"
 	"github.com/IT-TEPPEN/auth/internal/account/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal/principaltest"
 )
 
 // signedUpUser signs up and registers a profile, so that the user appears in lists and can sign in.
@@ -24,7 +26,7 @@ func signedUpUser(t *testing.T, f fixture, email, employeeNum string) int64 {
 	}
 	last, first := "山田", "太郎"
 	in := app.ProfileInput{EmployeeNum: &employeeNum, LastName: &last, FirstName: &first}
-	if _, err := f.svc.RegisterProfile(ctx, app.Actor{AccountID: a.ID().Int64()}, in); err != nil {
+	if _, err := f.svc.RegisterProfile(ctx, principaltest.User(a.ID().Int64(), false), in); err != nil {
 		t.Fatal(err)
 	}
 	return a.ID().Int64()
@@ -47,7 +49,7 @@ func TestDeactivateAndReactivate(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
 	adminID := signedUpUser(t, f, "admin@example.com", "A001")
-	admin := app.Actor{AccountID: adminID, IsAdmin: true}
+	admin := principaltest.User(adminID, true)
 	userID := signedUpUser(t, f, "user@example.com", "A002")
 	f.audit.events = nil
 
@@ -126,15 +128,15 @@ func TestSetActiveIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	adminID := signedUpUser(t, f, "admin@example.com", "A001")
-	admin := app.Actor{AccountID: adminID, IsAdmin: true}
+	admin := principaltest.User(adminID, true)
 	userID := signedUpUser(t, f, "user@example.com", "A002")
 
 	for name, c := range map[string]struct {
-		actor app.Actor
+		actor principal.Principal
 		id    int64
 		want  error
 	}{
-		"管理者でない":    {app.Actor{AccountID: userID}, adminID, app.ErrNotAllowedSetActive},
+		"管理者でない":    {principaltest.User(userID, false), adminID, app.ErrNotAllowedSetActive},
 		"自分":        {admin, adminID, app.ErrCantSetOwnActive},
 		"起動時の管理者":   {admin, root.ID().Int64(), app.ErrCantDeactivateAdmin},
 		"ユーザー情報がない": {admin, 9999, app.ErrUserNotFound},
@@ -157,7 +159,7 @@ func TestDeactivateRollsBackWhenRevocationFails(t *testing.T) {
 	f.audit.events = nil
 	f.sessions.err = errors.New("session store is down")
 
-	if _, err := f.svc.SetActive(ctx, app.Actor{AccountID: adminID, IsAdmin: true}, userID, false, false); !errors.Is(err, f.sessions.err) {
+	if _, err := f.svc.SetActive(ctx, principaltest.User(adminID, true), userID, false, false); !errors.Is(err, f.sessions.err) {
 		t.Fatalf("err = %v", err)
 	}
 	u, err := f.svc.User(ctx, userID)
@@ -173,7 +175,7 @@ func TestDeactivatedUserCannotResetPassword(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
 	adminID := signedUpUser(t, f, "admin@example.com", "A001")
-	admin := app.Actor{AccountID: adminID, IsAdmin: true}
+	admin := principaltest.User(adminID, true)
 	userID := signedUpUser(t, f, "user@example.com", "A002")
 
 	// A link sent before the deactivation stops working.
@@ -222,7 +224,7 @@ func TestDeactivatingTheOnlyManagerOfSystemUsers(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
 	adminID := signedUpUser(t, f, "admin@example.com", "A001")
-	admin := app.Actor{AccountID: adminID, IsAdmin: true}
+	admin := principaltest.User(adminID, true)
 	userID := signedUpUser(t, f, "user@example.com", "A002")
 	running := app.SystemUserRef{ID: "sysuser-running", Name: "batch", Active: true}
 	// Already stopped: nothing to do, so it does not block the deactivation.
@@ -264,7 +266,7 @@ func TestForcedDeactivationRollsBackWhenASystemUserFails(t *testing.T) {
 	f.systems.solely[userID] = []app.SystemUserRef{{ID: "sysuser-running", Name: "batch", Active: true}}
 	f.systems.err = errors.New("system user store is down")
 
-	if _, err := f.svc.SetActive(ctx, app.Actor{AccountID: adminID, IsAdmin: true}, userID, false, true); !errors.Is(err, f.systems.err) {
+	if _, err := f.svc.SetActive(ctx, principaltest.User(adminID, true), userID, false, true); !errors.Is(err, f.systems.err) {
 		t.Fatalf("err = %v", err)
 	}
 	if u, _ := f.svc.User(ctx, userID); u.Account.Status() != domain.StatusActive {

@@ -74,7 +74,7 @@ func TestSolelyManaged(t *testing.T) {
 	withInactive := create(t, svc, "with-inactive")
 	stopped := create(t, svc, "stopped")
 	deleted := create(t, svc, "deleted")
-	if _, err := svc.AddManager(ctx, owner, shared.ID().String(), other.AccountID); err != nil {
+	if _, err := svc.AddManager(ctx, owner, shared.ID().String(), other.AccountID()); err != nil {
 		t.Fatal(err)
 	}
 	// 9 is active now and deactivated below: a manager whose account is not active does not count.
@@ -89,7 +89,7 @@ func TestSolelyManaged(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := svc.SolelyManaged(ctx, owner.AccountID)
+	got, err := svc.SolelyManaged(ctx, owner.AccountID())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,12 +99,12 @@ func TestSolelyManaged(t *testing.T) {
 	if !slices.Equal(solely, []string{"alone", "stopped", "with-inactive"}) {
 		t.Errorf("solely managed by 7 = %v", solely)
 	}
-	if got, err := svc.SolelyManaged(ctx, other.AccountID); err != nil || len(got) != 0 {
+	if got, err := svc.SolelyManaged(ctx, other.AccountID()); err != nil || len(got) != 0 {
 		t.Errorf("solely managed by 8 = %v, %v", names(got), err)
 	}
 	// The account's own state does not matter: it may be changing in the same transaction.
 	accounts.deactivate(7)
-	if got, err := svc.SolelyManaged(ctx, owner.AccountID); err != nil || len(got) != 3 {
+	if got, err := svc.SolelyManaged(ctx, owner.AccountID()); err != nil || len(got) != 3 {
 		t.Errorf("after 7 is deactivated = %v, %v", names(got), err)
 	}
 }
@@ -144,7 +144,7 @@ func TestRemoveManagerEverywhere(t *testing.T) {
 	deleted := create(t, svc, "deleted").ID().String()
 	create(t, svc, "not-managed-by-8")
 	for _, id := range []string{shared, deleted} {
-		if _, err := svc.AddManager(ctx, owner, id, other.AccountID); err != nil {
+		if _, err := svc.AddManager(ctx, owner, id, other.AccountID()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -153,7 +153,7 @@ func TestRemoveManagerEverywhere(t *testing.T) {
 	}
 	before := len(log.Events())
 
-	ids, err := svc.RemoveManagerEverywhere(ctx, admin, other.AccountID)
+	ids, err := svc.RemoveManagerEverywhere(ctx, admin, other.AccountID())
 	if err != nil || !slices.Equal(ids, []string{shared}) {
 		t.Fatalf("removed from %v: %v", ids, err)
 	}

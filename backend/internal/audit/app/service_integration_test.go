@@ -17,6 +17,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/pgtest"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal/principaltest"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -47,8 +48,8 @@ func (u users) Users(_ context.Context, ids []int64) (map[int64]app.User, error)
 }
 
 var (
-	admin    = app.Actor{AccountID: 1, IsAdmin: true}
-	notAdmin = app.Actor{AccountID: 7}
+	admin    = principaltest.User(1, true)
+	notAdmin = principaltest.User(7, false)
 	day      = time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 )
 

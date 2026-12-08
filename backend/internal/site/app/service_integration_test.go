@@ -13,6 +13,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/audit/audittest"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/pgtest"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal/principaltest"
 	"github.com/IT-TEPPEN/auth/internal/site/app"
 	"github.com/IT-TEPPEN/auth/internal/site/domain"
 	"github.com/IT-TEPPEN/auth/internal/site/infra"
@@ -41,7 +42,7 @@ func (p *pages) OpenGraph(_ context.Context, site *domain.Site) (domain.OpenGrap
 	return domain.OpenGraph{Title: &title}, nil
 }
 
-var admin = app.Actor{AccountID: 1, IsAdmin: true}
+var admin = principaltest.User(1, true)
 
 func newService(t *testing.T) (*app.Service, *pages) {
 	t.Helper()
@@ -70,7 +71,7 @@ func TestChangesAreAudited(t *testing.T) {
 	}
 	id := site.ID().Int64()
 	// The HTTP layer records refusals (audit.Denial); the use case does not.
-	err = svc.Delete(ctx, app.Actor{AccountID: 2}, id)
+	err = svc.Delete(ctx, principaltest.User(2, false), id)
 	if d := new(audit.Denial); !errors.As(err, &d) || !errors.Is(err, app.ErrNotAllowedDelete) || d.Action != "sites:delete" ||
 		*d.Target != (audit.Target{Type: "sites", ID: fmt.Sprint(id)}) {
 		t.Errorf("err = %v, denial = %+v", err, d)
@@ -121,7 +122,7 @@ func TestAddChecksPermissionBeforeURL(t *testing.T) {
 	ctx := context.Background()
 	svc, _ := newService(t)
 	bad := "ftp://example.com"
-	if _, err := svc.Add(ctx, app.Actor{AccountID: 2}, &bad); !errors.Is(err, app.ErrNotAllowedAdd) {
+	if _, err := svc.Add(ctx, principaltest.User(2, false), &bad); !errors.Is(err, app.ErrNotAllowedAdd) {
 		t.Errorf("not admin: %v", err)
 	}
 	if _, err := svc.Add(ctx, admin, &bad); !errors.Is(err, domain.ErrInvalidURL) {

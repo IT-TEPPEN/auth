@@ -5,6 +5,7 @@ import (
 
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 	"github.com/IT-TEPPEN/auth/internal/session/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/session/domain"
 )
@@ -60,15 +61,15 @@ type SessionView struct {
 }
 
 // Sessions lists the sessions of other applications: the actor's own, or everyone's (admins only).
-func (s *Service) Sessions(ctx context.Context, actor Actor, everyone bool) (_ []SessionView, err error) {
+func (s *Service) Sessions(ctx context.Context, actor principal.Principal, everyone bool) (_ []SessionView, err error) {
 	defer derrors.Wrap(&err, "session.Service.Sessions")
 	var account *domain.AccountID
 	if everyone {
-		if !actor.IsAdmin {
+		if !actor.IsAdmin() {
 			return nil, audit.Deny(ErrNotAllowedListAll, actionListAll, nil)
 		}
 	} else {
-		id, err := domain.NewAccountID(actor.AccountID)
+		id, err := domain.NewAccountID(actor.AccountID())
 		if err != nil {
 			return []SessionView{}, nil
 		}
@@ -94,9 +95,9 @@ func (s *Service) Sessions(ctx context.Context, actor Actor, everyone bool) (_ [
 }
 
 // RemoveMySession deletes the actor's sessions with the key. A key of someone else's session deletes nothing.
-func (s *Service) RemoveMySession(ctx context.Context, actor Actor, key string) (err error) {
+func (s *Service) RemoveMySession(ctx context.Context, actor principal.Principal, key string) (err error) {
 	defer derrors.Wrap(&err, "session.Service.RemoveMySession")
-	id, err := domain.NewAccountID(actor.AccountID)
+	id, err := domain.NewAccountID(actor.AccountID())
 	if err != nil {
 		return nil
 	}

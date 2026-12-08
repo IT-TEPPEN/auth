@@ -19,7 +19,6 @@ type (
 type (
 	Service         = usecase.Service
 	Deps            = usecase.Deps
-	Actor           = usecase.Actor
 	Detail          = usecase.Detail
 	ListQuery       = usecase.ListQuery
 	AccessKeyInput  = usecase.AccessKeyInput

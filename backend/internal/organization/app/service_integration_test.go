@@ -16,6 +16,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/audit/audittest"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/pgtest"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal/principaltest"
 )
 
 var pg *pgtest.Server
@@ -37,7 +38,7 @@ type noMembers struct{}
 
 func (noMembers) Members(context.Context, int64) ([]app.Member, error) { return nil, nil }
 
-var admin = app.Actor{AccountID: 1, IsAdmin: true}
+var admin = principaltest.User(1, true)
 
 func newService(t *testing.T) *app.Service {
 	t.Helper()
@@ -71,7 +72,7 @@ func TestChangesAreAudited(t *testing.T) {
 	root := add(t, svc, "部", nil)
 	section := add(t, svc, "課", root)
 	// A refused change records nothing here: the HTTP layer records the refusal (audit.Denial).
-	if err := svc.Remove(ctx, app.Actor{AccountID: 2}, section.ID().Int64()); !errors.Is(err, app.ErrNotAllowedRemove) {
+	if err := svc.Remove(ctx, principaltest.User(2, false), section.ID().Int64()); !errors.Is(err, app.ErrNotAllowedRemove) {
 		t.Fatalf("err = %v", err)
 	} else if d := new(audit.Denial); !errors.As(err, &d) || d.Action != "organizations:delete" ||
 		*d.Target != (audit.Target{Type: "organizations", ID: fmt.Sprint(section.ID().Int64())}) {
@@ -175,7 +176,7 @@ func TestDuplicateNamesAmongSiblingsOnly(t *testing.T) {
 	if _, err := svc.Add(ctx, admin, "x", &missing); !errors.Is(err, domain.ErrParentNotFound) {
 		t.Errorf("missing parent: %v", err)
 	}
-	if _, err := svc.Add(ctx, app.Actor{AccountID: 2}, "x", nil); !errors.Is(err, app.ErrNotAllowedAdd) {
+	if _, err := svc.Add(ctx, principaltest.User(2, false), "x", nil); !errors.Is(err, app.ErrNotAllowedAdd) {
 		t.Errorf("not admin: %v", err)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/audit/domain"
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 )
 
 type Deps struct {
@@ -21,12 +22,6 @@ type Deps struct {
 type Service struct{ d Deps }
 
 func NewService(d Deps) *Service { return &Service{d: d} }
-
-// Actor is the signed-in user, taken from the access token.
-type Actor struct {
-	AccountID int64
-	IsAdmin   bool
-}
 
 const (
 	// PageSize is the number of events per page of the list.
@@ -50,9 +45,9 @@ type Page struct {
 }
 
 // List returns a page of events, newest first. Only admins may read the audit log.
-func (s *Service) List(ctx context.Context, actor Actor, f domain.Filter) (_ Page, err error) {
+func (s *Service) List(ctx context.Context, actor principal.Principal, f domain.Filter) (_ Page, err error) {
 	defer derrors.Wrap(&err, "audit.Service.List")
-	if !actor.IsAdmin {
+	if !actor.IsAdmin() {
 		return Page{}, audit.Deny(ErrNotAllowedList, actionList, nil)
 	}
 	if err := check(f); err != nil {
@@ -73,9 +68,9 @@ func (s *Service) List(ctx context.Context, actor Actor, f domain.Filter) (_ Pag
 
 // Export returns every event the filter selects, newest first, for a CSV file. Exporting is
 // recorded, with the filter and the number of events.
-func (s *Service) Export(ctx context.Context, actor Actor, f domain.Filter) (_ []Event, err error) {
+func (s *Service) Export(ctx context.Context, actor principal.Principal, f domain.Filter) (_ []Event, err error) {
 	defer derrors.Wrap(&err, "audit.Service.Export")
-	if !actor.IsAdmin {
+	if !actor.IsAdmin() {
 		return nil, audit.Deny(ErrNotAllowedExport, actionExport, nil)
 	}
 	if err := check(f); err != nil {
@@ -95,7 +90,7 @@ func (s *Service) Export(ctx context.Context, actor Actor, f domain.Filter) (_ [
 	details := filterDetails(f)
 	details["count"] = len(events)
 	err = s.d.Audit.Record(ctx, audit.Event{
-		Actor: audit.UserActor(actor.AccountID), Action: actionExport, Result: audit.Success, Details: details,
+		Actor: audit.UserActor(actor.AccountID()), Action: actionExport, Result: audit.Success, Details: details,
 	})
 	if err != nil {
 		return nil, err

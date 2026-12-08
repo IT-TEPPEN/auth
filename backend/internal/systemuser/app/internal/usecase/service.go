@@ -12,6 +12,7 @@ import (
 
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 	"github.com/IT-TEPPEN/auth/internal/platform/secret"
 	"github.com/IT-TEPPEN/auth/internal/systemuser/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/systemuser/domain"
@@ -36,17 +37,11 @@ func NewService(d Deps) *Service {
 	return &Service{d: d}
 }
 
-// Actor is the signed-in user, taken from the access token.
-type Actor struct {
-	AccountID int64
-	IsAdmin   bool
-}
-
-func (a Actor) mayChange(u *domain.SystemUser) bool {
-	if a.IsAdmin {
+func mayChange(a principal.Principal, u *domain.SystemUser) bool {
+	if a.IsAdmin() {
 		return true
 	}
-	id, err := domain.NewAccountID(a.AccountID)
+	id, err := domain.NewAccountID(a.AccountID())
 	return err == nil && u.IsManagedBy(id)
 }
 
@@ -116,7 +111,7 @@ func (s *Service) AccessKey(ctx context.Context, id, keyID string) (_ *domain.Ac
 }
 
 // Create checks the input before the name's uniqueness, as the Python version does.
-func (s *Service) Create(ctx context.Context, actor Actor, name string, urls []string) (_ *Detail, err error) {
+func (s *Service) Create(ctx context.Context, actor principal.Principal, name string, urls []string) (_ *Detail, err error) {
 	defer derrors.Wrap(&err, "systemuser.Service.Create")
 	n, err := domain.NewName(name)
 	if err != nil {
@@ -126,7 +121,7 @@ func (s *Service) Create(ctx context.Context, actor Actor, name string, urls []s
 	if err != nil {
 		return nil, err
 	}
-	owner, err := domain.NewAccountID(actor.AccountID)
+	owner, err := domain.NewAccountID(actor.AccountID())
 	if err != nil {
 		return nil, err
 	}
@@ -146,14 +141,14 @@ func (s *Service) Create(ctx context.Context, actor Actor, name string, urls []s
 			return err
 		}
 		return s.d.Audit.Record(ctx, audit.Event{
-			Actor: actorOf(actor), Action: actionCreate, Target: systemUserTarget(id.String()), Result: audit.Success,
+			Actor: actor.Audit(), Action: actionCreate, Target: systemUserTarget(id.String()), Result: audit.Success,
 			Details: map[string]any{"name": n.String(), "application_urls": urlStrings(u)},
 		})
 	})
 	return s.detail(u, err)
 }
 
-func (s *Service) Rename(ctx context.Context, actor Actor, id, name string) (_ *Detail, err error) {
+func (s *Service) Rename(ctx context.Context, actor principal.Principal, id, name string) (_ *Detail, err error) {
 	defer derrors.Wrap(&err, "systemuser.Service.Rename")
 	return s.detail(s.change(ctx, actor, id, updateOp(id), func(ctx context.Context, u *domain.SystemUser) (*audit.Event, error) {
 		n, err := domain.NewName(name)
@@ -171,7 +166,7 @@ func (s *Service) Rename(ctx context.Context, actor Actor, id, name string) (_ *
 	}))
 }
 
-func (s *Service) AddApplicationURLs(ctx context.Context, actor Actor, id string, urls []string) (_ *Detail, err error) {
+func (s *Service) AddApplicationURLs(ctx context.Context, actor principal.Principal, id string, urls []string) (_ *Detail, err error) {
 	defer derrors.Wrap(&err, "systemuser.Service.AddApplicationURLs")
 	return s.detail(s.change(ctx, actor, id, updateOp(id), func(_ context.Context, u *domain.SystemUser) (*audit.Event, error) {
 		us, err := domain.NewApplicationURLs(urls)
@@ -186,7 +181,7 @@ func (s *Service) AddApplicationURLs(ctx context.Context, actor Actor, id string
 	}))
 }
 
-func (s *Service) RemoveApplicationURLs(ctx context.Context, actor Actor, id string, urls []string) (_ *Detail, err error) {
+func (s *Service) RemoveApplicationURLs(ctx context.Context, actor principal.Principal, id string, urls []string) (_ *Detail, err error) {
 	defer derrors.Wrap(&err, "systemuser.Service.RemoveApplicationURLs")
 	return s.detail(s.change(ctx, actor, id, updateOp(id), func(_ context.Context, u *domain.SystemUser) (*audit.Event, error) {
 		us, err := domain.NewApplicationURLs(urls)
@@ -201,7 +196,7 @@ func (s *Service) RemoveApplicationURLs(ctx context.Context, actor Actor, id str
 	}))
 }
 
-func (s *Service) Delete(ctx context.Context, actor Actor, id string) (err error) {
+func (s *Service) Delete(ctx context.Context, actor principal.Principal, id string) (err error) {
 	defer derrors.Wrap(&err, "systemuser.Service.Delete")
 	op := operation{action: actionDelete, target: systemUserTarget(id), notAllowed: ErrNotAllowedDelete}
 	_, err = s.change(ctx, actor, id, op, func(_ context.Context, u *domain.SystemUser) (*audit.Event, error) {
@@ -215,7 +210,7 @@ func (s *Service) Delete(ctx context.Context, actor Actor, id string) (err error
 
 // SetActive stops the system user (its access keys no longer get tokens, ADR-013) or lets it run
 // again. Repeating it changes nothing and records nothing.
-func (s *Service) SetActive(ctx context.Context, actor Actor, id string, active bool) (_ *Detail, err error) {
+func (s *Service) SetActive(ctx context.Context, actor principal.Principal, id string, active bool) (_ *Detail, err error) {
 	defer derrors.Wrap(&err, "systemuser.Service.SetActive")
 	op := operation{action: actionDeactivate, target: systemUserTarget(id), notAllowed: ErrNotAllowedUpdate}
 	if active {
@@ -233,7 +228,7 @@ func (s *Service) SetActive(ctx context.Context, actor Actor, id string, active 
 
 // DeleteWithAccessKeys deletes the system user and its access keys. It is for deleting a user who
 // alone managed it (ADR-013 6); the API's delete still refuses a system user with keys.
-func (s *Service) DeleteWithAccessKeys(ctx context.Context, actor Actor, id string) (err error) {
+func (s *Service) DeleteWithAccessKeys(ctx context.Context, actor principal.Principal, id string) (err error) {
 	defer derrors.Wrap(&err, "systemuser.Service.DeleteWithAccessKeys")
 	op := operation{action: actionDelete, target: systemUserTarget(id), notAllowed: ErrNotAllowedDelete}
 	_, err = s.change(ctx, actor, id, op, func(_ context.Context, u *domain.SystemUser) (*audit.Event, error) {
@@ -250,7 +245,7 @@ func (s *Service) DeleteWithAccessKeys(ctx context.Context, actor Actor, id stri
 // and returns their IDs, for deleting the account (ADR-013 6). Each removal is recorded as
 // system_users:remove_manager. It does not check for an active manager left: the caller has dealt
 // with the system users the account solely manages.
-func (s *Service) RemoveManagerEverywhere(ctx context.Context, actor Actor, accountID int64) (_ []string, err error) {
+func (s *Service) RemoveManagerEverywhere(ctx context.Context, actor principal.Principal, accountID int64) (_ []string, err error) {
 	defer derrors.Wrap(&err, "systemuser.Service.RemoveManagerEverywhere")
 	account, err := domain.NewAccountID(accountID)
 	if err != nil {
@@ -318,7 +313,7 @@ func (s *Service) hasOtherActiveManager(ctx context.Context, u *domain.SystemUse
 }
 
 // AddManager lets the account change the system user. Adding a manager twice records nothing.
-func (s *Service) AddManager(ctx context.Context, actor Actor, id string, accountID int64) (_ *Detail, err error) {
+func (s *Service) AddManager(ctx context.Context, actor principal.Principal, id string, accountID int64) (_ *Detail, err error) {
 	defer derrors.Wrap(&err, "systemuser.Service.AddManager")
 	op := managerOp(actionAddManager, id, accountID)
 	return s.detail(s.change(ctx, actor, id, op, func(ctx context.Context, u *domain.SystemUser) (*audit.Event, error) {
@@ -343,7 +338,7 @@ func (s *Service) AddManager(ctx context.Context, actor Actor, id string, accoun
 
 // RemoveManager refuses to leave the system user without a manager whose account is active (ADR-013).
 // Managers may remove themselves.
-func (s *Service) RemoveManager(ctx context.Context, actor Actor, id string, accountID int64) (_ *Detail, err error) {
+func (s *Service) RemoveManager(ctx context.Context, actor principal.Principal, id string, accountID int64) (_ *Detail, err error) {
 	defer derrors.Wrap(&err, "systemuser.Service.RemoveManager")
 	op := managerOp(actionRemoveManager, id, accountID)
 	return s.detail(s.change(ctx, actor, id, op, func(ctx context.Context, u *domain.SystemUser) (*audit.Event, error) {
@@ -385,7 +380,7 @@ type IssuedAccessKey struct {
 	Secret domain.AccessKeySecret
 }
 
-func (s *Service) IssueAccessKey(ctx context.Context, actor Actor, id string, in AccessKeyInput) (_ *IssuedAccessKey, err error) {
+func (s *Service) IssueAccessKey(ctx context.Context, actor principal.Principal, id string, in AccessKeyInput) (_ *IssuedAccessKey, err error) {
 	defer derrors.Wrap(&err, "systemuser.Service.IssueAccessKey")
 	var issued *IssuedAccessKey
 	// The key has no ID until it is issued, so a refusal names the system user in the details.
@@ -399,7 +394,7 @@ func (s *Service) IssueAccessKey(ctx context.Context, actor Actor, id string, in
 		if err != nil {
 			return nil, err
 		}
-		creator, err := domain.NewAccountID(actor.AccountID)
+		creator, err := domain.NewAccountID(actor.AccountID())
 		if err != nil {
 			return nil, err
 		}
@@ -429,7 +424,7 @@ func (s *Service) IssueAccessKey(ctx context.Context, actor Actor, id string, in
 
 // SetAccessKeyActive leaves the key as it is if active is nil. As in the Python version, it does not
 // check whether the system user is deleted.
-func (s *Service) SetAccessKeyActive(ctx context.Context, actor Actor, id, keyID string, active *bool) (_ *domain.AccessKey, err error) {
+func (s *Service) SetAccessKeyActive(ctx context.Context, actor principal.Principal, id, keyID string, active *bool) (_ *domain.AccessKey, err error) {
 	defer derrors.Wrap(&err, "systemuser.Service.SetAccessKeyActive")
 	var key *domain.AccessKey
 	op := keyOp(actionUpdateKey, id, keyID, ErrNotAllowedUpdateKey)
@@ -456,7 +451,7 @@ func (s *Service) SetAccessKeyActive(ctx context.Context, actor Actor, id, keyID
 }
 
 // RemoveAccessKey does not check whether the system user is deleted, as in the Python version.
-func (s *Service) RemoveAccessKey(ctx context.Context, actor Actor, id, keyID string) (err error) {
+func (s *Service) RemoveAccessKey(ctx context.Context, actor principal.Principal, id, keyID string) (err error) {
 	defer derrors.Wrap(&err, "systemuser.Service.RemoveAccessKey")
 	op := keyOp(actionDeleteKey, id, keyID, ErrNotAllowedRemoveKey)
 	return s.changeAny(ctx, actor, id, op, func(_ context.Context, u *domain.SystemUser) (*audit.Event, error) {
@@ -535,7 +530,7 @@ func keyOp(action, id, keyID string, notAllowed error) operation {
 
 // change runs fn on a system user that is not deleted, after checking the permission, and saves it.
 // The system user stays locked until the change is saved.
-func (s *Service) change(ctx context.Context, actor Actor, id string, op operation,
+func (s *Service) change(ctx context.Context, actor principal.Principal, id string, op operation,
 	fn func(context.Context, *domain.SystemUser) (*audit.Event, error)) (*domain.SystemUser, error) {
 	var out *domain.SystemUser
 	err := s.withLocked(ctx, actor, id, false, op, func(ctx context.Context, u *domain.SystemUser) (*audit.Event, error) {
@@ -553,21 +548,21 @@ func (s *Service) change(ctx context.Context, actor Actor, id string, op operati
 }
 
 // changeAny is change for operations that the Python version allows on deleted system users.
-func (s *Service) changeAny(ctx context.Context, actor Actor, id string, op operation,
+func (s *Service) changeAny(ctx context.Context, actor principal.Principal, id string, op operation,
 	fn func(context.Context, *domain.SystemUser) (*audit.Event, error)) error {
 	return s.withLocked(ctx, actor, id, true, op, fn)
 }
 
 // withLocked saves the system user with fn's audit event in one transaction. fn returns the event's
 // details (and target, if not op's), or nil when nothing changed and there is nothing to record.
-func (s *Service) withLocked(ctx context.Context, actor Actor, id string, withDeleted bool, op operation,
+func (s *Service) withLocked(ctx context.Context, actor principal.Principal, id string, withDeleted bool, op operation,
 	fn func(context.Context, *domain.SystemUser) (*audit.Event, error)) error {
 	return s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		u, err := s.find(ctx, id, withDeleted)
 		if err != nil {
 			return err
 		}
-		if !actor.mayChange(u) {
+		if !mayChange(actor, u) {
 			return op.deny()
 		}
 		e, err := fn(ctx, u)
@@ -580,7 +575,7 @@ func (s *Service) withLocked(ctx context.Context, actor Actor, id string, withDe
 		if e == nil {
 			return nil
 		}
-		e.Actor, e.Action, e.Result = actorOf(actor), op.action, audit.Success
+		e.Actor, e.Action, e.Result = actor.Audit(), op.action, audit.Success
 		if e.Target == nil {
 			e.Target = op.target
 		}

@@ -16,6 +16,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/audit/audittest"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/pgtest"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal/principaltest"
 	"github.com/IT-TEPPEN/auth/internal/systemuser/app"
 	"github.com/IT-TEPPEN/auth/internal/systemuser/domain"
 	"github.com/IT-TEPPEN/auth/internal/systemuser/infra"
@@ -36,9 +37,9 @@ func TestMain(m *testing.M) {
 }
 
 var (
-	owner = app.Actor{AccountID: 7}
-	other = app.Actor{AccountID: 8}
-	admin = app.Actor{AccountID: 9, IsAdmin: true}
+	owner = principaltest.User(7, false)
+	other = principaltest.User(8, false)
+	admin = principaltest.User(9, true)
 )
 
 // clock lets a test move time forward.

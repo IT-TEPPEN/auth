@@ -8,6 +8,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/account/domain"
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 )
 
 // User is an account with a profile, plus the name of its organization (from the organization context).
@@ -92,7 +93,7 @@ func (s *Service) User(ctx context.Context, id int64) (_ User, err error) {
 }
 
 // RegisterProfile adds the signed-in user's profile after sign-up.
-func (s *Service) RegisterProfile(ctx context.Context, actor Actor, in ProfileInput) (_ User, err error) {
+func (s *Service) RegisterProfile(ctx context.Context, actor principal.Principal, in ProfileInput) (_ User, err error) {
 	defer derrors.Wrap(&err, "account.Service.RegisterProfile")
 	p, err := domain.NewProfile(in)
 	if err != nil {
@@ -107,7 +108,7 @@ func (s *Service) RegisterProfile(ctx context.Context, actor Actor, in ProfileIn
 		return User{}, err
 	}
 	err = s.updateAndRecord(ctx, a, audit.Event{
-		Actor: actorOf(actor), Action: actionRegisterProfile, Target: userTarget(a), Result: audit.Success,
+		Actor: actor.Audit(), Action: actionRegisterProfile, Target: userTarget(a), Result: audit.Success,
 		Details: changes(before, accountFields(a)),
 	})
 	if err != nil {
@@ -117,13 +118,13 @@ func (s *Service) RegisterProfile(ctx context.Context, actor Actor, in ProfileIn
 }
 
 // UpdateProfile replaces the signed-in user's profile. The organization stays.
-func (s *Service) UpdateProfile(ctx context.Context, actor Actor, in ProfileInput) (_ User, err error) {
+func (s *Service) UpdateProfile(ctx context.Context, actor principal.Principal, in ProfileInput) (_ User, err error) {
 	defer derrors.Wrap(&err, "account.Service.UpdateProfile")
 	p, err := domain.NewProfile(in)
 	if err != nil {
 		return User{}, err
 	}
-	a, err := s.findUser(ctx, actor.AccountID)
+	a, err := s.findUser(ctx, actor.AccountID())
 	if err != nil {
 		return User{}, err
 	}
@@ -132,7 +133,7 @@ func (s *Service) UpdateProfile(ctx context.Context, actor Actor, in ProfileInpu
 		return User{}, err
 	}
 	err = s.updateAndRecord(ctx, a, audit.Event{
-		Actor: actorOf(actor), Action: actionUpdateProfile, Target: userTarget(a), Result: audit.Success,
+		Actor: actor.Audit(), Action: actionUpdateProfile, Target: userTarget(a), Result: audit.Success,
 		Details: changes(before, accountFields(a)),
 	})
 	if err != nil {
@@ -142,12 +143,12 @@ func (s *Service) UpdateProfile(ctx context.Context, actor Actor, in ProfileInpu
 }
 
 // SetAdmin checks in the Python version's order: permission, own account, then existence.
-func (s *Service) SetAdmin(ctx context.Context, actor Actor, id int64, admin bool) (_ User, err error) {
+func (s *Service) SetAdmin(ctx context.Context, actor principal.Principal, id int64, admin bool) (_ User, err error) {
 	defer derrors.Wrap(&err, "account.Service.SetAdmin")
-	if !actor.IsAdmin {
+	if !actor.IsAdmin() {
 		return User{}, audit.Deny(ErrNotAllowedSetAdmin, adminAction(admin), userTargetID64(id))
 	}
-	if id == actor.AccountID {
+	if id == actor.AccountID() {
 		return User{}, ErrCantSetOwnAdmin
 	}
 	a, err := s.findChangeable(ctx, id)
@@ -159,7 +160,7 @@ func (s *Service) SetAdmin(ctx context.Context, actor Actor, id int64, admin boo
 		return User{}, err
 	}
 	err = s.updateAndRecord(ctx, a, audit.Event{
-		Actor: actorOf(actor), Action: adminAction(admin), Target: userTarget(a), Result: audit.Success,
+		Actor: actor.Audit(), Action: adminAction(admin), Target: userTarget(a), Result: audit.Success,
 		Details: changes(before, accountFields(a)),
 	})
 	if err != nil {
@@ -175,12 +176,12 @@ func (s *Service) SetAdmin(ctx context.Context, actor Actor, id int64, admin boo
 // Deactivating the only active manager of active system users is refused with
 // *UnmanagedSystemUsersError, unless force: then those system users are deactivated too. Reactivating
 // the user does not reactivate them; their managers do that after checking them.
-func (s *Service) SetActive(ctx context.Context, actor Actor, id int64, active, force bool) (_ User, err error) {
+func (s *Service) SetActive(ctx context.Context, actor principal.Principal, id int64, active, force bool) (_ User, err error) {
 	defer derrors.Wrap(&err, "account.Service.SetActive")
-	if !actor.IsAdmin {
+	if !actor.IsAdmin() {
 		return User{}, audit.Deny(ErrNotAllowedSetActive, activeAction(active), userTargetID64(id))
 	}
-	if id == actor.AccountID {
+	if id == actor.AccountID() {
 		return User{}, ErrCantSetOwnActive
 	}
 	var a *domain.Account
@@ -224,7 +225,7 @@ func (s *Service) SetActive(ctx context.Context, actor Actor, id int64, active, 
 			details["revoked_sessions"] = revoked
 		}
 		return s.d.Audit.Record(ctx, audit.Event{
-			Actor: audit.UserActor(actor.AccountID), Action: action, Target: userTarget(a),
+			Actor: audit.UserActor(actor.AccountID()), Action: action, Target: userTarget(a),
 			Result: audit.Success, Details: details,
 		})
 	})
@@ -234,9 +235,9 @@ func (s *Service) SetActive(ctx context.Context, actor Actor, id int64, active, 
 	return s.user(ctx, a)
 }
 
-func (s *Service) AssignOrganization(ctx context.Context, actor Actor, userID, organizationID int64) (_ User, err error) {
+func (s *Service) AssignOrganization(ctx context.Context, actor principal.Principal, userID, organizationID int64) (_ User, err error) {
 	defer derrors.Wrap(&err, "account.Service.AssignOrganization")
-	if !actor.IsAdmin {
+	if !actor.IsAdmin() {
 		return User{}, audit.DenyWith(ErrNotAllowedAssign, actionAssignOrganization, userTargetID64(userID),
 			map[string]any{"organization_id": organizationID})
 	}
@@ -260,7 +261,7 @@ func (s *Service) AssignOrganization(ctx context.Context, actor Actor, userID, o
 		return User{}, err
 	}
 	err = s.updateAndRecord(ctx, a, audit.Event{
-		Actor: actorOf(actor), Action: actionAssignOrganization, Target: userTarget(a), Result: audit.Success,
+		Actor: actor.Audit(), Action: actionAssignOrganization, Target: userTarget(a), Result: audit.Success,
 		Details: changes(before, accountFields(a)),
 	})
 	if err != nil {
@@ -270,9 +271,9 @@ func (s *Service) AssignOrganization(ctx context.Context, actor Actor, userID, o
 }
 
 // UnassignOrganization removes the user from whatever organization it belongs to (as the Python version does).
-func (s *Service) UnassignOrganization(ctx context.Context, actor Actor, userID int64) (err error) {
+func (s *Service) UnassignOrganization(ctx context.Context, actor principal.Principal, userID int64) (err error) {
 	defer derrors.Wrap(&err, "account.Service.UnassignOrganization")
-	if !actor.IsAdmin {
+	if !actor.IsAdmin() {
 		return audit.Deny(ErrNotAllowedUnassign, actionUnassignOrganization, userTargetID64(userID))
 	}
 	a, err := s.findChangeable(ctx, userID)
@@ -284,7 +285,7 @@ func (s *Service) UnassignOrganization(ctx context.Context, actor Actor, userID 
 		return err
 	}
 	return s.updateAndRecord(ctx, a, audit.Event{
-		Actor: actorOf(actor), Action: actionUnassignOrganization, Target: userTarget(a), Result: audit.Success,
+		Actor: actor.Audit(), Action: actionUnassignOrganization, Target: userTarget(a), Result: audit.Success,
 		Details: changes(before, accountFields(a)),
 	})
 }
@@ -348,7 +349,7 @@ func (s *Service) withOrganizationNames(ctx context.Context, accounts []*domain.
 
 // stopSolelyManaged deactivates the active system users that only the account manages, if force, and
 // returns their IDs. Inactive ones are already stopped and are left as they are.
-func (s *Service) stopSolelyManaged(ctx context.Context, actor Actor, id int64, force bool) ([]string, error) {
+func (s *Service) stopSolelyManaged(ctx context.Context, actor principal.Principal, id int64, force bool) ([]string, error) {
 	refs, err := s.d.SystemUsers.SolelyManaged(ctx, id)
 	if err != nil {
 		return nil, err
@@ -364,7 +365,7 @@ func (s *Service) stopSolelyManaged(ctx context.Context, actor Actor, id int64, 
 	}
 	ids := make([]string, 0, len(running))
 	for _, r := range running {
-		if err := s.d.SystemUsers.Deactivate(ctx, actor.AccountID, r.ID); err != nil {
+		if err := s.d.SystemUsers.Deactivate(ctx, actor.AccountID(), r.ID); err != nil {
 			return nil, err
 		}
 		ids = append(ids, r.ID)
@@ -380,12 +381,12 @@ func (s *Service) stopSolelyManaged(ctx context.Context, actor Actor, id int64, 
 // The user stops managing system users. Deleting the only active manager of system users is refused
 // with *UnmanagedSystemUsersError, unless force: then those system users are deleted too, with their
 // access keys (ADR-013 6).
-func (s *Service) Delete(ctx context.Context, actor Actor, id int64, force bool) (_ User, err error) {
+func (s *Service) Delete(ctx context.Context, actor principal.Principal, id int64, force bool) (_ User, err error) {
 	defer derrors.Wrap(&err, "account.Service.Delete")
-	if !actor.IsAdmin {
+	if !actor.IsAdmin() {
 		return User{}, audit.Deny(ErrNotAllowedDelete, actionDelete, userTargetID64(id))
 	}
-	if id == actor.AccountID {
+	if id == actor.AccountID() {
 		return User{}, ErrCantDeleteSelf
 	}
 	var a *domain.Account
@@ -408,12 +409,12 @@ func (s *Service) Delete(ctx context.Context, actor Actor, id int64, force bool)
 		}
 		deleted := make([]string, 0, len(refs))
 		for _, r := range refs {
-			if err := s.d.SystemUsers.Delete(ctx, actor.AccountID, r.ID); err != nil {
+			if err := s.d.SystemUsers.Delete(ctx, actor.AccountID(), r.ID); err != nil {
 				return err
 			}
 			deleted = append(deleted, r.ID)
 		}
-		if _, err := s.d.SystemUsers.RemoveManager(ctx, actor.AccountID, id); err != nil {
+		if _, err := s.d.SystemUsers.RemoveManager(ctx, actor.AccountID(), id); err != nil {
 			return err
 		}
 
@@ -447,7 +448,7 @@ func (s *Service) Delete(ctx context.Context, actor Actor, id int64, force bool)
 			details["deleted_system_users"] = deleted
 		}
 		return s.d.Audit.Record(ctx, audit.Event{
-			Actor: audit.UserActor(actor.AccountID), Action: actionDelete, Target: userTarget(a),
+			Actor: audit.UserActor(actor.AccountID()), Action: actionDelete, Target: userTarget(a),
 			Result: audit.Success, Details: details,
 		})
 	})

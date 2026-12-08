@@ -22,6 +22,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/pgtest"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal/principaltest"
 )
 
 var pg *pgtest.Server
@@ -493,7 +494,7 @@ func TestResetPasswordKeepsTokenWhenPasswordIsInvalid(t *testing.T) {
 func TestCreateUserIsAtomic(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
-	admin := app.Actor{AccountID: 1, IsAdmin: true}
+	admin := principaltest.User(1, true)
 	in := func(email, num string) app.CreateUserInput {
 		last, first := "山田", "太郎"
 		return app.CreateUserInput{Email: &email, ProfileInput: domain.ProfileInput{EmployeeNum: &num, LastName: &last, FirstName: &first}}
@@ -515,7 +516,7 @@ func TestCreateUserIsAtomic(t *testing.T) {
 	if got := f.mail.subjects(); got != "ユーザー作成のお知らせ" {
 		t.Errorf("メール: %s", got)
 	}
-	if _, err := f.svc.CreateUser(ctx, app.Actor{AccountID: 1}, in("c@example.com", "A003")); !errors.Is(err, app.ErrNotAllowedCreateUser) {
+	if _, err := f.svc.CreateUser(ctx, principaltest.User(1, false), in("c@example.com", "A003")); !errors.Is(err, app.ErrNotAllowedCreateUser) {
 		t.Errorf("管理者でない: err = %v", err)
 	}
 }
@@ -527,7 +528,7 @@ func TestVerifyEmail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	actor := app.Actor{AccountID: a.ID().Int64()}
+	actor := principaltest.User(a.ID().Int64(), false)
 	if err := f.svc.SendVerificationCode(ctx, actor); err != nil {
 		t.Fatal(err)
 	}
@@ -600,7 +601,7 @@ func TestUserChangesAreAudited(t *testing.T) {
 	if _, err := f.pool.Exec(ctx, "INSERT INTO organizations (id, name) VALUES (5, '総務課')"); err != nil {
 		t.Fatal(err)
 	}
-	admin := app.Actor{AccountID: 1000, IsAdmin: true}
+	admin := principaltest.User(1000, true)
 	email, num, last, first := "hanako@example.com", "A001", "山田", "花子"
 	created, err := f.svc.CreateUser(ctx, admin, app.CreateUserInput{
 		Email: &email, ProfileInput: domain.ProfileInput{EmployeeNum: &num, LastName: &last, FirstName: &first},
@@ -618,7 +619,7 @@ func TestUserChangesAreAudited(t *testing.T) {
 	if err := f.svc.UnassignOrganization(ctx, admin, id); err != nil {
 		t.Fatal(err)
 	}
-	user := app.Actor{AccountID: id}
+	user := principaltest.User(id, false)
 	newLast := "佐藤"
 	if _, err := f.svc.UpdateProfile(ctx, user, domain.ProfileInput{EmployeeNum: &num, LastName: &newLast, FirstName: &first}); err != nil {
 		t.Fatal(err)

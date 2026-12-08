@@ -15,5 +15,3 @@ const (
 func siteTarget(id int64) *audit.Target {
 	return &audit.Target{Type: "sites", ID: strconv.FormatInt(id, 10)}
 }
-
-func actorOf(actor Actor) audit.Actor { return audit.UserActor(actor.AccountID) }

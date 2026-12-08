@@ -25,7 +25,6 @@ type (
 type (
 	Service         = usecase.Service
 	Deps            = usecase.Deps
-	Actor           = usecase.Actor
 	Origin          = usecase.Origin
 	CreateUserInput = usecase.CreateUserInput
 	AdminResult     = usecase.AdminResult

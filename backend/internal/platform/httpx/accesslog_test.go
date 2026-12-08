@@ -13,6 +13,7 @@ import (
 
 	"github.com/IT-TEPPEN/auth/internal/platform/config"
 	"github.com/IT-TEPPEN/auth/internal/platform/logging"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal/principaltest"
 )
 
 // captureLogs sends the default logger to a buffer for the rest of the test.
@@ -76,7 +77,7 @@ func TestRequestLogFields(t *testing.T) {
 
 	router, api := New(config.Config{Port: "0"}, nil)
 	api.GET("/me", func(c *gin.Context) {
-		SetPrincipal(c, &Principal{AccountID: 7})
+		SetPrincipal(c, principaltest.User(7, false))
 		slog.InfoContext(c, "inside the handler")
 		c.Status(http.StatusOK)
 	})

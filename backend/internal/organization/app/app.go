@@ -23,7 +23,6 @@ type (
 type (
 	Service = usecase.Service
 	Deps    = usecase.Deps
-	Actor   = usecase.Actor
 	Detail  = usecase.Detail
 )
 

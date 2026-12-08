@@ -11,6 +11,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/organization/domain"
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 )
 
 type Deps struct {
@@ -25,12 +26,6 @@ type Deps struct {
 type Service struct{ d Deps }
 
 func NewService(d Deps) *Service { return &Service{d: d} }
-
-// Actor is the signed-in user, taken from the access token.
-type Actor struct {
-	AccountID int64
-	IsAdmin   bool
-}
 
 type Detail struct {
 	Organization *domain.Organization
@@ -86,9 +81,9 @@ func (s *Service) Children(ctx context.Context, id int64) (_ []*domain.Organizat
 	return h.Subtree(oid)
 }
 
-func (s *Service) Add(ctx context.Context, actor Actor, name string, parent *int64) (_ *domain.Organization, err error) {
+func (s *Service) Add(ctx context.Context, actor principal.Principal, name string, parent *int64) (_ *domain.Organization, err error) {
 	defer derrors.Wrap(&err, "organization.Service.Add")
-	if !actor.IsAdmin {
+	if !actor.IsAdmin() {
 		return nil, audit.Deny(ErrNotAllowedAdd, actionCreate, nil)
 	}
 	n, err := domain.NewName(name)
@@ -113,7 +108,7 @@ func (s *Service) Add(ctx context.Context, actor Actor, name string, parent *int
 			return audit.Event{}, err
 		}
 		return audit.Event{
-			Actor: actorOf(actor), Action: actionCreate, Target: organizationTarget(id), Result: audit.Success,
+			Actor: actor.Audit(), Action: actionCreate, Target: organizationTarget(id), Result: audit.Success,
 			Details: map[string]any{"name": n.String(), "parent_id": parentValue(parentID)},
 		}, nil
 	})
@@ -123,9 +118,9 @@ func (s *Service) Add(ctx context.Context, actor Actor, name string, parent *int
 	return added, nil
 }
 
-func (s *Service) Remove(ctx context.Context, actor Actor, id int64) (err error) {
+func (s *Service) Remove(ctx context.Context, actor principal.Principal, id int64) (err error) {
 	defer derrors.Wrap(&err, "organization.Service.Remove")
-	if !actor.IsAdmin {
+	if !actor.IsAdmin() {
 		return audit.Deny(ErrNotAllowedRemove, actionDelete, organizationTargetID(id))
 	}
 	oid, err := domain.NewID(id)
@@ -138,7 +133,7 @@ func (s *Service) Remove(ctx context.Context, actor Actor, id int64) (err error)
 			return audit.Event{}, err
 		}
 		return audit.Event{
-			Actor: actorOf(actor), Action: actionDelete, Target: organizationTarget(oid), Result: audit.Success,
+			Actor: actor.Audit(), Action: actionDelete, Target: organizationTarget(oid), Result: audit.Success,
 			Details: map[string]any{"name": o.Name().String()},
 		}, nil
 	})

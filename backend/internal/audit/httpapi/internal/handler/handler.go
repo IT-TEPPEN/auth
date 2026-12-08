@@ -35,17 +35,12 @@ func (h *Handler) Register(api *gin.RouterGroup) {
 	g.GET("/export", httpx.Deprecated(deprecatedSince, httpx.V3Prefix+"/audit-events/export"), h.requireSignIn, h.export)
 }
 
-func actor(c *gin.Context) app.Actor {
-	p := httpx.PrincipalOf(c)
-	return app.Actor{AccountID: p.AccountID, IsAdmin: p.IsAdmin}
-}
-
 func (h *Handler) list(c *gin.Context) {
 	f, ok := filter(c)
 	if !ok {
 		return
 	}
-	page, err := h.svc.List(c, actor(c), f)
+	page, err := h.svc.List(c, httpx.PrincipalOf(c), f)
 	if err != nil {
 		errmap.Write(c, err)
 		return
@@ -66,7 +61,7 @@ func (h *Handler) export(c *gin.Context) {
 	if !ok {
 		return
 	}
-	events, err := h.svc.Export(c, actor(c), f)
+	events, err := h.svc.Export(c, httpx.PrincipalOf(c), f)
 	if err != nil {
 		errmap.Write(c, err)
 		return

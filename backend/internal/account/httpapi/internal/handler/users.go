@@ -81,7 +81,7 @@ func (h *Handler) registerProfile(c *gin.Context) {
 	if !ok {
 		return
 	}
-	u, err := h.svc.RegisterProfile(c, actor(c), in)
+	u, err := h.svc.RegisterProfile(c, httpx.PrincipalOf(c), in)
 	h.writeUser(c, http.StatusCreated, u, err)
 }
 
@@ -90,7 +90,7 @@ func (h *Handler) updateProfile(c *gin.Context) {
 	if !ok {
 		return
 	}
-	u, err := h.svc.UpdateProfile(c, actor(c), in)
+	u, err := h.svc.UpdateProfile(c, httpx.PrincipalOf(c), in)
 	h.writeUser(c, http.StatusOK, u, err)
 }
 
@@ -103,7 +103,7 @@ func (h *Handler) setAdmin(c *gin.Context) {
 	if !ok {
 		return
 	}
-	u, err := h.svc.SetAdmin(c, actor(c), id, flag == 1)
+	u, err := h.svc.SetAdmin(c, httpx.PrincipalOf(c), id, flag == 1)
 	h.writeUser(c, http.StatusOK, u, err)
 }
 
@@ -121,7 +121,7 @@ func (h *Handler) setActive(c *gin.Context) {
 	if !ok {
 		return
 	}
-	u, err := h.svc.SetActive(c, actor(c), id, flag == 1, force == "1")
+	u, err := h.svc.SetActive(c, httpx.PrincipalOf(c), id, flag == 1, force == "1")
 	h.writeUser(c, http.StatusOK, u, err)
 }
 
@@ -136,7 +136,7 @@ func (h *Handler) deleteUser(c *gin.Context) {
 	if !ok {
 		return
 	}
-	u, err := h.svc.Delete(c, actor(c), id, force == "1")
+	u, err := h.svc.Delete(c, httpx.PrincipalOf(c), id, force == "1")
 	h.writeUser(c, http.StatusOK, u, err)
 }
 
@@ -149,7 +149,7 @@ func (h *Handler) assignMember(c *gin.Context) {
 	if !ok {
 		return
 	}
-	u, err := h.svc.AssignOrganization(c, actor(c), *httpx.IntValue(body, "user_id"), orgID)
+	u, err := h.svc.AssignOrganization(c, httpx.PrincipalOf(c), *httpx.IntValue(body, "user_id"), orgID)
 	h.writeUser(c, http.StatusCreated, u, err)
 }
 
@@ -161,7 +161,7 @@ func (h *Handler) unassignMember(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.svc.UnassignOrganization(c, actor(c), userID); err != nil {
+	if err := h.svc.UnassignOrganization(c, httpx.PrincipalOf(c), userID); err != nil {
 		errmap.Write(c, err)
 		return
 	}
