@@ -3,7 +3,7 @@
 ## Status
 Accepted
 
-ADR-006 の「5. エラーハンドリング」（`DomainError` の例）を置き換える。
+ADR-006 の「5. エラーハンドリング」（`DomainError` の例）を置き換える。新しい API（`/api/v3`）の応答の形は ADR-018。
 
 ## Context
 - リクエストの処理で DB などが失敗すると、エラーはそのまま（`return err`）返り、ログには元のエラーの文字列だけが残っていた。どのユースケースの、どの操作で失敗したかが分からなかった。
@@ -61,7 +61,7 @@ func (r *Accounts) FindByID(ctx context.Context, id domain.ID) (_ *domain.Accoun
   - 形の誤り（422）: `{"detail":[{"type","loc":["body","<項目>"],"msg","input"}]}`
   - 値の誤り（400）: `{"detail":[{"name":"<項目>","type","msg"}]}`
   - それ以外: `{"detail":"[<コード>] <メッセージ>"}`
-- 新しい API（OIDC など）で形式を変えるときは、そのときに決める（例: RFC 9457 の Problem Details に、項目ごとの `field` と `code` を足す）。変えるのは `errmap` だけで、domain と app は変えない。
+- 新しい API（`/api/v3`）の形式は ADR-018 で決めた（RFC 9457 の Problem Details に、項目ごとの `field` と `code` を足す）。変えるのは `errmap` と `platform/httpx` だけで、domain と app は変えない。
 
 ### 5. 中断（context）を下まで届ける
 

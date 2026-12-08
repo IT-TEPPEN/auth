@@ -83,7 +83,7 @@ Accepted（2026-12）
 
 ### 7. API と画面
 
-- API は、今の管理者の操作（`PATCH /api/users/{id}/admin/{is_admin}`）と同じ並びに置く。新しい API の形（`docs/design-concerns.md` の 3）が決まったら、そちらに合わせる。
+- API は、今の管理者の操作（`PATCH /api/users/{id}/admin/{is_admin}`）と同じ並びに置く。新しい API の形（ADR-018 の `/api/v3`）に移すときは、ADR-018 の 2 のとおり `v3` に新しく作る。
 - 画面は、管理者のユーザー一覧に、状態・無効にする・有効に戻す・削除するを足す。システムユーザーの画面に、管理者の一覧と、足す・外すを足す。
 - 監査ログ（ADR-012）には、`users:deactivate`・`users:reactivate`・`users:delete`・`system_users:add_manager`・`system_users:remove_manager` と、強制で止めたシステムユーザーの `system_users:deactivate`・`system_users:delete` を記録する（名前の付け方は ADR-012 の「操作の名前」）。
   - 無効にしたときの `details` には、状態の変更前と変更後に加えて、取り消したリフレッシュセッションの数（`revoked_sessions`）を残す。セッションごとの記録（`sessions:delete`）は出さない。
