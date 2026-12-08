@@ -27,8 +27,8 @@ jobs:
           cache: npm
           cache-dependency-path: clients/react-auth/package-lock.json
       - run: npm ci --no-audit --no-fund
-      # Only what the apps install (high or critical fail). The dev tools are checked once they are
-      # upgraded, see docs/follow-ups.md.
+      # Only what the apps install (high or critical fail). The unused eslint set is checked once it is
+      # set up or removed, see docs/follow-ups.md.
       - run: npm audit --omit=dev --audit-level=high
       - run: npx tsc --noEmit -p .
       - run: npm test
