@@ -31,18 +31,17 @@ export function P_AccessKey_DeleteButton(props: {
         })
         .then((res) => {
           if (res.isError) {
-            alert(`Error: ${res.message}`);
+            alert(`アクセスキーを削除できませんでした。\n${res.message}`);
             return;
           }
           props.mutate();
-          alert("Access key deleted successfully");
         });
     }
   };
 
   return (
     <button
-      className="px-2 py-1 text-sm bg-red-500 text-white rounded-sm"
+      className="whitespace-nowrap rounded border border-red-300 px-2 py-0.5 text-xs text-red-700 hover:bg-red-50"
       onClick={handleDelete}
     >
       削除

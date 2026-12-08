@@ -45,6 +45,7 @@ export class SystemUserAdapter implements ISystemUserAdapter {
             id: user.id,
             username: user.username,
             ownerId: user.owner_id,
+            managerIds: user.manager_ids,
             isActive: user.is_active,
             applications: user.applications,
             applicationUrls: user.application_urls,
@@ -220,6 +221,70 @@ export class SystemUserAdapter implements ISystemUserAdapter {
           data: this.__convertResponseToSystemUser(res.data),
         };
       });
+  }
+
+  setActive(args: {
+    id: string;
+    isActive: boolean;
+  }): Promise<ResponseResult<SystemUser>> {
+    const url = `${this.baseUrl}/api/v2/system-users/${args.id}/active/${args.isActive ? 1 : 0}`;
+
+    return requests
+      .patch<IResponseSystemUserDetail, undefined>(url, undefined)
+      .then((res) => ({
+        isError: false as const,
+        data: this.__convertResponseToSystemUser(res.data),
+      }))
+      .catch((err: AxiosError<IResponseError>) => this.__changeError(err));
+  }
+
+  addManager(args: {
+    id: string;
+    userId: number;
+  }): Promise<ResponseResult<SystemUser>> {
+    const url = `${this.baseUrl}/api/v2/system-users/${args.id}/managers`;
+
+    return requests
+      .post<IResponseSystemUserDetail, { user_id: number }>(url, {
+        user_id: args.userId,
+      })
+      .then((res) => ({
+        isError: false as const,
+        data: this.__convertResponseToSystemUser(res.data),
+      }))
+      .catch((err: AxiosError<IResponseError>) => this.__changeError(err));
+  }
+
+  removeManager(args: {
+    id: string;
+    userId: number;
+  }): Promise<ResponseResult<SystemUser>> {
+    const url = `${this.baseUrl}/api/v2/system-users/${args.id}/managers/${args.userId}`;
+
+    return requests
+      .delete<IResponseSystemUserDetail>(url)
+      .then((res) => ({
+        isError: false as const,
+        data: this.__convertResponseToSystemUser(res.data),
+      }))
+      .catch((err: AxiosError<IResponseError>) => this.__changeError(err));
+  }
+
+  // The API explains each refusal (not allowed, the last active manager, ...) in detail.
+  private __changeError(err: AxiosError<IResponseError>): ResponseResult<SystemUser> {
+    if (isAxiosError(err) && err.response) {
+      const detail = err.response.data?.detail;
+      const message = typeof detail === "string" ? detail : "Unknown error";
+      switch (err.response.status) {
+        case 401:
+          return { isError: true, type: "NotSignedIn", message };
+        case 403:
+          return { isError: true, type: "NotAllowed", message };
+        default:
+          return { isError: true, type: "Other", message };
+      }
+    }
+    return { isError: true, type: "Other", message: "Unknown error" };
   }
 
   generateAccessKey(args: {
@@ -398,6 +463,7 @@ export class SystemUserAdapter implements ISystemUserAdapter {
       id: res.id,
       username: res.username,
       ownerId: res.owner_id,
+      managerIds: res.manager_ids,
       isActive: res.is_active,
       applications: res.applications,
       applicationUrls: res.application_urls,

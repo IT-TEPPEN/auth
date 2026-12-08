@@ -11,12 +11,12 @@ export function P_SystemUser_Delete(props: {
   return (
     <button
       type="button"
-      className="rounded-md bg-red-500 text-white px-4 py-2 hover:bg-red-600"
+      className="rounded-md border border-red-300 bg-white px-3 py-1.5 text-sm text-red-700 hover:bg-red-50"
       onClick={() => {
         usecase.delete({ systemUser, mutate: props.mutate });
       }}
     >
-      Delete
+      削除
     </button>
   );
 }

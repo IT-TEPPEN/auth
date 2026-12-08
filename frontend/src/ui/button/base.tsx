@@ -36,10 +36,6 @@ export type TTvButtonDesign = Exclude<
   undefined
 >;
 
-export function UI_Button_Base(props: TPropsButton) {
-  return (
-    <button className={tvButtonDesign(props.design)} onClick={props.onClick}>
-      {props.children}
-    </button>
-  );
+export function UI_Button_Base({ design, ...props }: TPropsButton) {
+  return <button {...props} className={tvButtonDesign(design)} />;
 }

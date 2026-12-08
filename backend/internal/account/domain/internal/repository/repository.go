@@ -12,9 +12,10 @@ import (
 type Repository interface {
 	// NextID issues the ID before the entity is created.
 	NextID(ctx context.Context) (value.ID, error)
-	// FindByEmail ignores case (addresses are unique without regard to case) and returns nil if not found.
+	// FindByEmail ignores case (addresses are unique without regard to case) and deleted accounts, whose
+	// addresses are free for new ones. It returns nil if not found.
 	FindByEmail(ctx context.Context, email string) (*model.Account, error)
-	// FindByID returns nil if not found.
+	// FindByID returns deleted accounts too, and nil if not found.
 	FindByID(ctx context.Context, id value.ID) (*model.Account, error)
 	// Create returns model.ErrDuplicateEmail or model.ErrDuplicateEmployeeNum on duplicates.
 	Create(ctx context.Context, a *model.Account) error
@@ -34,12 +35,14 @@ type PasswordTokens interface {
 	// Find returns an unexpired token with one of the purposes, or nil.
 	Find(ctx context.Context, secret value.TokenSecret, purposes ...value.PasswordTokenPurpose) (*model.PasswordToken, error)
 	Delete(ctx context.Context, secret value.TokenSecret) error
+	DeleteAll(ctx context.Context, account value.ID) error
 }
 
 // One code per account.
 type VerificationCodes interface {
 	Find(ctx context.Context, id value.ID) (*model.VerificationCode, error)
 	Save(ctx context.Context, c *model.VerificationCode) error
+	Delete(ctx context.Context, account value.ID) error
 }
 
 // UserFilter selects accounts that have a profile. Empty fields do not filter.
@@ -49,5 +52,8 @@ type UserFilter struct {
 	OrganizationID *value.OrganizationID
 	OnlyUnassigned bool
 	ExcludeEmail   *string
-	Status         *value.AccountStatus
+	// Status nil matches every status.
+	Status *value.AccountStatus
+	// WithoutProfile includes accounts that have no profile yet, which lists leave out.
+	WithoutProfile bool
 }

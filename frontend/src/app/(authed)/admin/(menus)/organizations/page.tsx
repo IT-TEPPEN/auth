@@ -1,3 +1,4 @@
+import { AdminPageHeading } from "../page-heading";
 import F_FormAddOrganization from "./f-form-add-organization";
 import F_SettingOrganization from "./f-setting-organization";
 import F_Organizations_Table from "@/features/organizations/f-organizations-table";
@@ -24,10 +25,12 @@ export default function OrganizationsListPage() {
         />
       </P_Organization_Sidebar>
 
-      <div className="flex justify-end">
-        <P_Organization_OpenModal_AddOrganization />
-      </div>
-      <div className="mt-3">
+      <AdminPageHeading
+        title="組織"
+        description="組織の行を押すと、所属するユーザーと設定を横に開きます。"
+        action={<P_Organization_OpenModal_AddOrganization />}
+      />
+      <div className="mt-5">
         <F_Organizations_Table />
       </div>
     </>

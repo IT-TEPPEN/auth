@@ -14,6 +14,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/pgtest"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal/principaltest"
 	"github.com/IT-TEPPEN/auth/internal/session/app"
 	"github.com/IT-TEPPEN/auth/internal/session/domain"
 	"github.com/IT-TEPPEN/auth/internal/session/infra"
@@ -211,25 +212,25 @@ func TestTokensForAnotherApplication(t *testing.T) {
 	if _, err := svc.Issue(ctx, 7); err != nil {
 		t.Fatal(err)
 	}
-	mine, err := svc.Sessions(ctx, app.Actor{AccountID: 7}, false)
+	mine, err := svc.Sessions(ctx, principaltest.User(7, false), false)
 	if err != nil || len(mine) != 2 || mine[0].Audience != "other_app" || mine[0].Owner == nil || mine[0].Owner.Email != "a@example.com" {
 		t.Fatalf("Sessions = %+v, %v", mine, err)
 	}
-	if _, err := svc.Sessions(ctx, app.Actor{AccountID: 7}, true); !errors.Is(err, app.ErrNotAllowedListAll) {
+	if _, err := svc.Sessions(ctx, principaltest.User(7, false), true); !errors.Is(err, app.ErrNotAllowedListAll) {
 		t.Errorf("everyone, not admin: %v", err)
 	}
 
 	// Removing by key only touches the actor's own sessions.
-	if err := svc.RemoveMySession(ctx, app.Actor{AccountID: 8}, mine[0].Key); err != nil {
+	if err := svc.RemoveMySession(ctx, principaltest.User(8, false), mine[0].Key); err != nil {
 		t.Fatal(err)
 	}
-	if left, _ := svc.Sessions(ctx, app.Actor{AccountID: 7}, false); len(left) != 2 {
+	if left, _ := svc.Sessions(ctx, principaltest.User(7, false), false); len(left) != 2 {
 		t.Errorf("someone else's key removed a session: %d left", len(left))
 	}
-	if err := svc.RemoveMySession(ctx, app.Actor{AccountID: 7}, mine[0].Key); err != nil {
+	if err := svc.RemoveMySession(ctx, principaltest.User(7, false), mine[0].Key); err != nil {
 		t.Fatal(err)
 	}
-	if left, _ := svc.Sessions(ctx, app.Actor{AccountID: 7}, false); len(left) != 1 {
+	if left, _ := svc.Sessions(ctx, principaltest.User(7, false), false); len(left) != 1 {
 		t.Errorf("after removal: %d left", len(left))
 	}
 	// Only the removal that deleted something is recorded.

@@ -1,4 +1,5 @@
 import { F_Ogp_SiteTable } from "@/features/ogp/site-table";
+import { AdminPageHeading } from "../page-heading";
 import F_FormAddSite from "./f-form-add-site";
 import {
   P_Site_Modal,
@@ -14,11 +15,13 @@ export default function SiteSettingPage() {
         }}
       />
 
-      <div className="flex justify-end">
-        <P_Site_OpenModal_Add />
-      </div>
+      <AdminPageHeading
+        title="連携サイト"
+        description="ホーム画面に並ぶ、この認証を使うサイトです。"
+        action={<P_Site_OpenModal_Add />}
+      />
 
-      <div className="mt-3">
+      <div className="mt-5">
         <F_Ogp_SiteTable />
       </div>
     </>

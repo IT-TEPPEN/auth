@@ -49,11 +49,6 @@ func (h *Handler) Register(api *gin.RouterGroup) {
 	h.registerUsers(api)
 }
 
-func actor(c *gin.Context) app.Actor {
-	p := httpx.PrincipalOf(c)
-	return app.Actor{AccountID: p.AccountID, IsAdmin: p.IsAdmin}
-}
-
 func (h *Handler) signUp(c *gin.Context) {
 	body, ok := httpx.BindBody(c, httpx.Field{Name: "password", Required: true}, httpx.Field{Name: "email", Required: true})
 	if !ok {
@@ -97,7 +92,7 @@ func (h *Handler) createUser(c *gin.Context) {
 	if !ok {
 		return
 	}
-	a, err := h.svc.CreateUser(c, actor(c), domain.NewUserInput{
+	a, err := h.svc.CreateUser(c, httpx.PrincipalOf(c), domain.NewUserInput{
 		Email: body["email"],
 		ProfileInput: domain.ProfileInput{
 			EmployeeNum: body["employee_num"], LastName: body["last_name"],
@@ -112,7 +107,7 @@ func (h *Handler) createUser(c *gin.Context) {
 }
 
 func (h *Handler) sendVerificationCode(c *gin.Context) {
-	if err := h.svc.SendVerificationCode(c, actor(c)); err != nil {
+	if err := h.svc.SendVerificationCode(c, httpx.PrincipalOf(c)); err != nil {
 		errmap.Write(c, err)
 		return
 	}
@@ -124,13 +119,13 @@ func (h *Handler) verifyEmail(c *gin.Context) {
 	if !ok {
 		return
 	}
-	a := actor(c)
+	a := httpx.PrincipalOf(c)
 	if err := h.svc.VerifyEmail(c, a, body["code"]); err != nil {
 		errmap.Write(c, err)
 		return
 	}
 	// Reissue the tokens so that they carry the verified flag.
-	if err := h.sessions.StartSession(c, a.AccountID); err != nil {
+	if err := h.sessions.StartSession(c, a.AccountID()); err != nil {
 		errmap.Write(c, err)
 		return
 	}
@@ -177,7 +172,7 @@ func (h *Handler) updatePassword(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.svc.UpdatePassword(c, actor(c), body["password"], body["new_password"]); err != nil {
+	if err := h.svc.UpdatePassword(c, httpx.PrincipalOf(c), body["password"], body["new_password"]); err != nil {
 		errmap.Write(c, err)
 		return
 	}

@@ -10,6 +10,7 @@ import (
 
 type (
 	Transactor   = port.Transactor
+	AuditLog     = port.AuditLog
 	Locker       = port.Locker
 	Names        = port.Names
 	NameHistory  = port.NameHistory
@@ -22,7 +23,6 @@ type (
 type (
 	Service = usecase.Service
 	Deps    = usecase.Deps
-	Actor   = usecase.Actor
 	Detail  = usecase.Detail
 )
 

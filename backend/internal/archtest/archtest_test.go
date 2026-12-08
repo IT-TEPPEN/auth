@@ -149,6 +149,8 @@ var appPlatform = map[string]bool{
 	module + "/internal/platform/secret":  true,
 	module + "/internal/platform/derrors": true,
 	module + "/internal/platform/audit":   true,
+	// principal is who makes the request (ADR-019); use cases check permissions with it.
+	module + "/internal/platform/principal": true,
 }
 
 // isExternal reports whether imp is a third-party package (not the standard library or this module).
@@ -265,6 +267,8 @@ func TestRulesDetectViolations(t *testing.T) {
 		{"account/app", "platform/database", false},
 		{"account/app", "platform/derrors", true},
 		{"account/app/internal/usecase", "platform/derrors", true},
+		{"account/app/internal/usecase", "platform/principal", true},
+		{"account/domain", "platform/principal", false},
 		{"platform/mail", "account/domain", false},
 		{"account/app", "account/domain/internal/model", false},
 		{"account/infra", "account/domain/internal/value", false},

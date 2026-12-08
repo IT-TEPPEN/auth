@@ -1,6 +1,7 @@
 # API の仕様
 
 - OpenAPI: [`backend/internal/platform/httpx/fastapi/openapi.json`](../../backend/internal/platform/httpx/fastapi/openapi.json)。サーバーが `/openapi.json` で返す（`/docs`・`/redoc` も同じ）。今は 1.0 からある API だけが載っている
+- 新しい形の API（`/api/v3`。[ADR-018](../../adr/018-new-api-shape.md)）の OpenAPI: [`backend/internal/platform/httpx/v3/openapi.json`](../../backend/internal/platform/httpx/v3/openapi.json)。サーバーが `/api/v3/openapi.json` で返す。手で書き、`go test ./...` がルートと突き合わせる
 - 細かい動き（エラーメッセージ、権限、メール送信など）は [`apitest`](../../apitest/)（HTTP だけで外から確かめるテスト）が正解になる
 
 ## エンドポイント一覧
@@ -41,12 +42,13 @@
 
 | メソッド | パス | 認証 | 内容 |
 | --- | --- | --- | --- |
-| GET | `/api/users` | なし | ユーザー一覧（`user_id` 複数指定、`email`、`only_before_assign`、`status` で絞り込み。`status` は `active`（既定）か `deactivated`） |
-| GET | `/api/users/{id}` | なし | ユーザーの詳細。無効にしたユーザーも返す。状態は `status`（`active`・`deactivated`） |
+| GET | `/api/users` | なし | ユーザー一覧（`user_id` 複数指定、`email`、`only_before_assign`、`status`（`active`（既定）・`deactivated`・`deleted`）で絞り込み） |
+| GET | `/api/users/{id}` | なし | ユーザーの詳細。無効・削除したユーザーも返し、状態は `status`（`active`・`deactivated`・`deleted`） |
 | POST | `/api/users` | Cookie | サインアップ後のユーザー情報（社員番号・氏名など）の登録 |
 | PATCH | `/api/users` | Cookie | 自分のユーザー情報の更新 |
 | PATCH | `/api/users/{id}/admin/{is_admin}` | Cookie（管理者） | 管理者権限の付与・解除 |
-| PATCH | `/api/users/{id}/active/{is_active}` | Cookie（管理者） | ユーザーを無効にする（`0`）・有効に戻す（`1`）。それ以外の値は 422。無効にすると、そのユーザーのリフレッシュセッションをすべて取り消す（ADR-013） |
+| PATCH | `/api/users/{id}/active/{is_active}` | Cookie（管理者） | 無効にする（`0`）・有効に戻す（`1`）。それ以外の値は 422。ADR-013。そのユーザーだけが管理する（ほかに有効な管理者のいない）動いているシステムユーザーがあれば、409（UAU020）で断り、`system_users`（`id`・`username`）を返す。`?force=1` で、それらのシステムユーザーも止める（有効に戻しても、システムユーザーは止まったまま） |
+| DELETE | `/api/users/{id}` | Cookie（管理者） | 削除（論理削除。ADR-013）。行と ID は残り、詳細は `status: "deleted"` で返す。メールアドレスと社員番号は空き、同じ人を新しい ID で作り直せる。戻せない。そのユーザーだけが管理する（ほかに有効な管理者のいない）システムユーザーがあれば、止まっているものも含めて 409（UAU020）で断り、`system_users` を返す。`?force=1` で、それらをアクセスキーごと削除する。ほかのシステムユーザーからは、管理者として外す |
 
 ユーザーと組織の参照 API は、`teppen-fastauth`（`authentication/libs/fastauth`）が認証なしで呼んでいる。
 認証を必須にするかは保留中。
@@ -91,7 +93,9 @@
 | --- | --- | --- | --- |
 | GET | `/api/v2/system-users` | Cookie | 一覧（`owner_id`、`is_active`、`is_deleted` で絞り込み） |
 | POST | `/api/v2/system-users` | Cookie | 作成 |
-| GET / PATCH / DELETE | `/api/v2/system-users/{system_user_id}` | Cookie | 詳細・名前の更新・削除（更新と削除は所有者か管理者） |
+| GET / PATCH / DELETE | `/api/v2/system-users/{system_user_id}` | Cookie | 詳細・名前の更新・削除（変更はシステムユーザーの管理者か、管理者。応答に `manager_ids`） |
+| PATCH | `/api/v2/system-users/{system_user_id}/active/{is_active}` | Cookie | システムユーザーを止める（`0`）・動かす（`1`）。止めている間は、アクセスキーでトークンを取れない。変更はシステムユーザーの管理者か、管理者 |
+| POST / DELETE | `/api/v2/system-users/{system_user_id}/managers`・`…/managers/{user_id}` | Cookie | システムユーザーの管理者を足す（本文 `{"user_id": n}`。有効なユーザーだけ）・外す（有効な管理者がいなくなるなら断る）。ADR-013 |
 | POST / DELETE | `/api/v2/system-users/{system_user_id}/application-urls` | Cookie | アプリケーション URL の追加・削除 |
 | GET / POST | `/api/v2/system-users/{system_user_id}/access-keys` | Cookie | アクセスキーの一覧・作成（作成時だけキーの値を返す） |
 | GET / PATCH / DELETE | `/api/v2/system-users/{system_user_id}/access-keys/{access_key_id}` | Cookie | アクセスキーの詳細・有効無効の切り替え・削除 |
@@ -101,9 +105,43 @@
 `docs/api/v2` の設計書（`authentication` リポジトリ）にある `grant_type=temporary_token` は実装されていない。
 実装の動きを正とする。
 
+### 監査ログ（`/api/audit-events`。やめる予定）
+
+管理者の画面のための API（1.2.0）。Python 版にはない。**やめる予定**：同じものを `/api/v3/audit-events` に作り、画面もそちらを使う（ADR-018 の 7）。2.0.0 でなくす。応答には `Deprecation` ヘッダー（RFC 9745）と、移る先を示す `Link: </api/v3/audit-events>; rel="successor-version"` が付き、呼ばれるたびにアプリのログに `"deprecated": true` の行が出る。
+
+| メソッド | パス | 認証 | 内容 |
+| --- | --- | --- | --- |
+| GET | `/api/audit-events` | Cookie（管理者） | 一覧。新しい順に 100 件ずつ。次のページは、応答の `next_before_id` を `before_id` に渡す（最後のページでは `null`） |
+| GET | `/api/audit-events/export` | Cookie（管理者） | 同じ条件で CSV（UTF-8、BOM 付き）を返す。最大 10,000 件（超えると `UAL004`）。書き出したことを監査ログに残す |
+
+絞り込みのクエリ（どれも省略可）：
+
+| クエリ | 内容 |
+| --- | --- |
+| `from`・`to` | 期間。RFC 3339（例：`2026-12-01T00:00:00+09:00`）。`from` は含み、`to` は含まない |
+| `actor_type`・`actor_id` | 誰が。`actor_type` は `user`・`system_user`・`anonymous`・`system` |
+| `action` | 操作。`users:create` のように 1 つ、または `users:` のようにコロンで終えるとそのリソースの操作すべて |
+| `target_type`・`target_id` | 何に対して（`users` と ID など） |
+| `result` | `success`・`failure`・`denied` |
+| `before_id` | ページ送り |
+
+各行には、記録した項目（[監査ログの操作の一覧](../audit-log.md)）に加えて、actor と対象がユーザーなら、そのメールアドレスと氏名（`actor_email`・`actor_name`・`target_email`・`target_name`）が付く。
+CSV では、`=`・`+`・`-`・`@` などで始まる値の先頭に `'` を付ける（表計算ソフトが式として実行しないように。ブラウザの種類や、サインインに失敗したときのメールアドレスは誰でも入れられるため）。時刻は日本時間（`+09:00`）。
+
+### 新しい形の API（`/api/v3`）
+
+[ADR-018](../../adr/018-new-api-shape.md) の形で答える。エラーは下の「`/api/v3` のエラーの形」、一覧は `{"items": [...], "next_cursor": ...}`（次のページは `?cursor=<next_cursor>`、最後のページでは `null`）。
+エンドポイントの詳しい形は、上の OpenAPI を見る。
+
+| メソッド | パス | 認証 | 内容 |
+| --- | --- | --- | --- |
+| GET | `/api/v3/openapi.json` | なし | `/api/v3` の仕様書 |
+| GET | `/api/v3/audit-events` | Cookie（管理者） | 監査ログの一覧。絞り込みのクエリは `/api/audit-events` と同じ。ページ送りは `cursor` |
+| GET | `/api/v3/audit-events/export` | Cookie（管理者） | 監査ログの CSV。`/api/audit-events/export` と同じ |
+
 ## エラーの形
 
-FastAPI の形に合わせる。
+`/api/v3` 以外は、FastAPI の形に合わせる。
 
 ```json
 // 業務エラー（400 / 401 / 403 / 404 / 409）: 先頭にエラーコードが付く
@@ -115,6 +153,29 @@ FastAPI の形に合わせる。
 // クエリパラメータの欠落など（422）: FastAPI 標準の形
 {"detail": [{"loc": ["query", "url"], "type": "missing", "msg": "Field required", "input": null}]}
 ```
+
+### `/api/v3` のエラーの形
+
+RFC 9457 の `application/problem+json`（ADR-018 の 3）。401・404・405・500 も同じ形。呼ぶ側は `code` で分岐する（`detail` の文章は変わることがある）。
+
+```json
+// 業務エラー: code は上の形の [コード] と同じ一覧
+{"type": "about:blank", "title": "Forbidden", "status": 403, "code": "UAL001",
+ "detail": "監査ログの閲覧が許可されていません。", "request_id": "4f1c…"}
+
+// 入力の誤り（400）: 形の誤りも値の誤りも、すべての項目をまとめて返す
+{"type": "about:blank", "title": "Bad Request", "status": 400, "code": "UCM001", "detail": "入力に誤りがあります。",
+ "request_id": "4f1c…",
+ "errors": [{"in": "query", "field": "from", "code": "invalid_format", "message": "日時は RFC 3339（例：2026-12-01T00:00:00+09:00）で指定してください。"}]}
+```
+
+| `code` | ステータス | いつ |
+| --- | --- | --- |
+| `UCM001` | 400 | 入力の誤り（`errors` に項目ごと） |
+| `UCM002` | 404 | `/api/v3` の下に、そのパスがない |
+| `UCM003` | 405 | そのメソッドがない（`Allow` ヘッダーに使えるメソッド） |
+| `UCM004` | 500 | サーバーの中の失敗 |
+| そのほか | | 各 API のエラーコード（`UTK102`・`UAL001` など） |
 
 ## 設定（環境変数）
 
@@ -142,4 +203,4 @@ API は **ポート 8000** で待ち受ける。
 
 Go 版だけの設定:
 - `SMTP_TLS_VERIFY=true` で、STARTTLS のときに SMTP サーバーの証明書を検証する（既定では検証しない）。
-- `LOG_FORMAT` でログの形を選ぶ。`text`（既定）か `json`。それ以外の値では起動しない（ADR-012）。
+- `LOG_FORMAT` でログの形を選ぶ。`json`（既定）か `text`。それ以外の値では起動しない（ADR-012）。既定は 1.2.x までは `text` だった。テキストのログのままにしたい環境は `LOG_FORMAT=text` を指定する。

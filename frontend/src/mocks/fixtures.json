@@ -366,7 +366,10 @@
         "is_active": true,
         "owner_id": 2,
         "updated_at": "2026-11-01T09:00:00Z",
-        "username": "report-job"
+        "username": "report-job",
+        "manager_ids": [
+          2
+        ]
       },
       {
         "application_urls": [
@@ -380,7 +383,10 @@
         "is_active": true,
         "owner_id": 2,
         "updated_at": "2026-11-01T09:00:00Z",
-        "username": "batch-server"
+        "username": "batch-server",
+        "manager_ids": [
+          2
+        ]
       }
     ],
     "total_count": 2
@@ -396,7 +402,10 @@
       "is_active": true,
       "owner_id": 2,
       "updated_at": "2026-11-01T09:00:00Z",
-      "username": "report-job"
+      "username": "report-job",
+      "manager_ids": [
+        2
+      ]
     },
     "sysuser-8J1YBpZn": {
       "access_keys": [
@@ -430,7 +439,10 @@
       "is_active": true,
       "owner_id": 2,
       "updated_at": "2026-11-01T09:00:00Z",
-      "username": "batch-server"
+      "username": "batch-server",
+      "manager_ids": [
+        2
+      ]
     }
   },
   "accessKeys": {
@@ -455,5 +467,91 @@
         "name": "検証用"
       }
     ]
-  }
+  },
+  "auditEvents": [
+    {
+      "id": 4,
+      "occurred_at": "2026-12-03T01:00:00Z",
+      "actor_type": "user",
+      "actor_id": "2",
+      "actor_email": "yamada@example.com",
+      "actor_name": "山田 太郎",
+      "action": "users:deactivate",
+      "target_type": "users",
+      "target_id": "1",
+      "target_email": "admin@example.com",
+      "target_name": "admin admin",
+      "result": "denied",
+      "reason": "not_allowed",
+      "ip": "10.0.0.2",
+      "user_agent": "Mozilla/5.0",
+      "request_id": "r4",
+      "trace_id": "t4",
+      "details": {}
+    },
+    {
+      "id": 3,
+      "occurred_at": "2026-12-02T01:00:00Z",
+      "actor_type": "user",
+      "actor_id": "1",
+      "actor_email": "admin@example.com",
+      "actor_name": "admin admin",
+      "action": "sites:create",
+      "target_type": "sites",
+      "target_id": "3",
+      "target_email": null,
+      "target_name": null,
+      "result": "success",
+      "reason": null,
+      "ip": "10.0.0.1",
+      "user_agent": "Mozilla/5.0",
+      "request_id": "r3",
+      "trace_id": "t3",
+      "details": {
+        "url": "https://example.com/"
+      }
+    },
+    {
+      "id": 2,
+      "occurred_at": "2026-12-01T02:00:00Z",
+      "actor_type": "user",
+      "actor_id": "2",
+      "actor_email": "yamada@example.com",
+      "actor_name": "山田 太郎",
+      "action": "auth:sign_in",
+      "target_type": "users",
+      "target_id": "2",
+      "target_email": "yamada@example.com",
+      "target_name": "山田 太郎",
+      "result": "success",
+      "reason": null,
+      "ip": "10.0.0.2",
+      "user_agent": "Mozilla/5.0",
+      "request_id": "r2",
+      "trace_id": "t2",
+      "details": {}
+    },
+    {
+      "id": 1,
+      "occurred_at": "2026-12-01T01:00:00Z",
+      "actor_type": "anonymous",
+      "actor_id": null,
+      "actor_email": null,
+      "actor_name": null,
+      "action": "auth:sign_in",
+      "target_type": "users",
+      "target_id": "2",
+      "target_email": "yamada@example.com",
+      "target_name": "山田 太郎",
+      "result": "failure",
+      "reason": "incorrect_password",
+      "ip": "10.0.0.9",
+      "user_agent": "curl/8.0",
+      "request_id": "r1",
+      "trace_id": "t1",
+      "details": {
+        "email": "yamada@example.com"
+      }
+    }
+  ]
 }

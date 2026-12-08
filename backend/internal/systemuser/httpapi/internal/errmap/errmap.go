@@ -17,6 +17,10 @@ import (
 var errorCodes = []httpx.ErrorCode{
 	{Err: domain.ErrDuplicateName, Status: http.StatusConflict, Code: "USU003", Message: "指定されたユーザ名は既に登録されています。"},
 	{Err: app.ErrNotFound, Status: http.StatusNotFound, Code: "USU004", Message: "指定されたIDのシステムユーザは存在しません。"},
+	{Err: app.ErrManagerNotFound, Status: http.StatusNotFound, Code: "USU005", Message: "管理者に追加するユーザが存在しないか、無効です。"},
+	{Err: domain.ErrNotManager, Status: http.StatusNotFound, Code: "USU006", Message: "指定されたユーザはシステムユーザの管理者ではありません。"},
+	{Err: domain.ErrLastManager, Status: http.StatusBadRequest, Code: "USU007", Message: "最後の管理者は外せません。"},
+	{Err: app.ErrNoActiveManagerLeft, Status: http.StatusBadRequest, Code: "USU008", Message: "有効な管理者がいなくなるため外せません。"},
 	{Err: domain.ErrAccessKeyNotFound, Status: http.StatusNotFound, Code: "USU201", Message: "指定されたIDのアクセスキーは存在しません。"},
 	{Err: domain.ErrHasAccessKeys, Status: http.StatusBadRequest, Code: "USU202", Message: "アクセスキーを持つシステムユーザは削除できません。"},
 	{Err: app.ErrNotAllowedDelete, Status: http.StatusForbidden, Code: "USU305", Message: "システムユーザの削除は許可されていません。"},

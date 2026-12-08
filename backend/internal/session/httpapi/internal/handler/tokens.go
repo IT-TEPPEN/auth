@@ -20,11 +20,6 @@ func (h *Handler) registerTokens(api *gin.RouterGroup) {
 	api.DELETE("/tokens/my/key/:key_id", h.RequireSignIn(), h.removeMySession)
 }
 
-func actor(c *gin.Context) app.Actor {
-	p := httpx.PrincipalOf(c)
-	return app.Actor{AccountID: p.AccountID, IsAdmin: p.IsAdmin}
-}
-
 // bearer answers 403 like FastAPI's HTTPBearer: "Not authenticated" without credentials,
 // "Invalid authentication credentials" for another scheme.
 func bearer(c *gin.Context) (string, bool) {
@@ -53,7 +48,7 @@ func (h *Handler) issueForApplication(c *gin.Context) {
 	if !ok {
 		return
 	}
-	tokens, err := h.svc.IssueForApplication(c, actor(c).AccountID, usecase)
+	tokens, err := h.svc.IssueForApplication(c, httpx.PrincipalOf(c).AccountID(), usecase)
 	h.writeTokens(c, tokens, err)
 }
 
@@ -84,7 +79,7 @@ func (h *Handler) listAllSessions(c *gin.Context) { h.listSessions(c, true) }
 func (h *Handler) listMySessions(c *gin.Context) { h.listSessions(c, false) }
 
 func (h *Handler) listSessions(c *gin.Context, everyone bool) {
-	views, err := h.svc.Sessions(c, actor(c), everyone)
+	views, err := h.svc.Sessions(c, httpx.PrincipalOf(c), everyone)
 	if err != nil {
 		errmap.Write(c, err)
 		return
@@ -97,7 +92,7 @@ func (h *Handler) listSessions(c *gin.Context, everyone bool) {
 }
 
 func (h *Handler) removeMySession(c *gin.Context) {
-	if err := h.svc.RemoveMySession(c, actor(c), c.Param("key_id")); err != nil {
+	if err := h.svc.RemoveMySession(c, httpx.PrincipalOf(c), c.Param("key_id")); err != nil {
 		errmap.Write(c, err)
 		return
 	}

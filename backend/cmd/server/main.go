@@ -28,6 +28,8 @@ import (
 	accountapp "github.com/IT-TEPPEN/auth/internal/account/app"
 	accounthttp "github.com/IT-TEPPEN/auth/internal/account/httpapi"
 	accountinfra "github.com/IT-TEPPEN/auth/internal/account/infra"
+	auditapp "github.com/IT-TEPPEN/auth/internal/audit/app"
+	audithttp "github.com/IT-TEPPEN/auth/internal/audit/httpapi"
 	auditinfra "github.com/IT-TEPPEN/auth/internal/audit/infra"
 	orgapp "github.com/IT-TEPPEN/auth/internal/organization/app"
 	orghttp "github.com/IT-TEPPEN/auth/internal/organization/httpapi"
@@ -116,6 +118,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	members := &memberReader{}
 	organizations := orgapp.NewService(orgapp.Deps{
 		Tx:            db,
+		Audit:         auditLog,
 		Locker:        db,
 		Organizations: orginfra.NewOrganizations(db),
 		History:       orginfra.NewNames(db),
@@ -123,6 +126,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	})
 
 	revoker := &sessionRevoker{}
+	managed := &managedSystemUsers{}
 	accounts := accountapp.NewService(accountapp.Deps{
 		Tx:             db,
 		Locker:         db,
@@ -136,11 +140,15 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		APHost:         cfg.Mail.APHost,
 		Organizations:  organizationDirectory{organizations: organizations},
 		Sessions:       revoker,
+		SystemUsers:    managed,
 		AdminEmail:     cfg.AdminEmail,
 	})
 	members.accounts = accounts
 
-	systemUsers := systemuserapp.NewService(systemuserapp.Deps{Tx: db, SystemUsers: systemuserinfra.NewSystemUsers(db)})
+	systemUsers := systemuserapp.NewService(systemuserapp.Deps{
+		Tx: db, Audit: auditLog, SystemUsers: systemuserinfra.NewSystemUsers(db), Accounts: accountReader{accounts: accounts},
+	})
+	managed.systemUsers = systemUsers
 
 	tc := cfg.Token
 	accessKeys := sessioninfra.NewKeys(pool, sessioninfra.AccessToken, tc.KeyLifespan, tc.AccessTokenLifetime)
@@ -177,9 +185,13 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		return nil, fmt.Errorf("期限切れの一時トークンを削除できません: %w", err)
 	}
 
-	sites := siteapp.NewService(siteapp.Deps{Sites: siteinfra.NewSites(db), Pages: siteinfra.NewPageReader()})
+	sites := siteapp.NewService(siteapp.Deps{Tx: db, Audit: auditLog, Sites: siteinfra.NewSites(db), Pages: siteinfra.NewPageReader()})
+	auditEvents := auditapp.NewService(auditapp.Deps{
+		Events: auditinfra.NewReader(db), Audit: auditLog, Users: userDirectory{accounts: accounts},
+	})
 	return newRouter(cfg, services{
 		accounts: accounts, sessions: sessions, organizations: organizations, sites: sites, systemUsers: systemUsers,
+		auditEvents: auditEvents, auditLog: auditLog,
 	}), nil
 }
 
@@ -189,10 +201,12 @@ type services struct {
 	organizations *orgapp.Service
 	sites         *siteapp.Service
 	systemUsers   *systemuserapp.Service
+	auditEvents   *auditapp.Service
+	auditLog      httpx.AuditLog
 }
 
 func newRouter(cfg config.Config, s services) http.Handler {
-	router, api := httpx.New(cfg)
+	router, api := httpx.New(cfg, s.auditLog)
 	sessionHandler := sessionhttp.NewHandler(s.sessions)
 	sessionHandler.Register(api)
 	accounthttp.NewHandler(s.accounts, sessionHandler, accounthttp.Guards{
@@ -201,9 +215,14 @@ func newRouter(cfg config.Config, s services) http.Handler {
 	}).Register(api)
 	orghttp.NewHandler(s.organizations, sessionHandler.RequireSignIn()).Register(api)
 	sitehttp.NewHandler(s.sites, sessionHandler.RequireSignIn()).Register(api)
+	auditHandler := audithttp.NewHandler(s.auditEvents, sessionHandler.RequireSignIn())
+	auditHandler.Register(api)
 	v2 := api.Group("/v2")
 	sessionHandler.RegisterV2(v2)
 	systemuserhttp.NewHandler(s.systemUsers, sessionHandler.RequireSignIn()).Register(v2)
+	// New APIs go under /api/v3 (ADR-018).
+	v3 := api.Group("/v3")
+	auditHandler.RegisterV3(v3)
 	return router
 }
 

@@ -9,6 +9,8 @@ import (
 const (
 	actionSignOut       = "auth:sign_out"
 	actionDeleteSession = "sessions:delete"
+	// actionListAll is recorded only when refused: listing everyone's sessions is for admins.
+	actionListAll = "sessions:list_all"
 )
 
 // sessionTarget names a session by its key, which the session lists show; the key cannot refresh

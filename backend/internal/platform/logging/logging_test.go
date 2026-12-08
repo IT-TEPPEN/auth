@@ -9,7 +9,7 @@ import (
 )
 
 func TestParseFormat(t *testing.T) {
-	for in, want := range map[string]Format{"": Text, "text": Text, "json": JSON} {
+	for in, want := range map[string]Format{"": JSON, "text": Text, "json": JSON} {
 		if got, err := ParseFormat(in); err != nil || got != want {
 			t.Errorf("ParseFormat(%q) = %q, %v; want %q", in, got, err, want)
 		}

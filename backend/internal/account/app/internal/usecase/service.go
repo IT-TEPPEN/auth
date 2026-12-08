@@ -11,6 +11,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/account/domain"
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 	"github.com/IT-TEPPEN/auth/internal/platform/secret"
 )
 
@@ -26,6 +27,7 @@ type Deps struct {
 	Audit          port.AuditLog
 	Organizations  port.OrganizationDirectory
 	Sessions       port.SessionRevoker
+	SystemUsers    port.SystemUsers
 	// AdminEmail (APP_ADMIN_EMAIL) is left out of user lists, as in the Python version.
 	AdminEmail string
 	// APHost is the host used in email links (AP_HOST).
@@ -41,12 +43,6 @@ func NewService(d Deps) *Service {
 		d.Now = time.Now
 	}
 	return &Service{d: d}
-}
-
-// Actor is the signed-in user, taken from the access token.
-type Actor struct {
-	AccountID int64
-	IsAdmin   bool
 }
 
 type Origin struct {
@@ -77,7 +73,13 @@ func (s *Service) SignUp(ctx context.Context, emailIn, passwordIn string) (_ *do
 			return err
 		}
 		// The Python version records a sign-up as a successful attempt, without the origin.
-		return s.d.Attempts.Record(ctx, domain.SucceededAttempt(email.String(), domain.NewOrigin("", "")))
+		if err := s.d.Attempts.Record(ctx, domain.SucceededAttempt(email.String(), domain.NewOrigin("", ""))); err != nil {
+			return err
+		}
+		return s.d.Audit.Record(ctx, audit.Event{
+			Actor: audit.AnonymousActor, Action: actionCreate, Target: userTarget(a), Result: audit.Success,
+			Details: map[string]any{"after": accountFields(a)},
+		})
 	})
 	if err != nil {
 		return nil, err
@@ -170,18 +172,11 @@ func (s *Service) handleConsecutiveFailures(ctx context.Context, a *domain.Accou
 		}
 	}
 	if verdict.Lock {
+		before := accountFields(a)
 		a.Lock(s.d.Now())
-		err := s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
-			if err := s.d.Accounts.Update(ctx, a); err != nil {
-				return err
-			}
-			return s.d.Audit.Record(ctx, audit.Event{
-				Actor: audit.SystemActor, Action: actionLock, Target: userTarget(a), Result: audit.Success,
-				Details: map[string]any{
-					"before": map[string]any{"is_locked": false},
-					"after":  map[string]any{"is_locked": true},
-				},
-			})
+		err := s.updateAndRecord(ctx, a, audit.Event{
+			Actor: audit.SystemActor, Action: actionLock, Target: userTarget(a), Result: audit.Success,
+			Details: changes(before, accountFields(a)),
 		})
 		if err != nil {
 			return err
@@ -196,25 +191,17 @@ func (s *Service) handleConsecutiveFailures(ctx context.Context, a *domain.Accou
 type CreateUserInput = domain.NewUserInput
 
 // As in the Python version, the profile is not validated when the email is invalid.
-func (s *Service) CreateUser(ctx context.Context, actor Actor, in CreateUserInput) (_ *domain.Account, err error) {
+func (s *Service) CreateUser(ctx context.Context, actor principal.Principal, in CreateUserInput) (_ *domain.Account, err error) {
 	defer derrors.Wrap(&err, "account.Service.CreateUser")
-	if !actor.IsAdmin {
-		return nil, ErrNotAllowedCreateUser
+	if !actor.IsAdmin() {
+		return nil, audit.Deny(ErrNotAllowedCreateUser, actionCreate, nil)
 	}
 	email, profile, err := domain.ValidateNewUser(in)
 	if err != nil {
 		return nil, err
 	}
-	// Nobody knows this password, so the user cannot sign in until setting one through the emailed link.
-	random, err := secret.RandomString(32)
-	if err != nil {
-		return nil, err
-	}
-	pw, err := domain.NewPassword(random)
-	if err != nil {
-		return nil, err
-	}
-	unusable, err := s.d.Hasher.Hash(ctx, pw)
+	// The user cannot sign in until setting a password through the emailed link.
+	unusable, err := s.unusablePassword(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -232,8 +219,16 @@ func (s *Service) CreateUser(ctx context.Context, actor Actor, in CreateUserInpu
 		if err := s.d.Accounts.Create(ctx, a); err != nil {
 			return err
 		}
-		token, err = s.issuePasswordToken(ctx, id, domain.PurposeNewUser)
-		return err
+		if token, err = s.newPasswordToken(id, domain.PurposeNewUser); err != nil {
+			return err
+		}
+		if err := s.d.PasswordTokens.Save(ctx, token); err != nil {
+			return err
+		}
+		return s.d.Audit.Record(ctx, audit.Event{
+			Actor: actor.Audit(), Action: actionCreate, Target: userTarget(a), Result: audit.Success,
+			Details: map[string]any{"after": accountFields(a)},
+		})
 	})
 	if err != nil {
 		return nil, err
@@ -252,13 +247,34 @@ func (s *Service) SendPasswordResetLink(ctx context.Context, email string) (err 
 		return err
 	}
 	if a == nil {
+		err := s.d.Audit.Record(ctx, audit.Event{
+			Actor: audit.AnonymousActor, Action: actionRequestPasswordReset, Result: audit.Failure,
+			Reason: "email_not_found", Details: map[string]any{"email": email},
+		})
+		if err != nil {
+			return err
+		}
 		return ErrEmailNotRegistered
 	}
 	// No mail for a deactivated account, but the same answer as for an active one (ADR-013).
 	if !a.IsActive() {
-		return nil
+		return s.d.Audit.Record(ctx, audit.Event{
+			Actor: audit.AnonymousActor, Action: actionRequestPasswordReset, Target: userTarget(a), Result: audit.Failure,
+			Reason: "account_deactivated", Details: map[string]any{"email": email},
+		})
 	}
-	token, err := s.issuePasswordToken(ctx, a.ID(), domain.PurposeResetPassword)
+	token, err := s.newPasswordToken(a.ID(), domain.PurposeResetPassword)
+	if err != nil {
+		return err
+	}
+	err = s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		if err := s.d.PasswordTokens.Save(ctx, token); err != nil {
+			return err
+		}
+		return s.d.Audit.Record(ctx, audit.Event{
+			Actor: audit.AnonymousActor, Action: actionRequestPasswordReset, Target: userTarget(a), Result: audit.Success,
+		})
+	})
 	if err != nil {
 		return err
 	}
@@ -291,8 +307,17 @@ func (s *Service) ExchangeResetCode(ctx context.Context, rawCode string) (_ stri
 		if err := s.d.PasswordTokens.Delete(ctx, code); err != nil {
 			return err
 		}
-		next, err = s.issuePasswordToken(ctx, t.AccountID(), domain.PurposeSetNewPassword)
-		return err
+		if next, err = s.newPasswordToken(t.AccountID(), domain.PurposeSetNewPassword); err != nil {
+			return err
+		}
+		if err := s.d.PasswordTokens.Save(ctx, next); err != nil {
+			return err
+		}
+		// The purpose tells a reset from the first password of a user an admin created.
+		return s.d.Audit.Record(ctx, audit.Event{
+			Actor: audit.AnonymousActor, Action: actionOpenPasswordLink, Target: userTargetID(t.AccountID()),
+			Result: audit.Success, Details: map[string]any{"purpose": t.Purpose().String()},
+		})
 	})
 	if err != nil {
 		return "", time.Time{}, err
@@ -321,14 +346,24 @@ func (s *Service) ResetPassword(ctx context.Context, rawToken, newPassword strin
 		if a == nil || !a.IsActive() {
 			return ErrPasswordTokenNotFound
 		}
+		before := accountFields(a)
 		if err := s.changePassword(ctx, a, &newPassword); err != nil {
 			return err
 		}
-		return s.d.PasswordTokens.Delete(ctx, resetToken)
+		if err := s.d.Accounts.Update(ctx, a); err != nil {
+			return err
+		}
+		if err := s.d.PasswordTokens.Delete(ctx, resetToken); err != nil {
+			return err
+		}
+		return s.d.Audit.Record(ctx, audit.Event{
+			Actor: audit.AnonymousActor, Action: actionSetPassword, Target: userTarget(a), Result: audit.Success,
+			Details: changes(before, accountFields(a)),
+		})
 	})
 }
 
-func (s *Service) UpdatePassword(ctx context.Context, actor Actor, current, next *string) (err error) {
+func (s *Service) UpdatePassword(ctx context.Context, actor principal.Principal, current, next *string) (err error) {
 	defer derrors.Wrap(&err, "account.Service.UpdatePassword")
 	a, err := s.findActor(ctx, actor)
 	if errors.Is(err, ErrAccountNotFound) || (err == nil && current == nil) {
@@ -338,11 +373,27 @@ func (s *Service) UpdatePassword(ctx context.Context, actor Actor, current, next
 		return err
 	}
 	if ok, _, err := s.d.Hasher.Verify(ctx, a.PasswordHash(), *current); err != nil || !ok {
+		// Someone with the user's session may be guessing the password.
+		err := s.d.Audit.Record(ctx, audit.Event{
+			Actor: actor.Audit(), Action: actionChangePassword, Target: userTarget(a), Result: audit.Failure,
+			Reason: "incorrect_password",
+		})
+		if err != nil {
+			return err
+		}
 		return ErrWrongCurrentPassword
 	}
-	return s.changePassword(ctx, a, next)
+	before := accountFields(a)
+	if err := s.changePassword(ctx, a, next); err != nil {
+		return err
+	}
+	return s.updateAndRecord(ctx, a, audit.Event{
+		Actor: actor.Audit(), Action: actionChangePassword, Target: userTarget(a), Result: audit.Success,
+		Details: changes(before, accountFields(a)),
+	})
 }
 
+// changePassword changes a; the caller saves it, with its audit record.
 func (s *Service) changePassword(ctx context.Context, a *domain.Account, plain *string) error {
 	pw, err := domain.ValidateNewPassword(plain)
 	if err != nil {
@@ -352,13 +403,10 @@ func (s *Service) changePassword(ctx context.Context, a *domain.Account, plain *
 	if err != nil {
 		return err
 	}
-	if err := a.ChangePassword(hash); err != nil {
-		return err
-	}
-	return s.d.Accounts.Update(ctx, a)
+	return a.ChangePassword(hash)
 }
 
-func (s *Service) SendVerificationCode(ctx context.Context, actor Actor) (err error) {
+func (s *Service) SendVerificationCode(ctx context.Context, actor principal.Principal) (err error) {
 	defer derrors.Wrap(&err, "account.Service.SendVerificationCode")
 	a, err := s.findActor(ctx, actor)
 	if err != nil {
@@ -376,14 +424,22 @@ func (s *Service) SendVerificationCode(ctx context.Context, actor Actor) (err er
 	if err != nil {
 		return err
 	}
-	if err := s.d.Codes.Save(ctx, c); err != nil {
+	err = s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		if err := s.d.Codes.Save(ctx, c); err != nil {
+			return err
+		}
+		return s.d.Audit.Record(ctx, audit.Event{
+			Actor: actor.Audit(), Action: actionSendVerificationCode, Target: userTarget(a), Result: audit.Success,
+		})
+	})
+	if err != nil {
 		return err
 	}
 	return s.d.Notifier.Notify(ctx, domain.VerificationCodeIssued(a.Email(), code))
 }
 
 // VerifyEmail sends a new code after too many mistakes.
-func (s *Service) VerifyEmail(ctx context.Context, actor Actor, input *string) (err error) {
+func (s *Service) VerifyEmail(ctx context.Context, actor principal.Principal, input *string) (err error) {
 	defer derrors.Wrap(&err, "account.Service.VerifyEmail")
 	a, err := s.findActor(ctx, actor)
 	if err != nil {
@@ -396,14 +452,35 @@ func (s *Service) VerifyEmail(ctx context.Context, actor Actor, input *string) (
 	if c == nil {
 		return ErrNoVerificationCode
 	}
+	// Failures are recorded: the code has only 6 digits.
+	failed := func(reason string) audit.Event {
+		return audit.Event{
+			Actor: actor.Audit(), Action: actionVerifyEmail, Target: userTarget(a), Result: audit.Failure, Reason: reason,
+		}
+	}
+	saveCode := func(e audit.Event) error {
+		return s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
+			if err := s.d.Codes.Save(ctx, c); err != nil {
+				return err
+			}
+			return s.d.Audit.Record(ctx, e)
+		})
+	}
 	switch c.Check(input, s.d.Now()) {
 	case domain.CodeVerified:
+		before := accountFields(a)
 		a.VerifyEmail()
-		return s.d.Accounts.Update(ctx, a)
+		return s.updateAndRecord(ctx, a, audit.Event{
+			Actor: actor.Audit(), Action: actionVerifyEmail, Target: userTarget(a), Result: audit.Success,
+			Details: changes(before, accountFields(a)),
+		})
 	case domain.CodeMissing:
+		if err := s.d.Audit.Record(ctx, failed("code_missing")); err != nil {
+			return err
+		}
 		return ErrVerificationCodeMismatch
 	case domain.CodeMismatch:
-		if err := s.d.Codes.Save(ctx, c); err != nil {
+		if err := saveCode(failed("code_mismatch")); err != nil {
 			return err
 		}
 		return ErrVerificationCodeMismatch
@@ -417,7 +494,7 @@ func (s *Service) VerifyEmail(ctx context.Context, actor Actor, input *string) (
 			return err
 		}
 		c.Reissue(code, s.d.Now())
-		if err := s.d.Codes.Save(ctx, c); err != nil {
+		if err := saveCode(failed("code_reissued")); err != nil {
 			return err
 		}
 		if err := s.d.Notifier.Notify(ctx, domain.VerificationCodeIssued(a.Email(), code)); err != nil {
@@ -427,8 +504,8 @@ func (s *Service) VerifyEmail(ctx context.Context, actor Actor, input *string) (
 	}
 }
 
-func (s *Service) findActor(ctx context.Context, actor Actor) (*domain.Account, error) {
-	id, err := domain.NewID(actor.AccountID)
+func (s *Service) findActor(ctx context.Context, actor principal.Principal) (*domain.Account, error) {
+	id, err := domain.NewID(actor.AccountID())
 	if err != nil {
 		return nil, ErrAccountNotFound
 	}
@@ -442,8 +519,8 @@ func (s *Service) findActor(ctx context.Context, actor Actor) (*domain.Account, 
 	return a, nil
 }
 
-// issuePasswordToken creates and saves a token with a random secret.
-func (s *Service) issuePasswordToken(ctx context.Context, id domain.ID, purpose domain.PasswordTokenPurpose) (domain.PasswordToken, error) {
+// newPasswordToken makes a token with a random secret; the caller saves it, with its audit record.
+func (s *Service) newPasswordToken(id domain.ID, purpose domain.PasswordTokenPurpose) (domain.PasswordToken, error) {
 	raw, err := secret.RandomString(64)
 	if err != nil {
 		return domain.PasswordToken{}, err
@@ -456,7 +533,7 @@ func (s *Service) issuePasswordToken(ctx context.Context, id domain.ID, purpose 
 	if err != nil {
 		return domain.PasswordToken{}, err
 	}
-	return t, s.d.PasswordTokens.Save(ctx, t)
+	return t, nil
 }
 
 // Account is used by the session context to build token claims. Returns nil if not found.
@@ -467,4 +544,17 @@ func (s *Service) Account(ctx context.Context, id int64) (_ *domain.Account, err
 		return nil, nil
 	}
 	return s.d.Accounts.FindByID(ctx, accountID)
+}
+
+// unusablePassword hashes a random password that nobody knows.
+func (s *Service) unusablePassword(ctx context.Context) (domain.PasswordHash, error) {
+	random, err := secret.RandomString(32)
+	if err != nil {
+		return domain.PasswordHash{}, err
+	}
+	pw, err := domain.NewPassword(random)
+	if err != nil {
+		return domain.PasswordHash{}, err
+	}
+	return s.d.Hasher.Hash(ctx, pw)
 }

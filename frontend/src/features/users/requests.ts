@@ -1,5 +1,7 @@
+import { isAxiosError } from "axios";
 import { useSWRConfig } from "swr";
 import {
+  deleteRequest,
   patchRequest,
   postRequest,
   useSWRGetRequest,
@@ -52,10 +54,26 @@ export function reqPatchUserIsAdmin(userId: number, isAdmin: boolean) {
   );
 }
 
-export function reqPatchUserIsActive(userId: number, isActive: boolean) {
+// force also stops the system users that only this user manages (ADR-013); without it, the API
+// refuses with 409 and lists them (see unmanagedSystemUsers).
+export function reqPatchUserIsActive(userId: number, isActive: boolean, force = false) {
   return patchRequest<undefined, TResponseUserInfo>(
-    `/api/users/${userId}/active/${isActive ? 1 : 0}`
+    `/api/users/${userId}/active/${isActive ? 1 : 0}${force ? "?force=1" : ""}`
   );
+}
+
+// force also deletes the system users that only this user manages, with their access keys (ADR-013).
+export function reqDeleteUser(userId: number, force = false) {
+  return deleteRequest<TResponseUserInfo>(`/api/users/${userId}${force ? "?force=1" : ""}`);
+}
+
+export type TUnmanagedSystemUser = { id: string; username: string };
+
+// The system users a refused deactivation would leave without an active manager, or null for any other error.
+export function unmanagedSystemUsers(err: unknown): TUnmanagedSystemUser[] | null {
+  if (!isAxiosError(err) || err.response?.status !== 409) return null;
+  const users = (err.response.data as { system_users?: unknown })?.system_users;
+  return Array.isArray(users) ? (users as TUnmanagedSystemUser[]) : null;
 }
 
 export function useMutateUsers() {

@@ -110,3 +110,35 @@ func (e Event) Validate() error {
 	}
 	return nil
 }
+
+// ReasonNotAllowed is the reason of every Denied event: the actor may not do the action.
+const ReasonNotAllowed = "not_allowed"
+
+// Denial is an operation refused for lack of permission. Use cases return it around their error
+// (Deny); the shared error-to-HTTP mapping records it as Denied when it answers 403, so use cases
+// do not record refusals themselves (ADR-012).
+type Denial struct {
+	Err    error
+	Action string
+	// Target is nil when the refused action has none, or the target is not known yet.
+	Target *Target
+	// Details identify what the action was asked for, as in Event.Details.
+	Details map[string]any
+}
+
+func Deny(err error, action string, target *Target) error {
+	return &Denial{Err: err, Action: action, Target: target}
+}
+
+// DenyWith is Deny with details, e.g. the system user of an access key not issued yet.
+func DenyWith(err error, action string, target *Target, details map[string]any) error {
+	return &Denial{Err: err, Action: action, Target: target, Details: details}
+}
+
+func (d *Denial) Error() string { return d.Err.Error() }
+func (d *Denial) Unwrap() error { return d.Err }
+
+// Event is the Denied event of actor.
+func (d *Denial) Event(actor Actor) Event {
+	return Event{Actor: actor, Action: d.Action, Target: d.Target, Result: Denied, Reason: ReasonNotAllowed, Details: d.Details}
+}

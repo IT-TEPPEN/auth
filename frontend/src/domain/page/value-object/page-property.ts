@@ -75,6 +75,10 @@ export const PagePattern = [
     id: "Admin/SiteSetting",
     path: "/admin/sites",
   },
+  {
+    id: "Admin/AuditEvents",
+    path: "/admin/audit-events",
+  },
 ] as const;
 
 export type TPageProperty = (typeof PagePattern)[number];

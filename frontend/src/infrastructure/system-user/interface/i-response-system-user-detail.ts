@@ -4,6 +4,7 @@ export interface IResponseSystemUserDetail {
   id: string;
   username: string;
   owner_id: number;
+  manager_ids: number[];
   is_active: boolean;
   applications: { id: string }[];
   application_urls: string[];

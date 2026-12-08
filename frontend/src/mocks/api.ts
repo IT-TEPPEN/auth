@@ -6,7 +6,8 @@ import fixtures from "./fixtures.json";
 export type MockRole = "admin" | "user" | "anonymous" | "unverified" | "uninitialized";
 export const mockRoles: MockRole[] = ["admin", "user", "anonymous", "unverified", "uninitialized"];
 
-export type MockResponse = { status: number; body?: unknown };
+// text is a body that is not JSON (the CSV file), sent with headers.
+export type MockResponse = { status: number; body?: unknown; text?: string; headers?: Record<string, string> };
 type Json = Record<string, unknown>;
 type Fixtures = typeof fixtures;
 type Handler = (req: { query: URLSearchParams; params: string[]; body: Json }) => MockResponse;
@@ -15,6 +16,12 @@ const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 const ok = (body: unknown, status = 200): MockResponse => ({ status, body });
 const noContent: MockResponse = { status: 204 };
 const notFound = (detail = "Not Found"): MockResponse => ({ status: 404, body: { detail } });
+// The error shape of /api/v3 (RFC 9457, ADR-018).
+const problem = (status: number, code: string, detail: string): MockResponse => ({
+  status,
+  body: { type: "about:blank", title: "", status, code, detail, request_id: "mock-request" },
+  headers: { "Content-Type": "application/problem+json" },
+});
 // Validation errors in the API's shape (400, one entry per invalid field, Japanese message).
 type FieldError = { msg: string; name: string; type: string };
 const tooShort = (name: string, min: number): FieldError => ({ msg: `${min}文字以上で入力してください。`, name, type: "string_too_short" });
@@ -30,6 +37,8 @@ const userInfoErrors = (body: Record<string, unknown>): MockResponse | null =>
     ...(body.phs_number == null || String(body.phs_number).length === 4 ? [] : [tooShort("phs_number", 4)]),
   ]);
 const now = () => new Date().toISOString().replace(/\.\d+Z$/, "Z");
+// Smaller than the API's 100, so that the fixtures have a second page.
+export const mockAuditPageSize = 3;
 
 export class MockApi {
   role: MockRole;
@@ -52,6 +61,17 @@ export class MockApi {
     return notFound();
   }
 
+  // The filters of the API, without the period.
+  private auditEvents(query: URLSearchParams) {
+    const action = query.get("action") ?? "";
+    return this.fx.auditEvents.filter((e) =>
+      (!action || (action.endsWith(":") ? e.action.startsWith(action) : e.action === action)) &&
+      (["actor_type", "actor_id", "target_type", "target_id", "result"] as const).every(
+        (k) => !query.get(k) || e[k] === query.get(k)
+      )
+    );
+  }
+
   private signedIn(): MockResponse | null {
     return this.role === "anonymous" ? { status: 401, body: { detail: "[UTK102] トークンがありません。" } } : null;
   }
@@ -70,6 +90,22 @@ export class MockApi {
     const auth = (h: Handler): Handler => (req) => this.signedIn() ?? h(req);
     const systemUser = (id: string) => (fx.systemUserDetails as Record<string, Json>)[id];
     const keys = (id: string) => ((fx.accessKeys as Record<string, Json[]>)[id] ??= []);
+    const managers = (s: Json) => s.manager_ids as number[];
+    // The list and the detail are separate in the fixtures; both carry manager_ids.
+    const setManagers = (id: string, ids: number[]) => {
+      systemUser(id).manager_ids = ids;
+      const listed = fx.systemUsers.system_users.find((x) => x.id === id);
+      if (listed) listed.manager_ids = ids;
+    };
+    const isActive = (userId: number) =>
+      userId === Number(fx.signInAdmin.id) || fx.users.some((u) => u.id === userId && u.status === "active");
+    const setActive = (id: string, active: boolean) => {
+      systemUser(id).is_active = active;
+      const listed = fx.systemUsers.system_users.find((x) => x.id === id);
+      if (listed) listed.is_active = active;
+    };
+    const mayChange = (s: Json) => this.role === "admin" || managers(s).includes(Number(this.claims().id));
+    const notAllowedUpdate: MockResponse = { status: 403, body: { detail: "[USU309] システムユーザの更新は許可されていません。" } };
 
     return [
       // ---- authentication ----
@@ -132,12 +168,49 @@ export class MockApi {
         u.is_admin = flag === "1";
         return ok(u);
       })],
-      ["PATCH", /^\/api\/users\/(\d+)\/active\/([01])$/, auth(({ params: [id, flag] }) => {
+      ["PATCH", /^\/api\/users\/(\d+)\/active\/([01])$/, auth(({ params: [id, flag], query }) => {
         if (this.role !== "admin") return { status: 403, body: { detail: "[UAU107] ユーザの無効化・有効化の権限がありません。" } };
         if (id === String(fx.signInAdmin.id)) return { status: 400, body: { detail: "[UAU018] 自身を無効化・有効化することはできません。" } };
         const u = fx.users.find((x) => String(x.id) === id);
         if (!u) return notFound("[UAU013] 指定されたユーザは存在しません。");
+        if (flag === "0" && u.status === "active") {
+          // ADR-013: running system users with no other active manager are named, or stopped with force=1.
+          const alone = fx.systemUsers.system_users.filter((s) => s.is_active && managers(s).includes(u.id) &&
+            !managers(s).some((m) => m !== u.id && isActive(m)));
+          if (alone.length > 0 && query.get("force") !== "1") {
+            return { status: 409, body: { detail: "[UAU020] このユーザだけが管理するシステムユーザがあります。",
+              system_users: alone.map((s) => ({ id: s.id, username: s.username })) } };
+          }
+          alone.forEach((s) => setActive(s.id, false));
+        }
         u.status = flag === "1" ? "active" : "deactivated";
+        return ok(u);
+      })],
+
+      ["DELETE", /^\/api\/users\/(\d+)$/, auth(({ params: [id], query }) => {
+        if (this.role !== "admin") return { status: 403, body: { detail: "[UAU108] ユーザの削除権限がありません。" } };
+        if (id === String(fx.signInAdmin.id)) return { status: 400, body: { detail: "[UAU021] 自身を削除することはできません。" } };
+        const u = fx.users.find((x) => String(x.id) === id);
+        if (!u) return notFound("[UAU013] 指定されたユーザは存在しません。");
+        if (u.status === "deleted") return ok(u);
+        // ADR-013: unlike deactivating, stopped system users count too; force=1 deletes them.
+        const alone = fx.systemUsers.system_users.filter((s) => managers(s).includes(u.id) &&
+          !managers(s).some((m) => m !== u.id && isActive(m)));
+        if (alone.length > 0 && query.get("force") !== "1") {
+          return { status: 409, body: { detail: "[UAU020] このユーザだけが管理するシステムユーザがあります。",
+            system_users: alone.map((s) => ({ id: s.id, username: s.username })) } };
+        }
+        for (const s of alone) {
+          (fx.accessKeys as Record<string, Json[]>)[s.id] = [];
+          systemUser(s.id).deleted_at = now();
+          setActive(s.id, false);
+        }
+        fx.systemUsers.system_users = fx.systemUsers.system_users.filter((s) => !alone.includes(s));
+        fx.systemUsers.total_count = fx.systemUsers.system_users.length;
+        for (const s of fx.systemUsers.system_users) {
+          if (managers(s).includes(u.id)) setManagers(s.id, managers(s).filter((m) => m !== u.id));
+        }
+        Object.assign(u, { status: "deleted", is_admin: false });
         return ok(u);
       })],
 
@@ -200,6 +273,23 @@ export class MockApi {
         return noContent;
       })],
 
+      // ---- audit log (admins only) ----
+      // The cursor is the ID to page below, like the server's (which also encodes it).
+      ["GET", /^\/api\/v3\/audit-events$/, auth(({ query }) => {
+        if (this.role !== "admin") return problem(403, "UAL001", "監査ログの閲覧が許可されていません。");
+        const before = Number(query.get("cursor") ?? 0);
+        const matched = this.auditEvents(query).filter((e) => !before || e.id < before);
+        const items = matched.slice(0, mockAuditPageSize);
+        const next = matched.length > mockAuditPageSize ? String(items[items.length - 1].id) : null;
+        return ok({ items, next_cursor: next });
+      })],
+      ["GET", /^\/api\/v3\/audit-events\/export$/, auth(({ query }) => {
+        if (this.role !== "admin") return problem(403, "UAL002", "監査ログの書き出しが許可されていません。");
+        const rows = this.auditEvents(query).map((e) => [e.id, e.occurred_at, e.actor_type, e.action, e.result].join(","));
+        return { status: 200, text: ["id,occurred_at,actor_type,action,result", ...rows].join("\n"),
+          headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="audit-events-mock.csv"' } };
+      })],
+
       // ---- system users ----
       ["GET", /^\/api\/v2\/system-users$/, auth(() => ok(fx.systemUsers))],
       ["GET", /^\/api\/v2\/system-users\/([^/]+)$/, auth(({ params: [id] }) => {
@@ -208,7 +298,7 @@ export class MockApi {
       })],
       ["POST", /^\/api\/v2\/system-users$/, auth(({ body }) => {
         const id = `sysuser-mock${++this.nextId}`;
-        const s = { id, username: String(body.username), owner_id: Number(this.claims().id), is_active: true, applications: [],
+        const s = { id, username: String(body.username), owner_id: Number(this.claims().id), manager_ids: [Number(this.claims().id)], is_active: true, applications: [],
           application_urls: (body.application_urls as string[]) ?? [], created_at: now(), updated_at: now(), deleted_at: null };
         fx.systemUsers.system_users.push(s);
         fx.systemUsers.total_count = fx.systemUsers.system_users.length;
@@ -226,6 +316,34 @@ export class MockApi {
         fx.systemUsers.system_users = fx.systemUsers.system_users.filter((s) => s.id !== id);
         fx.systemUsers.total_count = fx.systemUsers.system_users.length;
         return noContent;
+      })],
+      ["PATCH", /^\/api\/v2\/system-users\/([^/]+)\/active\/([01])$/, auth(({ params: [id, flag] }) => {
+        const s = systemUser(id);
+        if (!s) return notFound("[USU004] 指定されたIDのシステムユーザは存在しません。");
+        if (!mayChange(s)) return notAllowedUpdate;
+        setActive(id, flag === "1");
+        return ok({ ...s, access_keys: keys(id) });
+      })],
+      // Managers (ADR-013): an admin or a manager may change them; deactivated users do not count.
+      ["POST", /^\/api\/v2\/system-users\/([^/]+)\/managers$/, auth(({ params: [id], body }) => {
+        const s = systemUser(id);
+        if (!s) return notFound("[USU004] 指定されたIDのシステムユーザは存在しません。");
+        if (!mayChange(s)) return notAllowedUpdate;
+        const userId = Number(body.user_id);
+        if (!isActive(userId)) return notFound("[USU005] 管理者に追加するユーザが存在しないか、無効です。");
+        setManagers(id, [...new Set([...managers(s), userId])].sort((a, b) => a - b));
+        return ok({ ...s, access_keys: keys(id) });
+      })],
+      ["DELETE", /^\/api\/v2\/system-users\/([^/]+)\/managers\/(\d+)$/, auth(({ params: [id, userId] }) => {
+        const s = systemUser(id);
+        if (!s) return notFound("[USU004] 指定されたIDのシステムユーザは存在しません。");
+        if (!mayChange(s)) return notAllowedUpdate;
+        if (!managers(s).includes(Number(userId))) return notFound("[USU006] 指定されたユーザはシステムユーザの管理者ではありません。");
+        const rest = managers(s).filter((m) => m !== Number(userId));
+        if (rest.length === 0) return { status: 400, body: { detail: "[USU007] 最後の管理者は外せません。" } };
+        if (!rest.some(isActive)) return { status: 400, body: { detail: "[USU008] 有効な管理者がいなくなるため外せません。" } };
+        setManagers(id, rest);
+        return ok({ ...s, access_keys: keys(id) });
       })],
       ["POST", /^\/api\/v2\/system-users\/([^/]+)\/application-urls$/, auth(({ params: [id], body }) => {
         const s = systemUser(id);

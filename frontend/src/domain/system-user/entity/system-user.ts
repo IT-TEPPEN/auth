@@ -7,6 +7,7 @@ export const schemaSystemUser = z.object({
   id: z.string(),
   username: z.string(),
   ownerId: z.number(),
+  managerIds: z.array(z.number()),
   isActive: z.boolean(),
   applications: z.array(schemaApplication),
   applicationUrls: z.array(z.string()),
@@ -36,6 +37,7 @@ export class SystemUser extends Entity<TSchemaSystemUser> {
     id: string;
     username: string;
     ownerId: number;
+    managerIds: number[];
     isActive: boolean;
     applications: { id: string }[];
     applicationUrls: string[];
@@ -49,6 +51,7 @@ export class SystemUser extends Entity<TSchemaSystemUser> {
         id: props.id,
         username: props.username,
         ownerId: props.ownerId,
+        managerIds: props.managerIds,
         isActive: props.isActive,
         applications: props.applications,
         applicationUrls: props.applicationUrls,
@@ -79,6 +82,14 @@ export class SystemUser extends Entity<TSchemaSystemUser> {
   }
   get ownerId(): number {
     return this._properties.ownerId;
+  }
+
+  get managerIds(): number[] {
+    return this._properties.managerIds;
+  }
+
+  isManagedBy(userId: number): boolean {
+    return this.managerIds.includes(userId);
   }
 
   get isActive(): boolean {
@@ -137,7 +148,7 @@ export class SystemUser extends Entity<TSchemaSystemUser> {
   }
 
   get displayIsActive(): string {
-    return this.isActive ? "Active" : "Inactive";
+    return this.isActive ? "稼働中" : "停止中";
   }
 
   get isDeleted(): boolean {

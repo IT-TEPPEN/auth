@@ -35,11 +35,6 @@ func (h *Handler) Register(api *gin.RouterGroup) {
 	g.GET("/:id/children", h.children)
 }
 
-func actor(c *gin.Context) app.Actor {
-	p := httpx.PrincipalOf(c)
-	return app.Actor{AccountID: p.AccountID, IsAdmin: p.IsAdmin}
-}
-
 func (h *Handler) list(c *gin.Context) {
 	orgs, err := h.svc.List(c)
 	if err != nil {
@@ -54,7 +49,7 @@ func (h *Handler) add(c *gin.Context) {
 	if !ok {
 		return
 	}
-	o, err := h.svc.Add(c, actor(c), httpx.Value(body, "name"), httpx.IntValue(body, "parent"))
+	o, err := h.svc.Add(c, httpx.PrincipalOf(c), httpx.Value(body, "name"), httpx.IntValue(body, "parent"))
 	if err != nil {
 		errmap.Write(c, err)
 		return
@@ -89,7 +84,7 @@ func (h *Handler) remove(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.svc.Remove(c, actor(c), id); err != nil {
+	if err := h.svc.Remove(c, httpx.PrincipalOf(c), id); err != nil {
 		errmap.Write(c, err)
 		return
 	}

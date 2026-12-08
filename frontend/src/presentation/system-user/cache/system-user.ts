@@ -1,6 +1,6 @@
 import { useSystemUserUsecase } from "@/di/usecase-context";
 import { convertSWRResponseToCache } from "@/presentation/share/cache";
-import useSWR from "swr";
+import useSWR, { useSWRConfig } from "swr";
 
 const PREFIX = "SystemUser";
 
@@ -18,6 +18,12 @@ export function useCacheSystemUser(args: { systemUserId: string }) {
       })
     )
   );
+}
+
+// Changing one system user also changes how it appears in the list.
+export function useRefreshSystemUsers() {
+  const { mutate } = useSWRConfig();
+  return () => mutate(`${PREFIX}:List`);
 }
 
 export function useCacheSystemUsers() {

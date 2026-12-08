@@ -3,7 +3,6 @@ import { ISystemUserUsecase } from "./i-system-user-usecase";
 import { ResponseResult } from "@/domain/share/type";
 import { SystemUser } from "@/domain/system-user/entity";
 import { AccessKey } from "@/domain/system-user/entity/access-key";
-import { DSPageNavigation } from "@/domain/page/domain-service";
 import { IAlertRepository } from "@/domain/alert/repository";
 import { Alert } from "@/domain/alert/entity";
 import { z } from "zod";
@@ -11,7 +10,6 @@ import { z } from "zod";
 export class SystemUserUseCase implements ISystemUserUsecase {
   constructor(
     private readonly systemUserAdapter: ISystemUserAdapter,
-    private readonly pageNavigation: DSPageNavigation,
     private readonly alertRepository: IAlertRepository
   ) {}
 
@@ -48,9 +46,6 @@ export class SystemUserUseCase implements ISystemUserUsecase {
           type: "success",
         })
       );
-      this.pageNavigation.move({
-        id: "User/DeveloperMenu",
-      });
       return res.data;
     });
   }
@@ -98,6 +93,128 @@ export class SystemUserUseCase implements ISystemUserUsecase {
               if (args.mutate) {
                 args.mutate();
               }
+            });
+        },
+        onCancel: () => {},
+      })
+    );
+
+    return Promise.resolve();
+  }
+
+  setActive(args: {
+    systemUser: SystemUser;
+    isActive: boolean;
+    onSuccess?: (systemUser: SystemUser) => void;
+  }): Promise<void> {
+    const { systemUser, isActive } = args;
+    const verb = isActive ? "動かす" : "止める";
+
+    this.alertRepository.save(
+      Alert.new({
+        title: `システムユーザーを${verb}`,
+        message: isActive
+          ? `システムユーザー ${systemUser.username} を動かしますか？\nアクセスキーで、またトークンを取れるようになります。`
+          : `システムユーザー ${systemUser.username} を止めますか？\n止めている間は、アクセスキーでトークンを取れません。発行済みのトークンは期限まで使えます。`,
+        type: "confirm",
+        onConfirm: () => {
+          this.systemUserAdapter
+            .setActive({ id: systemUser.id, isActive })
+            .then((res) => {
+              if (res.isError) {
+                this.alertRepository.save(
+                  Alert.new({
+                    title: `システムユーザーを${verb}ことができませんでした`,
+                    message: res.message,
+                    type: "error",
+                  })
+                );
+                return;
+              }
+
+              this.alertRepository.save(
+                Alert.new({
+                  title: `システムユーザーを${isActive ? "動かしました" : "止めました"}`,
+                  message: `システムユーザー ${systemUser.username} を${isActive ? "動かしました" : "止めました"}`,
+                  type: "success",
+                })
+              );
+              args.onSuccess?.(res.data);
+            });
+        },
+        onCancel: () => {},
+      })
+    );
+
+    return Promise.resolve();
+  }
+
+  addManager(args: {
+    systemUser: SystemUser;
+    userId: number;
+    userLabel: string;
+    onSuccess?: (systemUser: SystemUser) => void;
+  }): Promise<SystemUser | null> {
+    return this.systemUserAdapter
+      .addManager({ id: args.systemUser.id, userId: args.userId })
+      .then((res) => {
+        if (res.isError) {
+          this.alertRepository.save(
+            Alert.new({
+              title: "管理者の追加失敗",
+              message: res.message,
+              type: "error",
+            })
+          );
+          return null;
+        }
+
+        this.alertRepository.save(
+          Alert.new({
+            title: "管理者の追加成功",
+            message: `${args.userLabel} を管理者に追加しました`,
+            type: "success",
+          })
+        );
+        args.onSuccess?.(res.data);
+        return res.data;
+      });
+  }
+
+  removeManager(args: {
+    systemUser: SystemUser;
+    userId: number;
+    userLabel: string;
+    onSuccess?: (systemUser: SystemUser) => void;
+  }): Promise<void> {
+    this.alertRepository.save(
+      Alert.new({
+        title: "管理者を外す",
+        message: `${args.userLabel} をシステムユーザー ${args.systemUser.username} の管理者から外しますか？`,
+        type: "confirm",
+        onConfirm: () => {
+          this.systemUserAdapter
+            .removeManager({ id: args.systemUser.id, userId: args.userId })
+            .then((res) => {
+              if (res.isError) {
+                this.alertRepository.save(
+                  Alert.new({
+                    title: "管理者を外せませんでした",
+                    message: res.message,
+                    type: "error",
+                  })
+                );
+                return;
+              }
+
+              this.alertRepository.save(
+                Alert.new({
+                  title: "管理者を外しました",
+                  message: `${args.userLabel} を管理者から外しました`,
+                  type: "success",
+                })
+              );
+              args.onSuccess?.(res.data);
             });
         },
         onCancel: () => {},

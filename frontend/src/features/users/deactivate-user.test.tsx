@@ -16,7 +16,7 @@ describe("deactivating users", () => {
     await user.click(within(yamada as HTMLElement).getByRole("button", { name: "無効にする" }));
     await waitFor(() => expect(screen.queryByText("yamada@example.com")).toBeNull());
 
-    await user.selectOptions(screen.getByLabelText("表示"), "deactivated");
+    await user.click(screen.getByRole("tab", { name: /^無効/ }));
     const listed = (await screen.findByText("yamada@example.com")).closest("tr")!;
     expect(screen.getByText("takahashi@example.com")).toBeTruthy();
 
@@ -33,5 +33,41 @@ describe("deactivating users", () => {
     await user.click(within(yamada as HTMLElement).getByRole("button", { name: "無効にする" }));
 
     expect(screen.getByText("yamada@example.com")).toBeTruthy();
+  });
+});
+
+// Deactivating the only manager of running system users asks again, and stops them if confirmed (ADR-013).
+describe("deactivating the only manager of system users", () => {
+  const systemUser = (api: { handle: (m: string, u: string) => { body?: unknown } }) =>
+    api.handle("GET", "/api/v2/system-users/sysuser-1m0TLAji").body as { is_active: boolean };
+
+  it("stops the system users too when the admin confirms", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const { api } = renderApp("/admin/users", "admin");
+    const user = userEvent.setup();
+
+    const yamada = (await screen.findByText("yamada@example.com")).closest("tr")!;
+    await user.click(within(yamada as HTMLElement).getByRole("button", { name: "無効にする" }));
+    await waitFor(() => expect(screen.queryByText("yamada@example.com")).toBeNull());
+
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(confirm.mock.calls[1][0]).toContain("・report-job（sysuser-1m0TLAji）");
+    expect(confirm.mock.calls[1][0]).toContain("・batch-server（sysuser-8J1YBpZn）");
+    expect(systemUser(api).is_active).toBe(false);
+  });
+
+  it("changes nothing when the admin declines to stop them", async () => {
+    vi.spyOn(window, "confirm").mockReturnValueOnce(true).mockReturnValueOnce(false);
+    const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+    const { api } = renderApp("/admin/users", "admin");
+    const user = userEvent.setup();
+
+    const yamada = (await screen.findByText("yamada@example.com")).closest("tr")!;
+    await user.click(within(yamada as HTMLElement).getByRole("button", { name: "無効にする" }));
+
+    await waitFor(() => expect(within(yamada as HTMLElement).getByRole("button", { name: "無効にする" })).toHaveProperty("disabled", false));
+    expect(screen.getByText("yamada@example.com")).toBeTruthy();
+    expect(systemUser(api).is_active).toBe(true);
+    expect(alert).not.toHaveBeenCalled();
   });
 });

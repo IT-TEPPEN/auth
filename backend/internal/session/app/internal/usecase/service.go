@@ -33,12 +33,6 @@ type Deps struct {
 	Now func() time.Time
 }
 
-// Actor is the signed-in user, taken from the access token.
-type Actor struct {
-	AccountID int64
-	IsAdmin   bool
-}
-
 type Service struct{ d Deps }
 
 func NewService(d Deps) *Service {

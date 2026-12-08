@@ -249,7 +249,7 @@ def test_正常系_状態で一覧を絞り込める(base_url, admin, user1, use
 
 
 def test_異常系_状態の指定が不正なら422(base_url):
-    response = requests.get(f"{base_url}/users", params={"status": "deleted"})
+    response = requests.get(f"{base_url}/users", params={"status": "locked"})
 
     assert response.status_code == 422
     assert response.json() == {
@@ -257,9 +257,9 @@ def test_異常系_状態の指定が不正なら422(base_url):
             {
                 "type": "enum",
                 "loc": ["query", "status"],
-                "msg": "Input should be 'active' or 'deactivated'",
-                "input": "deleted",
-                "ctx": {"expected": "'active' or 'deactivated'"},
+                "msg": "Input should be 'active', 'deactivated' or 'deleted'",
+                "input": "locked",
+                "ctx": {"expected": "'active', 'deactivated' or 'deleted'"},
             }
         ]
     }

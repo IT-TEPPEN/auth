@@ -8,14 +8,17 @@ import (
 
 // Ports
 
-type Transactor = port.Transactor
+type (
+	Transactor = port.Transactor
+	AuditLog   = port.AuditLog
+	Accounts   = port.Accounts
+)
 
 // Use cases
 
 type (
 	Service         = usecase.Service
 	Deps            = usecase.Deps
-	Actor           = usecase.Actor
 	Detail          = usecase.Detail
 	ListQuery       = usecase.ListQuery
 	AccessKeyInput  = usecase.AccessKeyInput
@@ -33,4 +36,6 @@ var (
 	ErrNotAllowedIssueKey  = usecase.ErrNotAllowedIssueKey
 	ErrNotAllowedRemoveKey = usecase.ErrNotAllowedRemoveKey
 	ErrNotAllowedUpdateKey = usecase.ErrNotAllowedUpdateKey
+	ErrManagerNotFound     = usecase.ErrManagerNotFound
+	ErrNoActiveManagerLeft = usecase.ErrNoActiveManagerLeft
 )

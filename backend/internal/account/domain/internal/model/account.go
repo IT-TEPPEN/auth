@@ -32,6 +32,7 @@ type lockState struct {
 // activity is set by admins (ADR-013), unlike the lock, which the user clears by resetting the password.
 type activity struct {
 	deactivatedAt *time.Time // nil while active
+	deletedAt     *time.Time // nil unless deleted, which cannot be undone
 }
 
 // SignUp creates a self-registered account with an unverified email.
@@ -87,10 +88,17 @@ func (a *Account) Initialized() bool { return a.profile != nil }
 // CanSignIn reports the lock only; IsActive is checked separately so that sign-in can record why it failed.
 func (a *Account) CanSignIn() bool { return !a.lock.locked }
 
-func (a *Account) IsActive() bool { return a.activity.deactivatedAt == nil }
+func (a *Account) Locked() bool { return a.lock.locked }
+
+func (a *Account) IsActive() bool { return a.activity.deactivatedAt == nil && !a.IsDeleted() }
+
+func (a *Account) IsDeleted() bool { return a.activity.deletedAt != nil }
 
 func (a *Account) Status() value.AccountStatus {
-	if a.IsActive() {
+	switch {
+	case a.IsDeleted():
+		return value.StatusDeleted
+	case a.IsActive():
 		return value.StatusActive
 	}
 	return value.StatusDeactivated
@@ -98,7 +106,25 @@ func (a *Account) Status() value.AccountStatus {
 
 func (a *Account) DeactivatedAt() *time.Time { return a.activity.deactivatedAt }
 
-// Deactivate reports whether the account was active. Profile, admin flag and organization stay,
+func (a *Account) DeletedAt() *time.Time { return a.activity.deletedAt }
+
+// Delete removes the account for good (ADR-013): it can no longer sign in, its password is replaced
+// with an unusable one and it loses the admin flag. The email and the employee number stay as a
+// record but are free for a new account. It reports whether the account was not deleted yet.
+func (a *Account) Delete(now time.Time, unusable value.PasswordHash) (bool, error) {
+	if a.IsDeleted() {
+		return false, nil
+	}
+	if unusable.IsZero() {
+		return false, value.ErrInvalidPasswordHash
+	}
+	a.activity.deletedAt = &now
+	a.credential.passwordHash = unusable
+	a.admin = false
+	return true, nil
+}
+
+// Deactivate reports whether the account was active (a deleted account is not). Profile, admin flag and organization stay,
 // so that reactivating restores the account as it was.
 func (a *Account) Deactivate(now time.Time) bool {
 	if !a.IsActive() {
@@ -108,9 +134,9 @@ func (a *Account) Deactivate(now time.Time) bool {
 	return true
 }
 
-// Reactivate reports whether the account was deactivated.
+// Reactivate reports whether the account was deactivated. A deleted account stays deleted.
 func (a *Account) Reactivate() bool {
-	if a.IsActive() {
+	if a.IsActive() || a.IsDeleted() {
 		return false
 	}
 	a.activity.deactivatedAt = nil

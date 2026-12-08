@@ -1,6 +1,10 @@
 package usecase
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/IT-TEPPEN/auth/internal/account/app/internal/port"
+)
 
 // Use case errors. httpapi maps them to HTTP responses.
 // Domain errors (*domain.ValidationError, domain.ErrDuplicateEmail, domain.ErrDuplicateEmployeeNum) are returned as is.
@@ -27,9 +31,26 @@ var (
 	// ErrCantDeactivateAdmin: the startup admin (APP_ADMIN_EMAIL) always stays active, so that an admin remains.
 	ErrCantDeactivateAdmin  = errors.New("起動時の管理者は無効にできません")
 	ErrInvalidAccountStatus = errors.New("ユーザーの状態の指定が正しくありません")
+	ErrNotAllowedDelete     = errors.New("ユーザーを削除する権限がありません")
+	ErrCantDeleteSelf       = errors.New("自分を削除することはできません")
+	// ErrCantDeleteAdmin: the startup admin (APP_ADMIN_EMAIL) always stays, so that an admin remains.
+	ErrCantDeleteAdmin = errors.New("起動時の管理者は削除できません")
+	ErrUserDeleted     = errors.New("削除したユーザーは変更できません")
+	// ErrLeavesSystemUsersUnmanaged comes as *UnmanagedSystemUsersError, which names the system users.
+	ErrLeavesSystemUsersUnmanaged = errors.New("このユーザーだけが管理するシステムユーザーがあります")
 
 	ErrNoVerificationCode       = errors.New("検証用コードがありません")
 	ErrVerificationCodeMismatch = errors.New("検証用コードが違います")
 	// ErrVerificationCodeReissued: too many mistakes, so a new code was sent.
 	ErrVerificationCodeReissued = errors.New("検証用コードを作り直しました")
 )
+
+// UnmanagedSystemUsersError refuses to deactivate or delete the only active manager of system users unless forced
+// (ADR-013 6).
+type UnmanagedSystemUsersError struct{ SystemUsers []port.SystemUserRef }
+
+func (e *UnmanagedSystemUsersError) Error() string { return ErrLeavesSystemUsersUnmanaged.Error() }
+
+func (e *UnmanagedSystemUsersError) Is(target error) bool {
+	return target == ErrLeavesSystemUsersUnmanaged
+}

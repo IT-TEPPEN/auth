@@ -7,7 +7,6 @@ import { renderApp } from "@/test/render";
 describe("every page opens at its path", () => {
   const pages: [string, MockRole, string][] = [
     ["/", "user", "連携サービス"],
-    ["/admin", "admin", "管理者メニュー"],
     ["/admin/users", "admin", "yamada@example.com"],
     ["/admin/organizations", "admin", "大阪支社"],
     ["/admin/sites", "admin", "https://wiki.example.com/"],
@@ -29,6 +28,14 @@ describe("every page opens at its path", () => {
     expect((await screen.findAllByText(text)).length).toBeGreaterThan(0);
     expect(router.state.location.pathname).toBe(path);
   });
+});
+
+// The admin menu has no page of its own: its tabs start at the users.
+it("/admin opens the users tab", async () => {
+  const { router } = renderApp("/admin", "admin");
+
+  expect(await screen.findByText("yamada@example.com")).toBeTruthy();
+  expect(router.state.location.pathname).toBe("/admin/users");
 });
 
 describe("pages that need sign-in send the user on", () => {

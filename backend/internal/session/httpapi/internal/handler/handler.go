@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/IT-TEPPEN/auth/internal/platform/httpx"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 	"github.com/IT-TEPPEN/auth/internal/session/app"
 	"github.com/IT-TEPPEN/auth/internal/session/domain"
 	"github.com/IT-TEPPEN/auth/internal/session/httpapi/internal/errmap"
@@ -47,11 +48,13 @@ func (h *Handler) RequireSignIn() gin.HandlerFunc {
 				p = tokens.Principal
 			}
 		}
+		if err == nil {
+			err = setPrincipal(c, p)
+		}
 		if err != nil {
 			errmap.Write(c, err)
 			return
 		}
-		httpx.SetPrincipal(c, toPrincipal(p))
 		c.Next()
 	}
 }
@@ -61,11 +64,13 @@ func (h *Handler) RequireSignIn() gin.HandlerFunc {
 func (h *Handler) RequireAccessToken() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		p, err := h.svc.Authenticate(c, httpx.Cookie(c, "access_token"), "")
+		if err == nil {
+			err = setPrincipal(c, p)
+		}
 		if err != nil {
 			errmap.Write(c, err)
 			return
 		}
-		httpx.SetPrincipal(c, toPrincipal(p))
 		c.Next()
 	}
 }
@@ -81,7 +86,8 @@ func (h *Handler) StartSession(c *gin.Context, accountID int64) error {
 }
 
 func (h *Handler) signInStatus(c *gin.Context) {
-	c.JSON(http.StatusOK, newSignInStatus(httpx.PrincipalOf(c).Claims))
+	claims, _ := c.MustGet(claimsKey).(map[string]any)
+	c.JSON(http.StatusOK, newSignInStatus(claims))
 }
 
 func (h *Handler) signOut(c *gin.Context) {
@@ -136,8 +142,20 @@ func setTokenCookies(c *gin.Context, t *app.Tokens) {
 	httpx.SetCookie(c, "refresh_token", t.RefreshToken, time.Time{})
 }
 
-func toPrincipal(p *app.Principal) *httpx.Principal {
-	return &httpx.Principal{AccountID: p.AccountID, Email: p.Email, IsAdmin: p.IsAdmin, Claims: p.Claims}
+// claimsKey keeps the access token's claims for the sign-in status endpoint; other contexts read
+// only the principal.
+const claimsKey = "session.claims"
+
+// setPrincipal accepts only users: a token without a user ID, such as a system user's access token
+// whose aud names this application, is an invalid access token on the cookie routes (ADR-019).
+func setPrincipal(c *gin.Context, p *app.Principal) error {
+	who, err := principal.User(p.AccountID, p.IsAdmin)
+	if err != nil {
+		return app.ErrInvalidAccessToken
+	}
+	httpx.SetPrincipal(c, who)
+	c.Set(claimsKey, p.Claims)
+	return nil
 }
 
 // signInStatus has the fields and order of ResAccessTokenPayload in the Python version.

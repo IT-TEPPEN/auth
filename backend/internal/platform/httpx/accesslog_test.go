@@ -13,6 +13,7 @@ import (
 
 	"github.com/IT-TEPPEN/auth/internal/platform/config"
 	"github.com/IT-TEPPEN/auth/internal/platform/logging"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal/principaltest"
 )
 
 // captureLogs sends the default logger to a buffer for the rest of the test.
@@ -42,7 +43,7 @@ func TestRequestLogLeavesOutQueryString(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	out := captureLogs(t, logging.Text)
 
-	router, api := New(config.Config{Port: "0"})
+	router, api := New(config.Config{Port: "0"}, nil)
 	api.GET("/users/:id", func(c *gin.Context) { c.Status(http.StatusOK) })
 
 	const secret = "s3cr3t-c0de"
@@ -74,9 +75,9 @@ func TestRequestLogFields(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	out := captureLogs(t, logging.JSON)
 
-	router, api := New(config.Config{Port: "0"})
+	router, api := New(config.Config{Port: "0"}, nil)
 	api.GET("/me", func(c *gin.Context) {
-		SetPrincipal(c, &Principal{AccountID: 7})
+		SetPrincipal(c, principaltest.User(7, false))
 		slog.InfoContext(c, "inside the handler")
 		c.Status(http.StatusOK)
 	})

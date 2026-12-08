@@ -2,6 +2,7 @@
 package model
 
 import (
+	"cmp"
 	"errors"
 	"slices"
 	"strings"
@@ -17,6 +18,8 @@ var (
 	ErrAccessKeyNotFound = errors.New("アクセスキーが見つかりません")
 	// ErrInvalidAccessKey: no usable key has the presented value (unknown, inactive or expired).
 	ErrInvalidAccessKey = errors.New("アクセスキーが無効です")
+	ErrNotManager       = errors.New("そのユーザーはシステムユーザーの管理者ではありません")
+	ErrLastManager      = errors.New("最後の管理者は外せません")
 )
 
 // SystemUser is a user for another system that calls the API with access keys instead of a password.
@@ -27,10 +30,13 @@ var (
 //   - A system user with access keys (expired ones aside) cannot be deleted.
 //   - Expired access keys are gone: they are not listed, cannot be changed and do not sign in.
 //   - Only an active key that has not expired signs in.
+//   - It has at least one manager (ADR-013): the last one cannot be removed. The owner (who created it)
+//     is the first manager and stays the owner after being removed as a manager.
 type SystemUser struct {
 	id        value.ID
 	name      value.Name
 	owner     value.AccountID
+	managers  []value.AccountID
 	active    bool
 	urls      []value.ApplicationURL
 	createdAt time.Time
@@ -50,7 +56,7 @@ func NewSystemUser(id value.ID, name value.Name, owner value.AccountID, urls []v
 		return nil, value.ErrInvalidAccountID
 	}
 	return &SystemUser{
-		id: id, name: name, owner: owner, active: true, urls: slices.Clone(urls),
+		id: id, name: name, owner: owner, managers: []value.AccountID{owner}, active: true, urls: slices.Clone(urls),
 		createdAt: now, updatedAt: now,
 	}, nil
 }
@@ -59,6 +65,7 @@ type SystemUserSnapshot struct {
 	ID              value.ID
 	Name            value.Name
 	Owner           value.AccountID
+	Managers        []value.AccountID
 	Active          bool
 	ApplicationURLs []value.ApplicationURL
 	CreatedAt       time.Time
@@ -70,7 +77,8 @@ type SystemUserSnapshot struct {
 // Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
 func RestoreSystemUser(s SystemUserSnapshot) *SystemUser {
 	u := &SystemUser{
-		id: s.ID, name: s.Name, owner: s.Owner, active: s.Active, urls: slices.Clone(s.ApplicationURLs),
+		id: s.ID, name: s.Name, owner: s.Owner, managers: slices.Clone(s.Managers), active: s.Active,
+		urls:      slices.Clone(s.ApplicationURLs),
 		createdAt: s.CreatedAt, updatedAt: s.UpdatedAt, deletedAt: s.DeletedAt,
 	}
 	for _, k := range s.AccessKeys {
@@ -104,8 +112,48 @@ func (u *SystemUser) DeletedAt() *time.Time {
 
 func (u *SystemUser) IsDeleted() bool { return u.deletedAt != nil }
 
-// IsOwnedBy is for permission checks in the use cases.
-func (u *SystemUser) IsOwnedBy(account value.AccountID) bool { return u.owner == account }
+// Managers are ordered by account ID.
+func (u *SystemUser) Managers() []value.AccountID {
+	out := slices.Clone(u.managers)
+	slices.SortFunc(out, func(a, b value.AccountID) int { return cmp.Compare(a.Int64(), b.Int64()) })
+	return out
+}
+
+// IsManagedBy is for permission checks in the use cases.
+func (u *SystemUser) IsManagedBy(account value.AccountID) bool {
+	return slices.Contains(u.managers, account)
+}
+
+// AddManager reports whether the account was not a manager yet.
+func (u *SystemUser) AddManager(account value.AccountID, now time.Time) (bool, error) {
+	if u.IsDeleted() {
+		return false, ErrDeleted
+	}
+	if account.IsZero() {
+		return false, value.ErrInvalidAccountID
+	}
+	if u.IsManagedBy(account) {
+		return false, nil
+	}
+	u.managers = append(u.managers, account)
+	u.updatedAt = now
+	return true, nil
+}
+
+func (u *SystemUser) RemoveManager(account value.AccountID, now time.Time) error {
+	if u.IsDeleted() {
+		return ErrDeleted
+	}
+	if !u.IsManagedBy(account) {
+		return ErrNotManager
+	}
+	if len(u.managers) == 1 {
+		return ErrLastManager
+	}
+	u.managers = slices.DeleteFunc(u.managers, func(m value.AccountID) bool { return m == account })
+	u.updatedAt = now
+	return nil
+}
 
 func (u *SystemUser) Rename(name value.Name, now time.Time) error {
 	if u.IsDeleted() {
@@ -148,6 +196,20 @@ func (u *SystemUser) RemoveApplicationURLs(urls []value.ApplicationURL, now time
 	return nil
 }
 
+// SetActive stops the system user (its access keys no longer get tokens) or lets it run again.
+// It reports whether the state changed.
+func (u *SystemUser) SetActive(active bool, now time.Time) (bool, error) {
+	if u.IsDeleted() {
+		return false, ErrDeleted
+	}
+	if u.active == active {
+		return false, nil
+	}
+	u.active = active
+	u.updatedAt = now
+	return true, nil
+}
+
 // Delete keeps the record (deleted system users can still be read) and makes it inactive.
 func (u *SystemUser) Delete(now time.Time) error {
 	if u.IsDeleted() {
@@ -159,6 +221,17 @@ func (u *SystemUser) Delete(now time.Time) error {
 	u.deletedAt = &now
 	u.active = false
 	return nil
+}
+
+// DeleteWithAccessKeys deletes the system user even if it has keys, removing them all. It is for
+// deleting a user who alone managed it (ADR-013 6). It returns how many unexpired keys it removed.
+func (u *SystemUser) DeleteWithAccessKeys(now time.Time) (int, error) {
+	if u.IsDeleted() {
+		return 0, ErrDeleted
+	}
+	removed := len(u.AccessKeys(now))
+	u.keys = nil
+	return removed, u.Delete(now)
 }
 
 // AccessKeys returns the keys that have not expired, ordered by ID (as the Python version lists them).

@@ -12,6 +12,8 @@ import (
 
 	"github.com/IT-TEPPEN/auth/internal/account/app"
 	"github.com/IT-TEPPEN/auth/internal/account/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal/principaltest"
 )
 
 // signedUpUser signs up and registers a profile, so that the user appears in lists and can sign in.
@@ -24,7 +26,7 @@ func signedUpUser(t *testing.T, f fixture, email, employeeNum string) int64 {
 	}
 	last, first := "山田", "太郎"
 	in := app.ProfileInput{EmployeeNum: &employeeNum, LastName: &last, FirstName: &first}
-	if _, err := f.svc.RegisterProfile(ctx, app.Actor{AccountID: a.ID().Int64()}, in); err != nil {
+	if _, err := f.svc.RegisterProfile(ctx, principaltest.User(a.ID().Int64(), false), in); err != nil {
 		t.Fatal(err)
 	}
 	return a.ID().Int64()
@@ -47,11 +49,11 @@ func TestDeactivateAndReactivate(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
 	adminID := signedUpUser(t, f, "admin@example.com", "A001")
-	admin := app.Actor{AccountID: adminID, IsAdmin: true}
+	admin := principaltest.User(adminID, true)
 	userID := signedUpUser(t, f, "user@example.com", "A002")
 	f.audit.events = nil
 
-	u, err := f.svc.SetActive(ctx, admin, userID, false)
+	u, err := f.svc.SetActive(ctx, admin, userID, false, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +76,7 @@ func TestDeactivateAndReactivate(t *testing.T) {
 	if got := listedIDs(t, f, app.UserQuery{Status: "deactivated"}); !slices.Equal(got, []int64{userID}) {
 		t.Errorf("無効の一覧 = %v", got)
 	}
-	if _, err := f.svc.Users(ctx, app.UserQuery{Status: "deleted"}); !errors.Is(err, app.ErrInvalidAccountStatus) {
+	if _, err := f.svc.Users(ctx, app.UserQuery{Status: "removed"}); !errors.Is(err, app.ErrInvalidAccountStatus) {
 		t.Errorf("知らない状態: err = %v", err)
 	}
 	if got, err := f.svc.User(ctx, userID); err != nil || got.Account.Status() != domain.StatusDeactivated {
@@ -82,14 +84,14 @@ func TestDeactivateAndReactivate(t *testing.T) {
 	}
 
 	// Repeating changes nothing: no second revocation, no second record.
-	if _, err := f.svc.SetActive(ctx, admin, userID, false); err != nil {
+	if _, err := f.svc.SetActive(ctx, admin, userID, false, false); err != nil {
 		t.Fatal(err)
 	}
 	if len(f.sessions.accounts) != 1 {
 		t.Errorf("繰り返しでもセッションを取り消しました: %v", f.sessions.accounts)
 	}
 
-	if _, err := f.svc.SetActive(ctx, admin, userID, true); err != nil {
+	if _, err := f.svc.SetActive(ctx, admin, userID, true, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.svc.SignIn(ctx, "user@example.com", "right-password", app.Origin{}); err != nil {
@@ -126,20 +128,20 @@ func TestSetActiveIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	adminID := signedUpUser(t, f, "admin@example.com", "A001")
-	admin := app.Actor{AccountID: adminID, IsAdmin: true}
+	admin := principaltest.User(adminID, true)
 	userID := signedUpUser(t, f, "user@example.com", "A002")
 
 	for name, c := range map[string]struct {
-		actor app.Actor
+		actor principal.Principal
 		id    int64
 		want  error
 	}{
-		"管理者でない":    {app.Actor{AccountID: userID}, adminID, app.ErrNotAllowedSetActive},
+		"管理者でない":    {principaltest.User(userID, false), adminID, app.ErrNotAllowedSetActive},
 		"自分":        {admin, adminID, app.ErrCantSetOwnActive},
 		"起動時の管理者":   {admin, root.ID().Int64(), app.ErrCantDeactivateAdmin},
 		"ユーザー情報がない": {admin, 9999, app.ErrUserNotFound},
 	} {
-		if _, err := f.svc.SetActive(ctx, c.actor, c.id, false); !errors.Is(err, c.want) {
+		if _, err := f.svc.SetActive(ctx, c.actor, c.id, false, false); !errors.Is(err, c.want) {
 			t.Errorf("%s: err = %v", name, err)
 		}
 	}
@@ -157,7 +159,7 @@ func TestDeactivateRollsBackWhenRevocationFails(t *testing.T) {
 	f.audit.events = nil
 	f.sessions.err = errors.New("session store is down")
 
-	if _, err := f.svc.SetActive(ctx, app.Actor{AccountID: adminID, IsAdmin: true}, userID, false); !errors.Is(err, f.sessions.err) {
+	if _, err := f.svc.SetActive(ctx, principaltest.User(adminID, true), userID, false, false); !errors.Is(err, f.sessions.err) {
 		t.Fatalf("err = %v", err)
 	}
 	u, err := f.svc.User(ctx, userID)
@@ -173,7 +175,7 @@ func TestDeactivatedUserCannotResetPassword(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
 	adminID := signedUpUser(t, f, "admin@example.com", "A001")
-	admin := app.Actor{AccountID: adminID, IsAdmin: true}
+	admin := principaltest.User(adminID, true)
 	userID := signedUpUser(t, f, "user@example.com", "A002")
 
 	// A link sent before the deactivation stops working.
@@ -190,7 +192,7 @@ func TestDeactivatedUserCannotResetPassword(t *testing.T) {
 	}
 	unused := f.mail.linkCode(t)
 
-	if _, err := f.svc.SetActive(ctx, admin, userID, false); err != nil {
+	if _, err := f.svc.SetActive(ctx, admin, userID, false, false); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.svc.ResetPassword(ctx, next, "brand-new-password"); !errors.Is(err, app.ErrPasswordTokenNotFound) {
@@ -207,5 +209,67 @@ func TestDeactivatedUserCannotResetPassword(t *testing.T) {
 	}
 	if len(f.mail.messages) != sent {
 		t.Errorf("無効のアカウントにメールを送りました: %s", f.mail.subjects())
+	}
+	last := f.audit.events[len(f.audit.events)-1]
+	if got, want := f.audit.summary()[len(f.audit.events)-1], "anonymous users:request_password_reset users/"+fmt.Sprint(userID)+" failure account_deactivated"; got != want {
+		t.Errorf("audit log = %q, want %q", got, want)
+	}
+	if fmt.Sprint(last.Details) != "map[email:user@example.com]" {
+		t.Errorf("details = %v", last.Details)
+	}
+}
+
+// Deactivating the only active manager of system users is refused, naming them, unless forced (ADR-013 6).
+func TestDeactivatingTheOnlyManagerOfSystemUsers(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	adminID := signedUpUser(t, f, "admin@example.com", "A001")
+	admin := principaltest.User(adminID, true)
+	userID := signedUpUser(t, f, "user@example.com", "A002")
+	running := app.SystemUserRef{ID: "sysuser-running", Name: "batch", Active: true}
+	// Already stopped: nothing to do, so it does not block the deactivation.
+	stopped := app.SystemUserRef{ID: "sysuser-stopped", Name: "old", Active: false}
+	f.systems.solely[userID] = []app.SystemUserRef{running, stopped}
+	f.audit.events = nil
+
+	_, err := f.svc.SetActive(ctx, admin, userID, false, false)
+	var unmanaged *app.UnmanagedSystemUsersError
+	if !errors.As(err, &unmanaged) || !errors.Is(err, app.ErrLeavesSystemUsersUnmanaged) ||
+		!slices.Equal(unmanaged.SystemUsers, []app.SystemUserRef{running}) {
+		t.Fatalf("err = %v", err)
+	}
+	if u, _ := f.svc.User(ctx, userID); u.Account.Status() != domain.StatusActive {
+		t.Errorf("断ったのに無効になりました")
+	}
+	if len(f.sessions.accounts) != 0 || len(f.audit.events) != 0 {
+		t.Errorf("sessions %v, audit %v", f.sessions.accounts, f.audit.summary())
+	}
+
+	u, err := f.svc.SetActive(ctx, admin, userID, false, true)
+	if err != nil || u.Account.Status() != domain.StatusDeactivated {
+		t.Fatalf("強制: %v, %v", u.Account, err)
+	}
+	if !slices.Equal(f.systems.deactivated, []string{"sysuser-running"}) {
+		t.Errorf("止めたシステムユーザー = %v", f.systems.deactivated)
+	}
+	if got := fmt.Sprint(f.audit.events[0].Details["deactivated_system_users"]); got != "[sysuser-running]" {
+		t.Errorf("details = %v", f.audit.events[0].Details)
+	}
+}
+
+// The user and its system users are deactivated together or not at all.
+func TestForcedDeactivationRollsBackWhenASystemUserFails(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	adminID := signedUpUser(t, f, "admin@example.com", "A001")
+	userID := signedUpUser(t, f, "user@example.com", "A002")
+	f.systems.solely[userID] = []app.SystemUserRef{{ID: "sysuser-running", Name: "batch", Active: true}}
+	f.systems.err = errors.New("system user store is down")
+
+	if _, err := f.svc.SetActive(ctx, principaltest.User(adminID, true), userID, false, true); !errors.Is(err, f.systems.err) {
+		t.Fatalf("err = %v", err)
+	}
+	if u, _ := f.svc.User(ctx, userID); u.Account.Status() != domain.StatusActive {
+		t.Errorf("システムユーザーを止められなかったのに無効になりました")
 	}
 }

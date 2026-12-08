@@ -83,3 +83,18 @@ func TestUnknownErrorIs500(t *testing.T) {
 		t.Errorf("%d %v", status, detail)
 	}
 }
+
+// The admin gets the system users that would be left unmanaged (ADR-013 6).
+func TestUnmanagedSystemUsersAreListed(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest("PATCH", "/", nil)
+	Write(c, fmt.Errorf("account.Service.SetActive: %w", &app.UnmanagedSystemUsersError{
+		SystemUsers: []app.SystemUserRef{{ID: "sysuser-abcd1234", Name: "batch", Active: true}},
+	}))
+	want := `{"detail":"[UAU020] このユーザだけが管理するシステムユーザがあります。","system_users":[{"id":"sysuser-abcd1234","username":"batch"}]}`
+	if rec.Code != 409 || rec.Body.String() != want {
+		t.Errorf("%d %s", rec.Code, rec.Body.String())
+	}
+}

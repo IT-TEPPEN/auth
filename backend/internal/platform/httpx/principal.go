@@ -1,32 +1,25 @@
 package httpx
 
 import (
-	"strconv"
-
 	"github.com/gin-gonic/gin"
 
 	"github.com/IT-TEPPEN/auth/internal/platform/logging"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 )
-
-// Principal is the signed-in user. The session middleware sets it; other contexts' handlers read it.
-type Principal struct {
-	AccountID int64
-	Email     string
-	IsAdmin   bool
-	Claims    map[string]any
-}
 
 const principalKey = "httpx.principal"
 
-// SetPrincipal also names the user in the request's log lines.
-func SetPrincipal(c *gin.Context, p *Principal) {
+// SetPrincipal is called by the sign-in middleware. It also names the principal in the request's log lines.
+func SetPrincipal(c *gin.Context, p principal.Principal) {
 	c.Set(principalKey, p)
-	logging.SetActor(c, "user", strconv.FormatInt(p.AccountID, 10))
+	if !p.IsAnonymous() {
+		logging.SetActor(c, p.Type(), p.ID())
+	}
 }
 
-// PrincipalOf returns nil if sign-in was not checked.
-func PrincipalOf(c *gin.Context) *Principal {
+// PrincipalOf returns principal.Anonymous if sign-in was not checked.
+func PrincipalOf(c *gin.Context) principal.Principal {
 	p, _ := c.Get(principalKey)
-	principal, _ := p.(*Principal)
-	return principal
+	got, _ := p.(principal.Principal)
+	return got
 }

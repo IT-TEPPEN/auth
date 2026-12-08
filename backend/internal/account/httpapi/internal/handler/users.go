@@ -19,6 +19,7 @@ func (h *Handler) registerUsers(api *gin.RouterGroup) {
 	api.GET("/users/:id", h.getUser)
 	api.PATCH("/users/:id/admin/:is_admin", h.guards.RequireSignIn, h.setAdmin)
 	api.PATCH("/users/:id/active/:is_active", h.guards.RequireSignIn, h.setActive)
+	api.DELETE("/users/:id", h.guards.RequireSignIn, h.deleteUser)
 
 	api.GET("/organizations/:id/members", h.listMembers)
 	api.POST("/organizations/:id/members", h.guards.RequireSignIn, h.assignMember)
@@ -34,7 +35,7 @@ func (h *Handler) listUsers(c *gin.Context) {
 	if !ok {
 		return
 	}
-	status, ok := httpx.QueryChoice(c, "status", "active", "active", "deactivated")
+	status, ok := httpx.QueryChoice(c, "status", "active", "active", "deactivated", "deleted")
 	if !ok {
 		return
 	}
@@ -80,7 +81,7 @@ func (h *Handler) registerProfile(c *gin.Context) {
 	if !ok {
 		return
 	}
-	u, err := h.svc.RegisterProfile(c, actor(c), in)
+	u, err := h.svc.RegisterProfile(c, httpx.PrincipalOf(c), in)
 	h.writeUser(c, http.StatusCreated, u, err)
 }
 
@@ -89,7 +90,7 @@ func (h *Handler) updateProfile(c *gin.Context) {
 	if !ok {
 		return
 	}
-	u, err := h.svc.UpdateProfile(c, actor(c), in)
+	u, err := h.svc.UpdateProfile(c, httpx.PrincipalOf(c), in)
 	h.writeUser(c, http.StatusOK, u, err)
 }
 
@@ -102,7 +103,7 @@ func (h *Handler) setAdmin(c *gin.Context) {
 	if !ok {
 		return
 	}
-	u, err := h.svc.SetAdmin(c, actor(c), id, flag == 1)
+	u, err := h.svc.SetAdmin(c, httpx.PrincipalOf(c), id, flag == 1)
 	h.writeUser(c, http.StatusOK, u, err)
 }
 
@@ -115,7 +116,27 @@ func (h *Handler) setActive(c *gin.Context) {
 	if !ok {
 		return
 	}
-	u, err := h.svc.SetActive(c, actor(c), id, active)
+	// force=1 also deactivates the system users that only this user manages (ADR-013 6).
+	force, ok := httpx.QueryChoice(c, "force", "0", "0", "1")
+	if !ok {
+		return
+	}
+	u, err := h.svc.SetActive(c, httpx.PrincipalOf(c), id, active, force == "1")
+	h.writeUser(c, http.StatusOK, u, err)
+}
+
+// deleteUser answers with the deleted user, whose detail stays readable (ADR-013).
+func (h *Handler) deleteUser(c *gin.Context) {
+	id, ok := httpx.PathInt(c, "id")
+	if !ok {
+		return
+	}
+	// force=1 also deletes the system users that only this user manages (ADR-013 6).
+	force, ok := httpx.QueryChoice(c, "force", "0", "0", "1")
+	if !ok {
+		return
+	}
+	u, err := h.svc.Delete(c, httpx.PrincipalOf(c), id, force == "1")
 	h.writeUser(c, http.StatusOK, u, err)
 }
 
@@ -128,7 +149,7 @@ func (h *Handler) assignMember(c *gin.Context) {
 	if !ok {
 		return
 	}
-	u, err := h.svc.AssignOrganization(c, actor(c), *httpx.IntValue(body, "user_id"), orgID)
+	u, err := h.svc.AssignOrganization(c, httpx.PrincipalOf(c), *httpx.IntValue(body, "user_id"), orgID)
 	h.writeUser(c, http.StatusCreated, u, err)
 }
 
@@ -140,7 +161,7 @@ func (h *Handler) unassignMember(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.svc.UnassignOrganization(c, actor(c), userID); err != nil {
+	if err := h.svc.UnassignOrganization(c, httpx.PrincipalOf(c), userID); err != nil {
 		errmap.Write(c, err)
 		return
 	}

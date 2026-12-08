@@ -1,0 +1,25 @@
+// Package port defines the ports of the audit use cases (implemented in audit/infra and, for
+// users, in cmd/server).
+package port
+
+import (
+	"context"
+
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
+)
+
+// AuditLog records an event (ADR-012): reading the audit log is recorded too.
+type AuditLog interface {
+	Record(ctx context.Context, e audit.Event) error
+}
+
+// User is how the screen shows a user that an event names, read from the account context.
+type User struct {
+	Email string
+	Name  string // empty until the user registers a profile
+}
+
+type UserDirectory interface {
+	// Users returns the users by ID, deactivated ones included; unknown IDs are left out.
+	Users(ctx context.Context, ids []int64) (map[int64]User, error)
+}

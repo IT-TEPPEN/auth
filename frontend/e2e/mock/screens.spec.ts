@@ -2,14 +2,33 @@ import { expect, test } from "@playwright/test";
 
 // The screens on the fake /api (src/mocks). ?mock-role= chooses who is signed in.
 
-test("an admin sees every admin menu", async ({ page }) => {
+test("an admin moves between the admin menus with the tabs", async ({ page }) => {
   await page.goto("/admin?mock-role=admin");
-  await expect(page.getByText("管理者メニュー")).toBeVisible();
-
-  await page.goto("/admin/organizations");
-  await expect(page.getByText("大阪支社")).toBeVisible();
-  await page.goto("/admin/users");
+  await expect(page).toHaveURL("/admin/users");
   await expect(page.getByText("yamada@example.com")).toBeVisible();
+
+  const tabs = page.getByRole("navigation", { name: "管理者メニュー" });
+  await tabs.getByRole("link", { name: "組織" }).click();
+  await expect(page.getByText("大阪支社")).toBeVisible();
+  await tabs.getByRole("link", { name: "連携サイト" }).click();
+  await expect(page.getByText("https://wiki.example.com/")).toBeVisible();
+  await tabs.getByRole("link", { name: "ユーザー" }).click();
+  await expect(page.getByText("yamada@example.com")).toBeVisible();
+});
+
+test("an admin reads the audit log and downloads it as CSV", async ({ page }) => {
+  await page.goto("/admin?mock-role=admin");
+  await page.getByRole("link", { name: "監査ログ" }).click();
+  await expect(page.getByText("users:deactivate")).toBeVisible();
+
+  await page.getByLabel("結果").selectOption("failure");
+  await page.getByRole("button", { name: "絞り込む" }).click();
+  await expect(page.getByText("失敗（incorrect_password）")).toBeVisible();
+  await expect(page.getByText("users:deactivate")).toBeHidden();
+
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "CSV で書き出す" }).click();
+  expect((await download).suggestedFilename()).toBe("audit-events-mock.csv");
 });
 
 test("an admin deactivates a user and finds them in the deactivated list", async ({ page }) => {
@@ -20,9 +39,22 @@ test("an admin deactivates a user and finds them in the deactivated list", async
   await row.getByRole("button", { name: "無効にする" }).click();
   await expect(page.getByText("yamada@example.com")).toBeHidden();
 
-  await page.getByLabel("表示").selectOption("deactivated");
+  await page.getByRole("tab", { name: /^無効/ }).click();
   await expect(page.getByText("yamada@example.com")).toBeVisible();
   await expect(page.getByText("takahashi@example.com")).toBeVisible();
+});
+
+test("an admin changes a user's organization from the user list", async ({ page }) => {
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.goto("/admin/users?mock-role=admin");
+
+  const row = page.getByRole("row").filter({ hasText: "sato@example.com" });
+  const cell = row.getByRole("cell", { name: "開発部" });
+  // As a person does it: the first click selects the cell, the double-click opens the options.
+  await cell.click();
+  await cell.dblclick();
+  await page.getByRole("option", { name: "大阪支社" }).click();
+  await expect(row.getByRole("cell", { name: "大阪支社" })).toBeVisible();
 });
 
 test("signing in leads to the home page", async ({ page }) => {
@@ -41,11 +73,26 @@ test("a page that needs sign-in sends an anonymous visitor to sign-in", async ({
   await expect(page).toHaveURL(/\/sign-in/);
 });
 
-test("a developer sees the system users", async ({ page }) => {
+test("a developer opens a system user from the list beside it", async ({ page }) => {
   await page.goto("/developer-menu?mock-role=user");
+  const list = page.getByRole("list", { name: "システムユーザー一覧" });
+  await expect(list.getByText("report-job")).toBeVisible();
 
-  await expect(page.getByText("batch-server")).toBeVisible();
-  await expect(page.getByText("report-job")).toBeVisible();
+  await list.getByText("batch-server").click();
+  await expect(page.getByRole("heading", { name: "batch-server" })).toBeVisible();
+  await expect(page.getByText("https://app1.example.com")).toBeVisible();
+  await expect(list).toBeVisible();
+});
+
+test("a manager adds another manager to a system user", async ({ page }) => {
+  await page.goto("/developer-menu?mock-role=user&action=detail&system-user-id=sysuser-1m0TLAji");
+  const managers = page.getByRole("list", { name: "管理者" });
+  await expect(managers.getByText("山田 太郎（yamada@example.com）・作成者")).toBeVisible();
+
+  page.on("dialog", (d) => d.accept());
+  await page.getByLabel("管理者に追加するユーザー").selectOption({ label: "佐藤 花子（sato@example.com）" });
+  await page.getByRole("button", { name: "管理者に追加" }).click();
+  await expect(managers.getByText("佐藤 花子（sato@example.com）")).toBeVisible();
 });
 
 test("the user icon opens and closes the account menu", async ({ page }) => {

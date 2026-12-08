@@ -1,1 +1,1 @@
-export { useCacheSystemUser, useCacheSystemUsers } from "./system-user";
+export { useCacheSystemUser, useCacheSystemUsers, useRefreshSystemUsers } from "./system-user";

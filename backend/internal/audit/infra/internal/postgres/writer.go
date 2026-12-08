@@ -1,4 +1,5 @@
-// Package postgres writes the audit log to audit_events and copies each event to the application log.
+// Package postgres writes the audit log to audit_events, copies each event to the application log,
+// and reads the events back for the admin screen.
 package postgres
 
 import (

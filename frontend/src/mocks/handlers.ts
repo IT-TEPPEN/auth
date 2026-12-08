@@ -15,6 +15,7 @@ export function handlersFor(api: () => MockApi) {
         }
       }
       const res = api().handle(request.method, request.url, body);
+      if (res.text !== undefined) return new HttpResponse(res.text, { status: res.status, headers: res.headers });
       return res.body === undefined
         ? new HttpResponse(null, { status: res.status })
         : HttpResponse.json(res.body as Record<string, unknown>, { status: res.status });

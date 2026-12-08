@@ -1,21 +1,19 @@
-import { useSystemUserUsecase } from "@/di/usecase-context";
+import { useState } from "react";
+import { usePageStateUsecase, useSystemUserUsecase } from "@/di/usecase-context";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { usePathname, useRouter } from "@/infrastructure/share/lib/navigation";
-import { useForm, useFieldArray, Controller } from "react-hook-form";
+import { useForm, useFieldArray } from "react-hook-form";
 import { z } from "zod";
 
 const schema = z.object({
-  username: z.string().min(1, "Username is required"),
-  applicationUrls: z.array(
-    z.object({
-      url: z.string().url("Invalid URL format"),
-    })
-  ),
+  username: z.string().min(1, "名前を入れてください"),
+  applicationUrls: z.array(z.object({ url: z.string().url("URL の形が正しくありません") })),
 });
 
 type TSchema = z.infer<typeof schema>;
 
-export function P_SystemUser_CreateForm() {
+const input = "w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm";
+
+export function P_SystemUser_CreateForm(props: { onCreated: () => void }) {
   const {
     register,
     handleSubmit,
@@ -23,106 +21,94 @@ export function P_SystemUser_CreateForm() {
     formState: { errors },
   } = useForm<TSchema>({
     resolver: zodResolver(schema),
-    defaultValues: {
-      username: "",
-      applicationUrls: [],
-    },
+    defaultValues: { username: "", applicationUrls: [] },
   });
-
-  const { fields, append, remove } = useFieldArray({
-    name: "applicationUrls",
-    control,
-  });
+  const { fields, append, remove } = useFieldArray({ name: "applicationUrls", control });
   const usecase = useSystemUserUsecase();
-  const pathname = usePathname();
-  const router = useRouter();
+  const pageState = usePageStateUsecase();
+  const [sending, setSending] = useState(false);
 
   const handleCreate = (data: TSchema) => {
-    usecase.create({
-      username: data.username,
-      applicationUrls: data.applicationUrls.map((item) => item.url),
-      applications: [],
-    });
+    setSending(true);
+    usecase
+      .create({
+        username: data.username,
+        applicationUrls: data.applicationUrls.map((item) => item.url),
+        applications: [],
+      })
+      .then((created) => {
+        if (!created) return;
+        props.onCreated();
+        // Open the new system user, where the next step (an access key) is.
+        pageState.setSystemUserId(created.id);
+      })
+      .finally(() => setSending(false));
   };
 
   return (
-    <div className="flex flex-col gap-8 p-8 w-full">
-      <h2 className="text-lg font-bold">Create New User</h2>
+    <div className="flex flex-col gap-5">
+      <div>
+        <h1 className="text-2xl font-bold text-slate-900">システムユーザーを作る</h1>
+        <p className="mt-1 text-sm text-slate-600">
+          作ったあと、アクセスキーを発行するとアプリからトークンを取れます。あなたが管理者になります。
+        </p>
+      </div>
       <form
-        className="flex flex-col gap-4"
+        aria-label="システムユーザーの作成"
+        className="flex flex-col gap-4 rounded-lg border border-slate-200 bg-white p-5"
         onSubmit={handleSubmit(handleCreate)}
       >
-        <div>
-          <label className="block text-sm font-medium mb-1">Username</label>
-          <input
-            className="w-full border border-gray-300 rounded-sm px-3 py-2"
-            type="text"
-            {...register("username")}
-          />
-          {errors.username && (
-            <p className="text-red-500 text-sm">{errors.username.message}</p>
-          )}
-        </div>
+        <label className="text-sm">
+          <span className="mb-1 block font-medium">名前</span>
+          <input className={input} type="text" {...register("username")} />
+          {errors.username && <span className="text-xs text-red-600">{errors.username.message}</span>}
+        </label>
 
-        <div>
-          <label className="block text-sm font-medium mb-1">
-            Application URLs
-          </label>
-          {fields.map((field, index) => (
-            <div key={field.id}>
-              <Controller
-                name={`applicationUrls.${index}.url`}
-                control={control}
-                render={({ field }) => (
+        <div className="text-sm">
+          <span className="mb-1 block font-medium">利用アプリケーションURL（任意）</span>
+          <div className="flex flex-col gap-2">
+            {fields.map((field, index) => (
+              <div key={field.id}>
+                <div className="flex gap-2">
                   <input
-                    className="w-full border border-gray-300 rounded-sm px-3 py-2"
-                    {...field}
-                    placeholder="Name"
+                    className={input}
+                    aria-label={`URL ${index + 1}`}
+                    placeholder="https://example.com"
+                    {...register(`applicationUrls.${index}.url`)}
                   />
+                  <button type="button" className="shrink-0 text-xs text-red-700 hover:underline" onClick={() => remove(index)}>
+                    削除
+                  </button>
+                </div>
+                {errors.applicationUrls?.[index]?.url && (
+                  <span className="text-xs text-red-600">{errors.applicationUrls[index]!.url!.message}</span>
                 )}
-              />
-              {errors.applicationUrls?.[index]?.url && (
-                <p className="text-red-500 text-sm">
-                  {errors.applicationUrls[index]!.url!.message}
-                </p>
-              )}
-              <button type="button" onClick={() => remove(index)}>
-                Remove
-              </button>
-            </div>
-          ))}
-
-          <button
-            type="button"
-            onClick={() => append({ url: "" })}
-            className="bg-green-500 text-white px-4 py-2 rounded-sm"
-          >
-            Add URL
-          </button>
-          {errors.applicationUrls && (
-            <p className="text-red-500 text-sm">
-              {errors.applicationUrls.message}
-            </p>
-          )}
+              </div>
+            ))}
+            <button
+              type="button"
+              onClick={() => append({ url: "" })}
+              className="self-start rounded-md border border-slate-300 bg-white px-3 py-1 text-sm hover:bg-slate-100"
+            >
+              URL を追加
+            </button>
+          </div>
         </div>
 
-        <div className="flex justify-end">
+        <div className="flex justify-end gap-2">
           <button
             type="button"
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              router.push(pathname);
-            }}
-            className="bg-gray-300 text-gray-700 px-4 py-2 rounded-sm mr-2"
+            onClick={() => pageState.clearAction()}
+            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100"
           >
-            Cancel
+            やめる
           </button>
           <button
             type="submit"
-            className="bg-blue-500 text-white px-4 py-2 rounded-sm"
+            disabled={sending}
+            className="rounded-md bg-sky-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-700 disabled:opacity-50"
           >
-            Create
+            作成する
           </button>
         </div>
       </form>

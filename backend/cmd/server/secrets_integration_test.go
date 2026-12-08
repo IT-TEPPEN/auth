@@ -262,7 +262,15 @@ func TestSecretsStayOutOfLogs(t *testing.T) {
 		}
 		recorded = append(recorded, r)
 	}
-	want := []string{"auth:sign_in failure incorrect_password", "auth:sign_in success", "auth:sign_out success"}
+	want := []string{
+		"auth:sign_in failure incorrect_password", "auth:sign_in success",
+		"users:create success", "users:send_verification_code success",
+		"users:verify_email failure code_mismatch", "users:verify_email success",
+		"users:change_password failure incorrect_password", "users:change_password success",
+		"users:request_password_reset success", "users:open_password_link success", "users:set_password success",
+		"system_users:create success", "access_keys:create success",
+		"auth:sign_out success",
+	}
 	if strings.Join(recorded, ",") != strings.Join(want, ",") {
 		t.Errorf("audit_events = %v, want %v", recorded, want)
 	}

@@ -28,7 +28,6 @@ type (
 	Deps        = usecase.Deps
 	Principal   = usecase.Principal
 	Tokens      = usecase.Tokens
-	Actor       = usecase.Actor
 	SessionView = usecase.SessionView
 
 	SystemTokens         = usecase.SystemTokens

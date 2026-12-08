@@ -11,14 +11,14 @@ import (
 
 // New is separate from Run so that tests can build the router. The handler answers like the
 // Python version's framework around the routes (see fastapi.go); routes go on the returned group.
-func New(cfg config.Config) (http.Handler, *gin.RouterGroup) {
+func New(cfg config.Config, auditLog AuditLog) (http.Handler, *gin.RouterGroup) {
 	router := gin.New()
 	// Handlers pass *gin.Context to use cases as their context.Context. Without this, it carries
 	// neither the request's cancellation nor its deadline, so queries keep running after the client is gone.
 	router.ContextWithFallback = true
 	// Starlette redirects with 307 and an absolute URL instead (see noRoute).
 	router.RedirectTrailingSlash = false
-	router.Use(requestID, requestLog, gin.CustomRecovery(recoverPanic), readBody)
+	router.Use(requestID, requestLog, gin.CustomRecovery(recoverPanic), withAuditLog(auditLog), readBody)
 	// 405 for a known path with a wrong method, like FastAPI.
 	router.HandleMethodNotAllowed = true
 
@@ -40,8 +40,10 @@ func New(cfg config.Config) (http.Handler, *gin.RouterGroup) {
 		router.GET("/", frontend)
 	}
 	registerDocuments(router, cfg.FrontendDir != "")
-	router.NoRoute(noRoute(frontend))
-	router.NoMethod(noMethod(frontend))
+	registerV3Document(router)
+	routes := func() gin.RoutesInfo { return router.Routes() }
+	router.NoRoute(noRoute(frontend, routes))
+	router.NoMethod(noMethod(frontend, routes))
 
 	return &app{engine: router, cors: newCORSPolicy(cfg.CORSAllowedOrigins)}, api
 }

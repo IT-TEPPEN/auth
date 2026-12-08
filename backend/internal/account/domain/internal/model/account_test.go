@@ -265,3 +265,32 @@ func TestDeactivateKeepsAdminAndProfile(t *testing.T) {
 		t.Errorf("無効にして戻すと、管理者の権限かユーザー情報が失われます: %+v", a.Snapshot())
 	}
 }
+
+func TestDelete(t *testing.T) {
+	a, err := NewAdmin(id(1), mustEmail(t, "a@example.com"), hash("h"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC)
+	if _, err := a.Delete(now, value.PasswordHash{}); !errors.Is(err, value.ErrInvalidPasswordHash) {
+		t.Errorf("使えないパスワードがありません: %v", err)
+	}
+	if changed, err := a.Delete(now, hash("unusable")); !changed || err != nil {
+		t.Fatalf("Delete: %v %v", changed, err)
+	}
+	if a.IsActive() || !a.IsDeleted() || a.Status() != value.StatusDeleted || !a.DeletedAt().Equal(now) {
+		t.Errorf("削除されていません: %+v", a.Snapshot())
+	}
+	if a.IsAdmin() || a.PasswordHash() != hash("unusable") || a.Profile() == nil || a.Email().String() != "a@example.com" {
+		t.Errorf("削除で変わるのは、パスワードと管理者の権限だけです: %+v", a.Snapshot())
+	}
+	if changed, _ := a.Delete(now.Add(time.Hour), hash("other")); changed || !a.DeletedAt().Equal(now) {
+		t.Error("二度目の削除で変わりました")
+	}
+	if a.Reactivate() || a.Deactivate(now) || a.Status() != value.StatusDeleted {
+		t.Error("削除したアカウントの状態が変わりました")
+	}
+	if restored := RestoreAccount(a.Snapshot()); !restored.IsDeleted() || !restored.DeletedAt().Equal(now) {
+		t.Error("削除が保存されません")
+	}
+}
