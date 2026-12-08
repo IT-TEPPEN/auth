@@ -10,8 +10,8 @@ export default function F_AuditEvents_Table(props: { filter: TAuditEventFilter }
   if (error) return <p className="text-red-600">{describeApiError(error).message}</p>;
   if (!data) return <p>読み込み中…</p>;
 
-  const events = data.flatMap((page) => page.events);
-  const more = data[data.length - 1]?.next_before_id != null;
+  const events = data.flatMap((page) => page.items);
+  const more = data[data.length - 1]?.next_cursor != null;
 
   if (events.length === 0) return <p>条件に合う記録はありません。</p>;
 

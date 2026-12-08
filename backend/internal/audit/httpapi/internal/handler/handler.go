@@ -25,10 +25,14 @@ func NewHandler(svc *app.Service, requireSignIn gin.HandlerFunc) *Handler {
 	return &Handler{svc: svc, requireSignIn: requireSignIn}
 }
 
+// deprecatedSince is when /api/audit-events was deprecated in favour of /api/v3 (ADR-018 §7). It
+// is removed in 2.0.0.
+var deprecatedSince = time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC)
+
 func (h *Handler) Register(api *gin.RouterGroup) {
-	g := api.Group("/audit-events", h.requireSignIn)
-	g.GET("", h.list)
-	g.GET("/export", h.export)
+	g := api.Group("/audit-events")
+	g.GET("", httpx.Deprecated(deprecatedSince, httpx.V3Prefix+"/audit-events"), h.requireSignIn, h.list)
+	g.GET("/export", httpx.Deprecated(deprecatedSince, httpx.V3Prefix+"/audit-events/export"), h.requireSignIn, h.export)
 }
 
 func actor(c *gin.Context) app.Actor {
