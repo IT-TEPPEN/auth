@@ -11,7 +11,7 @@ OpenID Connect (OIDC) 1.0仕様に準拠した認証アプリケーションサ�
 - [ADR-004: Backend Technology Stack](./adr/004-backend-technology-stack.md)
 - [ADR-005: Development Environment Stack](./adr/005-development-environment-stack.md)
 
-これからの計画（OIDC によるシングルサインオン、システムユーザー、API の認証必須化）は [ADR-010](./adr/010-oidc-clients-and-api-authentication.md)。認可をこの認証アプリにまとめる構想は [ADR-011](./adr/011-central-authorization.md)。監査ログ・アプリのログ・マスキングは [ADR-012](./adr/012-audit-log-logging-and-masking.md)。監査ログに残す操作の一覧は [docs/audit-log.md](./docs/audit-log.md)。ユーザーの無効化と削除は [ADR-013](./adr/013-user-deactivation-and-deletion.md)。どの版で何を作るかは [docs/roadmap.md](./docs/roadmap.md)。
+これからの計画（OIDC によるシングルサインオン、システムユーザー、API の認証必須化）は [ADR-010](./adr/010-oidc-clients-and-api-authentication.md)。認可をこの認証アプリにまとめる構想は [ADR-011](./adr/011-central-authorization.md)。監査ログ・アプリのログ・マスキングは [ADR-012](./adr/012-audit-log-logging-and-masking.md)。監査ログに残す操作の一覧は [docs/audit-log.md](./docs/audit-log.md)。ユーザーの無効化と削除は [ADR-013](./adr/013-user-deactivation-and-deletion.md)。AI エージェント用の認可サーバー（境界 MCP の登録、トークンの交換）は [ADR-015](./adr/015-agent-authorization-server.md)（案）。秘密の保管サービスは [ADR-016](./adr/016-secrets-service.md)（案）。サーバーとライブラリの互換性の方針は [ADR-017](./adr/017-compatibility-policy.md)（案）。何をどの順番で作り、いつ公開するかは [docs/roadmap.md](./docs/roadmap.md)。
 
 ### 主要技術
 - **フロントエンド**: React 18 + TypeScript + Vite + Tailwind CSS
@@ -108,6 +108,7 @@ Actions の「Release」を `main` で実行し（「Run workflow」でバージ
 
 - マイグレーションを含む版はマイナー以上にする。1.2.0 からは、1 つ前の版にイメージを戻すだけで戻せるようにする（[ADR-014](./adr/014-rollback-to-previous-version.md)。戻し方は [docs/upgrade.md](./docs/upgrade.md)）。戻せない版は、リリースノートにそう書き、戻すときはデータベースのスナップショットから戻す
 - 今の認証の流れを OIDC などに置き換えて、古い API をなくすときに `2.0.0` にする
+- 古い使い方をなくす前に、「やめる予定」にしてから最低 3 か月置く（[ADR-017](./adr/017-compatibility-policy.md)。安全を優先するときは短くすることがある）
 
 ## 参照仕様
 - [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html)
