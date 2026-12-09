@@ -104,6 +104,8 @@ func AccessClaims(s Subject, audience Audience) map[string]any {
 	return claims.AccessClaims(s, audience)
 }
 
+func IsUserAccessClaims(c map[string]any) bool { return claims.IsUserAccess(c) }
+
 func RefreshClaims(s RefreshSession) map[string]any { return claims.RefreshClaims(s) }
 
 func ParseRefreshClaims(c map[string]any, audience Audience) (RefreshSessionID, bool) {
