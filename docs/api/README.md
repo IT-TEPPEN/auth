@@ -29,7 +29,7 @@
 | GET | `/api/auth/sign-in` | Cookie | サインイン状態（アクセストークンの中身）を返す |
 | DELETE | `/api/auth/sign-in` | Cookie | サインアウト。リフレッシュトークンを無効化 |
 | POST | `/api/auth/refresh` | Cookie | トークンを再発行 |
-| GET | `/api/auth/sign-in-from-token` | Bearer | Bearer トークンでサインイン状態を確認 |
+| GET | `/api/auth/sign-in-from-token` | Bearer | Bearer トークンでサインイン状態を確認。ユーザーのトークンだけを受け付ける（システムユーザーのトークンは 401。ADR-020） |
 | POST | `/api/auth/users` | Cookie（管理者） | ユーザーを作成し、パスワード設定用のメールを送る |
 | POST | `/api/auth/validate-code` | Cookie | メールアドレス検証用の6桁のコードをメールで送る |
 | POST | `/api/auth/validate-email` | Cookie | コードでメールアドレスを検証 |
@@ -203,4 +203,5 @@ API は **ポート 8000** で待ち受ける。
 
 Go 版だけの設定:
 - `SMTP_TLS_VERIFY=true` で、STARTTLS のときに SMTP サーバーの証明書を検証する（既定では検証しない）。
+- `APP_ENV` は `production`（既定）か `development`。それ以外の値では起動しない。`development` は、本番で使ってはいけない設定（http の issuer〔ADR-020〕、KMS の代わりの手元の鍵など）を許す。開発コンテナは `development`。本番と、本番に近い確かめ（`apitest`・画面の E2E）は設定しない（`production`）。
 - `LOG_FORMAT` でログの形を選ぶ。`json`（既定）か `text`。それ以外の値では起動しない（ADR-012）。既定は 1.2.x までは `text` だった。テキストのログのままにしたい環境は `LOG_FORMAT=text` を指定する。

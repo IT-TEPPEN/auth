@@ -80,7 +80,7 @@ ADR-001 の OIDC エンドポイントのパス（`/v1/auth` など）を置き�
 | 範囲 | API ごとのスコープ。社内なので、選んだ API のスコープは既定で全部 |
 
 - 作れるのは、今と同じくサインインしているユーザー（所有者になる）。
-- トークンの取り方は、今の `/api/v2/tokens`（アクセスキー）に加えて、OAuth 2.0 の標準の `client_credentials`（`POST /oauth2/token`）でも取れるようにする。
+- トークンの取り方は、OAuth 2.0 の標準の `client_credentials`（`POST /oauth2/token`）にする。今の `/api/v2/tokens`（アクセスキー）は、client_credentials ができたら「やめる予定」にする（ADR-020 の 5。トークンの形式も ADR-020）。
 
 #### 1.3 API（受け手）
 

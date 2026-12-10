@@ -1,0 +1,141 @@
+name: Publish react-auth
+
+# Builds clients/react-auth (@teppen/react-auth) and publishes it to npm. The version published is
+# the "version" in clients/react-auth/package.json.
+#
+# Run it either way:
+#   - push a tag:          git tag react-auth-v0.3.1 && git push origin react-auth-v0.3.1
+#                          (the tag must match the version in package.json)
+#   - from the Actions tab: "Publish react-auth" -> "Run workflow"
+#
+# npm Trusted Publishing (OIDC) is used, so no npm token is stored. It must be registered once on
+# npmjs.com, @teppen/react-auth -> Settings -> Trusted Publisher:
+#   Publisher:          GitHub Actions
+#   Organization/user:  IT-TEPPEN
+#   Repository:         auth
+#   Workflow filename:  publish-react-auth.yml
+
+on:
+  push:
+    tags: ["react-auth-v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: "公開せずに確認だけ行う（npm publish --dry-run）"
+        type: boolean
+        default: false
+
+concurrency:
+  group: publish-react-auth
+  cancel-in-progress: false
+
+# id-token: write is required by npm Trusted Publishing (OIDC)
+permissions:
+  contents: read
+  id-token: write
+
+defaults:
+  run:
+    working-directory: clients/react-auth
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          registry-url: "https://registry.npmjs.org"
+          cache: npm
+          cache-dependency-path: clients/react-auth/package-lock.json
+
+      # Trusted Publishing needs npm 11.5.1 or later (Node 22 ships npm 10)
+      - name: Update npm
+        run: npm install -g npm@^11.5.1
+
+      - name: Decide version
+        id: version
+        env:
+          INPUT_DRY_RUN: ${{ inputs.dry-run }}
+        run: |
+          name=$(node -p "require('./package.json').name")
+          version=$(node -p "require('./package.json').version")
+          if [ "${GITHUB_EVENT_NAME}" = "push" ]; then
+            tag_version="${GITHUB_REF_NAME#react-auth-v}"
+            if [ "$tag_version" != "$version" ]; then
+              echo "::error::タグのバージョン（$tag_version）と package.json の version（$version）が一致しません。"
+              exit 1
+            fi
+            dry_run=false
+          else
+            dry_run="${INPUT_DRY_RUN}"
+          fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "dry_run=$dry_run" >> "$GITHUB_OUTPUT"
+          echo "公開するバージョン: $name@$version（dry-run: $dry_run）" >> "$GITHUB_STEP_SUMMARY"
+
+      # No reviewer approves a release, so only commits on main are published (as in release.yml).
+      - name: Require a commit on main
+        run: |
+          git fetch --quiet origin main
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::main に入っていないコミットは公開できません（$(git rev-parse --short HEAD)）"
+            exit 1
+          fi
+
+      - name: Refuse to overwrite a published version
+        env:
+          NAME: ${{ steps.version.outputs.name }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if output=$(npm view "$NAME@$VERSION" version 2>&1); then
+            if [ -n "$output" ]; then
+              echo "::error::$NAME@$VERSION は公開済みです。package.json の version を上げてください。"
+              exit 1
+            fi
+          # go on only when the version is known not to exist (not on a network error)
+          elif ! echo "$output" | grep -q "E404"; then
+            echo "::error::$NAME@$VERSION が公開済みか確認できませんでした: $output"
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Type check
+        run: npx tsc --noEmit -p .
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      # React bundled into the library breaks apps that use another copy of React
+      - name: Check React is not bundled
+        run: |
+          if find dist -path '*node_modules/react*' | grep -q .; then
+            echo "::error::dist に react / react-dom が含まれています。rollup.config.js の external を確認してください。"
+            find dist -path '*node_modules/react*'
+            exit 1
+          fi
+
+      - name: Publish to npm
+        env:
+          DRY_RUN: ${{ steps.version.outputs.dry_run }}
+          NAME: ${{ steps.version.outputs.name }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            npm publish --dry-run
+            echo "dry-run のため公開していません。" >> "$GITHUB_STEP_SUMMARY"
+          else
+            npm publish
+            echo "公開しました: $NAME@$VERSION" >> "$GITHUB_STEP_SUMMARY"
+          fi

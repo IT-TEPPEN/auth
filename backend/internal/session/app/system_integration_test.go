@@ -57,15 +57,12 @@ func TestSystemUserTokens(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The access token is for each application URL.
-	for _, aud := range []string{"https://a", "https://b"} {
-		p, err := svc.Authenticate(ctx, tokens.AccessToken, aud)
-		if err != nil || p.Claims["sub"] != "sysuser-abcd1234" || p.Claims["user_type"] != "system_user" {
-			t.Errorf("aud %s: %+v, %v", aud, p, err)
+	// Authenticate answers with a user, so it refuses a system user's access token even for one of
+	// its application URLs (ADR-020). Its claims are checked by apitest.
+	for _, aud := range []string{"https://a", "https://b", ""} {
+		if _, err := svc.Authenticate(ctx, tokens.AccessToken, aud); !errors.Is(err, app.ErrInvalidAccessToken) {
+			t.Errorf("aud %q: %v", aud, err)
 		}
-	}
-	if _, err := svc.Authenticate(ctx, tokens.AccessToken, ""); !errors.Is(err, app.ErrInvalidAccessToken) {
-		t.Errorf("this application must not accept it: %v", err)
 	}
 
 	refreshed, err := svc.RefreshForSystemUser(ctx, tokens.RefreshToken)

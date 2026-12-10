@@ -24,3 +24,30 @@ func TestDatabaseURLFallsBackToDATABASE_URL(t *testing.T) {
 		t.Errorf("DatabaseURL = %s", got)
 	}
 }
+
+func TestEnvDefaultsToProduction(t *testing.T) {
+	t.Setenv("APP_ENV", "")
+	c := Load()
+	if c.Env != Production || c.IsDevelopment() || c.Check() != nil {
+		t.Errorf("Env = %q, IsDevelopment = %v, Check = %v", c.Env, c.IsDevelopment(), c.Check())
+	}
+}
+
+func TestEnvDevelopment(t *testing.T) {
+	t.Setenv("APP_ENV", Development)
+	c := Load()
+	if !c.IsDevelopment() || c.Check() != nil {
+		t.Errorf("IsDevelopment = %v, Check = %v", c.IsDevelopment(), c.Check())
+	}
+}
+
+// A typo must stop the server rather than run with production's settings loosened or not.
+func TestEnvRejectsOtherValues(t *testing.T) {
+	for _, v := range []string{"dev", "Development", "prod", "staging"} {
+		t.Setenv("APP_ENV", v)
+		c := Load()
+		if c.Check() == nil || c.IsDevelopment() {
+			t.Errorf("APP_ENV=%s: Check = nil or IsDevelopment", v)
+		}
+	}
+}
