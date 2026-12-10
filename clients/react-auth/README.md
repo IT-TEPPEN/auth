@@ -194,8 +194,7 @@ GitHub Actions の「Publish react-auth」ワークフロー（`.github/workflow
 | Workflow filename | publish-react-auth.yml |
 
 1. `package.json` の `version` を上げ、この README の「対応する認証アプリの版」と変更点を直して、`main` にマージする
-2. 次のどちらかで公開する
-   - タグを push する: `git tag react-auth-v0.3.1 && git push origin react-auth-v0.3.1`（タグと `version` を一致させる）
-   - Actions 画面で「Publish react-auth」→「Run workflow」を実行する（`dry-run` にチェックすると公開せずに確認だけ行う）
+2. Actions 画面で「Publish react-auth」→「Run workflow」を `main` で実行する（`dry-run` にチェックすると公開せずに確認だけ行う）
+3. 公開に成功すると、ワークフローがそのコミットにタグ `react-auth-v<版>` を付ける。タグを push しても公開は始まらない
 
-公開済みのバージョンを指定した場合と、`main` に入っていないコミットを指定した場合は、公開せずにエラーで止まる。
+公開済みのバージョン（npm にあるか、タグがある）を指定した場合と、`main` に入っていないコミットを指定した場合は、公開せずにエラーで止まる。

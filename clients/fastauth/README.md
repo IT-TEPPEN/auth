@@ -101,7 +101,8 @@ GitHub Actions の「Publish fastauth」ワークフロー（`.github/workflows/
 | Environment name | （空） |
 
 1. `pyproject.toml` の `version` を上げ、この README の対応表と変更点を直して、`main` にマージする
-2. Actions 画面で「Publish fastauth」→「Run workflow」を実行する（`dry-run` にチェックすると公開せずに確認だけ行う）。タグ `fastauth-v<版>` の push でも動く
+2. Actions 画面で「Publish fastauth」→「Run workflow」を `main` で実行する（`dry-run` にチェックすると公開せずに確認だけ行う）
+3. 公開に成功すると、ワークフローがそのコミットにタグ `fastauth-v<版>` を付ける。タグを push しても公開は始まらない
 
-公開の前に、単体テストと、公開済みの認証アプリのイメージ（`iteppen/auth:1`）に向けたテストを流す。公開済みのバージョンを指定した場合と、`main` に入っていないコミットを指定した場合は、公開せずにエラーで止まる。
+公開の前に、単体テストと、公開済みの認証アプリのイメージ（`iteppen/auth:1`）に向けたテストを流す。公開済みのバージョン（PyPI にあるか、タグがある）を指定した場合と、`main` に入っていないコミットを指定した場合は、公開せずにエラーで止まる。
 

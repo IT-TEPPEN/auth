@@ -1,12 +1,10 @@
 name: Publish fastauth
 
-# Builds clients/fastauth (teppen-fastauth) and publishes it to PyPI. The version published is the
-# "version" in clients/fastauth/pyproject.toml.
+# Builds clients/fastauth (teppen-fastauth), publishes it to PyPI and only then tags the commit
+# (fastauth-vX.Y.Z), as release.yml does for the server: a tag always names a published version.
+# The version published is the "version" in clients/fastauth/pyproject.toml.
 #
-# Run it either way:
-#   - from the Actions tab: "Publish fastauth" -> "Run workflow"
-#   - push a tag:          git tag fastauth-v0.2.3 && git push origin fastauth-v0.2.3
-#                          (the tag must match the version in pyproject.toml)
+# Run it from the Actions page: "Publish fastauth" -> "Run workflow" on main.
 #
 # PyPI Trusted Publishing (OIDC) is used, so no API token is stored. It must be registered once on
 # pypi.org, teppen-fastauth -> Manage -> Publishing -> Add a new publisher (GitHub):
@@ -16,8 +14,6 @@ name: Publish fastauth
 #   Environment name:  (empty)
 
 on:
-  push:
-    tags: ["fastauth-v*.*.*"]
   workflow_dispatch:
     inputs:
       dry-run:
@@ -29,10 +25,9 @@ concurrency:
   group: publish-fastauth
   cancel-in-progress: false
 
-# id-token: write is required by PyPI Trusted Publishing (OIDC)
 permissions:
-  contents: read
-  id-token: write
+  contents: write # the tag
+  id-token: write # PyPI Trusted Publishing (OIDC)
 
 env:
   PACKAGE: teppen-fastauth
@@ -62,17 +57,9 @@ jobs:
           INPUT_DRY_RUN: ${{ inputs.dry-run }}
         run: |
           version=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
-          if [ "${GITHUB_EVENT_NAME}" = "push" ]; then
-            tag_version="${GITHUB_REF_NAME#fastauth-v}"
-            if [ "$tag_version" != "$version" ]; then
-              echo "::error::タグのバージョン（$tag_version）と pyproject.toml の version（$version）が一致しません。"
-              exit 1
-            fi
-            dry_run=false
-          else
-            dry_run="${INPUT_DRY_RUN}"
-          fi
+          dry_run="${INPUT_DRY_RUN}"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=fastauth-v$version" >> "$GITHUB_OUTPUT"
           echo "dry_run=$dry_run" >> "$GITHUB_OUTPUT"
           echo "公開するバージョン: $PACKAGE $version（dry-run: $dry_run）" >> "$GITHUB_STEP_SUMMARY"
 
@@ -82,6 +69,15 @@ jobs:
           git fetch --quiet origin main
           if ! git merge-base --is-ancestor HEAD origin/main; then
             echo "::error::main に入っていないコミットは公開できません（$(git rev-parse --short HEAD)）"
+            exit 1
+          fi
+
+      - name: Refuse a tagged version
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            echo "::error::$TAG は公開済みです（タグがあります）。pyproject.toml の version を上げてください。"
             exit 1
           fi
 
@@ -127,6 +123,16 @@ jobs:
           pip install uv==0.13.13
           uv publish --trusted-publishing always dist/*
           echo "公開しました: $PACKAGE $VERSION" >> "$GITHUB_STEP_SUMMARY"
+
+      # Only after the package is on PyPI. A tag made with GITHUB_TOKEN starts no other workflow.
+      - name: Tag the commit
+        if: steps.version.outputs.dry_run != 'true'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          git tag "$TAG" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"
+          echo "git タグ: $TAG → $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Dry run
         if: steps.version.outputs.dry_run == 'true'
