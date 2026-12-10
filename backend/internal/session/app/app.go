@@ -39,6 +39,7 @@ type (
 
 	SigningKeys    = usecase.SigningKeys
 	SigningKeyDeps = usecase.SigningKeyDeps
+	SigningKeyView = usecase.SigningKeyView
 )
 
 func NewService(d Deps) *Service { return usecase.NewService(d) }
@@ -53,6 +54,7 @@ var (
 	ErrRefreshSessionNotFound = usecase.ErrRefreshSessionNotFound
 	ErrNotInitialized         = usecase.ErrNotInitialized
 	ErrNotAllowedListAll      = usecase.ErrNotAllowedListAll
+	ErrNotImplemented         = usecase.ErrNotImplemented
 
 	ErrInvalidAccessKey          = usecase.ErrInvalidAccessKey
 	ErrSystemUserNotFound        = usecase.ErrSystemUserNotFound
