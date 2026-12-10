@@ -9,14 +9,16 @@ import (
 // Ports
 
 type (
-	Transactor     = port.Transactor
-	AuditLog       = port.AuditLog
-	TokenCodec     = port.TokenCodec
-	SubjectReader  = port.SubjectReader
-	KeySet         = port.KeySet
-	JWK            = port.JWK
-	SessionRow     = port.SessionRow
-	SessionListing = port.SessionListing
+	Transactor = port.Transactor
+	AuditLog   = port.AuditLog
+	TokenCodec = port.TokenCodec
+
+	StandardAccessTokens = port.StandardAccessTokens
+	SubjectReader        = port.SubjectReader
+	KeySet               = port.KeySet
+	JWK                  = port.JWK
+	SessionRow           = port.SessionRow
+	SessionListing       = port.SessionListing
 
 	SystemUserDirectory = port.SystemUserDirectory
 )

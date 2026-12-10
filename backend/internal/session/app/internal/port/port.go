@@ -29,6 +29,15 @@ type TokenCodec interface {
 	Lifetime() time.Duration
 }
 
+// StandardAccessTokens signs and verifies standard-format access tokens (ADR-020 §3). Only the
+// implementation knows the JWT claims; use cases see domain.StandardAccessToken.
+type StandardAccessTokens interface {
+	Issue(ctx context.Context, t domain.StandardAccessToken) (string, error)
+	// Verify checks the signature, typ, iss, aud (it must include audience) and exp. Errors are
+	// domain.ErrToken* for a bad token, others for a failure to check it (e.g. reading the key).
+	Verify(ctx context.Context, raw string, audience domain.ResourceAudience) (domain.StandardAccessToken, error)
+}
+
 // SubjectReader reads the token owner from the account and organization contexts.
 type SubjectReader interface {
 	// Subject returns nil if the account does not exist.
