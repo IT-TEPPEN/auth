@@ -1,3 +1,5 @@
+import pytest
+
 from support.api import unique
 
 
@@ -88,3 +90,23 @@ def test_異常系_存在しないサイトは削除できない(base_url, admin
 
     assert response.status_code == 404
     assert response.json() == {"detail": "[USI004] 指定されたサイトが存在しません。"}
+
+
+@pytest.mark.parametrize("url", ["not a url", "", "ftp://files.example.com"])
+def test_異常系_URLとして正しくないとサイトを追加できない(base_url, admin, url):
+    response = admin.session.post(f"{base_url}/sites", json={"url": url})
+
+    assert response.status_code == 400
+    assert response.json() == {
+        "detail": [{"msg": "正しいURLを入力してください。", "name": "url", "type": "url_parsing"}]
+    }
+
+
+def test_仕様確認_同じURLのサイトを二重に登録できる(api, admin):
+    """現状の動き（docs/follow-ups.md）。"""
+    first = api.create_site(admin)
+
+    second = api.create_site(admin, url=first["url"])
+
+    assert second["id"] != first["id"]
+    assert second["url"] == first["url"]

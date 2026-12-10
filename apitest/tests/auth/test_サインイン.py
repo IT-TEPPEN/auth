@@ -149,3 +149,48 @@ def test_異常系_未サインインではパスワードを変更できない(
 
     assert response.status_code == 401
     assert "[UTK102]" in response.json()["detail"]
+
+
+MSG_BAD_REFRESH_TOKEN = "[UTK303] Refresh Tokenのエラーが発生しました。"
+
+
+def test_異常系_リフレッシュトークンなしではリフレッシュできない(base_url, anonymous):
+    response = anonymous.post(f"{base_url}/auth/refresh")
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": MSG_BAD_REFRESH_TOKEN}
+
+
+def test_異常系_でたらめなリフレッシュトークンではリフレッシュできない(base_url):
+    response = requests.post(f"{base_url}/auth/refresh", cookies={"refresh_token": "abc.def.ghi"})
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": MSG_BAD_REFRESH_TOKEN}
+
+
+def test_異常系_未サインインではサインアウトできない(base_url, anonymous):
+    response = anonymous.delete(f"{base_url}/auth/sign-in")
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "[UTK102] トークンがありません。"}
+
+
+def test_仕様確認_リフレッシュ前のリフレッシュトークンも使える(base_url, user1):
+    """現状の動き。リフレッシュのたびに新しいセッションを作り、前のセッションを残す。"""
+    old = user1.session.cookies.get("refresh_token")
+    assert user1.session.post(f"{base_url}/auth/refresh").status_code == 201
+
+    response = requests.post(f"{base_url}/auth/refresh", cookies={"refresh_token": old})
+
+    assert response.status_code == 201
+
+
+def test_仕様確認_サインアウトしてもリフレッシュ前のリフレッシュトークンは使える(base_url, user1):
+    """現状の動き。サインアウトで消えるのは最後のセッションだけ。要検討（docs/follow-ups.md）。"""
+    old = user1.session.cookies.get("refresh_token")
+    assert user1.session.post(f"{base_url}/auth/refresh").status_code == 201
+    assert user1.session.delete(f"{base_url}/auth/sign-in").status_code == 204
+
+    response = requests.post(f"{base_url}/auth/refresh", cookies={"refresh_token": old})
+
+    assert response.status_code == 201

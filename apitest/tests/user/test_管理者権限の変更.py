@@ -48,3 +48,28 @@ def test_異常系_管理者は自分自身の権限を変更できない(base_u
 
     assert response.status_code == 400
     assert response.json()["detail"] == "[UAU014] 自身の権限を変更することはできません。"
+
+
+def test_異常系_未サインインでは権限を変更できない(base_url, anonymous, user1):
+    response = anonymous.patch(f"{base_url}/users/{user1.id}/admin/1")
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "[UTK102] トークンがありません。"}
+
+
+def test_異常系_整数でない指定は422(base_url, admin, user1):
+    response = admin.session.patch(f"{base_url}/users/{user1.id}/admin/abc")
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["type"] == "int_parsing"
+    assert response.json()["detail"][0]["loc"] == ["path", "is_admin"]
+
+
+def test_仕様確認_1以外の指定はすべて解除になる(base_url, admin, user1):
+    """現状の動き。0・1 以外を断るかは docs/follow-ups.md で決める（active は 422 にした）。"""
+    admin.session.patch(f"{base_url}/users/{user1.id}/admin/1")
+
+    response = admin.session.patch(f"{base_url}/users/{user1.id}/admin/2")
+
+    assert response.status_code == 200
+    assert response.json()["is_admin"] is False

@@ -94,3 +94,24 @@ def test_異常系_オーナーもしくは管理者以外はアプリケーシ�
 
     assert response.status_code == 403
     assert response.json() == {"detail": "[USU309] システムユーザの更新は許可されていません。"}
+
+
+def test_異常系_存在しないシステムユーザーのアプリケーションURLは削除できない(base_url_v2, admin):
+    response = admin.session.delete(
+        f"{base_url_v2}/system-users/sysuser-99999999/application-urls",
+        json={"application_urls": ["https://example.com"]},
+    )
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "[USU004] 指定されたIDのシステムユーザは存在しません。"}
+
+
+@pytest.mark.parametrize("method", ["post", "delete"])
+def test_異常系_未サインインではアプリケーションURLを変更できない(base_url_v2, anonymous, sysuser1, method):
+    response = getattr(anonymous, method)(
+        f"{base_url_v2}/system-users/{sysuser1.id}/application-urls",
+        json={"application_urls": [URL_1]},
+    )
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "[UTK102] トークンがありません。"}

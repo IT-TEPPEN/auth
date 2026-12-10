@@ -43,11 +43,11 @@
 | メソッド | パス | 認証 | 内容 |
 | --- | --- | --- | --- |
 | GET | `/api/users` | なし | ユーザー一覧（`user_id` 複数指定、`email`、`only_before_assign`、`status`（`active`（既定）・`deactivated`・`deleted`）で絞り込み） |
-| GET | `/api/users/{id}` | なし | ユーザーの詳細 |
+| GET | `/api/users/{id}` | なし | ユーザーの詳細。無効・削除したユーザーも返し、状態は `status`（`active`・`deactivated`・`deleted`） |
 | POST | `/api/users` | Cookie | サインアップ後のユーザー情報（社員番号・氏名など）の登録 |
 | PATCH | `/api/users` | Cookie | 自分のユーザー情報の更新 |
 | PATCH | `/api/users/{id}/admin/{is_admin}` | Cookie（管理者） | 管理者権限の付与・解除 |
-| PATCH | `/api/users/{id}/active/{is_active}` | Cookie（管理者） | 無効にする（`0`）・有効に戻す（`1`）。ADR-013。そのユーザーだけが管理する（ほかに有効な管理者のいない）動いているシステムユーザーがあれば、409（UAU020）で断り、`system_users`（`id`・`username`）を返す。`?force=1` で、それらのシステムユーザーも止める（有効に戻しても、システムユーザーは止まったまま） |
+| PATCH | `/api/users/{id}/active/{is_active}` | Cookie（管理者） | 無効にする（`0`）・有効に戻す（`1`）。それ以外の値は 422。ADR-013。そのユーザーだけが管理する（ほかに有効な管理者のいない）動いているシステムユーザーがあれば、409（UAU020）で断り、`system_users`（`id`・`username`）を返す。`?force=1` で、それらのシステムユーザーも止める（有効に戻しても、システムユーザーは止まったまま） |
 | DELETE | `/api/users/{id}` | Cookie（管理者） | 削除（論理削除。ADR-013）。行と ID は残り、詳細は `status: "deleted"` で返す。メールアドレスと社員番号は空き、同じ人を新しい ID で作り直せる。戻せない。そのユーザーだけが管理する（ほかに有効な管理者のいない）システムユーザーがあれば、止まっているものも含めて 409（UAU020）で断り、`system_users` を返す。`?force=1` で、それらをアクセスキーごと削除する。ほかのシステムユーザーからは、管理者として外す |
 
 ユーザーと組織の参照 API は、`teppen-fastauth`（[`clients/fastauth`](../../clients/fastauth/)）が認証なしで呼んでいる。
@@ -94,12 +94,12 @@
 | GET | `/api/v2/system-users` | Cookie | 一覧（`owner_id`、`is_active`、`is_deleted` で絞り込み） |
 | POST | `/api/v2/system-users` | Cookie | 作成 |
 | GET / PATCH / DELETE | `/api/v2/system-users/{system_user_id}` | Cookie | 詳細・名前の更新・削除（変更はシステムユーザーの管理者か、管理者。応答に `manager_ids`） |
-| PATCH | `/api/v2/system-users/{system_user_id}/active/{is_active}` | Cookie | システムユーザーを止める（`0`）・動かす（`1`）。止めている間は、アクセスキーでトークンを取れない。変更はシステムユーザーの管理者か、管理者 |
+| PATCH | `/api/v2/system-users/{system_user_id}/active/{is_active}` | Cookie | システムユーザーを止める（`0`）・動かす（`1`）。それ以外の値は 422。止めている間は、アクセスキーでトークンを取れない。変更はシステムユーザーの管理者か、管理者 |
 | POST / DELETE | `/api/v2/system-users/{system_user_id}/managers`・`…/managers/{user_id}` | Cookie | システムユーザーの管理者を足す（本文 `{"user_id": n}`。有効なユーザーだけ）・外す（有効な管理者がいなくなるなら断る）。ADR-013 |
 | POST / DELETE | `/api/v2/system-users/{system_user_id}/application-urls` | Cookie | アプリケーション URL の追加・削除 |
 | GET / POST | `/api/v2/system-users/{system_user_id}/access-keys` | Cookie | アクセスキーの一覧・作成（作成時だけキーの値を返す） |
 | GET / PATCH / DELETE | `/api/v2/system-users/{system_user_id}/access-keys/{access_key_id}` | Cookie | アクセスキーの詳細・有効無効の切り替え・削除 |
-| POST | `/api/v2/temporary-tokens` | Basic | 一時トークンを発行 |
+| POST | `/api/v2/temporary-tokens` | Basic | 一時トークンを発行（止めた・削除したシステムユーザーには発行しない。400・UTK502） |
 | POST | `/api/v2/tokens` | Basic / Bearer | `grant_type=access_key`（Basic）または `refresh_token`（Bearer）でトークンを発行 |
 
 `docs/api/v2` の設計書（`authentication` リポジトリ）にある `grant_type=temporary_token` は実装されていない。

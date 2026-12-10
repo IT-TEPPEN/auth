@@ -2,6 +2,7 @@
 
 import jwt
 import pytest
+import requests
 
 from support.api import new_employee_num, unique
 
@@ -112,3 +113,63 @@ def test_異常系_未サインインでは発行できない(base_url, anonymou
 
     assert response.status_code == 401
     assert "[UTK102]" in response.json()["detail"]
+
+
+def _refresh(base_url, refresh_token, usecase="other_app"):
+    return requests.post(
+        f"{base_url}/tokens/refresh",
+        json={"usecase": usecase},
+        headers={"Authorization": f"Bearer {refresh_token}"},
+    )
+
+
+def test_異常系_usecaseを指定しないと422(base_url, user1):
+    response = user1.session.post(f"{base_url}/tokens", json={})
+
+    assert response.status_code == 422
+    assert response.json() == {
+        "detail": [{"type": "missing", "loc": ["body", "usecase"], "msg": "Field required", "input": {}}]
+    }
+
+
+def test_異常系_発行時と違うusecaseではリフレッシュできない(base_url, user1):
+    issued = _issue(user1.session, base_url, "other_app").json()
+
+    response = _refresh(base_url, issued["refresh_token"], usecase="app2")
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "[UTK104] 有効なリフレッシュトークンが見つかりませんでした。"}
+
+
+@pytest.mark.parametrize("kind", ["access_token", "garbage"])
+def test_異常系_リフレッシュトークンでないものではリフレッシュできない(base_url, user1, kind):
+    issued = _issue(user1.session, base_url, "other_app").json()
+    token = issued["access_token"] if kind == "access_token" else "abc.def.ghi"
+
+    response = _refresh(base_url, token)
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "[UTK303] Refresh Tokenのエラーが発生しました。"}
+
+
+def test_異常系_リフレッシュでusecaseを指定しないと422(base_url, user1):
+    issued = _issue(user1.session, base_url, "other_app").json()
+
+    response = requests.post(
+        f"{base_url}/tokens/refresh",
+        json={},
+        headers={"Authorization": f"Bearer {issued['refresh_token']}"},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", "usecase"]
+
+
+def test_仕様確認_リフレッシュ前のリフレッシュトークンも使える(base_url, user1):
+    """現状の動き。リフレッシュのたびに新しいセッションを作り、前のセッションを残す。"""
+    issued = _issue(user1.session, base_url, "other_app").json()
+    assert _refresh(base_url, issued["refresh_token"]).status_code == 200
+
+    response = _refresh(base_url, issued["refresh_token"])
+
+    assert response.status_code == 200

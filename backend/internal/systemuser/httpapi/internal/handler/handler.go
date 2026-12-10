@@ -137,13 +137,13 @@ func (h *Handler) removeURLs(c *gin.Context) {
 	h.writeSystemUser(c, http.StatusOK, u, err)
 }
 
-// setActive takes 1 or 0, as PATCH /api/users/{id}/active/{is_active} does.
+// setActive takes 1 or 0 and refuses any other value, as PATCH /api/users/{id}/active/{is_active} does.
 func (h *Handler) setActive(c *gin.Context) {
-	flag, ok := httpx.PathInt(c, "is_active")
+	active, ok := httpx.PathFlag(c, "is_active")
 	if !ok {
 		return
 	}
-	u, err := h.svc.SetActive(c, httpx.PrincipalOf(c), c.Param("id"), flag == 1)
+	u, err := h.svc.SetActive(c, httpx.PrincipalOf(c), c.Param("id"), active)
 	h.writeSystemUser(c, http.StatusOK, u, err)
 }
 

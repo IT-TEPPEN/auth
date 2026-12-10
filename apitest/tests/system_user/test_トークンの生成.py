@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 import jwt
 import pytest
+import requests
 
 
 @pytest.fixture
@@ -125,6 +126,7 @@ def test_異常系_期限切れのアクセスキーではトークンを生成�
     response = _issue_by_access_key(anonymous, base_url_v2, key["access_key"])
 
     assert response.status_code == 400
+    assert response.json()["detail"] == "[USU203] 指定されたアクセスキーは無効です"
 
 
 def test_異常系_アプリケーションURLのないシステムユーザーはトークンを生成できない(
@@ -211,9 +213,66 @@ def test_異常系_存在しないアクセスキーで一時トークンを発�
     assert response.json()["detail"] == "[USU203] 指定されたアクセスキーは無効です"
 
 
+def test_異常系_無効化したアクセスキーで一時トークンを発行できない(base_url_v2, anonymous, inactive_key):
+    response = anonymous.post(
+        f"{base_url_v2}/temporary-tokens",
+        headers={"Authorization": f"Basic {inactive_key['access_key']}"},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "[USU203] 指定されたアクセスキーは無効です"
+
+
+def test_異常系_期限切れのアクセスキーで一時トークンを発行できない(api, base_url_v2, anonymous, user1, sysuser1):
+    key = api.create_access_key(user1, sysuser1.id, expires_in=1, expires_in_unit="second")
+    time.sleep(2)
+
+    response = anonymous.post(
+        f"{base_url_v2}/temporary-tokens",
+        headers={"Authorization": f"Basic {key['access_key']}"},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "[USU203] 指定されたアクセスキーは無効です"
+
+
+def test_異常系_Authorizationがないとトークンを生成できない(base_url_v2, anonymous):
+    response = anonymous.post(f"{base_url_v2}/tokens", json={"grant_type": "access_key"})
+
+    assert response.status_code == 403
+    assert response.json() == {"detail": "Not authenticated"}
+
+
+def test_異常系_grant_typeがないと422(base_url_v2, anonymous, sysuser1):
+    response = anonymous.post(
+        f"{base_url_v2}/tokens",
+        json={},
+        headers={"Authorization": f"Basic {sysuser1.key_active['access_key']}"},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", "grant_type"]
+
+
 @pytest.mark.skip(reason="一般ユーザーの一時トークン発行は未実装（元のテストでも skip）")
 def test_正常系_一般ユーザーのアクセストークンで一時トークンを発行できる(base_url_v2, user1):
     response = user1.session.post(f"{base_url_v2}/temporary-tokens")
 
     assert response.status_code == 201
     assert response.json()["temporary_token"]
+
+
+def test_異常系_システムユーザーのアクセストークンをCookieに入れてもユーザーとして通らない(
+    api, base_url, base_url_v2, anonymous, user1
+):
+    """宛先が authentication のトークンでも、ユーザーの ID がないので断る（ADR-019）。"""
+    su = api.create_system_user(user1, application_urls=["authentication"])
+    key = api.create_access_key(user1, su["id"])
+    issued = _issue_by_access_key(anonymous, base_url_v2, key["access_key"]).json()
+    session = requests.Session()
+    session.cookies.set("access_token", issued["access_token"])
+    session.cookies.set("refresh_token", issued["refresh_token"])
+
+    for response in [session.get(f"{base_url}/auth/sign-in"), session.get(f"{base_url_v2}/system-users")]:
+        assert response.status_code == 401
+        assert response.json() == {"detail": "[UTK201] Access Tokenが不正です。"}

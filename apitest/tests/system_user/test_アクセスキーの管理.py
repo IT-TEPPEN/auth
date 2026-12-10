@@ -183,3 +183,87 @@ def test_異常系_所有者以外はアクセスキーを削除できない(bas
 
     assert response.status_code == 403
     assert response.json() == {"detail": "[USU307] アクセスキーの削除は許可されていません。"}
+
+
+# ---- 参照・入力・未サインインの細かいケース ---------------------------------
+
+
+def test_異常系_存在しないアクセスキーの詳細と更新は404(base_url_v2, user1, sysuser1):
+    url = f"{_keys_url(base_url_v2, sysuser1.id)}/xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+
+    for response in [user1.session.get(url), user1.session.patch(url, json={"is_active": False})]:
+        assert response.status_code == 404
+        assert response.json() == {"detail": "[USU201] 指定されたIDのアクセスキーは存在しません。"}
+
+
+def test_仕様確認_所有者以外の一般ユーザーもアクセスキーの一覧と詳細を参照できる(base_url_v2, user2, sysuser1):
+    """現状の動き（docs/follow-ups.md）。アクセスキーの値は返さない。"""
+    url = _keys_url(base_url_v2, sysuser1.id)
+
+    listed = user2.session.get(url)
+    detail = user2.session.get(f"{url}/{sysuser1.key_active['id']}")
+
+    assert listed.status_code == 200
+    assert detail.status_code == 200
+    assert all("access_key" not in k for k in [*listed.json(), detail.json()])
+
+
+def test_仕様確認_存在しないシステムユーザーのアクセスキー一覧は空(base_url_v2, admin):
+    """現状の動き（docs/follow-ups.md）。404 ではない。"""
+    response = admin.session.get(_keys_url(base_url_v2, "sysuser-99999999"))
+
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_仕様確認_is_activeを指定しない更新は何も変えない(base_url_v2, user1, sysuser1):
+    url = f"{_keys_url(base_url_v2, sysuser1.id)}/{sysuser1.key_active['id']}"
+
+    for body in [{}, {"is_active": None}]:
+        response = user1.session.patch(url, json=body)
+
+        assert response.status_code == 200
+        assert response.json()["is_active"] is True
+
+
+@pytest.mark.parametrize(
+    "body, expected",
+    [
+        ({"name": "a" * 65}, {"msg": "64文字以内で入力してください。", "name": "name", "type": "string_too_long"}),
+        (
+            {"name": "k", "expires_in": 1, "expires_in_unit": "week"},
+            {"msg": "second・minute・hour・day・month・year のいずれかを入力してください。",
+             "name": "expires_in_unit", "type": "enum"},
+        ),
+        (
+            {"name": "k", "expires_in": -1, "expires_in_unit": "day"},
+            {"msg": "1以上で入力してください。", "name": "expires_in", "type": "greater_than_equal"},
+        ),
+        ({"name": "k", "expires_in": 1}, {"msg": "必須項目です。", "name": "expires_in_unit", "type": "missing"}),
+    ],
+    ids=["名前65文字", "単位が不正", "期限が負", "単位がない"],
+)
+def test_異常系_不正な入力値ではアクセスキーを作成できない(base_url_v2, user1, sysuser_without_keys, body, expected):
+    response = user1.session.post(_keys_url(base_url_v2, sysuser_without_keys["id"]), json=body)
+
+    assert response.status_code == 400
+    assert response.json() == {"detail": [expected]}
+
+
+@pytest.mark.parametrize(
+    "method, suffix, body",
+    [
+        ("get", "", None),
+        ("post", "", {"name": "k"}),
+        ("get", "/KEY", None),
+        ("patch", "/KEY", {"is_active": False}),
+        ("delete", "/KEY", None),
+    ],
+)
+def test_異常系_未サインインではアクセスキーを扱えない(base_url_v2, anonymous, sysuser1, method, suffix, body):
+    url = _keys_url(base_url_v2, sysuser1.id) + suffix.replace("KEY", sysuser1.key_active["id"])
+
+    response = getattr(anonymous, method)(url, json=body)
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "[UTK102] トークンがありません。"}
