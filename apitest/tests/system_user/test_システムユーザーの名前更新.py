@@ -67,3 +67,32 @@ def test_異常系_オーナーもしくは管理者以外のユーザーがシ�
 
     assert response.status_code == 403
     assert response.json() == {"detail": "[USU309] システムユーザの更新は許可されていません。"}
+
+
+def test_異常系_ほかのシステムユーザーと同じ名前には更新できない(api, base_url_v2, user1, user2, sysuser_without_keys):
+    other = api.create_system_user(user2)
+
+    response = user1.session.patch(
+        f"{base_url_v2}/system-users/{sysuser_without_keys['id']}", json={"username": other["username"]}
+    )
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "[USU003] 指定されたユーザ名は既に登録されています。"}
+
+
+def test_異常系_削除済みのシステムユーザーは更新できない(base_url_v2, user1, deleted_sysuser):
+    response = user1.session.patch(
+        f"{base_url_v2}/system-users/{deleted_sysuser['id']}", json={"username": unique("updated")}
+    )
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "[USU004] 指定されたIDのシステムユーザは存在しません。"}
+
+
+def test_異常系_未サインインでは更新できない(base_url_v2, anonymous, sysuser_without_keys):
+    response = anonymous.patch(
+        f"{base_url_v2}/system-users/{sysuser_without_keys['id']}", json={"username": unique("updated")}
+    )
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "[UTK102] トークンがありません。"}

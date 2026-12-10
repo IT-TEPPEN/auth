@@ -41,3 +41,18 @@ def test_仕様確認_所有者以外の一般ユーザーも詳細を参照で�
 
     assert response.status_code == 200
     assert all("access_key" not in key for key in response.json()["access_keys"])
+
+
+def test_異常系_未サインインでは詳細を取得できない(base_url_v2, anonymous, sysuser1):
+    response = anonymous.get(f"{base_url_v2}/system-users/{sysuser1.id}")
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "[UTK102] トークンがありません。"}
+
+
+def test_正常系_削除済みのシステムユーザーも詳細は返す(base_url_v2, user1, deleted_sysuser):
+    response = user1.session.get(f"{base_url_v2}/system-users/{deleted_sysuser['id']}")
+
+    assert response.status_code == 200
+    assert response.json()["deleted_at"] is not None
+    assert response.json()["is_active"] is False

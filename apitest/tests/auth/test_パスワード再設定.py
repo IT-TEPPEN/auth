@@ -107,3 +107,10 @@ def test_異常系_短すぎるパスワードには再設定できない(base_u
             {"msg": "8文字以上で入力してください。", "name": "password", "type": "string_too_short"}
         ]
     }
+
+
+def test_異常系_再設定コードを指定しないと404(base_url):
+    response = requests.get(f"{base_url}/auth/validate-code")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "[UAU009] 指定されたパスワードリセットトークンは存在しません。"}

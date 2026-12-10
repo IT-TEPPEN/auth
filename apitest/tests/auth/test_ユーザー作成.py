@@ -65,3 +65,44 @@ def test_異常系_登録済みの社員番号では作成できない(api, base
 
     assert response.status_code == 409
     assert response.json() == {"detail": "[UUI003] 指定された社員番号は既に登録されています。"}
+
+
+def test_異常系_未サインインではユーザーを作成できない(base_url, anonymous):
+    response = anonymous.post(
+        f"{base_url}/auth/users",
+        json={"email": f"{unique('u')}@example.com", "employee_num": new_employee_num(),
+              "last_name": "新規", "first_name": "遊佐"},
+    )
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "[UTK102] トークンがありません。"}
+
+
+def test_異常系_不正な入力値ではユーザーを作成できない(base_url, admin):
+    response = admin.session.post(
+        f"{base_url}/auth/users",
+        json={"email": f"{unique('u')}@example.com", "employee_num": "1" * 12,
+              "last_name": "", "first_name": "遊佐", "phs_number": "123"},
+    )
+
+    assert response.status_code == 400
+    assert response.json() == {
+        "detail": [
+            {"msg": "11文字以内で入力してください。", "name": "employee_num", "type": "string_too_long"},
+            {"msg": "1文字以上で入力してください。", "name": "last_name", "type": "string_too_short"},
+            {"msg": "4文字以上で入力してください。", "name": "phs_number", "type": "string_too_short"},
+        ]
+    }
+
+
+def test_仕様確認_メールアドレスが不正ならそのエラーだけを返す(base_url, admin):
+    """現状の動き（docs/follow-ups.md）。ほかの項目の誤りはまとめて返さない。"""
+    response = admin.session.post(
+        f"{base_url}/auth/users",
+        json={"email": "bad", "employee_num": "1" * 12, "last_name": "", "first_name": "遊佐"},
+    )
+
+    assert response.status_code == 400
+    assert response.json() == {
+        "detail": [{"msg": "正しいメールアドレスを入力してください。", "name": "email", "type": "value_error"}]
+    }

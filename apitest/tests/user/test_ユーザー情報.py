@@ -298,3 +298,47 @@ def test_異常系_不正な入力値ではユーザー情報を登録できな�
 
     assert response.status_code == 400
     assert response.json() == {"detail": expected_detail}
+
+
+# ---- ユーザー情報が未登録・登録済みのとき -----------------------------------
+
+
+def test_異常系_ユーザー情報が未登録のユーザーの詳細は404(base_url, signed_up):
+    _, body = signed_up
+
+    response = requests.get(f"{base_url}/users/{body['user_id']}")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": MSG_NO_USER}
+
+
+def test_異常系_ユーザー情報が未登録だと更新できない(base_url, signed_up):
+    session, _ = signed_up
+
+    response = session.patch(
+        f"{base_url}/users",
+        json={"employee_num": new_employee_num(), "last_name": "田中", "first_name": "太郎"},
+    )
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": MSG_NO_USER}
+
+
+def test_異常系_ユーザー情報は二度登録できない(base_url, user1):
+    response = user1.session.post(
+        f"{base_url}/users",
+        json={"employee_num": new_employee_num(), "last_name": "田中", "first_name": "太郎"},
+    )
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": "[UUI002] ユーザ情報は既に登録されています。"}
+
+
+def test_異常系_未サインインではユーザー情報を登録できない(base_url, anonymous):
+    response = anonymous.post(
+        f"{base_url}/users",
+        json={"employee_num": new_employee_num(), "last_name": "田中", "first_name": "太郎"},
+    )
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "[UTK102] トークンがありません。"}

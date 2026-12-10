@@ -38,6 +38,32 @@ func TestBindBodyInt(t *testing.T) {
 	}
 }
 
+func TestPathFlag(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.GET("/x/:flag", func(c *gin.Context) {
+		if v, ok := PathFlag(c, "flag"); ok {
+			c.JSON(200, gin.H{"flag": v})
+		}
+	})
+	for path, want := range map[string]string{"/x/0": `{"flag":false}`, "/x/1": `{"flag":true}`} {
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != 200 || rec.Body.String() != want {
+			t.Errorf("%s: %d %s", path, rec.Code, rec.Body.String())
+		}
+	}
+	for _, raw := range []string{"2", "-1", "abc", "true"} {
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/x/"+raw, nil))
+		want := `{"detail":[{"ctx":{"expected":"0 or 1"},"input":"` + raw +
+			`","loc":["path","flag"],"msg":"Input should be 0 or 1","type":"literal_error"}]}`
+		if rec.Code != 422 || rec.Body.String() != want {
+			t.Errorf("%s: %d %s", raw, rec.Code, rec.Body.String())
+		}
+	}
+}
+
 func TestPathAndQueryParsing(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
