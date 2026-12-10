@@ -99,7 +99,7 @@
 | POST / DELETE | `/api/v2/system-users/{system_user_id}/application-urls` | Cookie | アプリケーション URL の追加・削除 |
 | GET / POST | `/api/v2/system-users/{system_user_id}/access-keys` | Cookie | アクセスキーの一覧・作成（作成時だけキーの値を返す） |
 | GET / PATCH / DELETE | `/api/v2/system-users/{system_user_id}/access-keys/{access_key_id}` | Cookie | アクセスキーの詳細・有効無効の切り替え・削除 |
-| POST | `/api/v2/temporary-tokens` | Basic | 一時トークンを発行 |
+| POST | `/api/v2/temporary-tokens` | Basic | 一時トークンを発行（止めた・削除したシステムユーザーには発行しない。400・UTK502） |
 | POST | `/api/v2/tokens` | Basic / Bearer | `grant_type=access_key`（Basic）または `refresh_token`（Bearer）でトークンを発行 |
 
 `docs/api/v2` の設計書（`authentication` リポジトリ）にある `grant_type=temporary_token` は実装されていない。

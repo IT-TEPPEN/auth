@@ -48,9 +48,18 @@ func ParseSystemRefreshClaims(c map[string]any) (value.SystemUserID, bool) {
 	return id, err == nil
 }
 
-func issuable(s value.SystemSubject) error {
+// SystemUserAvailable says whether the system user may get any token, a temporary token included:
+// a stopped or deleted one gets none (ADR-013).
+func SystemUserAvailable(s value.SystemSubject) error {
 	if !s.Active || s.Deleted {
 		return ErrSystemUserUnavailable
+	}
+	return nil
+}
+
+func issuable(s value.SystemSubject) error {
+	if err := SystemUserAvailable(s); err != nil {
+		return err
 	}
 	if len(s.ApplicationURLs) == 0 {
 		return ErrNoApplication

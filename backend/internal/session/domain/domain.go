@@ -117,6 +117,8 @@ var (
 	ErrNoApplication         = claims.ErrNoApplication
 )
 
+func SystemUserAvailable(s SystemSubject) error { return claims.SystemUserAvailable(s) }
+
 func SystemAccessClaims(s SystemSubject) (map[string]any, error) { return claims.SystemAccessClaims(s) }
 
 func SystemRefreshClaims(s SystemSubject) (map[string]any, error) {

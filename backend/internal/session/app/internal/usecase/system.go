@@ -93,6 +93,9 @@ func (s *Service) IssueTemporaryToken(ctx context.Context, accessKey string) (_ 
 	if err != nil {
 		return nil, err
 	}
+	if err := domain.SystemUserAvailable(*subject); err != nil {
+		return nil, err
+	}
 	random, err := secret.RandomString(domain.TemporaryTokenSecretRandomLength)
 	if err != nil {
 		return nil, err

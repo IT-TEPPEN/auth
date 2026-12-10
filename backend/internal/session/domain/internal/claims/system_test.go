@@ -53,6 +53,24 @@ func TestSystemTokensNeedAnUsableSystemUserWithApplications(t *testing.T) {
 	}
 }
 
+// A temporary token needs no application, only a system user that is not stopped or deleted.
+func TestSystemUserAvailable(t *testing.T) {
+	noApp := systemSubject(t)
+	noApp.ApplicationURLs = nil
+	if err := SystemUserAvailable(noApp); err != nil {
+		t.Errorf("no app: %v", err)
+	}
+	inactive := systemSubject(t)
+	inactive.Active = false
+	deleted := systemSubject(t)
+	deleted.Deleted = true
+	for name, s := range map[string]value.SystemSubject{"inactive": inactive, "deleted": deleted} {
+		if err := SystemUserAvailable(s); !errors.Is(err, ErrSystemUserUnavailable) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
 func TestParseSystemRefreshClaims(t *testing.T) {
 	c, _ := SystemRefreshClaims(systemSubject(t))
 	if id, ok := ParseSystemRefreshClaims(c); !ok || id.String() != "sysuser-abcd1234" {

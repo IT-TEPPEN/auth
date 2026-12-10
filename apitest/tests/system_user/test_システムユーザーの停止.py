@@ -47,16 +47,17 @@ def test_正常系_止めたシステムユーザーは既定の一覧に出な�
     assert sysuser1.id in listed(is_active="false")
 
 
-@pytest.mark.known_bug("止めたシステムユーザーのアクセスキーで一時トークンを発行できる（トークンの生成は断る）")
 def test_正常系_止めたシステムユーザーは一時トークンも発行できない(base_url_v2, user1, sysuser1):
+    url = f"{base_url_v2}/temporary-tokens"
+    headers = {"Authorization": f"Basic {sysuser1.key_active['access_key']}"}
     _set_active(user1.session, base_url_v2, sysuser1.id, 0)
 
-    response = requests.post(
-        f"{base_url_v2}/temporary-tokens",
-        headers={"Authorization": f"Basic {sysuser1.key_active['access_key']}"},
-    )
+    response = requests.post(url, headers=headers)
 
     assert response.status_code == 400
+    assert response.json() == {"detail": "[UTK502] トークンを生成する対象のシステムユーザが見つかりません。"}
+    _set_active(user1.session, base_url_v2, sysuser1.id, 1)
+    assert requests.post(url, headers=headers).status_code == 201
 
 
 def test_異常系_管理者でない一般ユーザーは止められない(base_url_v2, user2, sysuser1):
