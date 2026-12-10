@@ -18,10 +18,16 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/session/domain"
 )
 
-const (
-	testIssuer   = "https://auth.example.internal"
-	testAudience = "https://api.example.internal"
-)
+const testIssuer = "https://auth.example.internal"
+
+var testAudience = must(domain.NewResourceAudience("https://api.example.internal"))
+
+func must[T any](v T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return v
+}
 
 // rsaKey signs in memory. K4 brings the real keys (states, KMS).
 type rsaKey struct {
@@ -82,19 +88,37 @@ func newFixture(t *testing.T) *fixture {
 	return f
 }
 
-func (f *fixture) issue(t *testing.T) string {
+// userToken is a token a user got through app-a for testAudience.
+func (f *fixture) userToken(t *testing.T) domain.StandardAccessToken {
 	t.Helper()
-	claims, err := domain.StandardAccessClaims(domain.StandardAccessInput{
-		Subject: "123", ClientID: "app-a", Audience: testAudience, Scopes: []string{"users:read"},
+	client := must(domain.NewClientID("app-a"))
+	tok, err := domain.NewStandardAccessToken(domain.StandardAccessTokenInput{
+		Subject:  must(domain.UserSubject(must(domain.NewAccountID(123)))),
+		Client:   client,
+		Audience: testAudience,
+		Scopes:   must(domain.NewScopeSet(must(domain.NewScope("users:read")))),
+		ID:       must(domain.NewTokenID("jti-1")),
+		IssuedAt: f.now,
+		Lifetime: must(domain.NewAccessTokenLifetime(10 * time.Minute)),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, err := f.tokens.Issue(context.Background(), claims, 10*time.Minute)
+	return tok
+}
+
+func (f *fixture) sign(t *testing.T, tok domain.StandardAccessToken) string {
+	t.Helper()
+	raw, err := f.tokens.Issue(context.Background(), tok)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return raw
+}
+
+func (f *fixture) issue(t *testing.T) string {
+	t.Helper()
+	return f.sign(t, f.userToken(t))
 }
 
 func decodePart(t *testing.T, raw string, i int) map[string]any {
@@ -118,16 +142,96 @@ func TestStandardAccessTokenRoundTrip(t *testing.T) {
 	if header["typ"] != "at+jwt" || header["alg"] != "RS256" || header["kid"] != "k1" {
 		t.Errorf("header = %v", header)
 	}
-	claims, err := f.tokens.Verify(context.Background(), raw, testAudience)
+	payload := decodePart(t, raw, 1)
+	want := map[string]any{
+		"iss": testIssuer, "sub": "123", "client_id": "app-a", "aud": testAudience.String(),
+		"scope": "users:read", "jti": "jti-1",
+		"iat": float64(f.now.Unix()), "exp": float64(f.now.Add(10 * time.Minute).Unix()),
+	}
+	if len(payload) != len(want) {
+		t.Errorf("payload = %v", payload)
+	}
+	for k, v := range want {
+		if payload[k] != v {
+			t.Errorf("%s = %v, want %v", k, payload[k], v)
+		}
+	}
+
+	got, err := f.tokens.Verify(context.Background(), raw, testAudience)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if claims["iss"] != testIssuer || claims["iat"] != float64(f.now.Unix()) || claims["exp"] != float64(f.now.Add(10*time.Minute).Unix()) {
-		t.Errorf("claims = %v", claims)
+	if got != f.userToken(t) {
+		t.Errorf("verified = %+v, want %+v", got, f.userToken(t))
 	}
-	got, ok := domain.ParseStandardAccessClaims(claims)
-	if !ok || got.Subject != "123" || got.ClientID != "app-a" || !got.HasScope("users:read") || got.JWTID == "" {
-		t.Errorf("parsed = %+v, %v", got, ok)
+	if id, ok := got.Subject().AccountID(); !ok || id.Int64() != 123 {
+		t.Errorf("subject = %v", got.Subject())
+	}
+}
+
+// A client acting for itself (client_credentials) has sub == client_id and no scope claim when it has no scopes.
+func TestStandardAccessTokenForAClient(t *testing.T) {
+	f := newFixture(t)
+	client := must(domain.NewClientID("batch-job"))
+	tok, err := domain.NewStandardAccessToken(domain.StandardAccessTokenInput{
+		Subject:  must(domain.ClientSubject(client)),
+		Client:   client,
+		Audience: testAudience,
+		ID:       must(domain.NewTokenID("jti-2")),
+		IssuedAt: f.now,
+		Lifetime: must(domain.NewAccessTokenLifetime(time.Minute)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := f.sign(t, tok)
+	if _, ok := decodePart(t, raw, 1)["scope"]; ok {
+		t.Error("scope claim without scopes")
+	}
+	got, err := f.tokens.Verify(context.Background(), raw, testAudience)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if id, ok := got.Subject().ClientID(); !ok || id != client || !got.Scopes().IsEmpty() {
+		t.Errorf("verified = %+v", got)
+	}
+}
+
+// resignPayload replaces the payload of raw and signs it again with the current key, as a
+// server holding the key would: the signature is valid, so only the claim rules can reject it.
+func (f *fixture) resignPayload(t *testing.T, raw string, change func(map[string]any)) string {
+	t.Helper()
+	payload := decodePart(t, raw, 1)
+	change(payload)
+	pb, _ := json.Marshal(payload)
+	input := strings.Split(raw, ".")[0] + "." + base64.RawURLEncoding.EncodeToString(pb)
+	sig, err := f.keys.current.Sign(context.Background(), []byte(input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return input + "." + base64.RawURLEncoding.EncodeToString(sig)
+}
+
+// Signed tokens whose claims break the domain's rules are not accepted.
+func TestStandardAccessTokenRejectsBadClaims(t *testing.T) {
+	for name, change := range map[string]func(map[string]any){
+		"sub is neither a user nor the client": func(c map[string]any) { c["sub"] = "someone" },
+		"user id 0":                            func(c map[string]any) { c["sub"] = "0" },
+		"no client_id":                         func(c map[string]any) { delete(c, "client_id") },
+		"no jti":                               func(c map[string]any) { delete(c, "jti") },
+		"no iat":                               func(c map[string]any) { delete(c, "iat") },
+		"scope not a string":                   func(c map[string]any) { c["scope"] = []string{"users:read"} },
+		"duplicate scope":                      func(c map[string]any) { c["scope"] = "a a" },
+		"lifetime over an hour": func(c map[string]any) {
+			c["exp"] = c["iat"].(float64) + float64(time.Hour/time.Second) + 1
+		},
+		"exp before iat": func(c map[string]any) { c["iat"] = c["exp"].(float64) + 1 },
+	} {
+		f := newFixture(t)
+		raw := f.resignPayload(t, f.issue(t), change)
+		if _, err := f.tokens.Verify(context.Background(), raw, testAudience); !errors.Is(err, domain.ErrTokenInvalid) {
+			t.Errorf("%s: err = %v", name, err)
+		}
 	}
 }
 
@@ -157,12 +261,12 @@ func TestStandardAccessTokenRejects(t *testing.T) {
 	ctx := context.Background()
 	for name, tc := range map[string]struct {
 		token    func(*testing.T, *fixture) string
-		audience string
+		audience domain.ResourceAudience
 		want     error
 	}{
 		"empty":                {func(*testing.T, *fixture) string { return "" }, testAudience, domain.ErrTokenMissing},
-		"another audience":     {func(t *testing.T, f *fixture) string { return f.issue(t) }, "https://other.example.internal", domain.ErrTokenAudience},
-		"no audience to check": {func(t *testing.T, f *fixture) string { return f.issue(t) }, "", domain.ErrTokenAudience},
+		"another audience":     {func(t *testing.T, f *fixture) string { return f.issue(t) }, must(domain.NewResourceAudience("https://other.example.internal")), domain.ErrTokenAudience},
+		"no audience to check": {func(t *testing.T, f *fixture) string { return f.issue(t) }, domain.ResourceAudience{}, domain.ErrTokenAudience},
 		"expired": {func(t *testing.T, f *fixture) string {
 			raw := f.issue(t)
 			f.now = f.now.Add(10*time.Minute + time.Second)
@@ -171,8 +275,7 @@ func TestStandardAccessTokenRejects(t *testing.T) {
 		"another issuer": {func(t *testing.T, f *fixture) string {
 			other, _ := NewStandardAccessTokens(f.keys, "https://evil.example.internal")
 			other.now = f.tokens.now
-			claims, _ := domain.StandardAccessClaims(domain.StandardAccessInput{Subject: "1", ClientID: "c", Audience: testAudience})
-			raw, err := other.Issue(context.Background(), claims, time.Minute)
+			raw, err := other.Issue(context.Background(), f.userToken(t))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -194,12 +297,12 @@ func TestStandardAccessTokenRejects(t *testing.T) {
 		}, testAudience, domain.ErrTokenInvalid},
 		"tampered payload": {func(t *testing.T, f *fixture) string {
 			parts := strings.Split(f.issue(t), ".")
-			body, _ := json.Marshal(map[string]any{"sub": "1", "client_id": "c", "aud": testAudience, "iss": testIssuer, "exp": f.now.Add(time.Hour).Unix(), "jti": "x"})
+			body, _ := json.Marshal(map[string]any{"sub": "1", "client_id": "c", "aud": testAudience.String(), "iss": testIssuer, "exp": f.now.Add(time.Hour).Unix(), "jti": "x"})
 			return parts[0] + "." + base64.RawURLEncoding.EncodeToString(body) + "." + parts[2]
 		}, testAudience, domain.ErrTokenInvalid},
 		// The key is for RS256; HS256 with the public key as the secret must not pass.
 		"algorithm confusion": {func(t *testing.T, f *fixture) string {
-			claims := jwt.MapClaims{"sub": "1", "client_id": "c", "aud": testAudience, "iss": testIssuer, "exp": f.now.Add(time.Hour).Unix(), "jti": "x"}
+			claims := jwt.MapClaims{"sub": "1", "client_id": "c", "aud": testAudience.String(), "iss": testIssuer, "exp": f.now.Add(time.Hour).Unix(), "jti": "x"}
 			tok := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 			tok.Header["kid"], tok.Header["typ"] = "k1", "at+jwt"
 			raw, err := tok.SignedString(f.keys.current.private.PublicKey.N.Bytes())
@@ -209,7 +312,7 @@ func TestStandardAccessTokenRejects(t *testing.T) {
 			return raw
 		}, testAudience, domain.ErrTokenInvalid},
 		"alg none": {func(t *testing.T, f *fixture) string {
-			claims := jwt.MapClaims{"sub": "1", "client_id": "c", "aud": testAudience, "iss": testIssuer, "exp": f.now.Add(time.Hour).Unix(), "jti": "x"}
+			claims := jwt.MapClaims{"sub": "1", "client_id": "c", "aud": testAudience.String(), "iss": testIssuer, "exp": f.now.Add(time.Hour).Unix(), "jti": "x"}
 			tok := jwt.NewWithClaims(jwt.SigningMethodNone, claims)
 			tok.Header["kid"], tok.Header["typ"] = "k1", "at+jwt"
 			raw, err := tok.SignedString(jwt.UnsafeAllowNoneSignatureType)

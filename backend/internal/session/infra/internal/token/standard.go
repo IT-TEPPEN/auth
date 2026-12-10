@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/google/uuid"
 
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
+	"github.com/IT-TEPPEN/auth/internal/session/app"
 	"github.com/IT-TEPPEN/auth/internal/session/domain"
 )
 
@@ -43,7 +43,10 @@ type StandardKeys interface {
 	PublicKey(ctx context.Context, kid string) (crypto.PublicKey, string, error)
 }
 
-// StandardAccessTokens signs and verifies standard-format access tokens (ADR-020 §3).
+var _ app.StandardAccessTokens = (*StandardAccessTokens)(nil)
+
+// StandardAccessTokens signs and verifies standard-format access tokens (ADR-020 §3). The JWT
+// claims are known only here: sub, client_id, aud, scope, jti, iat, exp and iss.
 type StandardAccessTokens struct {
 	keys   StandardKeys
 	issuer string
@@ -60,24 +63,17 @@ func NewStandardAccessTokens(keys StandardKeys, issuer string) (*StandardAccessT
 	return &StandardAccessTokens{keys: keys, issuer: issuer, now: time.Now}, nil
 }
 
-// Issue adds iss, iat, exp and jti to claims (domain.StandardAccessClaims). The lifetime depends
-// on the grant, so the caller gives it.
-func (t *StandardAccessTokens) Issue(ctx context.Context, claims map[string]any, lifetime time.Duration) (_ string, err error) {
+// Issue signs tok with iss set to this server (ISSUER_URL).
+func (t *StandardAccessTokens) Issue(ctx context.Context, tok domain.StandardAccessToken) (_ string, err error) {
 	defer derrors.Wrap(&err, "session.StandardAccessTokens.Issue")
+	if tok.IsZero() {
+		return "", domain.ErrInvalidStandardAccessToken
+	}
 	signer, err := t.keys.Signer(ctx)
 	if err != nil {
 		return "", err
 	}
-	now := t.now()
-	payload := make(map[string]any, len(claims)+4)
-	for k, v := range claims {
-		payload[k] = v
-	}
-	payload["iss"] = t.issuer
-	payload["iat"] = now.Unix()
-	payload["exp"] = now.Add(lifetime).Unix()
-	payload["jti"] = uuid.NewString()
-
+	payload := t.claimsOf(tok)
 	header, err := json.Marshal(map[string]string{"alg": signer.Algorithm(), "kid": signer.KeyID(), "typ": typAccessToken})
 	if err != nil {
 		return "", err
@@ -95,21 +91,21 @@ func (t *StandardAccessTokens) Issue(ctx context.Context, claims map[string]any,
 	return input + "." + enc.EncodeToString(signature), nil
 }
 
-// Verify checks the signature, typ, iss, that aud includes audience, and exp. Errors are
-// domain.ErrToken*. Read the claims with domain.ParseStandardAccessClaims.
-func (t *StandardAccessTokens) Verify(ctx context.Context, raw, audience string) (_ map[string]any, err error) {
+// Verify checks the signature, typ, iss, that aud includes audience, and exp, then reads the claims
+// with the domain's rules: a token that breaks them is domain.ErrTokenInvalid.
+func (t *StandardAccessTokens) Verify(ctx context.Context, raw string, audience domain.ResourceAudience) (_ domain.StandardAccessToken, err error) {
 	defer derrors.Wrap(&err, "session.StandardAccessTokens.Verify")
 	if raw == "" {
-		return nil, domain.ErrTokenMissing
+		return domain.StandardAccessToken{}, domain.ErrTokenMissing
 	}
-	if audience == "" {
+	if audience.IsZero() {
 		// A standard access token is accepted only by the API it is for.
-		return nil, domain.ErrTokenAudience
+		return domain.StandardAccessToken{}, domain.ErrTokenAudience
 	}
 	parser := jwt.NewParser(
 		jwt.WithValidMethods(standardAlgorithms),
 		jwt.WithIssuer(t.issuer),
-		jwt.WithAudience(audience),
+		jwt.WithAudience(audience.String()),
 		jwt.WithExpirationRequired(),
 		jwt.WithIssuedAt(),
 		jwt.WithTimeFunc(t.now),
@@ -139,17 +135,77 @@ func (t *StandardAccessTokens) Verify(ctx context.Context, raw, audience string)
 	})
 	switch {
 	case err == nil:
-		return claims, nil
+		tok, ok := readStandardAccessToken(claims, audience)
+		if !ok {
+			return domain.StandardAccessToken{}, domain.ErrTokenInvalid
+		}
+		return tok, nil
 	case keyErr != nil:
-		return nil, keyErr
+		return domain.StandardAccessToken{}, keyErr
 	case errors.Is(err, jwt.ErrTokenExpired):
-		return nil, domain.ErrTokenExpired
+		return domain.StandardAccessToken{}, domain.ErrTokenExpired
 	case errors.Is(err, jwt.ErrTokenInvalidAudience):
-		return nil, domain.ErrTokenAudience
+		return domain.StandardAccessToken{}, domain.ErrTokenAudience
 	default:
 		// bad signature, wrong typ or iss, unknown key, malformed token, ...
-		return nil, domain.ErrTokenInvalid
+		return domain.StandardAccessToken{}, domain.ErrTokenInvalid
 	}
+}
+
+func (t *StandardAccessTokens) claimsOf(tok domain.StandardAccessToken) map[string]any {
+	c := map[string]any{
+		"iss":       t.issuer,
+		"sub":       tok.Subject().String(),
+		"client_id": tok.Client().String(),
+		"aud":       tok.Audience().String(),
+		"jti":       tok.JWTID().String(),
+		"iat":       tok.IssuedAt().Unix(),
+		"exp":       tok.ExpiresAt().Unix(),
+	}
+	// Without scopes the claim is left out rather than empty.
+	if !tok.Scopes().IsEmpty() {
+		c["scope"] = tok.Scopes().String()
+	}
+	return c
+}
+
+// readStandardAccessToken builds the token from verified claims. aud has been checked to include
+// audience; the token is kept for that audience, the only one it is used for here.
+func readStandardAccessToken(c jwt.MapClaims, audience domain.ResourceAudience) (domain.StandardAccessToken, bool) {
+	sub, _ := c["sub"].(string)
+	rawClient, _ := c["client_id"].(string)
+	rawID, _ := c["jti"].(string)
+	client, errClient := domain.NewClientID(rawClient)
+	subject, errSubject := domain.ParseTokenSubject(sub, client)
+	id, errID := domain.NewTokenID(rawID)
+	scopes, errScopes := readScopes(c)
+	iat, errIat := c.GetIssuedAt()
+	exp, errExp := c.GetExpirationTime()
+	if err := errors.Join(errClient, errSubject, errID, errScopes, errIat, errExp); err != nil || iat == nil || exp == nil {
+		return domain.StandardAccessToken{}, false
+	}
+	lifetime, err := domain.NewAccessTokenLifetime(exp.Sub(iat.Time))
+	if err != nil {
+		return domain.StandardAccessToken{}, false
+	}
+	tok, err := domain.NewStandardAccessToken(domain.StandardAccessTokenInput{
+		Subject: subject, Client: client, Audience: audience, Scopes: scopes, ID: id,
+		IssuedAt: iat.Time, Lifetime: lifetime,
+	})
+	return tok, err == nil
+}
+
+// readScopes treats a missing scope claim as no scopes; a scope claim that is not a string is an error.
+func readScopes(c jwt.MapClaims) (domain.ScopeSet, error) {
+	raw, ok := c["scope"]
+	if !ok {
+		return domain.ParseScopeSet("")
+	}
+	s, ok := raw.(string)
+	if !ok {
+		return domain.ScopeSet{}, domain.ErrInvalidScope
+	}
+	return domain.ParseScopeSet(s)
 }
 
 func isAccessTokenType(v any) bool {

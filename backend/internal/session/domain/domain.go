@@ -129,21 +129,58 @@ func ParseSystemRefreshClaims(c map[string]any) (SystemUserID, bool) {
 
 func Int64Claim(c map[string]any, name string) (int64, bool) { return claims.Int64Claim(c, name) }
 
-// Standard-format access tokens (ADR-020 §3)
+// Standard-format access tokens (ADR-020 §3, internal/value)
 
 type (
-	StandardAccessInput = claims.StandardAccessInput
-	StandardAccess      = claims.StandardAccess
+	ClientID                 = value.ClientID
+	ResourceAudience         = value.ResourceAudience
+	Scope                    = value.Scope
+	ScopeSet                 = value.ScopeSet
+	TokenSubject             = value.TokenSubject
+	TokenID                  = value.TokenID
+	AccessTokenLifetime      = value.AccessTokenLifetime
+	StandardAccessToken      = value.StandardAccessToken
+	StandardAccessTokenInput = value.StandardAccessTokenInput
 )
 
-var ErrInvalidStandardAccess = claims.ErrInvalidStandardAccess
+const MaxAccessTokenLifetime = value.MaxAccessTokenLifetime
 
-func StandardAccessClaims(in StandardAccessInput) (map[string]any, error) {
-	return claims.StandardAccessClaims(in)
+var (
+	ErrInvalidClientID            = value.ErrInvalidClientID
+	ErrInvalidResourceAudience    = value.ErrInvalidResourceAudience
+	ErrInvalidScope               = value.ErrInvalidScope
+	ErrInvalidTokenID             = value.ErrInvalidTokenID
+	ErrInvalidTokenSubject        = value.ErrInvalidTokenSubject
+	ErrInvalidAccessTokenLifetime = value.ErrInvalidAccessTokenLifetime
+	ErrInvalidStandardAccessToken = value.ErrInvalidStandardAccessToken
+)
+
+func NewClientID(s string) (ClientID, error) { return value.NewClientID(s) }
+
+func NewResourceAudience(s string) (ResourceAudience, error) { return value.NewResourceAudience(s) }
+
+func NewScope(s string) (Scope, error) { return value.NewScope(s) }
+
+func NewScopeSet(scopes ...Scope) (ScopeSet, error) { return value.NewScopeSet(scopes...) }
+
+func ParseScopeSet(claim string) (ScopeSet, error) { return value.ParseScopeSet(claim) }
+
+func UserSubject(id AccountID) (TokenSubject, error) { return value.UserSubject(id) }
+
+func ClientSubject(id ClientID) (TokenSubject, error) { return value.ClientSubject(id) }
+
+func ParseTokenSubject(sub string, client ClientID) (TokenSubject, error) {
+	return value.ParseTokenSubject(sub, client)
 }
 
-func ParseStandardAccessClaims(c map[string]any) (StandardAccess, bool) {
-	return claims.ParseStandardAccessClaims(c)
+func NewTokenID(s string) (TokenID, error) { return value.NewTokenID(s) }
+
+func NewAccessTokenLifetime(d time.Duration) (AccessTokenLifetime, error) {
+	return value.NewAccessTokenLifetime(d)
+}
+
+func NewStandardAccessToken(in StandardAccessTokenInput) (StandardAccessToken, error) {
+	return value.NewStandardAccessToken(in)
 }
 
 // Repositories (internal/repository)
