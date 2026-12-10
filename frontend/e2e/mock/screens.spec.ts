@@ -57,6 +57,21 @@ test("an admin changes a user's organization from the user list", async ({ page 
   await expect(row.getByRole("cell", { name: "大阪支社" })).toBeVisible();
 });
 
+test("cancelling the confirmation keeps the user's organization", async ({ page }) => {
+  page.on("dialog", (dialog) => dialog.dismiss());
+  await page.goto("/admin/users?mock-role=admin");
+
+  const row = page.getByRole("row").filter({ hasText: "sato@example.com" });
+  const cell = row.getByRole("cell", { name: "開発部" });
+  await cell.click();
+  // The selected cell is named after its row, for screen readers.
+  await expect(page.getByLabel("佐藤 花子さんの所属")).toHaveCount(1);
+  await cell.dblclick();
+  await page.getByRole("option", { name: "大阪支社" }).click();
+  await expect(row.getByText("開発部")).toBeVisible();
+  await expect(row.getByText("大阪支社")).toHaveCount(0);
+});
+
 test("signing in leads to the home page", async ({ page }) => {
   await page.goto("/sign-in?mock-role=anonymous");
   await page.getByLabel(/メールアドレス|email/i).fill("yamada@example.com");

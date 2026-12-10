@@ -8,6 +8,8 @@ import { Table } from "@teppen/react-ui";
 
 type TProps = {
   status?: TUserStatus;
+  toolbarStart?: React.ReactNode;
+  toolbarEnd?: React.ReactNode;
 };
 
 const emptyMessages: Record<TUserStatus, string> = {
@@ -18,6 +20,7 @@ const emptyMessages: Record<TUserStatus, string> = {
 
 type TOrganization = { id: number; name: string };
 
+// undefined means the admin cancelled: the cell goes back to the current organization.
 function changeOrganization(user: TResponseUserInfo, next: string, orgs: TOrganization[]): Promise<void> | undefined {
   const name = user.name ?? user.email;
   if (next === "") {
@@ -30,7 +33,7 @@ function changeOrganization(user: TResponseUserInfo, next: string, orgs: TOrgani
   return leave.then(() => reqPostMember(org.id, { user_id: user.id })).then(() => {});
 }
 
-export default function F_Users_Table({ status = "active" }: TProps) {
+export default function F_Users_Table({ status = "active", toolbarStart, toolbarEnd }: TProps) {
   const { data, isLoading, error } = useSWRUsers(status);
   const { data: orgs } = useSWROrganizations();
   const { mutateUsers } = useMutateUsers();
@@ -44,7 +47,10 @@ export default function F_Users_Table({ status = "active" }: TProps) {
 
   return (
     <Table
+      toolbarStart={toolbarStart}
+      toolbarEnd={toolbarEnd}
       loading={isLoading}
+      pagination="auto"
       noDataMessage={emptyMessages[status]}
       rows={users.map((row) => ({
         id: row.id,
@@ -91,14 +97,16 @@ export default function F_Users_Table({ status = "active" }: TProps) {
               options: orgOptions,
               editable: true,
               allowEmpty: true,
-              onCellBlur: (_key, organizationId, current, completeEditing) => {
+              cellAriaLabel: (row) => `${row.name}さんの所属`,
+              onCellBlur: (_key, organizationId, current, completeEditing, cancelEditing) => {
                 const user = byId.get(current.id);
-                const change =
-                  user && organizationId !== current.organizationId
-                    ? changeOrganization(user, organizationId, orgs ?? [])
-                    : undefined;
-                if (!change) {
+                if (!user || organizationId === current.organizationId) {
                   completeEditing();
+                  return;
+                }
+                const change = changeOrganization(user, organizationId, orgs ?? []);
+                if (!change) {
+                  cancelEditing();
                   return;
                 }
                 change

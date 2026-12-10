@@ -28,10 +28,9 @@ export default function OrganizationsListPage() {
       <AdminPageHeading
         title="組織"
         description="組織の行を押すと、所属するユーザーと設定を横に開きます。"
-        action={<P_Organization_OpenModal_AddOrganization />}
       />
       <div className="mt-5">
-        <F_Organizations_Table />
+        <F_Organizations_Table toolbarEnd={<P_Organization_OpenModal_AddOrganization />} />
       </div>
     </>
   );
