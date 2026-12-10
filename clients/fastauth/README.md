@@ -51,8 +51,57 @@ os.environ["HOST_RESOURCE_APP"] = "test"
 
 from fastauth import AuthClientV2
 
-client = AuthClientV2(access_key="SYSUSER-ACCESS-KEY-bp57zl5JbEzOSBinVKkXUghuH7zhb367SDAPMHwkjSAA9rAhPAFJUZ3JOHsHG8ECBCZ6KK0DPYXsOZIwoUgOsgZV5OOHnwvf9XMEVLuAknGd8")
+# アクセスキーはコードに書かず、環境変数などから渡す
+client = AuthClientV2(access_key=os.environ["AUTH_ACCESS_KEY"])
 
 client.get("http://nginx:81/api/cars/3")
 
 ```
+
+## 対応する Python と認証アプリの版
+
+| fastauth | Python | 認証アプリ（[IT-TEPPEN/auth](https://github.com/IT-TEPPEN/auth)） |
+| --- | --- | --- |
+| 0.2.x | 3.10 以上 | 1.x |
+
+- 認証アプリの API の認証を必須にする（`API_AUTH_REQUIRED=true`。認証アプリの `docs/roadmap.md` の A6）と、`get_user`・`get_users`・`get_organization`・`get_organizations` は使えなくなる。それまでに、トークンを付けて呼ぶ版を出す。
+
+## 0.2.3 での変更点
+
+- 置き場所を IT-TEPPEN/authentication の `libs/fastauth` から、IT-TEPPEN/auth の `clients/fastauth` に移した。使い方とコードは変わらない
+- 対応する Python を 3.10 以上と明記した（パッケージの情報に `requires-python` を入れた）
+
+## 開発（メンテナー向け）
+
+```bash
+cd clients/fastauth
+pip install -e . -r requirements-test.txt
+
+pytest tests/unit         # 単体テスト（認証アプリは要らない）
+
+# 認証アプリのイメージに向けたテスト（Docker が要る。apitest と同じ仕組みで起動する）
+docker build -t auth:local ../..
+pip install -r ../../apitest/requirements.txt
+pytest tests/integration  # TARGET_IMAGE=iteppen/auth:1 などで対象を変えられる
+```
+
+`tests/unit` と `tests/integration` は、別々に実行する（`fastauth` は読み込んだときに環境変数を読むので、向き先が違うテストを 1 回の実行に混ぜられない）。
+
+## PyPI への公開方法（メンテナー向け）
+
+GitHub Actions の「Publish fastauth」ワークフロー（`.github/workflows/publish-fastauth.yml`）で公開する。PyPI の Trusted Publishing を使うため、API トークンは不要。
+
+事前に（初回のみ）PyPI の `teppen-fastauth` → Manage → Publishing → 「Add a new publisher」（GitHub）で、次を登録しておくこと。
+
+| 項目 | 値 |
+| --- | --- |
+| Owner | IT-TEPPEN |
+| Repository name | auth |
+| Workflow name | publish-fastauth.yml |
+| Environment name | （空） |
+
+1. `pyproject.toml` の `version` を上げ、この README の対応表と変更点を直して、`main` にマージする
+2. Actions 画面で「Publish fastauth」→「Run workflow」を実行する（`dry-run` にチェックすると公開せずに確認だけ行う）。タグ `fastauth-v<版>` の push でも動く
+
+公開の前に、単体テストと、公開済みの認証アプリのイメージ（`iteppen/auth:1`）に向けたテストを流す。公開済みのバージョンを指定した場合と、`main` に入っていないコミットを指定した場合は、公開せずにエラーで止まる。
+

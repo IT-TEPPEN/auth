@@ -50,7 +50,7 @@
 | PATCH | `/api/users/{id}/active/{is_active}` | Cookie（管理者） | 無効にする（`0`）・有効に戻す（`1`）。ADR-013。そのユーザーだけが管理する（ほかに有効な管理者のいない）動いているシステムユーザーがあれば、409（UAU020）で断り、`system_users`（`id`・`username`）を返す。`?force=1` で、それらのシステムユーザーも止める（有効に戻しても、システムユーザーは止まったまま） |
 | DELETE | `/api/users/{id}` | Cookie（管理者） | 削除（論理削除。ADR-013）。行と ID は残り、詳細は `status: "deleted"` で返す。メールアドレスと社員番号は空き、同じ人を新しい ID で作り直せる。戻せない。そのユーザーだけが管理する（ほかに有効な管理者のいない）システムユーザーがあれば、止まっているものも含めて 409（UAU020）で断り、`system_users` を返す。`?force=1` で、それらをアクセスキーごと削除する。ほかのシステムユーザーからは、管理者として外す |
 
-ユーザーと組織の参照 API は、`teppen-fastauth`（`authentication/libs/fastauth`）が認証なしで呼んでいる。
+ユーザーと組織の参照 API は、`teppen-fastauth`（[`clients/fastauth`](../../clients/fastauth/)）が認証なしで呼んでいる。
 認証を必須にするかは保留中。
 
 ### 組織（`/api/organizations`）

@@ -1,0 +1,133 @@
+name: Publish fastauth
+
+# Builds clients/fastauth (teppen-fastauth) and publishes it to PyPI. The version published is the
+# "version" in clients/fastauth/pyproject.toml.
+#
+# Run it either way:
+#   - from the Actions tab: "Publish fastauth" -> "Run workflow"
+#   - push a tag:          git tag fastauth-v0.2.3 && git push origin fastauth-v0.2.3
+#                          (the tag must match the version in pyproject.toml)
+#
+# PyPI Trusted Publishing (OIDC) is used, so no API token is stored. It must be registered once on
+# pypi.org, teppen-fastauth -> Manage -> Publishing -> Add a new publisher (GitHub):
+#   Owner:             IT-TEPPEN
+#   Repository name:   auth
+#   Workflow name:     publish-fastauth.yml
+#   Environment name:  (empty)
+
+on:
+  push:
+    tags: ["fastauth-v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: "公開せずに確認だけ行う（テストとビルドまで）"
+        type: boolean
+        default: false
+
+concurrency:
+  group: publish-fastauth
+  cancel-in-progress: false
+
+# id-token: write is required by PyPI Trusted Publishing (OIDC)
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  PACKAGE: teppen-fastauth
+  # The latest published 1.x of the auth app: the library must work with what the apps run.
+  AUTH_IMAGE: iteppen/auth:1
+
+defaults:
+  run:
+    working-directory: clients/fastauth
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Decide version
+        id: version
+        env:
+          INPUT_DRY_RUN: ${{ inputs.dry-run }}
+        run: |
+          version=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
+          if [ "${GITHUB_EVENT_NAME}" = "push" ]; then
+            tag_version="${GITHUB_REF_NAME#fastauth-v}"
+            if [ "$tag_version" != "$version" ]; then
+              echo "::error::タグのバージョン（$tag_version）と pyproject.toml の version（$version）が一致しません。"
+              exit 1
+            fi
+            dry_run=false
+          else
+            dry_run="${INPUT_DRY_RUN}"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "dry_run=$dry_run" >> "$GITHUB_OUTPUT"
+          echo "公開するバージョン: $PACKAGE $version（dry-run: $dry_run）" >> "$GITHUB_STEP_SUMMARY"
+
+      # No reviewer approves a release, so only commits on main are published (as in release.yml).
+      - name: Require a commit on main
+        run: |
+          git fetch --quiet origin main
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::main に入っていないコミットは公開できません（$(git rev-parse --short HEAD)）"
+            exit 1
+          fi
+
+      - name: Refuse to overwrite a published version
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          status=$(curl -s -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/$PACKAGE/$VERSION/json")
+          if [ "$status" = "200" ]; then
+            echo "::error::$PACKAGE $VERSION は公開済みです。pyproject.toml の version を上げてください。"
+            exit 1
+          # go on only when the version is known not to exist (not on a network error)
+          elif [ "$status" != "404" ]; then
+            echo "::error::$PACKAGE $VERSION が公開済みか確認できませんでした（HTTP $status）"
+            exit 1
+          fi
+
+      - name: Install
+        run: pip install -e . -r requirements-test.txt -r ../../apitest/requirements.txt
+
+      - name: Unit test
+        run: pytest tests/unit
+
+      - name: Test against the published auth app
+        env:
+          TARGET_IMAGE: ${{ env.AUTH_IMAGE }}
+        run: |
+          docker pull --quiet "$TARGET_IMAGE"
+          pytest tests/integration
+
+      - name: Build
+        run: |
+          pip install build==1.6.1 twine==7.0.0
+          python -m build
+          twine check --strict dist/*
+          ls -l dist
+
+      - name: Publish to PyPI
+        if: steps.version.outputs.dry_run != 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          pip install uv==0.13.13
+          uv publish --trusted-publishing always dist/*
+          echo "公開しました: $PACKAGE $VERSION" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Dry run
+        if: steps.version.outputs.dry_run == 'true'
+        run: echo "dry-run のため公開していません。" >> "$GITHUB_STEP_SUMMARY"
