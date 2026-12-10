@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/IT-TEPPEN/auth/internal/platform/kms"
 )
 
 // The values of APP_ENV.
@@ -40,6 +42,16 @@ type Config struct {
 
 	Token TokenConfig
 	Mail  MailConfig
+	KMS   KMSConfig
+}
+
+// KMSConfig chooses the master key of envelope encryption (ADR-021 §5). With none set, nothing
+// that needs it (standard-format signing keys, the secrets service) can start.
+type KMSConfig struct {
+	// LocalKey (LOCAL_KMS_KEY) is a master key in base64 for development and tests: 32 bytes,
+	// e.g. `openssl rand -base64 32`. Check refuses it outside development, because the key sits
+	// next to the data it protects.
+	LocalKey string
 }
 
 type TokenConfig struct {
@@ -103,6 +115,9 @@ func Load() Config {
 			AdminContact:  os.Getenv("ADMIN_MAILING_LIST"),
 			APHost:        os.Getenv("AP_HOST"),
 		},
+		KMS: KMSConfig{
+			LocalKey: os.Getenv("LOCAL_KMS_KEY"),
+		},
 	}
 }
 
@@ -124,6 +139,15 @@ func (c Config) Check() error {
 	if c.Token.IssuerURL != "" {
 		if err := checkIssuerURL(c.Token.IssuerURL, c.IsDevelopment()); err != nil {
 			return fmt.Errorf("ISSUER_URL が正しくありません（%q）: %w", c.Token.IssuerURL, err)
+		}
+	}
+	if c.KMS.LocalKey != "" {
+		if !c.IsDevelopment() {
+			return errors.New("LOCAL_KMS_KEY は APP_ENV=development のときだけ使えます")
+		}
+		// The value is a key: it is not put in the message.
+		if _, err := kms.ParseLocalKey(c.KMS.LocalKey); err != nil {
+			return fmt.Errorf("LOCAL_KMS_KEY が正しくありません: %w", err)
 		}
 	}
 	return nil

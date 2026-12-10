@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestDatabaseURLFromPythonCompatibleEnv(t *testing.T) {
 	t.Setenv("DB_PG_USER", "user")
@@ -79,6 +82,30 @@ func TestIssuerURL(t *testing.T) {
 		}
 		if err := c.Check(); (err == nil) != tc.ok {
 			t.Errorf("APP_ENV=%s ISSUER_URL=%q: Check = %v", tc.env, tc.url, err)
+		}
+	}
+}
+
+func TestLocalKMSKey(t *testing.T) {
+	const key = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=" // 32 bytes
+	for _, tc := range []struct {
+		env, key string
+		ok       bool
+	}{
+		{Production, "", true},
+		{Development, key, true},
+		{Production, key, false},                         // the key sits next to the data: never in production
+		{Development, "AAECAwQFBgcICQoLDA0ODw==", false}, // 16 bytes
+		{Development, "not base64!", false},
+	} {
+		t.Setenv("APP_ENV", tc.env)
+		t.Setenv("LOCAL_KMS_KEY", tc.key)
+		err := Load().Check()
+		if (err == nil) != tc.ok {
+			t.Errorf("APP_ENV=%s LOCAL_KMS_KEY=%q: Check = %v", tc.env, tc.key, err)
+		}
+		if err != nil && tc.key != "" && strings.Contains(err.Error(), tc.key) {
+			t.Errorf("the key is in the error: %v", err)
 		}
 	}
 }
