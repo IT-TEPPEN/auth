@@ -378,5 +378,5 @@ G7 ──→ B・V・E のスイッチを本番で入れる
 | ― | 公開のあとでタグを付ける | ライブラリの公開ワークフローを手動実行だけにし、公開に成功したらタグ `<ライブラリ名>-v<版>` を付ける形にした（PR #62。サーバーの Release と同じ） |
 | L0c | 元のリポジトリを閉じる | IT-TEPPEN/authentication から `libs/` と公開ワークフローを消し、README に移った先を書いた（IT-TEPPEN/authentication の PR #164）。npm・PyPI のリポジトリの URL は、0.3.1・0.2.3 で IT-TEPPEN/auth に変わった |
 
-- 残り：IT-TEPPEN/authentication のアーカイブ。タグ `react-auth-v0.3.1`（`42bf292`）・`fastauth-v0.2.3`（`410c978`）を付ける（PR #62 より前に公開したため、手で付ける）。
+- IT-TEPPEN/authentication はアーカイブした。react-auth 0.3.1・`fastauth` 0.2.3 にはタグを付けない（PR #62 より前に公開したため）。次の版からは、公開ワークフローがタグを付ける。
 - 移すときに見つけたこと：`fastauth` の `User`・`UserBase` は `employee_num`・`phs_number` を必須にしているので、これらが空のユーザーを `get_user` などで読むと検証で失敗する（0.2.2 から同じ。直すかは、A の「ライブラリの対応」に入るときに決める）。
