@@ -4,7 +4,7 @@ import { Table } from "@teppen/react-ui";
 import { AiFillDelete } from "react-icons/ai";
 import { describeApiError } from "@/features/common/api-error";
 
-export function F_Ogp_SiteTable() {
+export function F_Ogp_SiteTable(props: { toolbarEnd?: React.ReactNode }) {
   const { data, isLoading, error, mutate } = useSWRSites();
   const { deleteSite } = useLogicDeleteSite();
 
@@ -14,6 +14,8 @@ export function F_Ogp_SiteTable() {
 
   return (
     <Table
+      toolbarEnd={props.toolbarEnd}
+      pagination="auto"
       maxWidth="90vw"
       maxHeight="50vh"
       rows={data.map((site) => ({
