@@ -76,7 +76,7 @@ docker compose -f e2e/compose.yaml down -v
 | [`clients/react-auth`](./clients/react-auth/) | `@teppen/react-auth`（npm） | React の画面。サインインとトークンの取り直し |
 | [`clients/fastauth`](./clients/fastauth/) | `teppen-fastauth`（PyPI） | FastAPI の API。トークンの確かめ、システムユーザーのトークンの取得、ユーザーと組織の参照 |
 
-PR のたびに Actions の「Clients」で確かめる。公開はライブラリごとのワークフロー（例：「Publish react-auth」）で、タグ `<ライブラリ名>-v<版>` を push して行う。サーバーのリリース（タグ `vX.Y.Z`）とは別に出す。対応する認証アプリの版は、各ライブラリの README に書く。
+PR のたびに Actions の「Clients」で確かめる。公開はライブラリごとのワークフロー（例：「Publish react-auth」）を `main` で実行して行い、公開に成功したらワークフローがタグ `<ライブラリ名>-v<版>` を付ける。サーバーのリリース（タグ `vX.Y.Z`）とは別に出す。対応する認証アプリの版は、各ライブラリの README に書く。
 
 ## デプロイ（1 つのコンテナ）
 
