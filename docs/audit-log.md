@@ -11,7 +11,7 @@
 | 項目 | 内容 |
 | --- | --- |
 | `actor_type`・`actor_id` | `user`（サインインしたユーザー）・`anonymous`（サインインしていない人）・`system`（サーバー自身）・`system_user` |
-| `target_type`・`target_id` | `users/<ユーザー ID>`・`sessions/<セッションのキー>`・`organizations/<組織 ID>`・`sites/<サイト ID>`・`system_users/<sysuser-…>`・`access_keys/<キーの ID>` |
+| `target_type`・`target_id` | `users/<ユーザー ID>`・`sessions/<セッションのキー>`・`organizations/<組織 ID>`・`sites/<サイト ID>`・`system_users/<sysuser-…>`・`access_keys/<キーの ID>`・`signing_keys/<kid>` |
 | `result` | `success`・`failure`・`denied`（権限がなく断った。下の「権限がなく断った操作」） |
 | `details` の `before`・`after` | 変わった項目だけ。アカウントの項目は `email`・`email_verified`・`is_admin`・`is_locked`・`status`・`employee_num`・`last_name`・`first_name`・`phs_number`・`organization_id`。パスワードは残さない |
 
@@ -69,6 +69,12 @@
 | `access_keys:create` | アクセスキーの発行 | 管理者かシステムユーザーの管理者 | | `system_user_id`・`name`・`expires_at`（期限なしなら null）。キーの値は残さない |
 | `access_keys:update` | アクセスキーの有効・無効の切り替え（変わったときだけ） | 管理者かシステムユーザーの管理者 | | `system_user_id`、`is_active` の前後 |
 | `access_keys:delete` | アクセスキーの削除 | 管理者かシステムユーザーの管理者 | | `system_user_id`・`name` |
+
+## 署名の鍵（`signing_keys:`）
+
+| 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
+| --- | --- | --- | --- | --- |
+| `signing_keys:create` | 標準形式の署名の鍵を作った（最初の鍵と、次の鍵。ADR-021） | `system` | | `purpose`・`signing_from`・`signing_until`。秘密鍵は残さない |
 
 ## 監査ログ（`audit_events:`）
 

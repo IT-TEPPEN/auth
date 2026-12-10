@@ -13,6 +13,21 @@ type Transactor interface {
 	WithinTx(ctx context.Context, fn func(ctx context.Context) error) error
 }
 
+// Locker takes a named exclusive lock for the rest of the transaction.
+type Locker interface {
+	Lock(ctx context.Context, name string) error
+}
+
+// SigningKeyPairs makes and keeps the private halves of standard-format keys (ADR-021 §2); use
+// cases see only kids and public halves.
+type SigningKeyPairs interface {
+	// Generate makes a key pair and stores its private half sealed. Call it in the transaction that
+	// saves the key with SaveKeyRing: the stored private half needs the key at commit.
+	Generate(ctx context.Context, purpose domain.KeyPurpose) (domain.KeyID, domain.SigningPublicKey, error)
+	// Discard deletes the private halves of keys that no longer sign; ids without one are skipped.
+	Discard(ctx context.Context, ids []domain.KeyID) error
+}
+
 // AuditLog records an event in the transaction in ctx, if any (ADR-012).
 type AuditLog interface {
 	Record(ctx context.Context, e audit.Event) error

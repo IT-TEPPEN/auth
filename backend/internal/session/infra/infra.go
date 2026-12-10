@@ -8,7 +8,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
+	"github.com/IT-TEPPEN/auth/internal/platform/kms"
 	"github.com/IT-TEPPEN/auth/internal/session/infra/internal/postgres"
+	"github.com/IT-TEPPEN/auth/internal/session/infra/internal/signingkey"
 	"github.com/IT-TEPPEN/auth/internal/session/infra/internal/token"
 )
 
@@ -48,3 +50,16 @@ type (
 func NewSessions(db *database.DB) *Sessions { return postgres.NewSessions(db) }
 
 func NewTemporaryTokens(db *database.DB) *TemporaryTokens { return postgres.NewTemporaryTokens(db) }
+
+// Standard-format signing keys (internal/signingkey)
+
+type (
+	SigningKeys     = signingkey.Keys
+	SigningKeyPairs = signingkey.Pairs
+)
+
+func NewSigningKeys(db *database.DB) *SigningKeys { return signingkey.NewKeys(db) }
+
+func NewSigningKeyPairs(db *database.DB, envelope *kms.Envelope) *SigningKeyPairs {
+	return signingkey.NewPairs(db, envelope)
+}

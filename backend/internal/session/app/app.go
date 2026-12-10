@@ -9,9 +9,11 @@ import (
 // Ports
 
 type (
-	Transactor = port.Transactor
-	AuditLog   = port.AuditLog
-	TokenCodec = port.TokenCodec
+	Transactor      = port.Transactor
+	Locker          = port.Locker
+	AuditLog        = port.AuditLog
+	TokenCodec      = port.TokenCodec
+	SigningKeyPairs = port.SigningKeyPairs
 
 	StandardAccessTokens = port.StandardAccessTokens
 	SubjectReader        = port.SubjectReader
@@ -34,6 +36,9 @@ type (
 
 	SystemTokens         = usecase.SystemTokens
 	IssuedTemporaryToken = usecase.IssuedTemporaryToken
+
+	SigningKeys    = usecase.SigningKeys
+	SigningKeyDeps = usecase.SigningKeyDeps
 )
 
 func NewService(d Deps) *Service { return usecase.NewService(d) }
@@ -54,3 +59,5 @@ var (
 	ErrInvalidSystemRefreshToken = usecase.ErrInvalidSystemRefreshToken
 	ErrSystemRefreshTokenExpired = usecase.ErrSystemRefreshTokenExpired
 )
+
+func NewSigningKeys(d SigningKeyDeps) *SigningKeys { return usecase.NewSigningKeys(d) }
