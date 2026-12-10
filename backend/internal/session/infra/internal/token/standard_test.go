@@ -15,6 +15,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 
+	"github.com/IT-TEPPEN/auth/internal/session/app"
 	"github.com/IT-TEPPEN/auth/internal/session/domain"
 )
 
@@ -29,14 +30,14 @@ func must[T any](v T, err error) T {
 	return v
 }
 
-// rsaKey signs in memory. K4 brings the real keys (states, KMS).
+// rsaKey signs in memory; the real keys are tested with their use case (session/app).
 type rsaKey struct {
 	kid     string
 	private *rsa.PrivateKey
 }
 
-func (k rsaKey) KeyID() string     { return k.kid }
-func (k rsaKey) Algorithm() string { return "RS256" }
+func (k rsaKey) KeyID() domain.KeyID { return must(domain.NewKeyID(k.kid)) }
+func (k rsaKey) Algorithm() string   { return "RS256" }
 func (k rsaKey) Sign(_ context.Context, input []byte) ([]byte, error) {
 	digest := sha256.Sum256(input)
 	return rsa.SignPKCS1v15(rand.Reader, k.private, crypto.SHA256, digest[:])
@@ -45,23 +46,19 @@ func (k rsaKey) Sign(_ context.Context, input []byte) ([]byte, error) {
 type memoryKeys struct {
 	current rsaKey
 	known   map[string]rsaKey
-	err     error  // returned by PublicKey, like a database that is down
-	alg     string // the algorithm PublicKey reports, if not the key's
+	err     error // returned by PublicKey, like a database that is down
 }
 
-func (m *memoryKeys) Signer(context.Context) (Signer, error) { return m.current, nil }
-func (m *memoryKeys) PublicKey(_ context.Context, kid string) (crypto.PublicKey, string, error) {
+func (m *memoryKeys) Signer(context.Context) (app.Signer, error) { return m.current, nil }
+func (m *memoryKeys) PublicKey(_ context.Context, kid domain.KeyID) (domain.SigningPublicKey, error) {
 	if m.err != nil {
-		return nil, "", m.err
+		return domain.SigningPublicKey{}, m.err
 	}
-	k, ok := m.known[kid]
+	k, ok := m.known[kid.String()]
 	if !ok {
-		return nil, "", ErrUnknownKey
+		return domain.SigningPublicKey{}, domain.ErrUnknownSigningKey
 	}
-	if m.alg != "" {
-		return &k.private.PublicKey, m.alg, nil
-	}
-	return &k.private.PublicKey, k.Algorithm(), nil
+	return domain.NewRS256PublicKey(&k.private.PublicKey)
 }
 
 func newRSAKey(t *testing.T, kid string) rsaKey {
@@ -354,12 +351,7 @@ func TestStandardAccessTokenRejectionKeepsTheReason(t *testing.T) {
 		"unknown key": {func(t *testing.T, f *fixture) string {
 			f.keys.current = newRSAKey(t, "k2")
 			return f.issue(t)
-		}, ErrUnknownKey},
-		// Only RS256 is accepted today; this guards the day a second algorithm is.
-		"key for another algorithm": {func(t *testing.T, f *fixture) string {
-			f.keys.alg = "ES256"
-			return f.issue(t)
-		}, errAlgorithmMismatch},
+		}, domain.ErrUnknownSigningKey},
 	} {
 		f := newFixture(t)
 		raw := tc.token(t, f)

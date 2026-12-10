@@ -14,6 +14,8 @@ type (
 	AuditLog        = port.AuditLog
 	TokenCodec      = port.TokenCodec
 	SigningKeyPairs = port.SigningKeyPairs
+	Signer          = port.Signer
+	StandardKeys    = port.StandardKeys
 
 	StandardAccessTokens = port.StandardAccessTokens
 	SubjectReader        = port.SubjectReader
@@ -39,7 +41,12 @@ type (
 
 	SigningKeys    = usecase.SigningKeys
 	SigningKeyDeps = usecase.SigningKeyDeps
+	CurrentKeys    = usecase.CurrentKeys
 )
+
+const KeyReloadInterval = usecase.KeyReloadInterval
+
+var ErrNoSigningKey = usecase.ErrNoSigningKey
 
 func NewService(d Deps) *Service { return usecase.NewService(d) }
 

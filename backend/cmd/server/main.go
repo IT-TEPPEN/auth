@@ -176,6 +176,10 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		TemporaryTokens: temporaryTokens,
 	})
 	revoker.sessions = sessions
+	standard, err := newStandardTokens(ctx, cfg, db, auditLog)
+	if err != nil {
+		return nil, fmt.Errorf("標準形式のトークンを用意できません: %w", err)
+	}
 
 	// Startup tasks, as in the Python version.
 	if _, err := accounts.EnsureAdmin(ctx, cfg.AdminEmail, cfg.AdminPassword); err != nil {
@@ -197,7 +201,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	})
 	return newRouter(cfg, services{
 		accounts: accounts, sessions: sessions, organizations: organizations, sites: sites, systemUsers: systemUsers,
-		auditEvents: auditEvents, auditLog: auditLog,
+		auditEvents: auditEvents, auditLog: auditLog, standard: standard,
 	}), nil
 }
 
@@ -209,6 +213,8 @@ type services struct {
 	systemUsers   *systemuserapp.Service
 	auditEvents   *auditapp.Service
 	auditLog      httpx.AuditLog
+	// standard is nil when the standard format is off.
+	standard *standardTokens
 }
 
 func newRouter(cfg config.Config, s services) http.Handler {

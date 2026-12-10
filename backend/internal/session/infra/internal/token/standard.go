@@ -25,31 +25,12 @@ const typAccessToken = "at+jwt"
 // the algorithm of its key, so that one key is never verified with another algorithm.
 var standardAlgorithms = []string{"RS256"}
 
-// Signer signs with one key. A key held in KMS never leaves it, so the signer is asked to sign
-// instead of handing out its private key.
-type Signer interface {
-	KeyID() string
-	// Algorithm is the JWS alg, e.g. "RS256".
-	Algorithm() string
-	// Sign returns the JWS signature of signingInput (RFC 7515 §5.1), not yet base64url-encoded.
-	Sign(ctx context.Context, signingInput []byte) ([]byte, error)
-}
-
-// StandardKeys holds the keys of the standard format, which are never the legacy keys
-// (ADR-020 §1). Key states and KMS come with K4.
-type StandardKeys interface {
-	Signer(ctx context.Context) (Signer, error)
-	// PublicKey returns ErrUnknownKey for a kid it does not know or no longer accepts, and the
-	// algorithm the key is for.
-	PublicKey(ctx context.Context, kid string) (crypto.PublicKey, string, error)
-}
-
 var _ app.StandardAccessTokens = (*StandardAccessTokens)(nil)
 
 // StandardAccessTokens signs and verifies standard-format access tokens (ADR-020 §3). The JWT
 // claims are known only here: sub, client_id, aud, scope, jti, iat, exp and iss.
 type StandardAccessTokens struct {
-	keys   StandardKeys
+	keys   app.StandardKeys
 	issuer string
 	now    func() time.Time
 }
@@ -57,7 +38,7 @@ type StandardAccessTokens struct {
 var errNoIssuer = errors.New("標準形式のトークンには ISSUER_URL が要ります")
 
 // issuer is ISSUER_URL, which config.Check has verified.
-func NewStandardAccessTokens(keys StandardKeys, issuer string) (*StandardAccessTokens, error) {
+func NewStandardAccessTokens(keys app.StandardKeys, issuer string) (*StandardAccessTokens, error) {
 	if issuer == "" {
 		return nil, errNoIssuer
 	}
@@ -111,7 +92,7 @@ func (t *StandardAccessTokens) Verify(ctx context.Context, raw string, audience 
 
 var (
 	errNotAccessToken    = errors.New("typ が at+jwt ではありません")
-	errNoKeyID           = errors.New("kid がありません")
+	errNoKeyID           = errors.New("kid がないか、正しくありません")
 	errAlgorithmMismatch = errors.New("alg が鍵のアルゴリズムと違います")
 	errNoIssuedAt        = errors.New("iat がありません")
 )
@@ -127,22 +108,24 @@ func (t *StandardAccessTokens) keyFor(ctx context.Context, tok *jwt.Token) (cryp
 	if !isAccessTokenType(tok.Header["typ"]) {
 		return nil, invalid(errNotAccessToken)
 	}
-	kid, _ := tok.Header["kid"].(string)
-	if kid == "" {
+	raw, _ := tok.Header["kid"].(string)
+	kid, err := domain.NewKeyID(raw)
+	if err != nil {
 		return nil, invalid(errNoKeyID)
 	}
-	public, alg, err := t.keys.PublicKey(ctx, kid)
-	if errors.Is(err, ErrUnknownKey) {
+	public, err := t.keys.PublicKey(ctx, kid)
+	if errors.Is(err, domain.ErrUnknownSigningKey) {
 		return nil, invalid(err)
 	}
 	if err != nil {
 		return nil, &keyReadError{err: err}
 	}
-	// Without this, an RS256 key could be used to check an HS256 MAC with the public key as secret.
-	if alg != tok.Method.Alg() {
+	// Without this, an RS256 key could be used to check an HS256 MAC with the public key as
+	// secret. The parser already allows only RS256; this guards the day it allows more.
+	if public.Algorithm() != tok.Method.Alg() {
 		return nil, invalid(errAlgorithmMismatch)
 	}
-	return public, nil
+	return public.RSA(), nil
 }
 
 // rejection turns a parser error into the domain's token errors.
@@ -166,8 +149,8 @@ func rejection(err error) error {
 func invalid(reason error) error { return fmt.Errorf("%w: %w", domain.ErrTokenInvalid, reason) }
 
 // signJWS builds a JWS in compact serialization (RFC 7515 §7.1) signed by signer.
-func signJWS(ctx context.Context, signer Signer, typ string, payload any) (string, error) {
-	header, err := json.Marshal(map[string]string{"alg": signer.Algorithm(), "kid": signer.KeyID(), "typ": typ})
+func signJWS(ctx context.Context, signer app.Signer, typ string, payload any) (string, error) {
+	header, err := json.Marshal(map[string]string{"alg": signer.Algorithm(), "kid": signer.KeyID().String(), "typ": typ})
 	if err != nil {
 		return "", err
 	}

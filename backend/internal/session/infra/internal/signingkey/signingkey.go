@@ -5,10 +5,13 @@ package signingkey
 
 import (
 	"context"
+	"crypto"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/sha256"
 	"crypto/x509"
 	"errors"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -165,6 +168,54 @@ func (p *Pairs) Discard(ctx context.Context, ids []domain.KeyID) (err error) {
 	_, err = p.db.Q(ctx).Exec(ctx, `DELETE FROM standard_signing_private_keys WHERE kid = ANY($1)`, kids)
 	return err
 }
+
+var errNoPrivateKey = errors.New("署名の鍵の秘密鍵がありません（署名に使わなくなった鍵か、作りかけの鍵）")
+
+func (p *Pairs) Signer(ctx context.Context, id domain.KeyID, purpose domain.KeyPurpose) (_ app.Signer, err error) {
+	defer derrors.Wrap(&err, "session.Pairs.Signer")
+	var sealed kms.Sealed
+	err = p.db.Q(ctx).QueryRow(ctx,
+		`SELECT ciphertext, encrypted_key FROM standard_signing_private_keys WHERE kid = $1`,
+		id.String()).Scan(&sealed.Ciphertext, &sealed.EncryptedKey)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, errNoPrivateKey
+	}
+	if err != nil {
+		return nil, err
+	}
+	der, err := p.envelope.Open(ctx, sealed, sealingContext(id, purpose))
+	if err != nil {
+		return nil, err
+	}
+	defer clear(der)
+	key, err := x509.ParsePKCS8PrivateKey(der)
+	if err != nil {
+		return nil, err
+	}
+	private, ok := key.(*rsa.PrivateKey)
+	if !ok {
+		return nil, errUnknownAlgorithm
+	}
+	return rsaSigner{id: id, key: private}, nil
+}
+
+// rsaSigner holds an opened private key in memory for as long as its key signs.
+type rsaSigner struct {
+	id  domain.KeyID
+	key *rsa.PrivateKey
+}
+
+func (s rsaSigner) KeyID() domain.KeyID { return s.id }
+func (s rsaSigner) Algorithm() string   { return "RS256" }
+
+func (s rsaSigner) Sign(_ context.Context, input []byte) (_ []byte, err error) {
+	defer derrors.Wrap(&err, "session.rsaSigner.Sign")
+	digest := sha256.Sum256(input)
+	return rsa.SignPKCS1v15(rand.Reader, s.key, crypto.SHA256, digest[:])
+}
+
+// LogValue keeps the private key out of the logs (ADR-012).
+func (s rsaSigner) LogValue() slog.Value { return slog.StringValue("signer " + s.id.String()) }
 
 // sealingContext binds a sealed private key to its row: copied to another kid, it does not open.
 func sealingContext(id domain.KeyID, purpose domain.KeyPurpose) map[string]string {

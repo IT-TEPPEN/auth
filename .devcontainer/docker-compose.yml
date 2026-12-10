@@ -17,6 +17,10 @@ services:
       - POSTGRES_USER=auth_user
       - POSTGRES_PASSWORD=auth_password
       - APP_ENV=development
+      # Standard-format tokens (ADR-020, ADR-021). The master key is a sample for development
+      # only: LOCAL_KMS_KEY is refused outside APP_ENV=development.
+      - ISSUER_URL=http://localhost:8080
+      - LOCAL_KMS_KEY=ZGV2ZWxvcG1lbnQtb25seS1tYXN0ZXIta2V5LTMyYnk=
       # Text is easier to read on a terminal; production uses the JSON default.
       - LOG_FORMAT=text
       - NODE_ENV=development

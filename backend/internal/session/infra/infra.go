@@ -9,6 +9,7 @@ import (
 
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/kms"
+	"github.com/IT-TEPPEN/auth/internal/session/app"
 	"github.com/IT-TEPPEN/auth/internal/session/infra/internal/postgres"
 	"github.com/IT-TEPPEN/auth/internal/session/infra/internal/signingkey"
 	"github.com/IT-TEPPEN/auth/internal/session/infra/internal/token"
@@ -17,9 +18,10 @@ import (
 // Tokens (internal/token)
 
 type (
-	Purpose = token.Purpose
-	Keys    = token.Keys
-	Manager = token.Manager
+	Purpose              = token.Purpose
+	Keys                 = token.Keys
+	Manager              = token.Manager
+	StandardAccessTokens = token.StandardAccessTokens
 )
 
 const (
@@ -34,6 +36,11 @@ func NewKeys(pool *pgxpool.Pool, purpose Purpose, lifespan, tokenLifetime time.D
 
 func NewManager(keys *Keys, issuer string, lifetime time.Duration) *Manager {
 	return token.NewManager(keys, issuer, lifetime)
+}
+
+// issuer is ISSUER_URL.
+func NewStandardAccessTokens(keys app.StandardKeys, issuer string) (*StandardAccessTokens, error) {
+	return token.NewStandardAccessTokens(keys, issuer)
 }
 
 func DeleteExpiredKeys(ctx context.Context, pool *pgxpool.Pool) error {

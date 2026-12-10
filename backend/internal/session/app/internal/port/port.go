@@ -26,6 +26,28 @@ type SigningKeyPairs interface {
 	Generate(ctx context.Context, purpose domain.KeyPurpose) (domain.KeyID, domain.SigningPublicKey, error)
 	// Discard deletes the private halves of keys that no longer sign; ids without one are skipped.
 	Discard(ctx context.Context, ids []domain.KeyID) error
+	// Signer opens the private half of a key that signs or will (domain.SigningKey.NeedsPrivateKey).
+	Signer(ctx context.Context, id domain.KeyID, purpose domain.KeyPurpose) (Signer, error)
+}
+
+// Signer signs with one key. The private half stays with whoever keeps it (in memory once opened,
+// or in KMS), so callers ask it to sign instead of getting the key.
+type Signer interface {
+	KeyID() domain.KeyID
+	// Algorithm is the JWS alg, e.g. "RS256".
+	Algorithm() string
+	// Sign returns the JWS signature of signingInput (RFC 7515 §5.1), not yet base64url-encoded.
+	Sign(ctx context.Context, signingInput []byte) ([]byte, error)
+}
+
+// StandardKeys gives the token codec the keys of one purpose (ADR-021). The use case
+// usecase.CurrentKeys implements it.
+type StandardKeys interface {
+	// Signer is the key that signs now.
+	Signer(ctx context.Context) (Signer, error)
+	// PublicKey returns domain.ErrUnknownSigningKey for a kid that is not published (unknown,
+	// retired or revoked).
+	PublicKey(ctx context.Context, kid domain.KeyID) (domain.SigningPublicKey, error)
 }
 
 // AuditLog records an event in the transaction in ctx, if any (ADR-012).

@@ -8,6 +8,7 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -230,5 +231,82 @@ func TestRevocationIsStored(t *testing.T) {
 	}
 	if next, ok := loaded.Signing(f.now); !ok || next.ID() == signing.ID() {
 		t.Errorf("signing after revocation = %v, %v", next.ID(), ok)
+	}
+}
+
+// The token codec signs and verifies with the current keys, and a revocation reaches the server
+// at its next reload, within KeyReloadInterval.
+func TestCurrentKeysSignAndFollowARevocation(t *testing.T) {
+	ctx := context.Background()
+	f := newSigningKeys(t)
+	current := f.keys.Current(domain.StandardAccessTokenKeys)
+	tokens, err := infra.NewStandardAccessTokens(current, "https://auth.example.internal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	audience, _ := domain.NewResourceAudience("https://api.example.internal")
+	client, _ := domain.NewClientID("batch")
+	subject, _ := domain.ClientSubject(client)
+	lifetime, _ := domain.NewAccessTokenLifetime(time.Minute)
+	issued := 0
+	issue := func() string {
+		t.Helper()
+		issued++
+		// The codec checks exp with the real clock, so the token is issued now.
+		id, _ := domain.NewTokenID(fmt.Sprintf("jti-%d", issued))
+		tok, err := domain.NewStandardAccessToken(domain.StandardAccessTokenInput{
+			Subject: subject, Client: client, Audience: audience, ID: id, IssuedAt: time.Now(), Lifetime: lifetime,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := tokens.Issue(ctx, tok)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+
+	first := issue()
+	if _, err := tokens.Verify(ctx, first, audience); err != nil {
+		t.Fatalf("Verify: %v", err)
+	}
+	signer, err := current.Signer(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Another server revokes the signing key.
+	store := infra.NewSigningKeys(f.db)
+	ring, err := store.LoadKeyRing(ctx, domain.StandardAccessTokenKeys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ring.Revoke(signer.KeyID(), f.now); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveKeyRing(ctx, ring); err != nil {
+		t.Fatal(err)
+	}
+
+	// Until the reload, this server still uses what it read.
+	f.now = f.now.Add(app.KeyReloadInterval - time.Second)
+	if _, err := tokens.Verify(ctx, first, audience); err != nil {
+		t.Errorf("before the reload: %v", err)
+	}
+	f.now = f.now.Add(time.Second)
+	if _, err := tokens.Verify(ctx, first, audience); !errors.Is(err, domain.ErrTokenInvalid) || !errors.Is(err, domain.ErrUnknownSigningKey) {
+		t.Errorf("after the reload: %v", err)
+	}
+	next, err := current.Signer(ctx)
+	if err != nil || next.KeyID() == signer.KeyID() {
+		t.Fatalf("signer after the revocation = %v, %v", next, err)
+	}
+	if _, err := tokens.Verify(ctx, issue(), audience); err != nil {
+		t.Errorf("a token from the new key: %v", err)
+	}
+	published, err := current.Published(ctx)
+	if err != nil || len(published) != 2 { // the promoted key and a new next key
+		t.Errorf("published = %d, %v", len(published), err)
 	}
 }
