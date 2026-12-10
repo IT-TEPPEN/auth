@@ -27,10 +27,10 @@ var standardAlgorithms = []string{"RS256"}
 
 var _ app.StandardAccessTokens = (*StandardAccessTokens)(nil)
 
-// StandardAccessTokens signs and verifies standard-format access tokens (ADR-020 §3). The JWT
-// claims are known only here: sub, client_id, aud, scope, jti, iat, exp and iss.
+// StandardAccessTokens signs and verifies standard-format access tokens (ADR-020 §3) with the keys
+// it is given: which key to use is the use case's decision (the key ring). The JWT claims are known
+// only here: sub, client_id, aud, scope, jti, iat, exp and iss.
 type StandardAccessTokens struct {
-	keys   app.StandardKeys
 	issuer string
 	now    func() time.Time
 }
@@ -38,31 +38,44 @@ type StandardAccessTokens struct {
 var errNoIssuer = errors.New("標準形式のトークンには ISSUER_URL が要ります")
 
 // issuer is ISSUER_URL, which config.Check has verified.
-func NewStandardAccessTokens(keys app.StandardKeys, issuer string) (*StandardAccessTokens, error) {
+func NewStandardAccessTokens(issuer string) (*StandardAccessTokens, error) {
 	if issuer == "" {
 		return nil, errNoIssuer
 	}
-	return &StandardAccessTokens{keys: keys, issuer: issuer, now: time.Now}, nil
+	return &StandardAccessTokens{issuer: issuer, now: time.Now}, nil
 }
 
-// Issue signs tok with iss set to this server (ISSUER_URL).
-func (t *StandardAccessTokens) Issue(ctx context.Context, tok domain.StandardAccessToken) (_ string, err error) {
+// Issue signs tok with signer, with iss set to this server (ISSUER_URL).
+func (t *StandardAccessTokens) Issue(ctx context.Context, tok domain.StandardAccessToken, signer app.Signer) (_ string, err error) {
 	defer derrors.Wrap(&err, "session.StandardAccessTokens.Issue")
 	if tok.IsZero() {
 		return "", domain.ErrInvalidStandardAccessToken
 	}
-	signer, err := t.keys.Signer(ctx)
-	if err != nil {
-		return "", err
-	}
 	return signJWS(ctx, signer, typAccessToken, t.claimsOf(tok))
 }
 
-// Verify checks the signature, typ, iss, that aud includes audience, and exp, then reads the
-// claims with the domain's rules. A rejected token is domain.ErrTokenExpired,
-// domain.ErrTokenAudience or domain.ErrTokenInvalid; ErrTokenInvalid wraps the reason for the
-// logs. A key that cannot be read is returned as its own error.
-func (t *StandardAccessTokens) Verify(ctx context.Context, raw string, audience domain.ResourceAudience) (_ domain.StandardAccessToken, err error) {
+// KeyID reads the kid from the header, verifying nothing: it only picks the key to verify with.
+func (t *StandardAccessTokens) KeyID(_ context.Context, raw string) (_ domain.KeyID, err error) {
+	defer derrors.Wrap(&err, "session.StandardAccessTokens.KeyID")
+	if raw == "" {
+		return domain.KeyID{}, domain.ErrTokenMissing
+	}
+	tok, _, err := jwt.NewParser().ParseUnverified(raw, jwt.MapClaims{})
+	if err != nil {
+		return domain.KeyID{}, invalid(err)
+	}
+	s, _ := tok.Header["kid"].(string)
+	kid, err := domain.NewKeyID(s)
+	if err != nil {
+		return domain.KeyID{}, invalid(errNoKeyID)
+	}
+	return kid, nil
+}
+
+// Verify checks the signature with key, typ, iss, that aud includes audience, and exp, then reads
+// the claims with the domain's rules. A rejected token is domain.ErrTokenExpired,
+// domain.ErrTokenAudience or domain.ErrTokenInvalid; ErrTokenInvalid wraps the reason for the logs.
+func (t *StandardAccessTokens) Verify(ctx context.Context, raw string, audience domain.ResourceAudience, key domain.SigningPublicKey) (_ domain.StandardAccessToken, err error) {
 	defer derrors.Wrap(&err, "session.StandardAccessTokens.Verify")
 	if raw == "" {
 		return domain.StandardAccessToken{}, domain.ErrTokenMissing
@@ -70,6 +83,9 @@ func (t *StandardAccessTokens) Verify(ctx context.Context, raw string, audience 
 	if audience.IsZero() {
 		// A standard access token is accepted only by the API it is for.
 		return domain.StandardAccessToken{}, domain.ErrTokenAudience
+	}
+	if key.IsZero() {
+		return domain.StandardAccessToken{}, invalid(domain.ErrInvalidPublicKey)
 	}
 	parser := jwt.NewParser(
 		jwt.WithValidMethods(standardAlgorithms),
@@ -80,7 +96,7 @@ func (t *StandardAccessTokens) Verify(ctx context.Context, raw string, audience 
 		jwt.WithTimeFunc(t.now),
 	)
 	claims := jwt.MapClaims{}
-	if _, err := parser.ParseWithClaims(raw, claims, func(tok *jwt.Token) (any, error) { return t.keyFor(ctx, tok) }); err != nil {
+	if _, err := parser.ParseWithClaims(raw, claims, func(tok *jwt.Token) (any, error) { return checkHeader(tok, key) }); err != nil {
 		return domain.StandardAccessToken{}, rejection(err)
 	}
 	tok, err := readStandardAccessToken(claims, audience)
@@ -97,49 +113,28 @@ var (
 	errNoIssuedAt        = errors.New("iat がありません")
 )
 
-// keyReadError is a failure to read a key (e.g. the database is down), not a bad token: the
-// caller answers 500, not 401. It carries the error through the parser; rejection takes it out.
-type keyReadError struct{ err error }
-
-func (e *keyReadError) Error() string { return e.err.Error() }
-
-// keyFor picks the public key that must have signed tok, after checking the header.
-func (t *StandardAccessTokens) keyFor(ctx context.Context, tok *jwt.Token) (crypto.PublicKey, error) {
+// checkHeader returns the key to check the signature with, once the header fits it.
+func checkHeader(tok *jwt.Token, key domain.SigningPublicKey) (crypto.PublicKey, error) {
 	if !isAccessTokenType(tok.Header["typ"]) {
 		return nil, invalid(errNotAccessToken)
 	}
-	raw, _ := tok.Header["kid"].(string)
-	kid, err := domain.NewKeyID(raw)
-	if err != nil {
-		return nil, invalid(errNoKeyID)
-	}
-	public, err := t.keys.PublicKey(ctx, kid)
-	if errors.Is(err, domain.ErrUnknownSigningKey) {
-		return nil, invalid(err)
-	}
-	if err != nil {
-		return nil, &keyReadError{err: err}
-	}
 	// Without this, an RS256 key could be used to check an HS256 MAC with the public key as
 	// secret. The parser already allows only RS256; this guards the day it allows more.
-	if public.Algorithm() != tok.Method.Alg() {
+	if key.Algorithm() != tok.Method.Alg() {
 		return nil, invalid(errAlgorithmMismatch)
 	}
-	return public.RSA(), nil
+	return key.RSA(), nil
 }
 
 // rejection turns a parser error into the domain's token errors.
 func rejection(err error) error {
-	var keyErr *keyReadError
 	switch {
-	case errors.As(err, &keyErr):
-		return keyErr.err
 	case errors.Is(err, jwt.ErrTokenExpired):
 		return domain.ErrTokenExpired
 	case errors.Is(err, jwt.ErrTokenInvalidAudience):
 		return domain.ErrTokenAudience
 	case errors.Is(err, domain.ErrTokenInvalid):
-		return err // keyFor already gave the reason
+		return err // checkHeader already gave the reason
 	default:
 		// bad signature, wrong iss, malformed token, ...
 		return invalid(err)

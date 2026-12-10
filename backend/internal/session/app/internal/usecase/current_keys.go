@@ -6,7 +6,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 	"github.com/IT-TEPPEN/auth/internal/session/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/session/domain"
 )
@@ -15,12 +14,10 @@ import (
 // server within it (ADR-021 §4).
 const KeyReloadInterval = time.Minute
 
-var _ port.StandardKeys = (*CurrentKeys)(nil)
-
-// CurrentKeys is one server's view of the keys of a purpose: the ring, read again every
+// currentKeys is one server's view of the keys of a purpose: the ring, read again every
 // KeyReloadInterval (adding missing keys with Ensure), and the opened private halves of the keys
 // that sign or will.
-type CurrentKeys struct {
+type currentKeys struct {
 	keys    *SigningKeys
 	purpose domain.KeyPurpose
 
@@ -30,16 +27,15 @@ type CurrentKeys struct {
 	signers  map[domain.KeyID]port.Signer
 }
 
-func (s *SigningKeys) Current(purpose domain.KeyPurpose) *CurrentKeys {
-	return &CurrentKeys{keys: s, purpose: purpose, signers: map[domain.KeyID]port.Signer{}}
+func newCurrentKeys(keys *SigningKeys, purpose domain.KeyPurpose) *currentKeys {
+	return &currentKeys{keys: keys, purpose: purpose, signers: map[domain.KeyID]port.Signer{}}
 }
 
 // ErrNoSigningKey means the ring has no key that signs now, which Ensure prevents; seen only if
 // keys were changed by hand.
 var ErrNoSigningKey = errors.New("署名に使う鍵がありません")
 
-func (c *CurrentKeys) Signer(ctx context.Context) (_ port.Signer, err error) {
-	defer derrors.Wrap(&err, "session.CurrentKeys.Signer")
+func (c *currentKeys) signer(ctx context.Context) (port.Signer, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	now, err := c.reload(ctx)
@@ -61,8 +57,9 @@ func (c *CurrentKeys) Signer(ctx context.Context) (_ port.Signer, err error) {
 	return signer, nil
 }
 
-func (c *CurrentKeys) PublicKey(ctx context.Context, kid domain.KeyID) (_ domain.SigningPublicKey, err error) {
-	defer derrors.Wrap(&err, "session.CurrentKeys.PublicKey")
+// publicKey returns domain.ErrUnknownSigningKey for a kid that is not published (unknown, retired
+// or revoked).
+func (c *currentKeys) publicKey(ctx context.Context, kid domain.KeyID) (domain.SigningPublicKey, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	now, err := c.reload(ctx)
@@ -78,9 +75,7 @@ func (c *CurrentKeys) PublicKey(ctx context.Context, kid domain.KeyID) (_ domain
 	return k.PublicKey(), nil
 }
 
-// Published are the keys for the JWKS (B1).
-func (c *CurrentKeys) Published(ctx context.Context) (_ []domain.SigningKey, err error) {
-	defer derrors.Wrap(&err, "session.CurrentKeys.Published")
+func (c *currentKeys) published(ctx context.Context) ([]domain.SigningKey, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	now, err := c.reload(ctx)
@@ -92,7 +87,7 @@ func (c *CurrentKeys) Published(ctx context.Context) (_ []domain.SigningKey, err
 
 // reload reads the ring again once KeyReloadInterval has passed and forgets the opened keys that
 // no longer sign. It returns the time to judge the keys by. c.mu is held.
-func (c *CurrentKeys) reload(ctx context.Context) (time.Time, error) {
+func (c *currentKeys) reload(ctx context.Context) (time.Time, error) {
 	now := c.keys.d.Now()
 	if !c.loadedAt.IsZero() && now.Sub(c.loadedAt) < KeyReloadInterval {
 		return now, nil

@@ -43,22 +43,10 @@ func (k rsaKey) Sign(_ context.Context, input []byte) ([]byte, error) {
 	return rsa.SignPKCS1v15(rand.Reader, k.private, crypto.SHA256, digest[:])
 }
 
-type memoryKeys struct {
-	current rsaKey
-	known   map[string]rsaKey
-	err     error // returned by PublicKey, like a database that is down
-}
+var _ app.Signer = rsaKey{}
 
-func (m *memoryKeys) Signer(context.Context) (app.Signer, error) { return m.current, nil }
-func (m *memoryKeys) PublicKey(_ context.Context, kid domain.KeyID) (domain.SigningPublicKey, error) {
-	if m.err != nil {
-		return domain.SigningPublicKey{}, m.err
-	}
-	k, ok := m.known[kid.String()]
-	if !ok {
-		return domain.SigningPublicKey{}, domain.ErrUnknownSigningKey
-	}
-	return domain.NewRS256PublicKey(&k.private.PublicKey)
+func (k rsaKey) publicKey() domain.SigningPublicKey {
+	return must(domain.NewRS256PublicKey(&k.private.PublicKey))
 }
 
 func newRSAKey(t *testing.T, kid string) rsaKey {
@@ -70,17 +58,20 @@ func newRSAKey(t *testing.T, kid string) rsaKey {
 	return rsaKey{kid: kid, private: private}
 }
 
+// fixture signs with signer and verifies with verifier's public key; the use case picks both from
+// the key ring (unknown kids are tested there).
 type fixture struct {
-	keys   *memoryKeys
-	tokens *StandardAccessTokens
-	now    time.Time
+	signer   rsaKey
+	verifier rsaKey
+	tokens   *StandardAccessTokens
+	now      time.Time
 }
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	k := newRSAKey(t, "k1")
-	f := &fixture{keys: &memoryKeys{current: k, known: map[string]rsaKey{"k1": k}}, now: time.Unix(1_800_000_000, 0)}
-	tokens, err := NewStandardAccessTokens(f.keys, testIssuer)
+	f := &fixture{signer: k, verifier: k, now: time.Unix(1_800_000_000, 0)}
+	tokens, err := NewStandardAccessTokens(testIssuer)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,11 +101,20 @@ func (f *fixture) userToken(t *testing.T) domain.StandardAccessToken {
 
 func (f *fixture) sign(t *testing.T, tok domain.StandardAccessToken) string {
 	t.Helper()
-	raw, err := f.tokens.Issue(context.Background(), tok)
+	raw, err := f.tokens.Issue(context.Background(), tok, f.signer)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return raw
+}
+
+// verify reads the kid first, as the use case does, then checks raw with the verifier's key.
+func (f *fixture) verify(raw string, audience domain.ResourceAudience) (domain.StandardAccessToken, error) {
+	ctx := context.Background()
+	if _, err := f.tokens.KeyID(ctx, raw); err != nil {
+		return domain.StandardAccessToken{}, err
+	}
+	return f.tokens.Verify(ctx, raw, audience, f.verifier.publicKey())
 }
 
 func (f *fixture) issue(t *testing.T) string {
@@ -158,7 +158,7 @@ func TestStandardAccessTokenRoundTrip(t *testing.T) {
 		}
 	}
 
-	got, err := f.tokens.Verify(context.Background(), raw, testAudience)
+	got, err := f.verify(raw, testAudience)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +189,7 @@ func TestStandardAccessTokenForAClient(t *testing.T) {
 	if _, ok := decodePart(t, raw, 1)["scope"]; ok {
 		t.Error("scope claim without scopes")
 	}
-	got, err := f.tokens.Verify(context.Background(), raw, testAudience)
+	got, err := f.verify(raw, testAudience)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +206,7 @@ func (f *fixture) resignPayload(t *testing.T, raw string, change func(map[string
 	change(payload)
 	pb, _ := json.Marshal(payload)
 	input := strings.Split(raw, ".")[0] + "." + base64.RawURLEncoding.EncodeToString(pb)
-	sig, err := f.keys.current.Sign(context.Background(), []byte(input))
+	sig, err := f.signer.Sign(context.Background(), []byte(input))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -234,7 +234,7 @@ func TestStandardAccessTokenRejectsBadClaims(t *testing.T) {
 	} {
 		f := newFixture(t)
 		raw := f.resignPayload(t, f.issue(t), tc.change)
-		_, err := f.tokens.Verify(context.Background(), raw, testAudience)
+		_, err := f.verify(raw, testAudience)
 		if !errors.Is(err, domain.ErrTokenInvalid) || !errors.Is(err, tc.reason) {
 			t.Errorf("%s: err = %v, want %v with %v", name, err, domain.ErrTokenInvalid, tc.reason)
 		}
@@ -244,7 +244,7 @@ func TestStandardAccessTokenRejectsBadClaims(t *testing.T) {
 func TestStandardAccessTokenAcceptsTheFullMediaType(t *testing.T) {
 	f := newFixture(t)
 	raw := f.resign(t, f.issue(t), func(h map[string]any) { h["typ"] = "application/at+jwt" })
-	if _, err := f.tokens.Verify(context.Background(), raw, testAudience); err != nil {
+	if _, err := f.verify(raw, testAudience); err != nil {
 		t.Error(err)
 	}
 }
@@ -256,7 +256,7 @@ func (f *fixture) resign(t *testing.T, raw string, change func(map[string]any)) 
 	change(header)
 	hb, _ := json.Marshal(header)
 	input := base64.RawURLEncoding.EncodeToString(hb) + "." + strings.Split(raw, ".")[1]
-	sig, err := f.keys.current.Sign(context.Background(), []byte(input))
+	sig, err := f.signer.Sign(context.Background(), []byte(input))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -264,7 +264,6 @@ func (f *fixture) resign(t *testing.T, raw string, change func(map[string]any)) 
 }
 
 func TestStandardAccessTokenRejects(t *testing.T) {
-	ctx := context.Background()
 	for name, tc := range map[string]struct {
 		token    func(*testing.T, *fixture) string
 		audience domain.ResourceAudience
@@ -279,9 +278,9 @@ func TestStandardAccessTokenRejects(t *testing.T) {
 			return raw
 		}, testAudience, domain.ErrTokenExpired},
 		"another issuer": {func(t *testing.T, f *fixture) string {
-			other, _ := NewStandardAccessTokens(f.keys, "https://evil.example.internal")
+			other, _ := NewStandardAccessTokens("https://evil.example.internal")
 			other.now = f.tokens.now
-			raw, err := other.Issue(context.Background(), f.userToken(t))
+			raw, err := other.Issue(context.Background(), f.userToken(t), f.signer)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -297,8 +296,8 @@ func TestStandardAccessTokenRejects(t *testing.T) {
 		"no kid": {func(t *testing.T, f *fixture) string {
 			return f.resign(t, f.issue(t), func(h map[string]any) { delete(h, "kid") })
 		}, testAudience, domain.ErrTokenInvalid},
-		"unknown key": {func(t *testing.T, f *fixture) string {
-			f.keys.current = newRSAKey(t, "k2") // signs, but is not published
+		"signed by another key": {func(t *testing.T, f *fixture) string {
+			f.signer = newRSAKey(t, "k1") // same kid, different key
 			return f.issue(t)
 		}, testAudience, domain.ErrTokenInvalid},
 		"tampered payload": {func(t *testing.T, f *fixture) string {
@@ -311,7 +310,7 @@ func TestStandardAccessTokenRejects(t *testing.T) {
 			claims := jwt.MapClaims{"sub": "1", "client_id": "c", "aud": testAudience.String(), "iss": testIssuer, "exp": f.now.Add(time.Hour).Unix(), "jti": "x"}
 			tok := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 			tok.Header["kid"], tok.Header["typ"] = "k1", "at+jwt"
-			raw, err := tok.SignedString(f.keys.current.private.PublicKey.N.Bytes())
+			raw, err := tok.SignedString(f.signer.private.PublicKey.N.Bytes())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -330,7 +329,7 @@ func TestStandardAccessTokenRejects(t *testing.T) {
 	} {
 		f := newFixture(t)
 		raw := tc.token(t, f)
-		if _, err := f.tokens.Verify(ctx, raw, tc.audience); !errors.Is(err, tc.want) {
+		if _, err := f.verify(raw, tc.audience); !errors.Is(err, tc.want) {
 			t.Errorf("%s: err = %v, want %v", name, err, tc.want)
 		}
 	}
@@ -348,34 +347,45 @@ func TestStandardAccessTokenRejectionKeepsTheReason(t *testing.T) {
 		"no kid": {func(t *testing.T, f *fixture) string {
 			return f.resign(t, f.issue(t), func(h map[string]any) { delete(h, "kid") })
 		}, errNoKeyID},
-		"unknown key": {func(t *testing.T, f *fixture) string {
-			f.keys.current = newRSAKey(t, "k2")
+		"signed by another key": {func(t *testing.T, f *fixture) string {
+			f.signer = newRSAKey(t, "k1")
 			return f.issue(t)
-		}, domain.ErrUnknownSigningKey},
+		}, rsa.ErrVerification},
 	} {
 		f := newFixture(t)
 		raw := tc.token(t, f)
-		_, err := f.tokens.Verify(context.Background(), raw, testAudience)
+		_, err := f.verify(raw, testAudience)
 		if !errors.Is(err, domain.ErrTokenInvalid) || !errors.Is(err, tc.reason) {
 			t.Errorf("%s: err = %v, want %v with %v", name, err, domain.ErrTokenInvalid, tc.reason)
 		}
 	}
 }
 
-// A key that cannot be read (e.g. the database is down) is not a bad token: the caller answers 500, not 401.
-func TestStandardAccessTokenKeyReadFailure(t *testing.T) {
+func TestStandardAccessTokenKeyID(t *testing.T) {
 	f := newFixture(t)
-	raw := f.issue(t)
-	down := errors.New("db down")
-	f.keys.err = down
-	_, err := f.tokens.Verify(context.Background(), raw, testAudience)
-	if !errors.Is(err, down) || errors.Is(err, domain.ErrTokenInvalid) {
+	kid, err := f.tokens.KeyID(context.Background(), f.issue(t))
+	if err != nil || kid.String() != "k1" {
+		t.Errorf("kid = %v, %v", kid, err)
+	}
+	if _, err := f.tokens.KeyID(context.Background(), ""); !errors.Is(err, domain.ErrTokenMissing) {
+		t.Errorf("empty: err = %v", err)
+	}
+	if _, err := f.tokens.KeyID(context.Background(), "not.a.jwt"); !errors.Is(err, domain.ErrTokenInvalid) {
+		t.Errorf("garbage: err = %v", err)
+	}
+}
+
+// Without a key nothing is accepted, even a token that is otherwise right.
+func TestStandardAccessTokenNeedsAKey(t *testing.T) {
+	f := newFixture(t)
+	_, err := f.tokens.Verify(context.Background(), f.issue(t), testAudience, domain.SigningPublicKey{})
+	if !errors.Is(err, domain.ErrTokenInvalid) || !errors.Is(err, domain.ErrInvalidPublicKey) {
 		t.Errorf("err = %v", err)
 	}
 }
 
 func TestStandardAccessTokensNeedAnIssuer(t *testing.T) {
-	if _, err := NewStandardAccessTokens(&memoryKeys{}, ""); err == nil {
+	if _, err := NewStandardAccessTokens(""); err == nil {
 		t.Error("no error without an issuer")
 	}
 }

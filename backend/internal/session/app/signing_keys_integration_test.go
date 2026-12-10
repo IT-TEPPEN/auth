@@ -234,14 +234,17 @@ func TestRevocationIsStored(t *testing.T) {
 	}
 }
 
-// The token codec signs and verifies with the current keys, and a revocation reaches the server
-// at its next reload, within KeyReloadInterval.
-func TestCurrentKeysSignAndFollowARevocation(t *testing.T) {
+// Standard tokens are signed and verified with the current keys, and a revocation reaches the
+// server at its next reload, within KeyReloadInterval.
+func TestStandardTokensFollowARevocation(t *testing.T) {
 	ctx := context.Background()
 	f := newSigningKeys(t)
-	current := f.keys.Current(domain.StandardAccessTokenKeys)
-	tokens, err := infra.NewStandardAccessTokens(current, "https://auth.example.internal")
+	codec, err := infra.NewStandardAccessTokens("https://auth.example.internal")
 	if err != nil {
+		t.Fatal(err)
+	}
+	tokens := app.NewStandardTokens(f.keys, codec)
+	if err := tokens.Prepare(ctx); err != nil {
 		t.Fatal(err)
 	}
 	audience, _ := domain.NewResourceAudience("https://api.example.internal")
@@ -271,7 +274,7 @@ func TestCurrentKeysSignAndFollowARevocation(t *testing.T) {
 	if _, err := tokens.Verify(ctx, first, audience); err != nil {
 		t.Fatalf("Verify: %v", err)
 	}
-	signer, err := current.Signer(ctx)
+	signing, err := codec.KeyID(ctx, first)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -282,7 +285,7 @@ func TestCurrentKeysSignAndFollowARevocation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ring.Revoke(signer.KeyID(), f.now); err != nil {
+	if _, err := ring.Revoke(signing, f.now); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.SaveKeyRing(ctx, ring); err != nil {
@@ -298,15 +301,23 @@ func TestCurrentKeysSignAndFollowARevocation(t *testing.T) {
 	if _, err := tokens.Verify(ctx, first, audience); !errors.Is(err, domain.ErrTokenInvalid) || !errors.Is(err, domain.ErrUnknownSigningKey) {
 		t.Errorf("after the reload: %v", err)
 	}
-	next, err := current.Signer(ctx)
-	if err != nil || next.KeyID() == signer.KeyID() {
-		t.Fatalf("signer after the revocation = %v, %v", next, err)
+	second := issue()
+	if next, err := codec.KeyID(ctx, second); err != nil || next == signing {
+		t.Fatalf("key after the revocation = %v, %v", next, err)
 	}
-	if _, err := tokens.Verify(ctx, issue(), audience); err != nil {
+	if _, err := tokens.Verify(ctx, second, audience); err != nil {
 		t.Errorf("a token from the new key: %v", err)
 	}
-	published, err := current.Published(ctx)
+	published, err := tokens.PublishedKeys(ctx)
 	if err != nil || len(published) != 2 { // the promoted key and a new next key
 		t.Errorf("published = %d, %v", len(published), err)
+	}
+
+	// Keys that cannot be read are not a bad token: the caller answers 500, not 401.
+	f.now = f.now.Add(app.KeyReloadInterval)
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := tokens.Verify(canceled, second, audience); err == nil || errors.Is(err, domain.ErrTokenInvalid) {
+		t.Errorf("keys not read: %v", err)
 	}
 }

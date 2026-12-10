@@ -15,7 +15,6 @@ type (
 	TokenCodec      = port.TokenCodec
 	SigningKeyPairs = port.SigningKeyPairs
 	Signer          = port.Signer
-	StandardKeys    = port.StandardKeys
 
 	StandardAccessTokens = port.StandardAccessTokens
 	SubjectReader        = port.SubjectReader
@@ -41,7 +40,7 @@ type (
 
 	SigningKeys    = usecase.SigningKeys
 	SigningKeyDeps = usecase.SigningKeyDeps
-	CurrentKeys    = usecase.CurrentKeys
+	StandardTokens = usecase.StandardTokens
 )
 
 const KeyReloadInterval = usecase.KeyReloadInterval
@@ -68,3 +67,7 @@ var (
 )
 
 func NewSigningKeys(d SigningKeyDeps) *SigningKeys { return usecase.NewSigningKeys(d) }
+
+func NewStandardTokens(keys *SigningKeys, codec StandardAccessTokens) *StandardTokens {
+	return usecase.NewStandardTokens(keys, codec)
+}

@@ -30,24 +30,14 @@ type SigningKeyPairs interface {
 	Signer(ctx context.Context, id domain.KeyID, purpose domain.KeyPurpose) (Signer, error)
 }
 
-// Signer signs with one key. The private half stays with whoever keeps it (in memory once opened,
-// or in KMS), so callers ask it to sign instead of getting the key.
+// Signer signs with one key. The private half stays in infra (in memory once opened, or in KMS),
+// so the use case passes the signer to the token codec instead of getting the key.
 type Signer interface {
 	KeyID() domain.KeyID
 	// Algorithm is the JWS alg, e.g. "RS256".
 	Algorithm() string
 	// Sign returns the JWS signature of signingInput (RFC 7515 §5.1), not yet base64url-encoded.
 	Sign(ctx context.Context, signingInput []byte) ([]byte, error)
-}
-
-// StandardKeys gives the token codec the keys of one purpose (ADR-021). The use case
-// usecase.CurrentKeys implements it.
-type StandardKeys interface {
-	// Signer is the key that signs now.
-	Signer(ctx context.Context) (Signer, error)
-	// PublicKey returns domain.ErrUnknownSigningKey for a kid that is not published (unknown,
-	// retired or revoked).
-	PublicKey(ctx context.Context, kid domain.KeyID) (domain.SigningPublicKey, error)
 }
 
 // AuditLog records an event in the transaction in ctx, if any (ADR-012).
@@ -66,13 +56,17 @@ type TokenCodec interface {
 	Lifetime() time.Duration
 }
 
-// StandardAccessTokens signs and verifies standard-format access tokens (ADR-020 §3). Only the
+// StandardAccessTokens encodes and checks standard-format access tokens (ADR-020 §3) with the keys
+// it is given; which key to use is decided by the use case from the key ring. Only the
 // implementation knows the JWT claims; use cases see domain.StandardAccessToken.
 type StandardAccessTokens interface {
-	Issue(ctx context.Context, t domain.StandardAccessToken) (string, error)
-	// Verify checks the signature, typ, iss, aud (it must include audience) and exp. Errors are
-	// domain.ErrToken* for a bad token, others for a failure to check it (e.g. reading the key).
-	Verify(ctx context.Context, raw string, audience domain.ResourceAudience) (domain.StandardAccessToken, error)
+	Issue(ctx context.Context, t domain.StandardAccessToken, signer Signer) (string, error)
+	// KeyID reads the kid of raw without verifying anything, to pick the key for Verify. Errors are
+	// domain.ErrTokenMissing or domain.ErrTokenInvalid.
+	KeyID(ctx context.Context, raw string) (domain.KeyID, error)
+	// Verify checks the signature with key, typ, iss, aud (it must include audience) and exp.
+	// Errors are domain.ErrToken*.
+	Verify(ctx context.Context, raw string, audience domain.ResourceAudience, key domain.SigningPublicKey) (domain.StandardAccessToken, error)
 }
 
 // SubjectReader reads the token owner from the account and organization contexts.

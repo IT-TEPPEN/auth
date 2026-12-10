@@ -214,7 +214,7 @@ type services struct {
 	auditEvents   *auditapp.Service
 	auditLog      httpx.AuditLog
 	// standard is nil when the standard format is off.
-	standard *standardTokens
+	standard *sessionapp.StandardTokens
 }
 
 func newRouter(cfg config.Config, s services) http.Handler {
