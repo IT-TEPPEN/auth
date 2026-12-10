@@ -67,6 +67,16 @@ docker compose -f e2e/compose.yaml down -v
 
 偽の API の応答（`src/mocks/fixtures.json`）は Go 版の API から取ったもの。
 
+## ほかのアプリ向けのライブラリ（`clients/`）
+
+ほかのアプリが認証アプリと連携するためのライブラリ。サーバーの変更と同じ PR で直す（[ADR-017](./adr/017-compatibility-policy.md) の 5）。
+
+| ライブラリ | パッケージ | 用途 |
+| --- | --- | --- |
+| [`clients/react-auth`](./clients/react-auth/) | `@teppen/react-auth`（npm） | React の画面。サインインとトークンの取り直し |
+
+PR のたびに Actions の「Clients」で確かめる。公開はライブラリごとのワークフロー（例：「Publish react-auth」）で、タグ `<ライブラリ名>-v<版>` を push して行う。サーバーのリリース（タグ `vX.Y.Z`）とは別に出す。対応する認証アプリの版は、各ライブラリの README に書く。
+
 ## デプロイ（1 つのコンテナ）
 
 リポジトリ直下の `Dockerfile` が、フロントエンドをビルドして Go のサーバーと 1 つのイメージにまとめる。
