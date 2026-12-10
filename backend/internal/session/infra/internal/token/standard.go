@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -73,26 +74,13 @@ func (t *StandardAccessTokens) Issue(ctx context.Context, tok domain.StandardAcc
 	if err != nil {
 		return "", err
 	}
-	payload := t.claimsOf(tok)
-	header, err := json.Marshal(map[string]string{"alg": signer.Algorithm(), "kid": signer.KeyID(), "typ": typAccessToken})
-	if err != nil {
-		return "", err
-	}
-	body, err := json.Marshal(payload)
-	if err != nil {
-		return "", err
-	}
-	enc := base64.RawURLEncoding
-	input := enc.EncodeToString(header) + "." + enc.EncodeToString(body)
-	signature, err := signer.Sign(ctx, []byte(input))
-	if err != nil {
-		return "", err
-	}
-	return input + "." + enc.EncodeToString(signature), nil
+	return signJWS(ctx, signer, typAccessToken, t.claimsOf(tok))
 }
 
-// Verify checks the signature, typ, iss, that aud includes audience, and exp, then reads the claims
-// with the domain's rules: a token that breaks them is domain.ErrTokenInvalid.
+// Verify checks the signature, typ, iss, that aud includes audience, and exp, then reads the
+// claims with the domain's rules. A rejected token is domain.ErrTokenExpired,
+// domain.ErrTokenAudience or domain.ErrTokenInvalid; ErrTokenInvalid wraps the reason for the
+// logs. A key that cannot be read is returned as its own error.
 func (t *StandardAccessTokens) Verify(ctx context.Context, raw string, audience domain.ResourceAudience) (_ domain.StandardAccessToken, err error) {
 	defer derrors.Wrap(&err, "session.StandardAccessTokens.Verify")
 	if raw == "" {
@@ -111,45 +99,89 @@ func (t *StandardAccessTokens) Verify(ctx context.Context, raw string, audience 
 		jwt.WithTimeFunc(t.now),
 	)
 	claims := jwt.MapClaims{}
-	var keyErr error // a failure to read the key (e.g. the database), not a bad token
-	_, err = parser.ParseWithClaims(raw, claims, func(tok *jwt.Token) (any, error) {
-		if !isAccessTokenType(tok.Header["typ"]) {
-			return nil, domain.ErrTokenInvalid
-		}
-		kid, _ := tok.Header["kid"].(string)
-		if kid == "" {
-			return nil, domain.ErrTokenInvalid
-		}
-		public, alg, err := t.keys.PublicKey(ctx, kid)
-		if errors.Is(err, ErrUnknownKey) {
-			return nil, domain.ErrTokenInvalid
-		}
-		if err != nil {
-			keyErr = err
-			return nil, err
-		}
-		if alg != tok.Method.Alg() {
-			return nil, domain.ErrTokenInvalid
-		}
-		return public, nil
-	})
-	switch {
-	case err == nil:
-		tok, ok := readStandardAccessToken(claims, audience)
-		if !ok {
-			return domain.StandardAccessToken{}, domain.ErrTokenInvalid
-		}
-		return tok, nil
-	case keyErr != nil:
-		return domain.StandardAccessToken{}, keyErr
-	case errors.Is(err, jwt.ErrTokenExpired):
-		return domain.StandardAccessToken{}, domain.ErrTokenExpired
-	case errors.Is(err, jwt.ErrTokenInvalidAudience):
-		return domain.StandardAccessToken{}, domain.ErrTokenAudience
-	default:
-		// bad signature, wrong typ or iss, unknown key, malformed token, ...
-		return domain.StandardAccessToken{}, domain.ErrTokenInvalid
+	if _, err := parser.ParseWithClaims(raw, claims, func(tok *jwt.Token) (any, error) { return t.keyFor(ctx, tok) }); err != nil {
+		return domain.StandardAccessToken{}, rejection(err)
 	}
+	tok, err := readStandardAccessToken(claims, audience)
+	if err != nil {
+		return domain.StandardAccessToken{}, invalid(err)
+	}
+	return tok, nil
+}
+
+var (
+	errNotAccessToken    = errors.New("typ が at+jwt ではありません")
+	errNoKeyID           = errors.New("kid がありません")
+	errAlgorithmMismatch = errors.New("alg が鍵のアルゴリズムと違います")
+	errNoIssuedAt        = errors.New("iat がありません")
+)
+
+// keyReadError is a failure to read a key (e.g. the database is down), not a bad token: the
+// caller answers 500, not 401. It carries the error through the parser; rejection takes it out.
+type keyReadError struct{ err error }
+
+func (e *keyReadError) Error() string { return e.err.Error() }
+
+// keyFor picks the public key that must have signed tok, after checking the header.
+func (t *StandardAccessTokens) keyFor(ctx context.Context, tok *jwt.Token) (crypto.PublicKey, error) {
+	if !isAccessTokenType(tok.Header["typ"]) {
+		return nil, invalid(errNotAccessToken)
+	}
+	kid, _ := tok.Header["kid"].(string)
+	if kid == "" {
+		return nil, invalid(errNoKeyID)
+	}
+	public, alg, err := t.keys.PublicKey(ctx, kid)
+	if errors.Is(err, ErrUnknownKey) {
+		return nil, invalid(err)
+	}
+	if err != nil {
+		return nil, &keyReadError{err: err}
+	}
+	// Without this, an RS256 key could be used to check an HS256 MAC with the public key as secret.
+	if alg != tok.Method.Alg() {
+		return nil, invalid(errAlgorithmMismatch)
+	}
+	return public, nil
+}
+
+// rejection turns a parser error into the domain's token errors.
+func rejection(err error) error {
+	var keyErr *keyReadError
+	switch {
+	case errors.As(err, &keyErr):
+		return keyErr.err
+	case errors.Is(err, jwt.ErrTokenExpired):
+		return domain.ErrTokenExpired
+	case errors.Is(err, jwt.ErrTokenInvalidAudience):
+		return domain.ErrTokenAudience
+	case errors.Is(err, domain.ErrTokenInvalid):
+		return err // keyFor already gave the reason
+	default:
+		// bad signature, wrong iss, malformed token, ...
+		return invalid(err)
+	}
+}
+
+func invalid(reason error) error { return fmt.Errorf("%w: %w", domain.ErrTokenInvalid, reason) }
+
+// signJWS builds a JWS in compact serialization (RFC 7515 §7.1) signed by signer.
+func signJWS(ctx context.Context, signer Signer, typ string, payload any) (string, error) {
+	header, err := json.Marshal(map[string]string{"alg": signer.Algorithm(), "kid": signer.KeyID(), "typ": typ})
+	if err != nil {
+		return "", err
+	}
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return "", err
+	}
+	enc := base64.RawURLEncoding
+	input := enc.EncodeToString(header) + "." + enc.EncodeToString(body)
+	signature, err := signer.Sign(ctx, []byte(input))
+	if err != nil {
+		return "", err
+	}
+	return input + "." + enc.EncodeToString(signature), nil
 }
 
 func (t *StandardAccessTokens) claimsOf(tok domain.StandardAccessToken) map[string]any {
@@ -169,9 +201,10 @@ func (t *StandardAccessTokens) claimsOf(tok domain.StandardAccessToken) map[stri
 	return c
 }
 
-// readStandardAccessToken builds the token from verified claims. aud has been checked to include
-// audience; the token is kept for that audience, the only one it is used for here.
-func readStandardAccessToken(c jwt.MapClaims, audience domain.ResourceAudience) (domain.StandardAccessToken, bool) {
+// readStandardAccessToken builds the token from verified claims and reports every rule they
+// break. aud has been checked to include audience; the token is kept for that audience, the only
+// one it is used for here.
+func readStandardAccessToken(c jwt.MapClaims, audience domain.ResourceAudience) (domain.StandardAccessToken, error) {
 	sub, _ := c["sub"].(string)
 	rawClient, _ := c["client_id"].(string)
 	rawID, _ := c["jti"].(string)
@@ -179,20 +212,34 @@ func readStandardAccessToken(c jwt.MapClaims, audience domain.ResourceAudience) 
 	subject, errSubject := domain.ParseTokenSubject(sub, client)
 	id, errID := domain.NewTokenID(rawID)
 	scopes, errScopes := readScopes(c)
-	iat, errIat := c.GetIssuedAt()
-	exp, errExp := c.GetExpirationTime()
-	if err := errors.Join(errClient, errSubject, errID, errScopes, errIat, errExp); err != nil || iat == nil || exp == nil {
-		return domain.StandardAccessToken{}, false
+	lifetime, errLifetime := readLifetime(c)
+	if err := errors.Join(errClient, errSubject, errID, errScopes, errLifetime); err != nil {
+		return domain.StandardAccessToken{}, err
 	}
-	lifetime, err := domain.NewAccessTokenLifetime(exp.Sub(iat.Time))
-	if err != nil {
-		return domain.StandardAccessToken{}, false
-	}
-	tok, err := domain.NewStandardAccessToken(domain.StandardAccessTokenInput{
+	iat, _ := c.GetIssuedAt() // read by readLifetime
+	return domain.NewStandardAccessToken(domain.StandardAccessTokenInput{
 		Subject: subject, Client: client, Audience: audience, Scopes: scopes, ID: id,
 		IssuedAt: iat.Time, Lifetime: lifetime,
 	})
-	return tok, err == nil
+}
+
+// readLifetime is exp - iat.
+func readLifetime(c jwt.MapClaims) (domain.AccessTokenLifetime, error) {
+	iat, err := c.GetIssuedAt()
+	if err != nil {
+		return domain.AccessTokenLifetime{}, err
+	}
+	if iat == nil {
+		return domain.AccessTokenLifetime{}, errNoIssuedAt
+	}
+	exp, err := c.GetExpirationTime()
+	if err != nil {
+		return domain.AccessTokenLifetime{}, err
+	}
+	if exp == nil {
+		return domain.AccessTokenLifetime{}, jwt.ErrTokenRequiredClaimMissing
+	}
+	return domain.NewAccessTokenLifetime(exp.Sub(iat.Time))
 }
 
 // readScopes treats a missing scope claim as no scopes; a scope claim that is not a string is an error.

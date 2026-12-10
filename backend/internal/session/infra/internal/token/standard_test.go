@@ -45,7 +45,8 @@ func (k rsaKey) Sign(_ context.Context, input []byte) ([]byte, error) {
 type memoryKeys struct {
 	current rsaKey
 	known   map[string]rsaKey
-	err     error // returned by PublicKey, like a database that is down
+	err     error  // returned by PublicKey, like a database that is down
+	alg     string // the algorithm PublicKey reports, if not the key's
 }
 
 func (m *memoryKeys) Signer(context.Context) (Signer, error) { return m.current, nil }
@@ -56,6 +57,9 @@ func (m *memoryKeys) PublicKey(_ context.Context, kid string) (crypto.PublicKey,
 	k, ok := m.known[kid]
 	if !ok {
 		return nil, "", ErrUnknownKey
+	}
+	if m.alg != "" {
+		return &k.private.PublicKey, m.alg, nil
 	}
 	return &k.private.PublicKey, k.Algorithm(), nil
 }
@@ -214,23 +218,28 @@ func (f *fixture) resignPayload(t *testing.T, raw string, change func(map[string
 
 // Signed tokens whose claims break the domain's rules are not accepted.
 func TestStandardAccessTokenRejectsBadClaims(t *testing.T) {
-	for name, change := range map[string]func(map[string]any){
-		"sub is neither a user nor the client": func(c map[string]any) { c["sub"] = "someone" },
-		"user id 0":                            func(c map[string]any) { c["sub"] = "0" },
-		"no client_id":                         func(c map[string]any) { delete(c, "client_id") },
-		"no jti":                               func(c map[string]any) { delete(c, "jti") },
-		"no iat":                               func(c map[string]any) { delete(c, "iat") },
-		"scope not a string":                   func(c map[string]any) { c["scope"] = []string{"users:read"} },
-		"duplicate scope":                      func(c map[string]any) { c["scope"] = "a a" },
-		"lifetime over an hour": func(c map[string]any) {
+	// reason is the rule the claims break, kept in the error for the logs.
+	for name, tc := range map[string]struct {
+		change func(map[string]any)
+		reason error
+	}{
+		"sub is neither a user nor the client": {func(c map[string]any) { c["sub"] = "someone" }, domain.ErrInvalidTokenSubject},
+		"user id 0":                            {func(c map[string]any) { c["sub"] = "0" }, domain.ErrInvalidTokenSubject},
+		"no client_id":                         {func(c map[string]any) { delete(c, "client_id") }, domain.ErrInvalidClientID},
+		"no jti":                               {func(c map[string]any) { delete(c, "jti") }, domain.ErrInvalidTokenID},
+		"no iat":                               {func(c map[string]any) { delete(c, "iat") }, errNoIssuedAt},
+		"scope not a string":                   {func(c map[string]any) { c["scope"] = []string{"users:read"} }, domain.ErrInvalidScope},
+		"duplicate scope":                      {func(c map[string]any) { c["scope"] = "a a" }, domain.ErrInvalidScope},
+		"lifetime over an hour": {func(c map[string]any) {
 			c["exp"] = c["iat"].(float64) + float64(time.Hour/time.Second) + 1
-		},
-		"exp before iat": func(c map[string]any) { c["iat"] = c["exp"].(float64) + 1 },
+		}, domain.ErrInvalidAccessTokenLifetime},
+		"iat in the future": {func(c map[string]any) { c["iat"] = c["exp"].(float64) + 1 }, jwt.ErrTokenUsedBeforeIssued},
 	} {
 		f := newFixture(t)
-		raw := f.resignPayload(t, f.issue(t), change)
-		if _, err := f.tokens.Verify(context.Background(), raw, testAudience); !errors.Is(err, domain.ErrTokenInvalid) {
-			t.Errorf("%s: err = %v", name, err)
+		raw := f.resignPayload(t, f.issue(t), tc.change)
+		_, err := f.tokens.Verify(context.Background(), raw, testAudience)
+		if !errors.Is(err, domain.ErrTokenInvalid) || !errors.Is(err, tc.reason) {
+			t.Errorf("%s: err = %v, want %v with %v", name, err, domain.ErrTokenInvalid, tc.reason)
 		}
 	}
 }
@@ -326,6 +335,37 @@ func TestStandardAccessTokenRejects(t *testing.T) {
 		raw := tc.token(t, f)
 		if _, err := f.tokens.Verify(ctx, raw, tc.audience); !errors.Is(err, tc.want) {
 			t.Errorf("%s: err = %v, want %v", name, err, tc.want)
+		}
+	}
+}
+
+// Header checks keep their reason too.
+func TestStandardAccessTokenRejectionKeepsTheReason(t *testing.T) {
+	for name, tc := range map[string]struct {
+		token  func(*testing.T, *fixture) string
+		reason error
+	}{
+		"typ JWT": {func(t *testing.T, f *fixture) string {
+			return f.resign(t, f.issue(t), func(h map[string]any) { h["typ"] = "JWT" })
+		}, errNotAccessToken},
+		"no kid": {func(t *testing.T, f *fixture) string {
+			return f.resign(t, f.issue(t), func(h map[string]any) { delete(h, "kid") })
+		}, errNoKeyID},
+		"unknown key": {func(t *testing.T, f *fixture) string {
+			f.keys.current = newRSAKey(t, "k2")
+			return f.issue(t)
+		}, ErrUnknownKey},
+		// Only RS256 is accepted today; this guards the day a second algorithm is.
+		"key for another algorithm": {func(t *testing.T, f *fixture) string {
+			f.keys.alg = "ES256"
+			return f.issue(t)
+		}, errAlgorithmMismatch},
+	} {
+		f := newFixture(t)
+		raw := tc.token(t, f)
+		_, err := f.tokens.Verify(context.Background(), raw, testAudience)
+		if !errors.Is(err, domain.ErrTokenInvalid) || !errors.Is(err, tc.reason) {
+			t.Errorf("%s: err = %v, want %v with %v", name, err, domain.ErrTokenInvalid, tc.reason)
 		}
 	}
 }
