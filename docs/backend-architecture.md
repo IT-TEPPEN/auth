@@ -42,6 +42,8 @@ backend/
     │   ├── httpx/       ルーターの土台、リクエストの形の確認（FastAPI と同じ 422）、Cookie、エラーの書き出し。
     │   │                Python 版のフレームワーク（FastAPI・Starlette）と同じ答え方（CORS、404・405、末尾の / の転送、本文の読み込み、500、/docs・/openapi.json）
     │   ├── mail/        SMTP でのメール送信
+    │   ├── kms/         エンベロープ暗号（データ鍵を KMS の鍵で暗号化する。ADR-021 の 5）。コンテキストの infra は Envelope だけを使う
+    │   │   └── local/   開発・テスト用のマスター鍵（KMS の実装。選ぶのは cmd/server だけ）
     │   ├── secret/      乱数とハッシュ（I/O をしない）
     │   ├── derrors/     エラーに操作名を付ける
     │   └── pgtest/      結合テスト用の PostgreSQL（Testcontainers）
