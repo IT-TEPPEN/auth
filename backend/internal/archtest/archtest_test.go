@@ -827,3 +827,42 @@ type P interface {
 		t.Errorf("methodsWithoutContext = %v", got)
 	}
 }
+
+// kmsImplementations holds the KeyService implementations (local, AWS KMS). Only the composition
+// root and config choose one; contexts' infra get a kms.Envelope (ADR-021 §5).
+const kmsImplementations = module + "/internal/platform/kms/"
+
+func kmsImplementationAllowed(from, to string) bool {
+	if !strings.HasPrefix(to, kmsImplementations) || strings.HasPrefix(to, kmsImplementations+"internal/") {
+		return true
+	}
+	return from == module+"/cmd/server" || from == module+"/internal/platform/config"
+}
+
+func TestKMSImplementationsOnlyFromComposition(t *testing.T) {
+	for _, p := range listPackages(t) {
+		for _, imp := range p.Imports {
+			if !kmsImplementationAllowed(p.ImportPath, imp) {
+				t.Errorf("%s が %s を import しています（KMS の実装を選ぶのは cmd/server だけ。ADR-021 の 5）", p.ImportPath, imp)
+			}
+		}
+	}
+}
+
+func TestKMSRuleDetectsViolations(t *testing.T) {
+	cases := []struct {
+		from, to string
+		want     bool
+	}{
+		{"cmd/server", "internal/platform/kms/local", true},
+		{"internal/platform/config", "internal/platform/kms/local", true},
+		{"internal/session/infra/internal/token", "internal/platform/kms/local", false},
+		{"internal/session/infra/internal/token", "internal/platform/kms", true},
+		{"internal/platform/kms", "internal/platform/kms/internal/aad", true},
+	}
+	for _, c := range cases {
+		if got := kmsImplementationAllowed(module+"/"+c.from, module+"/"+c.to); got != c.want {
+			t.Errorf("%s → %s: got %v, want %v", c.from, c.to, got, c.want)
+		}
+	}
+}

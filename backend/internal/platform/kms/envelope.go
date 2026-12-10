@@ -5,9 +5,9 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
-	"encoding/binary"
 	"errors"
-	"slices"
+
+	"github.com/IT-TEPPEN/auth/internal/platform/kms/internal/aad"
 )
 
 // Sealed is a secret encrypted under its own data key. Store both fields together.
@@ -18,11 +18,26 @@ type Sealed struct {
 	Ciphertext []byte
 }
 
+// Envelope is what contexts' infra receives: it seals and opens secrets and hides the
+// KeyService, which only cmd/server chooses and passes in.
+type Envelope struct {
+	keys KeyService
+}
+
+func NewEnvelope(keys KeyService) (*Envelope, error) {
+	if keys == nil {
+		return nil, errNoKeyService
+	}
+	return &Envelope{keys: keys}, nil
+}
+
+var errNoKeyService = errors.New("マスター鍵（KMS）が設定されていません")
+
 // Seal encrypts plaintext under a new data key. The encryption context is bound both to the data
 // key (by the KeyService) and to the ciphertext (as GCM additional data), so Open needs the same
 // context: a sealed secret copied to another row does not open there.
-func Seal(ctx context.Context, keys KeyService, plaintext []byte, encryptionContext map[string]string) (Sealed, error) {
-	dk, err := keys.GenerateDataKey(ctx, encryptionContext)
+func (e *Envelope) Seal(ctx context.Context, plaintext []byte, encryptionContext map[string]string) (Sealed, error) {
+	dk, err := e.keys.GenerateDataKey(ctx, encryptionContext)
 	if err != nil {
 		return Sealed{}, err
 	}
@@ -37,14 +52,14 @@ func Seal(ctx context.Context, keys KeyService, plaintext []byte, encryptionCont
 	}
 	return Sealed{
 		EncryptedKey: dk.Encrypted,
-		Ciphertext:   aead.Seal(nonce, nonce, plaintext, additionalData(encryptionContext)),
+		Ciphertext:   aead.Seal(nonce, nonce, plaintext, aad.Encode(encryptionContext)),
 	}, nil
 }
 
 // Open decrypts s, or returns ErrDecrypt. Errors from the KeyService (e.g. KMS unreachable) are
 // returned as they are.
-func Open(ctx context.Context, keys KeyService, s Sealed, encryptionContext map[string]string) ([]byte, error) {
-	key, err := keys.Decrypt(ctx, s.EncryptedKey, encryptionContext)
+func (e *Envelope) Open(ctx context.Context, s Sealed, encryptionContext map[string]string) ([]byte, error) {
+	key, err := e.keys.Decrypt(ctx, s.EncryptedKey, encryptionContext)
 	if err != nil {
 		return nil, err
 	}
@@ -57,7 +72,7 @@ func Open(ctx context.Context, keys KeyService, s Sealed, encryptionContext map[
 		return nil, ErrDecrypt
 	}
 	nonce, sealed := s.Ciphertext[:aead.NonceSize()], s.Ciphertext[aead.NonceSize():]
-	plaintext, err := aead.Open(nil, nonce, sealed, additionalData(encryptionContext))
+	plaintext, err := aead.Open(nil, nonce, sealed, aad.Encode(encryptionContext))
 	if err != nil {
 		return nil, ErrDecrypt
 	}
@@ -75,22 +90,4 @@ func newGCM(key []byte) (cipher.AEAD, error) {
 		return nil, err
 	}
 	return cipher.NewGCM(block)
-}
-
-// additionalData encodes the context unambiguously: pairs sorted by key, each string prefixed with
-// its length, so that {"a": "bc"} and {"ab": "c"} differ.
-func additionalData(encryptionContext map[string]string) []byte {
-	names := make([]string, 0, len(encryptionContext))
-	for k := range encryptionContext {
-		names = append(names, k)
-	}
-	slices.Sort(names)
-	var b []byte
-	for _, k := range names {
-		for _, s := range []string{k, encryptionContext[k]} {
-			b = binary.BigEndian.AppendUint32(b, uint32(len(s)))
-			b = append(b, s...)
-		}
-	}
-	return b
 }

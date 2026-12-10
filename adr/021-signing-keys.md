@@ -80,6 +80,7 @@ Accepted（2026-12）
   - `app` のポートは「鍵（や秘密）を保存する・読む」の形にし、暗号化も KMS も出さない。
   - AWS KMS と環境変数の鍵のどちらを使うかは、`cmd/server` が設定を見て選び、`infra` に渡す。
   - 口（`KeyService`）は、使う側の `app` ではなく `platform` に置く。`domain`・`app` のポートではなく、`infra` どうしが共有する技術の口で、暗号化の手順（`Seal`・`Open`）を署名の鍵と V で 1 つにするため。
+  - 見える範囲を 2 段で絞る。`infra` が受け取るのは `kms.Envelope`（`Seal`・`Open` だけ）で、`KeyService` には触れない。`KeyService` の実装（`platform/kms/local`、AWS KMS）を import してよいのは `cmd/server` と `config` だけ（archtest で確かめる）。
 - 業務のルールを持つものは、それぞれのコンテキストに置く。**署名の鍵の管理**（状態・入れ替え・失効・管理者の操作）は `session` に置く（ADR-007 で、トークンと JWKS を持つコンテキスト）。ほかのコンテキスト（E など）が署名を要るときは、ポートを通して `session` に頼む。V は新しいコンテキストにする。
 
 ### 6. 管理者の操作

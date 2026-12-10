@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/IT-TEPPEN/auth/internal/platform/kms"
+	"github.com/IT-TEPPEN/auth/internal/platform/kms/local"
 )
 
 // The values of APP_ENV.
@@ -146,7 +146,7 @@ func (c Config) Check() error {
 			return errors.New("LOCAL_KMS_KEY は APP_ENV=development のときだけ使えます")
 		}
 		// The value is a key: it is not put in the message.
-		if _, err := kms.ParseLocalKey(c.KMS.LocalKey); err != nil {
+		if _, err := local.ParseKey(c.KMS.LocalKey); err != nil {
 			return fmt.Errorf("LOCAL_KMS_KEY が正しくありません: %w", err)
 		}
 	}
