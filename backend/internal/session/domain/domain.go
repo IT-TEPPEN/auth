@@ -129,6 +129,23 @@ func ParseSystemRefreshClaims(c map[string]any) (SystemUserID, bool) {
 
 func Int64Claim(c map[string]any, name string) (int64, bool) { return claims.Int64Claim(c, name) }
 
+// Standard-format access tokens (ADR-020 §3)
+
+type (
+	StandardAccessInput = claims.StandardAccessInput
+	StandardAccess      = claims.StandardAccess
+)
+
+var ErrInvalidStandardAccess = claims.ErrInvalidStandardAccess
+
+func StandardAccessClaims(in StandardAccessInput) (map[string]any, error) {
+	return claims.StandardAccessClaims(in)
+}
+
+func ParseStandardAccessClaims(c map[string]any) (StandardAccess, bool) {
+	return claims.ParseStandardAccessClaims(c)
+}
+
 // Repositories (internal/repository)
 
 type (
