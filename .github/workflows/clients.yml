@@ -26,6 +26,8 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: clients/react-auth/package-lock.json
+      # The same npm as publish-react-auth.yml, so an install that breaks publishing breaks here first
+      - run: npm install -g npm@^11.5.1
       - run: npm ci --no-audit --no-fund
       # Known vulnerabilities in the dependencies (high or critical fail)
       - run: npm audit --audit-level=high
