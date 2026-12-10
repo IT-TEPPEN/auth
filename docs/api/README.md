@@ -203,4 +203,5 @@ API は **ポート 8000** で待ち受ける。
 
 Go 版だけの設定:
 - `SMTP_TLS_VERIFY=true` で、STARTTLS のときに SMTP サーバーの証明書を検証する（既定では検証しない）。
+- `APP_ENV` は `production`（既定）か `development`。それ以外の値では起動しない。`development` は、本番で使ってはいけない設定（http の issuer〔ADR-020〕、KMS の代わりの手元の鍵など）を許す。開発コンテナは `development`。本番と、本番に近い確かめ（`apitest`・画面の E2E）は設定しない（`production`）。
 - `LOG_FORMAT` でログの形を選ぶ。`json`（既定）か `text`。それ以外の値では起動しない（ADR-012）。既定は 1.2.x までは `text` だった。テキストのログのままにしたい環境は `LOG_FORMAT=text` を指定する。
