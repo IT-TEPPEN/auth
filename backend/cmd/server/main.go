@@ -57,6 +57,12 @@ func main() {
 	}
 	// Also routes the standard "log" package (used by libraries) through the same handler.
 	slog.SetDefault(logging.New(os.Stdout, format))
+	if err := cfg.Check(); err != nil {
+		fatal("設定が正しくありません", errAttr(err))
+	}
+	if cfg.IsDevelopment() {
+		slog.Warn("開発環境の設定（APP_ENV=development）で動いています。本番では使わないでください", slog.String("app_env", cfg.Env))
+	}
 
 	// SIGTERM (docker stop, Kubernetes) and Ctrl-C stop the server gracefully and roll back an import.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

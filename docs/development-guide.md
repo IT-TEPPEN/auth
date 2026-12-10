@@ -213,7 +213,7 @@ make build
 # 環境変数を設定
 export DATABASE_URL="postgres://user:pass@localhost:5432/auth_db?sslmode=require"
 export JWT_SECRET="your-production-secret"
-export GO_ENV="production"
+export APP_ENV="production"  # 既定。開発環境だけ development にする
 
 # サーバー起動
 ./bin/auth-server

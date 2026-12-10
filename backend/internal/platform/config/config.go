@@ -3,6 +3,7 @@
 package config
 
 import (
+	"fmt"
 	"net/url"
 	"os"
 	"strconv"
@@ -10,7 +11,17 @@ import (
 	"time"
 )
 
+// The values of APP_ENV.
+const (
+	Production  = "production"
+	Development = "development"
+)
+
 type Config struct {
+	// Env (APP_ENV) is Production (default) or Development. Development allows what must never run
+	// in production, such as an http issuer (ADR-020) or a local key in place of KMS. Check rejects
+	// other values, so that a typo does not loosen production.
+	Env  string
 	Port string
 	// LogFormat (LOG_FORMAT) is "json" (default) or "text".
 	LogFormat string
@@ -62,6 +73,7 @@ type MailConfig struct {
 
 func Load() Config {
 	return Config{
+		Env:                env(),
 		LogFormat:          os.Getenv("LOG_FORMAT"),
 		Port:               getenv("PORT", "8080"),
 		FrontendDir:        getenv("FRONTEND_DIR", "./frontend/dist"),
@@ -86,6 +98,24 @@ func Load() Config {
 			APHost:        os.Getenv("AP_HOST"),
 		},
 	}
+}
+
+// env treats an empty APP_ENV as unset.
+func env() string {
+	if v := os.Getenv("APP_ENV"); v != "" {
+		return v
+	}
+	return Production
+}
+
+func (c Config) IsDevelopment() bool { return c.Env == Development }
+
+// Check reports a setting the server must not start with.
+func (c Config) Check() error {
+	if c.Env != Production && c.Env != Development {
+		return fmt.Errorf("APP_ENV は %s か %s にしてください（%q）", Production, Development, c.Env)
+	}
+	return nil
 }
 
 // list reads a comma-separated variable, dropping blank items.
