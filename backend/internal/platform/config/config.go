@@ -48,6 +48,9 @@ type Config struct {
 // KMSConfig chooses the master key of envelope encryption (ADR-021 §5). With none set, nothing
 // that needs it (standard-format signing keys, the secrets service) can start.
 type KMSConfig struct {
+	// KeyID (KMS_KEY_ID) is the AWS KMS key: key ID, key ARN, alias name or alias ARN. The region
+	// and credentials come from the AWS defaults (on ECS, AWS_REGION and the task role).
+	KeyID string
 	// LocalKey (LOCAL_KMS_KEY) is a master key in base64 for development and tests: 32 bytes,
 	// e.g. `openssl rand -base64 32`. Check refuses it outside development, because the key sits
 	// next to the data it protects.
@@ -116,6 +119,7 @@ func Load() Config {
 			APHost:        os.Getenv("AP_HOST"),
 		},
 		KMS: KMSConfig{
+			KeyID:    os.Getenv("KMS_KEY_ID"),
 			LocalKey: os.Getenv("LOCAL_KMS_KEY"),
 		},
 	}
@@ -140,6 +144,9 @@ func (c Config) Check() error {
 		if err := checkIssuerURL(c.Token.IssuerURL, c.IsDevelopment()); err != nil {
 			return fmt.Errorf("ISSUER_URL が正しくありません（%q）: %w", c.Token.IssuerURL, err)
 		}
+	}
+	if c.KMS.KeyID != "" && c.KMS.LocalKey != "" {
+		return errors.New("KMS_KEY_ID と LOCAL_KMS_KEY は、どちらか 1 つだけを設定してください")
 	}
 	if c.KMS.LocalKey != "" {
 		if !c.IsDevelopment() {

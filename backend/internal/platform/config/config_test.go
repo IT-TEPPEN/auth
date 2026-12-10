@@ -98,6 +98,7 @@ func TestLocalKMSKey(t *testing.T) {
 		{Development, "AAECAwQFBgcICQoLDA0ODw==", false}, // 16 bytes
 		{Development, "not base64!", false},
 	} {
+		t.Setenv("KMS_KEY_ID", "")
 		t.Setenv("APP_ENV", tc.env)
 		t.Setenv("LOCAL_KMS_KEY", tc.key)
 		err := Load().Check()
@@ -107,5 +108,20 @@ func TestLocalKMSKey(t *testing.T) {
 		if err != nil && tc.key != "" && strings.Contains(err.Error(), tc.key) {
 			t.Errorf("the key is in the error: %v", err)
 		}
+	}
+}
+
+func TestKMSKeyID(t *testing.T) {
+	t.Setenv("APP_ENV", Development)
+	t.Setenv("KMS_KEY_ID", "alias/auth")
+	t.Setenv("LOCAL_KMS_KEY", "")
+	c := Load()
+	if c.KMS.KeyID != "alias/auth" || c.Check() != nil {
+		t.Errorf("KeyID = %q, Check = %v", c.KMS.KeyID, c.Check())
+	}
+	// Two master keys would leave it unclear which one protects the data.
+	t.Setenv("LOCAL_KMS_KEY", "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=")
+	if err := Load().Check(); err == nil {
+		t.Error("both keys accepted")
 	}
 }
