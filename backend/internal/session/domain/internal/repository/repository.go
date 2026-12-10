@@ -24,3 +24,12 @@ type Repository interface {
 type TemporaryTokenRepository interface {
 	Save(ctx context.Context, t model.TemporaryToken) error
 }
+
+// SigningKeyRepository stores the public halves and schedules of standard-format keys. Private
+// halves are kept by infra alone (app's SigningKeyPairs).
+type SigningKeyRepository interface {
+	// LoadKeyRing returns every key of purpose; an empty ring if there is none.
+	LoadKeyRing(ctx context.Context, purpose value.KeyPurpose) (model.KeyRing, error)
+	// SaveKeyRing adds the ring's new keys and stores the schedules and revocations of the others.
+	SaveKeyRing(ctx context.Context, ring model.KeyRing) error
+}

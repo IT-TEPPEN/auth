@@ -2,6 +2,7 @@
 package domain
 
 import (
+	"crypto/rsa"
 	"time"
 
 	"github.com/IT-TEPPEN/auth/internal/session/domain/internal/claims"
@@ -185,9 +186,65 @@ func NewStandardAccessToken(in StandardAccessTokenInput) (StandardAccessToken, e
 	return value.NewStandardAccessToken(in)
 }
 
+// Standard-format signing keys (ADR-021 §3, internal/value and internal/model)
+
+type (
+	KeyPurpose       = value.KeyPurpose
+	KeyID            = value.KeyID
+	SigningPublicKey = value.SigningPublicKey
+	KeyState         = value.KeyState
+	SigningKey       = model.SigningKey
+	KeyRing          = model.KeyRing
+)
+
+const (
+	KeyPublishLead   = value.KeyPublishLead
+	KeySigningPeriod = value.KeySigningPeriod
+	ClockSkew        = value.ClockSkew
+)
+
+var (
+	StandardAccessTokenKeys = value.StandardAccessTokenKeys
+
+	KeyNext       = value.KeyNext
+	KeySigning    = value.KeySigning
+	KeyVerifyOnly = value.KeyVerifyOnly
+	KeyRetired    = value.KeyRetired
+	KeyRevoked    = value.KeyRevoked
+
+	ErrInvalidKeyPurpose = value.ErrInvalidKeyPurpose
+	ErrInvalidKeyID      = value.ErrInvalidKeyID
+	ErrInvalidPublicKey  = value.ErrInvalidPublicKey
+	ErrInvalidSigningKey = model.ErrInvalidSigningKey
+	ErrInvalidKeyRing    = model.ErrInvalidKeyRing
+	ErrUnknownSigningKey = model.ErrUnknownSigningKey
+	ErrKeyNotRevocable   = model.ErrKeyNotRevocable
+	ErrNoNextKey         = model.ErrNoNextKey
+	ErrKeyRingFull       = model.ErrKeyRingFull
+)
+
+func ParseKeyPurpose(s string) (KeyPurpose, error) { return value.ParseKeyPurpose(s) }
+
+func NewKeyID(s string) (KeyID, error) { return value.NewKeyID(s) }
+
+func NewRS256PublicKey(key *rsa.PublicKey) (SigningPublicKey, error) {
+	return value.NewRS256PublicKey(key)
+}
+
+// RestoreSigningKey and RestoreKeyRing rebuild stored keys; only infra may call them (ADR-007).
+func RestoreSigningKey(id KeyID, purpose KeyPurpose, public SigningPublicKey,
+	publishedAt, signingFrom, signingUntil, revokedAt time.Time) (SigningKey, error) {
+	return model.RestoreSigningKey(id, purpose, public, publishedAt, signingFrom, signingUntil, revokedAt)
+}
+
+func RestoreKeyRing(purpose KeyPurpose, keys []SigningKey) (KeyRing, error) {
+	return model.RestoreKeyRing(purpose, keys)
+}
+
 // Repositories (internal/repository)
 
 type (
 	Repository               = repository.Repository
 	TemporaryTokenRepository = repository.TemporaryTokenRepository
+	SigningKeyRepository     = repository.SigningKeyRepository
 )
