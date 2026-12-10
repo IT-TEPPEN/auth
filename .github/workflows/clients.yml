@@ -8,6 +8,9 @@ on:
   pull_request:
     paths:
       - "clients/**"
+      # the fastauth integration tests start the auth app with apitest/support
+      - "apitest/support/**"
+      - "apitest/requirements.txt"
       - ".github/workflows/clients.yml"
   workflow_dispatch:
 
@@ -26,6 +29,8 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: clients/react-auth/package-lock.json
+      # The same npm as publish-react-auth.yml, so an install that breaks publishing breaks here first
+      - run: npm install -g npm@^11.5.1
       - run: npm ci --no-audit --no-fund
       # Known vulnerabilities in the dependencies (high or critical fail)
       - run: npm audit --audit-level=high
@@ -40,3 +45,44 @@ jobs:
             find dist -path '*node_modules/react*'
             exit 1
           fi
+
+  fastauth-unit:
+    name: fastauth unit test (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # the oldest supported (requires-python) and the newest
+        python: ["3.10", "3.13"]
+    defaults:
+      run:
+        working-directory: clients/fastauth
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -e . -r requirements-test.txt
+      - run: pytest tests/unit
+
+  fastauth-integration:
+    name: fastauth against the auth app
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the auth app image
+        run: docker build -t auth:local .
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        working-directory: clients/fastauth
+        run: pip install -e . -r requirements-test.txt -r ../../apitest/requirements.txt
+      - name: Test
+        working-directory: clients/fastauth
+        env:
+          TARGET_IMAGE: auth:local
+        run: pytest tests/integration
+

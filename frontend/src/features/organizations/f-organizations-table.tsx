@@ -6,7 +6,7 @@ import { useCacheOrganizations } from "@/presentation/organization/cache";
 import { UI_Button_Base } from "@/ui/button";
 import { describeApiError } from "@/features/common/api-error";
 
-export default function F_Organizations_Table() {
+export default function F_Organizations_Table(props: { toolbarEnd?: React.ReactNode }) {
   const { deleteOrganization } = useLogicDeleteOrganization();
   const cache = useCacheOrganizations();
   const pageStateUsecase = usePageStateUsecase();
@@ -15,6 +15,8 @@ export default function F_Organizations_Table() {
 
   return (
     <Table
+      toolbarEnd={props.toolbarEnd}
+      pagination="auto"
       maxWidth="90vw"
       maxHeight="50vh"
       id="organizations-table"

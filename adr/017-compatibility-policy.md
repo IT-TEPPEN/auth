@@ -46,7 +46,7 @@ Proposed（2026-12）
   - 今のライブラリ：`clients/react-auth/`（`@teppen/react-auth`）・`clients/fastauth/`（`teppen-fastauth`）。IT-TEPPEN/authentication の `libs/` から移す。移したあと、IT-TEPPEN/authentication はアーカイブする
   - これから作る TypeScript のライブラリ：境界 MCP 用の認可ライブラリ（ADR-015）、秘密の保管サービスの取り出しクライアント（ADR-016）
 - 今のライブラリは、移しても**パッケージ名・公開先（npm・PyPI）・番号の続き**を変えない。使う側は何も変えずに済む。git の履歴は持ち込まない（元のリポジトリで読める）。
-- 公開は、ライブラリごとのワークフローで、タグ `<ライブラリ名>-v<版>`（例：`react-auth-v0.3.1`）で行う。サーバーのタグ `v<版>` と混ぜない。npm と PyPI には、Trusted Publishing（GitHub Actions の OIDC）で公開し、トークンを置かない。
+- 公開は、ライブラリごとのワークフローを `main` で実行して行う。公開に成功したら、ワークフローがそのコミットにタグ `<ライブラリ名>-v<版>`（例：`react-auth-v0.3.1`）を付ける（サーバーの Release と同じく、タグがあれば公開済み）。サーバーのタグ `v<版>` と混ぜない。npm と PyPI には、Trusted Publishing（GitHub Actions の OIDC）で公開し、トークンを置かない。
 - 番号は semver。ライブラリの対応する認証アプリの版を、各ライブラリの README の対応表で示す。
 - 安全のための修正は、1 つ前の系列（メジャーかマイナー）にも出す。
 - **サーバーの機能を足したら、ライブラリの対応も計画に入れる。** roadmap の各列に「ライブラリの対応」を書き、列の「公開の区切り」は、ライブラリの対応が出たときとする。
