@@ -129,4 +129,4 @@ func RestoreSystemUser(s SystemUserSnapshot) *SystemUser { return model.RestoreS
 
 // Repositories (internal/repository)
 
-type Repository = repository.Repository
+type SystemUserRepository = repository.SystemUserRepository

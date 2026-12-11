@@ -62,24 +62,24 @@ func (c *clock) Add(d time.Duration) {
 
 func newService(t *testing.T) (*app.Service, *clock) {
 	t.Helper()
-	svc, c, _ := newServiceAndLog(t)
-	return svc, c
+	service, c, _ := newServiceAndLog(t)
+	return service, c
 }
 
 func newServiceAndLog(t *testing.T) (*app.Service, *clock, *audittest.Log) {
 	t.Helper()
-	svc, c, log, _ := newServiceWithAccounts(t)
-	return svc, c, log
+	service, c, log, _ := newServiceWithAccounts(t)
+	return service, c, log
 }
 
-func newServiceWithAccounts(t *testing.T) (*app.Service, *clock, *audittest.Log, *accounts) {
+func newServiceWithAccounts(t *testing.T) (*app.Service, *clock, *audittest.Log, *fakeAccountStatus) {
 	t.Helper()
 	pool := pg.Connect(t, pg.NewDatabase(t))
 	ctx := context.Background()
 	if _, err := database.Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	// system users reference users (owner, managers and key creator). 10 is deactivated (see accounts).
+	// system users reference users (owner, managers and key creator). 10 is deactivated (see fakeAccountStatus).
 	if _, err := pool.Exec(ctx, `INSERT INTO users (id, email, password_hash) VALUES
 		(7, 'a@example.com', 'x'), (8, 'b@example.com', 'x'), (9, 'admin@example.com', 'x'), (10, 'gone@example.com', 'x')`); err != nil {
 		t.Fatal(err)
@@ -87,24 +87,27 @@ func newServiceWithAccounts(t *testing.T) (*app.Service, *clock, *audittest.Log,
 	c := &clock{now: time.Now().Truncate(time.Microsecond)}
 	db := database.NewDB(pool)
 	log := &audittest.Log{}
-	acc := &accounts{deactivated: map[int64]bool{10: true}}
-	svc := app.NewService(app.Deps{Tx: db, Audit: log, SystemUsers: infra.NewSystemUsers(db), Accounts: acc, Now: c.Now})
-	return svc, c, log, acc
+	accountStatus := &fakeAccountStatus{deactivated: map[int64]bool{10: true}}
+	service := app.NewService(app.Deps{
+		TransactorPort: db, AuditLogPort: log, SystemUserRepository: infra.NewPostgresSystemUserRepository(db),
+		AccountStatusPort: accountStatus, Now: c.Now,
+	})
+	return service, c, log, accountStatus
 }
 
-// accounts stands in for the account context: 7 to 10 exist; a test may deactivate them.
-type accounts struct {
+// fakeAccountStatus stands in for the account context: 7 to 10 exist; a test may deactivate them.
+type fakeAccountStatus struct {
 	mu          sync.Mutex
 	deactivated map[int64]bool
 }
 
-func (a *accounts) IsActive(_ context.Context, id int64) (bool, error) {
+func (a *fakeAccountStatus) IsActive(_ context.Context, id int64) (bool, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return id >= 7 && id <= 10 && !a.deactivated[id], nil
 }
 
-func (a *accounts) deactivate(id int64) {
+func (a *fakeAccountStatus) deactivate(id int64) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.deactivated[id] = true
@@ -112,21 +115,21 @@ func (a *accounts) deactivate(id int64) {
 
 func ptr[T any](v T) *T { return &v }
 
-func create(t *testing.T, svc *app.Service, name string, urls ...string) *domain.SystemUser {
+func create(t *testing.T, service *app.Service, name string, urls ...string) *domain.SystemUser {
 	t.Helper()
-	d, err := svc.Create(context.Background(), owner, name, urls)
+	d, err := service.Create(context.Background(), owner, name, urls)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return d.SystemUser
 }
 
-func issue(t *testing.T, svc *app.Service, id string, in app.AccessKeyInput) *app.IssuedAccessKey {
+func issue(t *testing.T, service *app.Service, id string, in app.AccessKeyInput) *app.IssuedAccessKey {
 	t.Helper()
 	if in.Name == nil {
 		in.Name = ptr("key")
 	}
-	k, err := svc.IssueAccessKey(context.Background(), owner, id, in)
+	k, err := service.IssueAccessKey(context.Background(), owner, id, in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,10 +138,10 @@ func issue(t *testing.T, svc *app.Service, id string, in app.AccessKeyInput) *ap
 
 func TestCreateAndReadBack(t *testing.T) {
 	ctx := context.Background()
-	svc, _ := newService(t)
-	u := create(t, svc, "batch", "https://a", "https://b", "https://a")
+	service, _ := newService(t)
+	u := create(t, service, "batch", "https://a", "https://b", "https://a")
 
-	got, err := svc.Get(ctx, u.ID().String())
+	got, err := service.Get(ctx, u.ID().String())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,148 +154,148 @@ func TestCreateAndReadBack(t *testing.T) {
 
 func TestNamesAreUnique(t *testing.T) {
 	ctx := context.Background()
-	svc, _ := newService(t)
-	a := create(t, svc, "a")
-	create(t, svc, "b")
+	service, _ := newService(t)
+	a := create(t, service, "a")
+	create(t, service, "b")
 
-	if _, err := svc.Create(ctx, owner, "a", nil); !errors.Is(err, domain.ErrDuplicateName) {
+	if _, err := service.Create(ctx, owner, "a", nil); !errors.Is(err, domain.ErrDuplicateName) {
 		t.Errorf("Create with a taken name: %v", err)
 	}
-	if _, err := svc.Rename(ctx, owner, a.ID().String(), "b"); !errors.Is(err, domain.ErrDuplicateName) {
+	if _, err := service.Rename(ctx, owner, a.ID().String(), "b"); !errors.Is(err, domain.ErrDuplicateName) {
 		t.Errorf("Rename to a taken name: %v", err)
 	}
-	if _, err := svc.Rename(ctx, owner, a.ID().String(), "a"); err != nil {
+	if _, err := service.Rename(ctx, owner, a.ID().String(), "a"); err != nil {
 		t.Errorf("Rename to its own name: %v", err)
 	}
 	// A deleted system user keeps its name (as in the Python version).
-	if err := svc.Delete(ctx, owner, a.ID().String()); err != nil {
+	if err := service.Delete(ctx, owner, a.ID().String()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Create(ctx, owner, "a", nil); !errors.Is(err, domain.ErrDuplicateName) {
+	if _, err := service.Create(ctx, owner, "a", nil); !errors.Is(err, domain.ErrDuplicateName) {
 		t.Errorf("Create with a deleted system user's name: %v", err)
 	}
 }
 
 func TestOnlyAdminOrOwnerMayChange(t *testing.T) {
 	ctx := context.Background()
-	svc, _ := newService(t)
-	u := create(t, svc, "batch")
+	service, _ := newService(t)
+	u := create(t, service, "batch")
 	id := u.ID().String()
 
-	if _, err := svc.Rename(ctx, other, id, "x"); !errors.Is(err, app.ErrNotAllowedUpdate) {
+	if _, err := service.Rename(ctx, other, id, "x"); !errors.Is(err, app.ErrNotAllowedUpdate) {
 		t.Errorf("Rename: %v", err)
 	}
-	if _, err := svc.AddApplicationURLs(ctx, other, id, []string{"https://x"}); !errors.Is(err, app.ErrNotAllowedUpdate) {
+	if _, err := service.AddApplicationURLs(ctx, other, id, []string{"https://x"}); !errors.Is(err, app.ErrNotAllowedUpdate) {
 		t.Errorf("AddApplicationURLs: %v", err)
 	}
-	if _, err := svc.IssueAccessKey(ctx, other, id, app.AccessKeyInput{Name: ptr("k")}); !errors.Is(err, app.ErrNotAllowedIssueKey) {
+	if _, err := service.IssueAccessKey(ctx, other, id, app.AccessKeyInput{Name: ptr("k")}); !errors.Is(err, app.ErrNotAllowedIssueKey) {
 		t.Errorf("IssueAccessKey: %v", err)
 	}
-	if err := svc.Delete(ctx, other, id); !errors.Is(err, app.ErrNotAllowedDelete) {
+	if err := service.Delete(ctx, other, id); !errors.Is(err, app.ErrNotAllowedDelete) {
 		t.Errorf("Delete: %v", err)
 	}
-	if _, err := svc.Rename(ctx, admin, id, "renamed"); err != nil {
+	if _, err := service.Rename(ctx, admin, id, "renamed"); err != nil {
 		t.Errorf("admin Rename: %v", err)
 	}
 }
 
 func TestAccessKeys(t *testing.T) {
 	ctx := context.Background()
-	svc, c := newService(t)
-	u := create(t, svc, "batch", "https://a")
+	service, c := newService(t)
+	u := create(t, service, "batch", "https://a")
 	id := u.ID().String()
 
-	forever := issue(t, svc, id, app.AccessKeyInput{Description: ptr("d")})
-	short := issue(t, svc, id, app.AccessKeyInput{ExpiresIn: ptr(int64(1)), ExpiresInUnit: ptr("minute")})
+	forever := issue(t, service, id, app.AccessKeyInput{Description: ptr("d")})
+	short := issue(t, service, id, app.AccessKeyInput{ExpiresIn: ptr(int64(1)), ExpiresInUnit: ptr("minute")})
 
-	keys, err := svc.AccessKeys(ctx, id)
+	keys, err := service.AccessKeys(ctx, id)
 	if err != nil || len(keys) != 2 {
 		t.Fatalf("AccessKeys = %v, %v", keys, err)
 	}
-	k, err := svc.AccessKey(ctx, id, forever.Key.ID().String())
+	k, err := service.AccessKey(ctx, id, forever.Key.ID().String())
 	if err != nil || *k.Description().Ptr() != "d" || k.CreatedBy().Int64() != 7 || k.ExpiresAt() != nil {
 		t.Errorf("AccessKey = %+v, %v", k, err)
 	}
 
 	// The key's value signs in; only its hash is stored.
-	if got, err := svc.Authenticate(ctx, forever.Secret.Reveal()); err != nil || got.ID() != u.ID() {
+	if got, err := service.Authenticate(ctx, forever.Secret.Reveal()); err != nil || got.ID() != u.ID() {
 		t.Errorf("Authenticate = %v, %v", got, err)
 	}
-	if _, err := svc.Authenticate(ctx, "SYSUSER-ACCESS-KEY-unknown"); !errors.Is(err, domain.ErrInvalidAccessKey) {
+	if _, err := service.Authenticate(ctx, "SYSUSER-ACCESS-KEY-unknown"); !errors.Is(err, domain.ErrInvalidAccessKey) {
 		t.Errorf("unknown key: %v", err)
 	}
 
 	// Turned off, it no longer signs in.
-	if _, err := svc.SetAccessKeyActive(ctx, owner, id, forever.Key.ID().String(), ptr(false)); err != nil {
+	if _, err := service.SetAccessKeyActive(ctx, owner, id, forever.Key.ID().String(), ptr(false)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Authenticate(ctx, forever.Secret.Reveal()); !errors.Is(err, domain.ErrInvalidAccessKey) {
+	if _, err := service.Authenticate(ctx, forever.Secret.Reveal()); !errors.Is(err, domain.ErrInvalidAccessKey) {
 		t.Errorf("inactive key: %v", err)
 	}
 
 	// After it expires, a key is gone.
 	c.Add(time.Minute)
-	if keys, _ := svc.AccessKeys(ctx, id); len(keys) != 1 {
+	if keys, _ := service.AccessKeys(ctx, id); len(keys) != 1 {
 		t.Errorf("after expiry: %d keys", len(keys))
 	}
-	if _, err := svc.Authenticate(ctx, short.Secret.Reveal()); !errors.Is(err, domain.ErrInvalidAccessKey) {
+	if _, err := service.Authenticate(ctx, short.Secret.Reveal()); !errors.Is(err, domain.ErrInvalidAccessKey) {
 		t.Errorf("expired key: %v", err)
 	}
-	if err := svc.RemoveAccessKey(ctx, owner, id, short.Key.ID().String()); !errors.Is(err, domain.ErrAccessKeyNotFound) {
+	if err := service.RemoveAccessKey(ctx, owner, id, short.Key.ID().String()); !errors.Is(err, domain.ErrAccessKeyNotFound) {
 		t.Errorf("remove an expired key: %v", err)
 	}
 
 	// A system user with keys cannot be deleted; without them it can.
-	if err := svc.Delete(ctx, owner, id); !errors.Is(err, domain.ErrHasAccessKeys) {
+	if err := service.Delete(ctx, owner, id); !errors.Is(err, domain.ErrHasAccessKeys) {
 		t.Errorf("Delete with a key: %v", err)
 	}
-	if err := svc.RemoveAccessKey(ctx, owner, id, forever.Key.ID().String()); err != nil {
+	if err := service.RemoveAccessKey(ctx, owner, id, forever.Key.ID().String()); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.Delete(ctx, owner, id); err != nil {
+	if err := service.Delete(ctx, owner, id); err != nil {
 		t.Errorf("Delete with only an expired key: %v", err)
 	}
 }
 
 func TestDeletedSystemUser(t *testing.T) {
 	ctx := context.Background()
-	svc, _ := newService(t)
-	u := create(t, svc, "batch")
+	service, _ := newService(t)
+	u := create(t, service, "batch")
 	id := u.ID().String()
-	if err := svc.Delete(ctx, owner, id); err != nil {
+	if err := service.Delete(ctx, owner, id); err != nil {
 		t.Fatal(err)
 	}
 
-	d, err := svc.Get(ctx, id)
+	d, err := service.Get(ctx, id)
 	if err != nil || !d.SystemUser.IsDeleted() || d.SystemUser.IsActive() {
 		t.Errorf("Get = %+v, %v", d, err)
 	}
-	if _, err := svc.Rename(ctx, owner, id, "x"); !errors.Is(err, app.ErrNotFound) {
+	if _, err := service.Rename(ctx, owner, id, "x"); !errors.Is(err, app.ErrNotFound) {
 		t.Errorf("Rename: %v", err)
 	}
-	if _, err := svc.IssueAccessKey(ctx, owner, id, app.AccessKeyInput{Name: ptr("k")}); !errors.Is(err, app.ErrNotFound) {
+	if _, err := service.IssueAccessKey(ctx, owner, id, app.AccessKeyInput{Name: ptr("k")}); !errors.Is(err, app.ErrNotFound) {
 		t.Errorf("IssueAccessKey: %v", err)
 	}
-	if err := svc.Delete(ctx, owner, id); !errors.Is(err, app.ErrNotFound) {
+	if err := service.Delete(ctx, owner, id); !errors.Is(err, app.ErrNotFound) {
 		t.Errorf("Delete twice: %v", err)
 	}
 }
 
 func TestList(t *testing.T) {
 	ctx := context.Background()
-	svc, _ := newService(t)
-	a := create(t, svc, "a")
-	b := create(t, svc, "b")
-	if _, err := svc.Create(ctx, other, "c", nil); err != nil {
+	service, _ := newService(t)
+	a := create(t, service, "a")
+	b := create(t, service, "b")
+	if _, err := service.Create(ctx, other, "c", nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.Delete(ctx, owner, b.ID().String()); err != nil {
+	if err := service.Delete(ctx, owner, b.ID().String()); err != nil {
 		t.Fatal(err)
 	}
 
 	ids := func(q app.ListQuery) []string {
 		t.Helper()
-		users, err := svc.List(ctx, q)
+		users, err := service.List(ctx, q)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -319,8 +322,8 @@ func TestList(t *testing.T) {
 // Changes to one system user run one after another (the row is locked), so none is lost.
 func TestConcurrentChangesAreNotLost(t *testing.T) {
 	ctx := context.Background()
-	svc, _ := newService(t)
-	u := create(t, svc, "batch")
+	service, _ := newService(t)
+	u := create(t, service, "batch")
 	id := u.ID().String()
 
 	var wg sync.WaitGroup
@@ -328,13 +331,13 @@ func TestConcurrentChangesAreNotLost(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if _, err := svc.AddApplicationURLs(ctx, owner, id, []string{fmt.Sprintf("https://%d", i)}); err != nil {
+			if _, err := service.AddApplicationURLs(ctx, owner, id, []string{fmt.Sprintf("https://%d", i)}); err != nil {
 				t.Error(err)
 			}
 		}()
 	}
 	wg.Wait()
-	d, err := svc.Get(ctx, id)
+	d, err := service.Get(ctx, id)
 	if err != nil || len(d.SystemUser.ApplicationURLs()) != 10 {
 		t.Errorf("URLs = %v, %v", d.SystemUser.ApplicationURLs(), err)
 	}
@@ -342,8 +345,8 @@ func TestConcurrentChangesAreNotLost(t *testing.T) {
 
 func TestChangesAreAudited(t *testing.T) {
 	ctx := context.Background()
-	svc, c, log := newServiceAndLog(t)
-	u := create(t, svc, "batch", "https://a")
+	service, c, log := newServiceAndLog(t)
+	u := create(t, service, "batch", "https://a")
 	id := u.ID().String()
 	must := func(_ any, err error) {
 		t.Helper()
@@ -351,16 +354,16 @@ func TestChangesAreAudited(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	must(svc.Rename(ctx, owner, id, "renamed"))
-	must(svc.Rename(ctx, owner, id, "renamed")) // unchanged: not recorded
-	must(svc.AddApplicationURLs(ctx, admin, id, []string{"https://b"}))
-	must(svc.AddApplicationURLs(ctx, admin, id, []string{"https://b"})) // unchanged
-	must(svc.RemoveApplicationURLs(ctx, owner, id, []string{"https://a"}))
-	key := issue(t, svc, id, app.AccessKeyInput{ExpiresIn: ptr(int64(1)), ExpiresInUnit: ptr("day")})
+	must(service.Rename(ctx, owner, id, "renamed"))
+	must(service.Rename(ctx, owner, id, "renamed")) // unchanged: not recorded
+	must(service.AddApplicationURLs(ctx, admin, id, []string{"https://b"}))
+	must(service.AddApplicationURLs(ctx, admin, id, []string{"https://b"})) // unchanged
+	must(service.RemoveApplicationURLs(ctx, owner, id, []string{"https://a"}))
+	key := issue(t, service, id, app.AccessKeyInput{ExpiresIn: ptr(int64(1)), ExpiresInUnit: ptr("day")})
 	kid := key.Key.ID().String()
-	must(svc.SetAccessKeyActive(ctx, owner, id, kid, ptr(false)))
-	must(svc.SetAccessKeyActive(ctx, owner, id, kid, ptr(false))) // unchanged
-	must(svc.SetAccessKeyActive(ctx, owner, id, kid, nil))        // only reads
+	must(service.SetAccessKeyActive(ctx, owner, id, kid, ptr(false)))
+	must(service.SetAccessKeyActive(ctx, owner, id, kid, ptr(false))) // unchanged
+	must(service.SetAccessKeyActive(ctx, owner, id, kid, nil))        // only reads
 
 	// Refusals are recorded by the HTTP layer from the audit.Denial; here they record nothing.
 	refusals := []struct {
@@ -368,13 +371,13 @@ func TestChangesAreAudited(t *testing.T) {
 		action string
 		target string
 	}{
-		{func() error { _, err := svc.Rename(ctx, other, id, "x"); return err }(), "system_users:update", "system_users/" + id},
-		{svc.Delete(ctx, other, id), "system_users:delete", "system_users/" + id},
+		{func() error { _, err := service.Rename(ctx, other, id, "x"); return err }(), "system_users:update", "system_users/" + id},
+		{service.Delete(ctx, other, id), "system_users:delete", "system_users/" + id},
 		{func() error {
-			_, err := svc.IssueAccessKey(ctx, other, id, app.AccessKeyInput{Name: ptr("k")})
+			_, err := service.IssueAccessKey(ctx, other, id, app.AccessKeyInput{Name: ptr("k")})
 			return err
 		}(), "access_keys:create", "-"},
-		{svc.RemoveAccessKey(ctx, other, id, kid), "access_keys:delete", "access_keys/" + kid},
+		{service.RemoveAccessKey(ctx, other, id, kid), "access_keys:delete", "access_keys/" + kid},
 	}
 	for _, r := range refusals {
 		d := new(audit.Denial)
@@ -391,10 +394,10 @@ func TestChangesAreAudited(t *testing.T) {
 		}
 	}
 
-	if err := svc.RemoveAccessKey(ctx, owner, id, kid); err != nil {
+	if err := service.RemoveAccessKey(ctx, owner, id, kid); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.Delete(ctx, owner, id); err != nil {
+	if err := service.Delete(ctx, owner, id); err != nil {
 		t.Fatal(err)
 	}
 

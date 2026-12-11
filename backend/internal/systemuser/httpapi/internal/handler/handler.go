@@ -14,33 +14,33 @@ import (
 )
 
 type Handler struct {
-	svc           *app.Service
+	service       *app.Service
 	requireSignIn gin.HandlerFunc
 }
 
 // requireSignIn is the session context's middleware.
-func NewHandler(svc *app.Service, requireSignIn gin.HandlerFunc) *Handler {
-	return &Handler{svc: svc, requireSignIn: requireSignIn}
+func NewHandler(service *app.Service, requireSignIn gin.HandlerFunc) *Handler {
+	return &Handler{service: service, requireSignIn: requireSignIn}
 }
 
 // Register takes the /api/v2 group. Every route needs sign-in, as in the Python version.
 func (h *Handler) Register(v2 *gin.RouterGroup) {
-	g := v2.Group("/system-users", h.requireSignIn)
-	g.GET("", h.list)
-	g.POST("", h.create)
-	g.GET("/:id", h.get)
-	g.PATCH("/:id", h.rename)
-	g.DELETE("/:id", h.remove)
-	g.POST("/:id/application-urls", h.addURLs)
-	g.DELETE("/:id/application-urls", h.removeURLs)
-	g.PATCH("/:id/active/:is_active", h.setActive)
-	g.POST("/:id/managers", h.addManager)
-	g.DELETE("/:id/managers/:user_id", h.removeManager)
-	g.GET("/:id/access-keys", h.listKeys)
-	g.POST("/:id/access-keys", h.issueKey)
-	g.GET("/:id/access-keys/:key_id", h.getKey)
-	g.PATCH("/:id/access-keys/:key_id", h.setKeyActive)
-	g.DELETE("/:id/access-keys/:key_id", h.removeKey)
+	systemUsers := v2.Group("/system-users", h.requireSignIn)
+	systemUsers.GET("", h.list)
+	systemUsers.POST("", h.create)
+	systemUsers.GET("/:id", h.get)
+	systemUsers.PATCH("/:id", h.rename)
+	systemUsers.DELETE("/:id", h.remove)
+	systemUsers.POST("/:id/application-urls", h.addURLs)
+	systemUsers.DELETE("/:id/application-urls", h.removeURLs)
+	systemUsers.PATCH("/:id/active/:is_active", h.setActive)
+	systemUsers.POST("/:id/managers", h.addManager)
+	systemUsers.DELETE("/:id/managers/:user_id", h.removeManager)
+	systemUsers.GET("/:id/access-keys", h.listKeys)
+	systemUsers.POST("/:id/access-keys", h.issueKey)
+	systemUsers.GET("/:id/access-keys/:key_id", h.getKey)
+	systemUsers.PATCH("/:id/access-keys/:key_id", h.setKeyActive)
+	systemUsers.DELETE("/:id/access-keys/:key_id", h.removeKey)
 }
 
 // The order of the choices is the Python enum's (it appears in the 422 message).
@@ -59,29 +59,29 @@ func (h *Handler) list(c *gin.Context) {
 	if !ok {
 		return
 	}
-	users, err := h.svc.List(c, app.ListQuery{Owner: owner, Active: active, Deleted: deleted})
+	systemUsers, err := h.service.List(c, app.ListQuery{Owner: owner, Active: active, Deleted: deleted})
 	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
-	out := make([]gin.H, 0, len(users))
-	for _, u := range users {
-		out = append(out, systemUserBase(u))
+	listed := make([]gin.H, 0, len(systemUsers))
+	for _, systemUser := range systemUsers {
+		listed = append(listed, systemUserBase(systemUser))
 	}
-	c.JSON(http.StatusOK, gin.H{"total_count": len(out), "system_users": out})
+	c.JSON(http.StatusOK, gin.H{"total_count": len(listed), "system_users": listed})
 }
 
-func triState(c *gin.Context, name string, def domain.TriState) (domain.TriState, bool) {
-	raw, ok := httpx.QueryChoice(c, name, def.String(), triStates...)
+func triState(c *gin.Context, name string, fallback domain.TriState) (domain.TriState, bool) {
+	raw, ok := httpx.QueryChoice(c, name, fallback.String(), triStates...)
 	if !ok {
 		return domain.TriState{}, false
 	}
-	t, err := domain.ParseTriState(raw)
+	parsed, err := domain.ParseTriState(raw)
 	if err != nil {
 		errmap.Write(c, err)
 		return domain.TriState{}, false
 	}
-	return t, true
+	return parsed, true
 }
 
 // application_ids is accepted and ignored, as in the Python version.
@@ -93,13 +93,13 @@ func (h *Handler) create(c *gin.Context) {
 	if !ok {
 		return
 	}
-	u, err := h.svc.Create(c, httpx.PrincipalOf(c), httpx.Value(body, "username"), httpx.ListValue(body, "application_urls"))
-	h.writeSystemUser(c, http.StatusCreated, u, err)
+	detail, err := h.service.Create(c, httpx.PrincipalOf(c), httpx.Value(body, "username"), httpx.ListValue(body, "application_urls"))
+	h.writeSystemUser(c, http.StatusCreated, detail, err)
 }
 
 func (h *Handler) get(c *gin.Context) {
-	u, err := h.svc.Get(c, c.Param("id"))
-	h.writeSystemUser(c, http.StatusOK, u, err)
+	detail, err := h.service.Get(c, c.Param("id"))
+	h.writeSystemUser(c, http.StatusOK, detail, err)
 }
 
 func (h *Handler) rename(c *gin.Context) {
@@ -107,12 +107,12 @@ func (h *Handler) rename(c *gin.Context) {
 	if !ok {
 		return
 	}
-	u, err := h.svc.Rename(c, httpx.PrincipalOf(c), c.Param("id"), httpx.Value(body, "username"))
-	h.writeSystemUser(c, http.StatusOK, u, err)
+	detail, err := h.service.Rename(c, httpx.PrincipalOf(c), c.Param("id"), httpx.Value(body, "username"))
+	h.writeSystemUser(c, http.StatusOK, detail, err)
 }
 
 func (h *Handler) remove(c *gin.Context) {
-	if err := h.svc.Delete(c, httpx.PrincipalOf(c), c.Param("id")); err != nil {
+	if err := h.service.Delete(c, httpx.PrincipalOf(c), c.Param("id")); err != nil {
 		errmap.Write(c, err)
 		return
 	}
@@ -124,8 +124,8 @@ func (h *Handler) addURLs(c *gin.Context) {
 	if !ok {
 		return
 	}
-	u, err := h.svc.AddApplicationURLs(c, httpx.PrincipalOf(c), c.Param("id"), urls)
-	h.writeSystemUser(c, http.StatusOK, u, err)
+	detail, err := h.service.AddApplicationURLs(c, httpx.PrincipalOf(c), c.Param("id"), urls)
+	h.writeSystemUser(c, http.StatusOK, detail, err)
 }
 
 func (h *Handler) removeURLs(c *gin.Context) {
@@ -133,8 +133,8 @@ func (h *Handler) removeURLs(c *gin.Context) {
 	if !ok {
 		return
 	}
-	u, err := h.svc.RemoveApplicationURLs(c, httpx.PrincipalOf(c), c.Param("id"), urls)
-	h.writeSystemUser(c, http.StatusOK, u, err)
+	detail, err := h.service.RemoveApplicationURLs(c, httpx.PrincipalOf(c), c.Param("id"), urls)
+	h.writeSystemUser(c, http.StatusOK, detail, err)
 }
 
 // setActive takes 1 or 0 and refuses any other value, as PATCH /api/users/{id}/active/{is_active} does.
@@ -143,8 +143,8 @@ func (h *Handler) setActive(c *gin.Context) {
 	if !ok {
 		return
 	}
-	u, err := h.svc.SetActive(c, httpx.PrincipalOf(c), c.Param("id"), active)
-	h.writeSystemUser(c, http.StatusOK, u, err)
+	detail, err := h.service.SetActive(c, httpx.PrincipalOf(c), c.Param("id"), active)
+	h.writeSystemUser(c, http.StatusOK, detail, err)
 }
 
 func (h *Handler) addManager(c *gin.Context) {
@@ -152,8 +152,8 @@ func (h *Handler) addManager(c *gin.Context) {
 	if !ok {
 		return
 	}
-	u, err := h.svc.AddManager(c, httpx.PrincipalOf(c), c.Param("id"), *httpx.IntValue(body, "user_id"))
-	h.writeSystemUser(c, http.StatusOK, u, err)
+	detail, err := h.service.AddManager(c, httpx.PrincipalOf(c), c.Param("id"), *httpx.IntValue(body, "user_id"))
+	h.writeSystemUser(c, http.StatusOK, detail, err)
 }
 
 func (h *Handler) removeManager(c *gin.Context) {
@@ -161,8 +161,8 @@ func (h *Handler) removeManager(c *gin.Context) {
 	if !ok {
 		return
 	}
-	u, err := h.svc.RemoveManager(c, httpx.PrincipalOf(c), c.Param("id"), userID)
-	h.writeSystemUser(c, http.StatusOK, u, err)
+	detail, err := h.service.RemoveManager(c, httpx.PrincipalOf(c), c.Param("id"), userID)
+	h.writeSystemUser(c, http.StatusOK, detail, err)
 }
 
 func bindURLs(c *gin.Context) ([]string, bool) {
@@ -174,7 +174,7 @@ func bindURLs(c *gin.Context) ([]string, bool) {
 }
 
 func (h *Handler) listKeys(c *gin.Context) {
-	keys, err := h.svc.AccessKeys(c, c.Param("id"))
+	keys, err := h.service.AccessKeys(c, c.Param("id"))
 	if err != nil {
 		errmap.Write(c, err)
 		return
@@ -183,12 +183,12 @@ func (h *Handler) listKeys(c *gin.Context) {
 }
 
 func (h *Handler) getKey(c *gin.Context) {
-	k, err := h.svc.AccessKey(c, c.Param("id"), c.Param("key_id"))
+	key, err := h.service.AccessKey(c, c.Param("id"), c.Param("key_id"))
 	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, accessKey(k))
+	c.JSON(http.StatusOK, accessKey(key))
 }
 
 func (h *Handler) issueKey(c *gin.Context) {
@@ -200,7 +200,7 @@ func (h *Handler) issueKey(c *gin.Context) {
 	if !ok {
 		return
 	}
-	issued, err := h.svc.IssueAccessKey(c, httpx.PrincipalOf(c), c.Param("id"), app.AccessKeyInput{
+	issued, err := h.service.IssueAccessKey(c, httpx.PrincipalOf(c), c.Param("id"), app.AccessKeyInput{
 		Name: body["name"], Description: body["description"],
 		ExpiresIn: httpx.IntValue(body, "expires_in"), ExpiresInUnit: body["expires_in_unit"],
 	})
@@ -208,9 +208,9 @@ func (h *Handler) issueKey(c *gin.Context) {
 		errmap.Write(c, err)
 		return
 	}
-	out := accessKey(issued.Key)
-	out["access_key"] = issued.Secret.Reveal()
-	c.JSON(http.StatusCreated, out)
+	response := accessKey(issued.Key)
+	response["access_key"] = issued.Secret.Reveal()
+	c.JSON(http.StatusCreated, response)
 }
 
 func (h *Handler) setKeyActive(c *gin.Context) {
@@ -218,72 +218,72 @@ func (h *Handler) setKeyActive(c *gin.Context) {
 	if !ok {
 		return
 	}
-	k, err := h.svc.SetAccessKeyActive(c, httpx.PrincipalOf(c), c.Param("id"), c.Param("key_id"), httpx.BoolValue(body, "is_active"))
+	key, err := h.service.SetAccessKeyActive(c, httpx.PrincipalOf(c), c.Param("id"), c.Param("key_id"), httpx.BoolValue(body, "is_active"))
 	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, accessKey(k))
+	c.JSON(http.StatusOK, accessKey(key))
 }
 
 func (h *Handler) removeKey(c *gin.Context) {
-	if err := h.svc.RemoveAccessKey(c, httpx.PrincipalOf(c), c.Param("id"), c.Param("key_id")); err != nil {
+	if err := h.service.RemoveAccessKey(c, httpx.PrincipalOf(c), c.Param("id"), c.Param("key_id")); err != nil {
 		errmap.Write(c, err)
 		return
 	}
 	c.Status(http.StatusNoContent)
 }
 
-func (h *Handler) writeSystemUser(c *gin.Context, status int, d *app.Detail, err error) {
+func (h *Handler) writeSystemUser(c *gin.Context, status int, detail *app.Detail, err error) {
 	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
-	out := systemUserBase(d.SystemUser)
-	out["access_keys"] = accessKeys(d.AccessKeys)
-	c.JSON(status, out)
+	response := systemUserBase(detail.SystemUser)
+	response["access_keys"] = accessKeys(detail.AccessKeys)
+	c.JSON(status, response)
 }
 
 // systemUserBase is BaseResponse of the Python version (a list item has no access_keys).
 // applications is always empty: the Python version accepts application_ids but never stores them.
-func systemUserBase(u *domain.SystemUser) gin.H {
+func systemUserBase(systemUser *domain.SystemUser) gin.H {
 	urls := make([]string, 0)
-	for _, url := range u.ApplicationURLs() {
+	for _, url := range systemUser.ApplicationURLs() {
 		urls = append(urls, url.String())
 	}
 	managers := make([]int64, 0)
-	for _, m := range u.Managers() {
-		managers = append(managers, m.Int64())
+	for _, manager := range systemUser.Managers() {
+		managers = append(managers, manager.Int64())
 	}
 	return gin.H{
-		"id": u.ID().String(), "username": u.Name().String(), "owner_id": u.Owner().Int64(), "manager_ids": managers,
-		"is_active": u.IsActive(), "applications": []any{}, "application_urls": urls,
-		"created_at": httpx.Timestamp(u.CreatedAt()), "updated_at": httpx.Timestamp(u.UpdatedAt()),
-		"deleted_at": optionalTimestamp(u.DeletedAt()),
+		"id": systemUser.ID().String(), "username": systemUser.Name().String(), "owner_id": systemUser.Owner().Int64(), "manager_ids": managers,
+		"is_active": systemUser.IsActive(), "applications": []any{}, "application_urls": urls,
+		"created_at": httpx.Timestamp(systemUser.CreatedAt()), "updated_at": httpx.Timestamp(systemUser.UpdatedAt()),
+		"deleted_at": optionalTimestamp(systemUser.DeletedAt()),
 	}
 }
 
 func accessKeys(keys []*domain.AccessKey) []gin.H {
-	out := make([]gin.H, 0, len(keys))
-	for _, k := range keys {
-		out = append(out, accessKey(k))
+	response := make([]gin.H, 0, len(keys))
+	for _, key := range keys {
+		response = append(response, accessKey(key))
 	}
-	return out
+	return response
 }
 
 // accessKey never includes the key's value; only the response to issuing a key does.
-func accessKey(k *domain.AccessKey) gin.H {
+func accessKey(key *domain.AccessKey) gin.H {
 	return gin.H{
-		"id": k.ID().String(), "name": k.Name().String(), "description": k.Description().Ptr(),
-		"is_active": k.IsActive(), "created_by": k.CreatedBy().Int64(),
-		"created_at": httpx.Timestamp(k.CreatedAt()), "expired_at": optionalTimestamp(k.ExpiresAt()),
+		"id": key.ID().String(), "name": key.Name().String(), "description": key.Description().Ptr(),
+		"is_active": key.IsActive(), "created_by": key.CreatedBy().Int64(),
+		"created_at": httpx.Timestamp(key.CreatedAt()), "expired_at": optionalTimestamp(key.ExpiresAt()),
 	}
 }
 
-func optionalTimestamp(t *time.Time) *string {
-	if t == nil {
+func optionalTimestamp(at *time.Time) *string {
+	if at == nil {
 		return nil
 	}
-	s := httpx.Timestamp(*t)
-	return &s
+	timestamp := httpx.Timestamp(*at)
+	return &timestamp
 }
