@@ -116,13 +116,13 @@ ADR-018 の形（`/api/v3`、RFC 9457 のエラー、`openapi.json`、監査ロ�
 鍵の部品より先に、**誰が・何のために鍵にかかわるか**を決めておく。部品（読み直し・署名・照合など）は、ここのユースケースが要る分だけを作る。
 
 ```
- 鍵の管理のユースケース（session。入り口は app の SigningKeys）
+ 鍵の管理のユースケース（session。1 つのユースケースを 1 つの型にする。ADR-007）
 
-   管理者 ──────┬─▶ 鍵の一覧を見る       ListSigningKeys    GET  /api/v3/signing-keys              K4-5
-               ├─▶ 鍵を失効させる       RevokeSigningKey   POST /api/v3/signing-keys/{kid}/revoke K4-5
-               └─▶ 次の鍵を今すぐ使う   RotateSigningKeys  POST /api/v3/signing-keys/rotate       K4-5
-   ほかのアプリ ───▶ 公開鍵を取る        StandardJWKS       GET  /.well-known/jwks.json            B1
-   サーバー自身 ───▶ 鍵を切らさない      Ensure             起動時と 1 分ごと                      K4-4a（済）
+   管理者 ──────┬─▶ 鍵の一覧を見る       ListSigningKeysUsecase    GET  /api/v3/signing-keys              K4-5
+               ├─▶ 鍵を失効させる       RevokeSigningKeyUsecase   POST /api/v3/signing-keys/{kid}/revoke K4-5
+               └─▶ 次の鍵を今すぐ使う   RotateSigningKeysUsecase  POST /api/v3/signing-keys/rotate       K4-5
+   ほかのアプリ ───▶ 公開鍵を取る        GetStandardJWKSUsecase    GET  /.well-known/jwks.json            B1
+   サーバー自身 ───▶ 鍵を切らさない      KeepSigningKeysUsecase    起動時と 1 分ごと                      K4-4a（済）
 
  鍵を使う、ほかのトラックのユースケース（入り口はそれぞれのトラックで作る）
 
@@ -131,7 +131,7 @@ ADR-018 の形（`/api/v3`、RFC 9457 のエラー、`openapi.json`、監査ロ�
    連携アプリ ──────▶ 認可コードをトークンに換える          B4  … 今の鍵で署名してもらう
 ```
 
-- 入り口の形（受け取るもの・返すもの）だけを先に置き、中身はユースケースごとの PR で作る。中身ができるまでは「まだ作っていません」（`ErrNotImplemented`）を返し、API にはつながない。
+- 入り口の形（受け取るもの `...Input`・返すもの `...Output`）だけを先に置き、中身と要る道具（`...Deps`）はユースケースごとの PR で決める。中身ができるまでは「まだ作っていません」（`ErrNotImplemented`）を返し、API にはつながない。
 - 鍵を使う 3 つは、受け取るもの（宛先・スコープ・クライアント）が A1〜A3・B2 で決まるので、ここでは形を置かない。鍵の管理の側から見て要るのは、「今の鍵で署名する」と「kid の鍵で確かめる」の 2 つだけ。
 
 #### 鍵の一覧を見る

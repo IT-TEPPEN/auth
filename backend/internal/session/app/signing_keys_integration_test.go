@@ -29,7 +29,7 @@ type signingKeysFixture struct {
 	envelope *kms.Envelope
 	events   *auditEvents
 	now      time.Time
-	keys     *app.SigningKeys
+	keys     *app.KeepSigningKeysUsecase
 }
 
 func newSigningKeys(t *testing.T) *signingKeysFixture {
@@ -56,13 +56,18 @@ func newSigningKeys(t *testing.T) *signingKeysFixture {
 }
 
 // service is another server on the same database.
-func (f *signingKeysFixture) service() *app.SigningKeys {
-	return app.NewSigningKeys(app.SigningKeyDeps{
+func (f *signingKeysFixture) service() *app.KeepSigningKeysUsecase {
+	return app.NewKeepSigningKeysUsecase(app.KeepSigningKeysDeps{
 		Tx: f.db, Locker: f.db, Audit: f.events,
 		Keys:  infra.NewSigningKeys(f.db),
 		Pairs: infra.NewSigningKeyPairs(f.db, f.envelope),
 		Now:   func() time.Time { return f.now },
 	})
+}
+
+func keep(ctx context.Context, u *app.KeepSigningKeysUsecase) (domain.KeyRing, error) {
+	out, err := u.Run(ctx, app.KeepSigningKeysInput{Purpose: domain.StandardAccessTokenKeys})
+	return out.Ring, err
 }
 
 func (f *signingKeysFixture) privateKeys(t *testing.T) map[string]kms.Sealed {
@@ -84,10 +89,10 @@ func (f *signingKeysFixture) privateKeys(t *testing.T) map[string]kms.Sealed {
 	return out
 }
 
-func TestEnsureCreatesTheFirstKeys(t *testing.T) {
+func TestKeepSigningKeysCreatesTheFirstKeys(t *testing.T) {
 	ctx := context.Background()
 	f := newSigningKeys(t)
-	ring, err := f.keys.Ensure(ctx, domain.StandardAccessTokenKeys)
+	ring, err := keep(ctx, f.keys)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,9 +129,9 @@ func TestEnsureCreatesTheFirstKeys(t *testing.T) {
 	}
 
 	// Loaded again, the ring is the same.
-	again, err := f.keys.Ensure(ctx, domain.StandardAccessTokenKeys)
+	again, err := keep(ctx, f.keys)
 	if err != nil || len(again.Keys()) != 2 || len(f.events.events) != 2 {
-		t.Errorf("second Ensure: %v keys, %d events, %v", len(again.Keys()), len(f.events.events), err)
+		t.Errorf("second run: %v keys, %d events, %v", len(again.Keys()), len(f.events.events), err)
 	}
 	if s, _ := again.Signing(f.now); s.ID() != signing.ID() || !s.SigningUntil().Equal(signing.SigningUntil()) {
 		t.Errorf("reloaded signing key = %v", s)
@@ -134,16 +139,16 @@ func TestEnsureCreatesTheFirstKeys(t *testing.T) {
 }
 
 // When the next key starts signing, a new next key is made and the old key's private half is deleted.
-func TestEnsureAddsTheNextKeyAndDropsOldPrivateKeys(t *testing.T) {
+func TestKeepSigningKeysAddsTheNextKeyAndDropsOldPrivateKeys(t *testing.T) {
 	ctx := context.Background()
 	f := newSigningKeys(t)
-	first, err := f.keys.Ensure(ctx, domain.StandardAccessTokenKeys)
+	first, err := keep(ctx, f.keys)
 	if err != nil {
 		t.Fatal(err)
 	}
 	old, _ := first.Signing(f.now)
 	f.now = f.now.Add(domain.KeySigningPeriod)
-	ring, err := f.keys.Ensure(ctx, domain.StandardAccessTokenKeys)
+	ring, err := keep(ctx, f.keys)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +167,7 @@ func TestEnsureAddsTheNextKeyAndDropsOldPrivateKeys(t *testing.T) {
 }
 
 // Servers that start together make the keys once.
-func TestEnsureFromManyServers(t *testing.T) {
+func TestKeepSigningKeysFromManyServers(t *testing.T) {
 	ctx := context.Background()
 	f := newSigningKeys(t)
 	var wg sync.WaitGroup
@@ -171,7 +176,7 @@ func TestEnsureFromManyServers(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, err := f.service().Ensure(ctx, domain.StandardAccessTokenKeys)
+			_, err := keep(ctx, f.service())
 			errs <- err
 		}()
 	}
@@ -209,7 +214,7 @@ func TestPrivateKeyWithoutItsKeyIsRefused(t *testing.T) {
 func TestRevocationIsStored(t *testing.T) {
 	ctx := context.Background()
 	f := newSigningKeys(t)
-	ring, err := f.keys.Ensure(ctx, domain.StandardAccessTokenKeys)
+	ring, err := keep(ctx, f.keys)
 	if err != nil {
 		t.Fatal(err)
 	}

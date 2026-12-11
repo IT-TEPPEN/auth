@@ -36,11 +36,42 @@ type (
 
 	SystemTokens         = usecase.SystemTokens
 	IssuedTemporaryToken = usecase.IssuedTemporaryToken
-
-	SigningKeys    = usecase.SigningKeys
-	SigningKeyDeps = usecase.SigningKeyDeps
-	SigningKeyView = usecase.SigningKeyView
 )
+
+// Use cases of the signing keys: one type each (ADR-007).
+
+type (
+	KeepSigningKeysUsecase = usecase.KeepSigningKeysUsecase
+	KeepSigningKeysDeps    = usecase.KeepSigningKeysDeps
+	KeepSigningKeysInput   = usecase.KeepSigningKeysInput
+	KeepSigningKeysOutput  = usecase.KeepSigningKeysOutput
+
+	ListSigningKeysUsecase = usecase.ListSigningKeysUsecase
+	ListSigningKeysInput   = usecase.ListSigningKeysInput
+	ListSigningKeysOutput  = usecase.ListSigningKeysOutput
+	ListedSigningKey       = usecase.ListedSigningKey
+
+	RevokeSigningKeyUsecase = usecase.RevokeSigningKeyUsecase
+	RevokeSigningKeyInput   = usecase.RevokeSigningKeyInput
+
+	RotateSigningKeysUsecase = usecase.RotateSigningKeysUsecase
+	RotateSigningKeysInput   = usecase.RotateSigningKeysInput
+
+	GetStandardJWKSUsecase = usecase.GetStandardJWKSUsecase
+	GetStandardJWKSOutput  = usecase.GetStandardJWKSOutput
+)
+
+func NewKeepSigningKeysUsecase(d KeepSigningKeysDeps) *KeepSigningKeysUsecase {
+	return usecase.NewKeepSigningKeysUsecase(d)
+}
+func NewListSigningKeysUsecase() *ListSigningKeysUsecase { return usecase.NewListSigningKeysUsecase() }
+func NewRevokeSigningKeyUsecase() *RevokeSigningKeyUsecase {
+	return usecase.NewRevokeSigningKeyUsecase()
+}
+func NewRotateSigningKeysUsecase() *RotateSigningKeysUsecase {
+	return usecase.NewRotateSigningKeysUsecase()
+}
+func NewGetStandardJWKSUsecase() *GetStandardJWKSUsecase { return usecase.NewGetStandardJWKSUsecase() }
 
 func NewService(d Deps) *Service { return usecase.NewService(d) }
 
@@ -61,5 +92,3 @@ var (
 	ErrInvalidSystemRefreshToken = usecase.ErrInvalidSystemRefreshToken
 	ErrSystemRefreshTokenExpired = usecase.ErrSystemRefreshTokenExpired
 )
-
-func NewSigningKeys(d SigningKeyDeps) *SigningKeys { return usecase.NewSigningKeys(d) }
