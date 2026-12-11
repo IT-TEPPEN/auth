@@ -1,7 +1,7 @@
 # ADR-001: API Versioning Strategy
 
 ## Status
-Accepted（OIDC のエンドポイントのパスは ADR-010、認証アプリ自身の API のパスは ADR-018 で置き換え）
+Accepted（OIDC のエンドポイントのパスは ADR-010、認証アプリ自身の API のパスは ADR-018、互換性の方針は ADR-017 で置き換え）
 
 ## Context
 OIDC認証アプリケーションのAPIエンドポイントにおいて、将来的な機能追加や仕様変更に対応するため、バージョニング戦略を決定する必要がある。
