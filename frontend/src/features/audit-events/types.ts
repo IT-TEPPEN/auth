@@ -26,25 +26,8 @@ export type TAuditEventPage = {
   next_cursor: string | null;
 };
 
-// The conditions as entered on the screen; empty strings mean "any".
-export type TAuditEventFilter = {
-  from: string; // yyyy-mm-dd, the start of the day in the browser's time zone
-  to: string; // yyyy-mm-dd, inclusive
-  actor_type: string;
-  actor_id: string;
-  action: string;
-  target_type: string;
-  target_id: string;
-  result: string;
-};
-
-export const emptyFilter: TAuditEventFilter = {
-  from: "",
-  to: "",
-  actor_type: "",
-  actor_id: "",
-  action: "",
-  target_type: "",
-  target_id: "",
-  result: "",
-};
+// The query parameters of GET /api/v3/audit-events, without the cursor. from and to are RFC 3339;
+// from is included and to is not.
+export type TAuditEventParams = Partial<
+  Record<"from" | "to" | "actor_type" | "actor_id" | "action" | "target_type" | "target_id" | "result", string>
+>;

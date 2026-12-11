@@ -2,10 +2,9 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { renderApp } from "@/test/render";
-import { auditEventQuery } from "./requests";
-import { emptyFilter } from "./types";
+import { queryToParams } from "./query";
 
-const rows = () => screen.getAllByRole("row").slice(1);
+const rows = () => screen.getAllByRole("row").filter((r) => within(r).queryByRole("button", { name: "詳細を開く" }));
 
 // The admin screen of the audit log (ADR-012 §4).
 describe("audit log screen", () => {
@@ -25,17 +24,27 @@ describe("audit log screen", () => {
     expect(screen.queryByRole("button", { name: "さらに読み込む" })).toBeNull();
   });
 
-  it("filters by action and result", async () => {
+  it("filters by result from the search bar", async () => {
     renderApp("/admin/audit-events", "admin");
     const user = userEvent.setup();
     await screen.findByText("users:deactivate");
 
-    await user.type(screen.getByLabelText("操作"), "auth:");
-    await user.selectOptions(screen.getByLabelText("結果"), "failure");
-    await user.click(screen.getByRole("button", { name: "絞り込む" }));
+    await user.click(screen.getByPlaceholderText("言葉で探す、または列を選ぶ"));
+    await user.click(document.getElementById("teppen:react-ui:select-box:option:result")!);
+    await user.click(screen.getByLabelText("失敗"));
+    await user.click(screen.getByRole("button", { name: "追加" }));
 
     await waitFor(() => expect(rows()).toHaveLength(1));
     expect(within(rows()[0]).getByText("失敗（incorrect_password）")).toBeTruthy();
+  });
+
+  it("shows what was recorded under a row when it is opened", async () => {
+    renderApp("/admin/audit-events", "admin");
+    const user = userEvent.setup();
+    await screen.findByText("users:deactivate");
+
+    await user.click(within(rows()[0]).getByRole("button", { name: "詳細を開く" }));
+    expect(await screen.findByText("リクエスト ID")).toBeTruthy();
   });
 
   it("tells a user who is not an admin that they may not read it", async () => {
@@ -62,13 +71,39 @@ describe("audit log screen", () => {
   });
 });
 
-describe("audit event query", () => {
-  it("sends a day as its start to the start of the next day, and leaves out empty conditions", () => {
-    const q = new URLSearchParams(auditEventQuery({ ...emptyFilter, from: "2026-12-01", to: "2026-12-01", action: " users: " }, "YjE6NDI"));
-    expect(new Date(q.get("to")!).getTime() - new Date(q.get("from")!).getTime()).toBe(24 * 60 * 60 * 1000);
-    expect(new Date(q.get("from")!).getHours()).toBe(0);
-    expect(q.get("action")).toBe("users:");
-    expect(q.get("cursor")).toBe("YjE6NDI");
-    expect(q.has("result")).toBe(false);
+describe("the table's conditions as the API's parameters", () => {
+  const and = (filters: Parameters<typeof queryToParams>[0]["filters"]) => queryToParams({ filters, filterMode: "and", sorts: [] });
+
+  it("sends the period as from and to, one choice and text as they are", () => {
+    const from = new Date("2026-12-01T00:00:00+09:00");
+    const to = new Date("2026-12-02T00:00:00+09:00");
+    expect(
+      and([
+        { key: "occurred_at", operator: "gte", value: from },
+        { key: "occurred_at", operator: "lt", value: to },
+        { key: "result", operator: "in", value: ["failure"] },
+        { key: "action", operator: "eq", value: " users: " },
+      ])
+    ).toEqual({ params: { from: from.toISOString(), to: to.toISOString(), result: "failure", action: "users:" } });
+  });
+
+  it("names what the API cannot take", () => {
+    expect(and([{ key: "result", operator: "in", value: ["failure", "denied"] }])).toHaveProperty("problem");
+    expect(
+      and([
+        { key: "action", operator: "eq", value: "a" },
+        { key: "action", operator: "eq", value: "b" },
+      ])
+    ).toHaveProperty("problem");
+    expect(
+      queryToParams({
+        filters: [
+          { key: "action", operator: "eq", value: "a" },
+          { key: "result", operator: "in", value: ["failure"] },
+        ],
+        filterMode: "or",
+        sorts: [],
+      })
+    ).toHaveProperty("problem");
   });
 });

@@ -21,10 +21,15 @@ test("an admin reads the audit log and downloads it as CSV", async ({ page }) =>
   await page.getByRole("link", { name: "監査ログ" }).click();
   await expect(page.getByText("users:deactivate")).toBeVisible();
 
-  await page.getByLabel("結果").selectOption("failure");
-  await page.getByRole("button", { name: "絞り込む" }).click();
+  await page.getByPlaceholder("言葉で探す、または列を選ぶ").click();
+  await page.locator('[id="teppen:react-ui:select-box:option:result"]').click();
+  await page.getByLabel("失敗").check();
+  await page.getByRole("button", { name: "追加" }).click();
   await expect(page.getByText("失敗（incorrect_password）")).toBeVisible();
   await expect(page.getByText("users:deactivate")).toBeHidden();
+
+  await page.getByRole("row").filter({ hasText: "失敗（incorrect_password）" }).getByRole("button", { name: "詳細を開く" }).click();
+  await expect(page.getByText("リクエスト ID")).toBeVisible();
 
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "CSV で書き出す" }).click();
