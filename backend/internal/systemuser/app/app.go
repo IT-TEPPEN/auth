@@ -55,8 +55,6 @@ type (
 	SetSystemUserActiveDeps    = usecase.SetSystemUserActiveDeps
 	SetSystemUserActiveInput   = usecase.SetSystemUserActiveInput
 	SetSystemUserActiveOutput  = usecase.SetSystemUserActiveOutput
-
-	SystemUserDetail = usecase.SystemUserDetail
 )
 
 func NewListSystemUsersUsecase(deps ListSystemUsersDeps) *ListSystemUsersUsecase {
@@ -93,10 +91,11 @@ func NewSetSystemUserActiveUsecase(deps SetSystemUserActiveDeps) *SetSystemUserA
 
 // Service holds the use cases that have not been split into one type each yet (ADR-007).
 type (
-	Service         = usecase.Service
-	Deps            = usecase.Deps
-	AccessKeyInput  = usecase.AccessKeyInput
-	IssuedAccessKey = usecase.IssuedAccessKey
+	Service          = usecase.Service
+	Deps             = usecase.Deps
+	SystemUserDetail = usecase.SystemUserDetail
+	AccessKeyInput   = usecase.AccessKeyInput
+	IssuedAccessKey  = usecase.IssuedAccessKey
 )
 
 func NewService(deps Deps) *Service { return usecase.NewService(deps) }

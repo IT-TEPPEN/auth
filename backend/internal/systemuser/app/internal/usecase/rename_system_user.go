@@ -11,18 +11,15 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/systemuser/domain"
 )
 
-// RenameSystemUserUsecase: an admin or a manager renames a system user (PATCH /api/v2/system-users/{id}).
-// Renaming to the same name records nothing.
-type RenameSystemUserUsecase struct {
-	deps    RenameSystemUserDeps
-	changer systemUserChanger
-}
+// RenameSystemUserUsecase: an admin or a manager renames a system user that is not deleted
+// (PATCH /api/v2/system-users/{id}). Renaming to the same name records nothing.
+type RenameSystemUserUsecase struct{ deps RenameSystemUserDeps }
 
 type RenameSystemUserDeps struct {
 	TransactorPort       port.TransactorPort
 	AuditLogPort         port.AuditLogPort
 	SystemUserRepository domain.SystemUserRepository
-	// Now defaults to time.Now in microseconds; tests replace it.
+	// Now defaults to microsecondNow; tests replace it.
 	Now func() time.Time
 }
 
@@ -33,36 +30,69 @@ type RenameSystemUserInput struct {
 }
 
 type RenameSystemUserOutput struct {
-	SystemUserDetail
+	SystemUser *domain.SystemUser
+	AccessKeys []*domain.AccessKey // not expired
 }
 
 func NewRenameSystemUserUsecase(deps RenameSystemUserDeps) *RenameSystemUserUsecase {
-	deps.Now = nowOrDefault(deps.Now)
-	return &RenameSystemUserUsecase{
-		deps:    deps,
-		changer: newSystemUserChanger(deps.TransactorPort, deps.AuditLogPort, deps.SystemUserRepository),
+	if deps.Now == nil {
+		deps.Now = microsecondNow
 	}
+	return &RenameSystemUserUsecase{deps: deps}
 }
 
+// Run checks the permission before the input, so that someone who may not change the system user
+// learns nothing from the validation errors.
 func (u *RenameSystemUserUsecase) Run(ctx context.Context, input RenameSystemUserInput) (_ RenameSystemUserOutput, err error) {
 	defer derrors.Wrap(&err, "systemuser.RenameSystemUserUsecase.Run")
-	systemUser, err := u.changer.change(ctx, input.Actor, input.SystemUserID, updateOp(input.SystemUserID),
-		func(ctx context.Context, systemUser *domain.SystemUser) (*audit.Event, error) {
-			name, err := domain.NewName(input.Name)
-			if err != nil {
-				return nil, err
-			}
-			if err := checkNameFree(ctx, u.deps.SystemUserRepository, name, systemUser.ID()); err != nil {
-				return nil, err
-			}
-			before := systemUser.Name().String()
-			if err := systemUser.Rename(name, u.deps.Now()); err != nil {
-				return nil, err
-			}
-			return changed(map[string]any{"name": before}, map[string]any{"name": systemUser.Name().String()}), nil
+	var systemUser *domain.SystemUser
+	err = u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
+		id, err := domain.NewID(input.SystemUserID)
+		if err != nil {
+			return ErrNotFound
+		}
+		// Find locks the system user until the transaction ends.
+		systemUser, err = u.deps.SystemUserRepository.Find(ctx, id)
+		if err != nil {
+			return err
+		}
+		if systemUser == nil || systemUser.IsDeleted() {
+			return ErrNotFound
+		}
+		if !mayChange(input.Actor, systemUser) {
+			return audit.DenyWith(ErrNotAllowedUpdate, actionUpdate, systemUserTarget(input.SystemUserID), nil)
+		}
+
+		name, err := domain.NewName(input.Name)
+		if err != nil {
+			return err
+		}
+		taken, err := u.deps.SystemUserRepository.NameTaken(ctx, name, systemUser.ID())
+		if err != nil {
+			return err
+		}
+		if taken {
+			return domain.ErrDuplicateName
+		}
+		before := systemUser.Name().String()
+		if err := systemUser.Rename(name, u.deps.Now()); err != nil {
+			return err
+		}
+		if err := u.deps.SystemUserRepository.Save(ctx, systemUser); err != nil {
+			return err
+		}
+
+		after := systemUser.Name().String()
+		if before == after {
+			return nil
+		}
+		return u.deps.AuditLogPort.Record(ctx, audit.Event{
+			Actor: input.Actor.Audit(), Action: actionUpdate, Target: systemUserTarget(input.SystemUserID), Result: audit.Success,
+			Details: map[string]any{"before": map[string]any{"name": before}, "after": map[string]any{"name": after}},
 		})
+	})
 	if err != nil {
 		return RenameSystemUserOutput{}, err
 	}
-	return RenameSystemUserOutput{newSystemUserDetail(systemUser, u.deps.Now())}, nil
+	return RenameSystemUserOutput{SystemUser: systemUser, AccessKeys: systemUser.AccessKeys(u.deps.Now())}, nil
 }

@@ -110,12 +110,20 @@ func (h *Handler) create(c *gin.Context) {
 	output, err := h.usecases.CreateSystemUserUsecase.Run(c, app.CreateSystemUserInput{
 		Actor: httpx.PrincipalOf(c), Name: httpx.Value(body, "username"), ApplicationURLs: httpx.ListValue(body, "application_urls"),
 	})
-	h.writeSystemUser(c, http.StatusCreated, &output.SystemUserDetail, err)
+	if err != nil {
+		errmap.Write(c, err)
+		return
+	}
+	h.writeSystemUser(c, http.StatusCreated, output.SystemUser, output.AccessKeys)
 }
 
 func (h *Handler) get(c *gin.Context) {
 	output, err := h.usecases.GetSystemUserUsecase.Run(c, app.GetSystemUserInput{SystemUserID: c.Param("id")})
-	h.writeSystemUser(c, http.StatusOK, &output.SystemUserDetail, err)
+	if err != nil {
+		errmap.Write(c, err)
+		return
+	}
+	h.writeSystemUser(c, http.StatusOK, output.SystemUser, output.AccessKeys)
 }
 
 func (h *Handler) rename(c *gin.Context) {
@@ -126,7 +134,11 @@ func (h *Handler) rename(c *gin.Context) {
 	output, err := h.usecases.RenameSystemUserUsecase.Run(c, app.RenameSystemUserInput{
 		Actor: httpx.PrincipalOf(c), SystemUserID: c.Param("id"), Name: httpx.Value(body, "username"),
 	})
-	h.writeSystemUser(c, http.StatusOK, &output.SystemUserDetail, err)
+	if err != nil {
+		errmap.Write(c, err)
+		return
+	}
+	h.writeSystemUser(c, http.StatusOK, output.SystemUser, output.AccessKeys)
 }
 
 func (h *Handler) remove(c *gin.Context) {
@@ -146,7 +158,11 @@ func (h *Handler) addURLs(c *gin.Context) {
 	output, err := h.usecases.AddApplicationURLsUsecase.Run(c, app.AddApplicationURLsInput{
 		Actor: httpx.PrincipalOf(c), SystemUserID: c.Param("id"), ApplicationURLs: urls,
 	})
-	h.writeSystemUser(c, http.StatusOK, &output.SystemUserDetail, err)
+	if err != nil {
+		errmap.Write(c, err)
+		return
+	}
+	h.writeSystemUser(c, http.StatusOK, output.SystemUser, output.AccessKeys)
 }
 
 func (h *Handler) removeURLs(c *gin.Context) {
@@ -157,7 +173,11 @@ func (h *Handler) removeURLs(c *gin.Context) {
 	output, err := h.usecases.RemoveApplicationURLsUsecase.Run(c, app.RemoveApplicationURLsInput{
 		Actor: httpx.PrincipalOf(c), SystemUserID: c.Param("id"), ApplicationURLs: urls,
 	})
-	h.writeSystemUser(c, http.StatusOK, &output.SystemUserDetail, err)
+	if err != nil {
+		errmap.Write(c, err)
+		return
+	}
+	h.writeSystemUser(c, http.StatusOK, output.SystemUser, output.AccessKeys)
 }
 
 // setActive takes 1 or 0 and refuses any other value, as PATCH /api/users/{id}/active/{is_active} does.
@@ -169,7 +189,11 @@ func (h *Handler) setActive(c *gin.Context) {
 	output, err := h.usecases.SetSystemUserActiveUsecase.Run(c, app.SetSystemUserActiveInput{
 		Actor: httpx.PrincipalOf(c), SystemUserID: c.Param("id"), Active: active,
 	})
-	h.writeSystemUser(c, http.StatusOK, &output.SystemUserDetail, err)
+	if err != nil {
+		errmap.Write(c, err)
+		return
+	}
+	h.writeSystemUser(c, http.StatusOK, output.SystemUser, output.AccessKeys)
 }
 
 func (h *Handler) addManager(c *gin.Context) {
@@ -178,7 +202,11 @@ func (h *Handler) addManager(c *gin.Context) {
 		return
 	}
 	detail, err := h.usecases.Service.AddManager(c, httpx.PrincipalOf(c), c.Param("id"), *httpx.IntValue(body, "user_id"))
-	h.writeSystemUser(c, http.StatusOK, detail, err)
+	if err != nil {
+		errmap.Write(c, err)
+		return
+	}
+	h.writeSystemUser(c, http.StatusOK, detail.SystemUser, detail.AccessKeys)
 }
 
 func (h *Handler) removeManager(c *gin.Context) {
@@ -187,7 +215,11 @@ func (h *Handler) removeManager(c *gin.Context) {
 		return
 	}
 	detail, err := h.usecases.Service.RemoveManager(c, httpx.PrincipalOf(c), c.Param("id"), userID)
-	h.writeSystemUser(c, http.StatusOK, detail, err)
+	if err != nil {
+		errmap.Write(c, err)
+		return
+	}
+	h.writeSystemUser(c, http.StatusOK, detail.SystemUser, detail.AccessKeys)
 }
 
 func bindURLs(c *gin.Context) ([]string, bool) {
@@ -259,13 +291,9 @@ func (h *Handler) removeKey(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-func (h *Handler) writeSystemUser(c *gin.Context, status int, detail *app.SystemUserDetail, err error) {
-	if err != nil {
-		errmap.Write(c, err)
-		return
-	}
-	response := systemUserBase(detail.SystemUser)
-	response["access_keys"] = accessKeys(detail.AccessKeys)
+func (h *Handler) writeSystemUser(c *gin.Context, status int, systemUser *domain.SystemUser, keys []*domain.AccessKey) {
+	response := systemUserBase(systemUser)
+	response["access_keys"] = accessKeys(keys)
 	c.JSON(status, response)
 }
 

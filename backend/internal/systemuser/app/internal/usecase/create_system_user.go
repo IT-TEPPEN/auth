@@ -20,7 +20,7 @@ type CreateSystemUserDeps struct {
 	TransactorPort       port.TransactorPort
 	AuditLogPort         port.AuditLogPort
 	SystemUserRepository domain.SystemUserRepository
-	// Now defaults to time.Now in microseconds; tests replace it.
+	// Now defaults to microsecondNow; tests replace it.
 	Now func() time.Time
 }
 
@@ -31,11 +31,14 @@ type CreateSystemUserInput struct {
 }
 
 type CreateSystemUserOutput struct {
-	SystemUserDetail
+	SystemUser *domain.SystemUser
+	AccessKeys []*domain.AccessKey // none yet
 }
 
 func NewCreateSystemUserUsecase(deps CreateSystemUserDeps) *CreateSystemUserUsecase {
-	deps.Now = nowOrDefault(deps.Now)
+	if deps.Now == nil {
+		deps.Now = microsecondNow
+	}
 	return &CreateSystemUserUsecase{deps: deps}
 }
 
@@ -59,8 +62,12 @@ func (u *CreateSystemUserUsecase) Run(ctx context.Context, input CreateSystemUse
 		if err != nil {
 			return err
 		}
-		if err := checkNameFree(ctx, u.deps.SystemUserRepository, name, id); err != nil {
+		taken, err := u.deps.SystemUserRepository.NameTaken(ctx, name, id)
+		if err != nil {
 			return err
+		}
+		if taken {
+			return domain.ErrDuplicateName
 		}
 		if systemUser, err = domain.NewSystemUser(id, name, owner, applicationURLs, u.deps.Now()); err != nil {
 			return err
@@ -76,5 +83,5 @@ func (u *CreateSystemUserUsecase) Run(ctx context.Context, input CreateSystemUse
 	if err != nil {
 		return CreateSystemUserOutput{}, err
 	}
-	return CreateSystemUserOutput{newSystemUserDetail(systemUser, u.deps.Now())}, nil
+	return CreateSystemUserOutput{SystemUser: systemUser, AccessKeys: systemUser.AccessKeys(u.deps.Now())}, nil
 }

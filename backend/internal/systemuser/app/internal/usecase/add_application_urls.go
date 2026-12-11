@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
@@ -11,19 +12,16 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/systemuser/domain"
 )
 
-// AddApplicationURLsUsecase: an admin or a manager adds application URLs to a system user
+// AddApplicationURLsUsecase: an admin or a manager adds application URLs to a system user that is not deleted
 // (POST /api/v2/system-users/{id}/application-urls). A change that leaves the URLs as they were
 // records nothing.
-type AddApplicationURLsUsecase struct {
-	deps    AddApplicationURLsDeps
-	changer systemUserChanger
-}
+type AddApplicationURLsUsecase struct{ deps AddApplicationURLsDeps }
 
 type AddApplicationURLsDeps struct {
 	TransactorPort       port.TransactorPort
 	AuditLogPort         port.AuditLogPort
 	SystemUserRepository domain.SystemUserRepository
-	// Now defaults to time.Now in microseconds; tests replace it.
+	// Now defaults to microsecondNow; tests replace it.
 	Now func() time.Time
 }
 
@@ -34,33 +32,64 @@ type AddApplicationURLsInput struct {
 }
 
 type AddApplicationURLsOutput struct {
-	SystemUserDetail
+	SystemUser *domain.SystemUser
+	AccessKeys []*domain.AccessKey // not expired
 }
 
 func NewAddApplicationURLsUsecase(deps AddApplicationURLsDeps) *AddApplicationURLsUsecase {
-	deps.Now = nowOrDefault(deps.Now)
-	return &AddApplicationURLsUsecase{
-		deps:    deps,
-		changer: newSystemUserChanger(deps.TransactorPort, deps.AuditLogPort, deps.SystemUserRepository),
+	if deps.Now == nil {
+		deps.Now = microsecondNow
 	}
+	return &AddApplicationURLsUsecase{deps: deps}
 }
 
+// Run checks the permission before the input, so that someone who may not change the system user
+// learns nothing from the validation errors.
 func (u *AddApplicationURLsUsecase) Run(ctx context.Context, input AddApplicationURLsInput) (_ AddApplicationURLsOutput, err error) {
 	defer derrors.Wrap(&err, "systemuser.AddApplicationURLsUsecase.Run")
-	systemUser, err := u.changer.change(ctx, input.Actor, input.SystemUserID, updateOp(input.SystemUserID),
-		func(_ context.Context, systemUser *domain.SystemUser) (*audit.Event, error) {
-			applicationURLs, err := domain.NewApplicationURLs(input.ApplicationURLs)
-			if err != nil {
-				return nil, err
-			}
-			before := urlStrings(systemUser)
-			if err := systemUser.AddApplicationURLs(applicationURLs, u.deps.Now()); err != nil {
-				return nil, err
-			}
-			return changed(map[string]any{"application_urls": before}, map[string]any{"application_urls": urlStrings(systemUser)}), nil
+	var systemUser *domain.SystemUser
+	err = u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
+		id, err := domain.NewID(input.SystemUserID)
+		if err != nil {
+			return ErrNotFound
+		}
+		// Find locks the system user until the transaction ends.
+		systemUser, err = u.deps.SystemUserRepository.Find(ctx, id)
+		if err != nil {
+			return err
+		}
+		if systemUser == nil || systemUser.IsDeleted() {
+			return ErrNotFound
+		}
+		if !mayChange(input.Actor, systemUser) {
+			return audit.DenyWith(ErrNotAllowedUpdate, actionUpdate, systemUserTarget(input.SystemUserID), nil)
+		}
+
+		applicationURLs, err := domain.NewApplicationURLs(input.ApplicationURLs)
+		if err != nil {
+			return err
+		}
+		before := urlStrings(systemUser)
+		if err := systemUser.AddApplicationURLs(applicationURLs, u.deps.Now()); err != nil {
+			return err
+		}
+		if err := u.deps.SystemUserRepository.Save(ctx, systemUser); err != nil {
+			return err
+		}
+
+		after := urlStrings(systemUser)
+		if slices.Equal(before, after) {
+			return nil
+		}
+		return u.deps.AuditLogPort.Record(ctx, audit.Event{
+			Actor: input.Actor.Audit(), Action: actionUpdate, Target: systemUserTarget(input.SystemUserID), Result: audit.Success,
+			Details: map[string]any{
+				"before": map[string]any{"application_urls": before}, "after": map[string]any{"application_urls": after},
+			},
 		})
+	})
 	if err != nil {
 		return AddApplicationURLsOutput{}, err
 	}
-	return AddApplicationURLsOutput{newSystemUserDetail(systemUser, u.deps.Now())}, nil
+	return AddApplicationURLsOutput{SystemUser: systemUser, AccessKeys: systemUser.AccessKeys(u.deps.Now())}, nil
 }

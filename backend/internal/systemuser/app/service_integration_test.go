@@ -224,6 +224,9 @@ func TestOnlyAdminOrOwnerMayChange(t *testing.T) {
 	if _, err := usecases.AddApplicationURLsUsecase.Run(ctx, app.AddApplicationURLsInput{Actor: other, SystemUserID: id, ApplicationURLs: []string{"https://x"}}); !errors.Is(err, app.ErrNotAllowedUpdate) {
 		t.Errorf("AddApplicationURLs: %v", err)
 	}
+	if _, err := usecases.RemoveApplicationURLsUsecase.Run(ctx, app.RemoveApplicationURLsInput{Actor: other, SystemUserID: id, ApplicationURLs: []string{"https://x"}}); !errors.Is(err, app.ErrNotAllowedUpdate) {
+		t.Errorf("RemoveApplicationURLs: %v", err)
+	}
 	if _, err := usecases.Service.IssueAccessKey(ctx, other, id, app.AccessKeyInput{Name: ptr("k")}); !errors.Is(err, app.ErrNotAllowedIssueKey) {
 		t.Errorf("IssueAccessKey: %v", err)
 	}
@@ -308,6 +311,12 @@ func TestDeletedSystemUser(t *testing.T) {
 	}
 	if _, err := usecases.RenameSystemUserUsecase.Run(ctx, app.RenameSystemUserInput{Actor: owner, SystemUserID: id, Name: "x"}); !errors.Is(err, app.ErrNotFound) {
 		t.Errorf("Rename: %v", err)
+	}
+	if _, err := usecases.AddApplicationURLsUsecase.Run(ctx, app.AddApplicationURLsInput{Actor: owner, SystemUserID: id, ApplicationURLs: []string{"https://x"}}); !errors.Is(err, app.ErrNotFound) {
+		t.Errorf("AddApplicationURLs: %v", err)
+	}
+	if _, err := usecases.RemoveApplicationURLsUsecase.Run(ctx, app.RemoveApplicationURLsInput{Actor: owner, SystemUserID: id, ApplicationURLs: []string{"https://x"}}); !errors.Is(err, app.ErrNotFound) {
+		t.Errorf("RemoveApplicationURLs: %v", err)
 	}
 	if _, err := usecases.Service.IssueAccessKey(ctx, owner, id, app.AccessKeyInput{Name: ptr("k")}); !errors.Is(err, app.ErrNotFound) {
 		t.Errorf("IssueAccessKey: %v", err)
