@@ -19,11 +19,14 @@
 Go（`backend/go.mod` の版）、Node.js 22 以上、Docker、Make が要る。
 
 ```bash
-cp .env.example .env
-make docker-up   # PostgreSQL と pgAdmin（.devcontainer/docker-compose.yml）
+cp .env.example .env              # 必要なら値を変える
+set -a; . ./.env; set +a          # サーバーは .env を自分では読まないので、シェルに読み込む
+make docker-up                    # PostgreSQL（localhost:5493）と pgAdmin（.devcontainer/docker-compose.yml）
 make setup
 make dev
 ```
+
+DevContainer の中では、同じ設定がコンテナの環境変数で入っているので、`.env` は要らない。
 
 ### サービス
 
