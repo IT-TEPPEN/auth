@@ -58,7 +58,9 @@ type (
 	RotateSigningKeysInput   = usecase.RotateSigningKeysInput
 
 	GetStandardJWKSUsecase = usecase.GetStandardJWKSUsecase
+	GetStandardJWKSDeps    = usecase.GetStandardJWKSDeps
 	GetStandardJWKSOutput  = usecase.GetStandardJWKSOutput
+	PublishedKey           = usecase.PublishedKey
 )
 
 func NewKeepSigningKeysUsecase(d KeepSigningKeysDeps) *KeepSigningKeysUsecase {
@@ -71,7 +73,9 @@ func NewRevokeSigningKeyUsecase() *RevokeSigningKeyUsecase {
 func NewRotateSigningKeysUsecase() *RotateSigningKeysUsecase {
 	return usecase.NewRotateSigningKeysUsecase()
 }
-func NewGetStandardJWKSUsecase() *GetStandardJWKSUsecase { return usecase.NewGetStandardJWKSUsecase() }
+func NewGetStandardJWKSUsecase(d GetStandardJWKSDeps) *GetStandardJWKSUsecase {
+	return usecase.NewGetStandardJWKSUsecase(d)
+}
 
 func NewService(d Deps) *Service { return usecase.NewService(d) }
 
