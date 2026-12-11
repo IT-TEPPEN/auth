@@ -94,10 +94,36 @@ backend/
 
 - **1 つのユースケースを 1 つの型にする。** 型を見れば「誰が何をするか」「何を受け取り、何を返すか」「何の道具（ポート・リポジトリ）が要るか」が分かるようにする。道具を 1 つの箱にまとめると、どのユースケースが何を使うかが読めなくなる。
   - 名前は「何をするか」に `Usecase` を付ける（例：`ListSigningKeysUsecase`）。`app` の入り口には、ポート・エラー・入力と出力の型も並ぶので、ユースケースだと名前で分かるようにする。`usecase` パッケージは `internal` なので、外からは `app.ListSigningKeysUsecase` と読む（`usecase.ListSigningKeysUsecase` と書くのは入り口のファイルだけ）。
-  - 受け取るものは `...Input`、返すものは `...Output`、要る道具は `...Deps` にする。`Deps` は `d` というフィールドに持つ（監査ログの archtest が `<受け手>.d.<道具>.<メソッド>` の形で書き込みを見つけるため）。
+  - 受け取るものは `...Input`、返すものは `...Output`、要る道具は `...Deps` にする。`Deps` は `deps` というフィールドに持つ（監査ログの archtest が `<受け手>.deps.<道具>.<メソッド>` の形で書き込みを見つけるため。今は `d`。下の「名前の付け方」）。
   - メソッドは `Run` 1 つ。返すものがなければ `error` だけ、受け取るものがなければ `ctx` だけにする。
   - 1 つのファイルに 1 つのユースケースを置く。
 - 今ある `Service`（コンテキストのユースケースをまとめて持つ形）は、手を入れるときに少しずつこの形に移す。
+
+#### 名前の付け方
+
+読む人が、名前だけで「それが何か」を分かるようにする。短さより、使う場所で意味が分かることを優先する。今の名前からの移り方は `docs/naming-migration.md`。
+
+- **長さは、宣言から使う場所までの距離で決める。**
+  - パッケージの外に出る名前・構造体のフィールド・引数は、型と役割が分かる長さにする（例：`listSigningKeysUsecase`・`signingKeyRepository`）。
+  - 短い名前は、数行で使い終わる変数（`i`・`err`・`ok`）と受け手（`h`・`u` など）だけにする。
+  - 入れ物から取り出した変数には、中身の名前を付ける（例：`for _, listed := range output.Keys` の `listed`、`key := listed.Key` の `key`。`l`・`k` にしない）。
+  - `svc`・`out`・`g`・`store` のような、型も役割も表さない略語は使わない。
+- **道具の型は、名前の最後で種類が分かるようにする。**
+
+  ```
+  domain   <集約>Repository        集約を保存・読み出す      例：AccountRepository・SigningKeyRepository
+  app      <役割>Port              外に頼む契約              例：PasswordHasherPort・AuditLogPort
+  app      <何をするか>Usecase     ユースケース（上の決まり） 例：ListSigningKeysUsecase
+  infra    <技術><契約の名前>       ポート・リポジトリの実装  例：PostgresAccountRepository・Argon2PasswordHasher
+  ```
+
+  - リポジトリを `Repository` だけ、または `SignInAttempts` のような名詞だけにしない（コンテキストの外から見て、何のリポジトリか分からないため）。
+  - infra の実装の名前に `Port` は付けない。実装しているのが何かは、後ろの契約の名前で分かる。
+- **道具を持つフィールドの名前は、型の名前と同じにする。**
+  - ユースケースの `...Deps`：`SigningKeyRepository domain.SigningKeyRepository`、`AuditLogPort port.AuditLogPort`。同じ型を 2 つ持つときだけ、頭に役割を付ける（例：`AccessTokenCodecPort`・`RefreshTokenCodecPort`）。
+  - ユースケースが `...Deps` を持つフィールドは `deps`（`u.deps.SigningKeyRepository.LoadKeyRing(...)` と読む）。
+  - httpapi のハンドラーが持つユースケースも、型の名前にする（例：`listSigningKeysUsecase`）。
+  - archtest で確かめる（`...Deps` のフィールド名と型の名前、`deps`）。
 
 ### 2. 依存のルール
 
