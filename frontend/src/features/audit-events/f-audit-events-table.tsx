@@ -10,8 +10,8 @@ type TRow = Omit<TAuditEvent, "occurred_at"> & { occurred_at: Date; actor: strin
 
 const options = (labels: Record<string, string>) => Object.entries(labels).map(([value, label]) => ({ value, label }));
 
-// Only the conditions the API takes are offered: the period as from (以降) and to (より前), and one
-// value for each other column. The table's select columns filter only with "in".
+// Only the conditions the API takes are offered: the period as from (以降) and to (より前), one value
+// for each other column, and only AND.
 const cols: TServerSideColumn<TRow>[] = [
   {
     key: "occurred_at",
@@ -21,7 +21,7 @@ const cols: TServerSideColumn<TRow>[] = [
     filterOperators: ["gte", "lt"],
   },
   { key: "actor", type: "string", label: "誰が" },
-  { key: "actor_type", type: "select", label: "誰が（種類）", options: options(actorTypeLabels), filterOperators: ["in"] },
+  { key: "actor_type", type: "select", label: "誰が（種類）", options: options(actorTypeLabels), filterOperators: ["eq"] },
   { key: "actor_id", type: "string", label: "誰が（ID）", filterOperators: ["eq"] },
   {
     key: "action",
@@ -36,7 +36,7 @@ const cols: TServerSideColumn<TRow>[] = [
     type: "select",
     label: "対象（種類）",
     options: targetTypes.map((t) => ({ value: t, label: t })),
-    filterOperators: ["in"],
+    filterOperators: ["eq"],
   },
   { key: "target_id", type: "string", label: "対象（ID）", filterOperators: ["eq"] },
   {
@@ -45,14 +45,14 @@ const cols: TServerSideColumn<TRow>[] = [
     label: "結果",
     options: options(resultLabels),
     render: (v, row) => `${resultLabels[v as TAuditEvent["result"]] ?? v}${row.reason ? `（${row.reason}）` : ""}`,
-    filterOperators: ["in"],
+    filterOperators: ["eq"],
   },
   { key: "ip", type: "string", label: "IP" },
 ];
 
 const initialCondition = {
   hiddenColumns: ["actor_type", "actor_id", "target_type", "target_id"],
-  columnWidths: { occurred_at: 180, actor: 240, action: 190, target: 220, result: 180, ip: 120 },
+  columnWidths: { occurred_at: 200, actor: 240, action: 190, target: 220, result: 180, ip: 120 },
 };
 
 function Detail(props: { row: TRow }) {
@@ -101,6 +101,7 @@ export default function F_AuditEvents_Table() {
         cols={cols}
         initialCondition={initialCondition}
         columnSelector
+        filterModes={["and"]}
         onQueryChange={(query) => {
           const converted = queryToParams(query);
           if ("problem" in converted) {

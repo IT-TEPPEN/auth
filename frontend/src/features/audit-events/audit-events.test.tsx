@@ -29,9 +29,9 @@ describe("audit log screen", () => {
     const user = userEvent.setup();
     await screen.findByText("users:deactivate");
 
-    await user.click(screen.getByPlaceholderText("言葉で探す、または列を選ぶ"));
+    await user.click(screen.getByPlaceholderText("列を選んで絞り込む"));
     await user.click(document.getElementById("teppen:react-ui:select-box:option:result")!);
-    await user.click(screen.getByLabelText("失敗"));
+    await user.click(screen.getByRole("radio", { name: "失敗" }));
     await user.click(screen.getByRole("button", { name: "追加" }));
 
     await waitFor(() => expect(rows()).toHaveLength(1));
@@ -74,36 +74,25 @@ describe("audit log screen", () => {
 describe("the table's conditions as the API's parameters", () => {
   const and = (filters: Parameters<typeof queryToParams>[0]["filters"]) => queryToParams({ filters, filterMode: "and", sorts: [] });
 
-  it("sends the period as from and to, one choice and text as they are", () => {
+  it("sends the period as from and to, and the other values as they are", () => {
     const from = new Date("2026-12-01T00:00:00+09:00");
     const to = new Date("2026-12-02T00:00:00+09:00");
     expect(
       and([
         { key: "occurred_at", operator: "gte", value: from },
         { key: "occurred_at", operator: "lt", value: to },
-        { key: "result", operator: "in", value: ["failure"] },
+        { key: "result", operator: "eq", value: "failure" },
         { key: "action", operator: "eq", value: " users: " },
       ])
     ).toEqual({ params: { from: from.toISOString(), to: to.toISOString(), result: "failure", action: "users:" } });
   });
 
   it("names what the API cannot take", () => {
-    expect(and([{ key: "result", operator: "in", value: ["failure", "denied"] }])).toHaveProperty("problem");
     expect(
       and([
         { key: "action", operator: "eq", value: "a" },
         { key: "action", operator: "eq", value: "b" },
       ])
-    ).toHaveProperty("problem");
-    expect(
-      queryToParams({
-        filters: [
-          { key: "action", operator: "eq", value: "a" },
-          { key: "result", operator: "in", value: ["failure"] },
-        ],
-        filterMode: "or",
-        sorts: [],
-      })
     ).toHaveProperty("problem");
   });
 });
