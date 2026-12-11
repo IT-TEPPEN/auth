@@ -62,9 +62,9 @@ func auditUses(f *ast.File) map[string]auditUse {
 			field, method, ok := dependencyCall(call)
 			switch {
 			case !ok:
-			case field == "Audit" && method == "Record":
+			case auditFields[field] && method == "Record":
 				u.records = true
-			case field != "Audit" && writeMethod.MatchString(method):
+			case !auditFields[field] && writeMethod.MatchString(method):
 				u.writes = true
 			}
 			return true
@@ -76,7 +76,12 @@ func auditUses(f *ast.File) map[string]auditUse {
 	return out
 }
 
-// dependencyCall matches <x>.d.<field>.<method>(...), a call on the service's dependencies.
+// auditFields name the audit log among the dependencies. Audit and d are the names before ADR-007's
+// naming rules; they go when docs/naming-migration.md is done.
+var auditFields = map[string]bool{"Audit": true, "AuditLogPort": true}
+
+// dependencyCall matches <x>.deps.<field>.<method>(...) (or <x>.d.…), a call on the use case's
+// dependencies.
 func dependencyCall(call *ast.CallExpr) (field, method string, ok bool) {
 	sel, ok := call.Fun.(*ast.SelectorExpr)
 	if !ok {
@@ -87,7 +92,7 @@ func dependencyCall(call *ast.CallExpr) (field, method string, ok bool) {
 		return "", "", false
 	}
 	deps, ok := dep.X.(*ast.SelectorExpr)
-	if !ok || deps.Sel.Name != "d" {
+	if !ok || (deps.Sel.Name != "deps" && deps.Sel.Name != "d") {
 		return "", "", false
 	}
 	if _, ok := deps.X.(*ast.Ident); !ok {
@@ -159,13 +164,20 @@ func (s *Service) Forgotten(ctx context.Context) error { return s.d.Sites.Delete
 func (s *Service) Exempted(ctx context.Context) error  { return s.d.Sites.Create(ctx, x) }
 func (s *Service) ReadOnly(ctx context.Context) error  { _, err := s.d.Sites.Find(ctx, id); return err }
 func helper(s *Service) error                           { return s.d.Organizations.Save(ctx, h) }
+func (u *XUsecase) Run(ctx context.Context) error {
+	if err := u.deps.SiteRepository.Delete(ctx, id); err != nil {
+		return err
+	}
+	return u.deps.AuditLogPort.Record(ctx, e)
+}
+func (u *YUsecase) Run(ctx context.Context) error { return u.deps.SiteRepository.Create(ctx, x) }
 `, parser.SkipObjectResolution)
 	if err != nil {
 		t.Fatal(err)
 	}
 	exempt := map[string]string{"Service.Exempted": "x", "Service.ReadOnly": "x", "Service.Recorded": "x"}
 	unrecorded, stale := auditViolations(auditUses(f), exempt)
-	if want := []string{"Service.Forgotten", "helper"}; !slices.Equal(unrecorded, want) {
+	if want := []string{"Service.Forgotten", "YUsecase.Run", "helper"}; !slices.Equal(unrecorded, want) {
 		t.Errorf("unrecorded = %v, want %v", unrecorded, want)
 	}
 	if want := []string{"Service.ReadOnly", "Service.Recorded"}; !slices.Equal(stale, want) {
