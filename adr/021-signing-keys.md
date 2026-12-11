@@ -98,16 +98,7 @@ ADR-018 の形（`/api/v3`、RFC 9457 のエラー、`openapi.json`、監査ロ�
 
 失効と入れ替えは、監査ログに残す。画面は API のあとに足す。
 
-### 7. 進め方
-
-| PR | 中身 |
-| --- | --- |
-| K4-1 | この ADR（文書だけ） |
-| K4-2 | KMS のポートと、環境変数の鍵の実装、本番での起動の拒否 |
-| K4-3 | AWS KMS の実装 |
-| K4-4a | 鍵のドメインモデル（予定の時刻と状態、鍵の束のルール。`session` コンテキスト）、新しいテーブル、保存と読み出し、足りない鍵を作るユースケース |
-| K4-4b | つなぐ：標準形式の鍵（K3-2 の `StandardKeys`）の実装（1 分ごとの読み直し）、標準形式の JWKS、`cmd/server` で KMS の実装を選ぶ |
-| K4-5 | 管理者の操作と監査ログ |
+### 7. テーブル
 
 鍵は `signing_keys` を変えず、新しいテーブルに置く（前の版に戻す試験〔ADR-014〕で困らないように）。
 
@@ -122,7 +113,7 @@ ADR-018 の形（`/api/v3`、RFC 9457 のエラー、`openapi.json`、監査ロ�
                ├─▶ 鍵を失効させる       RevokeSigningKeyUsecase   POST /api/v3/signing-keys/{kid}/revoke K4-5
                └─▶ 次の鍵を今すぐ使う   RotateSigningKeysUsecase  POST /api/v3/signing-keys/rotate       K4-5
    ほかのアプリ ───▶ 公開鍵を取る        GetStandardJWKSUsecase    GET  /.well-known/jwks.json            B1
-   サーバー自身 ───▶ 鍵を切らさない      KeepSigningKeysUsecase    起動時と 1 分ごと                      K4-4a（済）
+   サーバー自身 ───▶ 鍵を切らさない      KeepSigningKeysUsecase    起動時と 1 分ごと                      K4-4a
 
  鍵を使う、ほかのトラックのユースケース（入り口はそれぞれのトラックで作る）
 
@@ -167,6 +158,10 @@ ADR-018 の形（`/api/v3`、RFC 9457 のエラー、`openapi.json`、監査ロ�
 
 - 誰が：サーバー自身（監査ログの actor は `system`）。起動時と 1 分ごと。
 - 起きること：3 のとおり。足りない鍵（最初の鍵、次の鍵が署名を始めたあとの新しい次の鍵）を、1 台だけが作る。
+
+## Implementation Notes
+
+作業の単位と順番、進み具合は [docs/roadmap.md](../docs/roadmap.md) の K4。
 
 ## Consequences
 

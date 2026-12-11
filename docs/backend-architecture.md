@@ -36,12 +36,16 @@ backend/
     │   ├── app/         app.go、internal/: port（トランザクション）・usecase
     │   ├── infra/       infra.go、internal/: postgres
     │   └── httpapi/     httpapi.go、internal/: handler・errmap（USU）
+    ├── audit/           監査ログ（ADR-012）: ほかのコンテキストの書き込み口、一覧と CSV（/api/v3/audit-events）
     ├── platform/        技術的な共通部品（業務の知識は持たない）
     │   ├── config/      設定（環境変数）
     │   ├── database/    接続、マイグレーション（migrations/）、トランザクション
     │   ├── httpx/       ルーターの土台、リクエストの形の確認（FastAPI と同じ 422）、Cookie、エラーの書き出し。
     │   │                Python 版のフレームワーク（FastAPI・Starlette）と同じ答え方（CORS、404・405、末尾の / の転送、本文の読み込み、500、/docs・/openapi.json）
     │   ├── mail/        SMTP でのメール送信
+    │   ├── logging/     構造化ログ（log/slog。ADR-012 の 5）
+    │   ├── audit/       監査ログの 1 件の形（Event）と、権限がなく断った操作の印（Deny）。ADR-012
+    │   ├── principal/   リクエストの利用者（ユーザー・システムユーザー・未サインイン。ADR-019）
     │   ├── kms/         エンベロープ暗号（データ鍵を KMS の鍵で暗号化する。ADR-021 の 5）。コンテキストの infra は Envelope だけを使う
     │   │   ├── local/   開発・テスト用のマスター鍵（KMS の実装。選ぶのは cmd/server だけ）
     │   │   └── awskms/  本番のマスター鍵（AWS KMS。選ぶのは cmd/server だけ）
@@ -53,35 +57,26 @@ backend/
 
 ## 依存のルール
 
-ADR-007 の表のとおり。`internal/archtest` が `go test ./...` で確かめる。
+決まりは ADR-007 の 2（依存）と 3（ドメインモデル）。`internal/archtest` が `go test ./...` で確かめる。ここでは、今のコードでどこがつながっているかの例だけを書く。
 
-- `domain` は標準ライブラリだけを使う。`app` も外部のライブラリは使わない（DB などのエラーで分岐できないようにするため）
-- コンテキストどうしは import しない。必要なときは、使う側にポートを置き、`cmd/server` でつなぐ
-  - 例: session はトークンに氏名や組織を入れるため、`session/app` の `SubjectReader` ポートを持ち、`cmd/server/subjects.go` が account と organization のユースケースでつなぐ
-  - 例: account のハンドラーは、サインイン後にトークンを発行するため、`account/httpapi` の `SessionStarter` ポートを持ち、session のハンドラーがそれを満たす
-- 保存済みの値から作り直す関数（`Restore...`、値を確かめない）は、同じコンテキストの `infra`（と domain の中）だけが呼ぶ
-- domain の外では、domain の型を `domain.X{...}` で直接作らない（ファクトリーを使う）。すべてのフィールドが公開されている入れ物の型（入力・保存用・読み取り用の値）と、エラーと一緒に返すゼロ値（`return domain.X{}, err`）は除く
-- domain の値は、基本型の名前付け（`type X string`）にしない（非公開のフィールドを持つ構造体にする）。結果や種類を表す列挙だけは、archtest に理由を書いて許す
+- session はトークンに氏名や組織を入れるため、`session/app` の `SubjectReader` ポートを持ち、`cmd/server/subjects.go` が account と organization のユースケースでつなぐ
+- account のハンドラーは、サインイン後にトークンを発行するため、`account/httpapi` の `SessionStarter` ポートを持ち、session のハンドラーがそれを満たす
+- 監査ログは、記録する側の `app` が `AuditLog` のポートを持ち、`cmd/server` が audit の書き込み口をつなぐ
 
 ## 層の中
 
-ADR-007 の「1.1 層の中」のとおり。どの層も、入り口（`domain.go`・`app.go`・`infra.go`・`httpapi.go`）と `internal/` の下のパッケージに分ける。
-`internal/` の下は Go の決まりでその層の外から import できないので、ほかの層は入り口で公開したものだけを使う。
-中の依存の向き（domain は `value ← model ← それ以外`、app は `port ← usecase`、httpapi は `errmap ← handler`、infra は互いに import しない）は archtest で確かめる。
+ADR-007 の「1.1 層の中」のとおり（入り口と `internal/`、中の依存の向き）。
 
 ## ドメインモデル
 
-- エンティティと値オブジェクトのフィールドは非公開。値は getter で読み、状態はメソッドでだけ変わる
-- 作る関数は、値を確かめる「新規作成」と、リポジトリが使う「`Restore...`」だけ
-- 値オブジェクトは `value`、エンティティ（`ID()` を持つ）は `model` に置く（ADR-007 の基準。archtest で確かめる）
-  - account の `value`: ID・メールアドレス・パスワード・ハッシュ・社員番号・氏名・PHS 番号・組織の ID・6 桁の検証コード・トークンの値と用途・サインインの失敗の理由・ユーザー情報（`Profile`）・送り元・サインインの試行の記録
-  - account の `model`: アカウント、検証コード（ID はアカウントの ID）、パスワード設定用トークン（ID はトークンの値）
-  - session の `value`: アカウントの ID・セッションを区別する値・トークンの宛先・この 3 つの組（`RefreshSessionID`）・トークンの持ち主（`Subject`）
-  - session の `model`: リフレッシュセッション（ID は `RefreshSessionID`）、一時トークン（ID は値のハッシュ）
-  - systemuser の `model`: システムユーザー（集約のルート）と、その中のアクセスキー。決まり（削除したら変えられない、期限内のアクセスキーがあれば削除できない、期限切れのアクセスキーは無いものとして扱う、有効で期限内のキーだけでサインインできる）は `SystemUser` が持つ。名前の一意性はシステムユーザーをまたぐので、リポジトリと一意インデックスで守る
-  - サインインの試行に記録するメールアドレスだけは、入力されたままの文字列にする（存在しない値や形式が正しくない値も記録するため）
-- ID は値オブジェクト（`value.ID`）。「1 以上」という決まりはここだけにある。エンティティを作る前に払い出し（`Repository.NextID`、DB のシーケンス）、エンティティは `IsZero` で払い出し済みかを確かめる
-- 複数の値にまたがる入力の確かめ方（サインアップ、管理者が作るユーザー、新しいパスワード）は `value` にあり、ユースケースはそれを呼ぶだけ
+作り方の決まりは ADR-007 の 1.1（domain について）と 3。今のコードで、何がどこにあるか：
+
+- account の `value`: ID・メールアドレス・パスワード・ハッシュ・社員番号・氏名・PHS 番号・組織の ID・6 桁の検証コード・トークンの値と用途・サインインの失敗の理由・ユーザー情報（`Profile`）・送り元・サインインの試行の記録
+- account の `model`: アカウント、検証コード（ID はアカウントの ID）、パスワード設定用トークン（ID はトークンの値）
+- session の `value`: アカウントの ID・セッションを区別する値・トークンの宛先・この 3 つの組（`RefreshSessionID`）・トークンの持ち主（`Subject`）
+- session の `model`: リフレッシュセッション（ID は `RefreshSessionID`）、一時トークン（ID は値のハッシュ）
+- systemuser の `model`: システムユーザー（集約のルート）と、その中のアクセスキー。決まり（削除したら変えられない、期限内のアクセスキーがあれば削除できない、期限切れのアクセスキーは無いものとして扱う、有効で期限内のキーだけでサインインできる）は `SystemUser` が持つ。名前の一意性はシステムユーザーをまたぐので、リポジトリと一意インデックスで守る
+- サインインの試行に記録するメールアドレスだけは、入力されたままの文字列にする（存在しない値や形式が正しくない値も記録するため）
 - `Account` は、資格情報（`credential`）・ロックの状態（`lockState`）・ユーザー情報（`Profile`）を名前付きのフィールドで持つ。埋め込みは使わない
 - リポジトリは、`Snapshot()`（保存する値）と `RestoreAccount`（作り直し）で、エンティティの中身に触れずに読み書きする
 
@@ -98,17 +93,14 @@ ADR-007 の「1.1 層の中」のとおり。どの層も、入り口（`domain.
 
 ## エラー
 
-- `domain` と `app` は、HTTP と関係のないエラーを返す（入力の誤りは、項目名と理由を持つ `ValidationError`）
-- 各コンテキストの `httpapi` が、自分のエラーを API の契約（Python 版と同じステータス・コード・メッセージ）に変換する。エラーコードは `httpapi` にだけ書く
-- [ADR-008](../adr/008-error-handling.md) のとおり、エラーは意味（値と型）で分ける。app が判別するのは domain と app 自身のエラーだけ。infra は想定した失敗を domain のエラーに翻訳する
-- infra のアダプターとユースケースの公開メソッドは、`defer derrors.Wrap(&err, "<コンテキスト>.<型>.<メソッド>")` で始める。500 のログに、ユースケースから元のエラーまでが 1 行で出る（archtest で確かめる）
+決まりは [ADR-008](../adr/008-error-handling.md)。応答の形（今の API と `/api/v3`）は [docs/api](./api/) の「エラーの形」。エラーコードは各コンテキストの `httpapi/internal/errmap` にだけある。
 
 ## テスト
 
 | 層 | テスト |
 | --- | --- |
 | `domain` | 単体テスト（データベースなし） |
-| `app` | `infra` と組み合わせた結合テスト（`-tags integration`、外部のテストパッケージ `app_test`） |
+| `app` | `infra` と組み合わせた結合テスト（`-tags integration`、外部のテストパッケージ `app_test`）。偽物（fake）を使う単体テストはまだ少ない（`docs/follow-ups.md`） |
 | `infra` | 結合テスト（Testcontainers の PostgreSQL） |
 | `httpapi`・`platform/httpx` | 単体テスト |
 | 依存 | `archtest` |

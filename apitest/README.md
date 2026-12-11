@@ -3,7 +3,7 @@
 認証 API を **HTTP だけで外から検証する** テスト集です。
 ほかのアプリ・ライブラリ（`fastauth`、react-auth など）との約束（応答の形、エラーのコードとメッセージ、Cookie、メール）を守れているかを確かめます。
 
-項目の追加はしてよく（比べるときは足された項目を外す。`support/helpers.py` の `original_user_fields` など）、項目の削除や意味の変更はメジャーの変更です（リポジトリの README の「バージョンの付け方」）。
+項目の追加はしてよく（比べるときは足された項目を外す。`support/helpers.py` の `original_user_fields` など）、項目の削除や意味の変更はメジャーの変更です（[docs/release.md](../docs/release.md) の「版の付け方」）。
 Testcontainers が、テストのたびに次のコンテナを自動で起動・破棄します。
 
 | コンテナ | 役割 |

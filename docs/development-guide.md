@@ -1,222 +1,101 @@
 # 開発ガイド
 
-## 開発環境のセットアップ
+開発環境の作り方、よく使うコマンド、テストの流し方。
+バックエンドの構成は [backend-architecture.md](./backend-architecture.md)、API と設定は [api](./api/)、リリースは [release.md](./release.md)。
 
-### VS Code DevContainer を使用（推奨）
+## 開発環境
 
-1. 必要なソフトウェア：
-   - [VS Code](https://code.visualstudio.com/)
-   - [Docker Desktop](https://www.docker.com/products/docker-desktop/)
-   - [Dev Containers拡張機能](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers)
+### VS Code DevContainer（推奨）
 
-2. セットアップ手順：
-   ```bash
-   git clone https://github.com/IT-TEPPEN/auth.git
-   cd auth
-   ```
+1. [VS Code](https://code.visualstudio.com/)・[Docker Desktop](https://www.docker.com/products/docker-desktop/)・[Dev Containers 拡張機能](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers) を入れる
+2. リポジトリをクローンし、VS Code で開く
+3. 「Dev Containers: Reopen in Container」を実行する（初回は数分かかる）
+4. `make setup`（依存関係）、`make dev`（サーバーと画面）
 
-3. VS Code でプロジェクトを開く
-4. コマンドパレット（Ctrl+Shift+P）を開く
-5. 「Dev Containers: Reopen in Container」を実行
-6. 初回は自動でセットアップが実行されます（数分かかります）
+コンテナの中では `APP_ENV=development`・`LOG_FORMAT=text` が設定されている。
 
-### 手動セットアップ
+### コンテナを使わない場合
+
+Go（`backend/go.mod` の版）、Node.js 22 以上、Docker、Make が要る。
 
 ```bash
-# 依存関係のインストール
+cp .env.example .env
+make docker-up   # PostgreSQL と pgAdmin（.devcontainer/docker-compose.yml）
 make setup
-
-# 開発サーバーの起動
 make dev
 ```
 
-## 利用可能なサービス
-
-開発環境では以下のサービスが利用できます：
+### サービス
 
 | サービス | URL | 説明 |
-|---------|-----|------|
-| フロントエンド | http://localhost:3000 | Reactアプリケーション |
-| バックエンドAPI | http://localhost:8080 | Go APIサーバー |
-| Swagger UI | http://localhost:8080/swagger/ | API文書 |
-| pgAdmin | http://localhost:8081 | データベース管理 |
+| --- | --- | --- |
+| 画面（Vite） | http://localhost:3000 | `/api` は Go のサーバーへ転送する（`API_TARGET` で変更） |
+| Go のサーバー | http://localhost:8080 | API。`/docs`・`/redoc`・`/openapi.json`、`/api/v3/openapi.json` で仕様書 |
+| pgAdmin | http://localhost:8054 | `admin@auth.local` / `admin` |
+| PostgreSQL | localhost:5493（コンテナの中からは `postgres:5432`） | DB `auth_db`、ユーザー `auth_user` / `auth_password` |
 
-### pgAdmin 接続情報
+配布するイメージ（`Dockerfile`）は、ポート 8000 で待ち受ける。
 
-- **URL**: http://localhost:8081
-- **Email**: admin@auth.local
-- **Password**: admin
-
-データベース接続設定：
-- **Host**: postgres
-- **Port**: 5432
-- **Database**: auth_db
-- **Username**: auth_user
-- **Password**: auth_password
-
-## 開発コマンド
+## コマンド
 
 ```bash
-# ヘルプを表示
-make help
-
-# 依存関係のセットアップ
-make setup
-
-# 開発サーバー起動（フロントエンド + バックエンド）
-make dev
-
-# バックエンドのみ起動
-make dev-backend
-
-# フロントエンドのみ起動
-make dev-frontend
-
-# フロントエンドを偽の API で起動（バックエンド不要。?mock-role= でサインイン状態を選ぶ）
-make dev-mock
-
-# 配布するイメージ（Go のサーバー + フロントエンド）をビルド
-make image
-
-# プロダクション用ビルド
-make build
-
-# テスト実行
-make test
-
-# リンター実行
+make help              # 一覧
+make setup             # 依存関係
+make dev               # サーバー（air でホットリロード）と画面
+make dev-backend       # サーバーだけ
+make dev-frontend      # 画面だけ
+make dev-mock          # 画面を偽の API で起動（バックエンド不要。?mock-role= でサインイン状態を選ぶ）
+make migrate           # マイグレーションだけを適用（DB_PG_* か DATABASE_URL）
+make test              # バックエンドの単体テスト（archtest を含む）と、画面の型チェック・単体テスト
+make test-integration  # バックエンドの結合テスト（Docker が必要）
 make lint
-
-# クリーンアップ
-make clean
-
-# Dockerサービス操作
-make docker-up
-make docker-down
-make docker-logs
+make build             # frontend/dist と bin/auth-server
+make image             # 配布するイメージ（Go のサーバー + 画面）
+make docker-up / docker-down / docker-logs
 ```
 
-## プロジェクト構造
+## テスト
 
-```
-auth/
-├── .devcontainer/           # DevContainer設定
-│   ├── devcontainer.json    # VS Code DevContainer設定
-│   ├── docker-compose.yml   # Docker Compose設定
-│   ├── Dockerfile           # 開発環境用Dockerfile
-│   └── init-db.sql          # データベース初期化スクリプト
-├── backend/                 # Go バックエンド（構成は ADR-007 と docs/backend-architecture.md）
-│   ├── cmd/server/          # エントリポイント、コンテキストの組み立て
-│   └── internal/
-│       ├── account/         # コンテキスト（domain・app・infra・httpapi）
-│       ├── session/         # コンテキスト
-│       ├── organization/    # コンテキスト
-│       ├── platform/        # 技術的な共通部品（設定、DB、マイグレーション、HTTP、メール）
-│       └── archtest/        # 依存のルールのテスト
-├── frontend/                # React フロントエンド
-│   ├── src/
-│   │   ├── components/      # Reactコンポーネント
-│   │   ├── pages/           # ページコンポーネント
-│   │   ├── hooks/           # カスタムフック
-│   │   ├── utils/           # ユーティリティ
-│   │   └── types/           # TypeScript型定義
-│   └── public/              # 静的ファイル
-├── docs/                    # ドキュメント
-├── scripts/                 # スクリプト
-├── Makefile                 # ビルド・開発コマンド
-└── README.md                # プロジェクト概要
-```
-
-## バックエンドの構成とテスト
-
-バックエンドは、境界づけられたコンテキストごとに層（domain・app・infra・httpapi）を分ける（[ADR-007](../adr/007-backend-package-structure.md)）。
-層の役割、依存のルール、どこで何を確かめるかは [backend-architecture.md](./backend-architecture.md) を参照。
+### バックエンド
 
 ```bash
-cd backend && go test ./...                          # 単体テストと依存のルール（archtest）
-cd backend && go test -tags integration ./...            # 結合テスト（Docker が必要）
+cd backend && go test ./...                      # 単体テストと依存のルール（archtest。ADR-007）
+cd backend && go test -tags integration ./...    # 結合テスト（Testcontainers の PostgreSQL）
 ```
 
-## 技術仕様
+層ごとに何をテストするかは [backend-architecture.md](./backend-architecture.md) の「テスト」。
 
-### バックエンド技術スタック
-- **Go 1.27** - プログラミング言語
-- **Gin** - Webフレームワーク
-- **PostgreSQL** - データベース
-- **JWT** - 認証トークン
-- **Swagger** - API文書化
+### 画面
 
-### フロントエンド技術スタック
-- **React 18** - UIフレームワーク
-- **TypeScript** - 型安全なJavaScript
-- **Vite** - ビルドツール
-- **Tailwind CSS** - CSSフレームワーク
-- **React Router** - ルーティング
-
-### 開発ツール
-- **Air** - Go ホットリロード
-- **ESLint** - JavaScript/TypeScript リンター
-- **Prettier** - コードフォーマッター
-
-## OIDC エンドポイント
-
-OIDC はまだ実装していない（予定と設計は [ADR-010](../adr/010-oidc-clients-and-api-authentication.md)）。今の API は [docs/api](./api/)。
-
-### 開発用エンドポイント
-- `GET /health`・`GET /api/health-check` - ヘルスチェック
-- `GET /docs`・`GET /redoc`・`GET /openapi.json` - API 文書
-
-## デバッグ・トラブルシューティング
-
-### よくある問題
-
-1. **ポートが使用中**: 他のプロセスがポート3000、8080、5432を使用している場合
-   ```bash
-   # ポート使用状況確認
-   lsof -i :3000
-   lsof -i :8080
-   lsof -i :5432
-   ```
-
-2. **Dockerサービスが起動しない**: Docker Desktopが起動していることを確認
-   ```bash
-   docker ps
-   make docker-up
-   ```
-
-3. **パッケージ依存関係エラー**:
-   ```bash
-   # 依存関係を再インストール
-   make clean
-   make setup
-   ```
-
-### ログの確認
+`frontend/` は偽の `/api`（[MSW](https://mswjs.io/)。`src/mocks`）を使うので、バックエンドなしで確かめられる。偽の API の応答（`src/mocks/fixtures.json`）は Go の API から取ったもの。
 
 ```bash
-# Dockerサービスのログ
-make docker-logs
-
-# 特定のサービスのログ
-docker-compose -f .devcontainer/docker-compose.yml logs postgres
-docker-compose -f .devcontainer/docker-compose.yml logs pgadmin
+cd frontend
+npm run dev:mock          # 偽の /api で画面を開く。?mock-role=admin|user|anonymous|unverified|uninitialized
+npm run dev               # 本物の API（既定は localhost:8080。API_TARGET で変更）につなぐ
+npm run lint && npm run typecheck
+npm test                  # Vitest。画面の単体テスト（偽の /api）
+npm run test:e2e          # Playwright。偽の /api の上で画面を通しで操作する
+# サーバーとデータベースまで通しで確かめる
+docker compose -f e2e/compose.yaml up -d --build --wait
+npm run test:e2e:stack
+docker compose -f e2e/compose.yaml down -v
 ```
 
-## 本番デプロイメント
-
-単一サーバーでのデプロイメント例：
+### ほかのアプリとの約束（apitest）
 
 ```bash
-# アプリケーションをビルド
-make build
-
-# 環境変数を設定
-export DATABASE_URL="postgres://user:pass@localhost:5432/auth_db?sslmode=require"
-export JWT_SECRET="your-production-secret"
-export APP_ENV="production"  # 既定。開発環境だけ development にする
-
-# サーバー起動
-./bin/auth-server
+docker build -t auth:local .
+cd apitest
+pip install -r requirements.txt
+pytest -n 4   # TARGET_IMAGE の既定は auth:local
 ```
 
-Go サーバーはAPIエンドポイントとReactアプリケーションの両方を配信します。
+書き方とフィクスチャは [apitest/README.md](../apitest/README.md)。
+
+## 困ったとき
+
+- **ポートが使われている**：`lsof -i :3000`（8080・8054・5493 も）で探して止める
+- **Docker のサービスが起動しない**：Docker Desktop が動いているか確かめ、`make docker-up`
+- **依存関係のエラー**：`make clean && make setup`
+- **ログを見る**：`make docker-logs`、または `docker-compose -f .devcontainer/docker-compose.yml logs postgres`
