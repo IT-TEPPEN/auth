@@ -40,4 +40,4 @@ func RestoreSite(id ID, url URL) *Site { return model.RestoreSite(id, url) }
 
 // Repositories (internal/repository)
 
-type Repository = repository.Repository
+type SiteRepository = repository.SiteRepository

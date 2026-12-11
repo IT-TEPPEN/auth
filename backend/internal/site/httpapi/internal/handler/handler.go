@@ -13,35 +13,35 @@ import (
 )
 
 type Handler struct {
-	svc           *app.Service
+	service       *app.Service
 	requireSignIn gin.HandlerFunc
 }
 
 // requireSignIn is the session context's middleware.
-func NewHandler(svc *app.Service, requireSignIn gin.HandlerFunc) *Handler {
-	return &Handler{svc: svc, requireSignIn: requireSignIn}
+func NewHandler(service *app.Service, requireSignIn gin.HandlerFunc) *Handler {
+	return &Handler{service: service, requireSignIn: requireSignIn}
 }
 
 // Every route needs sign-in, as in the Python version.
 func (h *Handler) Register(api *gin.RouterGroup) {
-	g := api.Group("", h.requireSignIn)
-	g.GET("/sites", h.list)
-	g.POST("/sites", h.add)
-	g.DELETE("/sites/:id", h.remove)
-	g.GET("/ogp", h.openGraph)
+	signedIn := api.Group("", h.requireSignIn)
+	signedIn.GET("/sites", h.list)
+	signedIn.POST("/sites", h.add)
+	signedIn.DELETE("/sites/:id", h.remove)
+	signedIn.GET("/ogp", h.openGraph)
 }
 
 func (h *Handler) list(c *gin.Context) {
-	sites, err := h.svc.List(c)
+	sites, err := h.service.List(c)
 	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
-	out := make([]gin.H, 0, len(sites))
-	for _, s := range sites {
-		out = append(out, siteResponse(s))
+	items := make([]gin.H, 0, len(sites))
+	for _, site := range sites {
+		items = append(items, siteResponse(site))
 	}
-	c.JSON(http.StatusOK, out)
+	c.JSON(http.StatusOK, items)
 }
 
 func (h *Handler) add(c *gin.Context) {
@@ -49,12 +49,12 @@ func (h *Handler) add(c *gin.Context) {
 	if !ok {
 		return
 	}
-	s, err := h.svc.Add(c, httpx.PrincipalOf(c), body["url"])
+	site, err := h.service.Add(c, httpx.PrincipalOf(c), body["url"])
 	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
-	c.JSON(http.StatusCreated, siteResponse(s))
+	c.JSON(http.StatusCreated, siteResponse(site))
 }
 
 func (h *Handler) remove(c *gin.Context) {
@@ -62,7 +62,7 @@ func (h *Handler) remove(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.svc.Delete(c, httpx.PrincipalOf(c), id); err != nil {
+	if err := h.service.Delete(c, httpx.PrincipalOf(c), id); err != nil {
 		errmap.Write(c, err)
 		return
 	}
@@ -74,17 +74,17 @@ func (h *Handler) openGraph(c *gin.Context) {
 	if !ok {
 		return
 	}
-	og, err := h.svc.OpenGraph(c, url)
+	openGraph, err := h.service.OpenGraph(c, url)
 	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
 	// ResponseOgpSchema in the Python version (og:type is read but not returned).
 	c.JSON(http.StatusOK, gin.H{"open_graph": gin.H{
-		"title": og.Title, "description": og.Description, "image": og.Image, "site_name": og.SiteName,
+		"title": openGraph.Title, "description": openGraph.Description, "image": openGraph.Image, "site_name": openGraph.SiteName,
 	}})
 }
 
-func siteResponse(s *domain.Site) gin.H {
-	return gin.H{"id": s.ID().Int64(), "url": s.URL().String()}
+func siteResponse(site *domain.Site) gin.H {
+	return gin.H{"id": site.ID().Int64(), "url": site.URL().String()}
 }

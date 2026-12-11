@@ -191,7 +191,10 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		return nil, fmt.Errorf("期限切れの一時トークンを削除できません: %w", err)
 	}
 
-	sites := siteapp.NewService(siteapp.Deps{Tx: db, Audit: auditLog, Sites: siteinfra.NewSites(db), Pages: siteinfra.NewPageReader()})
+	sites := siteapp.NewService(siteapp.Deps{
+		TransactorPort: db, AuditLogPort: auditLog,
+		SiteRepository: siteinfra.NewPostgresSiteRepository(db), PageReaderPort: siteinfra.NewOGPPageReader(),
+	})
 	auditEvents := auditapp.NewService(auditapp.Deps{
 		Events: auditinfra.NewReader(db), Audit: auditLog, Users: userDirectory{accounts: accounts},
 	})

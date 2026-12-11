@@ -47,16 +47,16 @@ func TestOpenGraph(t *testing.T) {
 		w.Write([]byte(page))
 	}))
 	defer srv.Close()
-	r := NewReader()
+	reader := NewOGPPageReader()
 
-	og, err := r.OpenGraph(context.Background(), site(t, srv.URL+"/ok"))
+	og, err := reader.OpenGraph(context.Background(), site(t, srv.URL+"/ok"))
 	if err != nil || og.Title == nil {
 		t.Errorf("ok: %+v, %v", og, err)
 	}
-	if _, err := r.OpenGraph(context.Background(), site(t, srv.URL+"/missing")); !errors.Is(err, app.ErrPageUnavailable) {
+	if _, err := reader.OpenGraph(context.Background(), site(t, srv.URL+"/missing")); !errors.Is(err, app.ErrPageUnavailable) {
 		t.Errorf("404: %v", err)
 	}
-	if _, err := r.OpenGraph(context.Background(), site(t, "http://no-such-host.invalid/")); !errors.Is(err, app.ErrPageUnavailable) {
+	if _, err := reader.OpenGraph(context.Background(), site(t, "http://no-such-host.invalid/")); !errors.Is(err, app.ErrPageUnavailable) {
 		t.Errorf("unreachable: %v", err)
 	}
 }

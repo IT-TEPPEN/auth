@@ -9,18 +9,18 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/site/domain"
 )
 
-type Transactor interface {
+type TransactorPort interface {
 	WithinTx(ctx context.Context, fn func(ctx context.Context) error) error
 }
 
-// AuditLog records an event in the transaction in ctx, if any (ADR-012).
-type AuditLog interface {
+// AuditLogPort records an event in the transaction in ctx, if any (ADR-012).
+type AuditLogPort interface {
 	Record(ctx context.Context, e audit.Event) error
 }
 
-// PageReader reads the Open Graph metadata of a registered site's page. It takes a Site,
+// PageReaderPort reads the Open Graph metadata of a registered site's page. It takes a Site,
 // not a URL, so only registered sites can be fetched. A page that cannot be read
 // (network error, HTTP error status) is usecase.ErrPageUnavailable.
-type PageReader interface {
+type PageReaderPort interface {
 	OpenGraph(ctx context.Context, site *domain.Site) (domain.OpenGraph, error)
 }

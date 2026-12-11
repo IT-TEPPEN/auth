@@ -8,7 +8,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/site/domain/internal/value"
 )
 
-type Repository interface {
+type SiteRepository interface {
 	NextID(ctx context.Context) (value.ID, error)
 	// List returns the sites ordered by ID.
 	List(ctx context.Context) ([]*model.Site, error)

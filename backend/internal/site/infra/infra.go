@@ -8,10 +8,12 @@ import (
 )
 
 type (
-	Sites      = postgres.Sites
-	PageReader = ogp.Reader
+	PostgresSiteRepository = postgres.PostgresSiteRepository
+	OGPPageReader          = ogp.OGPPageReader
 )
 
-func NewSites(db *database.DB) *Sites { return postgres.NewSites(db) }
+func NewPostgresSiteRepository(db *database.DB) *PostgresSiteRepository {
+	return postgres.NewPostgresSiteRepository(db)
+}
 
-func NewPageReader() *PageReader { return ogp.NewReader() }
+func NewOGPPageReader() *OGPPageReader { return ogp.NewOGPPageReader() }
