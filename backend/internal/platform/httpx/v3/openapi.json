@@ -62,6 +62,22 @@
           "403": {"$ref": "#/components/responses/Problem"}
         }
       }
+    },
+    "/signing-keys": {
+      "get": {
+        "summary": "標準形式の署名の鍵の一覧（管理者だけ）",
+        "description": "すべての鍵（退役・失効したものも）を、古い順に返す。状態は呼んだ時刻で決まる（ADR-021 の 3）。秘密鍵と公開鍵は返さない（公開鍵は JWKS で見る）。管理者でない人が呼んで断られたことは、監査ログに残す（signing_keys:list）。",
+        "operationId": "listSigningKeys",
+        "tags": ["signing-keys"],
+        "responses": {
+          "200": {
+            "description": "鍵の一覧",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SigningKeyList"}}}
+          },
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"}
+        }
+      }
     }
   },
   "components": {
@@ -142,6 +158,33 @@
           "trace_id": {"type": ["string", "null"]},
           "details": {"type": ["object", "null"]}
         }
+      },
+      "SigningKeyList": {
+        "type": "object",
+        "required": ["items"],
+        "properties": {
+          "items": {"type": "array", "items": {"$ref": "#/components/schemas/SigningKey"}}
+        }
+      },
+      "SigningKey": {
+        "type": "object",
+        "description": "項目の意味は ADR-021 の 3",
+        "required": ["kid", "purpose", "state", "published_at", "signing_from", "signing_until", "retires_at", "revoked_at"],
+        "properties": {
+          "kid": {"type": "string"},
+          "purpose": {"type": "string", "description": "用途。今は standard_access_token（標準形式のアクセストークン）だけ"},
+          "state": {"$ref": "#/components/schemas/SigningKeyState"},
+          "published_at": {"type": "string", "format": "date-time", "description": "JWKS に載せた時刻"},
+          "signing_from": {"type": "string", "format": "date-time", "description": "署名を始める（始めた）時刻"},
+          "signing_until": {"type": "string", "format": "date-time", "description": "署名を終える（終えた）時刻"},
+          "retires_at": {"type": "string", "format": "date-time", "description": "確かめるのをやめ、JWKS から外す時刻"},
+          "revoked_at": {"type": ["string", "null"], "format": "date-time", "description": "失効させた時刻。失効していなければ null"}
+        }
+      },
+      "SigningKeyState": {
+        "type": "string",
+        "description": "next：次の鍵（JWKS に載せ、まだ署名しない）。signing：署名に使う。verify_only：確かめるだけ。retired：退役。revoked：失効",
+        "enum": ["next", "signing", "verify_only", "retired", "revoked"]
       }
     }
   }

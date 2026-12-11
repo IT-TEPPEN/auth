@@ -47,6 +47,7 @@ type (
 	KeepSigningKeysOutput  = usecase.KeepSigningKeysOutput
 
 	ListSigningKeysUsecase = usecase.ListSigningKeysUsecase
+	ListSigningKeysDeps    = usecase.ListSigningKeysDeps
 	ListSigningKeysInput   = usecase.ListSigningKeysInput
 	ListSigningKeysOutput  = usecase.ListSigningKeysOutput
 	ListedSigningKey       = usecase.ListedSigningKey
@@ -66,7 +67,9 @@ type (
 func NewKeepSigningKeysUsecase(d KeepSigningKeysDeps) *KeepSigningKeysUsecase {
 	return usecase.NewKeepSigningKeysUsecase(d)
 }
-func NewListSigningKeysUsecase() *ListSigningKeysUsecase { return usecase.NewListSigningKeysUsecase() }
+func NewListSigningKeysUsecase(d ListSigningKeysDeps) *ListSigningKeysUsecase {
+	return usecase.NewListSigningKeysUsecase(d)
+}
 func NewRevokeSigningKeyUsecase() *RevokeSigningKeyUsecase {
 	return usecase.NewRevokeSigningKeyUsecase()
 }
@@ -89,7 +92,9 @@ var (
 	ErrRefreshSessionNotFound = usecase.ErrRefreshSessionNotFound
 	ErrNotInitialized         = usecase.ErrNotInitialized
 	ErrNotAllowedListAll      = usecase.ErrNotAllowedListAll
-	ErrNotImplemented         = usecase.ErrNotImplemented
+
+	ErrNotAllowedListSigningKeys = usecase.ErrNotAllowedListSigningKeys
+	ErrNotImplemented            = usecase.ErrNotImplemented
 
 	ErrInvalidAccessKey          = usecase.ErrInvalidAccessKey
 	ErrSystemUserNotFound        = usecase.ErrSystemUserNotFound

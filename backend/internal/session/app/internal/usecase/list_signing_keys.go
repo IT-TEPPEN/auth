@@ -2,22 +2,31 @@ package usecase
 
 import (
 	"context"
+	"time"
 
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 	"github.com/IT-TEPPEN/auth/internal/session/domain"
 )
 
 // ListSigningKeysUsecase: an administrator lists the keys with their purpose, state and schedule
-// (GET /api/v3/signing-keys, K4-5, ADR-021 §8). Its dependencies come with its logic.
-type ListSigningKeysUsecase struct{}
+// (GET /api/v3/signing-keys, K4-5, ADR-021 §8), to see what happened to them. Retired and revoked
+// keys are listed too. Only a refusal is recorded in the audit log.
+type ListSigningKeysUsecase struct{ d ListSigningKeysDeps }
+
+type ListSigningKeysDeps struct {
+	Keys domain.SigningKeyRepository
+	// Now defaults to time.Now; tests replace it.
+	Now func() time.Time
+}
 
 type ListSigningKeysInput struct {
 	Actor principal.Principal
 }
 
 type ListSigningKeysOutput struct {
-	Keys []ListedSigningKey
+	Keys []ListedSigningKey // oldest first; every key, not paged (one is added every 30 days)
 }
 
 // ListedSigningKey never holds the private key.
@@ -26,9 +35,26 @@ type ListedSigningKey struct {
 	State domain.KeyState // at the time of the listing
 }
 
-func NewListSigningKeysUsecase() *ListSigningKeysUsecase { return &ListSigningKeysUsecase{} }
+func NewListSigningKeysUsecase(d ListSigningKeysDeps) *ListSigningKeysUsecase {
+	if d.Now == nil {
+		d.Now = time.Now
+	}
+	return &ListSigningKeysUsecase{d: d}
+}
 
 func (u *ListSigningKeysUsecase) Run(ctx context.Context, in ListSigningKeysInput) (_ ListSigningKeysOutput, err error) {
 	defer derrors.Wrap(&err, "session.ListSigningKeysUsecase.Run")
-	return ListSigningKeysOutput{}, ErrNotImplemented
+	if !in.Actor.IsAdmin() {
+		return ListSigningKeysOutput{}, audit.Deny(ErrNotAllowedListSigningKeys, actionListSigningKeys, nil)
+	}
+	ring, err := u.d.Keys.LoadKeyRing(ctx, domain.StandardAccessTokenKeys)
+	if err != nil {
+		return ListSigningKeysOutput{}, err
+	}
+	now := u.d.Now()
+	keys := make([]ListedSigningKey, 0, len(ring.Keys()))
+	for _, k := range ring.Keys() {
+		keys = append(keys, ListedSigningKey{Key: k, State: k.State(now)})
+	}
+	return ListSigningKeysOutput{Keys: keys}, nil
 }

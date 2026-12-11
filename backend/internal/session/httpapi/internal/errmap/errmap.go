@@ -21,6 +21,8 @@ var errorCodes = []httpx.ErrorCode{
 	{Err: app.ErrNotInitialized, Status: http.StatusForbidden, Code: "UTK401", Message: "トークンの初期化が完了するまでの操作は許可されていません。"},
 	// The Python version answers this from its authentication use case, hence the UAU code.
 	{Err: app.ErrNotAllowedListAll, Status: http.StatusForbidden, Code: "UAU104", Message: "全てのリフレッシュセッションの取得権限がありません。"},
+	// Signing keys (/api/v3/signing-keys, ADR-021).
+	{Err: app.ErrNotAllowedListSigningKeys, Status: http.StatusForbidden, Code: "USK001", Message: "署名の鍵の一覧を見る権限がありません。"},
 	{Err: app.ErrInvalidRefreshToken, Status: http.StatusUnauthorized, Code: "UTK303", Message: "Refresh Tokenのエラーが発生しました。"},
 
 	// System users (/api/v2). The Python version answers an invalid refresh token with 400 and an expired one with 401.

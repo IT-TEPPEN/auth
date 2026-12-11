@@ -138,6 +138,7 @@ CSV では、`=`・`+`・`-`・`@` などで始まる値の先頭に `'` を付�
 | GET | `/api/v3/openapi.json` | なし | `/api/v3` の仕様書 |
 | GET | `/api/v3/audit-events` | Cookie（管理者） | 監査ログの一覧。絞り込みのクエリは `/api/audit-events` と同じ。ページ送りは `cursor` |
 | GET | `/api/v3/audit-events/export` | Cookie（管理者） | 監査ログの CSV。`/api/audit-events/export` と同じ |
+| GET | `/api/v3/signing-keys` | Cookie（管理者） | 標準形式の署名の鍵の一覧（ADR-021）。退役・失効した鍵も含め、古い順にすべて返す。項目は `kid`・`purpose`・`state`（`next`・`signing`・`verify_only`・`retired`・`revoked`）・`published_at`・`signing_from`・`signing_until`・`retires_at`・`revoked_at`。秘密鍵と公開鍵は返さない。管理者でなければ `USK001`（403） |
 
 ## エラーの形
 

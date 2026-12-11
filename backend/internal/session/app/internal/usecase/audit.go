@@ -13,6 +13,8 @@ const (
 	actionListAll = "sessions:list_all"
 
 	actionCreateSigningKey = "signing_keys:create"
+	// actionListSigningKeys is recorded only when refused, like actionListAll.
+	actionListSigningKeys = "signing_keys:list"
 )
 
 // sessionTarget names a session by its key, which the session lists show; the key cannot refresh
