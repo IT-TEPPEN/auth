@@ -33,50 +33,54 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// pages records which sites were fetched instead of going to the network.
-type pages struct{ fetched []string }
+// fakePageReader records which sites were fetched instead of going to the network.
+type fakePageReader struct{ fetched []string }
 
-func (p *pages) OpenGraph(_ context.Context, site *domain.Site) (domain.OpenGraph, error) {
-	p.fetched = append(p.fetched, site.URL().String())
+func (reader *fakePageReader) OpenGraph(_ context.Context, site *domain.Site) (domain.OpenGraph, error) {
+	reader.fetched = append(reader.fetched, site.URL().String())
 	title := "t"
 	return domain.OpenGraph{Title: &title}, nil
 }
 
 var admin = principaltest.User(1, true)
 
-func newService(t *testing.T) (*app.Service, *pages) {
+func newService(t *testing.T) (*app.Service, *fakePageReader) {
 	t.Helper()
-	svc, p, _ := newServiceAndLog(t)
-	return svc, p
+	service, pageReader, _ := newServiceAndLog(t)
+	return service, pageReader
 }
 
-func newServiceAndLog(t *testing.T) (*app.Service, *pages, *audittest.Log) {
+func newServiceAndLog(t *testing.T) (*app.Service, *fakePageReader, *audittest.Log) {
 	t.Helper()
 	pool := pg.Connect(t, pg.NewDatabase(t))
 	if _, err := database.Migrate(context.Background(), pool); err != nil {
 		t.Fatal(err)
 	}
 	db := database.NewDB(pool)
-	p, log := &pages{}, &audittest.Log{}
-	return app.NewService(app.Deps{Tx: db, Audit: log, Sites: infra.NewSites(db), Pages: p}), p, log
+	pageReader, log := &fakePageReader{}, &audittest.Log{}
+	service := app.NewService(app.Deps{
+		TransactorPort: db, AuditLogPort: log,
+		SiteRepository: infra.NewPostgresSiteRepository(db), PageReaderPort: pageReader,
+	})
+	return service, pageReader, log
 }
 
 func TestChangesAreAudited(t *testing.T) {
 	ctx := context.Background()
-	svc, _, log := newServiceAndLog(t)
+	service, _, log := newServiceAndLog(t)
 	raw := "https://Example.COM"
-	site, err := svc.Add(ctx, admin, &raw)
+	site, err := service.Add(ctx, admin, &raw)
 	if err != nil {
 		t.Fatal(err)
 	}
 	id := site.ID().Int64()
 	// The HTTP layer records refusals (audit.Denial); the use case does not.
-	err = svc.Delete(ctx, principaltest.User(2, false), id)
+	err = service.Delete(ctx, principaltest.User(2, false), id)
 	if d := new(audit.Denial); !errors.As(err, &d) || !errors.Is(err, app.ErrNotAllowedDelete) || d.Action != "sites:delete" ||
 		*d.Target != (audit.Target{Type: "sites", ID: fmt.Sprint(id)}) {
 		t.Errorf("err = %v, denial = %+v", err, d)
 	}
-	if err := svc.Delete(ctx, admin, id); err != nil {
+	if err := service.Delete(ctx, admin, id); err != nil {
 		t.Fatal(err)
 	}
 	want := fmt.Sprintf("user/1 sites:create sites/%d success\nuser/1 sites:delete sites/%d success", id, id)
@@ -90,48 +94,48 @@ func TestChangesAreAudited(t *testing.T) {
 
 func TestOnlyRegisteredSitesAreFetched(t *testing.T) {
 	ctx := context.Background()
-	svc, p := newService(t)
+	service, pageReader := newService(t)
 	raw := "https://Example.COM"
-	site, err := svc.Add(ctx, admin, &raw)
+	site, err := service.Add(ctx, admin, &raw)
 	if err != nil || site.URL().String() != "https://example.com/" {
 		t.Fatalf("Add = %v, %v", site, err)
 	}
 
 	// Compared after normalization, so another spelling of the same URL is the registered site.
-	if _, err := svc.OpenGraph(ctx, "https://example.com:443"); err != nil {
+	if _, err := service.OpenGraph(ctx, "https://example.com:443"); err != nil {
 		t.Errorf("same site: %v", err)
 	}
 	for _, u := range []string{"https://example.com/other", "http://example.com/", "not a url"} {
-		if _, err := svc.OpenGraph(ctx, u); !errors.Is(err, app.ErrNotRegistered) {
+		if _, err := service.OpenGraph(ctx, u); !errors.Is(err, app.ErrNotRegistered) {
 			t.Errorf("%q: %v", u, err)
 		}
 	}
-	if fmt.Sprint(p.fetched) != "[https://example.com/]" {
-		t.Errorf("fetched = %v", p.fetched)
+	if fmt.Sprint(pageReader.fetched) != "[https://example.com/]" {
+		t.Errorf("fetched = %v", pageReader.fetched)
 	}
 
-	if err := svc.Delete(ctx, admin, site.ID().Int64()); err != nil {
+	if err := service.Delete(ctx, admin, site.ID().Int64()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.OpenGraph(ctx, raw); !errors.Is(err, app.ErrNotRegistered) {
+	if _, err := service.OpenGraph(ctx, raw); !errors.Is(err, app.ErrNotRegistered) {
 		t.Errorf("after delete: %v", err)
 	}
 }
 
 func TestAddChecksPermissionBeforeURL(t *testing.T) {
 	ctx := context.Background()
-	svc, _ := newService(t)
+	service, _ := newService(t)
 	bad := "ftp://example.com"
-	if _, err := svc.Add(ctx, principaltest.User(2, false), &bad); !errors.Is(err, app.ErrNotAllowedAdd) {
+	if _, err := service.Add(ctx, principaltest.User(2, false), &bad); !errors.Is(err, app.ErrNotAllowedAdd) {
 		t.Errorf("not admin: %v", err)
 	}
-	if _, err := svc.Add(ctx, admin, &bad); !errors.Is(err, domain.ErrInvalidURL) {
+	if _, err := service.Add(ctx, admin, &bad); !errors.Is(err, domain.ErrInvalidURL) {
 		t.Errorf("bad URL: %v", err)
 	}
-	if _, err := svc.Add(ctx, admin, nil); !errors.Is(err, domain.ErrInvalidURL) {
+	if _, err := service.Add(ctx, admin, nil); !errors.Is(err, domain.ErrInvalidURL) {
 		t.Errorf("nil URL: %v", err)
 	}
-	if err := svc.Delete(ctx, admin, 999); !errors.Is(err, app.ErrNotFound) {
+	if err := service.Delete(ctx, admin, 999); !errors.Is(err, app.ErrNotFound) {
 		t.Errorf("unknown site: %v", err)
 	}
 }

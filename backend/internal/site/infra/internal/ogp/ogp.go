@@ -22,15 +22,17 @@ const (
 	maxPageBytes = 2 << 20
 )
 
-type Reader struct{ client *http.Client }
+type OGPPageReader struct{ client *http.Client }
 
-var _ app.PageReader = (*Reader)(nil)
+var _ app.PageReaderPort = (*OGPPageReader)(nil)
 
-// NewReader follows redirects like Python's requests (net/http stops after 10).
-func NewReader() *Reader { return &Reader{client: &http.Client{Timeout: requestTimeout}} }
+// NewOGPPageReader follows redirects like Python's requests (net/http stops after 10).
+func NewOGPPageReader() *OGPPageReader {
+	return &OGPPageReader{client: &http.Client{Timeout: requestTimeout}}
+}
 
-func (r *Reader) OpenGraph(ctx context.Context, site *domain.Site) (_ domain.OpenGraph, err error) {
-	defer derrors.Wrap(&err, "site.Reader.OpenGraph")
+func (r *OGPPageReader) OpenGraph(ctx context.Context, site *domain.Site) (_ domain.OpenGraph, err error) {
+	defer derrors.Wrap(&err, "site.OGPPageReader.OpenGraph")
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, site.URL().String(), nil)
 	if err != nil {
 		return domain.OpenGraph{}, app.ErrPageUnavailable

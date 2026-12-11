@@ -9,9 +9,9 @@ import (
 // Ports (implemented by infra, the audit context and platform/database)
 
 type (
-	Transactor = port.Transactor
-	AuditLog   = port.AuditLog
-	PageReader = port.PageReader
+	TransactorPort = port.TransactorPort
+	AuditLogPort   = port.AuditLogPort
+	PageReaderPort = port.PageReaderPort
 )
 
 // Use cases
@@ -21,7 +21,7 @@ type (
 	Deps    = usecase.Deps
 )
 
-func NewService(d Deps) *Service { return usecase.NewService(d) }
+func NewService(deps Deps) *Service { return usecase.NewService(deps) }
 
 // Errors
 
