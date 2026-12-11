@@ -53,8 +53,8 @@ func (u *ListSigningKeysUsecase) Run(ctx context.Context, in ListSigningKeysInpu
 	}
 	now := u.d.Now()
 	keys := make([]ListedSigningKey, 0, len(ring.Keys()))
-	for _, k := range ring.Keys() {
-		keys = append(keys, ListedSigningKey{Key: k, State: k.State(now)})
+	for _, key := range ring.Keys() {
+		keys = append(keys, ListedSigningKey{Key: key, State: key.State(now)})
 	}
 	return ListSigningKeysOutput{Keys: keys}, nil
 }

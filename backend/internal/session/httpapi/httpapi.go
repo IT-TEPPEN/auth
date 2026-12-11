@@ -16,6 +16,6 @@ func NewHandler(svc *app.Service) *Handler { return handler.NewHandler(svc) }
 type SigningKeysHandler = handler.SigningKeysHandler
 
 // requireSignIn is Handler.RequireSignIn.
-func NewSigningKeysHandler(list *app.ListSigningKeysUsecase, requireSignIn gin.HandlerFunc) *SigningKeysHandler {
-	return handler.NewSigningKeysHandler(list, requireSignIn)
+func NewSigningKeysHandler(listSigningKeysUsecase *app.ListSigningKeysUsecase, requireSignIn gin.HandlerFunc) *SigningKeysHandler {
+	return handler.NewSigningKeysHandler(listSigningKeysUsecase, requireSignIn)
 }
