@@ -16,7 +16,7 @@ import (
 type ListSigningKeysUsecase struct{ d ListSigningKeysDeps }
 
 type ListSigningKeysDeps struct {
-	Keys domain.SigningKeyRepository
+	SigningKeyRepository domain.SigningKeyRepository
 	// Now defaults to time.Now; tests replace it.
 	Now func() time.Time
 }
@@ -47,7 +47,7 @@ func (u *ListSigningKeysUsecase) Run(ctx context.Context, in ListSigningKeysInpu
 	if !in.Actor.IsAdmin() {
 		return ListSigningKeysOutput{}, audit.Deny(ErrNotAllowedListSigningKeys, actionListSigningKeys, nil)
 	}
-	ring, err := u.d.Keys.LoadKeyRing(ctx, domain.StandardAccessTokenKeys)
+	ring, err := u.d.SigningKeyRepository.LoadKeyRing(ctx, domain.StandardAccessTokenKeys)
 	if err != nil {
 		return ListSigningKeysOutput{}, err
 	}

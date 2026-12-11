@@ -54,11 +54,11 @@ func NewTemporaryTokens(db *database.DB) *TemporaryTokens { return postgres.NewT
 // Standard-format signing keys (internal/signingkey)
 
 type (
-	SigningKeys     = signingkey.Keys
-	SigningKeyPairs = signingkey.Pairs
+	SigningKeyRepository = signingkey.Keys
+	SigningKeyPairs      = signingkey.Pairs
 )
 
-func NewSigningKeys(db *database.DB) *SigningKeys { return signingkey.NewKeys(db) }
+func NewSigningKeyRepository(db *database.DB) *SigningKeyRepository { return signingkey.NewKeys(db) }
 
 func NewSigningKeyPairs(db *database.DB, envelope *kms.Envelope) *SigningKeyPairs {
 	return signingkey.NewPairs(db, envelope)

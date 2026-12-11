@@ -16,8 +16,8 @@ import (
 func (f *signingKeysFixture) jwks(t *testing.T) []string {
 	t.Helper()
 	u := app.NewGetStandardJWKSUsecase(app.GetStandardJWKSDeps{
-		Keys: infra.NewSigningKeys(f.db),
-		Now:  func() time.Time { return f.now },
+		SigningKeyRepository: infra.NewSigningKeyRepository(f.db),
+		Now:                  func() time.Time { return f.now },
 	})
 	out, err := u.Run(context.Background())
 	if err != nil {
@@ -26,7 +26,7 @@ func (f *signingKeysFixture) jwks(t *testing.T) []string {
 	if out.Keys == nil {
 		t.Error("Keys is nil")
 	}
-	ring, err := infra.NewSigningKeys(f.db).LoadKeyRing(context.Background(), domain.StandardAccessTokenKeys)
+	ring, err := infra.NewSigningKeyRepository(f.db).LoadKeyRing(context.Background(), domain.StandardAccessTokenKeys)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,14 +77,14 @@ func TestGetStandardJWKSFollowsTheSchedule(t *testing.T) {
 	}
 
 	// A revoked key leaves at once, without waiting for any reload.
-	store := infra.NewSigningKeys(f.db)
-	if ring, err = store.LoadKeyRing(ctx, domain.StandardAccessTokenKeys); err != nil {
+	repository := infra.NewSigningKeyRepository(f.db)
+	if ring, err = repository.LoadKeyRing(ctx, domain.StandardAccessTokenKeys); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ring.Revoke(c.ID(), f.now); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.SaveKeyRing(ctx, ring); err != nil {
+	if err := repository.SaveKeyRing(ctx, ring); err != nil {
 		t.Fatal(err)
 	}
 	if got, want := f.jwks(t), []string{b.ID().String()}; !slices.Equal(got, want) {
@@ -99,7 +99,7 @@ func TestGetStandardJWKSWithoutTheDatabase(t *testing.T) {
 	if _, err := keep(context.Background(), f.keys); err != nil {
 		t.Fatal(err)
 	}
-	u := app.NewGetStandardJWKSUsecase(app.GetStandardJWKSDeps{Keys: infra.NewSigningKeys(f.db)})
+	u := app.NewGetStandardJWKSUsecase(app.GetStandardJWKSDeps{SigningKeyRepository: infra.NewSigningKeyRepository(f.db)})
 	canceled, cancel := context.WithCancel(context.Background())
 	cancel()
 	if out, err := u.Run(canceled); err == nil {

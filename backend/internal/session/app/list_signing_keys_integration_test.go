@@ -18,8 +18,8 @@ import (
 
 func (f *signingKeysFixture) list() *app.ListSigningKeysUsecase {
 	return app.NewListSigningKeysUsecase(app.ListSigningKeysDeps{
-		Keys: infra.NewSigningKeys(f.db),
-		Now:  func() time.Time { return f.now },
+		SigningKeyRepository: infra.NewSigningKeyRepository(f.db),
+		Now:                  func() time.Time { return f.now },
 	})
 }
 
@@ -66,14 +66,14 @@ func TestListSigningKeysShowsEveryState(t *testing.T) {
 	}
 
 	f.now = f.now.Add(domain.StandardAccessTokenKeys.VerifyWindow())
-	store := infra.NewSigningKeys(f.db)
-	if ring, err = store.LoadKeyRing(ctx, domain.StandardAccessTokenKeys); err != nil {
+	repository := infra.NewSigningKeyRepository(f.db)
+	if ring, err = repository.LoadKeyRing(ctx, domain.StandardAccessTokenKeys); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ring.Revoke(c.ID(), f.now); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.SaveKeyRing(ctx, ring); err != nil {
+	if err := repository.SaveKeyRing(ctx, ring); err != nil {
 		t.Fatal(err)
 	}
 	if got, want := f.listed(t), []string{id(a) + ":retired", id(b) + ":signing", id(c) + ":revoked"}; !slices.Equal(got, want) {

@@ -198,7 +198,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	return newRouter(cfg, services{
 		accounts: accounts, sessions: sessions, organizations: organizations, sites: sites, systemUsers: systemUsers,
 		auditEvents: auditEvents, auditLog: auditLog,
-		listSigningKeys: sessionapp.NewListSigningKeysUsecase(sessionapp.ListSigningKeysDeps{Keys: sessioninfra.NewSigningKeys(db)}),
+		listSigningKeys: sessionapp.NewListSigningKeysUsecase(sessionapp.ListSigningKeysDeps{SigningKeyRepository: sessioninfra.NewSigningKeyRepository(db)}),
 	}), nil
 }
 

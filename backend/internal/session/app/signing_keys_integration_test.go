@@ -59,9 +59,9 @@ func newSigningKeys(t *testing.T) *signingKeysFixture {
 func (f *signingKeysFixture) service() *app.KeepSigningKeysUsecase {
 	return app.NewKeepSigningKeysUsecase(app.KeepSigningKeysDeps{
 		Tx: f.db, Locker: f.db, Audit: f.events,
-		Keys:  infra.NewSigningKeys(f.db),
-		Pairs: infra.NewSigningKeyPairs(f.db, f.envelope),
-		Now:   func() time.Time { return f.now },
+		SigningKeyRepository: infra.NewSigningKeyRepository(f.db),
+		SigningKeyPairs:      infra.NewSigningKeyPairs(f.db, f.envelope),
+		Now:                  func() time.Time { return f.now },
 	})
 }
 
@@ -222,11 +222,11 @@ func TestRevocationIsStored(t *testing.T) {
 	if _, err := ring.Revoke(signing.ID(), f.now); err != nil {
 		t.Fatal(err)
 	}
-	store := infra.NewSigningKeys(f.db)
-	if err := store.SaveKeyRing(ctx, ring); err != nil {
+	repository := infra.NewSigningKeyRepository(f.db)
+	if err := repository.SaveKeyRing(ctx, ring); err != nil {
 		t.Fatal(err)
 	}
-	loaded, err := store.LoadKeyRing(ctx, domain.StandardAccessTokenKeys)
+	loaded, err := repository.LoadKeyRing(ctx, domain.StandardAccessTokenKeys)
 	if err != nil {
 		t.Fatal(err)
 	}
