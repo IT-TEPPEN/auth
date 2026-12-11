@@ -1,65 +1,140 @@
+import { useState } from "react";
+import { ServerSideTable, TServerSideColumn } from "@teppen/react-ui";
 import { describeApiError } from "@/features/common/api-error";
-import { UI_Button_Base } from "@/ui/button";
-import { actorText, resultLabels, targetText } from "./labels";
-import { useSWRAuditEvents } from "./requests";
-import { TAuditEventFilter } from "./types";
+import { actorText, actorTypeLabels, resultLabels, targetText, targetTypes } from "./labels";
+import { queryToParams } from "./query";
+import { downloadAuditEventsCsv, useSWRAuditEvents } from "./requests";
+import { TAuditEvent, TAuditEventParams } from "./types";
 
-export default function F_AuditEvents_Table(props: { filter: TAuditEventFilter }) {
-  const { data, error, size, setSize, isValidating } = useSWRAuditEvents(props.filter);
+type TRow = Omit<TAuditEvent, "occurred_at"> & { occurred_at: Date; actor: string; target: string };
 
-  if (error) return <p className="text-red-600">{describeApiError(error).message}</p>;
-  if (!data) return <p>読み込み中…</p>;
+const options = (labels: Record<string, string>) => Object.entries(labels).map(([value, label]) => ({ value, label }));
 
-  const events = data.flatMap((page) => page.items);
-  const more = data[data.length - 1]?.next_cursor != null;
+// Only the conditions the API takes are offered: the period as from (以降) and to (より前), and one
+// value for each other column. The table's select columns filter only with "in".
+const cols: TServerSideColumn<TRow>[] = [
+  {
+    key: "occurred_at",
+    type: "datetime",
+    label: "日時",
+    render: (d) => d.toLocaleString(),
+    filterOperators: ["gte", "lt"],
+  },
+  { key: "actor", type: "string", label: "誰が" },
+  { key: "actor_type", type: "select", label: "誰が（種類）", options: options(actorTypeLabels), filterOperators: ["in"] },
+  { key: "actor_id", type: "string", label: "誰が（ID）", filterOperators: ["eq"] },
+  {
+    key: "action",
+    type: "string",
+    label: "操作",
+    render: (v) => <span className="font-mono">{v}</span>,
+    filterOperators: ["eq"],
+  },
+  { key: "target", type: "string", label: "対象" },
+  {
+    key: "target_type",
+    type: "select",
+    label: "対象（種類）",
+    options: targetTypes.map((t) => ({ value: t, label: t })),
+    filterOperators: ["in"],
+  },
+  { key: "target_id", type: "string", label: "対象（ID）", filterOperators: ["eq"] },
+  {
+    key: "result",
+    type: "select",
+    label: "結果",
+    options: options(resultLabels),
+    render: (v, row) => `${resultLabels[v as TAuditEvent["result"]] ?? v}${row.reason ? `（${row.reason}）` : ""}`,
+    filterOperators: ["in"],
+  },
+  { key: "ip", type: "string", label: "IP" },
+];
 
-  if (events.length === 0) return <p>条件に合う記録はありません。</p>;
+const initialCondition = {
+  hiddenColumns: ["actor_type", "actor_id", "target_type", "target_id"],
+  columnWidths: { occurred_at: 180, actor: 240, action: 190, target: 220, result: 180, ip: 120 },
+};
+
+function Detail(props: { row: TRow }) {
+  const r = props.row;
+  const item = (label: string, value: string | null) => (
+    <>
+      <dt className="text-slate-500">{label}</dt>
+      <dd className="break-all">{value || "—"}</dd>
+    </>
+  );
+  return (
+    <div className="space-y-2 py-2 text-sm">
+      <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1">
+        {item("記録の ID", String(r.id))}
+        {item("ブラウザなど", r.user_agent)}
+        {item("リクエスト ID", r.request_id)}
+        {item("トレース ID", r.trace_id)}
+      </dl>
+      {Object.keys(r.details).length > 0 && (
+        <pre className="whitespace-pre-wrap rounded bg-slate-50 p-2 text-xs">{JSON.stringify(r.details, null, 2)}</pre>
+      )}
+    </div>
+  );
+}
+
+export default function F_AuditEvents_Table() {
+  const [params, setParams] = useState<TAuditEventParams | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const { data, error, size, setSize, isValidating } = useSWRAuditEvents(params);
+
+  const rows: TRow[] = (data ?? []).flatMap((page) =>
+    page.items.map((e) => ({ ...e, occurred_at: new Date(e.occurred_at), actor: actorText(e), target: targetText(e) }))
+  );
+  const message = problem ?? (error ? describeApiError(error).message : null);
 
   return (
     <>
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="border-b text-left">
-            <th className="p-2">日時</th>
-            <th className="p-2">誰が</th>
-            <th className="p-2">操作</th>
-            <th className="p-2">対象</th>
-            <th className="p-2">結果</th>
-            <th className="p-2">IP</th>
-            <th className="p-2">詳細</th>
-          </tr>
-        </thead>
-        <tbody>
-          {events.map((e) => (
-            <tr key={e.id} className="border-b align-top">
-              <td className="p-2 whitespace-nowrap">{new Date(e.occurred_at).toLocaleString()}</td>
-              <td className="p-2">{actorText(e)}</td>
-              <td className="p-2 font-mono">{e.action}</td>
-              <td className="p-2">{targetText(e)}</td>
-              <td className="p-2 whitespace-nowrap">
-                {resultLabels[e.result] ?? e.result}
-                {e.reason ? `（${e.reason}）` : ""}
-              </td>
-              <td className="p-2">{e.ip}</td>
-              <td className="p-2">
-                {Object.keys(e.details).length > 0 && (
-                  <details>
-                    <summary className="cursor-pointer">表示</summary>
-                    <pre className="whitespace-pre-wrap text-xs">{JSON.stringify(e.details, null, 2)}</pre>
-                  </details>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {more && (
-        <div className="mt-3 flex justify-center">
-          <UI_Button_Base type="button" disabled={isValidating} onClick={() => setSize(size + 1)}>
-            さらに読み込む
-          </UI_Button_Base>
-        </div>
+      {message && (
+        <p role="alert" className="mb-3 text-red-600">
+          {message}
+        </p>
       )}
+      <ServerSideTable
+        rows={rows}
+        cols={cols}
+        initialCondition={initialCondition}
+        columnSelector
+        onQueryChange={(query) => {
+          const converted = queryToParams(query);
+          if ("problem" in converted) {
+            setProblem(converted.problem);
+            setParams(null);
+          } else {
+            setProblem(null);
+            setParams(converted.params);
+          }
+        }}
+        loading={params !== null && !data && !error}
+        hasMore={data?.[data.length - 1]?.next_cursor != null}
+        loadingMore={isValidating && size > (data?.length ?? 0)}
+        onLoadMore={() => setSize(size + 1)}
+        renderRowDetail={(row) => <Detail row={row} />}
+        onClickRow={(_row, detail) => detail.toggle()}
+        noDataMessage="条件に合う記録はありません。"
+        toolbarEnd={
+          <button
+            type="button"
+            className="whitespace-nowrap rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            disabled={exporting || params === null}
+            onClick={() => {
+              if (!params) return;
+              setExporting(true);
+              downloadAuditEventsCsv(params)
+                .catch((err: Error) => alert(err.message))
+                .finally(() => setExporting(false));
+            }}
+          >
+            CSV で書き出す
+          </button>
+        }
+      />
     </>
   );
 }

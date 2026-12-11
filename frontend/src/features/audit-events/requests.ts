@@ -1,34 +1,21 @@
 import useSWRInfinite from "swr/infinite";
 import { getRequest } from "../common/requests";
 import { describeApiError } from "../common/api-error";
-import { TAuditEventFilter, TAuditEventPage } from "./types";
+import { TAuditEventPage, TAuditEventParams } from "./types";
 
-// The API takes times with an offset: a day is from its start to the start of the next day, in the
-// browser's time zone.
-function startOfDay(date: string, plusDays = 0): string {
-  const d = new Date(`${date}T00:00:00`);
-  d.setDate(d.getDate() + plusDays);
-  return d.toISOString();
-}
-
-export function auditEventQuery(f: TAuditEventFilter, cursor?: string): string {
-  const q = new URLSearchParams();
-  if (f.from) q.set("from", startOfDay(f.from));
-  if (f.to) q.set("to", startOfDay(f.to, 1));
-  for (const key of ["actor_type", "actor_id", "action", "target_type", "target_id", "result"] as const) {
-    const v = f[key].trim();
-    if (v) q.set(key, v);
-  }
+export function auditEventQuery(params: TAuditEventParams, cursor?: string): string {
+  const q = new URLSearchParams(params as Record<string, string>);
   if (cursor) q.set("cursor", cursor);
   return q.toString();
 }
 
 // Pages of 100, newest first; each next page is asked for with the previous page's next_cursor.
-export function useSWRAuditEvents(filter: TAuditEventFilter) {
+// null params ask for nothing.
+export function useSWRAuditEvents(params: TAuditEventParams | null) {
   return useSWRInfinite<TAuditEventPage>(
     (index: number, previous: TAuditEventPage | null) => {
-      if (index > 0 && !previous?.next_cursor) return null;
-      return `/api/v3/audit-events?${auditEventQuery(filter, previous?.next_cursor ?? undefined)}`;
+      if (!params || (index > 0 && !previous?.next_cursor)) return null;
+      return `/api/v3/audit-events?${auditEventQuery(params, previous?.next_cursor ?? undefined)}`;
     },
     (url: string) => getRequest<TAuditEventPage>(url).then((res) => res.data),
     { revalidateFirstPage: false }
@@ -36,8 +23,8 @@ export function useSWRAuditEvents(filter: TAuditEventFilter) {
 }
 
 // Downloads the CSV file the API makes. An error comes back as problem details, described like the others.
-export async function downloadAuditEventsCsv(filter: TAuditEventFilter): Promise<void> {
-  const res = await fetch(`/api/v3/audit-events/export?${auditEventQuery(filter)}`, { credentials: "include" });
+export async function downloadAuditEventsCsv(params: TAuditEventParams): Promise<void> {
+  const res = await fetch(`/api/v3/audit-events/export?${auditEventQuery(params)}`, { credentials: "include" });
   if (!res.ok) {
     let data: unknown;
     try {
