@@ -10,7 +10,7 @@ Our OIDC authentication application requires a secure, high-performance backend 
 We will use the following backend technology stack:
 
 ### Programming Language
-- **Go 1.23+** - Systems programming language
+- **Go** (version pinned in `backend/go.mod`) - Systems programming language
   - Rationale: Excellent performance, built-in concurrency, strong security features, static compilation
   - Alternative considered: Node.js (rejected due to runtime vulnerabilities and performance concerns)
 
@@ -33,6 +33,7 @@ We will use the following backend technology stack:
 - **Swagger/OpenAPI** - API documentation
   - Rationale: Industry standard, interactive documentation, code generation support
   - Alternative considered: Manual documentation (rejected due to maintenance overhead)
+  - Superseded for `/api/v3`: its OpenAPI is written by hand and checked against the routes by tests (ADR-018 section 6)
 
 ## Consequences
 

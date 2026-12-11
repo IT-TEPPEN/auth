@@ -25,11 +25,8 @@ Accepted
    - 開発ツールチェーンとの互換性を検証
    - CI/CDパイプラインでの動作確認
 
-### 現在の技術選定
-- **Node.js**: v22.17.0 (LTS, 最新パッチ版)
-- **Go**: v1.23.10 (Stable, 最新パッチ版)
-- **React**: v18.x系 (安定版最新)
-- **PostgreSQL**: v15.x (安定版)
+### 使っている版
+使っている版は、この ADR には書かない（書くと古くなる）。`backend/go.mod`・`frontend/package.json`・`Dockerfile`・`.devcontainer` が正。
 
 ### 更新頻度とタイミング
 - **パッチバージョン**: 定期的に更新（月次または重要なセキュリティ修正時）

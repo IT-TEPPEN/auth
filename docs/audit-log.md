@@ -4,7 +4,7 @@
 
 - どの API がどの操作を残すかは、`backend/cmd/server/routes_audit_test.go` の `routeAudit` にある。
 - 操作の名前は、各コンテキストのユースケース（`internal/*/app/internal/usecase/audit.go`）で定義する。この一覧に載っていない操作をコードに足すと、テスト（`TestAuditActionsAreDocumented`）が落ちる。
-- 管理者は、管理者メニューの「監査ログ」で見られる（期間・誰が・何に対して・操作・結果で絞り込み、CSV で書き出す）。API は `GET /api/audit-events` と `GET /api/audit-events/export`（`docs/api` を参照）。
+- 管理者は、管理者メニューの「監査ログ」で見られる（期間・誰が・何に対して・操作・結果で絞り込み、CSV で書き出す）。API は `GET /api/v3/audit-events` と `GET /api/v3/audit-events/export`（`docs/api` を参照。旧 `/api/audit-events` はやめる予定）。
 
 ## 共通
 
@@ -96,7 +96,7 @@
 | --- | --- | --- | --- | --- |
 | `sessions:list_all` | 全員のセッションの一覧を、管理者でない人が見ようとした（断ったときだけ残す。見たことは残さない） | 本人 | `not_allowed` | |
 
-- 権限ではない 403 は残さない：認証がない（`Not authenticated`）、ユーザー情報がまだ登録されていない（他アプリ用のトークン）。前者は 1.3.0 で、認証なしの呼び出しとして残す（roadmap）。
+- 権限ではない 403 は残さない：認証がない（`Not authenticated`）、ユーザー情報がまだ登録されていない（他アプリ用のトークン）。前者は、Bearer を受け付けるとき（roadmap の A5）に、認証なしの呼び出しとして残す。
 - 新しく権限で断るエラーは、名前を `ErrNotAllowed…` で始め、ユースケースで `audit.Deny` を使う。守っていないとテスト（`internal/archtest` の `TestRefusalsAreRecorded`）が落ちる。
 
 ## 記録しないもの

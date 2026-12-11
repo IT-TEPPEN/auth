@@ -1,7 +1,7 @@
 # ADR-017: 互換性の方針（サーバーとライブラリ）
 
 ## Status
-Proposed（2026-12）
+Accepted（2026-12）
 
 ## Context
 
@@ -43,7 +43,7 @@ Proposed（2026-12）
 ### 5. ライブラリ
 
 - **認証アプリのライブラリは、すべてこのリポジトリの `clients/` に置く。** サーバーの変更・ライブラリの対応・互換のテストを、1 つの PR で直せるようにする。
-  - 今のライブラリ：`clients/react-auth/`（`@teppen/react-auth`）・`clients/fastauth/`（`teppen-fastauth`）。IT-TEPPEN/authentication の `libs/` から移す。移したあと、IT-TEPPEN/authentication はアーカイブする
+  - 今のライブラリ：`clients/react-auth/`（`@teppen/react-auth`）・`clients/fastauth/`（`teppen-fastauth`）。IT-TEPPEN/authentication の `libs/` から移した（roadmap の L0a〜L0c）。IT-TEPPEN/authentication はアーカイブする
   - これから作る TypeScript のライブラリ：境界 MCP 用の認可ライブラリ（ADR-015）、秘密の保管サービスの取り出しクライアント（ADR-016）
 - 今のライブラリは、移しても**パッケージ名・公開先（npm・PyPI）・番号の続き**を変えない。使う側は何も変えずに済む。git の履歴は持ち込まない（元のリポジトリで読める）。
 - 公開は、ライブラリごとのワークフローを `main` で実行して行う。公開に成功したら、ワークフローがそのコミットにタグ `<ライブラリ名>-v<版>`（例：`react-auth-v0.3.1`）を付ける（サーバーの Release と同じく、タグがあれば公開済み）。サーバーのタグ `v<版>` と混ぜない。npm と PyPI には、Trusted Publishing（GitHub Actions の OIDC）で公開し、トークンを置かない。

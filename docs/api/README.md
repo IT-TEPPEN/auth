@@ -196,8 +196,8 @@ RFC 9457 の `application/problem+json`（ADR-018 の 3）。401・404・405・5
 | `SMTP_HOST` / `SMTP_PORT` | `mail` / `1025` | SMTP サーバー（STARTTLS を使う） |
 | `AP_HOST` | `auth.example.com` | メール本文のリンクのホスト名 |
 | `APP_NAME` | `共通認証アプリ`（既定値） | メールの件名の先頭に付けるアプリ名 |
-| `ALLOWED_APPLICATION_HOSTS` | `app1,app2` | 他アプリ用トークン（`POST /api/tokens`）を発行してよいアプリ（カンマ区切り、大文字小文字は区別しない）。未設定ならすべて（0.0.18 から） |
-| `CORS_ALLOWED_ORIGINS` | `https://auth.example.com,https://app1.example.com` | API を呼び出してよいブラウザのオリジン（カンマ区切り、末尾の `/` は除く）。未設定ならすべて（`s-v1` の `auth-api` から。0.0.18 にはまだない） |
+| `ALLOWED_APPLICATION_HOSTS` | `app1,app2` | 他アプリ用トークン（`POST /api/tokens`）を発行してよいアプリ（カンマ区切り、大文字小文字は区別しない）。未設定ならすべて |
+| `CORS_ALLOWED_ORIGINS` | `https://auth.example.com,https://app1.example.com` | API を呼び出してよいブラウザのオリジン（カンマ区切り、末尾の `/` は除く）。未設定ならすべて（`docs/design-concerns.md` の 9） |
 
 API は **ポート 8000** で待ち受ける。
 
@@ -206,5 +206,5 @@ Go 版だけの設定:
 - `APP_ENV` は `production`（既定）か `development`。それ以外の値では起動しない。`development` は、本番で使ってはいけない設定（http の issuer〔ADR-020〕、KMS の代わりの手元の鍵など）を許す。開発コンテナは `development`。本番と、本番に近い確かめ（`apitest`・画面の E2E）は設定しない（`production`）。
 - `ISSUER_URL` は、標準形式のトークン（ADR-020）と OIDC の `iss`。https の URL で、クエリ・フラグメント・末尾の `/` は付けない（例：`https://auth.example.internal`）。http は `APP_ENV=development` のときだけ。条件に合わない値では起動しない。未設定なら標準形式は使えない（今はまだ使う機能がないので、設定しなくてよい）。旧形式の `iss`（`JWT_ISS`）とは別。
 - `LOCAL_KMS_KEY` は、開発とテスト用の暗号の鍵（32 バイトを base64 で。例：`openssl rand -base64 32`）。署名の鍵や秘密を DB に暗号化して置くときに、KMS の代わりに使う（ADR-021 の 5）。鍵が暗号文と同じところに置かれるので、`APP_ENV=development` のときだけ使える。本番で設定すると起動しない。今はまだ使う機能がないので、設定しなくてよい。
-- `KMS_KEY_ID` は、本番で署名の鍵や秘密を暗号化するための AWS KMS の鍵（鍵の ID・ARN・エイリアス。例：`alias/auth`）。リージョンと資格情報は AWS の既定（ECS では `AWS_REGION` とタスクロール）を使う。タスクロールには、この鍵への `kms:GenerateDataKey` と `kms:Decrypt` だけを許す（ADR-021 の 5）。`LOCAL_KMS_KEY` と一緒には設定できない。今はまだ使う機能がないので、設定しなくてよい。
+- `KMS_KEY_ID` は、本番で標準形式の署名の鍵（ADR-021）を暗号化するための AWS KMS の鍵（鍵の ID・ARN・エイリアス。例：`alias/auth`）。リージョンと資格情報は AWS の既定（ECS では `AWS_REGION` とタスクロール）を使う。タスクロールには、この鍵への `kms:GenerateDataKey` と `kms:Decrypt` だけを許す（ADR-021 の 5）。`LOCAL_KMS_KEY` と一緒には設定できない。今はまだ使う機能がないので、設定しなくてよい。秘密の保管サービス（ADR-016）は、これとは別の鍵（`SECRETS_KMS_KEY_ID`。列 V で足す）を使う。
 - `LOG_FORMAT` でログの形を選ぶ。`json`（既定）か `text`。それ以外の値では起動しない（ADR-012）。既定は 1.2.x までは `text` だった。テキストのログのままにしたい環境は `LOG_FORMAT=text` を指定する。
