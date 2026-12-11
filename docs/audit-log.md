@@ -75,6 +75,7 @@
 | 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
 | --- | --- | --- | --- | --- |
 | `signing_keys:create` | 標準形式の署名の鍵を作った（最初の鍵と、次の鍵。ADR-021） | `system` | | `purpose`・`signing_from`・`signing_until`。秘密鍵は残さない |
+| `signing_keys:list` | 管理者でない人が鍵の一覧を見ようとした（断ったときだけ残す。管理者が見たことは残さない） | 本人 | `not_allowed` | |
 
 ## 監査ログ（`audit_events:`）
 

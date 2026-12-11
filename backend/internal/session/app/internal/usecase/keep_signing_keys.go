@@ -17,11 +17,11 @@ import (
 type KeepSigningKeysUsecase struct{ d KeepSigningKeysDeps }
 
 type KeepSigningKeysDeps struct {
-	Tx     port.Transactor
-	Locker port.Locker
-	Audit  port.AuditLog
-	Keys   domain.SigningKeyRepository
-	Pairs  port.SigningKeyPairs
+	Tx                   port.Transactor
+	Locker               port.Locker
+	Audit                port.AuditLog
+	SigningKeyRepository domain.SigningKeyRepository
+	SigningKeyPairs      port.SigningKeyPairs
 	// Now defaults to time.Now; tests replace it.
 	Now func() time.Time
 }
@@ -51,7 +51,7 @@ func (u *KeepSigningKeysUsecase) Run(ctx context.Context, in KeepSigningKeysInpu
 }
 
 func (u *KeepSigningKeysUsecase) keep(ctx context.Context, purpose domain.KeyPurpose) (domain.KeyRing, error) {
-	ring, err := u.d.Keys.LoadKeyRing(ctx, purpose)
+	ring, err := u.d.SigningKeyRepository.LoadKeyRing(ctx, purpose)
 	if err != nil || !ring.NeedsKey(u.d.Now()) {
 		return ring, err
 	}
@@ -60,7 +60,7 @@ func (u *KeepSigningKeysUsecase) keep(ctx context.Context, purpose domain.KeyPur
 			return err
 		}
 		// Another server may have added the keys while this one waited for the lock.
-		if ring, err = u.d.Keys.LoadKeyRing(ctx, purpose); err != nil {
+		if ring, err = u.d.SigningKeyRepository.LoadKeyRing(ctx, purpose); err != nil {
 			return err
 		}
 		now := u.d.Now()
@@ -69,7 +69,7 @@ func (u *KeepSigningKeysUsecase) keep(ctx context.Context, purpose domain.KeyPur
 		}
 		// At most two keys are missing: one that signs and one that waits.
 		for i := 0; i < 2 && ring.NeedsKey(now); i++ {
-			id, public, err := u.d.Pairs.Generate(ctx, purpose)
+			id, public, err := u.d.SigningKeyPairs.Generate(ctx, purpose)
 			if err != nil {
 				return err
 			}
@@ -81,10 +81,10 @@ func (u *KeepSigningKeysUsecase) keep(ctx context.Context, purpose domain.KeyPur
 				return err
 			}
 		}
-		if err := u.d.Keys.SaveKeyRing(ctx, ring); err != nil {
+		if err := u.d.SigningKeyRepository.SaveKeyRing(ctx, ring); err != nil {
 			return err
 		}
-		return u.d.Pairs.Discard(ctx, unneededPrivateKeys(ring, now))
+		return u.d.SigningKeyPairs.Discard(ctx, unneededPrivateKeys(ring, now))
 	})
 	if err != nil {
 		return domain.KeyRing{}, err

@@ -16,7 +16,7 @@ import (
 type GetStandardJWKSUsecase struct{ d GetStandardJWKSDeps }
 
 type GetStandardJWKSDeps struct {
-	Keys domain.SigningKeyRepository
+	SigningKeyRepository domain.SigningKeyRepository
 	// Now defaults to time.Now; tests replace it.
 	Now func() time.Time
 }
@@ -41,7 +41,7 @@ func NewGetStandardJWKSUsecase(d GetStandardJWKSDeps) *GetStandardJWKSUsecase {
 
 func (u *GetStandardJWKSUsecase) Run(ctx context.Context) (_ GetStandardJWKSOutput, err error) {
 	defer derrors.Wrap(&err, "session.GetStandardJWKSUsecase.Run")
-	ring, err := u.d.Keys.LoadKeyRing(ctx, domain.StandardAccessTokenKeys)
+	ring, err := u.d.SigningKeyRepository.LoadKeyRing(ctx, domain.StandardAccessTokenKeys)
 	if err != nil {
 		return GetStandardJWKSOutput{}, err
 	}
