@@ -14,15 +14,17 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/systemuser/domain"
 )
 
-type SystemUsers struct{ db *database.DB }
+type PostgresSystemUserRepository struct{ db *database.DB }
 
-var _ domain.Repository = (*SystemUsers)(nil)
+var _ domain.SystemUserRepository = (*PostgresSystemUserRepository)(nil)
 
-func NewSystemUsers(db *database.DB) *SystemUsers { return &SystemUsers{db: db} }
+func NewPostgresSystemUserRepository(db *database.DB) *PostgresSystemUserRepository {
+	return &PostgresSystemUserRepository{db: db}
+}
 
 // NextID makes a random ID like the Python version's. A collision fails the insert (primary key).
-func (r *SystemUsers) NextID(_ context.Context) (_ domain.ID, err error) {
-	defer derrors.Wrap(&err, "systemuser.SystemUsers.NextID")
+func (r *PostgresSystemUserRepository) NextID(_ context.Context) (_ domain.ID, err error) {
+	defer derrors.Wrap(&err, "systemuser.PostgresSystemUserRepository.NextID")
 	random, err := secret.RandomString(domain.IDRandomLength)
 	if err != nil {
 		return domain.ID{}, err
@@ -30,8 +32,8 @@ func (r *SystemUsers) NextID(_ context.Context) (_ domain.ID, err error) {
 	return domain.NewID(domain.IDPrefix + random)
 }
 
-func (r *SystemUsers) NextAccessKeyID(ctx context.Context) (_ domain.AccessKeyID, err error) {
-	defer derrors.Wrap(&err, "systemuser.SystemUsers.NextAccessKeyID")
+func (r *PostgresSystemUserRepository) NextAccessKeyID(ctx context.Context) (_ domain.AccessKeyID, err error) {
+	defer derrors.Wrap(&err, "systemuser.PostgresSystemUserRepository.NextAccessKeyID")
 	var id string
 	if err := r.db.Q(ctx).QueryRow(ctx, "SELECT gen_random_uuid()::text").Scan(&id); err != nil {
 		return domain.AccessKeyID{}, err
@@ -42,50 +44,50 @@ func (r *SystemUsers) NextAccessKeyID(ctx context.Context) (_ domain.AccessKeyID
 const selectUsers = `SELECT id, name, owner_id, is_active, application_urls, created_at, updated_at, deleted_at FROM system_users`
 
 // Find locks the row (FOR UPDATE) so that changes inside a transaction run one after another.
-func (r *SystemUsers) Find(ctx context.Context, id domain.ID) (_ *domain.SystemUser, err error) {
-	defer derrors.Wrap(&err, "systemuser.SystemUsers.Find")
+func (r *PostgresSystemUserRepository) Find(ctx context.Context, id domain.ID) (_ *domain.SystemUser, err error) {
+	defer derrors.Wrap(&err, "systemuser.PostgresSystemUserRepository.Find")
 	return r.first(r.query(ctx, selectUsers+` WHERE id = $1 FOR UPDATE`, id.String()))
 }
 
-func (r *SystemUsers) FindByAccessKey(ctx context.Context, hash domain.AccessKeyHash) (_ *domain.SystemUser, err error) {
-	defer derrors.Wrap(&err, "systemuser.SystemUsers.FindByAccessKey")
+func (r *PostgresSystemUserRepository) FindByAccessKey(ctx context.Context, hash domain.AccessKeyHash) (_ *domain.SystemUser, err error) {
+	defer derrors.Wrap(&err, "systemuser.PostgresSystemUserRepository.FindByAccessKey")
 	return r.first(r.query(ctx, selectUsers+
 		` WHERE id = (SELECT system_user_id FROM system_user_access_keys WHERE key_hash = $1)`, hash.String()))
 }
 
-func (r *SystemUsers) List(ctx context.Context, f domain.Filter) (_ []*domain.SystemUser, err error) {
-	defer derrors.Wrap(&err, "systemuser.SystemUsers.List")
+func (r *PostgresSystemUserRepository) List(ctx context.Context, filter domain.Filter) (_ []*domain.SystemUser, err error) {
+	defer derrors.Wrap(&err, "systemuser.PostgresSystemUserRepository.List")
 	// $2 and $3 are 'true', 'false' or 'all'.
 	return r.query(ctx, selectUsers+`
 		WHERE ($1::bigint IS NULL OR owner_id = $1)
 		  AND ($2 = 'all' OR is_active = ($2 = 'true'))
 		  AND ($3 = 'all' OR (deleted_at IS NOT NULL) = ($3 = 'true'))
 		  AND ($4::bigint IS NULL OR id IN (SELECT system_user_id FROM system_user_managers WHERE account_id = $4))
-		ORDER BY id`, accountID(f.Owner), f.Active.String(), f.Deleted.String(), accountID(f.Manager))
+		ORDER BY id`, accountID(filter.Owner), filter.Active.String(), filter.Deleted.String(), accountID(filter.Manager))
 }
 
-func (r *SystemUsers) NameTaken(ctx context.Context, name domain.Name, except domain.ID) (_ bool, err error) {
-	defer derrors.Wrap(&err, "systemuser.SystemUsers.NameTaken")
+func (r *PostgresSystemUserRepository) NameTaken(ctx context.Context, name domain.Name, except domain.ID) (_ bool, err error) {
+	defer derrors.Wrap(&err, "systemuser.PostgresSystemUserRepository.NameTaken")
 	var taken bool
 	err = r.db.Q(ctx).QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM system_users WHERE name = $1 AND id <> $2)`,
 		name.String(), except.String()).Scan(&taken)
 	return taken, err
 }
 
-func (r *SystemUsers) Save(ctx context.Context, u *domain.SystemUser) (err error) {
-	defer derrors.Wrap(&err, "systemuser.SystemUsers.Save")
+func (r *PostgresSystemUserRepository) Save(ctx context.Context, systemUser *domain.SystemUser) (err error) {
+	defer derrors.Wrap(&err, "systemuser.PostgresSystemUserRepository.Save")
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
 		urls := make([]string, 0)
-		for _, url := range u.ApplicationURLs() {
+		for _, url := range systemUser.ApplicationURLs() {
 			urls = append(urls, url.String())
 		}
-		q := r.db.Q(ctx)
-		_, err := q.Exec(ctx, `
+		querier := r.db.Q(ctx)
+		_, err := querier.Exec(ctx, `
 			INSERT INTO system_users (id, name, owner_id, is_active, application_urls, created_at, updated_at, deleted_at)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 			ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, is_active = EXCLUDED.is_active,
 				application_urls = EXCLUDED.application_urls, updated_at = EXCLUDED.updated_at, deleted_at = EXCLUDED.deleted_at`,
-			u.ID().String(), u.Name().String(), u.Owner().Int64(), u.IsActive(), urls, u.CreatedAt(), u.UpdatedAt(), u.DeletedAt())
+			systemUser.ID().String(), systemUser.Name().String(), systemUser.Owner().Int64(), systemUser.IsActive(), urls, systemUser.CreatedAt(), systemUser.UpdatedAt(), systemUser.DeletedAt())
 		if constraint, ok := database.UniqueViolation(err); ok && constraint == "system_users_name_key" {
 			return domain.ErrDuplicateName
 		}
@@ -93,41 +95,41 @@ func (r *SystemUsers) Save(ctx context.Context, u *domain.SystemUser) (err error
 			return err
 		}
 
-		keys := u.AllAccessKeys()
+		keys := systemUser.AllAccessKeys()
 		ids := make([]string, 0, len(keys))
-		for _, k := range keys {
-			ids = append(ids, k.ID().String())
+		for _, accessKey := range keys {
+			ids = append(ids, accessKey.ID().String())
 			// Only is_active can change after a key is issued.
-			if _, err := q.Exec(ctx, `
+			if _, err := querier.Exec(ctx, `
 				INSERT INTO system_user_access_keys (id, system_user_id, name, description, key_hash, is_active, created_by, created_at, expires_at)
 				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 				ON CONFLICT (id) DO UPDATE SET is_active = EXCLUDED.is_active`,
-				k.ID().String(), u.ID().String(), k.Name().String(), k.Description().Ptr(), k.Hash().String(),
-				k.IsActive(), k.CreatedBy().Int64(), k.CreatedAt(), k.ExpiresAt()); err != nil {
+				accessKey.ID().String(), systemUser.ID().String(), accessKey.Name().String(), accessKey.Description().Ptr(), accessKey.Hash().String(),
+				accessKey.IsActive(), accessKey.CreatedBy().Int64(), accessKey.CreatedAt(), accessKey.ExpiresAt()); err != nil {
 				return err
 			}
 		}
-		if _, err = q.Exec(ctx, `DELETE FROM system_user_access_keys WHERE system_user_id = $1 AND NOT (id::text = ANY($2))`,
-			u.ID().String(), ids); err != nil {
+		if _, err = querier.Exec(ctx, `DELETE FROM system_user_access_keys WHERE system_user_id = $1 AND NOT (id::text = ANY($2))`,
+			systemUser.ID().String(), ids); err != nil {
 			return err
 		}
 
 		managers := make([]int64, 0)
-		for _, m := range u.Managers() {
-			managers = append(managers, m.Int64())
+		for _, manager := range systemUser.Managers() {
+			managers = append(managers, manager.Int64())
 		}
-		if _, err := q.Exec(ctx, `
+		if _, err := querier.Exec(ctx, `
 			INSERT INTO system_user_managers (system_user_id, account_id) SELECT $1, unnest($2::bigint[])
-			ON CONFLICT DO NOTHING`, u.ID().String(), managers); err != nil {
+			ON CONFLICT DO NOTHING`, systemUser.ID().String(), managers); err != nil {
 			return err
 		}
-		_, err = q.Exec(ctx, `DELETE FROM system_user_managers WHERE system_user_id = $1 AND NOT (account_id = ANY($2))`,
-			u.ID().String(), managers)
+		_, err = querier.Exec(ctx, `DELETE FROM system_user_managers WHERE system_user_id = $1 AND NOT (account_id = ANY($2))`,
+			systemUser.ID().String(), managers)
 		return err
 	})
 }
 
-func (r *SystemUsers) first(users []*domain.SystemUser, err error) (*domain.SystemUser, error) {
+func (r *PostgresSystemUserRepository) first(users []*domain.SystemUser, err error) (*domain.SystemUser, error) {
 	if err != nil || len(users) == 0 {
 		return nil, err
 	}
@@ -135,12 +137,12 @@ func (r *SystemUsers) first(users []*domain.SystemUser, err error) (*domain.Syst
 }
 
 // query reads system users and then all their keys.
-func (r *SystemUsers) query(ctx context.Context, sql string, args ...any) ([]*domain.SystemUser, error) {
+func (r *PostgresSystemUserRepository) query(ctx context.Context, sql string, args ...any) ([]*domain.SystemUser, error) {
 	rows, err := r.db.Q(ctx).Query(ctx, sql, args...)
 	if err != nil {
 		return nil, err
 	}
-	snaps, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.SystemUserSnapshot, error) {
+	snapshots, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.SystemUserSnapshot, error) {
 		var (
 			id, name  string
 			owner     int64
@@ -153,22 +155,22 @@ func (r *SystemUsers) query(ctx context.Context, sql string, args ...any) ([]*do
 		if err := row.Scan(&id, &name, &owner, &active, &urls, &created, &updated, &deletedAt); err != nil {
 			return domain.SystemUserSnapshot{}, err
 		}
-		s := domain.SystemUserSnapshot{
+		snapshot := domain.SystemUserSnapshot{
 			ID: domain.RestoreID(id), Name: domain.RestoreName(name), Owner: domain.RestoreAccountID(owner),
 			Active: active, CreatedAt: created, UpdatedAt: updated, DeletedAt: deletedAt,
 		}
 		for _, url := range urls {
-			s.ApplicationURLs = append(s.ApplicationURLs, domain.RestoreApplicationURL(url))
+			snapshot.ApplicationURLs = append(snapshot.ApplicationURLs, domain.RestoreApplicationURL(url))
 		}
-		return s, nil
+		return snapshot, nil
 	})
-	if err != nil || len(snaps) == 0 {
+	if err != nil || len(snapshots) == 0 {
 		return nil, err
 	}
 
-	ids := make([]string, 0, len(snaps))
-	for _, s := range snaps {
-		ids = append(ids, s.ID.String())
+	ids := make([]string, 0, len(snapshots))
+	for _, snapshot := range snapshots {
+		ids = append(ids, snapshot.ID.String())
 	}
 	keys, err := r.keys(ctx, ids)
 	if err != nil {
@@ -178,23 +180,23 @@ func (r *SystemUsers) query(ctx context.Context, sql string, args ...any) ([]*do
 	if err != nil {
 		return nil, err
 	}
-	users := make([]*domain.SystemUser, 0, len(snaps))
-	for _, s := range snaps {
-		s.AccessKeys = keys[s.ID.String()]
-		s.Managers = managers[s.ID.String()]
-		users = append(users, domain.RestoreSystemUser(s))
+	users := make([]*domain.SystemUser, 0, len(snapshots))
+	for _, snapshot := range snapshots {
+		snapshot.AccessKeys = keys[snapshot.ID.String()]
+		snapshot.Managers = managers[snapshot.ID.String()]
+		users = append(users, domain.RestoreSystemUser(snapshot))
 	}
 	return users, nil
 }
 
-func (r *SystemUsers) keys(ctx context.Context, userIDs []string) (map[string][]domain.AccessKeySnapshot, error) {
+func (r *PostgresSystemUserRepository) keys(ctx context.Context, userIDs []string) (map[string][]domain.AccessKeySnapshot, error) {
 	rows, err := r.db.Q(ctx).Query(ctx, `
 		SELECT system_user_id, id::text, name, description, key_hash, is_active, created_by, created_at, expires_at
 		  FROM system_user_access_keys WHERE system_user_id = ANY($1) ORDER BY id`, userIDs)
 	if err != nil {
 		return nil, err
 	}
-	out := map[string][]domain.AccessKeySnapshot{}
+	keysByUser := map[string][]domain.AccessKeySnapshot{}
 	_, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (struct{}, error) {
 		var (
 			userID, id, name, hash string
@@ -207,23 +209,23 @@ func (r *SystemUsers) keys(ctx context.Context, userIDs []string) (map[string][]
 		if err := row.Scan(&userID, &id, &name, &description, &hash, &active, &createdBy, &createdAt, &expiresAt); err != nil {
 			return struct{}{}, err
 		}
-		out[userID] = append(out[userID], domain.AccessKeySnapshot{
+		keysByUser[userID] = append(keysByUser[userID], domain.AccessKeySnapshot{
 			ID: domain.RestoreAccessKeyID(id), Name: domain.RestoreAccessKeyName(name),
 			Description: domain.RestoreDescription(description), Hash: domain.RestoreAccessKeyHash(hash),
 			Active: active, CreatedBy: domain.RestoreAccountID(createdBy), CreatedAt: createdAt, ExpiresAt: expiresAt,
 		})
 		return struct{}{}, nil
 	})
-	return out, err
+	return keysByUser, err
 }
 
-func (r *SystemUsers) managers(ctx context.Context, userIDs []string) (map[string][]domain.AccountID, error) {
+func (r *PostgresSystemUserRepository) managers(ctx context.Context, userIDs []string) (map[string][]domain.AccountID, error) {
 	rows, err := r.db.Q(ctx).Query(ctx, `
 		SELECT system_user_id, account_id FROM system_user_managers WHERE system_user_id = ANY($1) ORDER BY account_id`, userIDs)
 	if err != nil {
 		return nil, err
 	}
-	out := map[string][]domain.AccountID{}
+	managersByUser := map[string][]domain.AccountID{}
 	_, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (struct{}, error) {
 		var (
 			userID  string
@@ -232,16 +234,16 @@ func (r *SystemUsers) managers(ctx context.Context, userIDs []string) (map[strin
 		if err := row.Scan(&userID, &account); err != nil {
 			return struct{}{}, err
 		}
-		out[userID] = append(out[userID], domain.RestoreAccountID(account))
+		managersByUser[userID] = append(managersByUser[userID], domain.RestoreAccountID(account))
 		return struct{}{}, nil
 	})
-	return out, err
+	return managersByUser, err
 }
 
-func accountID(a *domain.AccountID) *int64 {
-	if a == nil {
+func accountID(account *domain.AccountID) *int64 {
+	if account == nil {
 		return nil
 	}
-	v := a.Int64()
-	return &v
+	value := account.Int64()
+	return &value
 }

@@ -9,8 +9,8 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/systemuser/domain/internal/value"
 )
 
-// Repository loads and saves whole aggregates (a system user with all its access keys, expired ones included).
-type Repository interface {
+// SystemUserRepository loads and saves whole aggregates (a system user with all its access keys, expired ones included).
+type SystemUserRepository interface {
 	NextID(ctx context.Context) (value.ID, error)
 	NextAccessKeyID(ctx context.Context) (value.AccessKeyID, error)
 	// Find returns nil if the system user does not exist. Inside a transaction it locks the system user
@@ -19,9 +19,9 @@ type Repository interface {
 	// FindByAccessKey returns the system user that has a key with the hash (usable or not), or nil.
 	FindByAccessKey(ctx context.Context, hash value.AccessKeyHash) (*model.SystemUser, error)
 	// List returns the matching system users ordered by ID.
-	List(ctx context.Context, f value.Filter) ([]*model.SystemUser, error)
+	List(ctx context.Context, filter value.Filter) ([]*model.SystemUser, error)
 	// NameTaken reports whether another system user (deleted ones included) has the name.
 	NameTaken(ctx context.Context, name value.Name, except value.ID) (bool, error)
 	// Save writes the system user and its keys. A name taken in the meantime is model.ErrDuplicateName.
-	Save(ctx context.Context, u *model.SystemUser) error
+	Save(ctx context.Context, systemUser *model.SystemUser) error
 }

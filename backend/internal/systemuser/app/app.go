@@ -9,9 +9,9 @@ import (
 // Ports
 
 type (
-	Transactor = port.Transactor
-	AuditLog   = port.AuditLog
-	Accounts   = port.Accounts
+	TransactorPort    = port.TransactorPort
+	AuditLogPort      = port.AuditLogPort
+	AccountStatusPort = port.AccountStatusPort
 )
 
 // Use cases
@@ -25,7 +25,7 @@ type (
 	IssuedAccessKey = usecase.IssuedAccessKey
 )
 
-func NewService(d Deps) *Service { return usecase.NewService(d) }
+func NewService(deps Deps) *Service { return usecase.NewService(deps) }
 
 // Errors
 

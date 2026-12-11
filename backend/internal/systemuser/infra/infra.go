@@ -6,6 +6,8 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/systemuser/infra/internal/postgres"
 )
 
-type SystemUsers = postgres.SystemUsers
+type PostgresSystemUserRepository = postgres.PostgresSystemUserRepository
 
-func NewSystemUsers(db *database.DB) *SystemUsers { return postgres.NewSystemUsers(db) }
+func NewPostgresSystemUserRepository(db *database.DB) *PostgresSystemUserRepository {
+	return postgres.NewPostgresSystemUserRepository(db)
+}

@@ -24,16 +24,6 @@ import (
 // shrinks with each rename.
 var namingPending = map[string]string{
 
-	// systemuser
-	"deps systemuser.Deps.Audit":       "docs/naming-migration.md の systemuser で移る",
-	"deps systemuser.Deps.SystemUsers": "docs/naming-migration.md の systemuser で移る",
-	"deps systemuser.Deps.Tx":          "docs/naming-migration.md の systemuser で移る",
-	"holder systemuser.Service.d":      "docs/naming-migration.md の systemuser で移る",
-	"port systemuser.Accounts":         "docs/naming-migration.md の systemuser で移る",
-	"port systemuser.AuditLog":         "docs/naming-migration.md の systemuser で移る",
-	"port systemuser.Transactor":       "docs/naming-migration.md の systemuser で移る",
-	"repository systemuser.Repository": "docs/naming-migration.md の systemuser で移る",
-
 	// organization
 	"deps organization.Deps.Audit":         "docs/naming-migration.md の organization で移る",
 	"deps organization.Deps.History":       "docs/naming-migration.md の organization で移る",
