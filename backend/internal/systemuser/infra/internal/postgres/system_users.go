@@ -48,11 +48,6 @@ func (r *PostgresSystemUserRepository) Find(ctx context.Context, id domain.ID) (
 	return r.first(r.query(ctx, selectUsers+` WHERE id = $1`, id.String()))
 }
 
-func (r *PostgresSystemUserRepository) FindForUpdate(ctx context.Context, id domain.ID) (_ *domain.SystemUser, err error) {
-	defer derrors.Wrap(&err, "systemuser.PostgresSystemUserRepository.FindForUpdate")
-	return r.first(r.query(ctx, selectUsers+` WHERE id = $1 FOR UPDATE`, id.String()))
-}
-
 func (r *PostgresSystemUserRepository) FindByAccessKey(ctx context.Context, hash domain.AccessKeyHash) (_ *domain.SystemUser, err error) {
 	defer derrors.Wrap(&err, "systemuser.PostgresSystemUserRepository.FindByAccessKey")
 	return r.first(r.query(ctx, selectUsers+
@@ -70,59 +65,78 @@ func (r *PostgresSystemUserRepository) List(ctx context.Context, filter domain.F
 		ORDER BY id`, accountID(filter.Owner), filter.Active.String(), filter.Deleted.String(), accountID(filter.Manager))
 }
 
-func (r *PostgresSystemUserRepository) Save(ctx context.Context, systemUser *domain.SystemUser) (err error) {
-	defer derrors.Wrap(&err, "systemuser.PostgresSystemUserRepository.Save")
+func (r *PostgresSystemUserRepository) Create(ctx context.Context, systemUser *domain.SystemUser) (err error) {
+	defer derrors.Wrap(&err, "systemuser.PostgresSystemUserRepository.Create")
+	return r.db.WithinTx(ctx, func(ctx context.Context) error { return r.write(ctx, systemUser) })
+}
+
+func (r *PostgresSystemUserRepository) Update(ctx context.Context, id domain.ID, change func(*domain.SystemUser) error) (err error) {
+	defer derrors.Wrap(&err, "systemuser.PostgresSystemUserRepository.Update")
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
-		urls := make([]string, 0)
-		for _, url := range systemUser.ApplicationURLs() {
-			urls = append(urls, url.String())
-		}
-		querier := r.db.Q(ctx)
-		_, err := querier.Exec(ctx, `
-			INSERT INTO system_users (id, name, owner_id, is_active, application_urls, created_at, updated_at, deleted_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-			ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, is_active = EXCLUDED.is_active,
-				application_urls = EXCLUDED.application_urls, updated_at = EXCLUDED.updated_at, deleted_at = EXCLUDED.deleted_at`,
-			systemUser.ID().String(), systemUser.Name().String(), systemUser.Owner().Int64(), systemUser.IsActive(), urls, systemUser.CreatedAt(), systemUser.UpdatedAt(), systemUser.DeletedAt())
-		if constraint, ok := database.UniqueViolation(err); ok && constraint == "system_users_name_key" {
-			return domain.ErrDuplicateName
-		}
+		systemUser, err := r.first(r.query(ctx, selectUsers+` WHERE id = $1 FOR UPDATE`, id.String()))
 		if err != nil {
 			return err
 		}
-
-		keys := systemUser.AllAccessKeys()
-		ids := make([]string, 0, len(keys))
-		for _, accessKey := range keys {
-			ids = append(ids, accessKey.ID().String())
-			// Only is_active can change after a key is issued.
-			if _, err := querier.Exec(ctx, `
-				INSERT INTO system_user_access_keys (id, system_user_id, name, description, key_hash, is_active, created_by, created_at, expires_at)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-				ON CONFLICT (id) DO UPDATE SET is_active = EXCLUDED.is_active`,
-				accessKey.ID().String(), systemUser.ID().String(), accessKey.Name().String(), accessKey.Description().Ptr(), accessKey.Hash().String(),
-				accessKey.IsActive(), accessKey.CreatedBy().Int64(), accessKey.CreatedAt(), accessKey.ExpiresAt()); err != nil {
-				return err
-			}
+		if systemUser == nil {
+			return domain.ErrNotFound
 		}
-		if _, err = querier.Exec(ctx, `DELETE FROM system_user_access_keys WHERE system_user_id = $1 AND NOT (id::text = ANY($2))`,
-			systemUser.ID().String(), ids); err != nil {
+		if err := change(systemUser); err != nil {
 			return err
 		}
-
-		managers := make([]int64, 0)
-		for _, manager := range systemUser.Managers() {
-			managers = append(managers, manager.Int64())
-		}
-		if _, err := querier.Exec(ctx, `
-			INSERT INTO system_user_managers (system_user_id, account_id) SELECT $1, unnest($2::bigint[])
-			ON CONFLICT DO NOTHING`, systemUser.ID().String(), managers); err != nil {
-			return err
-		}
-		_, err = querier.Exec(ctx, `DELETE FROM system_user_managers WHERE system_user_id = $1 AND NOT (account_id = ANY($2))`,
-			systemUser.ID().String(), managers)
-		return err
+		return r.write(ctx, systemUser)
 	})
+}
+
+func (r *PostgresSystemUserRepository) write(ctx context.Context, systemUser *domain.SystemUser) error {
+	urls := make([]string, 0)
+	for _, url := range systemUser.ApplicationURLs() {
+		urls = append(urls, url.String())
+	}
+	querier := r.db.Q(ctx)
+	_, err := querier.Exec(ctx, `
+		INSERT INTO system_users (id, name, owner_id, is_active, application_urls, created_at, updated_at, deleted_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, is_active = EXCLUDED.is_active,
+			application_urls = EXCLUDED.application_urls, updated_at = EXCLUDED.updated_at, deleted_at = EXCLUDED.deleted_at`,
+		systemUser.ID().String(), systemUser.Name().String(), systemUser.Owner().Int64(), systemUser.IsActive(), urls, systemUser.CreatedAt(), systemUser.UpdatedAt(), systemUser.DeletedAt())
+	if constraint, ok := database.UniqueViolation(err); ok && constraint == "system_users_name_key" {
+		return domain.ErrDuplicateName
+	}
+	if err != nil {
+		return err
+	}
+
+	keys := systemUser.AllAccessKeys()
+	ids := make([]string, 0, len(keys))
+	for _, accessKey := range keys {
+		ids = append(ids, accessKey.ID().String())
+		// Only is_active can change after a key is issued.
+		if _, err := querier.Exec(ctx, `
+			INSERT INTO system_user_access_keys (id, system_user_id, name, description, key_hash, is_active, created_by, created_at, expires_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+			ON CONFLICT (id) DO UPDATE SET is_active = EXCLUDED.is_active`,
+			accessKey.ID().String(), systemUser.ID().String(), accessKey.Name().String(), accessKey.Description().Ptr(), accessKey.Hash().String(),
+			accessKey.IsActive(), accessKey.CreatedBy().Int64(), accessKey.CreatedAt(), accessKey.ExpiresAt()); err != nil {
+			return err
+		}
+	}
+	if _, err = querier.Exec(ctx, `DELETE FROM system_user_access_keys WHERE system_user_id = $1 AND NOT (id::text = ANY($2))`,
+		systemUser.ID().String(), ids); err != nil {
+		return err
+	}
+
+	managers := make([]int64, 0)
+	for _, manager := range systemUser.Managers() {
+		managers = append(managers, manager.Int64())
+	}
+	if _, err := querier.Exec(ctx, `
+		INSERT INTO system_user_managers (system_user_id, account_id) SELECT $1, unnest($2::bigint[])
+		ON CONFLICT DO NOTHING`, systemUser.ID().String(), managers); err != nil {
+		return err
+	}
+	_, err = querier.Exec(ctx, `DELETE FROM system_user_managers WHERE system_user_id = $1 AND NOT (account_id = ANY($2))`,
+		systemUser.ID().String(), managers)
+	return err
 }
 
 func (r *PostgresSystemUserRepository) first(users []*domain.SystemUser, err error) (*domain.SystemUser, error) {

@@ -56,22 +56,20 @@ func (u *SetSystemUserActiveUsecase) Run(ctx context.Context, input SetSystemUse
 
 	var systemUser *domain.SystemUser
 	err = u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
-		systemUser, err = u.deps.SystemUserRepository.FindForUpdate(ctx, id)
-		if err != nil {
-			return err
-		}
-		if systemUser == nil || systemUser.IsDeleted() {
-			return ErrNotFound
-		}
-		if !mayChange(input.Actor, systemUser) {
-			return audit.DenyWith(ErrNotAllowedUpdate, action, systemUserTarget(input.SystemUserID), nil)
-		}
+		var changed bool
+		if err := u.deps.SystemUserRepository.Update(ctx, id, func(found *domain.SystemUser) error {
+			systemUser = found
+			if systemUser.IsDeleted() {
+				return ErrNotFound
+			}
+			if !mayChange(input.Actor, systemUser) {
+				return audit.DenyWith(ErrNotAllowedUpdate, action, systemUserTarget(input.SystemUserID), nil)
+			}
 
-		changed, err := systemUser.SetActive(input.Active, u.deps.Now())
-		if err != nil {
+			var err error
+			changed, err = systemUser.SetActive(input.Active, u.deps.Now())
 			return err
-		}
-		if err := u.deps.SystemUserRepository.Save(ctx, systemUser); err != nil {
+		}); err != nil {
 			return err
 		}
 		if !changed {

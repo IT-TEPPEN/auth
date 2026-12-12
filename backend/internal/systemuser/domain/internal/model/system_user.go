@@ -12,6 +12,7 @@ import (
 )
 
 var (
+	ErrNotFound          = errors.New("システムユーザーが見つかりません")
 	ErrDeleted           = errors.New("削除されたシステムユーザーは変更できません")
 	ErrDuplicateName     = errors.New("同じ名前のシステムユーザーがあります")
 	ErrHasAccessKeys     = errors.New("アクセスキーを持つシステムユーザーは削除できません")

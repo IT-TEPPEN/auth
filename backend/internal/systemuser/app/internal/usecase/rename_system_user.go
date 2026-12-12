@@ -54,22 +54,19 @@ func (u *RenameSystemUserUsecase) Run(ctx context.Context, input RenameSystemUse
 
 	var systemUser *domain.SystemUser
 	err = u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
-		systemUser, err = u.deps.SystemUserRepository.FindForUpdate(ctx, id)
-		if err != nil {
-			return err
-		}
-		if systemUser == nil || systemUser.IsDeleted() {
-			return ErrNotFound
-		}
-		if !mayChange(input.Actor, systemUser) {
-			return audit.DenyWith(ErrNotAllowedUpdate, actionUpdate, systemUserTarget(input.SystemUserID), nil)
-		}
+		var before string
+		if err := u.deps.SystemUserRepository.Update(ctx, id, func(found *domain.SystemUser) error {
+			systemUser = found
+			if systemUser.IsDeleted() {
+				return ErrNotFound
+			}
+			if !mayChange(input.Actor, systemUser) {
+				return audit.DenyWith(ErrNotAllowedUpdate, actionUpdate, systemUserTarget(input.SystemUserID), nil)
+			}
 
-		before := systemUser.Name().String()
-		if err := systemUser.Rename(name, u.deps.Now()); err != nil {
-			return err
-		}
-		if err := u.deps.SystemUserRepository.Save(ctx, systemUser); err != nil {
+			before = systemUser.Name().String()
+			return systemUser.Rename(name, u.deps.Now())
+		}); err != nil {
 			return err
 		}
 

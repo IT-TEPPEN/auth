@@ -59,22 +59,16 @@ func (u *RemoveManagerFromAllSystemUsersUsecase) Run(ctx context.Context, input 
 			return err
 		}
 		for _, listed := range managed {
-			systemUser, err := u.deps.SystemUserRepository.FindForUpdate(ctx, listed.ID())
-			if err != nil {
-				return err
-			}
-			if systemUser == nil || systemUser.IsDeleted() {
-				return ErrNotFound
-			}
-			target := systemUserTarget(systemUser.ID().String())
-			if !mayChange(input.Actor, systemUser) {
-				return audit.DenyWith(ErrNotAllowedUpdate, actionRemoveManager, target, details)
-			}
-
-			if err := systemUser.RemoveManager(account, u.deps.Now()); err != nil {
-				return err
-			}
-			if err := u.deps.SystemUserRepository.Save(ctx, systemUser); err != nil {
+			target := systemUserTarget(listed.ID().String())
+			if err := u.deps.SystemUserRepository.Update(ctx, listed.ID(), func(systemUser *domain.SystemUser) error {
+				if systemUser.IsDeleted() {
+					return ErrNotFound
+				}
+				if !mayChange(input.Actor, systemUser) {
+					return audit.DenyWith(ErrNotAllowedUpdate, actionRemoveManager, target, details)
+				}
+				return systemUser.RemoveManager(account, u.deps.Now())
+			}); err != nil {
 				return err
 			}
 			if err := u.deps.AuditLogPort.Record(ctx, audit.Event{
@@ -82,7 +76,7 @@ func (u *RemoveManagerFromAllSystemUsersUsecase) Run(ctx context.Context, input 
 			}); err != nil {
 				return err
 			}
-			systemUserIDs = append(systemUserIDs, systemUser.ID().String())
+			systemUserIDs = append(systemUserIDs, listed.ID().String())
 		}
 		return nil
 	})

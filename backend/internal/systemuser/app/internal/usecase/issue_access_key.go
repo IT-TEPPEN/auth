@@ -80,24 +80,22 @@ func (u *IssueAccessKeyUsecase) Run(ctx context.Context, input IssueAccessKeyInp
 
 	var accessKey *domain.AccessKey
 	err = u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
-		systemUser, err := u.deps.SystemUserRepository.FindForUpdate(ctx, id)
-		if err != nil {
-			return err
-		}
-		if systemUser == nil || systemUser.IsDeleted() {
-			return ErrNotFound
-		}
-		if !mayChange(input.Actor, systemUser) {
-			// The key is not issued, so the refusal names the system user in the details.
-			return audit.DenyWith(ErrNotAllowedIssueKey, actionCreateKey, nil, map[string]any{"system_user_id": input.SystemUserID})
-		}
+		var systemUser *domain.SystemUser
+		if err := u.deps.SystemUserRepository.Update(ctx, id, func(found *domain.SystemUser) error {
+			systemUser = found
+			if systemUser.IsDeleted() {
+				return ErrNotFound
+			}
+			if !mayChange(input.Actor, systemUser) {
+				// The key is not issued, so the refusal names the system user in the details.
+				return audit.DenyWith(ErrNotAllowedIssueKey, actionCreateKey, nil, map[string]any{"system_user_id": input.SystemUserID})
+			}
 
-		accessKey, err = systemUser.IssueAccessKey(accessKeyID, name, domain.NewDescription(input.Description),
-			accessKeySecret, creator, lifetime, u.deps.Now())
-		if err != nil {
+			var err error
+			accessKey, err = systemUser.IssueAccessKey(accessKeyID, name, domain.NewDescription(input.Description),
+				accessKeySecret, creator, lifetime, u.deps.Now())
 			return err
-		}
-		if err := u.deps.SystemUserRepository.Save(ctx, systemUser); err != nil {
+		}); err != nil {
 			return err
 		}
 		return u.deps.AuditLogPort.Record(ctx, audit.Event{

@@ -54,35 +54,32 @@ func (u *AddManagerUsecase) Run(ctx context.Context, input AddManagerInput) (_ A
 
 	var systemUser *domain.SystemUser
 	err = u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
-		systemUser, err = u.deps.SystemUserRepository.FindForUpdate(ctx, id)
-		if err != nil {
-			return err
-		}
-		if systemUser == nil || systemUser.IsDeleted() {
-			return ErrNotFound
-		}
-		if !mayChange(input.Actor, systemUser) {
-			return audit.DenyWith(ErrNotAllowedUpdate, actionAddManager, target, details)
-		}
+		var added bool
+		if err := u.deps.SystemUserRepository.Update(ctx, id, func(found *domain.SystemUser) error {
+			systemUser = found
+			if systemUser.IsDeleted() {
+				return ErrNotFound
+			}
+			if !mayChange(input.Actor, systemUser) {
+				return audit.DenyWith(ErrNotAllowedUpdate, actionAddManager, target, details)
+			}
 
-		// The account is looked up only after the permission check, so that someone who may not
-		// change the system user learns nothing about accounts.
-		account, err := domain.NewAccountID(input.AccountID)
-		if err != nil {
-			return ErrManagerNotFound
-		}
-		active, err := u.deps.AccountStatusPort.IsActive(ctx, input.AccountID)
-		if err != nil {
+			// The account is looked up only after the permission check, so that someone who may not
+			// change the system user learns nothing about accounts.
+			account, err := domain.NewAccountID(input.AccountID)
+			if err != nil {
+				return ErrManagerNotFound
+			}
+			active, err := u.deps.AccountStatusPort.IsActive(ctx, input.AccountID)
+			if err != nil {
+				return err
+			}
+			if !active {
+				return ErrManagerNotFound
+			}
+			added, err = systemUser.AddManager(account, u.deps.Now())
 			return err
-		}
-		if !active {
-			return ErrManagerNotFound
-		}
-		added, err := systemUser.AddManager(account, u.deps.Now())
-		if err != nil {
-			return err
-		}
-		if err := u.deps.SystemUserRepository.Save(ctx, systemUser); err != nil {
+		}); err != nil {
 			return err
 		}
 

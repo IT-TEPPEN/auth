@@ -94,6 +94,7 @@ type (
 )
 
 var (
+	ErrNotFound          = model.ErrNotFound
 	ErrDeleted           = model.ErrDeleted
 	ErrDuplicateName     = model.ErrDuplicateName
 	ErrHasAccessKeys     = model.ErrHasAccessKeys
