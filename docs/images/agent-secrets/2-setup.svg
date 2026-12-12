@@ -13,8 +13,8 @@
   <text x="36" y="468" font-weight="bold">人 2：MCP を動かす人</text>
   <text x="36" y="492" fill="#555" font-size="12">gitlab-mcp などを置いて動かす</text>
   <rect x="20" y="620" width="200" height="110" rx="10" fill="#fafafa" stroke="#999"/>
-  <text x="36" y="648" font-weight="bold">人 3：認証アプリの管理者</text>
-  <text x="36" y="672" fill="#555" font-size="12">信頼済みのアプリを承認する</text>
+  <text x="36" y="648" font-weight="bold">人 3：MCP の管理者になる人</text>
+  <text x="36" y="672" fill="#555" font-size="12">登録を承認する</text>
 
   <!-- AI platform -->
   <rect x="270" y="80" width="360" height="330" rx="10" fill="#eef4ff" stroke="#4a78c2" stroke-width="2"/>
@@ -42,18 +42,19 @@
   <rect x="710" y="120" width="450" height="270" rx="8" fill="#fff" stroke="#2e8b57" stroke-width="2"/>
   <text x="726" y="146" font-weight="bold">グループ「space A」</text>
   <text x="726" y="176">・① で作られる。作った人が管理者</text>
-  <text x="726" y="206">・システムユーザー「space A 用」（種類＝space 用）</text>
+  <text x="726" y="206">・システムユーザー「space A 用」</text>
   <text x="746" y="226" fill="#555" font-size="12">② をグループの管理者が承認するとできる。公開鍵だけを持つ</text>
-  <text x="726" y="256">・メンバー：③ で足した人</text>
-  <text x="726" y="286">・秘密：④ で登録した GitLab のトークン</text>
-  <text x="746" y="306" fill="#555" font-size="12">登録した人も含めて、値は誰にも見せない</text>
-  <text x="726" y="336">・共有された秘密（ほかのグループから）</text>
-  <text x="746" y="356" fill="#555" font-size="12">例：運用チームの共通の秘密</text>
+  <text x="746" y="242" fill="#555" font-size="12">スコープ：gitlab-mcp（受け手の API）、secrets:read</text>
+  <text x="726" y="270">・メンバー：③ で足した人</text>
+  <text x="726" y="296">・秘密：④ で登録した GitLab のトークン</text>
+  <text x="746" y="314" fill="#555" font-size="12">登録した人も含めて、値は誰にも見せない</text>
+  <text x="726" y="342">・共有された秘密（ほかのグループから）</text>
+  <text x="746" y="360" fill="#555" font-size="12">例：運用チームの共通の秘密</text>
 
   <rect x="710" y="440" width="450" height="150" rx="8" fill="#fff" stroke="#2e8b57"/>
   <text x="726" y="466" font-weight="bold">システムユーザー「gitlab-mcp 用」</text>
-  <text x="726" y="494">・種類＝境界 MCP 用（信頼済み）。グループには入らない</text>
-  <text x="726" y="522">・⑥ を管理者が承認するとできる。公開鍵だけを持つ</text>
+  <text x="726" y="494">・受け手の API として登録（宛先＝gitlab-mcp）</text>
+  <text x="726" y="522">・⑥ を承認した人が管理者になる。公開鍵だけを持つ</text>
   <text x="726" y="550">・⑦ のツールと上限（できることの宣言。許可ではない）</text>
 
   <rect x="710" y="620" width="450" height="90" rx="8" fill="#fff" stroke="#2e8b57" stroke-dasharray="5 3"/>
@@ -65,8 +66,8 @@
   <line x1="220" y1="200" x2="268" y2="200" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
   <line x1="630" y1="140" x2="708" y2="150" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
   <line x1="630" y1="174" x2="708" y2="210" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
-  <line x1="630" y1="228" x2="708" y2="256" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
-  <line x1="630" y1="262" x2="708" y2="286" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+  <line x1="630" y1="228" x2="708" y2="266" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+  <line x1="630" y1="262" x2="708" y2="292" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
   <line x1="220" y1="500" x2="268" y2="500" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
   <text x="226" y="492" font-size="11">指示</text>
   <line x1="630" y1="500" x2="708" y2="500" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>

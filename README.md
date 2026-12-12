@@ -52,7 +52,7 @@ make dev
 | [012](./adr/012-audit-log-logging-and-masking.md) | 監査ログ・アプリのログ・マスキング | Accepted |
 | [013](./adr/013-user-deactivation-and-deletion.md) | ユーザーの無効化と削除 | Accepted |
 | [014](./adr/014-rollback-to-previous-version.md) | 1 つ前の版への切り戻し | Accepted |
-| [015](./adr/015-agent-authorization-server.md) | AI エージェント用の認可サーバー | Proposed |
+| [015](./adr/015-agent-authorization-server.md) | 一時トークンの発行と交換 | Accepted |
 | [016](./adr/016-secrets-service.md) | 秘密の保管サービス | Accepted |
 | [017](./adr/017-compatibility-policy.md) | 互換性の方針（サーバーとライブラリ） | Accepted |
 | [018](./adr/018-new-api-shape.md) | 新しい API の置き場所・エラーの形・仕様書（`/api/v3`） | Accepted |

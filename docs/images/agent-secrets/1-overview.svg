@@ -44,10 +44,10 @@
   <rect x="770" y="80" width="410" height="430" rx="10" fill="#eefaf0" stroke="#2e8b57" stroke-width="2"/>
   <text x="786" y="106" font-size="17" font-weight="bold" fill="#1d6b40">C. 認証アプリ（このリポジトリ）</text>
   <rect x="790" y="122" width="370" height="120" rx="8" fill="#fff" stroke="#2e8b57"/>
-  <text x="806" y="146" font-weight="bold">C1. エージェント用の認可（ADR-015）</text>
+  <text x="806" y="146" font-weight="bold">C1. 一時トークンの発行と交換（ADR-015）</text>
   <text x="806" y="168">・一時トークンを出す</text>
-  <text x="806" y="190">・一時トークンを、秘密の値に「交換」する</text>
-  <text x="806" y="212">・使えるツールを守らせる</text>
+  <text x="806" y="190">・一時トークンを、取り出し用のトークンに交換する</text>
+  <text x="806" y="212">・使える操作を記録し、受け手に渡す</text>
   <rect x="790" y="256" width="370" height="110" rx="8" fill="#fff" stroke="#2e8b57"/>
   <text x="806" y="280" font-weight="bold">C2. 秘密の保管（ADR-016）</text>
   <text x="806" y="302">・GitLab のトークンなどを暗号化して預かる</text>
@@ -56,7 +56,7 @@
   <rect x="790" y="380" width="370" height="110" rx="8" fill="#fff" stroke="#2e8b57"/>
   <text x="806" y="404" font-weight="bold">C3. 共通：システムユーザーとグループ</text>
   <text x="806" y="426">・システムユーザー＝人ではないアカウント</text>
-  <text x="806" y="448">　種類：ふつう・space 用・境界 MCP 用 など</text>
+  <text x="806" y="448">　できることは、スコープで決める</text>
   <text x="806" y="470">・グループ＝チームや space（space ごとに 1 つ）</text>
 
   <!-- Downstream -->
