@@ -116,6 +116,17 @@ func newUsecasesWithAccounts(t *testing.T) (*systemUserUsecases, *clock, *auditt
 		RemoveManagerUsecase: app.NewRemoveManagerUsecase(app.RemoveManagerDeps{
 			TransactorPort: db, AuditLogPort: log, SystemUserRepository: repository, AccountStatusPort: accountStatus, Now: c.Now,
 		}),
+		ListAccessKeysUsecase: app.NewListAccessKeysUsecase(app.ListAccessKeysDeps{SystemUserRepository: repository, Now: c.Now}),
+		GetAccessKeyUsecase:   app.NewGetAccessKeyUsecase(app.GetAccessKeyDeps{SystemUserRepository: repository, Now: c.Now}),
+		IssueAccessKeyUsecase: app.NewIssueAccessKeyUsecase(app.IssueAccessKeyDeps{
+			TransactorPort: db, AuditLogPort: log, SystemUserRepository: repository, Now: c.Now,
+		}),
+		SetAccessKeyActiveUsecase: app.NewSetAccessKeyActiveUsecase(app.SetAccessKeyActiveDeps{
+			TransactorPort: db, AuditLogPort: log, SystemUserRepository: repository, Now: c.Now,
+		}),
+		RemoveAccessKeyUsecase: app.NewRemoveAccessKeyUsecase(app.RemoveAccessKeyDeps{
+			TransactorPort: db, AuditLogPort: log, SystemUserRepository: repository, Now: c.Now,
+		}),
 		Service: app.NewService(app.Deps{
 			TransactorPort: db, AuditLogPort: log, SystemUserRepository: repository,
 			AccountStatusPort: accountStatus, Now: c.Now,
@@ -136,6 +147,11 @@ type systemUserUsecases struct {
 	SetSystemUserActiveUsecase   *app.SetSystemUserActiveUsecase
 	AddManagerUsecase            *app.AddManagerUsecase
 	RemoveManagerUsecase         *app.RemoveManagerUsecase
+	ListAccessKeysUsecase        *app.ListAccessKeysUsecase
+	GetAccessKeyUsecase          *app.GetAccessKeyUsecase
+	IssueAccessKeyUsecase        *app.IssueAccessKeyUsecase
+	SetAccessKeyActiveUsecase    *app.SetAccessKeyActiveUsecase
+	RemoveAccessKeyUsecase       *app.RemoveAccessKeyUsecase
 	Service                      *app.Service
 }
 
@@ -168,16 +184,18 @@ func create(t *testing.T, usecases *systemUserUsecases, name string, urls ...str
 	return d.SystemUser
 }
 
-func issue(t *testing.T, usecases *systemUserUsecases, id string, in app.AccessKeyInput) *app.IssuedAccessKey {
+// issue issues a key as the owner; input needs neither Actor nor SystemUserID.
+func issue(t *testing.T, usecases *systemUserUsecases, id string, input app.IssueAccessKeyInput) app.IssueAccessKeyOutput {
 	t.Helper()
-	if in.Name == nil {
-		in.Name = ptr("key")
+	input.Actor, input.SystemUserID = owner, id
+	if input.Name == nil {
+		input.Name = ptr("key")
 	}
-	k, err := usecases.Service.IssueAccessKey(context.Background(), owner, id, in)
+	issued, err := usecases.IssueAccessKeyUsecase.Run(context.Background(), input)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return k
+	return issued
 }
 
 func TestCreateAndReadBack(t *testing.T) {
@@ -235,8 +253,15 @@ func TestOnlyAdminOrOwnerMayChange(t *testing.T) {
 	if _, err := usecases.RemoveApplicationURLsUsecase.Run(ctx, app.RemoveApplicationURLsInput{Actor: other, SystemUserID: id, ApplicationURLs: []string{"https://x"}}); !errors.Is(err, app.ErrNotAllowedUpdate) {
 		t.Errorf("RemoveApplicationURLs: %v", err)
 	}
-	if _, err := usecases.Service.IssueAccessKey(ctx, other, id, app.AccessKeyInput{Name: ptr("k")}); !errors.Is(err, app.ErrNotAllowedIssueKey) {
+	if _, err := usecases.IssueAccessKeyUsecase.Run(ctx, app.IssueAccessKeyInput{Actor: other, SystemUserID: id, Name: ptr("k")}); !errors.Is(err, app.ErrNotAllowedIssueKey) {
 		t.Errorf("IssueAccessKey: %v", err)
+	}
+	keyID := issue(t, usecases, id, app.IssueAccessKeyInput{}).AccessKey.ID().String()
+	if _, err := usecases.SetAccessKeyActiveUsecase.Run(ctx, app.SetAccessKeyActiveInput{Actor: other, SystemUserID: id, AccessKeyID: keyID, Active: ptr(false)}); !errors.Is(err, app.ErrNotAllowedUpdateKey) {
+		t.Errorf("SetAccessKeyActive: %v", err)
+	}
+	if err := usecases.RemoveAccessKeyUsecase.Run(ctx, app.RemoveAccessKeyInput{Actor: other, SystemUserID: id, AccessKeyID: keyID}); !errors.Is(err, app.ErrNotAllowedRemoveKey) {
+		t.Errorf("RemoveAccessKey: %v", err)
 	}
 	if err := usecases.DeleteSystemUserUsecase.Run(ctx, app.DeleteSystemUserInput{Actor: other, SystemUserID: id}); !errors.Is(err, app.ErrNotAllowedDelete) {
 		t.Errorf("Delete: %v", err)
@@ -252,16 +277,16 @@ func TestAccessKeys(t *testing.T) {
 	u := create(t, usecases, "batch", "https://a")
 	id := u.ID().String()
 
-	forever := issue(t, usecases, id, app.AccessKeyInput{Description: ptr("d")})
-	short := issue(t, usecases, id, app.AccessKeyInput{ExpiresIn: ptr(int64(1)), ExpiresInUnit: ptr("minute")})
+	forever := issue(t, usecases, id, app.IssueAccessKeyInput{Description: ptr("d")})
+	short := issue(t, usecases, id, app.IssueAccessKeyInput{ExpiresIn: ptr(int64(1)), ExpiresInUnit: ptr("minute")})
 
-	keys, err := usecases.Service.AccessKeys(ctx, id)
-	if err != nil || len(keys) != 2 {
-		t.Fatalf("AccessKeys = %v, %v", keys, err)
+	listed, err := usecases.ListAccessKeysUsecase.Run(ctx, app.ListAccessKeysInput{SystemUserID: id})
+	if err != nil || len(listed.AccessKeys) != 2 {
+		t.Fatalf("AccessKeys = %v, %v", listed.AccessKeys, err)
 	}
-	k, err := usecases.Service.AccessKey(ctx, id, forever.Key.ID().String())
-	if err != nil || *k.Description().Ptr() != "d" || k.CreatedBy().Int64() != 7 || k.ExpiresAt() != nil {
-		t.Errorf("AccessKey = %+v, %v", k, err)
+	got, err := usecases.GetAccessKeyUsecase.Run(ctx, app.GetAccessKeyInput{SystemUserID: id, AccessKeyID: forever.AccessKey.ID().String()})
+	if key := got.AccessKey; err != nil || *key.Description().Ptr() != "d" || key.CreatedBy().Int64() != 7 || key.ExpiresAt() != nil {
+		t.Errorf("AccessKey = %+v, %v", key, err)
 	}
 
 	// The key's value signs in; only its hash is stored.
@@ -273,7 +298,7 @@ func TestAccessKeys(t *testing.T) {
 	}
 
 	// Turned off, it no longer signs in.
-	if _, err := usecases.Service.SetAccessKeyActive(ctx, owner, id, forever.Key.ID().String(), ptr(false)); err != nil {
+	if _, err := usecases.SetAccessKeyActiveUsecase.Run(ctx, app.SetAccessKeyActiveInput{Actor: owner, SystemUserID: id, AccessKeyID: forever.AccessKey.ID().String(), Active: ptr(false)}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := usecases.Service.Authenticate(ctx, forever.Secret.Reveal()); !errors.Is(err, domain.ErrInvalidAccessKey) {
@@ -282,13 +307,13 @@ func TestAccessKeys(t *testing.T) {
 
 	// After it expires, a key is gone.
 	c.Add(time.Minute)
-	if keys, _ := usecases.Service.AccessKeys(ctx, id); len(keys) != 1 {
-		t.Errorf("after expiry: %d keys", len(keys))
+	if listed, _ := usecases.ListAccessKeysUsecase.Run(ctx, app.ListAccessKeysInput{SystemUserID: id}); len(listed.AccessKeys) != 1 {
+		t.Errorf("after expiry: %d keys", len(listed.AccessKeys))
 	}
 	if _, err := usecases.Service.Authenticate(ctx, short.Secret.Reveal()); !errors.Is(err, domain.ErrInvalidAccessKey) {
 		t.Errorf("expired key: %v", err)
 	}
-	if err := usecases.Service.RemoveAccessKey(ctx, owner, id, short.Key.ID().String()); !errors.Is(err, domain.ErrAccessKeyNotFound) {
+	if err := usecases.RemoveAccessKeyUsecase.Run(ctx, app.RemoveAccessKeyInput{Actor: owner, SystemUserID: id, AccessKeyID: short.AccessKey.ID().String()}); !errors.Is(err, domain.ErrAccessKeyNotFound) {
 		t.Errorf("remove an expired key: %v", err)
 	}
 
@@ -296,7 +321,7 @@ func TestAccessKeys(t *testing.T) {
 	if err := usecases.DeleteSystemUserUsecase.Run(ctx, app.DeleteSystemUserInput{Actor: owner, SystemUserID: id}); !errors.Is(err, domain.ErrHasAccessKeys) {
 		t.Errorf("Delete with a key: %v", err)
 	}
-	if err := usecases.Service.RemoveAccessKey(ctx, owner, id, forever.Key.ID().String()); err != nil {
+	if err := usecases.RemoveAccessKeyUsecase.Run(ctx, app.RemoveAccessKeyInput{Actor: owner, SystemUserID: id, AccessKeyID: forever.AccessKey.ID().String()}); err != nil {
 		t.Fatal(err)
 	}
 	if err := usecases.DeleteSystemUserUsecase.Run(ctx, app.DeleteSystemUserInput{Actor: owner, SystemUserID: id}); err != nil {
@@ -326,11 +351,42 @@ func TestDeletedSystemUser(t *testing.T) {
 	if _, err := usecases.RemoveApplicationURLsUsecase.Run(ctx, app.RemoveApplicationURLsInput{Actor: owner, SystemUserID: id, ApplicationURLs: []string{"https://x"}}); !errors.Is(err, app.ErrNotFound) {
 		t.Errorf("RemoveApplicationURLs: %v", err)
 	}
-	if _, err := usecases.Service.IssueAccessKey(ctx, owner, id, app.AccessKeyInput{Name: ptr("k")}); !errors.Is(err, app.ErrNotFound) {
+	if _, err := usecases.IssueAccessKeyUsecase.Run(ctx, app.IssueAccessKeyInput{Actor: owner, SystemUserID: id, Name: ptr("k")}); !errors.Is(err, app.ErrNotFound) {
 		t.Errorf("IssueAccessKey: %v", err)
 	}
 	if err := usecases.DeleteSystemUserUsecase.Run(ctx, app.DeleteSystemUserInput{Actor: owner, SystemUserID: id}); !errors.Is(err, app.ErrNotFound) {
 		t.Errorf("Delete twice: %v", err)
+	}
+
+	// As in the Python version, the key operations do not look at whether the system user is deleted.
+	// A deleted system user has no keys, so they answer that the key is not found.
+	const keyID = "00000000-0000-0000-0000-000000000000"
+	if listed, err := usecases.ListAccessKeysUsecase.Run(ctx, app.ListAccessKeysInput{SystemUserID: id}); err != nil || len(listed.AccessKeys) != 0 {
+		t.Errorf("ListAccessKeys = %v, %v", listed.AccessKeys, err)
+	}
+	if _, err := usecases.GetAccessKeyUsecase.Run(ctx, app.GetAccessKeyInput{SystemUserID: id, AccessKeyID: keyID}); !errors.Is(err, domain.ErrAccessKeyNotFound) {
+		t.Errorf("GetAccessKey: %v", err)
+	}
+	if _, err := usecases.SetAccessKeyActiveUsecase.Run(ctx, app.SetAccessKeyActiveInput{Actor: owner, SystemUserID: id, AccessKeyID: keyID, Active: ptr(false)}); !errors.Is(err, domain.ErrAccessKeyNotFound) {
+		t.Errorf("SetAccessKeyActive: %v", err)
+	}
+	if err := usecases.RemoveAccessKeyUsecase.Run(ctx, app.RemoveAccessKeyInput{Actor: owner, SystemUserID: id, AccessKeyID: keyID}); !errors.Is(err, domain.ErrAccessKeyNotFound) {
+		t.Errorf("RemoveAccessKey: %v", err)
+	}
+}
+
+// As in the Python version, an unknown system user has no keys (not an error), but reading one of its
+// keys is ErrNotFound.
+func TestUnknownSystemUsersKeys(t *testing.T) {
+	ctx := context.Background()
+	usecases, _ := newUsecases(t)
+	for _, id := range []string{"sysuser-99999999", "malformed"} {
+		if listed, err := usecases.ListAccessKeysUsecase.Run(ctx, app.ListAccessKeysInput{SystemUserID: id}); err != nil || len(listed.AccessKeys) != 0 {
+			t.Errorf("ListAccessKeys %s = %v, %v", id, listed.AccessKeys, err)
+		}
+		if _, err := usecases.GetAccessKeyUsecase.Run(ctx, app.GetAccessKeyInput{SystemUserID: id, AccessKeyID: "x"}); !errors.Is(err, app.ErrNotFound) {
+			t.Errorf("GetAccessKey %s: %v", id, err)
+		}
 	}
 }
 
@@ -417,6 +473,10 @@ func TestInputIsCheckedFirst(t *testing.T) {
 		if err == nil || errors.Is(err, app.ErrNotAllowedUpdate) || errors.Is(err, app.ErrNotFound) {
 			t.Errorf("AddApplicationURLs %s: %v, want the URL's error", systemUserID, err)
 		}
+		_, err = usecases.IssueAccessKeyUsecase.Run(ctx, app.IssueAccessKeyInput{Actor: other, SystemUserID: systemUserID})
+		if err == nil || errors.Is(err, app.ErrNotAllowedIssueKey) || errors.Is(err, app.ErrNotFound) {
+			t.Errorf("IssueAccessKey %s: %v, want the missing name's error", systemUserID, err)
+		}
 	}
 }
 
@@ -483,11 +543,11 @@ func TestChangesAreAudited(t *testing.T) {
 	must(usecases.AddApplicationURLsUsecase.Run(ctx, app.AddApplicationURLsInput{Actor: admin, SystemUserID: id, ApplicationURLs: []string{"https://b"}}))
 	must(usecases.AddApplicationURLsUsecase.Run(ctx, app.AddApplicationURLsInput{Actor: admin, SystemUserID: id, ApplicationURLs: []string{"https://b"}})) // unchanged
 	must(usecases.RemoveApplicationURLsUsecase.Run(ctx, app.RemoveApplicationURLsInput{Actor: owner, SystemUserID: id, ApplicationURLs: []string{"https://a"}}))
-	key := issue(t, usecases, id, app.AccessKeyInput{ExpiresIn: ptr(int64(1)), ExpiresInUnit: ptr("day")})
-	kid := key.Key.ID().String()
-	must(usecases.Service.SetAccessKeyActive(ctx, owner, id, kid, ptr(false)))
-	must(usecases.Service.SetAccessKeyActive(ctx, owner, id, kid, ptr(false))) // unchanged
-	must(usecases.Service.SetAccessKeyActive(ctx, owner, id, kid, nil))        // only reads
+	key := issue(t, usecases, id, app.IssueAccessKeyInput{ExpiresIn: ptr(int64(1)), ExpiresInUnit: ptr("day")})
+	kid := key.AccessKey.ID().String()
+	must(usecases.SetAccessKeyActiveUsecase.Run(ctx, app.SetAccessKeyActiveInput{Actor: owner, SystemUserID: id, AccessKeyID: kid, Active: ptr(false)}))
+	must(usecases.SetAccessKeyActiveUsecase.Run(ctx, app.SetAccessKeyActiveInput{Actor: owner, SystemUserID: id, AccessKeyID: kid, Active: ptr(false)})) // unchanged
+	must(usecases.SetAccessKeyActiveUsecase.Run(ctx, app.SetAccessKeyActiveInput{Actor: owner, SystemUserID: id, AccessKeyID: kid, Active: nil}))        // only reads
 
 	// Refusals are recorded by the HTTP layer from the audit.Denial; here they record nothing.
 	refusals := []struct {
@@ -501,10 +561,10 @@ func TestChangesAreAudited(t *testing.T) {
 		}(), "system_users:update", "system_users/" + id},
 		{usecases.DeleteSystemUserUsecase.Run(ctx, app.DeleteSystemUserInput{Actor: other, SystemUserID: id}), "system_users:delete", "system_users/" + id},
 		{func() error {
-			_, err := usecases.Service.IssueAccessKey(ctx, other, id, app.AccessKeyInput{Name: ptr("k")})
+			_, err := usecases.IssueAccessKeyUsecase.Run(ctx, app.IssueAccessKeyInput{Actor: other, SystemUserID: id, Name: ptr("k")})
 			return err
 		}(), "access_keys:create", "-"},
-		{usecases.Service.RemoveAccessKey(ctx, other, id, kid), "access_keys:delete", "access_keys/" + kid},
+		{usecases.RemoveAccessKeyUsecase.Run(ctx, app.RemoveAccessKeyInput{Actor: other, SystemUserID: id, AccessKeyID: kid}), "access_keys:delete", "access_keys/" + kid},
 	}
 	for _, r := range refusals {
 		d := new(audit.Denial)
@@ -521,7 +581,7 @@ func TestChangesAreAudited(t *testing.T) {
 		}
 	}
 
-	if err := usecases.Service.RemoveAccessKey(ctx, owner, id, kid); err != nil {
+	if err := usecases.RemoveAccessKeyUsecase.Run(ctx, app.RemoveAccessKeyInput{Actor: owner, SystemUserID: id, AccessKeyID: kid}); err != nil {
 		t.Fatal(err)
 	}
 	if err := usecases.DeleteSystemUserUsecase.Run(ctx, app.DeleteSystemUserInput{Actor: owner, SystemUserID: id}); err != nil {

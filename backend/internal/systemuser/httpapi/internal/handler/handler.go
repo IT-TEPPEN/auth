@@ -30,6 +30,11 @@ type Usecases struct {
 	SetSystemUserActiveUsecase   *app.SetSystemUserActiveUsecase
 	AddManagerUsecase            *app.AddManagerUsecase
 	RemoveManagerUsecase         *app.RemoveManagerUsecase
+	ListAccessKeysUsecase        *app.ListAccessKeysUsecase
+	GetAccessKeyUsecase          *app.GetAccessKeyUsecase
+	IssueAccessKeyUsecase        *app.IssueAccessKeyUsecase
+	SetAccessKeyActiveUsecase    *app.SetAccessKeyActiveUsecase
+	RemoveAccessKeyUsecase       *app.RemoveAccessKeyUsecase
 	// Service holds the use cases that have not been split into one type each yet (ADR-007).
 	Service *app.Service
 }
@@ -237,21 +242,21 @@ func bindURLs(c *gin.Context) ([]string, bool) {
 }
 
 func (h *Handler) listKeys(c *gin.Context) {
-	keys, err := h.usecases.Service.AccessKeys(c, c.Param("id"))
+	output, err := h.usecases.ListAccessKeysUsecase.Run(c, app.ListAccessKeysInput{SystemUserID: c.Param("id")})
 	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, accessKeys(keys))
+	c.JSON(http.StatusOK, accessKeys(output.AccessKeys))
 }
 
 func (h *Handler) getKey(c *gin.Context) {
-	key, err := h.usecases.Service.AccessKey(c, c.Param("id"), c.Param("key_id"))
+	output, err := h.usecases.GetAccessKeyUsecase.Run(c, app.GetAccessKeyInput{SystemUserID: c.Param("id"), AccessKeyID: c.Param("key_id")})
 	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, accessKey(key))
+	c.JSON(http.StatusOK, accessKey(output.AccessKey))
 }
 
 func (h *Handler) issueKey(c *gin.Context) {
@@ -263,7 +268,8 @@ func (h *Handler) issueKey(c *gin.Context) {
 	if !ok {
 		return
 	}
-	issued, err := h.usecases.Service.IssueAccessKey(c, httpx.PrincipalOf(c), c.Param("id"), app.AccessKeyInput{
+	output, err := h.usecases.IssueAccessKeyUsecase.Run(c, app.IssueAccessKeyInput{
+		Actor: httpx.PrincipalOf(c), SystemUserID: c.Param("id"),
 		Name: body["name"], Description: body["description"],
 		ExpiresIn: httpx.IntValue(body, "expires_in"), ExpiresInUnit: body["expires_in_unit"],
 	})
@@ -271,8 +277,8 @@ func (h *Handler) issueKey(c *gin.Context) {
 		errmap.Write(c, err)
 		return
 	}
-	response := accessKey(issued.Key)
-	response["access_key"] = issued.Secret.Reveal()
+	response := accessKey(output.AccessKey)
+	response["access_key"] = output.Secret.Reveal()
 	c.JSON(http.StatusCreated, response)
 }
 
@@ -281,16 +287,22 @@ func (h *Handler) setKeyActive(c *gin.Context) {
 	if !ok {
 		return
 	}
-	key, err := h.usecases.Service.SetAccessKeyActive(c, httpx.PrincipalOf(c), c.Param("id"), c.Param("key_id"), httpx.BoolValue(body, "is_active"))
+	output, err := h.usecases.SetAccessKeyActiveUsecase.Run(c, app.SetAccessKeyActiveInput{
+		Actor: httpx.PrincipalOf(c), SystemUserID: c.Param("id"), AccessKeyID: c.Param("key_id"),
+		Active: httpx.BoolValue(body, "is_active"),
+	})
 	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, accessKey(key))
+	c.JSON(http.StatusOK, accessKey(output.AccessKey))
 }
 
 func (h *Handler) removeKey(c *gin.Context) {
-	if err := h.usecases.Service.RemoveAccessKey(c, httpx.PrincipalOf(c), c.Param("id"), c.Param("key_id")); err != nil {
+	err := h.usecases.RemoveAccessKeyUsecase.Run(c, app.RemoveAccessKeyInput{
+		Actor: httpx.PrincipalOf(c), SystemUserID: c.Param("id"), AccessKeyID: c.Param("key_id"),
+	})
+	if err != nil {
 		errmap.Write(c, err)
 		return
 	}

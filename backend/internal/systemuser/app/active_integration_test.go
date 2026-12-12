@@ -114,7 +114,7 @@ func TestDeleteWithAccessKeys(t *testing.T) {
 	ctx := context.Background()
 	usecases, _, log := newUsecasesAndLog(t)
 	id := create(t, usecases, "batch").ID().String()
-	issued, err := usecases.Service.IssueAccessKey(ctx, owner, id, app.AccessKeyInput{Name: ptr("key")})
+	issued, err := usecases.IssueAccessKeyUsecase.Run(ctx, app.IssueAccessKeyInput{Actor: owner, SystemUserID: id, Name: ptr("key")})
 	if err != nil {
 		t.Fatal(err)
 	}
