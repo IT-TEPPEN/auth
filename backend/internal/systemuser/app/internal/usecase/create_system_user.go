@@ -65,7 +65,7 @@ func (u *CreateSystemUserUsecase) Run(ctx context.Context, input CreateSystemUse
 	}
 
 	err = u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
-		if err := u.deps.SystemUserRepository.Save(ctx, systemUser); err != nil {
+		if err := u.deps.SystemUserRepository.Create(ctx, systemUser); err != nil {
 			return err
 		}
 		return u.deps.AuditLogPort.Record(ctx, audit.Event{

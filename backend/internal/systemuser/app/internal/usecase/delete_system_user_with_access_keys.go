@@ -47,22 +47,21 @@ func (u *DeleteSystemUserWithAccessKeysUsecase) Run(ctx context.Context, input D
 	target := systemUserTarget(input.SystemUserID)
 
 	return u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
-		systemUser, err := u.deps.SystemUserRepository.FindForUpdate(ctx, id)
-		if err != nil {
-			return err
-		}
-		if systemUser == nil || systemUser.IsDeleted() {
-			return ErrNotFound
-		}
-		if !mayChange(input.Actor, systemUser) {
-			return audit.DenyWith(ErrNotAllowedDelete, actionDelete, target, nil)
-		}
+		var systemUser *domain.SystemUser
+		var removedAccessKeys int
+		if err := u.deps.SystemUserRepository.Update(ctx, id, func(found *domain.SystemUser) error {
+			systemUser = found
+			if systemUser.IsDeleted() {
+				return ErrNotFound
+			}
+			if !mayChange(input.Actor, systemUser) {
+				return audit.DenyWith(ErrNotAllowedDelete, actionDelete, target, nil)
+			}
 
-		removedAccessKeys, err := systemUser.DeleteWithAccessKeys(u.deps.Now())
-		if err != nil {
+			var err error
+			removedAccessKeys, err = systemUser.DeleteWithAccessKeys(u.deps.Now())
 			return err
-		}
-		if err := u.deps.SystemUserRepository.Save(ctx, systemUser); err != nil {
+		}); err != nil {
 			return err
 		}
 		return u.deps.AuditLogPort.Record(ctx, audit.Event{

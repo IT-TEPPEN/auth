@@ -53,35 +53,29 @@ func (u *SetAccessKeyActiveUsecase) Run(ctx context.Context, input SetAccessKeyA
 
 	var accessKey *domain.AccessKey
 	err = u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
-		systemUser, err := u.deps.SystemUserRepository.FindForUpdate(ctx, id)
-		if err != nil {
-			return err
-		}
-		if systemUser == nil {
-			return ErrNotFound
-		}
-		if !mayChange(input.Actor, systemUser) {
-			return audit.DenyWith(ErrNotAllowedUpdateKey, actionUpdateKey, target, map[string]any{"system_user_id": input.SystemUserID})
-		}
+		var before bool
+		if err := u.deps.SystemUserRepository.Update(ctx, id, func(systemUser *domain.SystemUser) error {
+			if !mayChange(input.Actor, systemUser) {
+				return audit.DenyWith(ErrNotAllowedUpdateKey, actionUpdateKey, target, map[string]any{"system_user_id": input.SystemUserID})
+			}
 
-		// The key is looked for only after the permission check, so that someone who may not change
-		// the system user learns nothing about its keys.
-		accessKeyID, err := domain.NewAccessKeyID(input.AccessKeyID)
-		if err != nil {
-			return domain.ErrAccessKeyNotFound
-		}
-		now := u.deps.Now()
-		if accessKey, err = systemUser.AccessKey(accessKeyID, now); err != nil {
+			// The key is looked for only after the permission check, so that someone who may not change
+			// the system user learns nothing about its keys.
+			accessKeyID, err := domain.NewAccessKeyID(input.AccessKeyID)
+			if err != nil {
+				return domain.ErrAccessKeyNotFound
+			}
+			now := u.deps.Now()
+			if accessKey, err = systemUser.AccessKey(accessKeyID, now); err != nil {
+				return err
+			}
+			before = accessKey.IsActive()
+			if input.Active == nil {
+				return nil
+			}
+			accessKey, err = systemUser.SetAccessKeyActive(accessKeyID, *input.Active, now)
 			return err
-		}
-		if input.Active == nil {
-			return nil
-		}
-		before := accessKey.IsActive()
-		if accessKey, err = systemUser.SetAccessKeyActive(accessKeyID, *input.Active, now); err != nil {
-			return err
-		}
-		if err := u.deps.SystemUserRepository.Save(ctx, systemUser); err != nil {
+		}); err != nil {
 			return err
 		}
 

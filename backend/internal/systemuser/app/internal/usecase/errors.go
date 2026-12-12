@@ -1,11 +1,15 @@
 package usecase
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/IT-TEPPEN/auth/internal/systemuser/domain"
+)
 
 // httpapi maps these errors to HTTP responses.
 var (
 	// ErrNotFound: no such system user, or (for changes) it is deleted.
-	ErrNotFound            = errors.New("システムユーザーが見つかりません")
+	ErrNotFound            = domain.ErrNotFound
 	ErrNotAllowedUpdate    = errors.New("システムユーザーの更新が許可されていません")
 	ErrNotAllowedDelete    = errors.New("システムユーザーの削除が許可されていません")
 	ErrNotAllowedIssueKey  = errors.New("アクセスキーの作成が許可されていません")
