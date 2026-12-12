@@ -52,7 +52,7 @@ make dev
 | [012](./adr/012-audit-log-logging-and-masking.md) | 監査ログ・アプリのログ・マスキング | Accepted |
 | [013](./adr/013-user-deactivation-and-deletion.md) | ユーザーの無効化と削除 | Accepted |
 | [014](./adr/014-rollback-to-previous-version.md) | 1 つ前の版への切り戻し | Accepted |
-| [015](./adr/015-agent-authorization-server.md) | 一時トークンの発行と交換 | Accepted |
+| [015](./adr/015-token-grants.md) | 一時トークンの許可 | Accepted |
 | [016](./adr/016-secrets-service.md) | 秘密の保管サービス | Accepted |
 | [017](./adr/017-compatibility-policy.md) | 互換性の方針（サーバーとライブラリ） | Accepted |
 | [018](./adr/018-new-api-shape.md) | 新しい API の置き場所・エラーの形・仕様書（`/api/v3`） | Accepted |
@@ -60,6 +60,7 @@ make dev
 | [020](./adr/020-token-formats.md) | トークンの形式（旧形式の凍結と標準形式） | Accepted |
 | [021](./adr/021-signing-keys.md) | 署名の鍵の管理 | Accepted |
 | [022](./adr/022-groups.md) | グループ | Accepted |
+| [023](./adr/023-system-user-keys.md) | システムユーザーの鍵と、呼び出し元の確かめ方 | Accepted |
 
 ADR を足したら、この表にも足す。後の ADR で決め直したときは、前の ADR の Status と該当箇所に、置き換えた ADR を書く。
 
