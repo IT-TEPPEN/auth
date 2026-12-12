@@ -9,9 +9,12 @@ import (
 )
 
 // Handler also provides RequireSignIn, RequireAccessToken and StartSession to other contexts.
-type Handler = handler.Handler
+type (
+	Handler  = handler.Handler
+	Usecases = handler.Usecases
+)
 
-func NewHandler(svc *app.Service) *Handler { return handler.NewHandler(svc) }
+func NewHandler(usecases Usecases) *Handler { return handler.NewHandler(usecases) }
 
 type SigningKeysHandler = handler.SigningKeysHandler
 

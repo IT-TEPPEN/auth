@@ -48,8 +48,10 @@ func (h *Handler) issueForApplication(c *gin.Context) {
 	if !ok {
 		return
 	}
-	tokens, err := h.svc.IssueForApplication(c, httpx.PrincipalOf(c).AccountID(), usecase)
-	h.writeTokens(c, tokens, err)
+	output, err := h.usecases.IssueApplicationTokensUsecase.Run(c, app.IssueApplicationTokensInput{
+		AccountID: httpx.PrincipalOf(c).AccountID(), Audience: usecase,
+	})
+	h.writeTokens(c, output.Tokens, err)
 }
 
 func (h *Handler) refreshForApplication(c *gin.Context) {
@@ -61,8 +63,10 @@ func (h *Handler) refreshForApplication(c *gin.Context) {
 	if !ok {
 		return
 	}
-	tokens, err := h.svc.RefreshForApplication(c, raw, usecase)
-	h.writeTokens(c, tokens, err)
+	output, err := h.usecases.RefreshApplicationTokensUsecase.Run(c, app.RefreshApplicationTokensInput{
+		RefreshToken: raw, Audience: usecase,
+	})
+	h.writeTokens(c, output.Tokens, err)
 }
 
 // writeTokens answers TokenSchema.ReadToken of the Python version.
@@ -79,20 +83,22 @@ func (h *Handler) listAllSessions(c *gin.Context) { h.listSessions(c, true) }
 func (h *Handler) listMySessions(c *gin.Context) { h.listSessions(c, false) }
 
 func (h *Handler) listSessions(c *gin.Context, everyone bool) {
-	views, err := h.svc.Sessions(c, httpx.PrincipalOf(c), everyone)
+	output, err := h.usecases.ListApplicationSessionsUsecase.Run(c, app.ListApplicationSessionsInput{
+		Actor: httpx.PrincipalOf(c), Everyone: everyone,
+	})
 	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
-	out := make([]gin.H, 0, len(views))
-	for _, v := range views {
+	out := make([]gin.H, 0, len(output.Sessions))
+	for _, v := range output.Sessions {
 		out = append(out, sessionResponse(v))
 	}
 	c.JSON(http.StatusOK, out)
 }
 
 func (h *Handler) removeMySession(c *gin.Context) {
-	if err := h.svc.RemoveMySession(c, httpx.PrincipalOf(c), c.Param("key_id")); err != nil {
+	if err := h.usecases.RemoveMySessionUsecase.Run(c, app.RemoveMySessionInput{Actor: httpx.PrincipalOf(c), Key: c.Param("key_id")}); err != nil {
 		errmap.Write(c, err)
 		return
 	}

@@ -16,11 +16,36 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/session/httpapi/internal/errmap"
 )
 
-type Handler struct {
-	svc *app.Service
+type Usecases struct {
+	IssueTokensUsecase              *app.IssueTokensUsecase
+	AuthenticateUsecase             *app.AuthenticateUsecase
+	RefreshTokensUsecase            *app.RefreshTokensUsecase
+	SignOutUsecase                  *app.SignOutUsecase
+	GetLegacyJWKSUsecase            *app.GetLegacyJWKSUsecase
+	IssueApplicationTokensUsecase   *app.IssueApplicationTokensUsecase
+	RefreshApplicationTokensUsecase *app.RefreshApplicationTokensUsecase
+	ListApplicationSessionsUsecase  *app.ListApplicationSessionsUsecase
+	RemoveMySessionUsecase          *app.RemoveMySessionUsecase
+	IssueSystemUserTokensUsecase    *app.IssueSystemUserTokensUsecase
+	RefreshSystemUserTokensUsecase  *app.RefreshSystemUserTokensUsecase
+	IssueTemporaryTokenUsecase      *app.IssueTemporaryTokenUsecase
 }
 
-func NewHandler(svc *app.Service) *Handler { return &Handler{svc: svc} }
+type Handler struct {
+	usecases Usecases
+}
+
+func NewHandler(usecases Usecases) *Handler { return &Handler{usecases: usecases} }
+
+func (h *Handler) authenticate(c *gin.Context, accessToken, audience string) (*app.Principal, error) {
+	output, err := h.usecases.AuthenticateUsecase.Run(c, app.AuthenticateInput{AccessToken: accessToken, Audience: audience})
+	return output.Principal, err
+}
+
+func (h *Handler) refreshTokens(c *gin.Context, refreshToken string) (*app.Tokens, error) {
+	output, err := h.usecases.RefreshTokensUsecase.Run(c, app.RefreshTokensInput{RefreshToken: refreshToken})
+	return output.Tokens, err
+}
 
 func (h *Handler) Register(api *gin.RouterGroup) {
 	api.GET("/auth/sign-in", h.RequireSignIn(), h.signInStatus)
@@ -40,10 +65,10 @@ func (h *Handler) RequireSignIn() gin.HandlerFunc {
 			errmap.Write(c, app.ErrNotSignedIn)
 			return
 		}
-		p, err := h.svc.Authenticate(c, access, "")
+		p, err := h.authenticate(c, access, "")
 		if errors.Is(err, app.ErrAccessTokenExpired) {
 			var tokens *app.Tokens
-			if tokens, err = h.svc.Refresh(c, refresh); err == nil {
+			if tokens, err = h.refreshTokens(c, refresh); err == nil {
 				setTokenCookies(c, tokens)
 				p = tokens.Principal
 			}
@@ -63,7 +88,7 @@ func (h *Handler) RequireSignIn() gin.HandlerFunc {
 // like POST /api/auth/validate-email in the Python version.
 func (h *Handler) RequireAccessToken() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		p, err := h.svc.Authenticate(c, httpx.Cookie(c, "access_token"), "")
+		p, err := h.authenticate(c, httpx.Cookie(c, "access_token"), "")
 		if err == nil {
 			err = setPrincipal(c, p)
 		}
@@ -77,11 +102,11 @@ func (h *Handler) RequireAccessToken() gin.HandlerFunc {
 
 // StartSession is used by the account context after sign-in and sign-up.
 func (h *Handler) StartSession(c *gin.Context, accountID int64) error {
-	tokens, err := h.svc.Issue(c, accountID)
+	output, err := h.usecases.IssueTokensUsecase.Run(c, app.IssueTokensInput{AccountID: accountID})
 	if err != nil {
 		return err
 	}
-	setTokenCookies(c, tokens)
+	setTokenCookies(c, output.Tokens)
 	return nil
 }
 
@@ -91,7 +116,7 @@ func (h *Handler) signInStatus(c *gin.Context) {
 }
 
 func (h *Handler) signOut(c *gin.Context) {
-	if err := h.svc.SignOut(c, httpx.Cookie(c, "refresh_token")); err != nil {
+	if err := h.usecases.SignOutUsecase.Run(c, app.SignOutInput{RefreshToken: httpx.Cookie(c, "refresh_token")}); err != nil {
 		errmap.Write(c, err)
 		return
 	}
@@ -101,7 +126,7 @@ func (h *Handler) signOut(c *gin.Context) {
 }
 
 func (h *Handler) refresh(c *gin.Context) {
-	tokens, err := h.svc.Refresh(c, httpx.Cookie(c, "refresh_token"))
+	tokens, err := h.refreshTokens(c, httpx.Cookie(c, "refresh_token"))
 	if err != nil {
 		errmap.Write(c, err)
 		return
@@ -120,7 +145,7 @@ func (h *Handler) signInFromToken(c *gin.Context) {
 	if !ok {
 		return
 	}
-	p, err := h.svc.Authenticate(c, credentials, usecase)
+	p, err := h.authenticate(c, credentials, usecase)
 	if err != nil {
 		errmap.Write(c, err)
 		return
@@ -129,12 +154,12 @@ func (h *Handler) signInFromToken(c *gin.Context) {
 }
 
 func (h *Handler) jwks(c *gin.Context) {
-	keys, err := h.svc.JWKS(c)
+	output, err := h.usecases.GetLegacyJWKSUsecase.Run(c)
 	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"keys": keys})
+	c.JSON(http.StatusOK, gin.H{"keys": output.Keys})
 }
 
 func setTokenCookies(c *gin.Context, t *app.Tokens) {

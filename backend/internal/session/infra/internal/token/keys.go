@@ -120,7 +120,7 @@ func (k *Keys) publicKey(ctx context.Context, kid string) (*rsa.PublicKey, error
 	return c.public, nil
 }
 
-var _ app.KeySet = (*Keys)(nil)
+var _ app.LegacyJWKSPort = (*Keys)(nil)
 
 func (k *Keys) JWKS(ctx context.Context) (_ []app.JWK, err error) {
 	defer derrors.Wrap(&err, "session.Keys.JWKS")

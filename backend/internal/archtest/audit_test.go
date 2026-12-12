@@ -27,9 +27,9 @@ var auditExempt = map[string]string{
 	"account.Service.EnsureAdmin": "起動時に管理者を用意する処理（APP_ADMIN_EMAIL）。人の操作ではない",
 
 	// Tokens for users: the sign-in itself is recorded (auth:sign_in). Refreshing extends it.
-	"session.Service.issueFor":            "サインインの記録（account の auth:sign_in）に含まれる。リフレッシュは記録しない",
-	"session.Service.IssueTemporaryToken": "1.3.0 で記録する（システムユーザーのトークンの発行。ADR-010）",
-	"session.Service.RevokeAll":           "ユーザーを無効にしたときの記録（account の users:deactivate）に、取り消した数を残す（ADR-013）",
+	"session.tokenIssuer.issueFor":           "サインインの記録（account の auth:sign_in）に含まれる。リフレッシュは記録しない",
+	"session.IssueTemporaryTokenUsecase.Run": "1.3.0 で記録する（システムユーザーのトークンの発行。ADR-010）",
+	"session.RevokeAllSessionsUsecase.Run":   "ユーザーを無効にしたときの記録（account の users:deactivate）に、取り消した数を残す（ADR-013）",
 }
 
 // recordingRepositories write the audit record of a change themselves, in the same transaction: the
