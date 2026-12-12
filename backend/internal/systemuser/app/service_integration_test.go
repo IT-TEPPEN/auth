@@ -60,19 +60,19 @@ func (c *clock) Add(d time.Duration) {
 	c.now = c.now.Add(d)
 }
 
-func newService(t *testing.T) (*app.Service, *clock) {
+func newUsecases(t *testing.T) (*systemUserUsecases, *clock) {
 	t.Helper()
-	service, c, _ := newServiceAndLog(t)
-	return service, c
+	usecases, c, _ := newUsecasesAndLog(t)
+	return usecases, c
 }
 
-func newServiceAndLog(t *testing.T) (*app.Service, *clock, *audittest.Log) {
+func newUsecasesAndLog(t *testing.T) (*systemUserUsecases, *clock, *audittest.Log) {
 	t.Helper()
-	service, c, log, _ := newServiceWithAccounts(t)
-	return service, c, log
+	usecases, c, log, _ := newUsecasesWithAccounts(t)
+	return usecases, c, log
 }
 
-func newServiceWithAccounts(t *testing.T) (*app.Service, *clock, *audittest.Log, *fakeAccountStatus) {
+func newUsecasesWithAccounts(t *testing.T) (*systemUserUsecases, *clock, *audittest.Log, *fakeAccountStatus) {
 	t.Helper()
 	pool := pg.Connect(t, pg.NewDatabase(t))
 	ctx := context.Background()
@@ -88,11 +88,47 @@ func newServiceWithAccounts(t *testing.T) (*app.Service, *clock, *audittest.Log,
 	db := database.NewDB(pool)
 	log := &audittest.Log{}
 	accountStatus := &fakeAccountStatus{deactivated: map[int64]bool{10: true}}
-	service := app.NewService(app.Deps{
-		TransactorPort: db, AuditLogPort: log, SystemUserRepository: infra.NewPostgresSystemUserRepository(db),
-		AccountStatusPort: accountStatus, Now: c.Now,
-	})
-	return service, c, log, accountStatus
+	repository := infra.NewPostgresSystemUserRepository(db)
+	usecases := &systemUserUsecases{
+		ListSystemUsersUsecase: app.NewListSystemUsersUsecase(app.ListSystemUsersDeps{SystemUserRepository: repository}),
+		GetSystemUserUsecase:   app.NewGetSystemUserUsecase(app.GetSystemUserDeps{SystemUserRepository: repository, Now: c.Now}),
+		CreateSystemUserUsecase: app.NewCreateSystemUserUsecase(app.CreateSystemUserDeps{
+			TransactorPort: db, AuditLogPort: log, SystemUserRepository: repository, Now: c.Now,
+		}),
+		RenameSystemUserUsecase: app.NewRenameSystemUserUsecase(app.RenameSystemUserDeps{
+			TransactorPort: db, AuditLogPort: log, SystemUserRepository: repository, Now: c.Now,
+		}),
+		AddApplicationURLsUsecase: app.NewAddApplicationURLsUsecase(app.AddApplicationURLsDeps{
+			TransactorPort: db, AuditLogPort: log, SystemUserRepository: repository, Now: c.Now,
+		}),
+		RemoveApplicationURLsUsecase: app.NewRemoveApplicationURLsUsecase(app.RemoveApplicationURLsDeps{
+			TransactorPort: db, AuditLogPort: log, SystemUserRepository: repository, Now: c.Now,
+		}),
+		DeleteSystemUserUsecase: app.NewDeleteSystemUserUsecase(app.DeleteSystemUserDeps{
+			TransactorPort: db, AuditLogPort: log, SystemUserRepository: repository, Now: c.Now,
+		}),
+		SetSystemUserActiveUsecase: app.NewSetSystemUserActiveUsecase(app.SetSystemUserActiveDeps{
+			TransactorPort: db, AuditLogPort: log, SystemUserRepository: repository, Now: c.Now,
+		}),
+		Service: app.NewService(app.Deps{
+			TransactorPort: db, AuditLogPort: log, SystemUserRepository: repository,
+			AccountStatusPort: accountStatus, Now: c.Now,
+		}),
+	}
+	return usecases, c, log, accountStatus
+}
+
+// systemUserUsecases are the use cases under test, sharing one repository and clock as in cmd/server.
+type systemUserUsecases struct {
+	ListSystemUsersUsecase       *app.ListSystemUsersUsecase
+	GetSystemUserUsecase         *app.GetSystemUserUsecase
+	CreateSystemUserUsecase      *app.CreateSystemUserUsecase
+	RenameSystemUserUsecase      *app.RenameSystemUserUsecase
+	AddApplicationURLsUsecase    *app.AddApplicationURLsUsecase
+	RemoveApplicationURLsUsecase *app.RemoveApplicationURLsUsecase
+	DeleteSystemUserUsecase      *app.DeleteSystemUserUsecase
+	SetSystemUserActiveUsecase   *app.SetSystemUserActiveUsecase
+	Service                      *app.Service
 }
 
 // fakeAccountStatus stands in for the account context: 7 to 10 exist; a test may deactivate them.
@@ -115,21 +151,21 @@ func (a *fakeAccountStatus) deactivate(id int64) {
 
 func ptr[T any](v T) *T { return &v }
 
-func create(t *testing.T, service *app.Service, name string, urls ...string) *domain.SystemUser {
+func create(t *testing.T, usecases *systemUserUsecases, name string, urls ...string) *domain.SystemUser {
 	t.Helper()
-	d, err := service.Create(context.Background(), owner, name, urls)
+	d, err := usecases.CreateSystemUserUsecase.Run(context.Background(), app.CreateSystemUserInput{Actor: owner, Name: name, ApplicationURLs: urls})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return d.SystemUser
 }
 
-func issue(t *testing.T, service *app.Service, id string, in app.AccessKeyInput) *app.IssuedAccessKey {
+func issue(t *testing.T, usecases *systemUserUsecases, id string, in app.AccessKeyInput) *app.IssuedAccessKey {
 	t.Helper()
 	if in.Name == nil {
 		in.Name = ptr("key")
 	}
-	k, err := service.IssueAccessKey(context.Background(), owner, id, in)
+	k, err := usecases.Service.IssueAccessKey(context.Background(), owner, id, in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,10 +174,10 @@ func issue(t *testing.T, service *app.Service, id string, in app.AccessKeyInput)
 
 func TestCreateAndReadBack(t *testing.T) {
 	ctx := context.Background()
-	service, _ := newService(t)
-	u := create(t, service, "batch", "https://a", "https://b", "https://a")
+	usecases, _ := newUsecases(t)
+	u := create(t, usecases, "batch", "https://a", "https://b", "https://a")
 
-	got, err := service.Get(ctx, u.ID().String())
+	got, err := usecases.GetSystemUserUsecase.Run(ctx, app.GetSystemUserInput{SystemUserID: u.ID().String()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,167 +190,176 @@ func TestCreateAndReadBack(t *testing.T) {
 
 func TestNamesAreUnique(t *testing.T) {
 	ctx := context.Background()
-	service, _ := newService(t)
-	a := create(t, service, "a")
-	create(t, service, "b")
+	usecases, _ := newUsecases(t)
+	a := create(t, usecases, "a")
+	create(t, usecases, "b")
 
-	if _, err := service.Create(ctx, owner, "a", nil); !errors.Is(err, domain.ErrDuplicateName) {
+	if _, err := usecases.CreateSystemUserUsecase.Run(ctx, app.CreateSystemUserInput{Actor: owner, Name: "a", ApplicationURLs: nil}); !errors.Is(err, domain.ErrDuplicateName) {
 		t.Errorf("Create with a taken name: %v", err)
 	}
-	if _, err := service.Rename(ctx, owner, a.ID().String(), "b"); !errors.Is(err, domain.ErrDuplicateName) {
+	if _, err := usecases.RenameSystemUserUsecase.Run(ctx, app.RenameSystemUserInput{Actor: owner, SystemUserID: a.ID().String(), Name: "b"}); !errors.Is(err, domain.ErrDuplicateName) {
 		t.Errorf("Rename to a taken name: %v", err)
 	}
-	if _, err := service.Rename(ctx, owner, a.ID().String(), "a"); err != nil {
+	if _, err := usecases.RenameSystemUserUsecase.Run(ctx, app.RenameSystemUserInput{Actor: owner, SystemUserID: a.ID().String(), Name: "a"}); err != nil {
 		t.Errorf("Rename to its own name: %v", err)
 	}
 	// A deleted system user keeps its name (as in the Python version).
-	if err := service.Delete(ctx, owner, a.ID().String()); err != nil {
+	if err := usecases.DeleteSystemUserUsecase.Run(ctx, app.DeleteSystemUserInput{Actor: owner, SystemUserID: a.ID().String()}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.Create(ctx, owner, "a", nil); !errors.Is(err, domain.ErrDuplicateName) {
+	if _, err := usecases.CreateSystemUserUsecase.Run(ctx, app.CreateSystemUserInput{Actor: owner, Name: "a", ApplicationURLs: nil}); !errors.Is(err, domain.ErrDuplicateName) {
 		t.Errorf("Create with a deleted system user's name: %v", err)
 	}
 }
 
 func TestOnlyAdminOrOwnerMayChange(t *testing.T) {
 	ctx := context.Background()
-	service, _ := newService(t)
-	u := create(t, service, "batch")
+	usecases, _ := newUsecases(t)
+	u := create(t, usecases, "batch")
 	id := u.ID().String()
 
-	if _, err := service.Rename(ctx, other, id, "x"); !errors.Is(err, app.ErrNotAllowedUpdate) {
+	if _, err := usecases.RenameSystemUserUsecase.Run(ctx, app.RenameSystemUserInput{Actor: other, SystemUserID: id, Name: "x"}); !errors.Is(err, app.ErrNotAllowedUpdate) {
 		t.Errorf("Rename: %v", err)
 	}
-	if _, err := service.AddApplicationURLs(ctx, other, id, []string{"https://x"}); !errors.Is(err, app.ErrNotAllowedUpdate) {
+	if _, err := usecases.AddApplicationURLsUsecase.Run(ctx, app.AddApplicationURLsInput{Actor: other, SystemUserID: id, ApplicationURLs: []string{"https://x"}}); !errors.Is(err, app.ErrNotAllowedUpdate) {
 		t.Errorf("AddApplicationURLs: %v", err)
 	}
-	if _, err := service.IssueAccessKey(ctx, other, id, app.AccessKeyInput{Name: ptr("k")}); !errors.Is(err, app.ErrNotAllowedIssueKey) {
+	if _, err := usecases.RemoveApplicationURLsUsecase.Run(ctx, app.RemoveApplicationURLsInput{Actor: other, SystemUserID: id, ApplicationURLs: []string{"https://x"}}); !errors.Is(err, app.ErrNotAllowedUpdate) {
+		t.Errorf("RemoveApplicationURLs: %v", err)
+	}
+	if _, err := usecases.Service.IssueAccessKey(ctx, other, id, app.AccessKeyInput{Name: ptr("k")}); !errors.Is(err, app.ErrNotAllowedIssueKey) {
 		t.Errorf("IssueAccessKey: %v", err)
 	}
-	if err := service.Delete(ctx, other, id); !errors.Is(err, app.ErrNotAllowedDelete) {
+	if err := usecases.DeleteSystemUserUsecase.Run(ctx, app.DeleteSystemUserInput{Actor: other, SystemUserID: id}); !errors.Is(err, app.ErrNotAllowedDelete) {
 		t.Errorf("Delete: %v", err)
 	}
-	if _, err := service.Rename(ctx, admin, id, "renamed"); err != nil {
+	if _, err := usecases.RenameSystemUserUsecase.Run(ctx, app.RenameSystemUserInput{Actor: admin, SystemUserID: id, Name: "renamed"}); err != nil {
 		t.Errorf("admin Rename: %v", err)
 	}
 }
 
 func TestAccessKeys(t *testing.T) {
 	ctx := context.Background()
-	service, c := newService(t)
-	u := create(t, service, "batch", "https://a")
+	usecases, c := newUsecases(t)
+	u := create(t, usecases, "batch", "https://a")
 	id := u.ID().String()
 
-	forever := issue(t, service, id, app.AccessKeyInput{Description: ptr("d")})
-	short := issue(t, service, id, app.AccessKeyInput{ExpiresIn: ptr(int64(1)), ExpiresInUnit: ptr("minute")})
+	forever := issue(t, usecases, id, app.AccessKeyInput{Description: ptr("d")})
+	short := issue(t, usecases, id, app.AccessKeyInput{ExpiresIn: ptr(int64(1)), ExpiresInUnit: ptr("minute")})
 
-	keys, err := service.AccessKeys(ctx, id)
+	keys, err := usecases.Service.AccessKeys(ctx, id)
 	if err != nil || len(keys) != 2 {
 		t.Fatalf("AccessKeys = %v, %v", keys, err)
 	}
-	k, err := service.AccessKey(ctx, id, forever.Key.ID().String())
+	k, err := usecases.Service.AccessKey(ctx, id, forever.Key.ID().String())
 	if err != nil || *k.Description().Ptr() != "d" || k.CreatedBy().Int64() != 7 || k.ExpiresAt() != nil {
 		t.Errorf("AccessKey = %+v, %v", k, err)
 	}
 
 	// The key's value signs in; only its hash is stored.
-	if got, err := service.Authenticate(ctx, forever.Secret.Reveal()); err != nil || got.ID() != u.ID() {
+	if got, err := usecases.Service.Authenticate(ctx, forever.Secret.Reveal()); err != nil || got.ID() != u.ID() {
 		t.Errorf("Authenticate = %v, %v", got, err)
 	}
-	if _, err := service.Authenticate(ctx, "SYSUSER-ACCESS-KEY-unknown"); !errors.Is(err, domain.ErrInvalidAccessKey) {
+	if _, err := usecases.Service.Authenticate(ctx, "SYSUSER-ACCESS-KEY-unknown"); !errors.Is(err, domain.ErrInvalidAccessKey) {
 		t.Errorf("unknown key: %v", err)
 	}
 
 	// Turned off, it no longer signs in.
-	if _, err := service.SetAccessKeyActive(ctx, owner, id, forever.Key.ID().String(), ptr(false)); err != nil {
+	if _, err := usecases.Service.SetAccessKeyActive(ctx, owner, id, forever.Key.ID().String(), ptr(false)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.Authenticate(ctx, forever.Secret.Reveal()); !errors.Is(err, domain.ErrInvalidAccessKey) {
+	if _, err := usecases.Service.Authenticate(ctx, forever.Secret.Reveal()); !errors.Is(err, domain.ErrInvalidAccessKey) {
 		t.Errorf("inactive key: %v", err)
 	}
 
 	// After it expires, a key is gone.
 	c.Add(time.Minute)
-	if keys, _ := service.AccessKeys(ctx, id); len(keys) != 1 {
+	if keys, _ := usecases.Service.AccessKeys(ctx, id); len(keys) != 1 {
 		t.Errorf("after expiry: %d keys", len(keys))
 	}
-	if _, err := service.Authenticate(ctx, short.Secret.Reveal()); !errors.Is(err, domain.ErrInvalidAccessKey) {
+	if _, err := usecases.Service.Authenticate(ctx, short.Secret.Reveal()); !errors.Is(err, domain.ErrInvalidAccessKey) {
 		t.Errorf("expired key: %v", err)
 	}
-	if err := service.RemoveAccessKey(ctx, owner, id, short.Key.ID().String()); !errors.Is(err, domain.ErrAccessKeyNotFound) {
+	if err := usecases.Service.RemoveAccessKey(ctx, owner, id, short.Key.ID().String()); !errors.Is(err, domain.ErrAccessKeyNotFound) {
 		t.Errorf("remove an expired key: %v", err)
 	}
 
 	// A system user with keys cannot be deleted; without them it can.
-	if err := service.Delete(ctx, owner, id); !errors.Is(err, domain.ErrHasAccessKeys) {
+	if err := usecases.DeleteSystemUserUsecase.Run(ctx, app.DeleteSystemUserInput{Actor: owner, SystemUserID: id}); !errors.Is(err, domain.ErrHasAccessKeys) {
 		t.Errorf("Delete with a key: %v", err)
 	}
-	if err := service.RemoveAccessKey(ctx, owner, id, forever.Key.ID().String()); err != nil {
+	if err := usecases.Service.RemoveAccessKey(ctx, owner, id, forever.Key.ID().String()); err != nil {
 		t.Fatal(err)
 	}
-	if err := service.Delete(ctx, owner, id); err != nil {
+	if err := usecases.DeleteSystemUserUsecase.Run(ctx, app.DeleteSystemUserInput{Actor: owner, SystemUserID: id}); err != nil {
 		t.Errorf("Delete with only an expired key: %v", err)
 	}
 }
 
 func TestDeletedSystemUser(t *testing.T) {
 	ctx := context.Background()
-	service, _ := newService(t)
-	u := create(t, service, "batch")
+	usecases, _ := newUsecases(t)
+	u := create(t, usecases, "batch")
 	id := u.ID().String()
-	if err := service.Delete(ctx, owner, id); err != nil {
+	if err := usecases.DeleteSystemUserUsecase.Run(ctx, app.DeleteSystemUserInput{Actor: owner, SystemUserID: id}); err != nil {
 		t.Fatal(err)
 	}
 
-	d, err := service.Get(ctx, id)
+	d, err := usecases.GetSystemUserUsecase.Run(ctx, app.GetSystemUserInput{SystemUserID: id})
 	if err != nil || !d.SystemUser.IsDeleted() || d.SystemUser.IsActive() {
 		t.Errorf("Get = %+v, %v", d, err)
 	}
-	if _, err := service.Rename(ctx, owner, id, "x"); !errors.Is(err, app.ErrNotFound) {
+	if _, err := usecases.RenameSystemUserUsecase.Run(ctx, app.RenameSystemUserInput{Actor: owner, SystemUserID: id, Name: "x"}); !errors.Is(err, app.ErrNotFound) {
 		t.Errorf("Rename: %v", err)
 	}
-	if _, err := service.IssueAccessKey(ctx, owner, id, app.AccessKeyInput{Name: ptr("k")}); !errors.Is(err, app.ErrNotFound) {
+	if _, err := usecases.AddApplicationURLsUsecase.Run(ctx, app.AddApplicationURLsInput{Actor: owner, SystemUserID: id, ApplicationURLs: []string{"https://x"}}); !errors.Is(err, app.ErrNotFound) {
+		t.Errorf("AddApplicationURLs: %v", err)
+	}
+	if _, err := usecases.RemoveApplicationURLsUsecase.Run(ctx, app.RemoveApplicationURLsInput{Actor: owner, SystemUserID: id, ApplicationURLs: []string{"https://x"}}); !errors.Is(err, app.ErrNotFound) {
+		t.Errorf("RemoveApplicationURLs: %v", err)
+	}
+	if _, err := usecases.Service.IssueAccessKey(ctx, owner, id, app.AccessKeyInput{Name: ptr("k")}); !errors.Is(err, app.ErrNotFound) {
 		t.Errorf("IssueAccessKey: %v", err)
 	}
-	if err := service.Delete(ctx, owner, id); !errors.Is(err, app.ErrNotFound) {
+	if err := usecases.DeleteSystemUserUsecase.Run(ctx, app.DeleteSystemUserInput{Actor: owner, SystemUserID: id}); !errors.Is(err, app.ErrNotFound) {
 		t.Errorf("Delete twice: %v", err)
 	}
 }
 
 func TestList(t *testing.T) {
 	ctx := context.Background()
-	service, _ := newService(t)
-	a := create(t, service, "a")
-	b := create(t, service, "b")
-	if _, err := service.Create(ctx, other, "c", nil); err != nil {
+	usecases, _ := newUsecases(t)
+	a := create(t, usecases, "a")
+	b := create(t, usecases, "b")
+	if _, err := usecases.CreateSystemUserUsecase.Run(ctx, app.CreateSystemUserInput{Actor: other, Name: "c", ApplicationURLs: nil}); err != nil {
 		t.Fatal(err)
 	}
-	if err := service.Delete(ctx, owner, b.ID().String()); err != nil {
+	if err := usecases.DeleteSystemUserUsecase.Run(ctx, app.DeleteSystemUserInput{Actor: owner, SystemUserID: b.ID().String()}); err != nil {
 		t.Fatal(err)
 	}
 
-	ids := func(q app.ListQuery) []string {
+	ids := func(input app.ListSystemUsersInput) []string {
 		t.Helper()
-		users, err := service.List(ctx, q)
+		output, err := usecases.ListSystemUsersUsecase.Run(ctx, input)
 		if err != nil {
 			t.Fatal(err)
 		}
-		var out []string
-		for _, u := range users {
-			out = append(out, u.ID().String())
+		var ids []string
+		for _, systemUser := range output.SystemUsers {
+			ids = append(ids, systemUser.ID().String())
 		}
-		return out
+		return ids
 	}
-	if got := ids(app.ListQuery{Owner: ptr(int64(7)), Active: domain.Yes, Deleted: domain.No}); len(got) != 1 || got[0] != a.ID().String() {
+	if got := ids(app.ListSystemUsersInput{Owner: ptr(int64(7)), Active: domain.Yes, Deleted: domain.No}); len(got) != 1 || got[0] != a.ID().String() {
 		t.Errorf("owner 7, active, not deleted: %v", got)
 	}
-	if got := ids(app.ListQuery{Owner: ptr(int64(7)), Active: domain.Both, Deleted: domain.Yes}); len(got) != 1 || got[0] != b.ID().String() {
+	if got := ids(app.ListSystemUsersInput{Owner: ptr(int64(7)), Active: domain.Both, Deleted: domain.Yes}); len(got) != 1 || got[0] != b.ID().String() {
 		t.Errorf("owner 7, deleted: %v", got)
 	}
-	if got := ids(app.ListQuery{Active: domain.Both, Deleted: domain.Both}); len(got) != 3 {
+	if got := ids(app.ListSystemUsersInput{Active: domain.Both, Deleted: domain.Both}); len(got) != 3 {
 		t.Errorf("all: %v", got)
 	}
-	if got := ids(app.ListQuery{Owner: ptr(int64(0)), Active: domain.Both, Deleted: domain.Both}); len(got) != 0 {
+	if got := ids(app.ListSystemUsersInput{Owner: ptr(int64(0)), Active: domain.Both, Deleted: domain.Both}); len(got) != 0 {
 		t.Errorf("owner 0: %v", got)
 	}
 }
@@ -322,8 +367,8 @@ func TestList(t *testing.T) {
 // Changes to one system user run one after another (the row is locked), so none is lost.
 func TestConcurrentChangesAreNotLost(t *testing.T) {
 	ctx := context.Background()
-	service, _ := newService(t)
-	u := create(t, service, "batch")
+	usecases, _ := newUsecases(t)
+	u := create(t, usecases, "batch")
 	id := u.ID().String()
 
 	var wg sync.WaitGroup
@@ -331,22 +376,93 @@ func TestConcurrentChangesAreNotLost(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if _, err := service.AddApplicationURLs(ctx, owner, id, []string{fmt.Sprintf("https://%d", i)}); err != nil {
+			if _, err := usecases.AddApplicationURLsUsecase.Run(ctx, app.AddApplicationURLsInput{Actor: owner, SystemUserID: id, ApplicationURLs: []string{fmt.Sprintf("https://%d", i)}}); err != nil {
 				t.Error(err)
 			}
 		}()
 	}
 	wg.Wait()
-	d, err := service.Get(ctx, id)
+	d, err := usecases.GetSystemUserUsecase.Run(ctx, app.GetSystemUserInput{SystemUserID: id})
 	if err != nil || len(d.SystemUser.ApplicationURLs()) != 10 {
 		t.Errorf("URLs = %v, %v", d.SystemUser.ApplicationURLs(), err)
 	}
 }
 
+// The input is checked before the system user is read: a wrong input is reported even to someone
+// who may not change the system user, or for a system user that does not exist.
+func TestInputIsCheckedFirst(t *testing.T) {
+	ctx := context.Background()
+	usecases, _ := newUsecases(t)
+	id := create(t, usecases, "batch").ID().String()
+	tooLong := strings.Repeat("a", 65)
+	_, want := domain.NewName(tooLong)
+	if want == nil {
+		t.Fatal("a 65-character name is accepted; pick another invalid name")
+	}
+
+	for _, systemUserID := range []string{id, "sysuser-99999999"} {
+		_, err := usecases.RenameSystemUserUsecase.Run(ctx, app.RenameSystemUserInput{Actor: other, SystemUserID: systemUserID, Name: tooLong})
+		if err == nil || err.Error() != "systemuser.RenameSystemUserUsecase.Run: "+want.Error() {
+			t.Errorf("Rename %s: %v, want %v", systemUserID, err, want)
+		}
+		_, err = usecases.AddApplicationURLsUsecase.Run(ctx, app.AddApplicationURLsInput{Actor: other, SystemUserID: systemUserID, ApplicationURLs: []string{""}})
+		if err == nil || errors.Is(err, app.ErrNotAllowedUpdate) || errors.Is(err, app.ErrNotFound) {
+			t.Errorf("AddApplicationURLs %s: %v, want the URL's error", systemUserID, err)
+		}
+	}
+}
+
+// The database's unique constraint decides the name: of requests at the same time, one takes it and
+// the others get ErrDuplicateName, and only the one that took it is recorded.
+func TestConcurrentRequestsCannotTakeTheSameName(t *testing.T) {
+	ctx := context.Background()
+	usecases, _, log := newUsecasesAndLog(t)
+	renamed := create(t, usecases, "batch").ID().String()
+
+	var wg sync.WaitGroup
+	results := make(chan error, 10)
+	for i := range 10 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			var err error
+			if i == 0 {
+				_, err = usecases.RenameSystemUserUsecase.Run(ctx, app.RenameSystemUserInput{Actor: owner, SystemUserID: renamed, Name: "same"})
+			} else {
+				_, err = usecases.CreateSystemUserUsecase.Run(ctx, app.CreateSystemUserInput{Actor: owner, Name: "same"})
+			}
+			results <- err
+		}()
+	}
+	wg.Wait()
+	close(results)
+	succeeded := 0
+	for err := range results {
+		switch {
+		case err == nil:
+			succeeded++
+		case !errors.Is(err, domain.ErrDuplicateName):
+			t.Errorf("err = %v, want ErrDuplicateName", err)
+		}
+	}
+	if succeeded != 1 {
+		t.Errorf("%d requests took the name, want 1", succeeded)
+	}
+	recorded := 0
+	for _, event := range log.Events() {
+		if event.Action == "system_users:update" || (event.Action == "system_users:create" && event.Details["name"] == "same") {
+			recorded++
+		}
+	}
+	if recorded != 1 {
+		t.Errorf("%d events recorded, want 1", recorded)
+	}
+}
+
 func TestChangesAreAudited(t *testing.T) {
 	ctx := context.Background()
-	service, c, log := newServiceAndLog(t)
-	u := create(t, service, "batch", "https://a")
+	usecases, c, log := newUsecasesAndLog(t)
+	u := create(t, usecases, "batch", "https://a")
 	id := u.ID().String()
 	must := func(_ any, err error) {
 		t.Helper()
@@ -354,16 +470,16 @@ func TestChangesAreAudited(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	must(service.Rename(ctx, owner, id, "renamed"))
-	must(service.Rename(ctx, owner, id, "renamed")) // unchanged: not recorded
-	must(service.AddApplicationURLs(ctx, admin, id, []string{"https://b"}))
-	must(service.AddApplicationURLs(ctx, admin, id, []string{"https://b"})) // unchanged
-	must(service.RemoveApplicationURLs(ctx, owner, id, []string{"https://a"}))
-	key := issue(t, service, id, app.AccessKeyInput{ExpiresIn: ptr(int64(1)), ExpiresInUnit: ptr("day")})
+	must(usecases.RenameSystemUserUsecase.Run(ctx, app.RenameSystemUserInput{Actor: owner, SystemUserID: id, Name: "renamed"}))
+	must(usecases.RenameSystemUserUsecase.Run(ctx, app.RenameSystemUserInput{Actor: owner, SystemUserID: id, Name: "renamed"})) // unchanged: not recorded
+	must(usecases.AddApplicationURLsUsecase.Run(ctx, app.AddApplicationURLsInput{Actor: admin, SystemUserID: id, ApplicationURLs: []string{"https://b"}}))
+	must(usecases.AddApplicationURLsUsecase.Run(ctx, app.AddApplicationURLsInput{Actor: admin, SystemUserID: id, ApplicationURLs: []string{"https://b"}})) // unchanged
+	must(usecases.RemoveApplicationURLsUsecase.Run(ctx, app.RemoveApplicationURLsInput{Actor: owner, SystemUserID: id, ApplicationURLs: []string{"https://a"}}))
+	key := issue(t, usecases, id, app.AccessKeyInput{ExpiresIn: ptr(int64(1)), ExpiresInUnit: ptr("day")})
 	kid := key.Key.ID().String()
-	must(service.SetAccessKeyActive(ctx, owner, id, kid, ptr(false)))
-	must(service.SetAccessKeyActive(ctx, owner, id, kid, ptr(false))) // unchanged
-	must(service.SetAccessKeyActive(ctx, owner, id, kid, nil))        // only reads
+	must(usecases.Service.SetAccessKeyActive(ctx, owner, id, kid, ptr(false)))
+	must(usecases.Service.SetAccessKeyActive(ctx, owner, id, kid, ptr(false))) // unchanged
+	must(usecases.Service.SetAccessKeyActive(ctx, owner, id, kid, nil))        // only reads
 
 	// Refusals are recorded by the HTTP layer from the audit.Denial; here they record nothing.
 	refusals := []struct {
@@ -371,13 +487,16 @@ func TestChangesAreAudited(t *testing.T) {
 		action string
 		target string
 	}{
-		{func() error { _, err := service.Rename(ctx, other, id, "x"); return err }(), "system_users:update", "system_users/" + id},
-		{service.Delete(ctx, other, id), "system_users:delete", "system_users/" + id},
 		{func() error {
-			_, err := service.IssueAccessKey(ctx, other, id, app.AccessKeyInput{Name: ptr("k")})
+			_, err := usecases.RenameSystemUserUsecase.Run(ctx, app.RenameSystemUserInput{Actor: other, SystemUserID: id, Name: "x"})
+			return err
+		}(), "system_users:update", "system_users/" + id},
+		{usecases.DeleteSystemUserUsecase.Run(ctx, app.DeleteSystemUserInput{Actor: other, SystemUserID: id}), "system_users:delete", "system_users/" + id},
+		{func() error {
+			_, err := usecases.Service.IssueAccessKey(ctx, other, id, app.AccessKeyInput{Name: ptr("k")})
 			return err
 		}(), "access_keys:create", "-"},
-		{service.RemoveAccessKey(ctx, other, id, kid), "access_keys:delete", "access_keys/" + kid},
+		{usecases.Service.RemoveAccessKey(ctx, other, id, kid), "access_keys:delete", "access_keys/" + kid},
 	}
 	for _, r := range refusals {
 		d := new(audit.Denial)
@@ -394,10 +513,10 @@ func TestChangesAreAudited(t *testing.T) {
 		}
 	}
 
-	if err := service.RemoveAccessKey(ctx, owner, id, kid); err != nil {
+	if err := usecases.Service.RemoveAccessKey(ctx, owner, id, kid); err != nil {
 		t.Fatal(err)
 	}
-	if err := service.Delete(ctx, owner, id); err != nil {
+	if err := usecases.DeleteSystemUserUsecase.Run(ctx, app.DeleteSystemUserInput{Actor: owner, SystemUserID: id}); err != nil {
 		t.Fatal(err)
 	}
 

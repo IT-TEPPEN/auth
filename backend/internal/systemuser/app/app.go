@@ -17,12 +17,85 @@ type (
 // Use cases
 
 type (
-	Service         = usecase.Service
-	Deps            = usecase.Deps
-	Detail          = usecase.Detail
-	ListQuery       = usecase.ListQuery
-	AccessKeyInput  = usecase.AccessKeyInput
-	IssuedAccessKey = usecase.IssuedAccessKey
+	ListSystemUsersUsecase = usecase.ListSystemUsersUsecase
+	ListSystemUsersDeps    = usecase.ListSystemUsersDeps
+	ListSystemUsersInput   = usecase.ListSystemUsersInput
+	ListSystemUsersOutput  = usecase.ListSystemUsersOutput
+
+	GetSystemUserUsecase = usecase.GetSystemUserUsecase
+	GetSystemUserDeps    = usecase.GetSystemUserDeps
+	GetSystemUserInput   = usecase.GetSystemUserInput
+	GetSystemUserOutput  = usecase.GetSystemUserOutput
+
+	CreateSystemUserUsecase = usecase.CreateSystemUserUsecase
+	CreateSystemUserDeps    = usecase.CreateSystemUserDeps
+	CreateSystemUserInput   = usecase.CreateSystemUserInput
+	CreateSystemUserOutput  = usecase.CreateSystemUserOutput
+
+	RenameSystemUserUsecase = usecase.RenameSystemUserUsecase
+	RenameSystemUserDeps    = usecase.RenameSystemUserDeps
+	RenameSystemUserInput   = usecase.RenameSystemUserInput
+	RenameSystemUserOutput  = usecase.RenameSystemUserOutput
+
+	AddApplicationURLsUsecase = usecase.AddApplicationURLsUsecase
+	AddApplicationURLsDeps    = usecase.AddApplicationURLsDeps
+	AddApplicationURLsInput   = usecase.AddApplicationURLsInput
+	AddApplicationURLsOutput  = usecase.AddApplicationURLsOutput
+
+	RemoveApplicationURLsUsecase = usecase.RemoveApplicationURLsUsecase
+	RemoveApplicationURLsDeps    = usecase.RemoveApplicationURLsDeps
+	RemoveApplicationURLsInput   = usecase.RemoveApplicationURLsInput
+	RemoveApplicationURLsOutput  = usecase.RemoveApplicationURLsOutput
+
+	DeleteSystemUserUsecase = usecase.DeleteSystemUserUsecase
+	DeleteSystemUserDeps    = usecase.DeleteSystemUserDeps
+	DeleteSystemUserInput   = usecase.DeleteSystemUserInput
+
+	SetSystemUserActiveUsecase = usecase.SetSystemUserActiveUsecase
+	SetSystemUserActiveDeps    = usecase.SetSystemUserActiveDeps
+	SetSystemUserActiveInput   = usecase.SetSystemUserActiveInput
+	SetSystemUserActiveOutput  = usecase.SetSystemUserActiveOutput
+)
+
+func NewListSystemUsersUsecase(deps ListSystemUsersDeps) *ListSystemUsersUsecase {
+	return usecase.NewListSystemUsersUsecase(deps)
+}
+
+func NewGetSystemUserUsecase(deps GetSystemUserDeps) *GetSystemUserUsecase {
+	return usecase.NewGetSystemUserUsecase(deps)
+}
+
+func NewCreateSystemUserUsecase(deps CreateSystemUserDeps) *CreateSystemUserUsecase {
+	return usecase.NewCreateSystemUserUsecase(deps)
+}
+
+func NewRenameSystemUserUsecase(deps RenameSystemUserDeps) *RenameSystemUserUsecase {
+	return usecase.NewRenameSystemUserUsecase(deps)
+}
+
+func NewAddApplicationURLsUsecase(deps AddApplicationURLsDeps) *AddApplicationURLsUsecase {
+	return usecase.NewAddApplicationURLsUsecase(deps)
+}
+
+func NewRemoveApplicationURLsUsecase(deps RemoveApplicationURLsDeps) *RemoveApplicationURLsUsecase {
+	return usecase.NewRemoveApplicationURLsUsecase(deps)
+}
+
+func NewDeleteSystemUserUsecase(deps DeleteSystemUserDeps) *DeleteSystemUserUsecase {
+	return usecase.NewDeleteSystemUserUsecase(deps)
+}
+
+func NewSetSystemUserActiveUsecase(deps SetSystemUserActiveDeps) *SetSystemUserActiveUsecase {
+	return usecase.NewSetSystemUserActiveUsecase(deps)
+}
+
+// Service holds the use cases that have not been split into one type each yet (ADR-007).
+type (
+	Service          = usecase.Service
+	Deps             = usecase.Deps
+	SystemUserDetail = usecase.SystemUserDetail
+	AccessKeyInput   = usecase.AccessKeyInput
+	IssuedAccessKey  = usecase.IssuedAccessKey
 )
 
 func NewService(deps Deps) *Service { return usecase.NewService(deps) }
