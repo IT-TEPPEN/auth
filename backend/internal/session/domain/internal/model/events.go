@@ -2,8 +2,8 @@ package model
 
 import "github.com/IT-TEPPEN/auth/internal/session/domain/internal/value"
 
-// Event is a change to a refresh session.
-type Event interface{ refreshSessionEvent() }
+// Event is a change to a refresh session or a key ring.
+type Event interface{ sessionEvent() }
 
 // SignedOut: the session's owner signed out with its refresh token.
 type SignedOut struct {
@@ -16,5 +16,11 @@ type RefreshSessionRemoved struct {
 	Session value.RefreshSessionID
 }
 
-func (SignedOut) refreshSessionEvent()             {}
-func (RefreshSessionRemoved) refreshSessionEvent() {}
+// SigningKeyCreated: the server added a key on schedule; no person made it.
+type SigningKeyCreated struct {
+	Key SigningKey
+}
+
+func (SignedOut) sessionEvent()             {}
+func (RefreshSessionRemoved) sessionEvent() {}
+func (SigningKeyCreated) sessionEvent()     {}

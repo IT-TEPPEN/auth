@@ -76,6 +76,7 @@ type (
 	Event                 = model.Event
 	SignedOut             = model.SignedOut
 	RefreshSessionRemoved = model.RefreshSessionRemoved
+	SigningKeyCreated     = model.SigningKeyCreated
 )
 
 const TemporaryTokenLifetime = model.TemporaryTokenLifetime
@@ -254,4 +255,5 @@ type (
 	RefreshSessionRepository = repository.RefreshSessionRepository
 	TemporaryTokenRepository = repository.TemporaryTokenRepository
 	SigningKeyRepository     = repository.SigningKeyRepository
+	NewKeyPair               = repository.NewKeyPair
 )

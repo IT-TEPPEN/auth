@@ -87,12 +87,10 @@ func (k SigningKey) NeedsPrivateKey(now time.Time) bool {
 // KeyRing holds the keys of one purpose and keeps their schedules in order:
 //   - exactly one key signs at any time: a key stops signing when the next one starts;
 //   - one next key waits, published at least KeyPublishLead before it signs.
-//
-// Changes are made at one place at a time: callers hold a lock on the purpose while they load,
-// change and save the ring.
 type KeyRing struct {
 	purpose value.KeyPurpose
 	keys    []SigningKey
+	events  []Event
 }
 
 var (
@@ -119,6 +117,9 @@ func RestoreKeyRing(purpose value.KeyPurpose, keys []SigningKey) (KeyRing, error
 }
 
 func (r KeyRing) ID() value.KeyPurpose { return r.purpose }
+
+// Events are the changes made since the ring was restored.
+func (r KeyRing) Events() []Event { return slices.Clone(r.events) }
 
 // Keys returns every key, retired and revoked included, oldest first.
 func (r KeyRing) Keys() []SigningKey {
@@ -218,6 +219,7 @@ func (r *KeyRing) AddKey(id value.KeyID, public value.SigningPublicKey, now time
 		return SigningKey{}, err
 	}
 	r.keys = append(r.keys, k)
+	r.events = append(r.events, SigningKeyCreated{Key: k})
 	return k, nil
 }
 

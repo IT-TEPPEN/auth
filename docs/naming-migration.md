@@ -62,11 +62,7 @@ ADR-007 の「名前の付け方」に合わせて、今の名前をどう変え
 ```
  domain   TemporaryTokenRepository   → そのまま
           SigningKeyRepository       → そのまま
- port     SigningKeyPairs            → SigningKeyPairPort（秘密鍵を作る・捨てる口）
- Deps     SigningKeyPairs            → SigningKeyPairPort
  infra    postgres.TemporaryTokens   → PostgresTemporaryTokenRepository
-          signingkey.Keys            → PostgresSigningKeyRepository
-          signingkey.Pairs           → EnvelopeSigningKeyPairs（KMS で暗号化して DB に置く）
           token.Manager              → LegacyJWTCodec
           token.Keys                 → LegacyKeyStore（旧形式の鍵を DB に置き、JWKS も返す）
           token.StandardAccessTokens → StandardAccessTokenJWTCodec
