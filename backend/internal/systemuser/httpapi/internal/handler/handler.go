@@ -28,6 +28,8 @@ type Usecases struct {
 	RemoveApplicationURLsUsecase *app.RemoveApplicationURLsUsecase
 	DeleteSystemUserUsecase      *app.DeleteSystemUserUsecase
 	SetSystemUserActiveUsecase   *app.SetSystemUserActiveUsecase
+	AddManagerUsecase            *app.AddManagerUsecase
+	RemoveManagerUsecase         *app.RemoveManagerUsecase
 	// Service holds the use cases that have not been split into one type each yet (ADR-007).
 	Service *app.Service
 }
@@ -201,12 +203,14 @@ func (h *Handler) addManager(c *gin.Context) {
 	if !ok {
 		return
 	}
-	detail, err := h.usecases.Service.AddManager(c, httpx.PrincipalOf(c), c.Param("id"), *httpx.IntValue(body, "user_id"))
+	output, err := h.usecases.AddManagerUsecase.Run(c, app.AddManagerInput{
+		Actor: httpx.PrincipalOf(c), SystemUserID: c.Param("id"), AccountID: *httpx.IntValue(body, "user_id"),
+	})
 	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
-	h.writeSystemUser(c, http.StatusOK, detail.SystemUser, detail.AccessKeys)
+	h.writeSystemUser(c, http.StatusOK, output.SystemUser, output.AccessKeys)
 }
 
 func (h *Handler) removeManager(c *gin.Context) {
@@ -214,12 +218,14 @@ func (h *Handler) removeManager(c *gin.Context) {
 	if !ok {
 		return
 	}
-	detail, err := h.usecases.Service.RemoveManager(c, httpx.PrincipalOf(c), c.Param("id"), userID)
+	output, err := h.usecases.RemoveManagerUsecase.Run(c, app.RemoveManagerInput{
+		Actor: httpx.PrincipalOf(c), SystemUserID: c.Param("id"), AccountID: userID,
+	})
 	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
-	h.writeSystemUser(c, http.StatusOK, detail.SystemUser, detail.AccessKeys)
+	h.writeSystemUser(c, http.StatusOK, output.SystemUser, output.AccessKeys)
 }
 
 func bindURLs(c *gin.Context) ([]string, bool) {

@@ -74,11 +74,11 @@ func TestSolelyManaged(t *testing.T) {
 	withInactive := create(t, usecases, "with-inactive")
 	stopped := create(t, usecases, "stopped")
 	deleted := create(t, usecases, "deleted")
-	if _, err := usecases.Service.AddManager(ctx, owner, shared.ID().String(), other.AccountID()); err != nil {
+	if _, err := usecases.AddManagerUsecase.Run(ctx, app.AddManagerInput{Actor: owner, SystemUserID: shared.ID().String(), AccountID: other.AccountID()}); err != nil {
 		t.Fatal(err)
 	}
 	// 9 is active now and deactivated below: a manager whose account is not active does not count.
-	if _, err := usecases.Service.AddManager(ctx, owner, withInactive.ID().String(), 9); err != nil {
+	if _, err := usecases.AddManagerUsecase.Run(ctx, app.AddManagerInput{Actor: owner, SystemUserID: withInactive.ID().String(), AccountID: 9}); err != nil {
 		t.Fatal(err)
 	}
 	accountStatus.deactivate(9)
@@ -144,7 +144,7 @@ func TestRemoveManagerEverywhere(t *testing.T) {
 	deleted := create(t, usecases, "deleted").ID().String()
 	create(t, usecases, "not-managed-by-8")
 	for _, id := range []string{shared, deleted} {
-		if _, err := usecases.Service.AddManager(ctx, owner, id, other.AccountID()); err != nil {
+		if _, err := usecases.AddManagerUsecase.Run(ctx, app.AddManagerInput{Actor: owner, SystemUserID: id, AccountID: other.AccountID()}); err != nil {
 			t.Fatal(err)
 		}
 	}

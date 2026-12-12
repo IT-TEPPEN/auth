@@ -110,6 +110,12 @@ func newUsecasesWithAccounts(t *testing.T) (*systemUserUsecases, *clock, *auditt
 		SetSystemUserActiveUsecase: app.NewSetSystemUserActiveUsecase(app.SetSystemUserActiveDeps{
 			TransactorPort: db, AuditLogPort: log, SystemUserRepository: repository, Now: c.Now,
 		}),
+		AddManagerUsecase: app.NewAddManagerUsecase(app.AddManagerDeps{
+			TransactorPort: db, AuditLogPort: log, SystemUserRepository: repository, AccountStatusPort: accountStatus, Now: c.Now,
+		}),
+		RemoveManagerUsecase: app.NewRemoveManagerUsecase(app.RemoveManagerDeps{
+			TransactorPort: db, AuditLogPort: log, SystemUserRepository: repository, AccountStatusPort: accountStatus, Now: c.Now,
+		}),
 		Service: app.NewService(app.Deps{
 			TransactorPort: db, AuditLogPort: log, SystemUserRepository: repository,
 			AccountStatusPort: accountStatus, Now: c.Now,
@@ -128,6 +134,8 @@ type systemUserUsecases struct {
 	RemoveApplicationURLsUsecase *app.RemoveApplicationURLsUsecase
 	DeleteSystemUserUsecase      *app.DeleteSystemUserUsecase
 	SetSystemUserActiveUsecase   *app.SetSystemUserActiveUsecase
+	AddManagerUsecase            *app.AddManagerUsecase
+	RemoveManagerUsecase         *app.RemoveManagerUsecase
 	Service                      *app.Service
 }
 

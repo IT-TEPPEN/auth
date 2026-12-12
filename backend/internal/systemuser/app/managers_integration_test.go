@@ -31,11 +31,11 @@ func TestManagersMayChange(t *testing.T) {
 	if _, err := usecases.RenameSystemUserUsecase.Run(ctx, app.RenameSystemUserInput{Actor: other, SystemUserID: id, Name: "x"}); !errors.Is(err, app.ErrNotAllowedUpdate) {
 		t.Fatalf("before becoming a manager: %v", err)
 	}
-	d, err := usecases.Service.AddManager(ctx, owner, id, other.AccountID())
+	added, err := usecases.AddManagerUsecase.Run(ctx, app.AddManagerInput{Actor: owner, SystemUserID: id, AccountID: other.AccountID()})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := managerIDs(d.SystemUser); !slices.Equal(got, []int64{7, 8}) {
+	if got := managerIDs(added.SystemUser); !slices.Equal(got, []int64{7, 8}) {
 		t.Errorf("managers = %v", got)
 	}
 	if _, err := usecases.RenameSystemUserUsecase.Run(ctx, app.RenameSystemUserInput{Actor: other, SystemUserID: id, Name: "renamed"}); err != nil {
@@ -43,12 +43,12 @@ func TestManagersMayChange(t *testing.T) {
 	}
 
 	// The owner removes themselves; owner_id stays and the owner can no longer change it.
-	d, err = usecases.Service.RemoveManager(ctx, owner, id, owner.AccountID())
+	removed, err := usecases.RemoveManagerUsecase.Run(ctx, app.RemoveManagerInput{Actor: owner, SystemUserID: id, AccountID: owner.AccountID()})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := managerIDs(d.SystemUser); !slices.Equal(got, []int64{8}) || d.SystemUser.Owner().Int64() != 7 {
-		t.Errorf("after the owner leaves: managers %v, owner %v", got, d.SystemUser.Owner())
+	if got := managerIDs(removed.SystemUser); !slices.Equal(got, []int64{8}) || removed.SystemUser.Owner().Int64() != 7 {
+		t.Errorf("after the owner leaves: managers %v, owner %v", got, removed.SystemUser.Owner())
 	}
 	if _, err := usecases.RenameSystemUserUsecase.Run(ctx, app.RenameSystemUserInput{Actor: owner, SystemUserID: id, Name: "again"}); !errors.Is(err, app.ErrNotAllowedUpdate) {
 		t.Errorf("the former manager renames: %v", err)
@@ -68,20 +68,54 @@ func TestManagerChangesAreRefused(t *testing.T) {
 	ctx := context.Background()
 	usecases, _ := newUsecases(t)
 	id := create(t, usecases, "batch").ID().String()
+	deleted := create(t, usecases, "deleted").ID().String()
+	if err := usecases.DeleteSystemUserUsecase.Run(ctx, app.DeleteSystemUserInput{Actor: owner, SystemUserID: deleted}); err != nil {
+		t.Fatal(err)
+	}
 
 	cases := []struct {
 		name string
 		do   func() error
 		want error
 	}{
-		{"not a manager adds", func() error { _, err := usecases.Service.AddManager(ctx, other, id, other.AccountID()); return err }, app.ErrNotAllowedUpdate},
-		{"unknown account", func() error { _, err := usecases.Service.AddManager(ctx, owner, id, 99); return err }, app.ErrManagerNotFound},
-		{"deactivated account", func() error { _, err := usecases.Service.AddManager(ctx, owner, id, 10); return err }, app.ErrManagerNotFound},
-		{"invalid account", func() error { _, err := usecases.Service.AddManager(ctx, owner, id, 0); return err }, app.ErrManagerNotFound},
-		{"last manager", func() error { _, err := usecases.Service.RemoveManager(ctx, owner, id, owner.AccountID()); return err }, domain.ErrLastManager},
-		{"not a manager is removed", func() error { _, err := usecases.Service.RemoveManager(ctx, owner, id, other.AccountID()); return err }, domain.ErrNotManager},
+		{"not a manager adds", func() error {
+			_, err := usecases.AddManagerUsecase.Run(ctx, app.AddManagerInput{Actor: other, SystemUserID: id, AccountID: other.AccountID()})
+			return err
+		}, app.ErrNotAllowedUpdate},
+		{"unknown account", func() error {
+			_, err := usecases.AddManagerUsecase.Run(ctx, app.AddManagerInput{Actor: owner, SystemUserID: id, AccountID: 99})
+			return err
+		}, app.ErrManagerNotFound},
+		{"deactivated account", func() error {
+			_, err := usecases.AddManagerUsecase.Run(ctx, app.AddManagerInput{Actor: owner, SystemUserID: id, AccountID: 10})
+			return err
+		}, app.ErrManagerNotFound},
+		{"invalid account", func() error {
+			_, err := usecases.AddManagerUsecase.Run(ctx, app.AddManagerInput{Actor: owner, SystemUserID: id, AccountID: 0})
+			return err
+		}, app.ErrManagerNotFound},
+		{"last manager", func() error {
+			_, err := usecases.RemoveManagerUsecase.Run(ctx, app.RemoveManagerInput{Actor: owner, SystemUserID: id, AccountID: owner.AccountID()})
+			return err
+		}, domain.ErrLastManager},
+		{"not a manager is removed", func() error {
+			_, err := usecases.RemoveManagerUsecase.Run(ctx, app.RemoveManagerInput{Actor: owner, SystemUserID: id, AccountID: other.AccountID()})
+			return err
+		}, domain.ErrNotManager},
+		{"not a manager removes", func() error {
+			_, err := usecases.RemoveManagerUsecase.Run(ctx, app.RemoveManagerInput{Actor: other, SystemUserID: id, AccountID: owner.AccountID()})
+			return err
+		}, app.ErrNotAllowedUpdate},
 		{"unknown system user", func() error {
-			_, err := usecases.Service.AddManager(ctx, admin, "sysuser-nothere", other.AccountID())
+			_, err := usecases.AddManagerUsecase.Run(ctx, app.AddManagerInput{Actor: admin, SystemUserID: "sysuser-nothere", AccountID: other.AccountID()})
+			return err
+		}, app.ErrNotFound},
+		{"deleted system user: add", func() error {
+			_, err := usecases.AddManagerUsecase.Run(ctx, app.AddManagerInput{Actor: owner, SystemUserID: deleted, AccountID: other.AccountID()})
+			return err
+		}, app.ErrNotFound},
+		{"deleted system user: remove", func() error {
+			_, err := usecases.RemoveManagerUsecase.Run(ctx, app.RemoveManagerInput{Actor: owner, SystemUserID: deleted, AccountID: owner.AccountID()})
 			return err
 		}, app.ErrNotFound},
 	}
@@ -97,16 +131,16 @@ func TestRemovingTheLastActiveManagerIsRefused(t *testing.T) {
 	ctx := context.Background()
 	usecases, _, _, accountStatus := newUsecasesWithAccounts(t)
 	id := create(t, usecases, "batch").ID().String()
-	if _, err := usecases.Service.AddManager(ctx, owner, id, other.AccountID()); err != nil {
+	if _, err := usecases.AddManagerUsecase.Run(ctx, app.AddManagerInput{Actor: owner, SystemUserID: id, AccountID: other.AccountID()}); err != nil {
 		t.Fatal(err)
 	}
 	accountStatus.deactivate(other.AccountID())
 
-	if _, err := usecases.Service.RemoveManager(ctx, owner, id, owner.AccountID()); !errors.Is(err, app.ErrNoActiveManagerLeft) {
+	if _, err := usecases.RemoveManagerUsecase.Run(ctx, app.RemoveManagerInput{Actor: owner, SystemUserID: id, AccountID: owner.AccountID()}); !errors.Is(err, app.ErrNoActiveManagerLeft) {
 		t.Errorf("removing the only active manager: %v", err)
 	}
 	// The deactivated manager may be removed: an active one stays.
-	d, err := usecases.Service.RemoveManager(ctx, owner, id, other.AccountID())
+	d, err := usecases.RemoveManagerUsecase.Run(ctx, app.RemoveManagerInput{Actor: owner, SystemUserID: id, AccountID: other.AccountID()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,18 +154,18 @@ func TestManagerChangesAreAudited(t *testing.T) {
 	usecases, _, log := newUsecasesAndLog(t)
 	id := create(t, usecases, "batch").ID().String()
 
-	if _, err := usecases.Service.AddManager(ctx, owner, id, other.AccountID()); err != nil {
+	if _, err := usecases.AddManagerUsecase.Run(ctx, app.AddManagerInput{Actor: owner, SystemUserID: id, AccountID: other.AccountID()}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := usecases.Service.AddManager(ctx, owner, id, other.AccountID()); err != nil { // unchanged: not recorded
+	if _, err := usecases.AddManagerUsecase.Run(ctx, app.AddManagerInput{Actor: owner, SystemUserID: id, AccountID: other.AccountID()}); err != nil { // unchanged: not recorded
 		t.Fatal(err)
 	}
-	if _, err := usecases.Service.RemoveManager(ctx, admin, id, other.AccountID()); err != nil {
+	if _, err := usecases.RemoveManagerUsecase.Run(ctx, app.RemoveManagerInput{Actor: admin, SystemUserID: id, AccountID: other.AccountID()}); err != nil {
 		t.Fatal(err)
 	}
 
 	// Refusals are recorded by the HTTP layer from the audit.Denial.
-	_, err := usecases.Service.AddManager(ctx, other, id, other.AccountID())
+	_, err := usecases.AddManagerUsecase.Run(ctx, app.AddManagerInput{Actor: other, SystemUserID: id, AccountID: other.AccountID()})
 	d := new(audit.Denial)
 	if !errors.As(err, &d) || d.Action != "system_users:add_manager" || d.Target.ID != id || d.Details["account_id"] != int64(8) {
 		t.Errorf("denial = %+v (%v)", d, err)
