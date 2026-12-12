@@ -13,22 +13,34 @@ type (
 	ID        = value.ID
 	URL       = value.URL
 	OpenGraph = value.OpenGraph
+	AccountID = value.AccountID
 )
 
 var (
 	ErrInvalidID  = value.ErrInvalidID
 	ErrInvalidURL = value.ErrInvalidURL
+
+	ErrInvalidAccountID = value.ErrInvalidAccountID
 )
 
 func NewID(v int64) (ID, error) { return value.NewID(v) }
 
 func NewURL(s string) (URL, error) { return value.NewURL(s) }
 
+func NewAccountID(v int64) (AccountID, error) { return value.NewAccountID(v) }
+
 // Entities (internal/model)
 
-type Site = model.Site
+type (
+	Site        = model.Site
+	Event       = model.Event
+	SiteCreated = model.SiteCreated
+	SiteDeleted = model.SiteDeleted
+)
 
-func NewSite(id ID, url URL) (*Site, error) { return model.NewSite(id, url) }
+var ErrNotFound = model.ErrNotFound
+
+func NewSite(id ID, url URL, by AccountID) (*Site, error) { return model.NewSite(id, url, by) }
 
 // Persistence. Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
 

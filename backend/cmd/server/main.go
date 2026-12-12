@@ -38,9 +38,7 @@ import (
 	sessiondomain "github.com/IT-TEPPEN/auth/internal/session/domain"
 	sessionhttp "github.com/IT-TEPPEN/auth/internal/session/httpapi"
 	sessioninfra "github.com/IT-TEPPEN/auth/internal/session/infra"
-	siteapp "github.com/IT-TEPPEN/auth/internal/site/app"
 	sitehttp "github.com/IT-TEPPEN/auth/internal/site/httpapi"
-	siteinfra "github.com/IT-TEPPEN/auth/internal/site/infra"
 	systemuserhttp "github.com/IT-TEPPEN/auth/internal/systemuser/httpapi"
 )
 
@@ -193,15 +191,11 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		return nil, fmt.Errorf("期限切れの一時トークンを削除できません: %w", err)
 	}
 
-	sites := siteapp.NewService(siteapp.Deps{
-		TransactorPort: db, AuditLogPort: auditLog,
-		SiteRepository: siteinfra.NewPostgresSiteRepository(db), PageReaderPort: siteinfra.NewOGPPageReader(),
-	})
 	auditEvents := auditapp.NewService(auditapp.Deps{
 		Events: auditinfra.NewReader(db), Audit: auditLog, Users: userDirectory{accounts: accounts},
 	})
 	return newRouter(cfg, services{
-		accounts: accounts, sessions: sessions, organizations: organizations, sites: sites, systemUserHTTPUsecases: systemUserUsecases.httpUsecases,
+		accounts: accounts, sessions: sessions, organizations: organizations, siteHTTPUsecases: newSiteUsecases(db, auditLog), systemUserHTTPUsecases: systemUserUsecases.httpUsecases,
 		auditEvents: auditEvents, auditLog: auditLog,
 		listSigningKeysUsecase: sessionapp.NewListSigningKeysUsecase(sessionapp.ListSigningKeysDeps{SigningKeyRepository: sessioninfra.NewSigningKeyRepository(db)}),
 	}), nil
@@ -211,10 +205,10 @@ type services struct {
 	accounts      *accountapp.Service
 	sessions      *sessionapp.Service
 	organizations *orgapp.Service
-	sites         *siteapp.Service
 	auditEvents   *auditapp.Service
 	auditLog      httpx.AuditLog
 
+	siteHTTPUsecases       sitehttp.Usecases
 	systemUserHTTPUsecases systemuserhttp.Usecases
 	listSigningKeysUsecase *sessionapp.ListSigningKeysUsecase
 }
@@ -228,7 +222,7 @@ func newRouter(cfg config.Config, s services) http.Handler {
 		RequireAccessToken: sessionHandler.RequireAccessToken(),
 	}).Register(api)
 	orghttp.NewHandler(s.organizations, sessionHandler.RequireSignIn()).Register(api)
-	sitehttp.NewHandler(s.sites, sessionHandler.RequireSignIn()).Register(api)
+	sitehttp.NewHandler(s.siteHTTPUsecases, sessionHandler.RequireSignIn()).Register(api)
 	auditHandler := audithttp.NewHandler(s.auditEvents, sessionHandler.RequireSignIn())
 	auditHandler.Register(api)
 	v2 := api.Group("/v2")

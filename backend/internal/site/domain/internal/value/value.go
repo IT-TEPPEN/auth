@@ -80,3 +80,16 @@ type OpenGraph struct {
 	Image       *string
 	SiteName    *string
 }
+
+var ErrInvalidAccountID = errors.New("アカウントの ID が正しくありません")
+
+type AccountID struct{ value int64 }
+
+func NewAccountID(v int64) (AccountID, error) {
+	if v <= 0 {
+		return AccountID{}, ErrInvalidAccountID
+	}
+	return AccountID{value: v}, nil
+}
+
+func (a AccountID) Int64() int64 { return a.value }

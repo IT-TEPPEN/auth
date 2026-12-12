@@ -2,26 +2,53 @@
 package app
 
 import (
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/site/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/site/app/internal/usecase"
+	"github.com/IT-TEPPEN/auth/internal/site/domain"
 )
 
-// Ports (implemented by infra, the audit context and platform/database)
+// Ports (implemented by infra)
 
-type (
-	TransactorPort = port.TransactorPort
-	AuditLogPort   = port.AuditLogPort
-	PageReaderPort = port.PageReaderPort
-)
+type PageReaderPort = port.PageReaderPort
 
 // Use cases
 
 type (
-	Service = usecase.Service
-	Deps    = usecase.Deps
+	ListSitesUsecase = usecase.ListSitesUsecase
+	ListSitesDeps    = usecase.ListSitesDeps
+	ListSitesOutput  = usecase.ListSitesOutput
+
+	AddSiteUsecase = usecase.AddSiteUsecase
+	AddSiteDeps    = usecase.AddSiteDeps
+	AddSiteInput   = usecase.AddSiteInput
+	AddSiteOutput  = usecase.AddSiteOutput
+
+	DeleteSiteUsecase = usecase.DeleteSiteUsecase
+	DeleteSiteDeps    = usecase.DeleteSiteDeps
+	DeleteSiteInput   = usecase.DeleteSiteInput
+
+	FetchOpenGraphUsecase = usecase.FetchOpenGraphUsecase
+	FetchOpenGraphDeps    = usecase.FetchOpenGraphDeps
+	FetchOpenGraphInput   = usecase.FetchOpenGraphInput
+	FetchOpenGraphOutput  = usecase.FetchOpenGraphOutput
 )
 
-func NewService(deps Deps) *Service { return usecase.NewService(deps) }
+func NewListSitesUsecase(deps ListSitesDeps) *ListSitesUsecase {
+	return usecase.NewListSitesUsecase(deps)
+}
+
+func NewAddSiteUsecase(deps AddSiteDeps) *AddSiteUsecase { return usecase.NewAddSiteUsecase(deps) }
+
+func NewDeleteSiteUsecase(deps DeleteSiteDeps) *DeleteSiteUsecase {
+	return usecase.NewDeleteSiteUsecase(deps)
+}
+
+func NewFetchOpenGraphUsecase(deps FetchOpenGraphDeps) *FetchOpenGraphUsecase {
+	return usecase.NewFetchOpenGraphUsecase(deps)
+}
+
+func AuditEventOf(event domain.Event) (audit.Event, error) { return usecase.AuditEventOf(event) }
 
 // Errors
 
