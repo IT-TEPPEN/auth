@@ -30,8 +30,8 @@ func (r accountReader) IsActive(ctx context.Context, accountID int64) (bool, err
 
 // subjectReader implements session's SubjectReader port with the account and organization use cases.
 type subjectReader struct {
-	accounts      *accountapp.Service
-	organizations *orgapp.Service
+	accounts                    *accountapp.Service
+	getOrganizationNamesUsecase *orgapp.GetOrganizationNamesUsecase
 }
 
 func (r subjectReader) Subject(ctx context.Context, id sessiondomain.AccountID) (*sessiondomain.Subject, error) {
@@ -55,12 +55,12 @@ func (r subjectReader) Subject(ctx context.Context, id sessiondomain.AccountID) 
 		s.Profile.PhsNumber = &v
 	}
 	if orgID := p.OrganizationID(); orgID != nil {
-		names, err := r.organizations.Names(ctx, orgID.Int64())
+		output, err := r.getOrganizationNamesUsecase.Run(ctx, orgapp.GetOrganizationNamesInput{OrganizationID: orgID.Int64()})
 		if err != nil {
 			return nil, err
 		}
 		o := &sessiondomain.Organization{ID: orgID.Int64()}
-		if names != nil {
+		if names := output.Names; names != nil {
 			o.Name, o.FullName = names.Name, names.FullName
 		}
 		s.Organization = o

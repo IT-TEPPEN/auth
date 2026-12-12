@@ -57,19 +57,6 @@ ADR-007 の「名前の付け方」に合わせて、今の名前をどう変え
           postgres.Writer        → PostgresAuditLog（AuditLogPort の実装。cmd/server がほかのコンテキストに渡す）
 ```
 
-## organization
-
-```
- domain   Repository             → OrganizationRepository
- port     NameHistory            → NameHistoryPort
-          MemberReader           → MemberReaderPort
- Deps     Organizations          → OrganizationRepository
-          History                → NameHistoryPort
-          Members                → MemberReaderPort
- infra    postgres.Organizations → PostgresOrganizationRepository
-          postgres.Names         → PostgresNameHistory
-```
-
 ## session
 
 ```
@@ -106,4 +93,4 @@ ADR-007 の「名前の付け方」に合わせて、今の名前をどう変え
 
 1. この文書（ルールと一覧）を決める。
 2. （済み）archtest に入れる（`internal/archtest/naming_test.go`）：`...Deps` のフィールド名が型の名前と同じこと、ユースケースの道具のフィールドが `deps` であること、リポジトリの名前が `Repository` で終わること、ポートの名前が `Port` で終わること。まだ移っていないものは `namingPending` に入れてあり、移るたびに消す（消し忘れるとテストが落ちる）。
-3. コンテキストごとに名前を変える（1 つの PR に 1 つのコンテキスト）。小さいものから：site（済み）→ systemuser（済み）→ organization → audit → account → session。
+3. コンテキストごとに名前を変える（1 つの PR に 1 つのコンテキスト）。小さいものから：site（済み）→ systemuser（済み）→ organization（済み）→ audit → account → session。

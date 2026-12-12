@@ -7,10 +7,15 @@ import (
 )
 
 type (
-	Names         = postgres.Names
-	Organizations = postgres.Organizations
+	PostgresOrganizationRepository = postgres.PostgresOrganizationRepository
+	PostgresNameHistory            = postgres.PostgresNameHistory
+	AuditLogWriter                 = postgres.AuditLogWriter
 )
 
-func NewNames(db *database.DB) *Names { return postgres.NewNames(db) }
+func NewPostgresOrganizationRepository(db *database.DB, auditLog AuditLogWriter) *PostgresOrganizationRepository {
+	return postgres.NewPostgresOrganizationRepository(db, auditLog)
+}
 
-func NewOrganizations(db *database.DB) *Organizations { return postgres.NewOrganizations(db) }
+func NewPostgresNameHistory(db *database.DB) *PostgresNameHistory {
+	return postgres.NewPostgresNameHistory(db)
+}

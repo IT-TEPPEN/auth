@@ -9,12 +9,13 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/organization/domain/internal/value"
 )
 
-// Repository loads and saves the whole hierarchy (the aggregate, see ADR-009).
-type Repository interface {
+// OrganizationRepository loads and changes the whole hierarchy (the aggregate, see ADR-009).
+type OrganizationRepository interface {
 	NextID(ctx context.Context) (value.ID, error)
 	// Load returns every organization that is not deleted.
 	Load(ctx context.Context) (*model.Hierarchy, error)
-	// Save stores the hierarchy's pending changes.
+	// Update calls change with the latest hierarchy, letting no other change in between, and stores
+	// the hierarchy's events with the change, in the audit log. If change fails, nothing is stored.
 	// A sibling with the same name (caught by the database) is model.ErrDuplicateName.
-	Save(ctx context.Context, h *model.Hierarchy) error
+	Update(ctx context.Context, change func(*model.Hierarchy) error) error
 }

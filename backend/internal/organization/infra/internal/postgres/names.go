@@ -8,15 +8,17 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 )
 
-// Names reads organization names, deleted organizations included.
-type Names struct{ db *database.DB }
+// PostgresNameHistory reads organization names, deleted organizations included.
+type PostgresNameHistory struct{ db *database.DB }
 
-var _ app.NameHistory = (*Names)(nil)
+var _ app.NameHistoryPort = (*PostgresNameHistory)(nil)
 
-func NewNames(db *database.DB) *Names { return &Names{db: db} }
+func NewPostgresNameHistory(db *database.DB) *PostgresNameHistory {
+	return &PostgresNameHistory{db: db}
+}
 
-func (r *Names) NamesOf(ctx context.Context, ids []int64) (_ map[int64]string, err error) {
-	defer derrors.Wrap(&err, "organization.Names.NamesOf")
+func (r *PostgresNameHistory) NamesOf(ctx context.Context, ids []int64) (_ map[int64]string, err error) {
+	defer derrors.Wrap(&err, "organization.PostgresNameHistory.NamesOf")
 	names := map[int64]string{}
 	if len(ids) == 0 {
 		return names, nil

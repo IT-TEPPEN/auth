@@ -31,9 +31,7 @@ import (
 	auditapp "github.com/IT-TEPPEN/auth/internal/audit/app"
 	audithttp "github.com/IT-TEPPEN/auth/internal/audit/httpapi"
 	auditinfra "github.com/IT-TEPPEN/auth/internal/audit/infra"
-	orgapp "github.com/IT-TEPPEN/auth/internal/organization/app"
 	orghttp "github.com/IT-TEPPEN/auth/internal/organization/httpapi"
-	orginfra "github.com/IT-TEPPEN/auth/internal/organization/infra"
 	sessionapp "github.com/IT-TEPPEN/auth/internal/session/app"
 	sessiondomain "github.com/IT-TEPPEN/auth/internal/session/domain"
 	sessionhttp "github.com/IT-TEPPEN/auth/internal/session/httpapi"
@@ -118,14 +116,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	auditLog := auditinfra.NewWriter(db)
 
 	members := &memberReader{}
-	organizations := orgapp.NewService(orgapp.Deps{
-		Tx:            db,
-		Audit:         auditLog,
-		Locker:        db,
-		Organizations: orginfra.NewOrganizations(db),
-		History:       orginfra.NewNames(db),
-		Members:       members,
-	})
+	organizationUsecases := newOrganizationUsecases(db, auditLog, members)
 
 	revoker := &sessionRevoker{}
 	managed := &managedSystemUsers{}
@@ -140,10 +131,13 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		Notifier:       accountinfra.NewMailNotifier(sender),
 		Audit:          auditLog,
 		APHost:         cfg.Mail.APHost,
-		Organizations:  organizationDirectory{organizations: organizations},
-		Sessions:       revoker,
-		SystemUsers:    managed,
-		AdminEmail:     cfg.AdminEmail,
+		Organizations: organizationDirectory{
+			checkOrganizationExistsUsecase: organizationUsecases.checkOrganizationExistsUsecase,
+			listOrganizationNamesUsecase:   organizationUsecases.listOrganizationNamesUsecase,
+		},
+		Sessions:    revoker,
+		SystemUsers: managed,
+		AdminEmail:  cfg.AdminEmail,
 	})
 	members.accounts = accounts
 
@@ -162,7 +156,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		Tx:            db,
 		Audit:         auditLog,
 		Sessions:      sessionRepo,
-		Subjects:      subjectReader{accounts: accounts, organizations: organizations},
+		Subjects:      subjectReader{accounts: accounts, getOrganizationNamesUsecase: organizationUsecases.getOrganizationNamesUsecase},
 		AccessTokens:  sessioninfra.NewManager(accessKeys, tc.Issuer, tc.AccessTokenLifetime),
 		RefreshTokens: sessioninfra.NewManager(refreshKeys, tc.Issuer, tc.RefreshTokenLifetime),
 		AccessKeys:    accessKeys,
@@ -195,22 +189,22 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		Events: auditinfra.NewReader(db), Audit: auditLog, Users: userDirectory{accounts: accounts},
 	})
 	return newRouter(cfg, services{
-		accounts: accounts, sessions: sessions, organizations: organizations, siteHTTPUsecases: newSiteUsecases(db, auditLog), systemUserHTTPUsecases: systemUserUsecases.httpUsecases,
+		accounts: accounts, sessions: sessions, organizationHTTPUsecases: organizationUsecases.httpUsecases, siteHTTPUsecases: newSiteUsecases(db, auditLog), systemUserHTTPUsecases: systemUserUsecases.httpUsecases,
 		auditEvents: auditEvents, auditLog: auditLog,
 		listSigningKeysUsecase: sessionapp.NewListSigningKeysUsecase(sessionapp.ListSigningKeysDeps{SigningKeyRepository: sessioninfra.NewSigningKeyRepository(db)}),
 	}), nil
 }
 
 type services struct {
-	accounts      *accountapp.Service
-	sessions      *sessionapp.Service
-	organizations *orgapp.Service
-	auditEvents   *auditapp.Service
-	auditLog      httpx.AuditLog
+	accounts    *accountapp.Service
+	sessions    *sessionapp.Service
+	auditEvents *auditapp.Service
+	auditLog    httpx.AuditLog
 
-	siteHTTPUsecases       sitehttp.Usecases
-	systemUserHTTPUsecases systemuserhttp.Usecases
-	listSigningKeysUsecase *sessionapp.ListSigningKeysUsecase
+	organizationHTTPUsecases orghttp.Usecases
+	siteHTTPUsecases         sitehttp.Usecases
+	systemUserHTTPUsecases   systemuserhttp.Usecases
+	listSigningKeysUsecase   *sessionapp.ListSigningKeysUsecase
 }
 
 func newRouter(cfg config.Config, s services) http.Handler {
@@ -221,7 +215,7 @@ func newRouter(cfg config.Config, s services) http.Handler {
 		RequireSignIn:      sessionHandler.RequireSignIn(),
 		RequireAccessToken: sessionHandler.RequireAccessToken(),
 	}).Register(api)
-	orghttp.NewHandler(s.organizations, sessionHandler.RequireSignIn()).Register(api)
+	orghttp.NewHandler(s.organizationHTTPUsecases, sessionHandler.RequireSignIn()).Register(api)
 	sitehttp.NewHandler(s.siteHTTPUsecases, sessionHandler.RequireSignIn()).Register(api)
 	auditHandler := audithttp.NewHandler(s.auditEvents, sessionHandler.RequireSignIn())
 	auditHandler.Register(api)

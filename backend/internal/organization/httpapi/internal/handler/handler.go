@@ -14,17 +14,26 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/httpx"
 )
 
+type Usecases struct {
+	ListOrganizationsUsecase       *app.ListOrganizationsUsecase
+	GetOrganizationUsecase         *app.GetOrganizationUsecase
+	ListParentOrganizationsUsecase *app.ListParentOrganizationsUsecase
+	ListChildOrganizationsUsecase  *app.ListChildOrganizationsUsecase
+	AddOrganizationUsecase         *app.AddOrganizationUsecase
+	RemoveOrganizationUsecase      *app.RemoveOrganizationUsecase
+}
+
 type Handler struct {
-	svc           *app.Service
+	usecases      Usecases
 	requireSignIn gin.HandlerFunc
 }
 
 // requireSignIn is the session context's middleware.
-func NewHandler(svc *app.Service, requireSignIn gin.HandlerFunc) *Handler {
-	return &Handler{svc: svc, requireSignIn: requireSignIn}
+func NewHandler(usecases Usecases, requireSignIn gin.HandlerFunc) *Handler {
+	return &Handler{usecases: usecases, requireSignIn: requireSignIn}
 }
 
-// As in the Python version, reading organizations needs no sign-in.
+// Reading organizations needs no sign-in.
 func (h *Handler) Register(api *gin.RouterGroup) {
 	g := api.Group("/organizations")
 	g.GET("", h.list)
@@ -36,12 +45,12 @@ func (h *Handler) Register(api *gin.RouterGroup) {
 }
 
 func (h *Handler) list(c *gin.Context) {
-	orgs, err := h.svc.List(c)
+	output, err := h.usecases.ListOrganizationsUsecase.Run(c)
 	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, minimumList(orgs))
+	c.JSON(http.StatusOK, minimumList(output.Organizations))
 }
 
 func (h *Handler) add(c *gin.Context) {
@@ -49,12 +58,14 @@ func (h *Handler) add(c *gin.Context) {
 	if !ok {
 		return
 	}
-	o, err := h.svc.Add(c, httpx.PrincipalOf(c), httpx.Value(body, "name"), httpx.IntValue(body, "parent"))
+	output, err := h.usecases.AddOrganizationUsecase.Run(c, app.AddOrganizationInput{
+		Actor: httpx.PrincipalOf(c), Name: httpx.Value(body, "name"), ParentID: httpx.IntValue(body, "parent"),
+	})
 	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
-	c.JSON(http.StatusCreated, minimum(o))
+	c.JSON(http.StatusCreated, minimum(output.Organization))
 }
 
 func (h *Handler) detail(c *gin.Context) {
@@ -62,7 +73,7 @@ func (h *Handler) detail(c *gin.Context) {
 	if !ok {
 		return
 	}
-	d, err := h.svc.Detail(c, id)
+	d, err := h.usecases.GetOrganizationUsecase.Run(c, app.GetOrganizationInput{OrganizationID: id})
 	if err != nil {
 		errmap.Write(c, err)
 		return
@@ -84,16 +95,26 @@ func (h *Handler) remove(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.svc.Remove(c, httpx.PrincipalOf(c), id); err != nil {
+	if err := h.usecases.RemoveOrganizationUsecase.Run(c, app.RemoveOrganizationInput{Actor: httpx.PrincipalOf(c), OrganizationID: id}); err != nil {
 		errmap.Write(c, err)
 		return
 	}
 	c.Status(http.StatusNoContent)
 }
 
-func (h *Handler) parents(c *gin.Context) { h.tree(c, h.svc.Parents) }
+func (h *Handler) parents(c *gin.Context) {
+	h.tree(c, func(ctx context.Context, id int64) ([]*domain.Organization, error) {
+		output, err := h.usecases.ListParentOrganizationsUsecase.Run(ctx, app.ListParentOrganizationsInput{OrganizationID: id})
+		return output.Organizations, err
+	})
+}
 
-func (h *Handler) children(c *gin.Context) { h.tree(c, h.svc.Children) }
+func (h *Handler) children(c *gin.Context) {
+	h.tree(c, func(ctx context.Context, id int64) ([]*domain.Organization, error) {
+		output, err := h.usecases.ListChildOrganizationsUsecase.Run(ctx, app.ListChildOrganizationsInput{OrganizationID: id})
+		return output.Organizations, err
+	})
+}
 
 func (h *Handler) tree(c *gin.Context, read func(context.Context, int64) ([]*domain.Organization, error)) {
 	id, ok := httpx.PathInt(c, "id")
@@ -108,7 +129,6 @@ func (h *Handler) tree(c *gin.Context, read func(context.Context, int64) ([]*dom
 	c.JSON(http.StatusOK, minimumList(orgs))
 }
 
-// minimum matches ReadMinimum in the Python version.
 func minimum(o *domain.Organization) gin.H {
 	var parent *int64
 	if p := o.ParentID(); p != nil {

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"sync"
 	"testing"
 
 	"github.com/IT-TEPPEN/auth/internal/organization/app"
@@ -16,6 +17,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/audit/audittest"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/pgtest"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal/principaltest"
 )
 
@@ -33,42 +35,84 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// noMembers stands in for the account context.
-type noMembers struct{}
-
-func (noMembers) Members(context.Context, int64) ([]app.Member, error) { return nil, nil }
-
 var admin = principaltest.User(1, true)
 
-func newService(t *testing.T) *app.Service {
+type usecases struct {
+	list     *app.ListOrganizationsUsecase
+	parents  *app.ListParentOrganizationsUsecase
+	children *app.ListChildOrganizationsUsecase
+	add      *app.AddOrganizationUsecase
+	remove   *app.RemoveOrganizationUsecase
+	names    *app.GetOrganizationNamesUsecase
+	namesOf  *app.ListOrganizationNamesUsecase
+}
+
+func (u usecases) List(ctx context.Context) ([]*domain.Organization, error) {
+	output, err := u.list.Run(ctx)
+	return output.Organizations, err
+}
+
+func (u usecases) Parents(ctx context.Context, id int64) ([]*domain.Organization, error) {
+	output, err := u.parents.Run(ctx, app.ListParentOrganizationsInput{OrganizationID: id})
+	return output.Organizations, err
+}
+
+func (u usecases) Children(ctx context.Context, id int64) ([]*domain.Organization, error) {
+	output, err := u.children.Run(ctx, app.ListChildOrganizationsInput{OrganizationID: id})
+	return output.Organizations, err
+}
+
+func (u usecases) Add(ctx context.Context, actor principal.Principal, name string, parent *int64) (*domain.Organization, error) {
+	output, err := u.add.Run(ctx, app.AddOrganizationInput{Actor: actor, Name: name, ParentID: parent})
+	return output.Organization, err
+}
+
+func (u usecases) Remove(ctx context.Context, actor principal.Principal, id int64) error {
+	return u.remove.Run(ctx, app.RemoveOrganizationInput{Actor: actor, OrganizationID: id})
+}
+
+func (u usecases) Names(ctx context.Context, id int64) (*app.Names, error) {
+	output, err := u.names.Run(ctx, app.GetOrganizationNamesInput{OrganizationID: id})
+	return output.Names, err
+}
+
+func (u usecases) NamesOf(ctx context.Context, ids []int64) (map[int64]string, error) {
+	output, err := u.namesOf.Run(ctx, app.ListOrganizationNamesInput{OrganizationIDs: ids})
+	return output.NamesByID, err
+}
+
+func newService(t *testing.T) usecases {
 	t.Helper()
-	svc, _ := newServiceAndDB(t)
+	svc, _, _ := newServiceAndDB(t)
 	return svc
 }
 
-func newServiceAndDB(t *testing.T) (*app.Service, *database.DB) {
+func newServiceAndDB(t *testing.T) (usecases, *audittest.Log, *database.DB) {
 	t.Helper()
 	pool := pg.Connect(t, pg.NewDatabase(t))
 	if _, err := database.Migrate(context.Background(), pool); err != nil {
 		t.Fatal(err)
 	}
 	db := database.NewDB(pool)
-	return app.NewService(app.Deps{
-		Tx: db, Audit: &audittest.Log{}, Locker: db, Organizations: infra.NewOrganizations(db), History: infra.NewNames(db), Members: noMembers{},
-	}), db
+	log := &audittest.Log{}
+	repository := infra.NewPostgresOrganizationRepository(db, log)
+	nameHistory := infra.NewPostgresNameHistory(db)
+	return usecases{
+		list:     app.NewListOrganizationsUsecase(app.ListOrganizationsDeps{OrganizationRepository: repository}),
+		parents:  app.NewListParentOrganizationsUsecase(app.ListParentOrganizationsDeps{OrganizationRepository: repository}),
+		children: app.NewListChildOrganizationsUsecase(app.ListChildOrganizationsDeps{OrganizationRepository: repository}),
+		add:      app.NewAddOrganizationUsecase(app.AddOrganizationDeps{OrganizationRepository: repository}),
+		remove:   app.NewRemoveOrganizationUsecase(app.RemoveOrganizationDeps{OrganizationRepository: repository}),
+		names: app.NewGetOrganizationNamesUsecase(app.GetOrganizationNamesDeps{
+			OrganizationRepository: repository, NameHistoryPort: nameHistory,
+		}),
+		namesOf: app.NewListOrganizationNamesUsecase(app.ListOrganizationNamesDeps{NameHistoryPort: nameHistory}),
+	}, log, db
 }
 
 func TestChangesAreAudited(t *testing.T) {
 	ctx := context.Background()
-	pool := pg.Connect(t, pg.NewDatabase(t))
-	if _, err := database.Migrate(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
-	db := database.NewDB(pool)
-	log := &audittest.Log{}
-	svc := app.NewService(app.Deps{
-		Tx: db, Audit: log, Locker: db, Organizations: infra.NewOrganizations(db), History: infra.NewNames(db), Members: noMembers{},
-	})
+	svc, log, _ := newServiceAndDB(t)
 	root := add(t, svc, "部", nil)
 	section := add(t, svc, "課", root)
 	// A refused change records nothing here: the HTTP layer records the refusal (audit.Denial).
@@ -97,7 +141,7 @@ func TestChangesAreAudited(t *testing.T) {
 	}
 }
 
-func add(t *testing.T, svc *app.Service, name string, parent *domain.Organization) *domain.Organization {
+func add(t *testing.T, svc usecases, name string, parent *domain.Organization) *domain.Organization {
 	t.Helper()
 	var p *int64
 	if parent != nil {
@@ -141,7 +185,7 @@ func TestTreeAndRemoval(t *testing.T) {
 	if err := svc.Remove(ctx, admin, team.ID().Int64()); err != nil {
 		t.Fatal(err)
 	}
-	// Unlike the Python version, deleted children no longer block the removal of their parent.
+	// Deleted children do not block the removal of their parent.
 	if err := svc.Remove(ctx, admin, section.ID().Int64()); err != nil {
 		t.Errorf("removing a parent whose children are deleted: %v", err)
 	}
@@ -168,7 +212,7 @@ func TestDuplicateNamesAmongSiblingsOnly(t *testing.T) {
 	if _, err := svc.Add(ctx, admin, "部", nil); !errors.Is(err, domain.ErrDuplicateName) {
 		t.Errorf("duplicate top level: %v", err)
 	}
-	// The Python version rejected this: it compared a new top-level organization with every organization.
+	// A top-level organization is compared with the other top-level organizations only.
 	if _, err := svc.Add(ctx, admin, "課", nil); err != nil {
 		t.Errorf("top level named like a child: %v", err)
 	}
@@ -194,7 +238,7 @@ func TestNamesForTokens(t *testing.T) {
 	if err := svc.Remove(ctx, admin, team.ID().Int64()); err != nil {
 		t.Fatal(err)
 	}
-	// As in the Python version, a deleted organization keeps its name but has no full name.
+	// A deleted organization keeps its name but has no full name.
 	n, err = svc.Names(ctx, team.ID().Int64())
 	if err != nil || n == nil || n.Name != "チーム" || n.FullName != "" {
 		t.Errorf("deleted: %+v, %v", n, err)
@@ -204,27 +248,50 @@ func TestNamesForTokens(t *testing.T) {
 	}
 }
 
-// The unique index catches a duplicate that slipped past the aggregate, e.g. two changes saved without the lock.
+// The unique index catches a duplicate that slipped past the aggregate, e.g. a row written without the lock.
 func TestDatabaseRejectsDuplicateSiblings(t *testing.T) {
 	ctx := context.Background()
-	_, db := newServiceAndDB(t)
-	repo := infra.NewOrganizations(db)
+	_, log, db := newServiceAndDB(t)
+	repository := infra.NewPostgresOrganizationRepository(db, log)
 	name, _ := domain.NewName("部")
+	by, _ := domain.NewAccountID(1)
+	id, _ := repository.NextID(ctx)
+	other, _ := repository.NextID(ctx)
 
-	h1, _ := repo.Load(ctx)
-	h2, _ := repo.Load(ctx)
-	id1, _ := repo.NextID(ctx)
-	id2, _ := repo.NextID(ctx)
-	if _, err := h1.Add(id1, name, nil); err != nil {
-		t.Fatal(err)
+	err := repository.Update(ctx, func(hierarchy *domain.Hierarchy) error {
+		if _, err := hierarchy.Add(id, name, nil, by); err != nil {
+			return err
+		}
+		_, err := db.Q(ctx).Exec(ctx, `INSERT INTO organizations (id, name) VALUES ($1, '部')`, other.Int64())
+		return err
+	})
+	if !errors.Is(err, domain.ErrDuplicateName) {
+		t.Errorf("err = %v", err)
 	}
-	if _, err := h2.Add(id2, name, nil); err != nil {
-		t.Fatal(err)
+	if log.Summary() != "" {
+		t.Errorf("audit log: %s", log.Summary())
 	}
-	if err := repo.Save(ctx, h1); err != nil {
-		t.Fatal(err)
-	}
-	if err := repo.Save(ctx, h2); !errors.Is(err, domain.ErrDuplicateName) {
-		t.Errorf("second save: %v", err)
+}
+
+// Adding a child and removing its parent at the same time: one of them must fail, or the child
+// would be left under a deleted parent.
+func TestConcurrentAddAndRemoveOfParent(t *testing.T) {
+	ctx := context.Background()
+	svc := newService(t)
+	for i := range 20 {
+		parent := add(t, svc, fmt.Sprint("部", i), nil)
+		parentID := parent.ID().Int64()
+		var addErr, removeErr error
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() { defer wg.Done(); _, addErr = svc.Add(ctx, admin, "課", &parentID) }()
+		go func() { defer wg.Done(); removeErr = svc.Remove(ctx, admin, parentID) }()
+		wg.Wait()
+		if addErr == nil && removeErr == nil {
+			t.Fatalf("round %d: both succeeded", i)
+		}
+		if !errors.Is(addErr, domain.ErrParentNotFound) && !errors.Is(removeErr, domain.ErrHasChildren) {
+			t.Fatalf("round %d: add = %v, remove = %v", i, addErr, removeErr)
+		}
 	}
 }
