@@ -388,6 +388,77 @@ func TestConcurrentChangesAreNotLost(t *testing.T) {
 	}
 }
 
+// The input is checked before the system user is read: a wrong input is reported even to someone
+// who may not change the system user, or for a system user that does not exist.
+func TestInputIsCheckedFirst(t *testing.T) {
+	ctx := context.Background()
+	usecases, _ := newUsecases(t)
+	id := create(t, usecases, "batch").ID().String()
+	tooLong := strings.Repeat("a", 65)
+	_, want := domain.NewName(tooLong)
+	if want == nil {
+		t.Fatal("a 65-character name is accepted; pick another invalid name")
+	}
+
+	for _, systemUserID := range []string{id, "sysuser-99999999"} {
+		_, err := usecases.RenameSystemUserUsecase.Run(ctx, app.RenameSystemUserInput{Actor: other, SystemUserID: systemUserID, Name: tooLong})
+		if err == nil || err.Error() != "systemuser.RenameSystemUserUsecase.Run: "+want.Error() {
+			t.Errorf("Rename %s: %v, want %v", systemUserID, err, want)
+		}
+		_, err = usecases.AddApplicationURLsUsecase.Run(ctx, app.AddApplicationURLsInput{Actor: other, SystemUserID: systemUserID, ApplicationURLs: []string{""}})
+		if err == nil || errors.Is(err, app.ErrNotAllowedUpdate) || errors.Is(err, app.ErrNotFound) {
+			t.Errorf("AddApplicationURLs %s: %v, want the URL's error", systemUserID, err)
+		}
+	}
+}
+
+// The database's unique constraint decides the name: of requests at the same time, one takes it and
+// the others get ErrDuplicateName, and only the one that took it is recorded.
+func TestConcurrentRequestsCannotTakeTheSameName(t *testing.T) {
+	ctx := context.Background()
+	usecases, _, log := newUsecasesAndLog(t)
+	renamed := create(t, usecases, "batch").ID().String()
+
+	var wg sync.WaitGroup
+	results := make(chan error, 10)
+	for i := range 10 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			var err error
+			if i == 0 {
+				_, err = usecases.RenameSystemUserUsecase.Run(ctx, app.RenameSystemUserInput{Actor: owner, SystemUserID: renamed, Name: "same"})
+			} else {
+				_, err = usecases.CreateSystemUserUsecase.Run(ctx, app.CreateSystemUserInput{Actor: owner, Name: "same"})
+			}
+			results <- err
+		}()
+	}
+	wg.Wait()
+	close(results)
+	succeeded := 0
+	for err := range results {
+		switch {
+		case err == nil:
+			succeeded++
+		case !errors.Is(err, domain.ErrDuplicateName):
+			t.Errorf("err = %v, want ErrDuplicateName", err)
+		}
+	}
+	if succeeded != 1 {
+		t.Errorf("%d requests took the name, want 1", succeeded)
+	}
+	recorded := 0
+	for _, event := range log.Events() {
+		if event.Action == "system_users:update" || (event.Action == "system_users:create" && event.Details["name"] == "same") {
+			recorded++
+		}
+	}
+	if recorded != 1 {
+		t.Errorf("%d events recorded, want 1", recorded)
+	}
+}
+
 func TestChangesAreAudited(t *testing.T) {
 	ctx := context.Background()
 	usecases, c, log := newUsecasesAndLog(t)

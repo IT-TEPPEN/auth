@@ -12,8 +12,7 @@ import (
 )
 
 // CreateSystemUserUsecase: anyone signed in creates a system user and becomes its owner
-// (POST /api/v2/system-users). It checks the input before the name's uniqueness, as the Python
-// version does.
+// (POST /api/v2/system-users).
 type CreateSystemUserUsecase struct{ deps CreateSystemUserDeps }
 
 type CreateSystemUserDeps struct {
@@ -56,22 +55,18 @@ func (u *CreateSystemUserUsecase) Run(ctx context.Context, input CreateSystemUse
 	if err != nil {
 		return CreateSystemUserOutput{}, err
 	}
-	var systemUser *domain.SystemUser
+	id, err := u.deps.SystemUserRepository.NextID(ctx)
+	if err != nil {
+		return CreateSystemUserOutput{}, err
+	}
+	systemUser, err := domain.NewSystemUser(id, name, owner, applicationURLs, u.deps.Now())
+	if err != nil {
+		return CreateSystemUserOutput{}, err
+	}
+
+	// One transaction: the system user and its audit record are saved together (ADR-012).
 	err = u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
-		id, err := u.deps.SystemUserRepository.NextID(ctx)
-		if err != nil {
-			return err
-		}
-		taken, err := u.deps.SystemUserRepository.NameTaken(ctx, name, id)
-		if err != nil {
-			return err
-		}
-		if taken {
-			return domain.ErrDuplicateName
-		}
-		if systemUser, err = domain.NewSystemUser(id, name, owner, applicationURLs, u.deps.Now()); err != nil {
-			return err
-		}
+		// A name another system user has (deleted ones included) is domain.ErrDuplicateName.
 		if err := u.deps.SystemUserRepository.Save(ctx, systemUser); err != nil {
 			return err
 		}

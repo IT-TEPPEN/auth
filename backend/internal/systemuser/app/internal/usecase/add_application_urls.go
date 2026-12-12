@@ -43,17 +43,21 @@ func NewAddApplicationURLsUsecase(deps AddApplicationURLsDeps) *AddApplicationUR
 	return &AddApplicationURLsUsecase{deps: deps}
 }
 
-// Run checks the permission before the input, so that someone who may not change the system user
-// learns nothing from the validation errors.
 func (u *AddApplicationURLsUsecase) Run(ctx context.Context, input AddApplicationURLsInput) (_ AddApplicationURLsOutput, err error) {
 	defer derrors.Wrap(&err, "systemuser.AddApplicationURLsUsecase.Run")
+	id, err := domain.NewID(input.SystemUserID)
+	if err != nil {
+		return AddApplicationURLsOutput{}, ErrNotFound
+	}
+	applicationURLs, err := domain.NewApplicationURLs(input.ApplicationURLs)
+	if err != nil {
+		return AddApplicationURLsOutput{}, err
+	}
+
+	// One transaction: Find locks the system user so that concurrent changes are not lost, and the
+	// change and its audit record are saved together (ADR-012).
 	var systemUser *domain.SystemUser
 	err = u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
-		id, err := domain.NewID(input.SystemUserID)
-		if err != nil {
-			return ErrNotFound
-		}
-		// Find locks the system user until the transaction ends.
 		systemUser, err = u.deps.SystemUserRepository.Find(ctx, id)
 		if err != nil {
 			return err
@@ -65,10 +69,6 @@ func (u *AddApplicationURLsUsecase) Run(ctx context.Context, input AddApplicatio
 			return audit.DenyWith(ErrNotAllowedUpdate, actionUpdate, systemUserTarget(input.SystemUserID), nil)
 		}
 
-		applicationURLs, err := domain.NewApplicationURLs(input.ApplicationURLs)
-		if err != nil {
-			return err
-		}
 		before := urlStrings(systemUser)
 		if err := systemUser.AddApplicationURLs(applicationURLs, u.deps.Now()); err != nil {
 			return err

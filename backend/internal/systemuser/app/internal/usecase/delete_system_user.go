@@ -37,12 +37,14 @@ func NewDeleteSystemUserUsecase(deps DeleteSystemUserDeps) *DeleteSystemUserUsec
 
 func (u *DeleteSystemUserUsecase) Run(ctx context.Context, input DeleteSystemUserInput) (err error) {
 	defer derrors.Wrap(&err, "systemuser.DeleteSystemUserUsecase.Run")
+	id, err := domain.NewID(input.SystemUserID)
+	if err != nil {
+		return ErrNotFound
+	}
+
+	// One transaction: Find locks the system user so that concurrent changes are not lost, and the
+	// change and its audit record are saved together (ADR-012).
 	return u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
-		id, err := domain.NewID(input.SystemUserID)
-		if err != nil {
-			return ErrNotFound
-		}
-		// Find locks the system user until the transaction ends.
 		systemUser, err := u.deps.SystemUserRepository.Find(ctx, id)
 		if err != nil {
 			return err
