@@ -66,8 +66,6 @@ cd backend && go test ./...                      # 単体テストと依存の�
 cd backend && go test -tags integration ./...    # 結合テスト（Testcontainers の PostgreSQL）
 ```
 
-層ごとに何をテストするかは [backend-architecture.md](./backend-architecture.md) の「テスト」。
-
 ### 画面
 
 `frontend/` は偽の `/api`（[MSW](https://mswjs.io/)。`src/mocks`）を使うので、バックエンドなしで確かめられる。偽の API の応答（`src/mocks/fixtures.json`）は Go の API から取ったもの。

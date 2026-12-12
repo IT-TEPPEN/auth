@@ -189,5 +189,4 @@ backend/
 ## Implementation Notes
 - 既存の認証のコードは、`account`・`session`・`organization`・`platform`・`legacy` に作り替えた。API の動きは変わっていないことを `api-tester` で確かめた。`legacy`（Python 版からのデータ移行）は、1.2.0 で Python 版から独立したときに消した。
 - `internal/samples/` は ADR-006 の旧構成の例だったので消した。この構成の例は、実際のコンテキスト（`account` など）を参照する。
-- 層の役割と、どこで何を確かめるかは `docs/backend-architecture.md` にまとめた。
 - 「1.1 層の中」は、実装してから足した。まず domain に入れ（ID の決まりが値オブジェクトの外に散らばっていたこと、domain 直下にすべてが並んで読みにくかったことを受けて）、その後、統一感と「外に見せる範囲」をはっきりさせるため、すべての層に広げた。
