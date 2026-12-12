@@ -43,9 +43,13 @@ func (r *PostgresSystemUserRepository) NextAccessKeyID(ctx context.Context) (_ d
 
 const selectUsers = `SELECT id, name, owner_id, is_active, application_urls, created_at, updated_at, deleted_at FROM system_users`
 
-// Find locks the row (FOR UPDATE) so that changes inside a transaction run one after another.
 func (r *PostgresSystemUserRepository) Find(ctx context.Context, id domain.ID) (_ *domain.SystemUser, err error) {
 	defer derrors.Wrap(&err, "systemuser.PostgresSystemUserRepository.Find")
+	return r.first(r.query(ctx, selectUsers+` WHERE id = $1`, id.String()))
+}
+
+func (r *PostgresSystemUserRepository) FindForUpdate(ctx context.Context, id domain.ID) (_ *domain.SystemUser, err error) {
+	defer derrors.Wrap(&err, "systemuser.PostgresSystemUserRepository.FindForUpdate")
 	return r.first(r.query(ctx, selectUsers+` WHERE id = $1 FOR UPDATE`, id.String()))
 }
 
