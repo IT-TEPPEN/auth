@@ -79,13 +79,11 @@ func newAuditedService(t *testing.T, now func() time.Time) (*app.Service, *audit
 	}
 	accessKeys := infra.NewKeys(pool, infra.AccessToken, time.Hour, time.Hour)
 	db := database.NewDB(pool)
-	sessions := infra.NewSessions(db)
 	events := &auditEvents{}
+	sessions := infra.NewPostgresRefreshSessionRepository(db, events)
 	return app.NewService(app.Deps{
-		Tx:       db,
-		Audit:    events,
-		Sessions: sessions,
-		Listings: sessions,
+		RefreshSessionRepository: sessions,
+		Listings:                 sessions,
 		Subjects: subjects{
 			id7: {AccountID: id7, Email: "a@example.com", Profile: &domain.SubjectProfile{LastName: "山田", FirstName: "太郎"}},
 			id8: {AccountID: id8, Email: "b@example.com"}, // no profile yet

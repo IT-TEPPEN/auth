@@ -72,6 +72,10 @@ func NewRefreshSessionID(account AccountID, key SessionKey, audience Audience) (
 type (
 	RefreshSession = model.RefreshSession
 	TemporaryToken = model.TemporaryToken
+
+	Event                 = model.Event
+	SignedOut             = model.SignedOut
+	RefreshSessionRemoved = model.RefreshSessionRemoved
 )
 
 const TemporaryTokenLifetime = model.TemporaryTokenLifetime
@@ -82,7 +86,10 @@ func NewTemporaryToken(secret TemporaryTokenSecret, systemUser SystemUserID, now
 
 const HandoffLifetime = model.HandoffLifetime
 
-var ErrHandoffForDefaultAudience = model.ErrHandoffForDefaultAudience
+var (
+	ErrHandoffForDefaultAudience = model.ErrHandoffForDefaultAudience
+	ErrRefreshSessionNotFound    = model.ErrRefreshSessionNotFound
+)
 
 func NewRefreshSession(id RefreshSessionID, expiresAt time.Time) (RefreshSession, error) {
 	return model.NewRefreshSession(id, expiresAt)
@@ -244,7 +251,7 @@ func RestoreKeyRing(purpose KeyPurpose, keys []SigningKey) (KeyRing, error) {
 // Repositories (internal/repository)
 
 type (
-	Repository               = repository.Repository
+	RefreshSessionRepository = repository.RefreshSessionRepository
 	TemporaryTokenRepository = repository.TemporaryTokenRepository
 	SigningKeyRepository     = repository.SigningKeyRepository
 )

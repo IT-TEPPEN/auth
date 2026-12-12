@@ -38,7 +38,7 @@ func (s *Service) IssueForApplication(ctx context.Context, accountID int64, audi
 }
 
 // RefreshForApplication issues new tokens for the audience from one of its refresh tokens.
-// As in the Python version, the used session stays and a new one with the full lifetime is added.
+// The used session stays and a new one with the full lifetime is added.
 func (s *Service) RefreshForApplication(ctx context.Context, raw, audience string) (_ *Tokens, err error) {
 	defer derrors.Wrap(&err, "session.Service.RefreshForApplication")
 	aud, err := domain.NewAudience(audience)
@@ -105,14 +105,8 @@ func (s *Service) RemoveMySession(ctx context.Context, actor principal.Principal
 	if err != nil {
 		return nil
 	}
-	return s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		n, err := s.d.Sessions.DeleteByKey(ctx, id, k)
-		if err != nil || n == 0 {
-			return err
-		}
-		return s.d.Audit.Record(ctx, audit.Event{
-			Actor: audit.UserActor(id.Int64()), Action: actionDeleteSession,
-			Target: sessionTarget(k), Result: audit.Success,
-		})
+	return s.d.RefreshSessionRepository.DeleteByKey(ctx, id, k, func(session *domain.RefreshSession) error {
+		session.Remove(id)
+		return nil
 	})
 }

@@ -3,19 +3,22 @@ package model
 
 import (
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/IT-TEPPEN/auth/internal/session/domain/internal/value"
 )
 
+var ErrRefreshSessionNotFound = errors.New("有効なリフレッシュセッションがありません")
+
 // RefreshSession is a valid refresh token. Signing out deletes it.
 type RefreshSession struct {
 	id        value.RefreshSessionID
 	expiresAt time.Time
+	events    []Event
 }
 
-// NewRefreshSession keeps the expiry in whole seconds, like a token's exp (the Python version
-// stores and lists it that way).
+// NewRefreshSession keeps the expiry in whole seconds, like a token's exp.
 func NewRefreshSession(id value.RefreshSessionID, expiresAt time.Time) (RefreshSession, error) {
 	if id.IsZero() {
 		return RefreshSession{}, value.ErrInvalidRefreshSessionID
@@ -24,7 +27,7 @@ func NewRefreshSession(id value.RefreshSessionID, expiresAt time.Time) (RefreshS
 }
 
 // HandoffLifetime is how long the first refresh session for another application lives: the
-// application receives it from the browser and is expected to refresh it right away (Python version: 5 minutes).
+// application receives it from the browser and is expected to refresh it right away.
 const HandoffLifetime = 5 * time.Minute
 
 var ErrHandoffForDefaultAudience = errors.New("このアプリ自身のセッションは受け渡しに使えません")
@@ -43,3 +46,12 @@ func (s RefreshSession) ID() value.RefreshSessionID { return s.id }
 func (s RefreshSession) IsExpired(now time.Time) bool { return !now.Before(s.expiresAt) }
 
 func (s RefreshSession) ExpiresAt() time.Time { return s.expiresAt }
+
+// Events are the changes made since the session was created or restored.
+func (s *RefreshSession) Events() []Event { return slices.Clone(s.events) }
+
+func (s *RefreshSession) SignOut() { s.events = append(s.events, SignedOut{Session: s.id}) }
+
+func (s *RefreshSession) Remove(by value.AccountID) {
+	s.events = append(s.events, RefreshSessionRemoved{By: by, Session: s.id})
+}

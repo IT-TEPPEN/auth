@@ -2,8 +2,10 @@
 package app
 
 import (
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/session/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/session/app/internal/usecase"
+	"github.com/IT-TEPPEN/auth/internal/session/domain"
 )
 
 // Ports
@@ -101,3 +103,5 @@ var (
 	ErrInvalidSystemRefreshToken = usecase.ErrInvalidSystemRefreshToken
 	ErrSystemRefreshTokenExpired = usecase.ErrSystemRefreshTokenExpired
 )
+
+func AuditEventOf(event domain.Event) (audit.Event, error) { return usecase.AuditEventOf(event) }

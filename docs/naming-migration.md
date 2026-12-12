@@ -60,8 +60,7 @@ ADR-007 の「名前の付け方」に合わせて、今の名前をどう変え
 ## session
 
 ```
- domain   Repository                 → RefreshSessionRepository
-          TemporaryTokenRepository   → そのまま
+ domain   TemporaryTokenRepository   → そのまま
           SigningKeyRepository       → そのまま
  port     TokenCodec                 → LegacyTokenCodecPort（要相談：旧形式のトークン。ADR-020）
           KeySet                     → LegacyJWKSPort（要相談：旧形式の JWKS を返す口）
@@ -70,8 +69,7 @@ ADR-007 の「名前の付け方」に合わせて、今の名前をどう変え
           SubjectReader              → SubjectReaderPort
           SessionListing             → SessionListingPort
           SystemUserDirectory        → SystemUserDirectoryPort
- Deps     Sessions                   → RefreshSessionRepository
-          Subjects                   → SubjectReaderPort
+ Deps     Subjects                   → SubjectReaderPort
           AccessTokens               → AccessTokenCodecPort
           RefreshTokens              → RefreshTokenCodecPort
           AccessKeys                 → LegacyJWKSPort
@@ -80,8 +78,7 @@ ADR-007 の「名前の付け方」に合わせて、今の名前をどう変え
           SystemUsers                → SystemUserDirectoryPort
           TemporaryTokens            → TemporaryTokenRepository
           SigningKeyPairs            → SigningKeyPairPort
- infra    postgres.Sessions          → PostgresRefreshSessionRepository
-          postgres.TemporaryTokens   → PostgresTemporaryTokenRepository
+ infra    postgres.TemporaryTokens   → PostgresTemporaryTokenRepository
           signingkey.Keys            → PostgresSigningKeyRepository
           signingkey.Pairs           → EnvelopeSigningKeyPairs（KMS で暗号化して DB に置く）
           token.Manager              → LegacyJWTCodec
