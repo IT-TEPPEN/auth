@@ -1,7 +1,6 @@
 package usecase
 
 import (
-	"reflect"
 	"time"
 
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
@@ -34,20 +33,6 @@ func urlStrings(u *domain.SystemUser) []string {
 		out[i] = url.String()
 	}
 	return out
-}
-
-// changed is an event with the fields that differ as {"before": ..., "after": ...}, or nil if none do.
-func changed(before, after map[string]any) *audit.Event {
-	b, a := map[string]any{}, map[string]any{}
-	for k, v := range before {
-		if !reflect.DeepEqual(v, after[k]) {
-			b[k], a[k] = v, after[k]
-		}
-	}
-	if len(b) == 0 {
-		return nil
-	}
-	return &audit.Event{Details: map[string]any{"before": b, "after": a}}
 }
 
 // timeValue is nil for a key that does not expire.

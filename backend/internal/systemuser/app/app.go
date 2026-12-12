@@ -64,6 +64,26 @@ type (
 	RemoveManagerDeps    = usecase.RemoveManagerDeps
 	RemoveManagerInput   = usecase.RemoveManagerInput
 	RemoveManagerOutput  = usecase.RemoveManagerOutput
+
+	ListAccessKeysUsecase     = usecase.ListAccessKeysUsecase
+	ListAccessKeysDeps        = usecase.ListAccessKeysDeps
+	ListAccessKeysInput       = usecase.ListAccessKeysInput
+	ListAccessKeysOutput      = usecase.ListAccessKeysOutput
+	GetAccessKeyUsecase       = usecase.GetAccessKeyUsecase
+	GetAccessKeyDeps          = usecase.GetAccessKeyDeps
+	GetAccessKeyInput         = usecase.GetAccessKeyInput
+	GetAccessKeyOutput        = usecase.GetAccessKeyOutput
+	IssueAccessKeyUsecase     = usecase.IssueAccessKeyUsecase
+	IssueAccessKeyDeps        = usecase.IssueAccessKeyDeps
+	IssueAccessKeyInput       = usecase.IssueAccessKeyInput
+	IssueAccessKeyOutput      = usecase.IssueAccessKeyOutput
+	SetAccessKeyActiveUsecase = usecase.SetAccessKeyActiveUsecase
+	SetAccessKeyActiveDeps    = usecase.SetAccessKeyActiveDeps
+	SetAccessKeyActiveInput   = usecase.SetAccessKeyActiveInput
+	SetAccessKeyActiveOutput  = usecase.SetAccessKeyActiveOutput
+	RemoveAccessKeyUsecase    = usecase.RemoveAccessKeyUsecase
+	RemoveAccessKeyDeps       = usecase.RemoveAccessKeyDeps
+	RemoveAccessKeyInput      = usecase.RemoveAccessKeyInput
 )
 
 func NewListSystemUsersUsecase(deps ListSystemUsersDeps) *ListSystemUsersUsecase {
@@ -102,16 +122,34 @@ func NewRemoveManagerUsecase(deps RemoveManagerDeps) *RemoveManagerUsecase {
 	return usecase.NewRemoveManagerUsecase(deps)
 }
 
+func NewListAccessKeysUsecase(deps ListAccessKeysDeps) *ListAccessKeysUsecase {
+	return usecase.NewListAccessKeysUsecase(deps)
+}
+
+func NewGetAccessKeyUsecase(deps GetAccessKeyDeps) *GetAccessKeyUsecase {
+	return usecase.NewGetAccessKeyUsecase(deps)
+}
+
+func NewIssueAccessKeyUsecase(deps IssueAccessKeyDeps) *IssueAccessKeyUsecase {
+	return usecase.NewIssueAccessKeyUsecase(deps)
+}
+
+func NewSetAccessKeyActiveUsecase(deps SetAccessKeyActiveDeps) *SetAccessKeyActiveUsecase {
+	return usecase.NewSetAccessKeyActiveUsecase(deps)
+}
+
+func NewRemoveAccessKeyUsecase(deps RemoveAccessKeyDeps) *RemoveAccessKeyUsecase {
+	return usecase.NewRemoveAccessKeyUsecase(deps)
+}
+
 func NewSetSystemUserActiveUsecase(deps SetSystemUserActiveDeps) *SetSystemUserActiveUsecase {
 	return usecase.NewSetSystemUserActiveUsecase(deps)
 }
 
 // Service holds the use cases that have not been split into one type each yet (ADR-007).
 type (
-	Service         = usecase.Service
-	Deps            = usecase.Deps
-	AccessKeyInput  = usecase.AccessKeyInput
-	IssuedAccessKey = usecase.IssuedAccessKey
+	Service = usecase.Service
+	Deps    = usecase.Deps
 )
 
 func NewService(deps Deps) *Service { return usecase.NewService(deps) }
