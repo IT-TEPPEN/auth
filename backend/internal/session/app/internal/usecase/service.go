@@ -7,7 +7,6 @@ import (
 	"errors"
 	"time"
 
-	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 	"github.com/IT-TEPPEN/auth/internal/platform/secret"
 	"github.com/IT-TEPPEN/auth/internal/session/app/internal/port"
@@ -15,13 +14,11 @@ import (
 )
 
 type Deps struct {
-	Tx            port.Transactor
-	Audit         port.AuditLog
-	Sessions      domain.Repository
-	Subjects      port.SubjectReader
-	AccessTokens  port.TokenCodec
-	RefreshTokens port.TokenCodec
-	AccessKeys    port.KeySet
+	RefreshSessionRepository domain.RefreshSessionRepository
+	Subjects                 port.SubjectReader
+	AccessTokens             port.TokenCodec
+	RefreshTokens            port.TokenCodec
+	AccessKeys               port.KeySet
 	// Applications may receive tokens for other applications (empty: all of them).
 	Applications domain.ApplicationAllowlist
 	// Listings reads refresh sessions for the session lists.
@@ -112,7 +109,7 @@ func (s *Service) issueFor(ctx context.Context, id domain.AccountID, aud domain.
 	if err != nil {
 		return nil, err
 	}
-	if err := s.d.Sessions.Save(ctx, rs); err != nil {
+	if err := s.d.RefreshSessionRepository.Save(ctx, rs); err != nil {
 		return nil, err
 	}
 	refresh, err := s.d.RefreshTokens.Encode(ctx, domain.RefreshClaims(rs))
@@ -153,7 +150,7 @@ func (s *Service) Authenticate(ctx context.Context, raw, audience string) (_ *Pr
 	}
 }
 
-// As in the Python version, a used refresh token stays valid until it expires,
+// A used refresh token stays valid until it expires,
 // so concurrent requests that refresh with the same token all succeed.
 func (s *Service) Refresh(ctx context.Context, raw string) (_ *Tokens, err error) {
 	defer derrors.Wrap(&err, "session.Service.Refresh")
@@ -172,7 +169,7 @@ func (s *Service) RevokeAll(ctx context.Context, accountID int64) (_ int64, err 
 	if err != nil {
 		return 0, err
 	}
-	return s.d.Sessions.DeleteAll(ctx, id)
+	return s.d.RefreshSessionRepository.DeleteAll(ctx, id)
 }
 
 func (s *Service) SignOut(ctx context.Context, raw string) (err error) {
@@ -188,16 +185,14 @@ func (s *Service) SignOut(ctx context.Context, raw string) (err error) {
 	if !ok {
 		return nil
 	}
-	return s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		deleted, err := s.d.Sessions.Delete(ctx, sid)
-		if err != nil || !deleted {
-			return err
-		}
-		return s.d.Audit.Record(ctx, audit.Event{
-			Actor: audit.UserActor(sid.AccountID().Int64()), Action: actionSignOut,
-			Target: sessionTarget(sid.Key()), Result: audit.Success,
-		})
+	err = s.d.RefreshSessionRepository.Delete(ctx, sid, func(session *domain.RefreshSession) error {
+		session.SignOut()
+		return nil
 	})
+	if errors.Is(err, domain.ErrRefreshSessionNotFound) {
+		return nil
+	}
+	return err
 }
 
 // validSession checks a refresh token and returns its session for aud, which must exist and not be expired.
@@ -210,7 +205,7 @@ func (s *Service) validSession(ctx context.Context, raw string, aud domain.Audie
 	if !ok {
 		return domain.RefreshSessionID{}, ErrInvalidRefreshToken
 	}
-	exists, err := s.d.Sessions.Exists(ctx, sid)
+	exists, err := s.d.RefreshSessionRepository.Exists(ctx, sid)
 	if err != nil {
 		return domain.RefreshSessionID{}, err
 	}

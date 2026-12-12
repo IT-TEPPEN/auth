@@ -59,14 +59,11 @@ var namingPending = map[string]string{
 	"deps session.Deps.AccessKeys":            "docs/naming-migration.md の session で移る",
 	"deps session.Deps.AccessTokens":          "docs/naming-migration.md の session で移る",
 	"deps session.Deps.Applications":          "docs/naming-migration.md の session で移る",
-	"deps session.Deps.Audit":                 "docs/naming-migration.md の session で移る",
 	"deps session.Deps.Listings":              "docs/naming-migration.md の session で移る",
 	"deps session.Deps.RefreshTokens":         "docs/naming-migration.md の session で移る",
-	"deps session.Deps.Sessions":              "docs/naming-migration.md の session で移る",
 	"deps session.Deps.Subjects":              "docs/naming-migration.md の session で移る",
 	"deps session.Deps.SystemUsers":           "docs/naming-migration.md の session で移る",
 	"deps session.Deps.TemporaryTokens":       "docs/naming-migration.md の session で移る",
-	"deps session.Deps.Tx":                    "docs/naming-migration.md の session で移る",
 	"deps session.KeepSigningKeysDeps.Audit":  "docs/naming-migration.md の session で移る",
 	"deps session.KeepSigningKeysDeps.Tx":     "docs/naming-migration.md の session で移る",
 	"holder session.GetStandardJWKSUsecase.d": "docs/naming-migration.md の session で移る",
@@ -83,7 +80,6 @@ var namingPending = map[string]string{
 	"port session.SystemUserDirectory":        "docs/naming-migration.md の session で移る",
 	"port session.TokenCodec":                 "docs/naming-migration.md の session で移る",
 	"port session.Transactor":                 "docs/naming-migration.md の session で移る",
-	"repository session.Repository":           "docs/naming-migration.md の session で移る",
 }
 
 // namingViolations returns the names in f that break the rules, as "<kind> <context>.<name>".

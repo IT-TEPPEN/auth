@@ -33,8 +33,12 @@ var auditExempt = map[string]string{
 }
 
 // recordingRepositories write the audit record of a change themselves, in the same transaction: the
-// aggregate's events become audit events (an event without one fails the write).
-var recordingRepositories = map[string]bool{"SystemUserRepository": true, "SiteRepository": true, "OrganizationRepository": true}
+// aggregate's events become audit events (an event without one fails the write). Keys are a
+// repository field (every write method) or "<field>.<method>".
+var recordingRepositories = map[string]bool{
+	"SystemUserRepository": true, "SiteRepository": true, "OrganizationRepository": true,
+	"RefreshSessionRepository.Delete": true, "RefreshSessionRepository.DeleteByKey": true,
+}
 
 type auditUse struct{ writes, records bool }
 
@@ -68,7 +72,8 @@ func auditUses(f *ast.File) map[string]auditUse {
 			case !ok:
 			case auditFields[field] && method == "Record":
 				u.records = true
-			case !auditFields[field] && !recordingRepositories[field] && writeMethod.MatchString(method):
+			case !auditFields[field] && !recordingRepositories[field] && !recordingRepositories[field+"."+method] &&
+				writeMethod.MatchString(method):
 				u.writes = true
 			}
 			return true

@@ -150,18 +150,16 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	tc := cfg.Token
 	accessKeys := sessioninfra.NewKeys(pool, sessioninfra.AccessToken, tc.KeyLifespan, tc.AccessTokenLifetime)
 	refreshKeys := sessioninfra.NewKeys(pool, sessioninfra.RefreshToken, tc.KeyLifespan, tc.RefreshTokenLifetime)
-	sessionRepo := sessioninfra.NewSessions(db)
+	sessionRepo := sessioninfra.NewPostgresRefreshSessionRepository(db, auditLog)
 	temporaryTokens := sessioninfra.NewTemporaryTokens(db)
 	sessions := sessionapp.NewService(sessionapp.Deps{
-		Tx:            db,
-		Audit:         auditLog,
-		Sessions:      sessionRepo,
-		Subjects:      subjectReader{accounts: accounts, getOrganizationNamesUsecase: organizationUsecases.getOrganizationNamesUsecase},
-		AccessTokens:  sessioninfra.NewManager(accessKeys, tc.Issuer, tc.AccessTokenLifetime),
-		RefreshTokens: sessioninfra.NewManager(refreshKeys, tc.Issuer, tc.RefreshTokenLifetime),
-		AccessKeys:    accessKeys,
-		Listings:      sessionRepo,
-		Applications:  sessiondomain.NewApplicationAllowlist(tc.AllowedApplicationHosts),
+		RefreshSessionRepository: sessionRepo,
+		Subjects:                 subjectReader{accounts: accounts, getOrganizationNamesUsecase: organizationUsecases.getOrganizationNamesUsecase},
+		AccessTokens:             sessioninfra.NewManager(accessKeys, tc.Issuer, tc.AccessTokenLifetime),
+		RefreshTokens:            sessioninfra.NewManager(refreshKeys, tc.Issuer, tc.RefreshTokenLifetime),
+		AccessKeys:               accessKeys,
+		Listings:                 sessionRepo,
+		Applications:             sessiondomain.NewApplicationAllowlist(tc.AllowedApplicationHosts),
 
 		SystemUsers: systemUserDirectory{
 			authenticateAccessKeyUsecase: systemUserUsecases.authenticateAccessKeyUsecase,

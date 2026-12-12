@@ -2,6 +2,7 @@ package model
 
 import (
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -49,5 +50,24 @@ func TestRefreshSessionExpiryIsInWholeSeconds(t *testing.T) {
 	s, err := NewRefreshSession(id, time.Date(2026, 1, 1, 0, 0, 5, 999_999_999, time.UTC))
 	if err != nil || !s.ExpiresAt().Equal(time.Date(2026, 1, 1, 0, 0, 5, 0, time.UTC)) {
 		t.Errorf("expires at %v, %v", s.ExpiresAt(), err)
+	}
+}
+
+func TestDeletionsMakeEvents(t *testing.T) {
+	account, _ := value.NewAccountID(7)
+	key, _ := value.NewSessionKey("k")
+	id, _ := value.NewRefreshSessionID(account, key, value.DefaultAudience())
+	session, err := NewRefreshSession(id, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := session.Events(); len(got) != 0 {
+		t.Errorf("new session has events: %+v", got)
+	}
+	session.SignOut()
+	session.Remove(account)
+	want := []Event{SignedOut{Session: id}, RefreshSessionRemoved{By: account, Session: id}}
+	if got := session.Events(); !reflect.DeepEqual(got, want) {
+		t.Errorf("events = %+v, want %+v", got, want)
 	}
 }
