@@ -55,6 +55,15 @@ type (
 	SetSystemUserActiveDeps    = usecase.SetSystemUserActiveDeps
 	SetSystemUserActiveInput   = usecase.SetSystemUserActiveInput
 	SetSystemUserActiveOutput  = usecase.SetSystemUserActiveOutput
+
+	AddManagerUsecase    = usecase.AddManagerUsecase
+	AddManagerDeps       = usecase.AddManagerDeps
+	AddManagerInput      = usecase.AddManagerInput
+	AddManagerOutput     = usecase.AddManagerOutput
+	RemoveManagerUsecase = usecase.RemoveManagerUsecase
+	RemoveManagerDeps    = usecase.RemoveManagerDeps
+	RemoveManagerInput   = usecase.RemoveManagerInput
+	RemoveManagerOutput  = usecase.RemoveManagerOutput
 )
 
 func NewListSystemUsersUsecase(deps ListSystemUsersDeps) *ListSystemUsersUsecase {
@@ -85,17 +94,24 @@ func NewDeleteSystemUserUsecase(deps DeleteSystemUserDeps) *DeleteSystemUserUsec
 	return usecase.NewDeleteSystemUserUsecase(deps)
 }
 
+func NewAddManagerUsecase(deps AddManagerDeps) *AddManagerUsecase {
+	return usecase.NewAddManagerUsecase(deps)
+}
+
+func NewRemoveManagerUsecase(deps RemoveManagerDeps) *RemoveManagerUsecase {
+	return usecase.NewRemoveManagerUsecase(deps)
+}
+
 func NewSetSystemUserActiveUsecase(deps SetSystemUserActiveDeps) *SetSystemUserActiveUsecase {
 	return usecase.NewSetSystemUserActiveUsecase(deps)
 }
 
 // Service holds the use cases that have not been split into one type each yet (ADR-007).
 type (
-	Service          = usecase.Service
-	Deps             = usecase.Deps
-	SystemUserDetail = usecase.SystemUserDetail
-	AccessKeyInput   = usecase.AccessKeyInput
-	IssuedAccessKey  = usecase.IssuedAccessKey
+	Service         = usecase.Service
+	Deps            = usecase.Deps
+	AccessKeyInput  = usecase.AccessKeyInput
+	IssuedAccessKey = usecase.IssuedAccessKey
 )
 
 func NewService(deps Deps) *Service { return usecase.NewService(deps) }

@@ -38,19 +38,6 @@ func NewService(deps Deps) *Service {
 	return &Service{deps: deps}
 }
 
-// SystemUserDetail is a system user with its keys that have not expired.
-type SystemUserDetail struct {
-	SystemUser *domain.SystemUser
-	AccessKeys []*domain.AccessKey
-}
-
-func (s *Service) detail(systemUser *domain.SystemUser, err error) (*SystemUserDetail, error) {
-	if err != nil {
-		return nil, err
-	}
-	return &SystemUserDetail{SystemUser: systemUser, AccessKeys: systemUser.AccessKeys(s.deps.Now())}, nil
-}
-
 // AccessKeys returns the unexpired keys. As in the Python version, an unknown system user has none (not an error).
 func (s *Service) AccessKeys(ctx context.Context, id string) (_ []*domain.AccessKey, err error) {
 	defer derrors.Wrap(&err, "systemuser.Service.AccessKeys")
@@ -161,60 +148,6 @@ func (s *Service) hasOtherActiveManager(ctx context.Context, systemUser *domain.
 		}
 	}
 	return false, nil
-}
-
-// AddManager lets the account change the system user. Adding a manager twice records nothing.
-func (s *Service) AddManager(ctx context.Context, actor principal.Principal, id string, accountID int64) (_ *SystemUserDetail, err error) {
-	defer derrors.Wrap(&err, "systemuser.Service.AddManager")
-	op := managerOp(actionAddManager, id, accountID)
-	return s.detail(s.change(ctx, actor, id, op, func(ctx context.Context, systemUser *domain.SystemUser) (*audit.Event, error) {
-		account, err := domain.NewAccountID(accountID)
-		if err != nil {
-			return nil, ErrManagerNotFound
-		}
-		active, err := s.deps.AccountStatusPort.IsActive(ctx, accountID)
-		if err != nil {
-			return nil, err
-		}
-		if !active {
-			return nil, ErrManagerNotFound
-		}
-		added, err := systemUser.AddManager(account, s.deps.Now())
-		if err != nil || !added {
-			return nil, err
-		}
-		return &audit.Event{Details: map[string]any{"account_id": accountID}}, nil
-	}))
-}
-
-// RemoveManager refuses to leave the system user without a manager whose account is active (ADR-013).
-// Managers may remove themselves.
-func (s *Service) RemoveManager(ctx context.Context, actor principal.Principal, id string, accountID int64) (_ *SystemUserDetail, err error) {
-	defer derrors.Wrap(&err, "systemuser.Service.RemoveManager")
-	op := managerOp(actionRemoveManager, id, accountID)
-	return s.detail(s.change(ctx, actor, id, op, func(ctx context.Context, systemUser *domain.SystemUser) (*audit.Event, error) {
-		account, err := domain.NewAccountID(accountID)
-		if err != nil {
-			return nil, domain.ErrNotManager
-		}
-		if err := systemUser.RemoveManager(account, s.deps.Now()); err != nil {
-			return nil, err
-		}
-		if err := s.checkActiveManager(ctx, systemUser); err != nil {
-			return nil, err
-		}
-		return &audit.Event{Details: map[string]any{"account_id": accountID}}, nil
-	}))
-}
-
-func (s *Service) checkActiveManager(ctx context.Context, systemUser *domain.SystemUser) error {
-	for _, manager := range systemUser.Managers() {
-		active, err := s.deps.AccountStatusPort.IsActive(ctx, manager.Int64())
-		if err != nil || active {
-			return err
-		}
-	}
-	return ErrNoActiveManagerLeft
 }
 
 // AccessKeyInput is the request to issue a key. Pointers are fields that may be missing.

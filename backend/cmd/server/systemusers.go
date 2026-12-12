@@ -43,6 +43,12 @@ func newSystemUserUsecases(db *database.DB, auditLog systemuserapp.AuditLogPort,
 		SetSystemUserActiveUsecase: systemuserapp.NewSetSystemUserActiveUsecase(systemuserapp.SetSystemUserActiveDeps{
 			TransactorPort: db, AuditLogPort: auditLog, SystemUserRepository: repository,
 		}),
+		AddManagerUsecase: systemuserapp.NewAddManagerUsecase(systemuserapp.AddManagerDeps{
+			TransactorPort: db, AuditLogPort: auditLog, SystemUserRepository: repository, AccountStatusPort: accountStatus,
+		}),
+		RemoveManagerUsecase: systemuserapp.NewRemoveManagerUsecase(systemuserapp.RemoveManagerDeps{
+			TransactorPort: db, AuditLogPort: auditLog, SystemUserRepository: repository, AccountStatusPort: accountStatus,
+		}),
 		Service: systemuserapp.NewService(systemuserapp.Deps{
 			TransactorPort: db, AuditLogPort: auditLog, SystemUserRepository: repository, AccountStatusPort: accountStatus,
 		}),
