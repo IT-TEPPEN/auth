@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
@@ -53,35 +54,40 @@ func (u *RenameSystemUserUsecase) Run(ctx context.Context, input RenameSystemUse
 	}
 
 	var systemUser *domain.SystemUser
-	err = u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
-		systemUser, err = u.deps.SystemUserRepository.FindForUpdate(ctx, id)
-		if err != nil {
-			return err
-		}
-		if systemUser == nil || systemUser.IsDeleted() {
-			return ErrNotFound
-		}
-		if !mayChange(input.Actor, systemUser) {
-			return audit.DenyWith(ErrNotAllowedUpdate, actionUpdate, systemUserTarget(input.SystemUserID), nil)
-		}
+	for {
+		err = u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
+			systemUser, err = u.deps.SystemUserRepository.Find(ctx, id)
+			if err != nil {
+				return err
+			}
+			if systemUser == nil || systemUser.IsDeleted() {
+				return ErrNotFound
+			}
+			if !mayChange(input.Actor, systemUser) {
+				return audit.DenyWith(ErrNotAllowedUpdate, actionUpdate, systemUserTarget(input.SystemUserID), nil)
+			}
 
-		before := systemUser.Name().String()
-		if err := systemUser.Rename(name, u.deps.Now()); err != nil {
-			return err
-		}
-		if err := u.deps.SystemUserRepository.Save(ctx, systemUser); err != nil {
-			return err
-		}
+			before := systemUser.Name().String()
+			if err := systemUser.Rename(name, u.deps.Now()); err != nil {
+				return err
+			}
+			if err := u.deps.SystemUserRepository.Save(ctx, systemUser); err != nil {
+				return err
+			}
 
-		after := systemUser.Name().String()
-		if before == after {
-			return nil
-		}
-		return u.deps.AuditLogPort.Record(ctx, audit.Event{
-			Actor: input.Actor.Audit(), Action: actionUpdate, Target: systemUserTarget(input.SystemUserID), Result: audit.Success,
-			Details: map[string]any{"before": map[string]any{"name": before}, "after": map[string]any{"name": after}},
+			after := systemUser.Name().String()
+			if before == after {
+				return nil
+			}
+			return u.deps.AuditLogPort.Record(ctx, audit.Event{
+				Actor: input.Actor.Audit(), Action: actionUpdate, Target: systemUserTarget(input.SystemUserID), Result: audit.Success,
+				Details: map[string]any{"before": map[string]any{"name": before}, "after": map[string]any{"name": after}},
+			})
 		})
-	})
+		if !errors.Is(err, domain.ErrConflict) {
+			break
+		}
+	}
 	if err != nil {
 		return RenameSystemUserOutput{}, err
 	}

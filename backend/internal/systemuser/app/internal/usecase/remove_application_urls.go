@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"time"
 
@@ -55,37 +56,42 @@ func (u *RemoveApplicationURLsUsecase) Run(ctx context.Context, input RemoveAppl
 	}
 
 	var systemUser *domain.SystemUser
-	err = u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
-		systemUser, err = u.deps.SystemUserRepository.FindForUpdate(ctx, id)
-		if err != nil {
-			return err
-		}
-		if systemUser == nil || systemUser.IsDeleted() {
-			return ErrNotFound
-		}
-		if !mayChange(input.Actor, systemUser) {
-			return audit.DenyWith(ErrNotAllowedUpdate, actionUpdate, systemUserTarget(input.SystemUserID), nil)
-		}
+	for {
+		err = u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
+			systemUser, err = u.deps.SystemUserRepository.Find(ctx, id)
+			if err != nil {
+				return err
+			}
+			if systemUser == nil || systemUser.IsDeleted() {
+				return ErrNotFound
+			}
+			if !mayChange(input.Actor, systemUser) {
+				return audit.DenyWith(ErrNotAllowedUpdate, actionUpdate, systemUserTarget(input.SystemUserID), nil)
+			}
 
-		before := urlStrings(systemUser)
-		if err := systemUser.RemoveApplicationURLs(applicationURLs, u.deps.Now()); err != nil {
-			return err
-		}
-		if err := u.deps.SystemUserRepository.Save(ctx, systemUser); err != nil {
-			return err
-		}
+			before := urlStrings(systemUser)
+			if err := systemUser.RemoveApplicationURLs(applicationURLs, u.deps.Now()); err != nil {
+				return err
+			}
+			if err := u.deps.SystemUserRepository.Save(ctx, systemUser); err != nil {
+				return err
+			}
 
-		after := urlStrings(systemUser)
-		if slices.Equal(before, after) {
-			return nil
-		}
-		return u.deps.AuditLogPort.Record(ctx, audit.Event{
-			Actor: input.Actor.Audit(), Action: actionUpdate, Target: systemUserTarget(input.SystemUserID), Result: audit.Success,
-			Details: map[string]any{
-				"before": map[string]any{"application_urls": before}, "after": map[string]any{"application_urls": after},
-			},
+			after := urlStrings(systemUser)
+			if slices.Equal(before, after) {
+				return nil
+			}
+			return u.deps.AuditLogPort.Record(ctx, audit.Event{
+				Actor: input.Actor.Audit(), Action: actionUpdate, Target: systemUserTarget(input.SystemUserID), Result: audit.Success,
+				Details: map[string]any{
+					"before": map[string]any{"application_urls": before}, "after": map[string]any{"application_urls": after},
+				},
+			})
 		})
-	})
+		if !errors.Is(err, domain.ErrConflict) {
+			break
+		}
+	}
 	if err != nil {
 		return RemoveApplicationURLsOutput{}, err
 	}

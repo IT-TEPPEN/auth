@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
@@ -53,46 +54,51 @@ func (u *AddManagerUsecase) Run(ctx context.Context, input AddManagerInput) (_ A
 	details := map[string]any{"account_id": input.AccountID}
 
 	var systemUser *domain.SystemUser
-	err = u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
-		systemUser, err = u.deps.SystemUserRepository.FindForUpdate(ctx, id)
-		if err != nil {
-			return err
-		}
-		if systemUser == nil || systemUser.IsDeleted() {
-			return ErrNotFound
-		}
-		if !mayChange(input.Actor, systemUser) {
-			return audit.DenyWith(ErrNotAllowedUpdate, actionAddManager, target, details)
-		}
+	for {
+		err = u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
+			systemUser, err = u.deps.SystemUserRepository.Find(ctx, id)
+			if err != nil {
+				return err
+			}
+			if systemUser == nil || systemUser.IsDeleted() {
+				return ErrNotFound
+			}
+			if !mayChange(input.Actor, systemUser) {
+				return audit.DenyWith(ErrNotAllowedUpdate, actionAddManager, target, details)
+			}
 
-		// The account is looked up only after the permission check, so that someone who may not
-		// change the system user learns nothing about accounts.
-		account, err := domain.NewAccountID(input.AccountID)
-		if err != nil {
-			return ErrManagerNotFound
-		}
-		active, err := u.deps.AccountStatusPort.IsActive(ctx, input.AccountID)
-		if err != nil {
-			return err
-		}
-		if !active {
-			return ErrManagerNotFound
-		}
-		added, err := systemUser.AddManager(account, u.deps.Now())
-		if err != nil {
-			return err
-		}
-		if err := u.deps.SystemUserRepository.Save(ctx, systemUser); err != nil {
-			return err
-		}
+			// The account is looked up only after the permission check, so that someone who may not
+			// change the system user learns nothing about accounts.
+			account, err := domain.NewAccountID(input.AccountID)
+			if err != nil {
+				return ErrManagerNotFound
+			}
+			active, err := u.deps.AccountStatusPort.IsActive(ctx, input.AccountID)
+			if err != nil {
+				return err
+			}
+			if !active {
+				return ErrManagerNotFound
+			}
+			added, err := systemUser.AddManager(account, u.deps.Now())
+			if err != nil {
+				return err
+			}
+			if err := u.deps.SystemUserRepository.Save(ctx, systemUser); err != nil {
+				return err
+			}
 
-		if !added {
-			return nil
-		}
-		return u.deps.AuditLogPort.Record(ctx, audit.Event{
-			Actor: input.Actor.Audit(), Action: actionAddManager, Target: target, Result: audit.Success, Details: details,
+			if !added {
+				return nil
+			}
+			return u.deps.AuditLogPort.Record(ctx, audit.Event{
+				Actor: input.Actor.Audit(), Action: actionAddManager, Target: target, Result: audit.Success, Details: details,
+			})
 		})
-	})
+		if !errors.Is(err, domain.ErrConflict) {
+			break
+		}
+	}
 	if err != nil {
 		return AddManagerOutput{}, err
 	}

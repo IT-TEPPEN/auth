@@ -13,15 +13,13 @@ import (
 type SystemUserRepository interface {
 	NextID(ctx context.Context) (value.ID, error)
 	NextAccessKeyID(ctx context.Context) (value.AccessKeyID, error)
-	// Find and FindForUpdate return nil if the system user does not exist.
+	// Find returns nil if the system user does not exist.
 	Find(ctx context.Context, id value.ID) (*model.SystemUser, error)
-	FindForUpdate(ctx context.Context, id value.ID) (*model.SystemUser, error)
 	// FindByAccessKey returns the system user that has a key with the hash (usable or not), or nil.
 	FindByAccessKey(ctx context.Context, hash value.AccessKeyHash) (*model.SystemUser, error)
 	// List returns the matching system users ordered by ID.
 	List(ctx context.Context, filter value.Filter) ([]*model.SystemUser, error)
-	// Save writes the system user and its keys. A name that another system user has (deleted ones
-	// included) is model.ErrDuplicateName; the database's unique constraint decides it, so that two
-	// requests at the same time cannot both take the name.
+	// Save returns model.ErrDuplicateName if another system user (deleted ones included) has the name,
+	// and model.ErrConflict if the system user changed after it was read.
 	Save(ctx context.Context, systemUser *model.SystemUser) error
 }

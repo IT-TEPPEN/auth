@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"slices"
 	"sync"
-	"sync/atomic"
 	"testing"
 
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
@@ -194,19 +193,19 @@ func TestOnlyOneOfTwoManagersRemovingEachOtherSucceeds(t *testing.T) {
 			t.Fatal(err)
 		}
 		var wg sync.WaitGroup
-		var succeeded atomic.Int32
-		for _, pair := range [][2]principal.Principal{{owner, other}, {other, owner}} {
+		errs := make([]error, 2)
+		for i, pair := range [][2]principal.Principal{{owner, other}, {other, owner}} {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				if _, err := usecases.RemoveManagerUsecase.Run(ctx, app.RemoveManagerInput{Actor: pair[0], SystemUserID: id, AccountID: pair[1].AccountID()}); err == nil {
-					succeeded.Add(1)
-				}
+				_, errs[i] = usecases.RemoveManagerUsecase.Run(ctx, app.RemoveManagerInput{Actor: pair[0], SystemUserID: id, AccountID: pair[1].AccountID()})
 			}()
 		}
 		wg.Wait()
-		if n := succeeded.Load(); n != 1 {
-			t.Fatalf("%d removals succeeded", n)
+		// The one that lost reads the system user again and is refused by its rules, not by the conflict.
+		lost := errors.Join(errs...)
+		if (errs[0] == nil) == (errs[1] == nil) || errors.Is(lost, domain.ErrConflict) {
+			t.Fatalf("errors = %v", errs)
 		}
 	}
 }

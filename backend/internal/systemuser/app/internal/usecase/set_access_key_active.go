@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
@@ -52,51 +53,56 @@ func (u *SetAccessKeyActiveUsecase) Run(ctx context.Context, input SetAccessKeyA
 	target := accessKeyTarget(input.AccessKeyID)
 
 	var accessKey *domain.AccessKey
-	err = u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
-		systemUser, err := u.deps.SystemUserRepository.FindForUpdate(ctx, id)
-		if err != nil {
-			return err
-		}
-		if systemUser == nil {
-			return ErrNotFound
-		}
-		if !mayChange(input.Actor, systemUser) {
-			return audit.DenyWith(ErrNotAllowedUpdateKey, actionUpdateKey, target, map[string]any{"system_user_id": input.SystemUserID})
-		}
+	for {
+		err = u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
+			systemUser, err := u.deps.SystemUserRepository.Find(ctx, id)
+			if err != nil {
+				return err
+			}
+			if systemUser == nil {
+				return ErrNotFound
+			}
+			if !mayChange(input.Actor, systemUser) {
+				return audit.DenyWith(ErrNotAllowedUpdateKey, actionUpdateKey, target, map[string]any{"system_user_id": input.SystemUserID})
+			}
 
-		// The key is looked for only after the permission check, so that someone who may not change
-		// the system user learns nothing about its keys.
-		accessKeyID, err := domain.NewAccessKeyID(input.AccessKeyID)
-		if err != nil {
-			return domain.ErrAccessKeyNotFound
-		}
-		now := u.deps.Now()
-		if accessKey, err = systemUser.AccessKey(accessKeyID, now); err != nil {
-			return err
-		}
-		if input.Active == nil {
-			return nil
-		}
-		before := accessKey.IsActive()
-		if accessKey, err = systemUser.SetAccessKeyActive(accessKeyID, *input.Active, now); err != nil {
-			return err
-		}
-		if err := u.deps.SystemUserRepository.Save(ctx, systemUser); err != nil {
-			return err
-		}
+			// The key is looked for only after the permission check, so that someone who may not change
+			// the system user learns nothing about its keys.
+			accessKeyID, err := domain.NewAccessKeyID(input.AccessKeyID)
+			if err != nil {
+				return domain.ErrAccessKeyNotFound
+			}
+			now := u.deps.Now()
+			if accessKey, err = systemUser.AccessKey(accessKeyID, now); err != nil {
+				return err
+			}
+			if input.Active == nil {
+				return nil
+			}
+			before := accessKey.IsActive()
+			if accessKey, err = systemUser.SetAccessKeyActive(accessKeyID, *input.Active, now); err != nil {
+				return err
+			}
+			if err := u.deps.SystemUserRepository.Save(ctx, systemUser); err != nil {
+				return err
+			}
 
-		after := accessKey.IsActive()
-		if before == after {
-			return nil
-		}
-		return u.deps.AuditLogPort.Record(ctx, audit.Event{
-			Actor: input.Actor.Audit(), Action: actionUpdateKey, Target: target, Result: audit.Success,
-			Details: map[string]any{
-				"system_user_id": input.SystemUserID,
-				"before":         map[string]any{"is_active": before}, "after": map[string]any{"is_active": after},
-			},
+			after := accessKey.IsActive()
+			if before == after {
+				return nil
+			}
+			return u.deps.AuditLogPort.Record(ctx, audit.Event{
+				Actor: input.Actor.Audit(), Action: actionUpdateKey, Target: target, Result: audit.Success,
+				Details: map[string]any{
+					"system_user_id": input.SystemUserID,
+					"before":         map[string]any{"is_active": before}, "after": map[string]any{"is_active": after},
+				},
+			})
 		})
-	})
+		if !errors.Is(err, domain.ErrConflict) {
+			break
+		}
+	}
 	if err != nil {
 		return SetAccessKeyActiveOutput{}, err
 	}

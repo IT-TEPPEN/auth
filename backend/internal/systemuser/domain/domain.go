@@ -96,6 +96,7 @@ type (
 var (
 	ErrDeleted           = model.ErrDeleted
 	ErrDuplicateName     = model.ErrDuplicateName
+	ErrConflict          = model.ErrConflict
 	ErrHasAccessKeys     = model.ErrHasAccessKeys
 	ErrAccessKeyNotFound = model.ErrAccessKeyNotFound
 	ErrInvalidAccessKey  = model.ErrInvalidAccessKey

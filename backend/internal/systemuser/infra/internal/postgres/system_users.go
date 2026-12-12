@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
@@ -41,16 +42,12 @@ func (r *PostgresSystemUserRepository) NextAccessKeyID(ctx context.Context) (_ d
 	return domain.NewAccessKeyID(id)
 }
 
-const selectUsers = `SELECT id, name, owner_id, is_active, application_urls, created_at, updated_at, deleted_at FROM system_users`
+// xmin changes whenever the row is written, by any version of the server, so it serves as the version.
+const selectUsers = `SELECT id, name, owner_id, is_active, application_urls, created_at, updated_at, deleted_at, xmin::text::bigint FROM system_users`
 
 func (r *PostgresSystemUserRepository) Find(ctx context.Context, id domain.ID) (_ *domain.SystemUser, err error) {
 	defer derrors.Wrap(&err, "systemuser.PostgresSystemUserRepository.Find")
 	return r.first(r.query(ctx, selectUsers+` WHERE id = $1`, id.String()))
-}
-
-func (r *PostgresSystemUserRepository) FindForUpdate(ctx context.Context, id domain.ID) (_ *domain.SystemUser, err error) {
-	defer derrors.Wrap(&err, "systemuser.PostgresSystemUserRepository.FindForUpdate")
-	return r.first(r.query(ctx, selectUsers+` WHERE id = $1 FOR UPDATE`, id.String()))
 }
 
 func (r *PostgresSystemUserRepository) FindByAccessKey(ctx context.Context, hash domain.AccessKeyHash) (_ *domain.SystemUser, err error) {
@@ -78,12 +75,22 @@ func (r *PostgresSystemUserRepository) Save(ctx context.Context, systemUser *dom
 			urls = append(urls, url.String())
 		}
 		querier := r.db.Q(ctx)
-		_, err := querier.Exec(ctx, `
-			INSERT INTO system_users (id, name, owner_id, is_active, application_urls, created_at, updated_at, deleted_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-			ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, is_active = EXCLUDED.is_active,
-				application_urls = EXCLUDED.application_urls, updated_at = EXCLUDED.updated_at, deleted_at = EXCLUDED.deleted_at`,
-			systemUser.ID().String(), systemUser.Name().String(), systemUser.Owner().Int64(), systemUser.IsActive(), urls, systemUser.CreatedAt(), systemUser.UpdatedAt(), systemUser.DeletedAt())
+		var err error
+		if systemUser.Version() == 0 {
+			_, err = querier.Exec(ctx, `
+				INSERT INTO system_users (id, name, owner_id, is_active, application_urls, created_at, updated_at, deleted_at)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+				systemUser.ID().String(), systemUser.Name().String(), systemUser.Owner().Int64(), systemUser.IsActive(), urls, systemUser.CreatedAt(), systemUser.UpdatedAt(), systemUser.DeletedAt())
+		} else {
+			var tag pgconn.CommandTag
+			tag, err = querier.Exec(ctx, `
+				UPDATE system_users SET name = $2, is_active = $3, application_urls = $4, updated_at = $5, deleted_at = $6
+				WHERE id = $1 AND xmin::text::bigint = $7`,
+				systemUser.ID().String(), systemUser.Name().String(), systemUser.IsActive(), urls, systemUser.UpdatedAt(), systemUser.DeletedAt(), systemUser.Version())
+			if err == nil && tag.RowsAffected() == 0 {
+				return domain.ErrConflict
+			}
+		}
 		if constraint, ok := database.UniqueViolation(err); ok && constraint == "system_users_name_key" {
 			return domain.ErrDuplicateName
 		}
@@ -147,13 +154,14 @@ func (r *PostgresSystemUserRepository) query(ctx context.Context, sql string, ar
 			created   time.Time
 			updated   time.Time
 			deletedAt *time.Time
+			version   int64
 		)
-		if err := row.Scan(&id, &name, &owner, &active, &urls, &created, &updated, &deletedAt); err != nil {
+		if err := row.Scan(&id, &name, &owner, &active, &urls, &created, &updated, &deletedAt, &version); err != nil {
 			return domain.SystemUserSnapshot{}, err
 		}
 		snapshot := domain.SystemUserSnapshot{
 			ID: domain.RestoreID(id), Name: domain.RestoreName(name), Owner: domain.RestoreAccountID(owner),
-			Active: active, CreatedAt: created, UpdatedAt: updated, DeletedAt: deletedAt,
+			Active: active, CreatedAt: created, UpdatedAt: updated, DeletedAt: deletedAt, Version: version,
 		}
 		for _, url := range urls {
 			snapshot.ApplicationURLs = append(snapshot.ApplicationURLs, domain.RestoreApplicationURL(url))

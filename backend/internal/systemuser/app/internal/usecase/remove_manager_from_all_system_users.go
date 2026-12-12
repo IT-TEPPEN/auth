@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
@@ -53,39 +54,44 @@ func (u *RemoveManagerFromAllSystemUsersUsecase) Run(ctx context.Context, input 
 	details := map[string]any{"account_id": input.AccountID}
 
 	systemUserIDs := []string{}
-	err = u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
-		managed, err := u.deps.SystemUserRepository.List(ctx, domain.Filter{Manager: &account, Active: domain.Both, Deleted: domain.No})
-		if err != nil {
-			return err
-		}
-		for _, listed := range managed {
-			systemUser, err := u.deps.SystemUserRepository.FindForUpdate(ctx, listed.ID())
+	for {
+		err = u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
+			managed, err := u.deps.SystemUserRepository.List(ctx, domain.Filter{Manager: &account, Active: domain.Both, Deleted: domain.No})
 			if err != nil {
 				return err
 			}
-			if systemUser == nil || systemUser.IsDeleted() {
-				return ErrNotFound
-			}
-			target := systemUserTarget(systemUser.ID().String())
-			if !mayChange(input.Actor, systemUser) {
-				return audit.DenyWith(ErrNotAllowedUpdate, actionRemoveManager, target, details)
-			}
+			for _, listed := range managed {
+				systemUser, err := u.deps.SystemUserRepository.Find(ctx, listed.ID())
+				if err != nil {
+					return err
+				}
+				if systemUser == nil || systemUser.IsDeleted() {
+					return ErrNotFound
+				}
+				target := systemUserTarget(systemUser.ID().String())
+				if !mayChange(input.Actor, systemUser) {
+					return audit.DenyWith(ErrNotAllowedUpdate, actionRemoveManager, target, details)
+				}
 
-			if err := systemUser.RemoveManager(account, u.deps.Now()); err != nil {
-				return err
+				if err := systemUser.RemoveManager(account, u.deps.Now()); err != nil {
+					return err
+				}
+				if err := u.deps.SystemUserRepository.Save(ctx, systemUser); err != nil {
+					return err
+				}
+				if err := u.deps.AuditLogPort.Record(ctx, audit.Event{
+					Actor: input.Actor.Audit(), Action: actionRemoveManager, Target: target, Result: audit.Success, Details: details,
+				}); err != nil {
+					return err
+				}
+				systemUserIDs = append(systemUserIDs, systemUser.ID().String())
 			}
-			if err := u.deps.SystemUserRepository.Save(ctx, systemUser); err != nil {
-				return err
-			}
-			if err := u.deps.AuditLogPort.Record(ctx, audit.Event{
-				Actor: input.Actor.Audit(), Action: actionRemoveManager, Target: target, Result: audit.Success, Details: details,
-			}); err != nil {
-				return err
-			}
-			systemUserIDs = append(systemUserIDs, systemUser.ID().String())
+			return nil
+		})
+		if !errors.Is(err, domain.ErrConflict) {
+			break
 		}
-		return nil
-	})
+	}
 	if err != nil {
 		return RemoveManagerFromAllSystemUsersOutput{}, err
 	}

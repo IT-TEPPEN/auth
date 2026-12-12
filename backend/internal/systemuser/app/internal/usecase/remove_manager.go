@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
@@ -53,47 +54,52 @@ func (u *RemoveManagerUsecase) Run(ctx context.Context, input RemoveManagerInput
 	details := map[string]any{"account_id": input.AccountID}
 
 	var systemUser *domain.SystemUser
-	err = u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
-		systemUser, err = u.deps.SystemUserRepository.FindForUpdate(ctx, id)
-		if err != nil {
-			return err
-		}
-		if systemUser == nil || systemUser.IsDeleted() {
-			return ErrNotFound
-		}
-		if !mayChange(input.Actor, systemUser) {
-			return audit.DenyWith(ErrNotAllowedUpdate, actionRemoveManager, target, details)
-		}
-
-		account, err := domain.NewAccountID(input.AccountID)
-		if err != nil {
-			return domain.ErrNotManager
-		}
-		if err := systemUser.RemoveManager(account, u.deps.Now()); err != nil {
-			return err
-		}
-		activeManagerLeft := false
-		for _, manager := range systemUser.Managers() {
-			active, err := u.deps.AccountStatusPort.IsActive(ctx, manager.Int64())
+	for {
+		err = u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
+			systemUser, err = u.deps.SystemUserRepository.Find(ctx, id)
 			if err != nil {
 				return err
 			}
-			if active {
-				activeManagerLeft = true
-				break
+			if systemUser == nil || systemUser.IsDeleted() {
+				return ErrNotFound
 			}
-		}
-		if !activeManagerLeft {
-			return ErrNoActiveManagerLeft
-		}
-		if err := u.deps.SystemUserRepository.Save(ctx, systemUser); err != nil {
-			return err
-		}
+			if !mayChange(input.Actor, systemUser) {
+				return audit.DenyWith(ErrNotAllowedUpdate, actionRemoveManager, target, details)
+			}
 
-		return u.deps.AuditLogPort.Record(ctx, audit.Event{
-			Actor: input.Actor.Audit(), Action: actionRemoveManager, Target: target, Result: audit.Success, Details: details,
+			account, err := domain.NewAccountID(input.AccountID)
+			if err != nil {
+				return domain.ErrNotManager
+			}
+			if err := systemUser.RemoveManager(account, u.deps.Now()); err != nil {
+				return err
+			}
+			activeManagerLeft := false
+			for _, manager := range systemUser.Managers() {
+				active, err := u.deps.AccountStatusPort.IsActive(ctx, manager.Int64())
+				if err != nil {
+					return err
+				}
+				if active {
+					activeManagerLeft = true
+					break
+				}
+			}
+			if !activeManagerLeft {
+				return ErrNoActiveManagerLeft
+			}
+			if err := u.deps.SystemUserRepository.Save(ctx, systemUser); err != nil {
+				return err
+			}
+
+			return u.deps.AuditLogPort.Record(ctx, audit.Event{
+				Actor: input.Actor.Audit(), Action: actionRemoveManager, Target: target, Result: audit.Success, Details: details,
+			})
 		})
-	})
+		if !errors.Is(err, domain.ErrConflict) {
+			break
+		}
+	}
 	if err != nil {
 		return RemoveManagerOutput{}, err
 	}

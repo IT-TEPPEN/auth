@@ -14,6 +14,7 @@ import (
 var (
 	ErrDeleted           = errors.New("削除されたシステムユーザーは変更できません")
 	ErrDuplicateName     = errors.New("同じ名前のシステムユーザーがあります")
+	ErrConflict          = errors.New("ほかの変更と重なりました")
 	ErrHasAccessKeys     = errors.New("アクセスキーを持つシステムユーザーは削除できません")
 	ErrAccessKeyNotFound = errors.New("アクセスキーが見つかりません")
 	// ErrInvalidAccessKey: no usable key has the presented value (unknown, inactive or expired).
@@ -43,6 +44,7 @@ type SystemUser struct {
 	updatedAt time.Time
 	deletedAt *time.Time
 	keys      []*AccessKey
+	version   int64
 }
 
 func NewSystemUser(id value.ID, name value.Name, owner value.AccountID, urls []value.ApplicationURL, now time.Time) (*SystemUser, error) {
@@ -72,6 +74,7 @@ type SystemUserSnapshot struct {
 	UpdatedAt       time.Time
 	DeletedAt       *time.Time
 	AccessKeys      []AccessKeySnapshot // expired keys included
+	Version         int64
 }
 
 // Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
@@ -79,7 +82,7 @@ func RestoreSystemUser(s SystemUserSnapshot) *SystemUser {
 	u := &SystemUser{
 		id: s.ID, name: s.Name, owner: s.Owner, managers: slices.Clone(s.Managers), active: s.Active,
 		urls:      slices.Clone(s.ApplicationURLs),
-		createdAt: s.CreatedAt, updatedAt: s.UpdatedAt, deletedAt: s.DeletedAt,
+		createdAt: s.CreatedAt, updatedAt: s.UpdatedAt, deletedAt: s.DeletedAt, version: s.Version,
 	}
 	for _, k := range s.AccessKeys {
 		u.keys = append(u.keys, RestoreAccessKey(k))
@@ -88,6 +91,9 @@ func RestoreSystemUser(s SystemUserSnapshot) *SystemUser {
 }
 
 func (u *SystemUser) ID() value.ID { return u.id }
+
+// Version is 0 until the system user is stored.
+func (u *SystemUser) Version() int64 { return u.version }
 
 func (u *SystemUser) Name() value.Name { return u.name }
 

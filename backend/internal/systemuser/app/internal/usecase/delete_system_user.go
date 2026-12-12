@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
@@ -42,27 +43,32 @@ func (u *DeleteSystemUserUsecase) Run(ctx context.Context, input DeleteSystemUse
 		return ErrNotFound
 	}
 
-	return u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
-		systemUser, err := u.deps.SystemUserRepository.FindForUpdate(ctx, id)
-		if err != nil {
-			return err
-		}
-		if systemUser == nil || systemUser.IsDeleted() {
-			return ErrNotFound
-		}
-		if !mayChange(input.Actor, systemUser) {
-			return audit.DenyWith(ErrNotAllowedDelete, actionDelete, systemUserTarget(input.SystemUserID), nil)
-		}
+	for {
+		err := u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
+			systemUser, err := u.deps.SystemUserRepository.Find(ctx, id)
+			if err != nil {
+				return err
+			}
+			if systemUser == nil || systemUser.IsDeleted() {
+				return ErrNotFound
+			}
+			if !mayChange(input.Actor, systemUser) {
+				return audit.DenyWith(ErrNotAllowedDelete, actionDelete, systemUserTarget(input.SystemUserID), nil)
+			}
 
-		if err := systemUser.Delete(u.deps.Now()); err != nil {
-			return err
-		}
-		if err := u.deps.SystemUserRepository.Save(ctx, systemUser); err != nil {
-			return err
-		}
-		return u.deps.AuditLogPort.Record(ctx, audit.Event{
-			Actor: input.Actor.Audit(), Action: actionDelete, Target: systemUserTarget(input.SystemUserID), Result: audit.Success,
-			Details: map[string]any{"name": systemUser.Name().String()},
+			if err := systemUser.Delete(u.deps.Now()); err != nil {
+				return err
+			}
+			if err := u.deps.SystemUserRepository.Save(ctx, systemUser); err != nil {
+				return err
+			}
+			return u.deps.AuditLogPort.Record(ctx, audit.Event{
+				Actor: input.Actor.Audit(), Action: actionDelete, Target: systemUserTarget(input.SystemUserID), Result: audit.Success,
+				Details: map[string]any{"name": systemUser.Name().String()},
+			})
 		})
-	})
+		if !errors.Is(err, domain.ErrConflict) {
+			return err
+		}
+	}
 }
