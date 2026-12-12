@@ -52,12 +52,9 @@ func (u *RemoveManagerUsecase) Run(ctx context.Context, input RemoveManagerInput
 	target := systemUserTarget(input.SystemUserID)
 	details := map[string]any{"account_id": input.AccountID}
 
-	// One transaction: Find locks the system user so that concurrent changes are not lost (two
-	// managers removing each other cannot both succeed), and the change and its audit record are
-	// saved together (ADR-012).
 	var systemUser *domain.SystemUser
 	err = u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
-		systemUser, err = u.deps.SystemUserRepository.Find(ctx, id)
+		systemUser, err = u.deps.SystemUserRepository.FindForUpdate(ctx, id)
 		if err != nil {
 			return err
 		}

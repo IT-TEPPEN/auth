@@ -51,11 +51,9 @@ func (u *SetAccessKeyActiveUsecase) Run(ctx context.Context, input SetAccessKeyA
 	}
 	target := accessKeyTarget(input.AccessKeyID)
 
-	// One transaction: Find locks the system user so that concurrent changes are not lost, and the
-	// change and its audit record are saved together (ADR-012).
 	var accessKey *domain.AccessKey
 	err = u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
-		systemUser, err := u.deps.SystemUserRepository.Find(ctx, id)
+		systemUser, err := u.deps.SystemUserRepository.FindForUpdate(ctx, id)
 		if err != nil {
 			return err
 		}

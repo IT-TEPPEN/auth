@@ -46,11 +46,8 @@ func (u *DeleteSystemUserWithAccessKeysUsecase) Run(ctx context.Context, input D
 	}
 	target := systemUserTarget(input.SystemUserID)
 
-	// One transaction: Find locks the system user so that concurrent changes are not lost, and the
-	// deletion and its audit record are saved together (ADR-012). Called by the account context, it
-	// joins the transaction that deletes the user.
 	return u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
-		systemUser, err := u.deps.SystemUserRepository.Find(ctx, id)
+		systemUser, err := u.deps.SystemUserRepository.FindForUpdate(ctx, id)
 		if err != nil {
 			return err
 		}

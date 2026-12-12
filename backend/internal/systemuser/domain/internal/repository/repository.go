@@ -13,9 +13,9 @@ import (
 type SystemUserRepository interface {
 	NextID(ctx context.Context) (value.ID, error)
 	NextAccessKeyID(ctx context.Context) (value.AccessKeyID, error)
-	// Find returns nil if the system user does not exist. Inside a transaction it locks the system user
-	// until the transaction ends, so that changes to one system user run one after another.
+	// Find and FindForUpdate return nil if the system user does not exist.
 	Find(ctx context.Context, id value.ID) (*model.SystemUser, error)
+	FindForUpdate(ctx context.Context, id value.ID) (*model.SystemUser, error)
 	// FindByAccessKey returns the system user that has a key with the hash (usable or not), or nil.
 	FindByAccessKey(ctx context.Context, hash value.AccessKeyHash) (*model.SystemUser, error)
 	// List returns the matching system users ordered by ID.

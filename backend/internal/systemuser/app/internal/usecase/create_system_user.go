@@ -64,9 +64,7 @@ func (u *CreateSystemUserUsecase) Run(ctx context.Context, input CreateSystemUse
 		return CreateSystemUserOutput{}, err
 	}
 
-	// One transaction: the system user and its audit record are saved together (ADR-012).
 	err = u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
-		// A name another system user has (deleted ones included) is domain.ErrDuplicateName.
 		if err := u.deps.SystemUserRepository.Save(ctx, systemUser); err != nil {
 			return err
 		}

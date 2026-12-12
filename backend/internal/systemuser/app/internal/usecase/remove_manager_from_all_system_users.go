@@ -52,9 +52,6 @@ func (u *RemoveManagerFromAllSystemUsersUsecase) Run(ctx context.Context, input 
 	}
 	details := map[string]any{"account_id": input.AccountID}
 
-	// One transaction: Find locks each system user so that concurrent changes are not lost, and the
-	// removals and their audit records are saved together, all or none (ADR-012). Called by the
-	// account context, it joins the transaction that deletes the user.
 	systemUserIDs := []string{}
 	err = u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
 		managed, err := u.deps.SystemUserRepository.List(ctx, domain.Filter{Manager: &account, Active: domain.Both, Deleted: domain.No})
@@ -62,7 +59,7 @@ func (u *RemoveManagerFromAllSystemUsersUsecase) Run(ctx context.Context, input 
 			return err
 		}
 		for _, listed := range managed {
-			systemUser, err := u.deps.SystemUserRepository.Find(ctx, listed.ID())
+			systemUser, err := u.deps.SystemUserRepository.FindForUpdate(ctx, listed.ID())
 			if err != nil {
 				return err
 			}
