@@ -2,17 +2,18 @@
 package app
 
 import (
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/systemuser/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/systemuser/app/internal/usecase"
+	"github.com/IT-TEPPEN/auth/internal/systemuser/domain"
 )
 
 // Ports
 
-type (
-	TransactorPort    = port.TransactorPort
-	AuditLogPort      = port.AuditLogPort
-	AccountStatusPort = port.AccountStatusPort
-)
+type AccountStatusPort = port.AccountStatusPort
+
+// AuditEventOf is what the repository records in the audit log for each event of a change (ADR-012).
+func AuditEventOf(event domain.Event) (audit.Event, error) { return usecase.AuditEventOf(event) }
 
 // Use cases
 

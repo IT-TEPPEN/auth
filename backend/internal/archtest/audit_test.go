@@ -32,6 +32,10 @@ var auditExempt = map[string]string{
 	"session.Service.RevokeAll":           "ユーザーを無効にしたときの記録（account の users:deactivate）に、取り消した数を残す（ADR-013）",
 }
 
+// recordingRepositories write the audit record of a change themselves, in the same transaction: the
+// aggregate's events become audit events (an event without one fails the write).
+var recordingRepositories = map[string]bool{"SystemUserRepository": true}
+
 type auditUse struct{ writes, records bool }
 
 // auditUses reports, per function of a use case file, whether it writes and whether it records.
@@ -64,7 +68,7 @@ func auditUses(f *ast.File) map[string]auditUse {
 			case !ok:
 			case auditFields[field] && method == "Record":
 				u.records = true
-			case !auditFields[field] && writeMethod.MatchString(method):
+			case !auditFields[field] && !recordingRepositories[field] && writeMethod.MatchString(method):
 				u.writes = true
 			}
 			return true

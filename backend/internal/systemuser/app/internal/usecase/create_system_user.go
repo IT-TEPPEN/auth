@@ -4,10 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal"
-	"github.com/IT-TEPPEN/auth/internal/systemuser/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/systemuser/domain"
 )
 
@@ -16,8 +14,6 @@ import (
 type CreateSystemUserUsecase struct{ deps CreateSystemUserDeps }
 
 type CreateSystemUserDeps struct {
-	TransactorPort       port.TransactorPort
-	AuditLogPort         port.AuditLogPort
 	SystemUserRepository domain.SystemUserRepository
 	// Now defaults to microsecondNow; tests replace it.
 	Now func() time.Time
@@ -64,16 +60,7 @@ func (u *CreateSystemUserUsecase) Run(ctx context.Context, input CreateSystemUse
 		return CreateSystemUserOutput{}, err
 	}
 
-	err = u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
-		if err := u.deps.SystemUserRepository.Create(ctx, systemUser); err != nil {
-			return err
-		}
-		return u.deps.AuditLogPort.Record(ctx, audit.Event{
-			Actor: input.Actor.Audit(), Action: actionCreate, Target: systemUserTarget(id.String()), Result: audit.Success,
-			Details: map[string]any{"name": name.String(), "application_urls": urlStrings(systemUser)},
-		})
-	})
-	if err != nil {
+	if err := u.deps.SystemUserRepository.Create(ctx, systemUser); err != nil {
 		return CreateSystemUserOutput{}, err
 	}
 	return CreateSystemUserOutput{SystemUser: systemUser, AccessKeys: systemUser.AccessKeys(u.deps.Now())}, nil

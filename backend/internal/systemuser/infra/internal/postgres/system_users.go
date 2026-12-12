@@ -8,18 +8,27 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 	"github.com/IT-TEPPEN/auth/internal/platform/secret"
+	"github.com/IT-TEPPEN/auth/internal/systemuser/app"
 	"github.com/IT-TEPPEN/auth/internal/systemuser/domain"
 )
 
-type PostgresSystemUserRepository struct{ db *database.DB }
+type PostgresSystemUserRepository struct {
+	db       *database.DB
+	auditLog AuditLogWriter
+}
+
+type AuditLogWriter interface {
+	Record(ctx context.Context, event audit.Event) error
+}
 
 var _ domain.SystemUserRepository = (*PostgresSystemUserRepository)(nil)
 
-func NewPostgresSystemUserRepository(db *database.DB) *PostgresSystemUserRepository {
-	return &PostgresSystemUserRepository{db: db}
+func NewPostgresSystemUserRepository(db *database.DB, auditLog AuditLogWriter) *PostgresSystemUserRepository {
+	return &PostgresSystemUserRepository{db: db, auditLog: auditLog}
 }
 
 // NextID makes a random ID like the Python version's. A collision fails the insert (primary key).
@@ -88,6 +97,22 @@ func (r *PostgresSystemUserRepository) Update(ctx context.Context, id domain.ID,
 }
 
 func (r *PostgresSystemUserRepository) write(ctx context.Context, systemUser *domain.SystemUser) error {
+	if err := r.writeRows(ctx, systemUser); err != nil {
+		return err
+	}
+	for _, event := range systemUser.Events() {
+		auditEvent, err := app.AuditEventOf(event)
+		if err != nil {
+			return err
+		}
+		if err := r.auditLog.Record(ctx, auditEvent); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r *PostgresSystemUserRepository) writeRows(ctx context.Context, systemUser *domain.SystemUser) error {
 	urls := make([]string, 0)
 	for _, url := range systemUser.ApplicationURLs() {
 		urls = append(urls, url.String())

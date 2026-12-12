@@ -8,7 +8,6 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 	"github.com/IT-TEPPEN/auth/internal/platform/secret"
-	"github.com/IT-TEPPEN/auth/internal/systemuser/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/systemuser/domain"
 )
 
@@ -18,8 +17,6 @@ import (
 type IssueAccessKeyUsecase struct{ deps IssueAccessKeyDeps }
 
 type IssueAccessKeyDeps struct {
-	TransactorPort       port.TransactorPort
-	AuditLogPort         port.AuditLogPort
 	SystemUserRepository domain.SystemUserRepository
 	// Now defaults to microsecondNow; tests replace it.
 	Now func() time.Time
@@ -79,31 +76,18 @@ func (u *IssueAccessKeyUsecase) Run(ctx context.Context, input IssueAccessKeyInp
 	}
 
 	var accessKey *domain.AccessKey
-	err = u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
-		var systemUser *domain.SystemUser
-		if err := u.deps.SystemUserRepository.Update(ctx, id, func(found *domain.SystemUser) error {
-			systemUser = found
-			if systemUser.IsDeleted() {
-				return ErrNotFound
-			}
-			if !mayChange(input.Actor, systemUser) {
-				// The key is not issued, so the refusal names the system user in the details.
-				return audit.DenyWith(ErrNotAllowedIssueKey, actionCreateKey, nil, map[string]any{"system_user_id": input.SystemUserID})
-			}
-
-			var err error
-			accessKey, err = systemUser.IssueAccessKey(accessKeyID, name, domain.NewDescription(input.Description),
-				accessKeySecret, creator, lifetime, u.deps.Now())
-			return err
-		}); err != nil {
-			return err
+	err = u.deps.SystemUserRepository.Update(ctx, id, func(systemUser *domain.SystemUser) error {
+		if systemUser.IsDeleted() {
+			return ErrNotFound
 		}
-		return u.deps.AuditLogPort.Record(ctx, audit.Event{
-			Actor: input.Actor.Audit(), Action: actionCreateKey, Target: accessKeyTarget(accessKeyID.String()), Result: audit.Success,
-			Details: map[string]any{
-				"system_user_id": input.SystemUserID, "name": accessKey.Name().String(), "expires_at": timeValue(accessKey.ExpiresAt()),
-			},
-		})
+		if _, allowed := changerOf(input.Actor, systemUser); !allowed {
+			// The key is not issued, so the refusal names the system user in the details.
+			return audit.DenyWith(ErrNotAllowedIssueKey, actionCreateKey, nil, map[string]any{"system_user_id": input.SystemUserID})
+		}
+		var err error
+		accessKey, err = systemUser.IssueAccessKey(accessKeyID, name, domain.NewDescription(input.Description),
+			accessKeySecret, creator, lifetime, u.deps.Now())
+		return err
 	})
 	if err != nil {
 		return IssueAccessKeyOutput{}, err

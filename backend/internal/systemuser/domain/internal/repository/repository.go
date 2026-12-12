@@ -19,8 +19,8 @@ type SystemUserRepository interface {
 	FindByAccessKey(ctx context.Context, hash value.AccessKeyHash) (*model.SystemUser, error)
 	// List returns the matching system users ordered by ID.
 	List(ctx context.Context, filter value.Filter) ([]*model.SystemUser, error)
-	// Create and Update return model.ErrDuplicateName if another system user (deleted ones included)
-	// has the name.
+	// Create and Update store the system user's events with it, in the audit log. They return
+	// model.ErrDuplicateName if another system user (deleted ones included) has the name.
 	Create(ctx context.Context, systemUser *model.SystemUser) error
 	// Update saves what change did, or nothing if change returns an error (Update returns it). It returns
 	// model.ErrNotFound without calling change if the system user does not exist. Updates of one system

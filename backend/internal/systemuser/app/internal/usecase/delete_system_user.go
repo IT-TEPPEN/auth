@@ -7,7 +7,6 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal"
-	"github.com/IT-TEPPEN/auth/internal/systemuser/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/systemuser/domain"
 )
 
@@ -16,8 +15,6 @@ import (
 type DeleteSystemUserUsecase struct{ deps DeleteSystemUserDeps }
 
 type DeleteSystemUserDeps struct {
-	TransactorPort       port.TransactorPort
-	AuditLogPort         port.AuditLogPort
 	SystemUserRepository domain.SystemUserRepository
 	// Now defaults to microsecondNow; tests replace it.
 	Now func() time.Time
@@ -42,24 +39,14 @@ func (u *DeleteSystemUserUsecase) Run(ctx context.Context, input DeleteSystemUse
 		return ErrNotFound
 	}
 
-	return u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
-		var systemUser *domain.SystemUser
-		if err := u.deps.SystemUserRepository.Update(ctx, id, func(found *domain.SystemUser) error {
-			systemUser = found
-			if systemUser.IsDeleted() {
-				return ErrNotFound
-			}
-			if !mayChange(input.Actor, systemUser) {
-				return audit.DenyWith(ErrNotAllowedDelete, actionDelete, systemUserTarget(input.SystemUserID), nil)
-			}
-
-			return systemUser.Delete(u.deps.Now())
-		}); err != nil {
-			return err
+	return u.deps.SystemUserRepository.Update(ctx, id, func(systemUser *domain.SystemUser) error {
+		if systemUser.IsDeleted() {
+			return ErrNotFound
 		}
-		return u.deps.AuditLogPort.Record(ctx, audit.Event{
-			Actor: input.Actor.Audit(), Action: actionDelete, Target: systemUserTarget(input.SystemUserID), Result: audit.Success,
-			Details: map[string]any{"name": systemUser.Name().String()},
-		})
+		by, allowed := changerOf(input.Actor, systemUser)
+		if !allowed {
+			return audit.DenyWith(ErrNotAllowedDelete, actionDelete, systemUserTarget(input.SystemUserID), nil)
+		}
+		return systemUser.Delete(by, u.deps.Now())
 	})
 }
