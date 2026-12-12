@@ -8,7 +8,7 @@ PR #15（`/api/auth` と ADR-007・ADR-008 の構成）のあとに残した、�
 | 課題 | 内容 | 対応の案 |
 | --- | --- | --- |
 | Cookie に `Secure` がない | Python 版に合わせて `Path=/`・`HttpOnly`・`SameSite=Lax` だけにしている（`platform/httpx` の `SetCookie`）。HTTPS で運用するなら付けるべき | 環境変数（例: `COOKIE_SECURE`）で切り替える。認証アプリを https にするとき（roadmap の関門 G7）に有効にする |
-| ログと内部のエラー文が日本語 | コメントは英語にしたが、ログのメッセージ（`slog` の `msg`）と内部向けの `errors.New` の文は日本語のまま。API の応答メッセージは Python 版と同じ文面が必要なので対象外 | 英語にするか決める。決めたら ADR-006 のコメントの節に追記する |
+| ログと内部のエラー文が日本語 | コメントは英語にしたが、ログのメッセージ（`slog` の `msg`）と内部向けの `errors.New` の文は日本語のまま。API の応答メッセージは Python 版と同じ文面が必要なので対象外 | 英語にするか決める。決めたら `CLAUDE.md` の「Code and documents」に足す |
 | 使われていないコード | `session/infra/internal/token/jwt.go` の `jwtParser` はテストからしか使われていない | テストファイルへ移す |
 | account の errmap の入力の誤り | 組織の errmap は `httpx.FieldError`・`StringTooShort`・`StringTooLong` を使うが、account の errmap は同じ形を自分で組み立てている | account の errmap も `httpx` の部品を使う |
 | archtest が 1 ファイルで約 800 行 | `internal/archtest/archtest_test.go` にすべてのルールがある | ルールごとにファイルを分ける（依存、ファクトリー、値の型、model、エラーの包み方、context） |

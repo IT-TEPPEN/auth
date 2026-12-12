@@ -7,7 +7,7 @@ OpenID Connect によるシングルサインオン、認可、秘密の保管�
 - フロントエンド：React + TypeScript + Vite + Tailwind CSS（Go のサーバーが SPA として返す）
 - ライブラリ：`clients/`（ほかのアプリが認証アプリと連携するためのもの）
 
-使っている版は `backend/go.mod`・`frontend/package.json` を見る。技術を選んだ理由は ADR-002〜005。
+使っている版は `backend/go.mod`・`frontend/package.json` を見る。
 
 ## はじめる
 
@@ -41,9 +41,6 @@ make dev
 
 | # | 内容 | 状態 |
 | --- | --- | --- |
-| [001](./adr/001-api-versioning-strategy.md) | API のバージョニング（大半は 010・017・018 で置き換え） | Accepted |
-| [002](./adr/002-technology-selection-policy.md)〜[005](./adr/005-development-environment-stack.md) | 技術の選び方と、フロントエンド・バックエンド・開発環境の技術 | Accepted |
-| [006](./adr/006-backend-development-standards.md) | バックエンドの開発標準（DDD・TDD・コメント） | Accepted |
 | [007](./adr/007-backend-package-structure.md) | バックエンドのパッケージ構成とドメインモデルの作り方 | Accepted |
 | [008](./adr/008-error-handling.md) | エラーの扱い | Accepted |
 | [009](./adr/009-organization-hierarchy-aggregate.md) | 組織体系を 1 つの集約にする | Accepted |
@@ -61,7 +58,7 @@ make dev
 | [021](./adr/021-signing-keys.md) | 署名の鍵の管理 | Accepted |
 | [022](./adr/022-groups.md) | グループ | Accepted |
 
-ADR を足したら、この表にも足す。後の ADR で決め直したときは、前の ADR の Status と該当箇所に、置き換えた ADR を書く。
+ADR を足したら、この表にも足す。後の ADR で決め直したときは、前の ADR を書き直すか消す（経緯は git の履歴で読む）。001〜006 は、後の ADR とコードで置き換わったので消した。
 
 ## ほかのアプリ向けのライブラリ（`clients/`）
 
