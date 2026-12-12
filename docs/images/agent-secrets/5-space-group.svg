@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="700" viewBox="0 0 1200 700" font-family="'Noto Sans CJK JP','Hiragino Sans','Yu Gothic',sans-serif" font-size="14">
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#333"/></marker></defs>
+  <rect width="1200" height="700" fill="#fff"/>
+  <text x="20" y="34" font-size="20" font-weight="bold">図 5：AI 基盤の space と、認証アプリの中身の対応</text>
+  <text x="20" y="58" fill="#555">左はあなたの説明。右は、認証アプリの中でそれをどう持つか。番号は下の「不整合」の番号</text>
+
+  <!-- AI platform -->
+  <rect x="20" y="80" width="420" height="590" rx="10" fill="#eef4ff" stroke="#4a78c2" stroke-width="2"/>
+  <text x="36" y="106" font-size="17" font-weight="bold" fill="#2a4f8f">A. AI 基盤</text>
+  <rect x="40" y="122" width="380" height="330" rx="8" fill="#fff" stroke="#4a78c2"/>
+  <text x="56" y="148" font-weight="bold">space A（プロジェクト X）</text>
+  <text x="56" y="176">・人：田中さん、佐藤さん（プロジェクトの人）</text>
+  <text x="56" y="204">・接続：GitLab の proj-x、DB の prod-pg</text>
+  <text x="76" y="226" fill="#555" font-size="12">人が space の画面で設定する。space の中だけで使える</text>
+  <text x="56" y="254">・エージェント（何体でも）</text>
+  <text x="56" y="282">・使えるツールと制約</text>
+  <rect x="56" y="300" width="348" height="130" rx="6" fill="#f7faff" stroke="#9db6e0"/>
+  <text x="70" y="324" font-weight="bold">オーケストレーター（AI 基盤の部品）</text>
+  <text x="70" y="348">エージェントの起動と停止を管理する</text>
+  <text x="70" y="372">MCP の設定のときに、space A 用の</text>
+  <text x="70" y="394">システムユーザーで一時トークンをもらう</text>
+  <text x="70" y="416" fill="#555" font-size="12">（認証アプリから見ると「AI 基盤」の一部）</text>
+
+  <!-- auth app -->
+  <rect x="560" y="80" width="620" height="590" rx="10" fill="#eefaf0" stroke="#2e8b57" stroke-width="2"/>
+  <text x="576" y="106" font-size="17" font-weight="bold" fill="#1d6b40">C. 認証アプリ</text>
+
+  <rect x="580" y="122" width="580" height="290" rx="8" fill="#fff" stroke="#2e8b57" stroke-width="2"/>
+  <text x="596" y="148" font-weight="bold">グループ「space A」（space を作ると、裏で 1 つ作る）</text>
+  <text x="596" y="178">・メンバー：田中さん、佐藤さん ……… <tspan fill="#c0392b" font-weight="bold">❷</tspan></text>
+  <text x="596" y="206">・システムユーザー「space A 用」（種類＝space 用） ……… <tspan fill="#c0392b" font-weight="bold">❶</tspan></text>
+  <text x="616" y="228" fill="#555" font-size="12">鍵は AI 基盤の中で作り、公開鍵だけを登録する</text>
+  <text x="596" y="258">・秘密：GitLab のトークン、DB のパスワード ……… <tspan fill="#c0392b" font-weight="bold">❸</tspan></text>
+  <text x="616" y="280" fill="#555" font-size="12">人が space の画面で登録すると、人の OAuth でここに入る</text>
+  <text x="596" y="310">・space A 用のシステムユーザーが使える秘密 ……… <tspan fill="#c0392b" font-weight="bold">❹</tspan></text>
+  <text x="616" y="332" fill="#555" font-size="12">グループの秘密は全部か、鍵束で選んだものだけか</text>
+  <text x="596" y="362">・ほかのグループから共有された秘密 ……… <tspan fill="#c0392b" font-weight="bold">❺</tspan></text>
+  <text x="616" y="384" fill="#555" font-size="12">下の「AWS 運用」の秘密など</text>
+
+  <rect x="580" y="470" width="580" height="180" rx="8" fill="#fff" stroke="#2e8b57"/>
+  <text x="596" y="496" font-weight="bold">グループ「AWS 運用」（運用チーム）</text>
+  <text x="596" y="526">・秘密：オンプレ用の AWS アクセスキー、証明書 など</text>
+  <text x="616" y="548" fill="#555" font-size="12">AWS の運用管理アプリが、発行したときに自動で入れる</text>
+  <text x="596" y="578">・運用管理アプリ用のシステムユーザー（種類＝発行者）</text>
+  <text x="596" y="608">・「space A に使わせる」と共有する ……… <tspan fill="#c0392b" font-weight="bold">❺</tspan></text>
+
+  <!-- arrows -->
+  <line x1="420" y1="160" x2="578" y2="150" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+  <text x="436" y="140" font-size="12">space を作る</text>
+  <text x="436" y="156" font-size="12">（人の OAuth）</text>
+  <line x1="420" y1="210" x2="578" y2="262" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+  <text x="436" y="252" font-size="12">接続を登録</text>
+  <text x="436" y="268" font-size="12">（人の OAuth）</text>
+  <line x1="404" y1="380" x2="578" y2="214" stroke="#333" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#a)"/>
+  <text x="440" y="330" font-size="12">一時トークン</text>
+  <line x1="870" y1="470" x2="870" y2="414" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+  <text x="880" y="446" font-size="12">共有</text>
+</svg>

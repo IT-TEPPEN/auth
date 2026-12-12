@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" font-family="'Noto Sans CJK JP','Hiragino Sans','Yu Gothic',sans-serif" font-size="14">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#333"/></marker>
+  </defs>
+  <rect width="1200" height="760" fill="#fff"/>
+  <text x="20" y="34" font-size="20" font-weight="bold">図 1：登場するシステムと、それぞれが持っている鍵</text>
+  <text x="20" y="58" fill="#555">枠 = 別々のシステム（疎結合）。◆ = そのシステムが持っている鍵。赤字 = 秘密の値（GitLab のトークンなど）が届く場所</text>
+
+  <g transform="translate(0,40)">
+  <!-- AI platform -->
+  <rect x="20" y="80" width="330" height="430" rx="10" fill="#eef4ff" stroke="#4a78c2" stroke-width="2"/>
+  <text x="36" y="106" font-size="17" font-weight="bold" fill="#2a4f8f">A. AI 基盤（別システム）</text>
+  <rect x="40" y="122" width="290" height="110" rx="8" fill="#fff" stroke="#4a78c2"/>
+  <text x="56" y="146" font-weight="bold">オーケストレーター（AI 基盤の部品。全体で 1 つ）</text>
+  <text x="56" y="168">エージェントを起動する</text>
+  <text x="56" y="190">◆ space A の鍵、◆ space B の鍵 …</text>
+  <text x="56" y="212" fill="#555" font-size="12">（space ごとに AI 基盤が作り、公開鍵だけを登録）</text>
+  <rect x="40" y="250" width="290" height="110" rx="8" fill="#fff" stroke="#4a78c2"/>
+  <text x="56" y="274" font-weight="bold">space A（エージェントの作業場所）</text>
+  <text x="56" y="296">使えるツールと制約を、ここで決める</text>
+  <text x="56" y="318">（例：GitLab は読むだけ、DB は 100 行）</text>
+  <rect x="40" y="378" width="290" height="110" rx="8" fill="#fff" stroke="#4a78c2"/>
+  <text x="56" y="402" font-weight="bold">隔離環境の中のエージェント</text>
+  <text x="56" y="424">◆ 一時トークン（MCP ごとに 1 つ）</text>
+  <text x="56" y="446" fill="#555" font-size="12">外には出られない。届く先は境界 MCP だけ</text>
+  <text x="56" y="468" fill="#555" font-size="12">秘密の値は持たない</text>
+
+  <!-- Boundary zone -->
+  <rect x="410" y="80" width="300" height="430" rx="10" fill="#fff6e8" stroke="#d08a1c" stroke-width="2"/>
+  <text x="426" y="106" font-size="17" font-weight="bold" fill="#8a5a0c">B. 境界ゾーンの MCP（別システム）</text>
+  <rect x="430" y="122" width="260" height="130" rx="8" fill="#fff" stroke="#d08a1c"/>
+  <text x="446" y="146" font-weight="bold">gitlab-mcp</text>
+  <text x="446" y="168">◆ 自分の鍵（自分で作る）</text>
+  <text x="446" y="190" fill="#c0392b" font-weight="bold">受け取る：GitLab のトークンの値</text>
+  <text x="446" y="212" fill="#555" font-size="12">エージェントの代わりに GitLab を呼ぶ</text>
+  <text x="446" y="232" fill="#555" font-size="12">（ツールの絞り込みもここで行う）</text>
+  <rect x="430" y="270" width="260" height="130" rx="8" fill="#fff" stroke="#d08a1c"/>
+  <text x="446" y="294" font-weight="bold">database-mcp</text>
+  <text x="446" y="316">◆ 自分の鍵（同上）</text>
+  <text x="446" y="338" fill="#c0392b" font-weight="bold">受け取る：DB のパスワードの値</text>
+  <text x="446" y="360" fill="#555" font-size="12">エージェントの代わりに DB を呼ぶ</text>
+
+  <!-- Auth app -->
+  <rect x="770" y="80" width="410" height="430" rx="10" fill="#eefaf0" stroke="#2e8b57" stroke-width="2"/>
+  <text x="786" y="106" font-size="17" font-weight="bold" fill="#1d6b40">C. 認証アプリ（このリポジトリ）</text>
+  <rect x="790" y="122" width="370" height="120" rx="8" fill="#fff" stroke="#2e8b57"/>
+  <text x="806" y="146" font-weight="bold">C1. エージェント用の認可（ADR-015）</text>
+  <text x="806" y="168">・一時トークンを出す</text>
+  <text x="806" y="190">・一時トークンを、秘密の値に「交換」する</text>
+  <text x="806" y="212">・使えるツールを守らせる</text>
+  <rect x="790" y="256" width="370" height="110" rx="8" fill="#fff" stroke="#2e8b57"/>
+  <text x="806" y="280" font-weight="bold">C2. 秘密の保管（ADR-016）</text>
+  <text x="806" y="302">・GitLab のトークンなどを暗号化して預かる</text>
+  <text x="806" y="324">・どのグループの持ち物か、どこに共有したかを持つ</text>
+  <text x="806" y="346" fill="#c0392b" font-weight="bold">秘密の値はここにある</text>
+  <rect x="790" y="380" width="370" height="110" rx="8" fill="#fff" stroke="#2e8b57"/>
+  <text x="806" y="404" font-weight="bold">C3. 共通：システムユーザーとグループ</text>
+  <text x="806" y="426">・システムユーザー＝人ではないアカウント</text>
+  <text x="806" y="448">　種類：ふつう・space 用・境界 MCP 用 など</text>
+  <text x="806" y="470">・グループ＝チームや space（space ごとに 1 つ）</text>
+
+  <!-- Downstream -->
+  <rect x="410" y="560" width="300" height="130" rx="10" fill="#f5f5f5" stroke="#777" stroke-width="2"/>
+  <text x="426" y="586" font-size="17" font-weight="bold" fill="#444">D. 下流（社内のシステム）</text>
+  <text x="430" y="616">GitLab（Self-Managed 17.11.8）</text>
+  <text x="430" y="640">社内の DB（PostgreSQL など）</text>
+  <text x="430" y="670" fill="#555" font-size="12">境界 MCP からだけ呼ばれる</text>
+
+  <!-- arrows -->
+  <line x1="350" y1="440" x2="428" y2="190" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+  <text x="356" y="330" font-size="12" fill="#333">一時</text><text x="356" y="346" font-size="12" fill="#333">トークン</text>
+  <line x1="690" y1="170" x2="788" y2="180" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+  <text x="706" y="164" font-size="12">交換</text>
+  <polyline points="318,122 318,52 975,52 975,120" fill="none" stroke="#333" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#a)"/>
+  <text x="380" y="46" font-size="12">一時トークンを出して（space A の鍵で）→ 一時トークンが返る</text>
+  <line x1="975" y1="242" x2="975" y2="254" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+  <line x1="560" y1="400" x2="560" y2="558" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+  <text x="568" y="480" font-size="12">秘密の値で呼ぶ</text>
+  </g>
+</svg>
