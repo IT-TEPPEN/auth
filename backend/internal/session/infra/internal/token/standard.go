@@ -44,7 +44,7 @@ type StandardKeys interface {
 	PublicKey(ctx context.Context, kid string) (crypto.PublicKey, string, error)
 }
 
-var _ app.StandardAccessTokens = (*StandardAccessTokens)(nil)
+var _ app.StandardAccessTokenCodecPort = (*StandardAccessTokens)(nil)
 
 // StandardAccessTokens signs and verifies standard-format access tokens (ADR-020 §3). The JWT
 // claims are known only here: sub, client_id, aud, scope, jti, iat, exp and iss.

@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/IT-TEPPEN/auth/internal/platform/httpx"
+	"github.com/IT-TEPPEN/auth/internal/session/app"
 	"github.com/IT-TEPPEN/auth/internal/session/httpapi/internal/errmap"
 )
 
@@ -40,13 +41,13 @@ func (h *Handler) issueForSystemUser(c *gin.Context) {
 	}
 	var (
 		scheme string
-		issue  = h.svc.IssueForSystemUser
+		issue  = h.issueSystemUserTokens
 	)
 	switch httpx.Value(body, "grant_type") {
 	case "access_key":
 		scheme = "Basic"
 	case "refresh_token":
-		scheme, issue = "Bearer", h.svc.RefreshForSystemUser
+		scheme, issue = "Bearer", h.refreshSystemUserTokens
 	default:
 		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"detail": "Invalid grant_type"})
 		return
@@ -85,7 +86,7 @@ func (h *Handler) issueTemporaryToken(c *gin.Context) {
 		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"detail": invalidAuthorization})
 		return
 	}
-	t, err := h.svc.IssueTemporaryToken(c, key)
+	t, err := h.usecases.IssueTemporaryTokenUsecase.Run(c, app.IssueTemporaryTokenInput{AccessKey: key})
 	if err != nil {
 		errmap.Write(c, err)
 		return
@@ -93,4 +94,14 @@ func (h *Handler) issueTemporaryToken(c *gin.Context) {
 	c.JSON(http.StatusCreated, gin.H{
 		"temporary_token": t.Token, "expired_at": httpx.Timestamp(t.ExpiresAt),
 	})
+}
+
+func (h *Handler) issueSystemUserTokens(c *gin.Context, accessKey string) (*app.SystemTokens, error) {
+	output, err := h.usecases.IssueSystemUserTokensUsecase.Run(c, app.IssueSystemUserTokensInput{AccessKey: accessKey})
+	return output.Tokens, err
+}
+
+func (h *Handler) refreshSystemUserTokens(c *gin.Context, refreshToken string) (*app.SystemTokens, error) {
+	output, err := h.usecases.RefreshSystemUserTokensUsecase.Run(c, app.RefreshSystemUserTokensInput{RefreshToken: refreshToken})
+	return output.Tokens, err
 }

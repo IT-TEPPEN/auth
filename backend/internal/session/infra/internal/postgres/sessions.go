@@ -25,7 +25,7 @@ type AuditLogWriter interface {
 
 var (
 	_ domain.RefreshSessionRepository = (*PostgresRefreshSessionRepository)(nil)
-	_ app.SessionListing              = (*PostgresRefreshSessionRepository)(nil)
+	_ app.SessionListingPort          = (*PostgresRefreshSessionRepository)(nil)
 )
 
 func NewPostgresRefreshSessionRepository(db *database.DB, auditLog AuditLogWriter) *PostgresRefreshSessionRepository {

@@ -33,7 +33,6 @@ import (
 	auditinfra "github.com/IT-TEPPEN/auth/internal/audit/infra"
 	orghttp "github.com/IT-TEPPEN/auth/internal/organization/httpapi"
 	sessionapp "github.com/IT-TEPPEN/auth/internal/session/app"
-	sessiondomain "github.com/IT-TEPPEN/auth/internal/session/domain"
 	sessionhttp "github.com/IT-TEPPEN/auth/internal/session/httpapi"
 	sessioninfra "github.com/IT-TEPPEN/auth/internal/session/infra"
 	sitehttp "github.com/IT-TEPPEN/auth/internal/site/httpapi"
@@ -118,7 +117,10 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	members := &memberReader{}
 	organizationUsecases := newOrganizationUsecases(db, auditLog, members)
 
-	revoker := &sessionRevoker{}
+	refreshSessions := sessioninfra.NewPostgresRefreshSessionRepository(db, auditLog)
+	revoker := sessionRevoker{revokeAllSessionsUsecase: sessionapp.NewRevokeAllSessionsUsecase(sessionapp.RevokeAllSessionsDeps{
+		RefreshSessionRepository: refreshSessions,
+	})}
 	managed := &managedSystemUsers{}
 	accounts := accountapp.NewService(accountapp.Deps{
 		Tx:             db,
@@ -148,26 +150,18 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	managed.removeManagerFromAllSystemUsersUsecase = systemUserUsecases.removeManagerFromAllSystemUsersUsecase
 
 	tc := cfg.Token
-	accessKeys := sessioninfra.NewKeys(pool, sessioninfra.AccessToken, tc.KeyLifespan, tc.AccessTokenLifetime)
-	refreshKeys := sessioninfra.NewKeys(pool, sessioninfra.RefreshToken, tc.KeyLifespan, tc.RefreshTokenLifetime)
-	sessionRepo := sessioninfra.NewPostgresRefreshSessionRepository(db, auditLog)
 	temporaryTokens := sessioninfra.NewTemporaryTokens(db)
-	sessions := sessionapp.NewService(sessionapp.Deps{
-		RefreshSessionRepository: sessionRepo,
-		Subjects:                 subjectReader{accounts: accounts, getOrganizationNamesUsecase: organizationUsecases.getOrganizationNamesUsecase},
-		AccessTokens:             sessioninfra.NewManager(accessKeys, tc.Issuer, tc.AccessTokenLifetime),
-		RefreshTokens:            sessioninfra.NewManager(refreshKeys, tc.Issuer, tc.RefreshTokenLifetime),
-		AccessKeys:               accessKeys,
-		Listings:                 sessionRepo,
-		Applications:             sessiondomain.NewApplicationAllowlist(tc.AllowedApplicationHosts),
-
-		SystemUsers: systemUserDirectory{
+	sessionHTTPUsecases := newSessionHTTPUsecases(tc, sessionPorts{
+		refreshSessions: refreshSessions,
+		temporaryTokens: temporaryTokens,
+		accessKeys:      sessioninfra.NewKeys(pool, sessioninfra.AccessToken, tc.KeyLifespan, tc.AccessTokenLifetime),
+		refreshKeys:     sessioninfra.NewKeys(pool, sessioninfra.RefreshToken, tc.KeyLifespan, tc.RefreshTokenLifetime),
+		subjects:        subjectReader{accounts: accounts, getOrganizationNamesUsecase: organizationUsecases.getOrganizationNamesUsecase},
+		systemUsers: systemUserDirectory{
 			authenticateAccessKeyUsecase: systemUserUsecases.authenticateAccessKeyUsecase,
 			getSystemUserUsecase:         systemUserUsecases.httpUsecases.GetSystemUserUsecase,
 		},
-		TemporaryTokens: temporaryTokens,
 	})
-	revoker.sessions = sessions
 
 	// Startup tasks, as in the Python version.
 	if _, err := accounts.EnsureAdmin(ctx, cfg.AdminEmail, cfg.AdminPassword); err != nil {
@@ -176,7 +170,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	if err := sessioninfra.DeleteExpiredKeys(ctx, pool); err != nil {
 		return nil, fmt.Errorf("期限切れの署名の鍵を削除できません: %w", err)
 	}
-	if err := sessionRepo.DeleteExpired(ctx); err != nil {
+	if err := refreshSessions.DeleteExpired(ctx); err != nil {
 		return nil, fmt.Errorf("期限切れのセッションを削除できません: %w", err)
 	}
 	if err := temporaryTokens.DeleteExpired(ctx); err != nil {
@@ -187,7 +181,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		Events: auditinfra.NewReader(db), Audit: auditLog, Users: userDirectory{accounts: accounts},
 	})
 	return newRouter(cfg, services{
-		accounts: accounts, sessions: sessions, organizationHTTPUsecases: organizationUsecases.httpUsecases, siteHTTPUsecases: newSiteUsecases(db, auditLog), systemUserHTTPUsecases: systemUserUsecases.httpUsecases,
+		accounts: accounts, sessionHTTPUsecases: sessionHTTPUsecases, organizationHTTPUsecases: organizationUsecases.httpUsecases, siteHTTPUsecases: newSiteUsecases(db, auditLog), systemUserHTTPUsecases: systemUserUsecases.httpUsecases,
 		auditEvents: auditEvents, auditLog: auditLog,
 		listSigningKeysUsecase: sessionapp.NewListSigningKeysUsecase(sessionapp.ListSigningKeysDeps{SigningKeyRepository: sessioninfra.NewSigningKeyRepository(db)}),
 	}), nil
@@ -195,10 +189,10 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 
 type services struct {
 	accounts    *accountapp.Service
-	sessions    *sessionapp.Service
 	auditEvents *auditapp.Service
 	auditLog    httpx.AuditLog
 
+	sessionHTTPUsecases      sessionhttp.Usecases
 	organizationHTTPUsecases orghttp.Usecases
 	siteHTTPUsecases         sitehttp.Usecases
 	systemUserHTTPUsecases   systemuserhttp.Usecases
@@ -207,7 +201,7 @@ type services struct {
 
 func newRouter(cfg config.Config, s services) http.Handler {
 	router, api := httpx.New(cfg, s.auditLog)
-	sessionHandler := sessionhttp.NewHandler(s.sessions)
+	sessionHandler := sessionhttp.NewHandler(s.sessionHTTPUsecases)
 	sessionHandler.Register(api)
 	accounthttp.NewHandler(s.accounts, sessionHandler, accounthttp.Guards{
 		RequireSignIn:      sessionHandler.RequireSignIn(),

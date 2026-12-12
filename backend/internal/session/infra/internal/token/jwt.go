@@ -13,7 +13,10 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/session/domain"
 )
 
-var _ app.TokenCodec = (*Manager)(nil)
+var (
+	_ app.LegacyAccessTokenCodecPort  = (*Manager)(nil)
+	_ app.LegacyRefreshTokenCodecPort = (*Manager)(nil)
+)
 
 type Claims = map[string]any
 

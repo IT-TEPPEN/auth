@@ -14,6 +14,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/pgtest"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal/principaltest"
 	"github.com/IT-TEPPEN/auth/internal/session/app"
 	"github.com/IT-TEPPEN/auth/internal/session/domain"
@@ -50,19 +51,102 @@ var (
 	id9, _ = domain.NewAccountID(9)
 )
 
-func newService(t *testing.T) *app.Service {
+// usecases runs the session use cases with the arguments the tests use.
+type usecases struct {
+	issue                 *app.IssueTokensUsecase
+	authenticate          *app.AuthenticateUsecase
+	refresh               *app.RefreshTokensUsecase
+	signOut               *app.SignOutUsecase
+	revokeAll             *app.RevokeAllSessionsUsecase
+	jwks                  *app.GetLegacyJWKSUsecase
+	issueForApplication   *app.IssueApplicationTokensUsecase
+	refreshForApplication *app.RefreshApplicationTokensUsecase
+	sessions              *app.ListApplicationSessionsUsecase
+	removeMySession       *app.RemoveMySessionUsecase
+	issueForSystemUser    *app.IssueSystemUserTokensUsecase
+	refreshForSystemUser  *app.RefreshSystemUserTokensUsecase
+	issueTemporaryToken   *app.IssueTemporaryTokenUsecase
+}
+
+func (u usecases) Issue(ctx context.Context, accountID int64) (*app.Tokens, error) {
+	output, err := u.issue.Run(ctx, app.IssueTokensInput{AccountID: accountID})
+	return output.Tokens, err
+}
+
+func (u usecases) Authenticate(ctx context.Context, accessToken, audience string) (*app.Principal, error) {
+	output, err := u.authenticate.Run(ctx, app.AuthenticateInput{AccessToken: accessToken, Audience: audience})
+	return output.Principal, err
+}
+
+func (u usecases) Refresh(ctx context.Context, refreshToken string) (*app.Tokens, error) {
+	output, err := u.refresh.Run(ctx, app.RefreshTokensInput{RefreshToken: refreshToken})
+	return output.Tokens, err
+}
+
+func (u usecases) SignOut(ctx context.Context, refreshToken string) error {
+	return u.signOut.Run(ctx, app.SignOutInput{RefreshToken: refreshToken})
+}
+
+func (u usecases) RevokeAll(ctx context.Context, accountID int64) (int64, error) {
+	output, err := u.revokeAll.Run(ctx, app.RevokeAllSessionsInput{AccountID: accountID})
+	return output.Revoked, err
+}
+
+func (u usecases) JWKS(ctx context.Context) ([]app.JWK, error) {
+	output, err := u.jwks.Run(ctx)
+	return output.Keys, err
+}
+
+func (u usecases) IssueForApplication(ctx context.Context, accountID int64, audience string) (*app.Tokens, error) {
+	output, err := u.issueForApplication.Run(ctx, app.IssueApplicationTokensInput{AccountID: accountID, Audience: audience})
+	return output.Tokens, err
+}
+
+func (u usecases) RefreshForApplication(ctx context.Context, refreshToken, audience string) (*app.Tokens, error) {
+	output, err := u.refreshForApplication.Run(ctx, app.RefreshApplicationTokensInput{RefreshToken: refreshToken, Audience: audience})
+	return output.Tokens, err
+}
+
+func (u usecases) Sessions(ctx context.Context, actor principal.Principal, everyone bool) ([]app.SessionView, error) {
+	output, err := u.sessions.Run(ctx, app.ListApplicationSessionsInput{Actor: actor, Everyone: everyone})
+	return output.Sessions, err
+}
+
+func (u usecases) RemoveMySession(ctx context.Context, actor principal.Principal, key string) error {
+	return u.removeMySession.Run(ctx, app.RemoveMySessionInput{Actor: actor, Key: key})
+}
+
+func (u usecases) IssueForSystemUser(ctx context.Context, accessKey string) (*app.SystemTokens, error) {
+	output, err := u.issueForSystemUser.Run(ctx, app.IssueSystemUserTokensInput{AccessKey: accessKey})
+	return output.Tokens, err
+}
+
+func (u usecases) RefreshForSystemUser(ctx context.Context, refreshToken string) (*app.SystemTokens, error) {
+	output, err := u.refreshForSystemUser.Run(ctx, app.RefreshSystemUserTokensInput{RefreshToken: refreshToken})
+	return output.Tokens, err
+}
+
+func (u usecases) IssueTemporaryToken(ctx context.Context, accessKey string) (*app.IssueTemporaryTokenOutput, error) {
+	output, err := u.issueTemporaryToken.Run(ctx, app.IssueTemporaryTokenInput{AccessKey: accessKey})
+	if err != nil {
+		return nil, err
+	}
+	return &output, nil
+}
+
+func newService(t *testing.T) usecases {
 	t.Helper()
 	return newServiceAt(t, nil)
 }
 
-// newServiceAt uses now as the service's clock (nil: time.Now). The database clock is not changed.
-func newServiceAt(t *testing.T, now func() time.Time) *app.Service {
+// newServiceAt uses now as the use cases' clock (nil: time.Now). The database clock is not changed.
+func newServiceAt(t *testing.T, now func() time.Time) usecases {
 	t.Helper()
 	svc, _ := newAuditedService(t, now)
 	return svc
 }
 
-func newAuditedService(t *testing.T, now func() time.Time) (*app.Service, *auditEvents) {
+func newAuditedService(t *testing.T, now func() time.Time) (usecases, *auditEvents) {
 	t.Helper()
 	pool := pg.Connect(t, pg.NewDatabase(t))
 	ctx := context.Background()
@@ -81,22 +165,44 @@ func newAuditedService(t *testing.T, now func() time.Time) (*app.Service, *audit
 	db := database.NewDB(pool)
 	events := &auditEvents{}
 	sessions := infra.NewPostgresRefreshSessionRepository(db, events)
-	return app.NewService(app.Deps{
-		RefreshSessionRepository: sessions,
-		Listings:                 sessions,
-		Subjects: subjects{
-			id7: {AccountID: id7, Email: "a@example.com", Profile: &domain.SubjectProfile{LastName: "山田", FirstName: "太郎"}},
-			id8: {AccountID: id8, Email: "b@example.com"}, // no profile yet
-			id9: {AccountID: id9, Email: "c@example.com", Deactivated: true, Profile: &domain.SubjectProfile{LastName: "佐藤", FirstName: "花子"}},
-		},
-		Now:           now,
-		AccessTokens:  infra.NewManager(accessKeys, "iss", time.Hour),
-		RefreshTokens: infra.NewManager(infra.NewKeys(pool, infra.RefreshToken, time.Hour, time.Hour), "iss", time.Hour),
-		AccessKeys:    accessKeys,
-
-		SystemUsers:     systemUsers,
-		TemporaryTokens: infra.NewTemporaryTokens(db),
-	}), events
+	subjects := subjects{
+		id7: {AccountID: id7, Email: "a@example.com", Profile: &domain.SubjectProfile{LastName: "山田", FirstName: "太郎"}},
+		id8: {AccountID: id8, Email: "b@example.com"}, // no profile yet
+		id9: {AccountID: id9, Email: "c@example.com", Deactivated: true, Profile: &domain.SubjectProfile{LastName: "佐藤", FirstName: "花子"}},
+	}
+	accessTokens := infra.NewManager(accessKeys, "iss", time.Hour)
+	refreshTokens := infra.NewManager(infra.NewKeys(pool, infra.RefreshToken, time.Hour, time.Hour), "iss", time.Hour)
+	issuer := app.TokenIssuerDeps{
+		SubjectReaderPort: subjects, LegacyAccessTokenCodecPort: accessTokens, LegacyRefreshTokenCodecPort: refreshTokens,
+		RefreshSessionRepository: sessions, Now: now,
+	}
+	return usecases{
+		issue:        app.NewIssueTokensUsecase(app.IssueTokensDeps{TokenIssuerDeps: issuer}),
+		authenticate: app.NewAuthenticateUsecase(app.AuthenticateDeps{LegacyAccessTokenCodecPort: accessTokens}),
+		refresh:      app.NewRefreshTokensUsecase(app.RefreshTokensDeps{TokenIssuerDeps: issuer}),
+		signOut: app.NewSignOutUsecase(app.SignOutDeps{
+			LegacyRefreshTokenCodecPort: refreshTokens, RefreshSessionRepository: sessions,
+		}),
+		revokeAll: app.NewRevokeAllSessionsUsecase(app.RevokeAllSessionsDeps{RefreshSessionRepository: sessions}),
+		jwks:      app.NewGetLegacyJWKSUsecase(app.GetLegacyJWKSDeps{LegacyJWKSPort: accessKeys}),
+		issueForApplication: app.NewIssueApplicationTokensUsecase(app.IssueApplicationTokensDeps{
+			TokenIssuerDeps: issuer,
+		}),
+		refreshForApplication: app.NewRefreshApplicationTokensUsecase(app.RefreshApplicationTokensDeps{TokenIssuerDeps: issuer}),
+		sessions: app.NewListApplicationSessionsUsecase(app.ListApplicationSessionsDeps{
+			SessionListingPort: sessions, SubjectReaderPort: subjects,
+		}),
+		removeMySession: app.NewRemoveMySessionUsecase(app.RemoveMySessionDeps{RefreshSessionRepository: sessions}),
+		issueForSystemUser: app.NewIssueSystemUserTokensUsecase(app.IssueSystemUserTokensDeps{
+			SystemUserDirectoryPort: systemUsers, LegacyAccessTokenCodecPort: accessTokens, LegacyRefreshTokenCodecPort: refreshTokens,
+		}),
+		refreshForSystemUser: app.NewRefreshSystemUserTokensUsecase(app.RefreshSystemUserTokensDeps{
+			SystemUserDirectoryPort: systemUsers, LegacyAccessTokenCodecPort: accessTokens, LegacyRefreshTokenCodecPort: refreshTokens,
+		}),
+		issueTemporaryToken: app.NewIssueTemporaryTokenUsecase(app.IssueTemporaryTokenDeps{
+			SystemUserDirectoryPort: systemUsers, TemporaryTokenRepository: infra.NewTemporaryTokens(db), Now: now,
+		}),
+	}, events
 }
 
 // auditEvents stands in for the audit context. The writer itself is tested there.

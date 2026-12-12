@@ -10,11 +10,13 @@ import (
 )
 
 // sessionRevoker implements account's SessionRevoker port with the session use cases.
-// sessions is set after both services exist, because each one uses the other.
-type sessionRevoker struct{ sessions *sessionapp.Service }
+type sessionRevoker struct {
+	revokeAllSessionsUsecase *sessionapp.RevokeAllSessionsUsecase
+}
 
-func (r *sessionRevoker) RevokeAll(ctx context.Context, accountID int64) (int64, error) {
-	return r.sessions.RevokeAll(ctx, accountID)
+func (r sessionRevoker) RevokeAll(ctx context.Context, accountID int64) (int64, error) {
+	output, err := r.revokeAllSessionsUsecase.Run(ctx, sessionapp.RevokeAllSessionsInput{AccountID: accountID})
+	return output.Revoked, err
 }
 
 // accountReader implements systemuser's Accounts port with the account use cases.

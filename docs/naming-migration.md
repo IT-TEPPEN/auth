@@ -62,27 +62,13 @@ ADR-007 の「名前の付け方」に合わせて、今の名前をどう変え
 ```
  domain   TemporaryTokenRepository   → そのまま
           SigningKeyRepository       → そのまま
- port     TokenCodec                 → LegacyTokenCodecPort（要相談：旧形式のトークン。ADR-020）
-          KeySet                     → LegacyJWKSPort（要相談：旧形式の JWKS を返す口）
-          StandardAccessTokens       → StandardAccessTokenCodecPort（要相談）
-          SigningKeyPairs            → SigningKeyPairPort（要相談：秘密鍵を作る・捨てる口）
-          SubjectReader              → SubjectReaderPort
-          SessionListing             → SessionListingPort
-          SystemUserDirectory        → SystemUserDirectoryPort
- Deps     Subjects                   → SubjectReaderPort
-          AccessTokens               → AccessTokenCodecPort
-          RefreshTokens              → RefreshTokenCodecPort
-          AccessKeys                 → LegacyJWKSPort
-          Applications               → ApplicationAllowlist（道具ではなく設定の値。型の名前に合わせる）
-          Listings                   → SessionListingPort
-          SystemUsers                → SystemUserDirectoryPort
-          TemporaryTokens            → TemporaryTokenRepository
-          SigningKeyPairs            → SigningKeyPairPort
+ port     SigningKeyPairs            → SigningKeyPairPort（秘密鍵を作る・捨てる口）
+ Deps     SigningKeyPairs            → SigningKeyPairPort
  infra    postgres.TemporaryTokens   → PostgresTemporaryTokenRepository
           signingkey.Keys            → PostgresSigningKeyRepository
           signingkey.Pairs           → EnvelopeSigningKeyPairs（KMS で暗号化して DB に置く）
           token.Manager              → LegacyJWTCodec
-          token.Keys                 → LegacyKeyStore（要相談：旧形式の鍵を DB に置き、JWKS も返す）
+          token.Keys                 → LegacyKeyStore（旧形式の鍵を DB に置き、JWKS も返す）
           token.StandardAccessTokens → StandardAccessTokenJWTCodec
 ```
 
