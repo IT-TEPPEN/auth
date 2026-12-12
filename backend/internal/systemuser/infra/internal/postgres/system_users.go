@@ -66,14 +66,6 @@ func (r *PostgresSystemUserRepository) List(ctx context.Context, filter domain.F
 		ORDER BY id`, accountID(filter.Owner), filter.Active.String(), filter.Deleted.String(), accountID(filter.Manager))
 }
 
-func (r *PostgresSystemUserRepository) NameTaken(ctx context.Context, name domain.Name, except domain.ID) (_ bool, err error) {
-	defer derrors.Wrap(&err, "systemuser.PostgresSystemUserRepository.NameTaken")
-	var taken bool
-	err = r.db.Q(ctx).QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM system_users WHERE name = $1 AND id <> $2)`,
-		name.String(), except.String()).Scan(&taken)
-	return taken, err
-}
-
 func (r *PostgresSystemUserRepository) Save(ctx context.Context, systemUser *domain.SystemUser) (err error) {
 	defer derrors.Wrap(&err, "systemuser.PostgresSystemUserRepository.Save")
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {

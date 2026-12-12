@@ -14,13 +14,34 @@ import (
 )
 
 type Handler struct {
-	service       *app.Service
+	usecases      Usecases
 	requireSignIn gin.HandlerFunc
 }
 
+// Usecases are the use cases the routes run. Each field is named after its type.
+type Usecases struct {
+	ListSystemUsersUsecase       *app.ListSystemUsersUsecase
+	GetSystemUserUsecase         *app.GetSystemUserUsecase
+	CreateSystemUserUsecase      *app.CreateSystemUserUsecase
+	RenameSystemUserUsecase      *app.RenameSystemUserUsecase
+	AddApplicationURLsUsecase    *app.AddApplicationURLsUsecase
+	RemoveApplicationURLsUsecase *app.RemoveApplicationURLsUsecase
+	DeleteSystemUserUsecase      *app.DeleteSystemUserUsecase
+	SetSystemUserActiveUsecase   *app.SetSystemUserActiveUsecase
+	AddManagerUsecase            *app.AddManagerUsecase
+	RemoveManagerUsecase         *app.RemoveManagerUsecase
+	ListAccessKeysUsecase        *app.ListAccessKeysUsecase
+	GetAccessKeyUsecase          *app.GetAccessKeyUsecase
+	IssueAccessKeyUsecase        *app.IssueAccessKeyUsecase
+	SetAccessKeyActiveUsecase    *app.SetAccessKeyActiveUsecase
+	RemoveAccessKeyUsecase       *app.RemoveAccessKeyUsecase
+	// Service holds the use cases that have not been split into one type each yet (ADR-007).
+	Service *app.Service
+}
+
 // requireSignIn is the session context's middleware.
-func NewHandler(service *app.Service, requireSignIn gin.HandlerFunc) *Handler {
-	return &Handler{service: service, requireSignIn: requireSignIn}
+func NewHandler(usecases Usecases, requireSignIn gin.HandlerFunc) *Handler {
+	return &Handler{usecases: usecases, requireSignIn: requireSignIn}
 }
 
 // Register takes the /api/v2 group. Every route needs sign-in, as in the Python version.
@@ -59,13 +80,13 @@ func (h *Handler) list(c *gin.Context) {
 	if !ok {
 		return
 	}
-	systemUsers, err := h.service.List(c, app.ListQuery{Owner: owner, Active: active, Deleted: deleted})
+	output, err := h.usecases.ListSystemUsersUsecase.Run(c, app.ListSystemUsersInput{Owner: owner, Active: active, Deleted: deleted})
 	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
-	listed := make([]gin.H, 0, len(systemUsers))
-	for _, systemUser := range systemUsers {
+	listed := make([]gin.H, 0, len(output.SystemUsers))
+	for _, systemUser := range output.SystemUsers {
 		listed = append(listed, systemUserBase(systemUser))
 	}
 	c.JSON(http.StatusOK, gin.H{"total_count": len(listed), "system_users": listed})
@@ -93,13 +114,23 @@ func (h *Handler) create(c *gin.Context) {
 	if !ok {
 		return
 	}
-	detail, err := h.service.Create(c, httpx.PrincipalOf(c), httpx.Value(body, "username"), httpx.ListValue(body, "application_urls"))
-	h.writeSystemUser(c, http.StatusCreated, detail, err)
+	output, err := h.usecases.CreateSystemUserUsecase.Run(c, app.CreateSystemUserInput{
+		Actor: httpx.PrincipalOf(c), Name: httpx.Value(body, "username"), ApplicationURLs: httpx.ListValue(body, "application_urls"),
+	})
+	if err != nil {
+		errmap.Write(c, err)
+		return
+	}
+	h.writeSystemUser(c, http.StatusCreated, output.SystemUser, output.AccessKeys)
 }
 
 func (h *Handler) get(c *gin.Context) {
-	detail, err := h.service.Get(c, c.Param("id"))
-	h.writeSystemUser(c, http.StatusOK, detail, err)
+	output, err := h.usecases.GetSystemUserUsecase.Run(c, app.GetSystemUserInput{SystemUserID: c.Param("id")})
+	if err != nil {
+		errmap.Write(c, err)
+		return
+	}
+	h.writeSystemUser(c, http.StatusOK, output.SystemUser, output.AccessKeys)
 }
 
 func (h *Handler) rename(c *gin.Context) {
@@ -107,12 +138,19 @@ func (h *Handler) rename(c *gin.Context) {
 	if !ok {
 		return
 	}
-	detail, err := h.service.Rename(c, httpx.PrincipalOf(c), c.Param("id"), httpx.Value(body, "username"))
-	h.writeSystemUser(c, http.StatusOK, detail, err)
+	output, err := h.usecases.RenameSystemUserUsecase.Run(c, app.RenameSystemUserInput{
+		Actor: httpx.PrincipalOf(c), SystemUserID: c.Param("id"), Name: httpx.Value(body, "username"),
+	})
+	if err != nil {
+		errmap.Write(c, err)
+		return
+	}
+	h.writeSystemUser(c, http.StatusOK, output.SystemUser, output.AccessKeys)
 }
 
 func (h *Handler) remove(c *gin.Context) {
-	if err := h.service.Delete(c, httpx.PrincipalOf(c), c.Param("id")); err != nil {
+	err := h.usecases.DeleteSystemUserUsecase.Run(c, app.DeleteSystemUserInput{Actor: httpx.PrincipalOf(c), SystemUserID: c.Param("id")})
+	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
@@ -124,8 +162,14 @@ func (h *Handler) addURLs(c *gin.Context) {
 	if !ok {
 		return
 	}
-	detail, err := h.service.AddApplicationURLs(c, httpx.PrincipalOf(c), c.Param("id"), urls)
-	h.writeSystemUser(c, http.StatusOK, detail, err)
+	output, err := h.usecases.AddApplicationURLsUsecase.Run(c, app.AddApplicationURLsInput{
+		Actor: httpx.PrincipalOf(c), SystemUserID: c.Param("id"), ApplicationURLs: urls,
+	})
+	if err != nil {
+		errmap.Write(c, err)
+		return
+	}
+	h.writeSystemUser(c, http.StatusOK, output.SystemUser, output.AccessKeys)
 }
 
 func (h *Handler) removeURLs(c *gin.Context) {
@@ -133,8 +177,14 @@ func (h *Handler) removeURLs(c *gin.Context) {
 	if !ok {
 		return
 	}
-	detail, err := h.service.RemoveApplicationURLs(c, httpx.PrincipalOf(c), c.Param("id"), urls)
-	h.writeSystemUser(c, http.StatusOK, detail, err)
+	output, err := h.usecases.RemoveApplicationURLsUsecase.Run(c, app.RemoveApplicationURLsInput{
+		Actor: httpx.PrincipalOf(c), SystemUserID: c.Param("id"), ApplicationURLs: urls,
+	})
+	if err != nil {
+		errmap.Write(c, err)
+		return
+	}
+	h.writeSystemUser(c, http.StatusOK, output.SystemUser, output.AccessKeys)
 }
 
 // setActive takes 1 or 0 and refuses any other value, as PATCH /api/users/{id}/active/{is_active} does.
@@ -143,8 +193,14 @@ func (h *Handler) setActive(c *gin.Context) {
 	if !ok {
 		return
 	}
-	detail, err := h.service.SetActive(c, httpx.PrincipalOf(c), c.Param("id"), active)
-	h.writeSystemUser(c, http.StatusOK, detail, err)
+	output, err := h.usecases.SetSystemUserActiveUsecase.Run(c, app.SetSystemUserActiveInput{
+		Actor: httpx.PrincipalOf(c), SystemUserID: c.Param("id"), Active: active,
+	})
+	if err != nil {
+		errmap.Write(c, err)
+		return
+	}
+	h.writeSystemUser(c, http.StatusOK, output.SystemUser, output.AccessKeys)
 }
 
 func (h *Handler) addManager(c *gin.Context) {
@@ -152,8 +208,14 @@ func (h *Handler) addManager(c *gin.Context) {
 	if !ok {
 		return
 	}
-	detail, err := h.service.AddManager(c, httpx.PrincipalOf(c), c.Param("id"), *httpx.IntValue(body, "user_id"))
-	h.writeSystemUser(c, http.StatusOK, detail, err)
+	output, err := h.usecases.AddManagerUsecase.Run(c, app.AddManagerInput{
+		Actor: httpx.PrincipalOf(c), SystemUserID: c.Param("id"), AccountID: *httpx.IntValue(body, "user_id"),
+	})
+	if err != nil {
+		errmap.Write(c, err)
+		return
+	}
+	h.writeSystemUser(c, http.StatusOK, output.SystemUser, output.AccessKeys)
 }
 
 func (h *Handler) removeManager(c *gin.Context) {
@@ -161,8 +223,14 @@ func (h *Handler) removeManager(c *gin.Context) {
 	if !ok {
 		return
 	}
-	detail, err := h.service.RemoveManager(c, httpx.PrincipalOf(c), c.Param("id"), userID)
-	h.writeSystemUser(c, http.StatusOK, detail, err)
+	output, err := h.usecases.RemoveManagerUsecase.Run(c, app.RemoveManagerInput{
+		Actor: httpx.PrincipalOf(c), SystemUserID: c.Param("id"), AccountID: userID,
+	})
+	if err != nil {
+		errmap.Write(c, err)
+		return
+	}
+	h.writeSystemUser(c, http.StatusOK, output.SystemUser, output.AccessKeys)
 }
 
 func bindURLs(c *gin.Context) ([]string, bool) {
@@ -174,21 +242,21 @@ func bindURLs(c *gin.Context) ([]string, bool) {
 }
 
 func (h *Handler) listKeys(c *gin.Context) {
-	keys, err := h.service.AccessKeys(c, c.Param("id"))
+	output, err := h.usecases.ListAccessKeysUsecase.Run(c, app.ListAccessKeysInput{SystemUserID: c.Param("id")})
 	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, accessKeys(keys))
+	c.JSON(http.StatusOK, accessKeys(output.AccessKeys))
 }
 
 func (h *Handler) getKey(c *gin.Context) {
-	key, err := h.service.AccessKey(c, c.Param("id"), c.Param("key_id"))
+	output, err := h.usecases.GetAccessKeyUsecase.Run(c, app.GetAccessKeyInput{SystemUserID: c.Param("id"), AccessKeyID: c.Param("key_id")})
 	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, accessKey(key))
+	c.JSON(http.StatusOK, accessKey(output.AccessKey))
 }
 
 func (h *Handler) issueKey(c *gin.Context) {
@@ -200,7 +268,8 @@ func (h *Handler) issueKey(c *gin.Context) {
 	if !ok {
 		return
 	}
-	issued, err := h.service.IssueAccessKey(c, httpx.PrincipalOf(c), c.Param("id"), app.AccessKeyInput{
+	output, err := h.usecases.IssueAccessKeyUsecase.Run(c, app.IssueAccessKeyInput{
+		Actor: httpx.PrincipalOf(c), SystemUserID: c.Param("id"),
 		Name: body["name"], Description: body["description"],
 		ExpiresIn: httpx.IntValue(body, "expires_in"), ExpiresInUnit: body["expires_in_unit"],
 	})
@@ -208,8 +277,8 @@ func (h *Handler) issueKey(c *gin.Context) {
 		errmap.Write(c, err)
 		return
 	}
-	response := accessKey(issued.Key)
-	response["access_key"] = issued.Secret.Reveal()
+	response := accessKey(output.AccessKey)
+	response["access_key"] = output.Secret.Reveal()
 	c.JSON(http.StatusCreated, response)
 }
 
@@ -218,29 +287,31 @@ func (h *Handler) setKeyActive(c *gin.Context) {
 	if !ok {
 		return
 	}
-	key, err := h.service.SetAccessKeyActive(c, httpx.PrincipalOf(c), c.Param("id"), c.Param("key_id"), httpx.BoolValue(body, "is_active"))
+	output, err := h.usecases.SetAccessKeyActiveUsecase.Run(c, app.SetAccessKeyActiveInput{
+		Actor: httpx.PrincipalOf(c), SystemUserID: c.Param("id"), AccessKeyID: c.Param("key_id"),
+		Active: httpx.BoolValue(body, "is_active"),
+	})
 	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, accessKey(key))
+	c.JSON(http.StatusOK, accessKey(output.AccessKey))
 }
 
 func (h *Handler) removeKey(c *gin.Context) {
-	if err := h.service.RemoveAccessKey(c, httpx.PrincipalOf(c), c.Param("id"), c.Param("key_id")); err != nil {
+	err := h.usecases.RemoveAccessKeyUsecase.Run(c, app.RemoveAccessKeyInput{
+		Actor: httpx.PrincipalOf(c), SystemUserID: c.Param("id"), AccessKeyID: c.Param("key_id"),
+	})
+	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
 	c.Status(http.StatusNoContent)
 }
 
-func (h *Handler) writeSystemUser(c *gin.Context, status int, detail *app.Detail, err error) {
-	if err != nil {
-		errmap.Write(c, err)
-		return
-	}
-	response := systemUserBase(detail.SystemUser)
-	response["access_keys"] = accessKeys(detail.AccessKeys)
+func (h *Handler) writeSystemUser(c *gin.Context, status int, systemUser *domain.SystemUser, keys []*domain.AccessKey) {
+	response := systemUserBase(systemUser)
+	response["access_keys"] = accessKeys(keys)
 	c.JSON(status, response)
 }
 

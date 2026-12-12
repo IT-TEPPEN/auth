@@ -20,8 +20,8 @@ type SystemUserRepository interface {
 	FindByAccessKey(ctx context.Context, hash value.AccessKeyHash) (*model.SystemUser, error)
 	// List returns the matching system users ordered by ID.
 	List(ctx context.Context, filter value.Filter) ([]*model.SystemUser, error)
-	// NameTaken reports whether another system user (deleted ones included) has the name.
-	NameTaken(ctx context.Context, name value.Name, except value.ID) (bool, error)
-	// Save writes the system user and its keys. A name taken in the meantime is model.ErrDuplicateName.
+	// Save writes the system user and its keys. A name that another system user has (deleted ones
+	// included) is model.ErrDuplicateName; the database's unique constraint decides it, so that two
+	// requests at the same time cannot both take the name.
 	Save(ctx context.Context, systemUser *model.SystemUser) error
 }
