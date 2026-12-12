@@ -127,9 +127,17 @@ func newUsecasesWithAccounts(t *testing.T) (*systemUserUsecases, *clock, *auditt
 		RemoveAccessKeyUsecase: app.NewRemoveAccessKeyUsecase(app.RemoveAccessKeyDeps{
 			TransactorPort: db, AuditLogPort: log, SystemUserRepository: repository, Now: c.Now,
 		}),
-		Service: app.NewService(app.Deps{
-			TransactorPort: db, AuditLogPort: log, SystemUserRepository: repository,
-			AccountStatusPort: accountStatus, Now: c.Now,
+		ListSolelyManagedSystemUsersUsecase: app.NewListSolelyManagedSystemUsersUsecase(app.ListSolelyManagedSystemUsersDeps{
+			SystemUserRepository: repository, AccountStatusPort: accountStatus,
+		}),
+		DeleteSystemUserWithAccessKeysUsecase: app.NewDeleteSystemUserWithAccessKeysUsecase(app.DeleteSystemUserWithAccessKeysDeps{
+			TransactorPort: db, AuditLogPort: log, SystemUserRepository: repository, Now: c.Now,
+		}),
+		RemoveManagerFromAllSystemUsersUsecase: app.NewRemoveManagerFromAllSystemUsersUsecase(app.RemoveManagerFromAllSystemUsersDeps{
+			TransactorPort: db, AuditLogPort: log, SystemUserRepository: repository, Now: c.Now,
+		}),
+		AuthenticateAccessKeyUsecase: app.NewAuthenticateAccessKeyUsecase(app.AuthenticateAccessKeyDeps{
+			SystemUserRepository: repository, Now: c.Now,
 		}),
 	}
 	return usecases, c, log, accountStatus
@@ -152,7 +160,11 @@ type systemUserUsecases struct {
 	IssueAccessKeyUsecase        *app.IssueAccessKeyUsecase
 	SetAccessKeyActiveUsecase    *app.SetAccessKeyActiveUsecase
 	RemoveAccessKeyUsecase       *app.RemoveAccessKeyUsecase
-	Service                      *app.Service
+	// Called by other contexts, not by the HTTP API.
+	ListSolelyManagedSystemUsersUsecase    *app.ListSolelyManagedSystemUsersUsecase
+	DeleteSystemUserWithAccessKeysUsecase  *app.DeleteSystemUserWithAccessKeysUsecase
+	RemoveManagerFromAllSystemUsersUsecase *app.RemoveManagerFromAllSystemUsersUsecase
+	AuthenticateAccessKeyUsecase           *app.AuthenticateAccessKeyUsecase
 }
 
 // fakeAccountStatus stands in for the account context: 7 to 10 exist; a test may deactivate them.
@@ -290,10 +302,10 @@ func TestAccessKeys(t *testing.T) {
 	}
 
 	// The key's value signs in; only its hash is stored.
-	if got, err := usecases.Service.Authenticate(ctx, forever.Secret.Reveal()); err != nil || got.ID() != u.ID() {
-		t.Errorf("Authenticate = %v, %v", got, err)
+	if authenticated, err := usecases.AuthenticateAccessKeyUsecase.Run(ctx, app.AuthenticateAccessKeyInput{AccessKey: forever.Secret.Reveal()}); err != nil || authenticated.SystemUser.ID() != u.ID() {
+		t.Errorf("Authenticate = %v, %v", authenticated.SystemUser, err)
 	}
-	if _, err := usecases.Service.Authenticate(ctx, "SYSUSER-ACCESS-KEY-unknown"); !errors.Is(err, domain.ErrInvalidAccessKey) {
+	if _, err := usecases.AuthenticateAccessKeyUsecase.Run(ctx, app.AuthenticateAccessKeyInput{AccessKey: "SYSUSER-ACCESS-KEY-unknown"}); !errors.Is(err, domain.ErrInvalidAccessKey) {
 		t.Errorf("unknown key: %v", err)
 	}
 
@@ -301,7 +313,7 @@ func TestAccessKeys(t *testing.T) {
 	if _, err := usecases.SetAccessKeyActiveUsecase.Run(ctx, app.SetAccessKeyActiveInput{Actor: owner, SystemUserID: id, AccessKeyID: forever.AccessKey.ID().String(), Active: ptr(false)}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := usecases.Service.Authenticate(ctx, forever.Secret.Reveal()); !errors.Is(err, domain.ErrInvalidAccessKey) {
+	if _, err := usecases.AuthenticateAccessKeyUsecase.Run(ctx, app.AuthenticateAccessKeyInput{AccessKey: forever.Secret.Reveal()}); !errors.Is(err, domain.ErrInvalidAccessKey) {
 		t.Errorf("inactive key: %v", err)
 	}
 
@@ -310,7 +322,7 @@ func TestAccessKeys(t *testing.T) {
 	if listed, _ := usecases.ListAccessKeysUsecase.Run(ctx, app.ListAccessKeysInput{SystemUserID: id}); len(listed.AccessKeys) != 1 {
 		t.Errorf("after expiry: %d keys", len(listed.AccessKeys))
 	}
-	if _, err := usecases.Service.Authenticate(ctx, short.Secret.Reveal()); !errors.Is(err, domain.ErrInvalidAccessKey) {
+	if _, err := usecases.AuthenticateAccessKeyUsecase.Run(ctx, app.AuthenticateAccessKeyInput{AccessKey: short.Secret.Reveal()}); !errors.Is(err, domain.ErrInvalidAccessKey) {
 		t.Errorf("expired key: %v", err)
 	}
 	if err := usecases.RemoveAccessKeyUsecase.Run(ctx, app.RemoveAccessKeyInput{Actor: owner, SystemUserID: id, AccessKeyID: short.AccessKey.ID().String()}); !errors.Is(err, domain.ErrAccessKeyNotFound) {

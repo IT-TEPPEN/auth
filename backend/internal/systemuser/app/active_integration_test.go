@@ -89,23 +89,23 @@ func TestSolelyManaged(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := usecases.Service.SolelyManaged(ctx, owner.AccountID())
+	listed, err := usecases.ListSolelyManagedSystemUsersUsecase.Run(ctx, app.ListSolelyManagedSystemUsersInput{AccountID: owner.AccountID()})
 	if err != nil {
 		t.Fatal(err)
 	}
 	// Ordered by ID, which is random; compare as sets.
-	solely := names(got)
+	solely := names(listed.SystemUsers)
 	slices.Sort(solely)
 	if !slices.Equal(solely, []string{"alone", "stopped", "with-inactive"}) {
 		t.Errorf("solely managed by 7 = %v", solely)
 	}
-	if got, err := usecases.Service.SolelyManaged(ctx, other.AccountID()); err != nil || len(got) != 0 {
-		t.Errorf("solely managed by 8 = %v, %v", names(got), err)
+	if listed, err := usecases.ListSolelyManagedSystemUsersUsecase.Run(ctx, app.ListSolelyManagedSystemUsersInput{AccountID: other.AccountID()}); err != nil || len(listed.SystemUsers) != 0 {
+		t.Errorf("solely managed by 8 = %v, %v", names(listed.SystemUsers), err)
 	}
 	// The account's own state does not matter: it may be changing in the same transaction.
 	accountStatus.deactivate(7)
-	if got, err := usecases.Service.SolelyManaged(ctx, owner.AccountID()); err != nil || len(got) != 3 {
-		t.Errorf("after 7 is deactivated = %v, %v", names(got), err)
+	if listed, err := usecases.ListSolelyManagedSystemUsersUsecase.Run(ctx, app.ListSolelyManagedSystemUsersInput{AccountID: owner.AccountID()}); err != nil || len(listed.SystemUsers) != 3 {
+		t.Errorf("after 7 is deactivated = %v, %v", names(listed.SystemUsers), err)
 	}
 }
 
@@ -121,14 +121,20 @@ func TestDeleteWithAccessKeys(t *testing.T) {
 	if err := usecases.DeleteSystemUserUsecase.Run(ctx, app.DeleteSystemUserInput{Actor: owner, SystemUserID: id}); !errors.Is(err, domain.ErrHasAccessKeys) {
 		t.Fatalf("the API's delete still refuses: %v", err)
 	}
-	if err := usecases.Service.DeleteWithAccessKeys(ctx, admin, id); err != nil {
+	if err := usecases.DeleteSystemUserWithAccessKeysUsecase.Run(ctx, app.DeleteSystemUserWithAccessKeysInput{Actor: other, SystemUserID: id}); !errors.Is(err, app.ErrNotAllowedDelete) {
+		t.Errorf("not a manager: %v", err)
+	}
+	if err := usecases.DeleteSystemUserWithAccessKeysUsecase.Run(ctx, app.DeleteSystemUserWithAccessKeysInput{Actor: admin, SystemUserID: id}); err != nil {
 		t.Fatal(err)
+	}
+	if err := usecases.DeleteSystemUserWithAccessKeysUsecase.Run(ctx, app.DeleteSystemUserWithAccessKeysInput{Actor: admin, SystemUserID: id}); !errors.Is(err, app.ErrNotFound) {
+		t.Errorf("twice: %v", err)
 	}
 	got, err := usecases.GetSystemUserUsecase.Run(ctx, app.GetSystemUserInput{SystemUserID: id})
 	if err != nil || !got.SystemUser.IsDeleted() || len(got.AccessKeys) != 0 {
 		t.Errorf("after: %v %v", got, err)
 	}
-	if _, err := usecases.Service.Authenticate(ctx, issued.Secret.Reveal()); !errors.Is(err, domain.ErrInvalidAccessKey) {
+	if _, err := usecases.AuthenticateAccessKeyUsecase.Run(ctx, app.AuthenticateAccessKeyInput{AccessKey: issued.Secret.Reveal()}); !errors.Is(err, domain.ErrInvalidAccessKey) {
 		t.Errorf("the removed key: %v", err)
 	}
 	events := log.Events()
@@ -153,9 +159,9 @@ func TestRemoveManagerEverywhere(t *testing.T) {
 	}
 	before := len(log.Events())
 
-	ids, err := usecases.Service.RemoveManagerEverywhere(ctx, admin, other.AccountID())
-	if err != nil || !slices.Equal(ids, []string{shared}) {
-		t.Fatalf("removed from %v: %v", ids, err)
+	removed, err := usecases.RemoveManagerFromAllSystemUsersUsecase.Run(ctx, app.RemoveManagerFromAllSystemUsersInput{Actor: admin, AccountID: other.AccountID()})
+	if err != nil || !slices.Equal(removed.SystemUserIDs, []string{shared}) {
+		t.Fatalf("removed from %v: %v", removed.SystemUserIDs, err)
 	}
 	if got, _ := usecases.GetSystemUserUsecase.Run(ctx, app.GetSystemUserInput{SystemUserID: shared}); !slices.Equal(managerIDs(got.SystemUser), []int64{7}) {
 		t.Errorf("managers of shared = %v", managerIDs(got.SystemUser))
@@ -166,5 +172,20 @@ func TestRemoveManagerEverywhere(t *testing.T) {
 	}
 	if added := log.Events()[before:]; len(added) != 1 || added[0].Action != "system_users:remove_manager" {
 		t.Errorf("audit = %v", added)
+	}
+}
+
+// The account context passes the deleting admin; any other actor is refused like the API refuses it.
+func TestRemoveManagerEverywhereNeedsPermission(t *testing.T) {
+	ctx := context.Background()
+	usecases, _, _ := newUsecasesAndLog(t)
+	id := create(t, usecases, "batch").ID().String()
+
+	_, err := usecases.RemoveManagerFromAllSystemUsersUsecase.Run(ctx, app.RemoveManagerFromAllSystemUsersInput{Actor: other, AccountID: owner.AccountID()})
+	if !errors.Is(err, app.ErrNotAllowedUpdate) {
+		t.Errorf("not a manager: %v", err)
+	}
+	if got, _ := usecases.GetSystemUserUsecase.Run(ctx, app.GetSystemUserInput{SystemUserID: id}); !slices.Equal(managerIDs(got.SystemUser), []int64{7}) {
+		t.Errorf("managers = %v", managerIDs(got.SystemUser))
 	}
 }
