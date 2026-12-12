@@ -10,10 +10,11 @@ import (
 type (
 	PostgresSiteRepository = postgres.PostgresSiteRepository
 	OGPPageReader          = ogp.OGPPageReader
+	AuditLogWriter         = postgres.AuditLogWriter
 )
 
-func NewPostgresSiteRepository(db *database.DB) *PostgresSiteRepository {
-	return postgres.NewPostgresSiteRepository(db)
+func NewPostgresSiteRepository(db *database.DB, auditLog AuditLogWriter) *PostgresSiteRepository {
+	return postgres.NewPostgresSiteRepository(db, auditLog)
 }
 
 func NewOGPPageReader() *OGPPageReader { return ogp.NewOGPPageReader() }

@@ -34,7 +34,7 @@ var auditExempt = map[string]string{
 
 // recordingRepositories write the audit record of a change themselves, in the same transaction: the
 // aggregate's events become audit events (an event without one fails the write).
-var recordingRepositories = map[string]bool{"SystemUserRepository": true}
+var recordingRepositories = map[string]bool{"SystemUserRepository": true, "SiteRepository": true}
 
 type auditUse struct{ writes, records bool }
 
@@ -169,12 +169,12 @@ func (s *Service) Exempted(ctx context.Context) error  { return s.d.Sites.Create
 func (s *Service) ReadOnly(ctx context.Context) error  { _, err := s.d.Sites.Find(ctx, id); return err }
 func helper(s *Service) error                           { return s.d.Organizations.Save(ctx, h) }
 func (u *XUsecase) Run(ctx context.Context) error {
-	if err := u.deps.SiteRepository.Delete(ctx, id); err != nil {
+	if err := u.deps.WidgetRepository.Delete(ctx, id); err != nil {
 		return err
 	}
 	return u.deps.AuditLogPort.Record(ctx, e)
 }
-func (u *YUsecase) Run(ctx context.Context) error { return u.deps.SiteRepository.Create(ctx, x) }
+func (u *YUsecase) Run(ctx context.Context) error { return u.deps.WidgetRepository.Create(ctx, x) }
 `, parser.SkipObjectResolution)
 	if err != nil {
 		t.Fatal(err)
