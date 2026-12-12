@@ -2,13 +2,11 @@ package usecase
 
 import (
 	"context"
-	"slices"
 	"time"
 
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal"
-	"github.com/IT-TEPPEN/auth/internal/systemuser/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/systemuser/domain"
 )
 
@@ -18,8 +16,6 @@ import (
 type RemoveApplicationURLsUsecase struct{ deps RemoveApplicationURLsDeps }
 
 type RemoveApplicationURLsDeps struct {
-	TransactorPort       port.TransactorPort
-	AuditLogPort         port.AuditLogPort
 	SystemUserRepository domain.SystemUserRepository
 	// Now defaults to microsecondNow; tests replace it.
 	Now func() time.Time
@@ -55,33 +51,16 @@ func (u *RemoveApplicationURLsUsecase) Run(ctx context.Context, input RemoveAppl
 	}
 
 	var systemUser *domain.SystemUser
-	err = u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
-		var before []string
-		if err := u.deps.SystemUserRepository.Update(ctx, id, func(found *domain.SystemUser) error {
-			systemUser = found
-			if systemUser.IsDeleted() {
-				return ErrNotFound
-			}
-			if !mayChange(input.Actor, systemUser) {
-				return audit.DenyWith(ErrNotAllowedUpdate, actionUpdate, systemUserTarget(input.SystemUserID), nil)
-			}
-
-			before = urlStrings(systemUser)
-			return systemUser.RemoveApplicationURLs(applicationURLs, u.deps.Now())
-		}); err != nil {
-			return err
+	err = u.deps.SystemUserRepository.Update(ctx, id, func(found *domain.SystemUser) error {
+		systemUser = found
+		if systemUser.IsDeleted() {
+			return ErrNotFound
 		}
-
-		after := urlStrings(systemUser)
-		if slices.Equal(before, after) {
-			return nil
+		by, allowed := changerOf(input.Actor, systemUser)
+		if !allowed {
+			return audit.DenyWith(ErrNotAllowedUpdate, actionUpdate, systemUserTarget(input.SystemUserID), nil)
 		}
-		return u.deps.AuditLogPort.Record(ctx, audit.Event{
-			Actor: input.Actor.Audit(), Action: actionUpdate, Target: systemUserTarget(input.SystemUserID), Result: audit.Success,
-			Details: map[string]any{
-				"before": map[string]any{"application_urls": before}, "after": map[string]any{"application_urls": after},
-			},
-		})
+		return systemUser.RemoveApplicationURLs(by, applicationURLs, u.deps.Now())
 	})
 	if err != nil {
 		return RemoveApplicationURLsOutput{}, err

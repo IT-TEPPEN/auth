@@ -17,8 +17,6 @@ import (
 type RemoveManagerUsecase struct{ deps RemoveManagerDeps }
 
 type RemoveManagerDeps struct {
-	TransactorPort       port.TransactorPort
-	AuditLogPort         port.AuditLogPort
 	SystemUserRepository domain.SystemUserRepository
 	AccountStatusPort    port.AccountStatusPort
 	// Now defaults to microsecondNow; tests replace it.
@@ -53,39 +51,33 @@ func (u *RemoveManagerUsecase) Run(ctx context.Context, input RemoveManagerInput
 	details := map[string]any{"account_id": input.AccountID}
 
 	var systemUser *domain.SystemUser
-	err = u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
-		if err := u.deps.SystemUserRepository.Update(ctx, id, func(found *domain.SystemUser) error {
-			systemUser = found
-			if systemUser.IsDeleted() {
-				return ErrNotFound
-			}
-			if !mayChange(input.Actor, systemUser) {
-				return audit.DenyWith(ErrNotAllowedUpdate, actionRemoveManager, target, details)
-			}
+	err = u.deps.SystemUserRepository.Update(ctx, id, func(found *domain.SystemUser) error {
+		systemUser = found
+		if systemUser.IsDeleted() {
+			return ErrNotFound
+		}
+		by, allowed := changerOf(input.Actor, systemUser)
+		if !allowed {
+			return audit.DenyWith(ErrNotAllowedUpdate, actionRemoveManager, target, details)
+		}
 
-			account, err := domain.NewAccountID(input.AccountID)
-			if err != nil {
-				return domain.ErrNotManager
-			}
-			if err := systemUser.RemoveManager(account, u.deps.Now()); err != nil {
-				return err
-			}
-			for _, manager := range systemUser.Managers() {
-				active, err := u.deps.AccountStatusPort.IsActive(ctx, manager.Int64())
-				if err != nil {
-					return err
-				}
-				if active {
-					return nil
-				}
-			}
-			return ErrNoActiveManagerLeft
-		}); err != nil {
+		account, err := domain.NewAccountID(input.AccountID)
+		if err != nil {
+			return domain.ErrNotManager
+		}
+		if err := systemUser.RemoveManager(by, account, u.deps.Now()); err != nil {
 			return err
 		}
-		return u.deps.AuditLogPort.Record(ctx, audit.Event{
-			Actor: input.Actor.Audit(), Action: actionRemoveManager, Target: target, Result: audit.Success, Details: details,
-		})
+		for _, manager := range systemUser.Managers() {
+			active, err := u.deps.AccountStatusPort.IsActive(ctx, manager.Int64())
+			if err != nil {
+				return err
+			}
+			if active {
+				return nil
+			}
+		}
+		return ErrNoActiveManagerLeft
 	})
 	if err != nil {
 		return RemoveManagerOutput{}, err

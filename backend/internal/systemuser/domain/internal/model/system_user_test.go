@@ -2,6 +2,8 @@ package model
 
 import (
 	"errors"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -83,23 +85,23 @@ func TestApplicationURLs(t *testing.T) {
 	later := t0.Add(time.Hour)
 
 	same, _ := value.NewApplicationURLs([]string{"https://a"})
-	_ = u.AddApplicationURLs(same, later)
+	_ = u.AddApplicationURLs(u.Owner(), same, later)
 	if !u.UpdatedAt().Equal(t0) {
 		t.Error("adding a URL it already has must not change the update time")
 	}
 	added, _ := value.NewApplicationURLs([]string{"https://c"})
-	_ = u.AddApplicationURLs(added, later)
+	_ = u.AddApplicationURLs(u.Owner(), added, later)
 	if got := u.ApplicationURLs(); len(got) != 3 || got[2].String() != "https://c" || !u.UpdatedAt().Equal(later) {
 		t.Errorf("after add: %v %v", got, u.UpdatedAt())
 	}
 
 	unknown, _ := value.NewApplicationURLs([]string{"https://x"})
-	_ = u.RemoveApplicationURLs(unknown, later.Add(time.Hour))
+	_ = u.RemoveApplicationURLs(u.Owner(), unknown, later.Add(time.Hour))
 	if !u.UpdatedAt().Equal(later) {
 		t.Error("removing a URL it does not have must not change the update time")
 	}
 	removed, _ := value.NewApplicationURLs([]string{"https://a"})
-	_ = u.RemoveApplicationURLs(removed, later)
+	_ = u.RemoveApplicationURLs(u.Owner(), removed, later)
 	if got := u.ApplicationURLs(); len(got) != 2 || got[0].String() != "https://b" {
 		t.Errorf("after remove: %v", got)
 	}
@@ -107,27 +109,27 @@ func TestApplicationURLs(t *testing.T) {
 
 func TestDeletedSystemUserCannotChange(t *testing.T) {
 	u := newUser(t)
-	if err := u.Delete(t0); err != nil {
+	if err := u.Delete(u.Owner(), t0); err != nil {
 		t.Fatal(err)
 	}
 	if u.IsActive() || !u.IsDeleted() {
 		t.Error("a deleted system user must be inactive")
 	}
 	name, _ := value.NewName("new")
-	if err := u.Rename(name, t0); !errors.Is(err, ErrDeleted) {
+	if err := u.Rename(u.Owner(), name, t0); !errors.Is(err, ErrDeleted) {
 		t.Errorf("Rename: %v", err)
 	}
-	if err := u.AddApplicationURLs(nil, t0); !errors.Is(err, ErrDeleted) {
+	if err := u.AddApplicationURLs(u.Owner(), nil, t0); !errors.Is(err, ErrDeleted) {
 		t.Errorf("AddApplicationURLs: %v", err)
 	}
-	if err := u.RemoveApplicationURLs(nil, t0); !errors.Is(err, ErrDeleted) {
+	if err := u.RemoveApplicationURLs(u.Owner(), nil, t0); !errors.Is(err, ErrDeleted) {
 		t.Errorf("RemoveApplicationURLs: %v", err)
 	}
 	kn, _ := value.NewAccessKeyName(new(string))
 	if _, err := u.IssueAccessKey(keyID(t, 1), kn, value.NewDescription(nil), secret(t, "a"), u.Owner(), value.KeyLifetime{}, t0); !errors.Is(err, ErrDeleted) {
 		t.Errorf("IssueAccessKey: %v", err)
 	}
-	if err := u.Delete(t0); !errors.Is(err, ErrDeleted) {
+	if err := u.Delete(u.Owner(), t0); !errors.Is(err, ErrDeleted) {
 		t.Errorf("Delete twice: %v", err)
 	}
 }
@@ -135,11 +137,11 @@ func TestDeletedSystemUserCannotChange(t *testing.T) {
 func TestDeleteWithAccessKeys(t *testing.T) {
 	u := newUser(t)
 	issue(t, u, 1, lifetime(t, 1, "hour"))
-	if err := u.Delete(t0); !errors.Is(err, ErrHasAccessKeys) {
+	if err := u.Delete(u.Owner(), t0); !errors.Is(err, ErrHasAccessKeys) {
 		t.Errorf("with a key: %v", err)
 	}
 	// Expired keys do not count.
-	if err := u.Delete(t0.Add(time.Hour)); err != nil {
+	if err := u.Delete(u.Owner(), t0.Add(time.Hour)); err != nil {
 		t.Errorf("with an expired key only: %v", err)
 	}
 }
@@ -159,10 +161,10 @@ func TestExpiredAccessKeysAreGone(t *testing.T) {
 	if _, err := u.AccessKey(k2.ID(), later); !errors.Is(err, ErrAccessKeyNotFound) {
 		t.Errorf("AccessKey: %v", err)
 	}
-	if _, err := u.SetAccessKeyActive(k2.ID(), false, later); !errors.Is(err, ErrAccessKeyNotFound) {
+	if _, err := u.SetAccessKeyActive(u.Owner(), k2.ID(), false, later); !errors.Is(err, ErrAccessKeyNotFound) {
 		t.Errorf("SetAccessKeyActive: %v", err)
 	}
-	if err := u.RemoveAccessKey(k2.ID(), later); !errors.Is(err, ErrAccessKeyNotFound) {
+	if err := u.RemoveAccessKey(u.Owner(), k2.ID(), later); !errors.Is(err, ErrAccessKeyNotFound) {
 		t.Errorf("RemoveAccessKey: %v", err)
 	}
 	if len(u.AllAccessKeys()) != 2 {
@@ -193,7 +195,7 @@ func TestAuthenticate(t *testing.T) {
 	if _, err := u.Authenticate(s2.Hash(), t0.Add(time.Second)); !errors.Is(err, ErrInvalidAccessKey) {
 		t.Errorf("expired key: %v", err)
 	}
-	if _, err := u.SetAccessKeyActive(k1.ID(), false, t0); err != nil {
+	if _, err := u.SetAccessKeyActive(u.Owner(), k1.ID(), false, t0); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := u.Authenticate(s1.Hash(), t0); !errors.Is(err, ErrInvalidAccessKey) {
@@ -208,7 +210,7 @@ func TestRemoveAccessKey(t *testing.T) {
 	u := newUser(t)
 	k1, _ := issue(t, u, 1, value.KeyLifetime{})
 	issue(t, u, 2, value.KeyLifetime{})
-	if err := u.RemoveAccessKey(k1.ID(), t0); err != nil {
+	if err := u.RemoveAccessKey(u.Owner(), k1.ID(), t0); err != nil {
 		t.Fatal(err)
 	}
 	if got := u.AccessKeys(t0); len(got) != 1 || got[0].ID() != keyID(t, 2) {
@@ -236,11 +238,14 @@ func TestManagers(t *testing.T) {
 	u := newUser(t)
 	t1 := t0.Add(time.Hour)
 
-	if added, err := u.AddManager(account(t, 3), t1); !added || err != nil {
-		t.Fatalf("AddManager: %v %v", added, err)
+	if err := u.AddManager(u.Owner(), account(t, 3), t1); err != nil {
+		t.Fatal(err)
 	}
-	if added, err := u.AddManager(account(t, 3), t1.Add(time.Hour)); added || err != nil {
-		t.Errorf("adding twice: %v %v", added, err)
+	if err := u.AddManager(u.Owner(), account(t, 3), t1.Add(time.Hour)); err != nil {
+		t.Errorf("adding twice: %v", err)
+	}
+	if got := len(eventsOf[ManagerAdded](u)); got != 1 {
+		t.Errorf("%d ManagerAdded events", got)
 	}
 	if !u.UpdatedAt().Equal(t1) {
 		t.Errorf("adding twice changed the update time: %v", u.UpdatedAt())
@@ -250,32 +255,32 @@ func TestManagers(t *testing.T) {
 	}
 
 	// The owner stays the owner after being removed as a manager.
-	if err := u.RemoveManager(u.Owner(), t1); err != nil {
+	if err := u.RemoveManager(u.Owner(), u.Owner(), t1); err != nil {
 		t.Fatal(err)
 	}
 	if u.IsManagedBy(u.Owner()) || u.Owner().Int64() != 7 {
 		t.Errorf("after removing the owner: managers %v, owner %v", u.Managers(), u.Owner())
 	}
-	if err := u.RemoveManager(account(t, 7), t1); !errors.Is(err, ErrNotManager) {
+	if err := u.RemoveManager(u.Owner(), account(t, 7), t1); !errors.Is(err, ErrNotManager) {
 		t.Errorf("removing a non-manager: %v", err)
 	}
-	if err := u.RemoveManager(account(t, 3), t1); !errors.Is(err, ErrLastManager) {
+	if err := u.RemoveManager(u.Owner(), account(t, 3), t1); !errors.Is(err, ErrLastManager) {
 		t.Errorf("removing the last manager: %v", err)
 	}
-	if _, err := u.AddManager(value.AccountID{}, t1); !errors.Is(err, value.ErrInvalidAccountID) {
+	if err := u.AddManager(u.Owner(), value.AccountID{}, t1); !errors.Is(err, value.ErrInvalidAccountID) {
 		t.Errorf("zero account: %v", err)
 	}
 }
 
 func TestDeletedSystemUserKeepsItsManagers(t *testing.T) {
 	u := newUser(t)
-	if err := u.Delete(t0); err != nil {
+	if err := u.Delete(u.Owner(), t0); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := u.AddManager(account(t, 3), t0); !errors.Is(err, ErrDeleted) {
+	if err := u.AddManager(u.Owner(), account(t, 3), t0); !errors.Is(err, ErrDeleted) {
 		t.Errorf("AddManager: %v", err)
 	}
-	if err := u.RemoveManager(u.Owner(), t0); !errors.Is(err, ErrDeleted) {
+	if err := u.RemoveManager(u.Owner(), u.Owner(), t0); !errors.Is(err, ErrDeleted) {
 		t.Errorf("RemoveManager: %v", err)
 	}
 }
@@ -283,19 +288,22 @@ func TestDeletedSystemUserKeepsItsManagers(t *testing.T) {
 func TestSetActive(t *testing.T) {
 	u := newUser(t)
 	t1 := t0.Add(time.Hour)
-	if changed, err := u.SetActive(true, t1); changed || err != nil || !u.UpdatedAt().Equal(t0) {
-		t.Errorf("already active: %v %v", changed, err)
+	if err := u.SetActive(u.Owner(), true, t1); err != nil || !u.UpdatedAt().Equal(t0) || len(eventsOf[SystemUserActiveChanged](u)) != 0 {
+		t.Errorf("already active: %v", err)
 	}
-	if changed, err := u.SetActive(false, t1); !changed || err != nil || u.IsActive() || !u.UpdatedAt().Equal(t1) {
-		t.Errorf("deactivate: %v %v", changed, err)
+	if err := u.SetActive(u.Owner(), false, t1); err != nil || u.IsActive() || !u.UpdatedAt().Equal(t1) {
+		t.Errorf("deactivate: %v", err)
 	}
-	if changed, err := u.SetActive(true, t1); !changed || err != nil || !u.IsActive() {
-		t.Errorf("reactivate: %v %v", changed, err)
+	if err := u.SetActive(u.Owner(), true, t1); err != nil || !u.IsActive() {
+		t.Errorf("reactivate: %v", err)
 	}
-	if err := u.Delete(t1); err != nil {
+	if got := eventsOf[SystemUserActiveChanged](u); len(got) != 2 || got[0].Active || !got[1].Active {
+		t.Errorf("events = %v", got)
+	}
+	if err := u.Delete(u.Owner(), t1); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := u.SetActive(true, t1); !errors.Is(err, ErrDeleted) {
+	if err := u.SetActive(u.Owner(), true, t1); !errors.Is(err, ErrDeleted) {
 		t.Errorf("deleted: %v", err)
 	}
 }
@@ -305,13 +313,64 @@ func TestDeleteRemovingAccessKeys(t *testing.T) {
 	issue(t, u, 1, value.KeyLifetime{})
 	issue(t, u, 2, lifetime(t, 1, "second"))
 	later := t0.Add(time.Second)
-	if removed, err := u.DeleteWithAccessKeys(later); removed != 1 || err != nil {
-		t.Fatalf("removed %d keys: %v", removed, err)
+	if err := u.DeleteWithAccessKeys(u.Owner(), later); err != nil {
+		t.Fatal(err)
+	}
+	if got := eventsOf[SystemUserDeletedWithAccessKeys](u); len(got) != 1 || got[0].RemovedAccessKeys != 1 {
+		t.Errorf("events = %v", got)
 	}
 	if !u.IsDeleted() || len(u.AllAccessKeys()) != 0 {
 		t.Errorf("deleted %v, keys %v", u.IsDeleted(), u.AllAccessKeys())
 	}
-	if _, err := u.DeleteWithAccessKeys(later); !errors.Is(err, ErrDeleted) {
+	if err := u.DeleteWithAccessKeys(u.Owner(), later); !errors.Is(err, ErrDeleted) {
 		t.Errorf("twice: %v", err)
+	}
+}
+
+func eventsOf[E Event](u *SystemUser) []E {
+	var out []E
+	for _, event := range u.Events() {
+		if e, ok := event.(E); ok {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func TestChangesMakeEvents(t *testing.T) {
+	u := newUser(t, "https://a")
+	by := account(t, 9)
+	name, _ := value.NewName("renamed")
+	a, _ := value.NewApplicationURLs([]string{"https://a"})
+	b, _ := value.NewApplicationURLs([]string{"https://b"})
+
+	_ = u.Rename(by, u.Name(), t0)
+	_ = u.AddApplicationURLs(by, a, t0)
+	_ = u.RemoveApplicationURLs(by, b, t0)
+	if got := u.Events(); len(got) != 1 {
+		t.Fatalf("a change that leaves everything as it was made events: %v", got)
+	}
+	if created, ok := u.Events()[0].(SystemUserCreated); !ok || created.By != u.Owner() || created.SystemUser != u.ID() {
+		t.Errorf("first event = %#v", u.Events()[0])
+	}
+
+	_ = u.Rename(by, name, t0)
+	_ = u.AddApplicationURLs(by, b, t0)
+	k, _ := issue(t, u, 1, value.KeyLifetime{})
+	_, _ = u.SetAccessKeyActive(by, k.ID(), false, t0)
+	_ = u.RemoveAccessKey(by, k.ID(), t0)
+	want := []Event{
+		SystemUserRenamed{By: by, SystemUser: u.ID(), Before: value.RestoreName("batch"), After: name},
+		ApplicationURLsChanged{By: by, SystemUser: u.ID(), Before: a, After: append(slices.Clone(a), b...)},
+		AccessKeyIssued{By: u.Owner(), SystemUser: u.ID(), AccessKey: k.ID(), Name: k.Name()},
+		AccessKeyActiveChanged{By: by, SystemUser: u.ID(), AccessKey: k.ID(), Active: false},
+		AccessKeyRemoved{By: by, SystemUser: u.ID(), AccessKey: k.ID(), Name: k.Name()},
+	}
+	if got := u.Events()[1:]; !reflect.DeepEqual(got, want) {
+		t.Errorf("events =\n%#v\nwant\n%#v", got, want)
+	}
+
+	if restored := RestoreSystemUser(SystemUserSnapshot{ID: u.ID(), Name: u.Name(), Owner: u.Owner()}); len(restored.Events()) != 0 {
+		t.Errorf("a restored system user has events: %v", restored.Events())
 	}
 }

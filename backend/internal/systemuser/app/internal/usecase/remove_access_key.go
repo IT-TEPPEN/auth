@@ -7,7 +7,6 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal"
-	"github.com/IT-TEPPEN/auth/internal/systemuser/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/systemuser/domain"
 )
 
@@ -17,8 +16,6 @@ import (
 type RemoveAccessKeyUsecase struct{ deps RemoveAccessKeyDeps }
 
 type RemoveAccessKeyDeps struct {
-	TransactorPort       port.TransactorPort
-	AuditLogPort         port.AuditLogPort
 	SystemUserRepository domain.SystemUserRepository
 	// Now defaults to microsecondNow; tests replace it.
 	Now func() time.Time
@@ -45,30 +42,18 @@ func (u *RemoveAccessKeyUsecase) Run(ctx context.Context, input RemoveAccessKeyI
 	}
 	target := accessKeyTarget(input.AccessKeyID)
 
-	return u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
-		var accessKey *domain.AccessKey
-		if err := u.deps.SystemUserRepository.Update(ctx, id, func(systemUser *domain.SystemUser) error {
-			if !mayChange(input.Actor, systemUser) {
-				return audit.DenyWith(ErrNotAllowedRemoveKey, actionDeleteKey, target, map[string]any{"system_user_id": input.SystemUserID})
-			}
-
-			// The key is looked for only after the permission check, so that someone who may not change
-			// the system user learns nothing about its keys.
-			accessKeyID, err := domain.NewAccessKeyID(input.AccessKeyID)
-			if err != nil {
-				return domain.ErrAccessKeyNotFound
-			}
-			now := u.deps.Now()
-			if accessKey, err = systemUser.AccessKey(accessKeyID, now); err != nil {
-				return err
-			}
-			return systemUser.RemoveAccessKey(accessKeyID, now)
-		}); err != nil {
-			return err
+	return u.deps.SystemUserRepository.Update(ctx, id, func(systemUser *domain.SystemUser) error {
+		by, allowed := changerOf(input.Actor, systemUser)
+		if !allowed {
+			return audit.DenyWith(ErrNotAllowedRemoveKey, actionDeleteKey, target, map[string]any{"system_user_id": input.SystemUserID})
 		}
-		return u.deps.AuditLogPort.Record(ctx, audit.Event{
-			Actor: input.Actor.Audit(), Action: actionDeleteKey, Target: target, Result: audit.Success,
-			Details: map[string]any{"system_user_id": input.SystemUserID, "name": accessKey.Name().String()},
-		})
+
+		// The key is looked for only after the permission check, so that someone who may not change
+		// the system user learns nothing about its keys.
+		accessKeyID, err := domain.NewAccessKeyID(input.AccessKeyID)
+		if err != nil {
+			return domain.ErrAccessKeyNotFound
+		}
+		return systemUser.RemoveAccessKey(by, accessKeyID, u.deps.Now())
 	})
 }

@@ -7,7 +7,6 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal"
-	"github.com/IT-TEPPEN/auth/internal/systemuser/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/systemuser/domain"
 )
 
@@ -21,8 +20,6 @@ type RemoveManagerFromAllSystemUsersUsecase struct {
 }
 
 type RemoveManagerFromAllSystemUsersDeps struct {
-	TransactorPort       port.TransactorPort
-	AuditLogPort         port.AuditLogPort
 	SystemUserRepository domain.SystemUserRepository
 	// Now defaults to microsecondNow; tests replace it.
 	Now func() time.Time
@@ -52,36 +49,26 @@ func (u *RemoveManagerFromAllSystemUsersUsecase) Run(ctx context.Context, input 
 	}
 	details := map[string]any{"account_id": input.AccountID}
 
-	systemUserIDs := []string{}
-	err = u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
-		managed, err := u.deps.SystemUserRepository.List(ctx, domain.Filter{Manager: &account, Active: domain.Both, Deleted: domain.No})
-		if err != nil {
-			return err
-		}
-		for _, listed := range managed {
-			target := systemUserTarget(listed.ID().String())
-			if err := u.deps.SystemUserRepository.Update(ctx, listed.ID(), func(systemUser *domain.SystemUser) error {
-				if systemUser.IsDeleted() {
-					return ErrNotFound
-				}
-				if !mayChange(input.Actor, systemUser) {
-					return audit.DenyWith(ErrNotAllowedUpdate, actionRemoveManager, target, details)
-				}
-				return systemUser.RemoveManager(account, u.deps.Now())
-			}); err != nil {
-				return err
-			}
-			if err := u.deps.AuditLogPort.Record(ctx, audit.Event{
-				Actor: input.Actor.Audit(), Action: actionRemoveManager, Target: target, Result: audit.Success, Details: details,
-			}); err != nil {
-				return err
-			}
-			systemUserIDs = append(systemUserIDs, listed.ID().String())
-		}
-		return nil
-	})
+	managed, err := u.deps.SystemUserRepository.List(ctx, domain.Filter{Manager: &account, Active: domain.Both, Deleted: domain.No})
 	if err != nil {
 		return RemoveManagerFromAllSystemUsersOutput{}, err
+	}
+	systemUserIDs := []string{}
+	for _, listed := range managed {
+		target := systemUserTarget(listed.ID().String())
+		if err := u.deps.SystemUserRepository.Update(ctx, listed.ID(), func(systemUser *domain.SystemUser) error {
+			if systemUser.IsDeleted() {
+				return ErrNotFound
+			}
+			by, allowed := changerOf(input.Actor, systemUser)
+			if !allowed {
+				return audit.DenyWith(ErrNotAllowedUpdate, actionRemoveManager, target, details)
+			}
+			return systemUser.RemoveManager(by, account, u.deps.Now())
+		}); err != nil {
+			return RemoveManagerFromAllSystemUsersOutput{}, err
+		}
+		systemUserIDs = append(systemUserIDs, listed.ID().String())
 	}
 	return RemoveManagerFromAllSystemUsersOutput{SystemUserIDs: systemUserIDs}, nil
 }

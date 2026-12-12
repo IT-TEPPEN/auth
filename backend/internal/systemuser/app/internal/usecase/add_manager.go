@@ -17,8 +17,6 @@ import (
 type AddManagerUsecase struct{ deps AddManagerDeps }
 
 type AddManagerDeps struct {
-	TransactorPort       port.TransactorPort
-	AuditLogPort         port.AuditLogPort
 	SystemUserRepository domain.SystemUserRepository
 	AccountStatusPort    port.AccountStatusPort
 	// Now defaults to microsecondNow; tests replace it.
@@ -53,42 +51,30 @@ func (u *AddManagerUsecase) Run(ctx context.Context, input AddManagerInput) (_ A
 	details := map[string]any{"account_id": input.AccountID}
 
 	var systemUser *domain.SystemUser
-	err = u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
-		var added bool
-		if err := u.deps.SystemUserRepository.Update(ctx, id, func(found *domain.SystemUser) error {
-			systemUser = found
-			if systemUser.IsDeleted() {
-				return ErrNotFound
-			}
-			if !mayChange(input.Actor, systemUser) {
-				return audit.DenyWith(ErrNotAllowedUpdate, actionAddManager, target, details)
-			}
-
-			// The account is looked up only after the permission check, so that someone who may not
-			// change the system user learns nothing about accounts.
-			account, err := domain.NewAccountID(input.AccountID)
-			if err != nil {
-				return ErrManagerNotFound
-			}
-			active, err := u.deps.AccountStatusPort.IsActive(ctx, input.AccountID)
-			if err != nil {
-				return err
-			}
-			if !active {
-				return ErrManagerNotFound
-			}
-			added, err = systemUser.AddManager(account, u.deps.Now())
-			return err
-		}); err != nil {
-			return err
+	err = u.deps.SystemUserRepository.Update(ctx, id, func(found *domain.SystemUser) error {
+		systemUser = found
+		if systemUser.IsDeleted() {
+			return ErrNotFound
+		}
+		by, allowed := changerOf(input.Actor, systemUser)
+		if !allowed {
+			return audit.DenyWith(ErrNotAllowedUpdate, actionAddManager, target, details)
 		}
 
-		if !added {
-			return nil
+		// The account is looked up only after the permission check, so that someone who may not
+		// change the system user learns nothing about accounts.
+		account, err := domain.NewAccountID(input.AccountID)
+		if err != nil {
+			return ErrManagerNotFound
 		}
-		return u.deps.AuditLogPort.Record(ctx, audit.Event{
-			Actor: input.Actor.Audit(), Action: actionAddManager, Target: target, Result: audit.Success, Details: details,
-		})
+		active, err := u.deps.AccountStatusPort.IsActive(ctx, input.AccountID)
+		if err != nil {
+			return err
+		}
+		if !active {
+			return ErrManagerNotFound
+		}
+		return systemUser.AddManager(by, account, u.deps.Now())
 	})
 	if err != nil {
 		return AddManagerOutput{}, err

@@ -88,53 +88,53 @@ func newUsecasesWithAccounts(t *testing.T) (*systemUserUsecases, *clock, *auditt
 	db := database.NewDB(pool)
 	log := &audittest.Log{}
 	accountStatus := &fakeAccountStatus{deactivated: map[int64]bool{10: true}}
-	repository := infra.NewPostgresSystemUserRepository(db)
+	repository := infra.NewPostgresSystemUserRepository(db, log)
 	usecases := &systemUserUsecases{
 		ListSystemUsersUsecase: app.NewListSystemUsersUsecase(app.ListSystemUsersDeps{SystemUserRepository: repository}),
 		GetSystemUserUsecase:   app.NewGetSystemUserUsecase(app.GetSystemUserDeps{SystemUserRepository: repository, Now: c.Now}),
 		CreateSystemUserUsecase: app.NewCreateSystemUserUsecase(app.CreateSystemUserDeps{
-			TransactorPort: db, AuditLogPort: log, SystemUserRepository: repository, Now: c.Now,
+			SystemUserRepository: repository, Now: c.Now,
 		}),
 		RenameSystemUserUsecase: app.NewRenameSystemUserUsecase(app.RenameSystemUserDeps{
-			TransactorPort: db, AuditLogPort: log, SystemUserRepository: repository, Now: c.Now,
+			SystemUserRepository: repository, Now: c.Now,
 		}),
 		AddApplicationURLsUsecase: app.NewAddApplicationURLsUsecase(app.AddApplicationURLsDeps{
-			TransactorPort: db, AuditLogPort: log, SystemUserRepository: repository, Now: c.Now,
+			SystemUserRepository: repository, Now: c.Now,
 		}),
 		RemoveApplicationURLsUsecase: app.NewRemoveApplicationURLsUsecase(app.RemoveApplicationURLsDeps{
-			TransactorPort: db, AuditLogPort: log, SystemUserRepository: repository, Now: c.Now,
+			SystemUserRepository: repository, Now: c.Now,
 		}),
 		DeleteSystemUserUsecase: app.NewDeleteSystemUserUsecase(app.DeleteSystemUserDeps{
-			TransactorPort: db, AuditLogPort: log, SystemUserRepository: repository, Now: c.Now,
+			SystemUserRepository: repository, Now: c.Now,
 		}),
 		SetSystemUserActiveUsecase: app.NewSetSystemUserActiveUsecase(app.SetSystemUserActiveDeps{
-			TransactorPort: db, AuditLogPort: log, SystemUserRepository: repository, Now: c.Now,
+			SystemUserRepository: repository, Now: c.Now,
 		}),
 		AddManagerUsecase: app.NewAddManagerUsecase(app.AddManagerDeps{
-			TransactorPort: db, AuditLogPort: log, SystemUserRepository: repository, AccountStatusPort: accountStatus, Now: c.Now,
+			SystemUserRepository: repository, AccountStatusPort: accountStatus, Now: c.Now,
 		}),
 		RemoveManagerUsecase: app.NewRemoveManagerUsecase(app.RemoveManagerDeps{
-			TransactorPort: db, AuditLogPort: log, SystemUserRepository: repository, AccountStatusPort: accountStatus, Now: c.Now,
+			SystemUserRepository: repository, AccountStatusPort: accountStatus, Now: c.Now,
 		}),
 		ListAccessKeysUsecase: app.NewListAccessKeysUsecase(app.ListAccessKeysDeps{SystemUserRepository: repository, Now: c.Now}),
 		GetAccessKeyUsecase:   app.NewGetAccessKeyUsecase(app.GetAccessKeyDeps{SystemUserRepository: repository, Now: c.Now}),
 		IssueAccessKeyUsecase: app.NewIssueAccessKeyUsecase(app.IssueAccessKeyDeps{
-			TransactorPort: db, AuditLogPort: log, SystemUserRepository: repository, Now: c.Now,
+			SystemUserRepository: repository, Now: c.Now,
 		}),
 		SetAccessKeyActiveUsecase: app.NewSetAccessKeyActiveUsecase(app.SetAccessKeyActiveDeps{
-			TransactorPort: db, AuditLogPort: log, SystemUserRepository: repository, Now: c.Now,
+			SystemUserRepository: repository, Now: c.Now,
 		}),
 		RemoveAccessKeyUsecase: app.NewRemoveAccessKeyUsecase(app.RemoveAccessKeyDeps{
-			TransactorPort: db, AuditLogPort: log, SystemUserRepository: repository, Now: c.Now,
+			SystemUserRepository: repository, Now: c.Now,
 		}),
 		ListSolelyManagedSystemUsersUsecase: app.NewListSolelyManagedSystemUsersUsecase(app.ListSolelyManagedSystemUsersDeps{
 			SystemUserRepository: repository, AccountStatusPort: accountStatus,
 		}),
 		DeleteSystemUserWithAccessKeysUsecase: app.NewDeleteSystemUserWithAccessKeysUsecase(app.DeleteSystemUserWithAccessKeysDeps{
-			TransactorPort: db, AuditLogPort: log, SystemUserRepository: repository, Now: c.Now,
+			SystemUserRepository: repository, Now: c.Now,
 		}),
 		RemoveManagerFromAllSystemUsersUsecase: app.NewRemoveManagerFromAllSystemUsersUsecase(app.RemoveManagerFromAllSystemUsersDeps{
-			TransactorPort: db, AuditLogPort: log, SystemUserRepository: repository, Now: c.Now,
+			SystemUserRepository: repository, Now: c.Now,
 		}),
 		AuthenticateAccessKeyUsecase: app.NewAuthenticateAccessKeyUsecase(app.AuthenticateAccessKeyDeps{
 			SystemUserRepository: repository, Now: c.Now,

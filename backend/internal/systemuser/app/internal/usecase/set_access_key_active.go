@@ -7,7 +7,6 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal"
-	"github.com/IT-TEPPEN/auth/internal/systemuser/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/systemuser/domain"
 )
 
@@ -18,8 +17,6 @@ import (
 type SetAccessKeyActiveUsecase struct{ deps SetAccessKeyActiveDeps }
 
 type SetAccessKeyActiveDeps struct {
-	TransactorPort       port.TransactorPort
-	AuditLogPort         port.AuditLogPort
 	SystemUserRepository domain.SystemUserRepository
 	// Now defaults to microsecondNow; tests replace it.
 	Now func() time.Time
@@ -52,44 +49,27 @@ func (u *SetAccessKeyActiveUsecase) Run(ctx context.Context, input SetAccessKeyA
 	target := accessKeyTarget(input.AccessKeyID)
 
 	var accessKey *domain.AccessKey
-	err = u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
-		var before bool
-		if err := u.deps.SystemUserRepository.Update(ctx, id, func(systemUser *domain.SystemUser) error {
-			if !mayChange(input.Actor, systemUser) {
-				return audit.DenyWith(ErrNotAllowedUpdateKey, actionUpdateKey, target, map[string]any{"system_user_id": input.SystemUserID})
-			}
-
-			// The key is looked for only after the permission check, so that someone who may not change
-			// the system user learns nothing about its keys.
-			accessKeyID, err := domain.NewAccessKeyID(input.AccessKeyID)
-			if err != nil {
-				return domain.ErrAccessKeyNotFound
-			}
-			now := u.deps.Now()
-			if accessKey, err = systemUser.AccessKey(accessKeyID, now); err != nil {
-				return err
-			}
-			before = accessKey.IsActive()
-			if input.Active == nil {
-				return nil
-			}
-			accessKey, err = systemUser.SetAccessKeyActive(accessKeyID, *input.Active, now)
-			return err
-		}); err != nil {
-			return err
+	err = u.deps.SystemUserRepository.Update(ctx, id, func(systemUser *domain.SystemUser) error {
+		by, allowed := changerOf(input.Actor, systemUser)
+		if !allowed {
+			return audit.DenyWith(ErrNotAllowedUpdateKey, actionUpdateKey, target, map[string]any{"system_user_id": input.SystemUserID})
 		}
 
-		after := accessKey.IsActive()
-		if before == after {
+		// The key is looked for only after the permission check, so that someone who may not change
+		// the system user learns nothing about its keys.
+		accessKeyID, err := domain.NewAccessKeyID(input.AccessKeyID)
+		if err != nil {
+			return domain.ErrAccessKeyNotFound
+		}
+		now := u.deps.Now()
+		if accessKey, err = systemUser.AccessKey(accessKeyID, now); err != nil {
+			return err
+		}
+		if input.Active == nil {
 			return nil
 		}
-		return u.deps.AuditLogPort.Record(ctx, audit.Event{
-			Actor: input.Actor.Audit(), Action: actionUpdateKey, Target: target, Result: audit.Success,
-			Details: map[string]any{
-				"system_user_id": input.SystemUserID,
-				"before":         map[string]any{"is_active": before}, "after": map[string]any{"is_active": after},
-			},
-		})
+		accessKey, err = systemUser.SetAccessKeyActive(by, accessKeyID, *input.Active, now)
+		return err
 	})
 	if err != nil {
 		return SetAccessKeyActiveOutput{}, err
