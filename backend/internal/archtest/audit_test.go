@@ -34,7 +34,7 @@ var auditExempt = map[string]string{
 
 // recordingRepositories write the audit record of a change themselves, in the same transaction: the
 // aggregate's events become audit events (an event without one fails the write).
-var recordingRepositories = map[string]bool{"SystemUserRepository": true, "SiteRepository": true}
+var recordingRepositories = map[string]bool{"SystemUserRepository": true, "SiteRepository": true, "OrganizationRepository": true}
 
 type auditUse struct{ writes, records bool }
 

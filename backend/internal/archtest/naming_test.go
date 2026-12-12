@@ -23,21 +23,6 @@ import (
 // are those of namingViolations. Entries that no longer apply fail the test, so that the list
 // shrinks with each rename.
 var namingPending = map[string]string{
-
-	// organization
-	"deps organization.Deps.Audit":         "docs/naming-migration.md の organization で移る",
-	"deps organization.Deps.History":       "docs/naming-migration.md の organization で移る",
-	"deps organization.Deps.Members":       "docs/naming-migration.md の organization で移る",
-	"deps organization.Deps.Organizations": "docs/naming-migration.md の organization で移る",
-	"deps organization.Deps.Tx":            "docs/naming-migration.md の organization で移る",
-	"holder organization.Service.d":        "docs/naming-migration.md の organization で移る",
-	"port organization.AuditLog":           "docs/naming-migration.md の organization で移る",
-	"port organization.Locker":             "docs/naming-migration.md の organization で移る",
-	"port organization.MemberReader":       "docs/naming-migration.md の organization で移る",
-	"port organization.NameHistory":        "docs/naming-migration.md の organization で移る",
-	"port organization.Transactor":         "docs/naming-migration.md の organization で移る",
-	"repository organization.Repository":   "docs/naming-migration.md の organization で移る",
-
 	// audit
 	"deps audit.Deps.Audit":       "docs/naming-migration.md の audit で移る",
 	"deps audit.Deps.Events":      "docs/naming-migration.md の audit で移る",

@@ -3,6 +3,7 @@ package model
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"testing"
 
 	"github.com/IT-TEPPEN/auth/internal/organization/domain/internal/value"
@@ -13,6 +14,8 @@ func id(n int64) value.ID { return value.RestoreID(n) }
 func ptr(n int64) *value.ID { v := id(n); return &v }
 
 func name(s string) value.Name { return value.RestoreName(s) }
+
+var by, _ = value.NewAccountID(9)
 
 func ids(orgs []*Organization) string {
 	out := make([]int64, len(orgs))
@@ -79,37 +82,38 @@ func TestAdd(t *testing.T) {
 	}
 	for _, c := range cases {
 		h := tree()
-		o, err := h.Add(id(10), name(c.org), c.parent)
+		o, err := h.Add(id(10), name(c.org), c.parent, by)
 		if !errors.Is(err, c.want) {
 			t.Errorf("%s: err = %v, want %v", c.name, err, c.want)
 			continue
 		}
-		added, _ := h.PendingChanges()
-		if c.want == nil && (h.Find(id(10)) != o || len(added) != 1) {
-			t.Errorf("%s: not added", c.name)
+		events := h.Events()
+		if c.want == nil && (h.Find(id(10)) != o ||
+			!reflect.DeepEqual(events, []Event{OrganizationAdded{By: by, Organization: id(10), Name: name(c.org), Parent: c.parent}})) {
+			t.Errorf("%s: not added: %+v", c.name, events)
 		}
-		if c.want != nil && len(added) != 0 {
+		if c.want != nil && len(events) != 0 {
 			t.Errorf("%s: a failed Add was recorded", c.name)
 		}
 	}
 	h := tree()
-	if _, err := h.Add(value.ID{}, name("x"), nil); !errors.Is(err, value.ErrInvalidID) {
+	if _, err := h.Add(value.ID{}, name("x"), nil, by); !errors.Is(err, value.ErrInvalidID) {
 		t.Errorf("zero ID: %v", err)
 	}
 }
 
 func TestRemove(t *testing.T) {
 	h := tree()
-	if err := h.Remove(id(2)); !errors.Is(err, ErrHasChildren) {
+	if err := h.Remove(id(2), by); !errors.Is(err, ErrHasChildren) {
 		t.Fatalf("with a child: %v", err)
 	}
-	if err := h.Remove(id(4)); err != nil {
+	if err := h.Remove(id(4), by); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.Remove(id(2)); err != nil {
+	if err := h.Remove(id(2), by); err != nil {
 		t.Errorf("after its child was removed: %v", err)
 	}
-	if err := h.Remove(id(2)); !errors.Is(err, ErrNotFound) {
+	if err := h.Remove(id(2), by); !errors.Is(err, ErrNotFound) {
 		t.Errorf("twice: %v", err)
 	}
 	sub, _ := h.Subtree(id(1))
@@ -117,11 +121,18 @@ func TestRemove(t *testing.T) {
 		t.Errorf("Subtree after removal = %s", got)
 	}
 	// A removed organization frees its name for a new sibling.
-	if _, err := h.Add(id(10), name("課A"), ptr(1)); err != nil {
+	if _, err := h.Add(id(10), name("課A"), ptr(1), by); err != nil {
 		t.Errorf("reusing a removed name: %v", err)
 	}
-	_, removed := h.PendingChanges()
-	if fmt.Sprint(removed) != fmt.Sprint([]value.ID{id(4), id(2)}) {
-		t.Errorf("removed = %v", removed)
+	want := []Event{
+		OrganizationRemoved{By: by, Organization: id(4), Name: name("チーム")},
+		OrganizationRemoved{By: by, Organization: id(2), Name: name("課A")},
+		OrganizationAdded{By: by, Organization: id(10), Name: name("課A"), Parent: ptr(1)},
+	}
+	if got := h.Events(); !reflect.DeepEqual(got, want) {
+		t.Errorf("events = %+v", got)
+	}
+	if got := tree().Events(); len(got) != 0 {
+		t.Errorf("restored hierarchy has events: %+v", got)
 	}
 }

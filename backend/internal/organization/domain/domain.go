@@ -14,6 +14,7 @@ type (
 	Name            = value.Name
 	Kind            = value.Kind
 	ValidationError = value.ValidationError
+	AccountID       = value.AccountID
 )
 
 const (
@@ -21,11 +22,16 @@ const (
 	KindTooLong  = value.KindTooLong
 )
 
-var ErrInvalidID = value.ErrInvalidID
+var (
+	ErrInvalidID        = value.ErrInvalidID
+	ErrInvalidAccountID = value.ErrInvalidAccountID
+)
 
 func NewID(v int64) (ID, error) { return value.NewID(v) }
 
 func NewName(s string) (Name, error) { return value.NewName(s) }
+
+func NewAccountID(v int64) (AccountID, error) { return value.NewAccountID(v) }
 
 // The aggregate (internal/model)
 
@@ -33,6 +39,10 @@ type (
 	Hierarchy    = model.Hierarchy
 	Organization = model.Organization
 	Snapshot     = model.Snapshot
+
+	Event               = model.Event
+	OrganizationAdded   = model.OrganizationAdded
+	OrganizationRemoved = model.OrganizationRemoved
 )
 
 var (
@@ -52,4 +62,4 @@ func RestoreHierarchy(saved []Snapshot) *Hierarchy { return model.RestoreHierarc
 
 // Repositories (internal/repository)
 
-type Repository = repository.Repository
+type OrganizationRepository = repository.OrganizationRepository
