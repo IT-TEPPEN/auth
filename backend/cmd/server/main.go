@@ -150,7 +150,10 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	members.accounts = accounts
 
 	systemUserUsecases := newSystemUserUsecases(db, auditLog, accountReader{accounts: accounts})
-	managed.usecases = systemUserUsecases
+	managed.listSolelyManagedSystemUsersUsecase = systemUserUsecases.listSolelyManagedSystemUsersUsecase
+	managed.setSystemUserActiveUsecase = systemUserUsecases.httpUsecases.SetSystemUserActiveUsecase
+	managed.deleteSystemUserWithAccessKeysUsecase = systemUserUsecases.deleteSystemUserWithAccessKeysUsecase
+	managed.removeManagerFromAllSystemUsersUsecase = systemUserUsecases.removeManagerFromAllSystemUsersUsecase
 
 	tc := cfg.Token
 	accessKeys := sessioninfra.NewKeys(pool, sessioninfra.AccessToken, tc.KeyLifespan, tc.AccessTokenLifetime)
@@ -168,7 +171,10 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		Listings:      sessionRepo,
 		Applications:  sessiondomain.NewApplicationAllowlist(tc.AllowedApplicationHosts),
 
-		SystemUsers:     systemUserDirectory{usecases: systemUserUsecases},
+		SystemUsers: systemUserDirectory{
+			authenticateAccessKeyUsecase: systemUserUsecases.authenticateAccessKeyUsecase,
+			getSystemUserUsecase:         systemUserUsecases.httpUsecases.GetSystemUserUsecase,
+		},
 		TemporaryTokens: temporaryTokens,
 	})
 	revoker.sessions = sessions
@@ -195,7 +201,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		Events: auditinfra.NewReader(db), Audit: auditLog, Users: userDirectory{accounts: accounts},
 	})
 	return newRouter(cfg, services{
-		accounts: accounts, sessions: sessions, organizations: organizations, sites: sites, systemUserUsecases: systemUserUsecases,
+		accounts: accounts, sessions: sessions, organizations: organizations, sites: sites, systemUserHTTPUsecases: systemUserUsecases.httpUsecases,
 		auditEvents: auditEvents, auditLog: auditLog,
 		listSigningKeysUsecase: sessionapp.NewListSigningKeysUsecase(sessionapp.ListSigningKeysDeps{SigningKeyRepository: sessioninfra.NewSigningKeyRepository(db)}),
 	}), nil
@@ -209,7 +215,7 @@ type services struct {
 	auditEvents   *auditapp.Service
 	auditLog      httpx.AuditLog
 
-	systemUserUsecases     systemuserhttp.Usecases
+	systemUserHTTPUsecases systemuserhttp.Usecases
 	listSigningKeysUsecase *sessionapp.ListSigningKeysUsecase
 }
 
@@ -227,7 +233,7 @@ func newRouter(cfg config.Config, s services) http.Handler {
 	auditHandler.Register(api)
 	v2 := api.Group("/v2")
 	sessionHandler.RegisterV2(v2)
-	systemuserhttp.NewHandler(s.systemUserUsecases, sessionHandler.RequireSignIn()).Register(v2)
+	systemuserhttp.NewHandler(s.systemUserHTTPUsecases, sessionHandler.RequireSignIn()).Register(v2)
 	// New APIs go under /api/v3 (ADR-018).
 	v3 := api.Group("/v3")
 	auditHandler.RegisterV3(v3)
