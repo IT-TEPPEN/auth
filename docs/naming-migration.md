@@ -102,18 +102,8 @@ ADR-007 の「名前の付け方」に合わせて、今の名前をどう変え
           token.StandardAccessTokens → StandardAccessTokenJWTCodec
 ```
 
-## systemuser
-
-```
- domain   Repository             → SystemUserRepository
- port     Accounts               → AccountStatusPort（要相談：アカウントが止まっていないかを調べる口）
- Deps     SystemUsers            → SystemUserRepository
-          Accounts               → AccountStatusPort
- infra    postgres.SystemUsers   → PostgresSystemUserRepository
-```
-
 ## 進め方
 
 1. この文書（ルールと一覧）を決める。
 2. （済み）archtest に入れる（`internal/archtest/naming_test.go`）：`...Deps` のフィールド名が型の名前と同じこと、ユースケースの道具のフィールドが `deps` であること、リポジトリの名前が `Repository` で終わること、ポートの名前が `Port` で終わること。まだ移っていないものは `namingPending` に入れてあり、移るたびに消す（消し忘れるとテストが落ちる）。
-3. コンテキストごとに名前を変える（1 つの PR に 1 つのコンテキスト）。小さいものから：site（済み）→ systemuser → organization → audit → account → session。
+3. コンテキストごとに名前を変える（1 つの PR に 1 つのコンテキスト）。小さいものから：site（済み）→ systemuser（済み）→ organization → audit → account → session。

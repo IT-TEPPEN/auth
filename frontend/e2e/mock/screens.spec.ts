@@ -21,9 +21,9 @@ test("an admin reads the audit log and downloads it as CSV", async ({ page }) =>
   await page.getByRole("link", { name: "監査ログ" }).click();
   await expect(page.getByText("users:deactivate")).toBeVisible();
 
-  await page.getByPlaceholder("言葉で探す、または列を選ぶ").click();
+  await page.getByPlaceholder("列を選んで絞り込む").click();
   await page.locator('[id="teppen:react-ui:select-box:option:result"]').click();
-  await page.getByLabel("失敗").check();
+  await page.getByRole("radio", { name: "失敗" }).check();
   await page.getByRole("button", { name: "追加" }).click();
   await expect(page.getByText("失敗（incorrect_password）")).toBeVisible();
   await expect(page.getByText("users:deactivate")).toBeHidden();

@@ -25,37 +25,37 @@ func managerIDs(u *domain.SystemUser) []int64 {
 // A manager other than the owner may change the system user (ADR-013).
 func TestManagersMayChange(t *testing.T) {
 	ctx := context.Background()
-	svc, _ := newService(t)
-	id := create(t, svc, "batch").ID().String()
+	service, _ := newService(t)
+	id := create(t, service, "batch").ID().String()
 
-	if _, err := svc.Rename(ctx, other, id, "x"); !errors.Is(err, app.ErrNotAllowedUpdate) {
+	if _, err := service.Rename(ctx, other, id, "x"); !errors.Is(err, app.ErrNotAllowedUpdate) {
 		t.Fatalf("before becoming a manager: %v", err)
 	}
-	d, err := svc.AddManager(ctx, owner, id, other.AccountID())
+	d, err := service.AddManager(ctx, owner, id, other.AccountID())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := managerIDs(d.SystemUser); !slices.Equal(got, []int64{7, 8}) {
 		t.Errorf("managers = %v", got)
 	}
-	if _, err := svc.Rename(ctx, other, id, "renamed"); err != nil {
+	if _, err := service.Rename(ctx, other, id, "renamed"); err != nil {
 		t.Errorf("a manager renames: %v", err)
 	}
 
 	// The owner removes themselves; owner_id stays and the owner can no longer change it.
-	d, err = svc.RemoveManager(ctx, owner, id, owner.AccountID())
+	d, err = service.RemoveManager(ctx, owner, id, owner.AccountID())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := managerIDs(d.SystemUser); !slices.Equal(got, []int64{8}) || d.SystemUser.Owner().Int64() != 7 {
 		t.Errorf("after the owner leaves: managers %v, owner %v", got, d.SystemUser.Owner())
 	}
-	if _, err := svc.Rename(ctx, owner, id, "again"); !errors.Is(err, app.ErrNotAllowedUpdate) {
+	if _, err := service.Rename(ctx, owner, id, "again"); !errors.Is(err, app.ErrNotAllowedUpdate) {
 		t.Errorf("the former manager renames: %v", err)
 	}
 
 	// Read back from the database.
-	got, err := svc.Get(ctx, id)
+	got, err := service.Get(ctx, id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,21 +66,24 @@ func TestManagersMayChange(t *testing.T) {
 
 func TestManagerChangesAreRefused(t *testing.T) {
 	ctx := context.Background()
-	svc, _ := newService(t)
-	id := create(t, svc, "batch").ID().String()
+	service, _ := newService(t)
+	id := create(t, service, "batch").ID().String()
 
 	cases := []struct {
 		name string
 		do   func() error
 		want error
 	}{
-		{"not a manager adds", func() error { _, err := svc.AddManager(ctx, other, id, other.AccountID()); return err }, app.ErrNotAllowedUpdate},
-		{"unknown account", func() error { _, err := svc.AddManager(ctx, owner, id, 99); return err }, app.ErrManagerNotFound},
-		{"deactivated account", func() error { _, err := svc.AddManager(ctx, owner, id, 10); return err }, app.ErrManagerNotFound},
-		{"invalid account", func() error { _, err := svc.AddManager(ctx, owner, id, 0); return err }, app.ErrManagerNotFound},
-		{"last manager", func() error { _, err := svc.RemoveManager(ctx, owner, id, owner.AccountID()); return err }, domain.ErrLastManager},
-		{"not a manager is removed", func() error { _, err := svc.RemoveManager(ctx, owner, id, other.AccountID()); return err }, domain.ErrNotManager},
-		{"unknown system user", func() error { _, err := svc.AddManager(ctx, admin, "sysuser-nothere", other.AccountID()); return err }, app.ErrNotFound},
+		{"not a manager adds", func() error { _, err := service.AddManager(ctx, other, id, other.AccountID()); return err }, app.ErrNotAllowedUpdate},
+		{"unknown account", func() error { _, err := service.AddManager(ctx, owner, id, 99); return err }, app.ErrManagerNotFound},
+		{"deactivated account", func() error { _, err := service.AddManager(ctx, owner, id, 10); return err }, app.ErrManagerNotFound},
+		{"invalid account", func() error { _, err := service.AddManager(ctx, owner, id, 0); return err }, app.ErrManagerNotFound},
+		{"last manager", func() error { _, err := service.RemoveManager(ctx, owner, id, owner.AccountID()); return err }, domain.ErrLastManager},
+		{"not a manager is removed", func() error { _, err := service.RemoveManager(ctx, owner, id, other.AccountID()); return err }, domain.ErrNotManager},
+		{"unknown system user", func() error {
+			_, err := service.AddManager(ctx, admin, "sysuser-nothere", other.AccountID())
+			return err
+		}, app.ErrNotFound},
 	}
 	for _, c := range cases {
 		if err := c.do(); !errors.Is(err, c.want) {
@@ -92,18 +95,18 @@ func TestManagerChangesAreRefused(t *testing.T) {
 // Only deactivated managers would be left: no one could manage the system user (ADR-013).
 func TestRemovingTheLastActiveManagerIsRefused(t *testing.T) {
 	ctx := context.Background()
-	svc, _, _, acc := newServiceWithAccounts(t)
-	id := create(t, svc, "batch").ID().String()
-	if _, err := svc.AddManager(ctx, owner, id, other.AccountID()); err != nil {
+	service, _, _, accountStatus := newServiceWithAccounts(t)
+	id := create(t, service, "batch").ID().String()
+	if _, err := service.AddManager(ctx, owner, id, other.AccountID()); err != nil {
 		t.Fatal(err)
 	}
-	acc.deactivate(other.AccountID())
+	accountStatus.deactivate(other.AccountID())
 
-	if _, err := svc.RemoveManager(ctx, owner, id, owner.AccountID()); !errors.Is(err, app.ErrNoActiveManagerLeft) {
+	if _, err := service.RemoveManager(ctx, owner, id, owner.AccountID()); !errors.Is(err, app.ErrNoActiveManagerLeft) {
 		t.Errorf("removing the only active manager: %v", err)
 	}
 	// The deactivated manager may be removed: an active one stays.
-	d, err := svc.RemoveManager(ctx, owner, id, other.AccountID())
+	d, err := service.RemoveManager(ctx, owner, id, other.AccountID())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,21 +117,21 @@ func TestRemovingTheLastActiveManagerIsRefused(t *testing.T) {
 
 func TestManagerChangesAreAudited(t *testing.T) {
 	ctx := context.Background()
-	svc, _, log := newServiceAndLog(t)
-	id := create(t, svc, "batch").ID().String()
+	service, _, log := newServiceAndLog(t)
+	id := create(t, service, "batch").ID().String()
 
-	if _, err := svc.AddManager(ctx, owner, id, other.AccountID()); err != nil {
+	if _, err := service.AddManager(ctx, owner, id, other.AccountID()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.AddManager(ctx, owner, id, other.AccountID()); err != nil { // unchanged: not recorded
+	if _, err := service.AddManager(ctx, owner, id, other.AccountID()); err != nil { // unchanged: not recorded
 		t.Fatal(err)
 	}
-	if _, err := svc.RemoveManager(ctx, admin, id, other.AccountID()); err != nil {
+	if _, err := service.RemoveManager(ctx, admin, id, other.AccountID()); err != nil {
 		t.Fatal(err)
 	}
 
 	// Refusals are recorded by the HTTP layer from the audit.Denial.
-	_, err := svc.AddManager(ctx, other, id, other.AccountID())
+	_, err := service.AddManager(ctx, other, id, other.AccountID())
 	d := new(audit.Denial)
 	if !errors.As(err, &d) || d.Action != "system_users:add_manager" || d.Target.ID != id || d.Details["account_id"] != int64(8) {
 		t.Errorf("denial = %+v (%v)", d, err)

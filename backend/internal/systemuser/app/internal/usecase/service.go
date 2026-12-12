@@ -19,30 +19,30 @@ import (
 )
 
 type Deps struct {
-	Tx          port.Transactor
-	Audit       port.AuditLog
-	SystemUsers domain.Repository
-	Accounts    port.Accounts
+	TransactorPort       port.TransactorPort
+	AuditLogPort         port.AuditLogPort
+	SystemUserRepository domain.SystemUserRepository
+	AccountStatusPort    port.AccountStatusPort
 	// Now defaults to time.Now in microseconds; tests replace it.
 	Now func() time.Time
 }
 
-type Service struct{ d Deps }
+type Service struct{ deps Deps }
 
-func NewService(d Deps) *Service {
-	if d.Now == nil {
+func NewService(deps Deps) *Service {
+	if deps.Now == nil {
 		// PostgreSQL keeps microseconds; truncating keeps responses equal to what is read back later.
-		d.Now = func() time.Time { return time.Now().Truncate(time.Microsecond) }
+		deps.Now = func() time.Time { return time.Now().Truncate(time.Microsecond) }
 	}
-	return &Service{d: d}
+	return &Service{deps: deps}
 }
 
-func mayChange(a principal.Principal, u *domain.SystemUser) bool {
-	if a.IsAdmin() {
+func mayChange(actor principal.Principal, systemUser *domain.SystemUser) bool {
+	if actor.IsAdmin() {
 		return true
 	}
-	id, err := domain.NewAccountID(a.AccountID())
-	return err == nil && u.IsManagedBy(id)
+	id, err := domain.NewAccountID(actor.AccountID())
+	return err == nil && systemUser.IsManagedBy(id)
 }
 
 // Detail is a system user with its keys that have not expired.
@@ -51,11 +51,11 @@ type Detail struct {
 	AccessKeys []*domain.AccessKey
 }
 
-func (s *Service) detail(u *domain.SystemUser, err error) (*Detail, error) {
+func (s *Service) detail(systemUser *domain.SystemUser, err error) (*Detail, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Detail{SystemUser: u, AccessKeys: u.AccessKeys(s.d.Now())}, nil
+	return &Detail{SystemUser: systemUser, AccessKeys: systemUser.AccessKeys(s.deps.Now())}, nil
 }
 
 // ListQuery is the list filter. An owner that is not a valid account ID matches nothing.
@@ -65,17 +65,17 @@ type ListQuery struct {
 	Deleted domain.TriState
 }
 
-func (s *Service) List(ctx context.Context, q ListQuery) (_ []*domain.SystemUser, err error) {
+func (s *Service) List(ctx context.Context, query ListQuery) (_ []*domain.SystemUser, err error) {
 	defer derrors.Wrap(&err, "systemuser.Service.List")
-	f := domain.Filter{Active: q.Active, Deleted: q.Deleted}
-	if q.Owner != nil {
-		owner, err := domain.NewAccountID(*q.Owner)
+	filter := domain.Filter{Active: query.Active, Deleted: query.Deleted}
+	if query.Owner != nil {
+		owner, err := domain.NewAccountID(*query.Owner)
 		if err != nil {
 			return nil, nil
 		}
-		f.Owner = &owner
+		filter.Owner = &owner
 	}
-	return s.d.SystemUsers.List(ctx, f)
+	return s.deps.SystemUserRepository.List(ctx, filter)
 }
 
 // Get returns deleted system users too.
@@ -87,37 +87,37 @@ func (s *Service) Get(ctx context.Context, id string) (_ *Detail, err error) {
 // AccessKeys returns the unexpired keys. As in the Python version, an unknown system user has none (not an error).
 func (s *Service) AccessKeys(ctx context.Context, id string) (_ []*domain.AccessKey, err error) {
 	defer derrors.Wrap(&err, "systemuser.Service.AccessKeys")
-	u, err := s.find(ctx, id, true)
+	systemUser, err := s.find(ctx, id, true)
 	if errors.Is(err, ErrNotFound) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	return u.AccessKeys(s.d.Now()), nil
+	return systemUser.AccessKeys(s.deps.Now()), nil
 }
 
 func (s *Service) AccessKey(ctx context.Context, id, keyID string) (_ *domain.AccessKey, err error) {
 	defer derrors.Wrap(&err, "systemuser.Service.AccessKey")
-	u, err := s.find(ctx, id, true)
+	systemUser, err := s.find(ctx, id, true)
 	if err != nil {
 		return nil, err
 	}
-	kid, err := domain.NewAccessKeyID(keyID)
+	accessKeyID, err := domain.NewAccessKeyID(keyID)
 	if err != nil {
 		return nil, domain.ErrAccessKeyNotFound
 	}
-	return u.AccessKey(kid, s.d.Now())
+	return systemUser.AccessKey(accessKeyID, s.deps.Now())
 }
 
 // Create checks the input before the name's uniqueness, as the Python version does.
 func (s *Service) Create(ctx context.Context, actor principal.Principal, name string, urls []string) (_ *Detail, err error) {
 	defer derrors.Wrap(&err, "systemuser.Service.Create")
-	n, err := domain.NewName(name)
+	systemUserName, err := domain.NewName(name)
 	if err != nil {
 		return nil, err
 	}
-	us, err := domain.NewApplicationURLs(urls)
+	applicationURLs, err := domain.NewApplicationURLs(urls)
 	if err != nil {
 		return nil, err
 	}
@@ -125,85 +125,85 @@ func (s *Service) Create(ctx context.Context, actor principal.Principal, name st
 	if err != nil {
 		return nil, err
 	}
-	var u *domain.SystemUser
-	err = s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		id, err := s.d.SystemUsers.NextID(ctx)
+	var systemUser *domain.SystemUser
+	err = s.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
+		id, err := s.deps.SystemUserRepository.NextID(ctx)
 		if err != nil {
 			return err
 		}
-		if err := s.checkName(ctx, n, id); err != nil {
+		if err := s.checkName(ctx, systemUserName, id); err != nil {
 			return err
 		}
-		if u, err = domain.NewSystemUser(id, n, owner, us, s.d.Now()); err != nil {
+		if systemUser, err = domain.NewSystemUser(id, systemUserName, owner, applicationURLs, s.deps.Now()); err != nil {
 			return err
 		}
-		if err := s.d.SystemUsers.Save(ctx, u); err != nil {
+		if err := s.deps.SystemUserRepository.Save(ctx, systemUser); err != nil {
 			return err
 		}
-		return s.d.Audit.Record(ctx, audit.Event{
+		return s.deps.AuditLogPort.Record(ctx, audit.Event{
 			Actor: actor.Audit(), Action: actionCreate, Target: systemUserTarget(id.String()), Result: audit.Success,
-			Details: map[string]any{"name": n.String(), "application_urls": urlStrings(u)},
+			Details: map[string]any{"name": systemUserName.String(), "application_urls": urlStrings(systemUser)},
 		})
 	})
-	return s.detail(u, err)
+	return s.detail(systemUser, err)
 }
 
 func (s *Service) Rename(ctx context.Context, actor principal.Principal, id, name string) (_ *Detail, err error) {
 	defer derrors.Wrap(&err, "systemuser.Service.Rename")
-	return s.detail(s.change(ctx, actor, id, updateOp(id), func(ctx context.Context, u *domain.SystemUser) (*audit.Event, error) {
-		n, err := domain.NewName(name)
+	return s.detail(s.change(ctx, actor, id, updateOp(id), func(ctx context.Context, systemUser *domain.SystemUser) (*audit.Event, error) {
+		systemUserName, err := domain.NewName(name)
 		if err != nil {
 			return nil, err
 		}
-		if err := s.checkName(ctx, n, u.ID()); err != nil {
+		if err := s.checkName(ctx, systemUserName, systemUser.ID()); err != nil {
 			return nil, err
 		}
-		before := u.Name().String()
-		if err := u.Rename(n, s.d.Now()); err != nil {
+		before := systemUser.Name().String()
+		if err := systemUser.Rename(systemUserName, s.deps.Now()); err != nil {
 			return nil, err
 		}
-		return changed(map[string]any{"name": before}, map[string]any{"name": u.Name().String()}), nil
+		return changed(map[string]any{"name": before}, map[string]any{"name": systemUser.Name().String()}), nil
 	}))
 }
 
 func (s *Service) AddApplicationURLs(ctx context.Context, actor principal.Principal, id string, urls []string) (_ *Detail, err error) {
 	defer derrors.Wrap(&err, "systemuser.Service.AddApplicationURLs")
-	return s.detail(s.change(ctx, actor, id, updateOp(id), func(_ context.Context, u *domain.SystemUser) (*audit.Event, error) {
-		us, err := domain.NewApplicationURLs(urls)
+	return s.detail(s.change(ctx, actor, id, updateOp(id), func(_ context.Context, systemUser *domain.SystemUser) (*audit.Event, error) {
+		applicationURLs, err := domain.NewApplicationURLs(urls)
 		if err != nil {
 			return nil, err
 		}
-		before := urlStrings(u)
-		if err := u.AddApplicationURLs(us, s.d.Now()); err != nil {
+		before := urlStrings(systemUser)
+		if err := systemUser.AddApplicationURLs(applicationURLs, s.deps.Now()); err != nil {
 			return nil, err
 		}
-		return changed(map[string]any{"application_urls": before}, map[string]any{"application_urls": urlStrings(u)}), nil
+		return changed(map[string]any{"application_urls": before}, map[string]any{"application_urls": urlStrings(systemUser)}), nil
 	}))
 }
 
 func (s *Service) RemoveApplicationURLs(ctx context.Context, actor principal.Principal, id string, urls []string) (_ *Detail, err error) {
 	defer derrors.Wrap(&err, "systemuser.Service.RemoveApplicationURLs")
-	return s.detail(s.change(ctx, actor, id, updateOp(id), func(_ context.Context, u *domain.SystemUser) (*audit.Event, error) {
-		us, err := domain.NewApplicationURLs(urls)
+	return s.detail(s.change(ctx, actor, id, updateOp(id), func(_ context.Context, systemUser *domain.SystemUser) (*audit.Event, error) {
+		applicationURLs, err := domain.NewApplicationURLs(urls)
 		if err != nil {
 			return nil, err
 		}
-		before := urlStrings(u)
-		if err := u.RemoveApplicationURLs(us, s.d.Now()); err != nil {
+		before := urlStrings(systemUser)
+		if err := systemUser.RemoveApplicationURLs(applicationURLs, s.deps.Now()); err != nil {
 			return nil, err
 		}
-		return changed(map[string]any{"application_urls": before}, map[string]any{"application_urls": urlStrings(u)}), nil
+		return changed(map[string]any{"application_urls": before}, map[string]any{"application_urls": urlStrings(systemUser)}), nil
 	}))
 }
 
 func (s *Service) Delete(ctx context.Context, actor principal.Principal, id string) (err error) {
 	defer derrors.Wrap(&err, "systemuser.Service.Delete")
 	op := operation{action: actionDelete, target: systemUserTarget(id), notAllowed: ErrNotAllowedDelete}
-	_, err = s.change(ctx, actor, id, op, func(_ context.Context, u *domain.SystemUser) (*audit.Event, error) {
-		if err := u.Delete(s.d.Now()); err != nil {
+	_, err = s.change(ctx, actor, id, op, func(_ context.Context, systemUser *domain.SystemUser) (*audit.Event, error) {
+		if err := systemUser.Delete(s.deps.Now()); err != nil {
 			return nil, err
 		}
-		return &audit.Event{Details: map[string]any{"name": u.Name().String()}}, nil
+		return &audit.Event{Details: map[string]any{"name": systemUser.Name().String()}}, nil
 	})
 	return err
 }
@@ -216,8 +216,8 @@ func (s *Service) SetActive(ctx context.Context, actor principal.Principal, id s
 	if active {
 		op.action = actionReactivate
 	}
-	return s.detail(s.change(ctx, actor, id, op, func(_ context.Context, u *domain.SystemUser) (*audit.Event, error) {
-		if changed, err := u.SetActive(active, s.d.Now()); err != nil || !changed {
+	return s.detail(s.change(ctx, actor, id, op, func(_ context.Context, systemUser *domain.SystemUser) (*audit.Event, error) {
+		if changed, err := systemUser.SetActive(active, s.deps.Now()); err != nil || !changed {
 			return nil, err
 		}
 		return &audit.Event{Details: map[string]any{
@@ -231,12 +231,12 @@ func (s *Service) SetActive(ctx context.Context, actor principal.Principal, id s
 func (s *Service) DeleteWithAccessKeys(ctx context.Context, actor principal.Principal, id string) (err error) {
 	defer derrors.Wrap(&err, "systemuser.Service.DeleteWithAccessKeys")
 	op := operation{action: actionDelete, target: systemUserTarget(id), notAllowed: ErrNotAllowedDelete}
-	_, err = s.change(ctx, actor, id, op, func(_ context.Context, u *domain.SystemUser) (*audit.Event, error) {
-		removed, err := u.DeleteWithAccessKeys(s.d.Now())
+	_, err = s.change(ctx, actor, id, op, func(_ context.Context, systemUser *domain.SystemUser) (*audit.Event, error) {
+		removed, err := systemUser.DeleteWithAccessKeys(s.deps.Now())
 		if err != nil {
 			return nil, err
 		}
-		return &audit.Event{Details: map[string]any{"name": u.Name().String(), "removed_access_keys": removed}}, nil
+		return &audit.Event{Details: map[string]any{"name": systemUser.Name().String(), "removed_access_keys": removed}}, nil
 	})
 	return err
 }
@@ -251,16 +251,16 @@ func (s *Service) RemoveManagerEverywhere(ctx context.Context, actor principal.P
 	if err != nil {
 		return nil, nil
 	}
-	managed, err := s.d.SystemUsers.List(ctx, domain.Filter{Manager: &account, Active: domain.Both, Deleted: domain.No})
+	managed, err := s.deps.SystemUserRepository.List(ctx, domain.Filter{Manager: &account, Active: domain.Both, Deleted: domain.No})
 	if err != nil {
 		return nil, err
 	}
 	ids := make([]string, 0, len(managed))
-	for _, m := range managed {
-		id := m.ID().String()
+	for _, managedSystemUser := range managed {
+		id := managedSystemUser.ID().String()
 		_, err := s.change(ctx, actor, id, managerOp(actionRemoveManager, id, accountID),
-			func(_ context.Context, u *domain.SystemUser) (*audit.Event, error) {
-				if err := u.RemoveManager(account, s.d.Now()); err != nil {
+			func(_ context.Context, systemUser *domain.SystemUser) (*audit.Event, error) {
+				if err := systemUser.RemoveManager(account, s.deps.Now()); err != nil {
 					return nil, err
 				}
 				return &audit.Event{Details: map[string]any{"account_id": accountID}}, nil
@@ -281,30 +281,30 @@ func (s *Service) SolelyManaged(ctx context.Context, accountID int64) (_ []*doma
 	if err != nil {
 		return nil, nil
 	}
-	managed, err := s.d.SystemUsers.List(ctx, domain.Filter{Manager: &account, Active: domain.Both, Deleted: domain.No})
+	managed, err := s.deps.SystemUserRepository.List(ctx, domain.Filter{Manager: &account, Active: domain.Both, Deleted: domain.No})
 	if err != nil {
 		return nil, err
 	}
-	var out []*domain.SystemUser
-	for _, u := range managed {
-		others, err := s.hasOtherActiveManager(ctx, u, account)
+	var solelyManaged []*domain.SystemUser
+	for _, systemUser := range managed {
+		others, err := s.hasOtherActiveManager(ctx, systemUser, account)
 		if err != nil {
 			return nil, err
 		}
 		if !others {
-			out = append(out, u)
+			solelyManaged = append(solelyManaged, systemUser)
 		}
 	}
-	return out, nil
+	return solelyManaged, nil
 }
 
 // hasOtherActiveManager leaves out the account itself, whose state may be changing in this transaction.
-func (s *Service) hasOtherActiveManager(ctx context.Context, u *domain.SystemUser, account domain.AccountID) (bool, error) {
-	for _, m := range u.Managers() {
-		if m == account {
+func (s *Service) hasOtherActiveManager(ctx context.Context, systemUser *domain.SystemUser, account domain.AccountID) (bool, error) {
+	for _, manager := range systemUser.Managers() {
+		if manager == account {
 			continue
 		}
-		active, err := s.d.Accounts.IsActive(ctx, m.Int64())
+		active, err := s.deps.AccountStatusPort.IsActive(ctx, manager.Int64())
 		if err != nil || active {
 			return active, err
 		}
@@ -316,19 +316,19 @@ func (s *Service) hasOtherActiveManager(ctx context.Context, u *domain.SystemUse
 func (s *Service) AddManager(ctx context.Context, actor principal.Principal, id string, accountID int64) (_ *Detail, err error) {
 	defer derrors.Wrap(&err, "systemuser.Service.AddManager")
 	op := managerOp(actionAddManager, id, accountID)
-	return s.detail(s.change(ctx, actor, id, op, func(ctx context.Context, u *domain.SystemUser) (*audit.Event, error) {
+	return s.detail(s.change(ctx, actor, id, op, func(ctx context.Context, systemUser *domain.SystemUser) (*audit.Event, error) {
 		account, err := domain.NewAccountID(accountID)
 		if err != nil {
 			return nil, ErrManagerNotFound
 		}
-		active, err := s.d.Accounts.IsActive(ctx, accountID)
+		active, err := s.deps.AccountStatusPort.IsActive(ctx, accountID)
 		if err != nil {
 			return nil, err
 		}
 		if !active {
 			return nil, ErrManagerNotFound
 		}
-		added, err := u.AddManager(account, s.d.Now())
+		added, err := systemUser.AddManager(account, s.deps.Now())
 		if err != nil || !added {
 			return nil, err
 		}
@@ -341,24 +341,24 @@ func (s *Service) AddManager(ctx context.Context, actor principal.Principal, id 
 func (s *Service) RemoveManager(ctx context.Context, actor principal.Principal, id string, accountID int64) (_ *Detail, err error) {
 	defer derrors.Wrap(&err, "systemuser.Service.RemoveManager")
 	op := managerOp(actionRemoveManager, id, accountID)
-	return s.detail(s.change(ctx, actor, id, op, func(ctx context.Context, u *domain.SystemUser) (*audit.Event, error) {
+	return s.detail(s.change(ctx, actor, id, op, func(ctx context.Context, systemUser *domain.SystemUser) (*audit.Event, error) {
 		account, err := domain.NewAccountID(accountID)
 		if err != nil {
 			return nil, domain.ErrNotManager
 		}
-		if err := u.RemoveManager(account, s.d.Now()); err != nil {
+		if err := systemUser.RemoveManager(account, s.deps.Now()); err != nil {
 			return nil, err
 		}
-		if err := s.checkActiveManager(ctx, u); err != nil {
+		if err := s.checkActiveManager(ctx, systemUser); err != nil {
 			return nil, err
 		}
 		return &audit.Event{Details: map[string]any{"account_id": accountID}}, nil
 	}))
 }
 
-func (s *Service) checkActiveManager(ctx context.Context, u *domain.SystemUser) error {
-	for _, m := range u.Managers() {
-		active, err := s.d.Accounts.IsActive(ctx, m.Int64())
+func (s *Service) checkActiveManager(ctx context.Context, systemUser *domain.SystemUser) error {
+	for _, manager := range systemUser.Managers() {
+		active, err := s.deps.AccountStatusPort.IsActive(ctx, manager.Int64())
 		if err != nil || active {
 			return err
 		}
@@ -380,17 +380,17 @@ type IssuedAccessKey struct {
 	Secret domain.AccessKeySecret
 }
 
-func (s *Service) IssueAccessKey(ctx context.Context, actor principal.Principal, id string, in AccessKeyInput) (_ *IssuedAccessKey, err error) {
+func (s *Service) IssueAccessKey(ctx context.Context, actor principal.Principal, id string, input AccessKeyInput) (_ *IssuedAccessKey, err error) {
 	defer derrors.Wrap(&err, "systemuser.Service.IssueAccessKey")
 	var issued *IssuedAccessKey
 	// The key has no ID until it is issued, so a refusal names the system user in the details.
 	op := operation{action: actionCreateKey, details: map[string]any{"system_user_id": id}, notAllowed: ErrNotAllowedIssueKey}
-	_, err = s.change(ctx, actor, id, op, func(ctx context.Context, u *domain.SystemUser) (*audit.Event, error) {
-		name, err := domain.NewAccessKeyName(in.Name)
+	_, err = s.change(ctx, actor, id, op, func(ctx context.Context, systemUser *domain.SystemUser) (*audit.Event, error) {
+		name, err := domain.NewAccessKeyName(input.Name)
 		if err != nil {
 			return nil, err
 		}
-		lifetime, err := domain.NewKeyLifetime(in.ExpiresIn, in.ExpiresInUnit)
+		lifetime, err := domain.NewKeyLifetime(input.ExpiresIn, input.ExpiresInUnit)
 		if err != nil {
 			return nil, err
 		}
@@ -402,21 +402,21 @@ func (s *Service) IssueAccessKey(ctx context.Context, actor principal.Principal,
 		if err != nil {
 			return nil, err
 		}
-		sec, err := domain.NewAccessKeySecret(random)
+		accessKeySecret, err := domain.NewAccessKeySecret(random)
 		if err != nil {
 			return nil, err
 		}
-		kid, err := s.d.SystemUsers.NextAccessKeyID(ctx)
+		accessKeyID, err := s.deps.SystemUserRepository.NextAccessKeyID(ctx)
 		if err != nil {
 			return nil, err
 		}
-		k, err := u.IssueAccessKey(kid, name, domain.NewDescription(in.Description), sec, creator, lifetime, s.d.Now())
+		accessKey, err := systemUser.IssueAccessKey(accessKeyID, name, domain.NewDescription(input.Description), accessKeySecret, creator, lifetime, s.deps.Now())
 		if err != nil {
 			return nil, err
 		}
-		issued = &IssuedAccessKey{Key: k, Secret: sec}
-		return &audit.Event{Target: accessKeyTarget(kid.String()), Details: map[string]any{
-			"system_user_id": id, "name": k.Name().String(), "expires_at": timeValue(k.ExpiresAt()),
+		issued = &IssuedAccessKey{Key: accessKey, Secret: accessKeySecret}
+		return &audit.Event{Target: accessKeyTarget(accessKeyID.String()), Details: map[string]any{
+			"system_user_id": id, "name": accessKey.Name().String(), "expires_at": timeValue(accessKey.ExpiresAt()),
 		}}, nil
 	})
 	return issued, err
@@ -428,24 +428,24 @@ func (s *Service) SetAccessKeyActive(ctx context.Context, actor principal.Princi
 	defer derrors.Wrap(&err, "systemuser.Service.SetAccessKeyActive")
 	var key *domain.AccessKey
 	op := keyOp(actionUpdateKey, id, keyID, ErrNotAllowedUpdateKey)
-	err = s.changeAny(ctx, actor, id, op, func(_ context.Context, u *domain.SystemUser) (*audit.Event, error) {
-		kid, err := domain.NewAccessKeyID(keyID)
+	err = s.changeAny(ctx, actor, id, op, func(_ context.Context, systemUser *domain.SystemUser) (*audit.Event, error) {
+		accessKeyID, err := domain.NewAccessKeyID(keyID)
 		if err != nil {
 			return nil, domain.ErrAccessKeyNotFound
 		}
-		now := s.d.Now()
-		if key, err = u.AccessKey(kid, now); err != nil || active == nil {
+		now := s.deps.Now()
+		if key, err = systemUser.AccessKey(accessKeyID, now); err != nil || active == nil {
 			return nil, err
 		}
 		before := key.IsActive()
-		if key, err = u.SetAccessKeyActive(kid, *active, now); err != nil {
+		if key, err = systemUser.SetAccessKeyActive(accessKeyID, *active, now); err != nil {
 			return nil, err
 		}
-		e := changed(map[string]any{"is_active": before}, map[string]any{"is_active": key.IsActive()})
-		if e != nil {
-			e.Details["system_user_id"] = id
+		event := changed(map[string]any{"is_active": before}, map[string]any{"is_active": key.IsActive()})
+		if event != nil {
+			event.Details["system_user_id"] = id
 		}
-		return e, nil
+		return event, nil
 	})
 	return key, err
 }
@@ -454,19 +454,19 @@ func (s *Service) SetAccessKeyActive(ctx context.Context, actor principal.Princi
 func (s *Service) RemoveAccessKey(ctx context.Context, actor principal.Principal, id, keyID string) (err error) {
 	defer derrors.Wrap(&err, "systemuser.Service.RemoveAccessKey")
 	op := keyOp(actionDeleteKey, id, keyID, ErrNotAllowedRemoveKey)
-	return s.changeAny(ctx, actor, id, op, func(_ context.Context, u *domain.SystemUser) (*audit.Event, error) {
-		kid, err := domain.NewAccessKeyID(keyID)
+	return s.changeAny(ctx, actor, id, op, func(_ context.Context, systemUser *domain.SystemUser) (*audit.Event, error) {
+		accessKeyID, err := domain.NewAccessKeyID(keyID)
 		if err != nil {
 			return nil, domain.ErrAccessKeyNotFound
 		}
-		k, err := u.AccessKey(kid, s.d.Now())
+		accessKey, err := systemUser.AccessKey(accessKeyID, s.deps.Now())
 		if err != nil {
 			return nil, err
 		}
-		if err := u.RemoveAccessKey(kid, s.d.Now()); err != nil {
+		if err := systemUser.RemoveAccessKey(accessKeyID, s.deps.Now()); err != nil {
 			return nil, err
 		}
-		return &audit.Event{Details: map[string]any{"system_user_id": id, "name": k.Name().String()}}, nil
+		return &audit.Event{Details: map[string]any{"system_user_id": id, "name": accessKey.Name().String()}}, nil
 	})
 }
 
@@ -474,33 +474,33 @@ func (s *Service) RemoveAccessKey(ctx context.Context, actor principal.Principal
 func (s *Service) Authenticate(ctx context.Context, rawKey string) (_ *domain.SystemUser, err error) {
 	defer derrors.Wrap(&err, "systemuser.Service.Authenticate")
 	hash := domain.HashAccessKey(rawKey)
-	u, err := s.d.SystemUsers.FindByAccessKey(ctx, hash)
+	systemUser, err := s.deps.SystemUserRepository.FindByAccessKey(ctx, hash)
 	if err != nil {
 		return nil, err
 	}
-	if u == nil {
+	if systemUser == nil {
 		return nil, domain.ErrInvalidAccessKey
 	}
-	if _, err := u.Authenticate(hash, s.d.Now()); err != nil {
+	if _, err := systemUser.Authenticate(hash, s.deps.Now()); err != nil {
 		return nil, err
 	}
-	return u, nil
+	return systemUser, nil
 }
 
 // find returns ErrNotFound for an unknown or malformed ID, and for a deleted system user unless withDeleted.
 func (s *Service) find(ctx context.Context, id string, withDeleted bool) (*domain.SystemUser, error) {
-	sid, err := domain.NewID(id)
+	systemUserID, err := domain.NewID(id)
 	if err != nil {
 		return nil, ErrNotFound
 	}
-	u, err := s.d.SystemUsers.Find(ctx, sid)
+	systemUser, err := s.deps.SystemUserRepository.Find(ctx, systemUserID)
 	if err != nil {
 		return nil, err
 	}
-	if u == nil || (!withDeleted && u.IsDeleted()) {
+	if systemUser == nil || (!withDeleted && systemUser.IsDeleted()) {
 		return nil, ErrNotFound
 	}
-	return u, nil
+	return systemUser, nil
 }
 
 // operation names a change for the permission check and the audit log.
@@ -532,19 +532,19 @@ func keyOp(action, id, keyID string, notAllowed error) operation {
 // The system user stays locked until the change is saved.
 func (s *Service) change(ctx context.Context, actor principal.Principal, id string, op operation,
 	fn func(context.Context, *domain.SystemUser) (*audit.Event, error)) (*domain.SystemUser, error) {
-	var out *domain.SystemUser
-	err := s.withLocked(ctx, actor, id, false, op, func(ctx context.Context, u *domain.SystemUser) (*audit.Event, error) {
-		e, err := fn(ctx, u)
+	var changedSystemUser *domain.SystemUser
+	err := s.withLocked(ctx, actor, id, false, op, func(ctx context.Context, systemUser *domain.SystemUser) (*audit.Event, error) {
+		event, err := fn(ctx, systemUser)
 		if err != nil {
 			if errors.Is(err, domain.ErrDeleted) {
 				return nil, ErrNotFound
 			}
 			return nil, err
 		}
-		out = u
-		return e, nil
+		changedSystemUser = systemUser
+		return event, nil
 	})
-	return out, err
+	return changedSystemUser, err
 }
 
 // changeAny is change for operations that the Python version allows on deleted system users.
@@ -557,34 +557,34 @@ func (s *Service) changeAny(ctx context.Context, actor principal.Principal, id s
 // details (and target, if not op's), or nil when nothing changed and there is nothing to record.
 func (s *Service) withLocked(ctx context.Context, actor principal.Principal, id string, withDeleted bool, op operation,
 	fn func(context.Context, *domain.SystemUser) (*audit.Event, error)) error {
-	return s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		u, err := s.find(ctx, id, withDeleted)
+	return s.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
+		systemUser, err := s.find(ctx, id, withDeleted)
 		if err != nil {
 			return err
 		}
-		if !mayChange(actor, u) {
+		if !mayChange(actor, systemUser) {
 			return op.deny()
 		}
-		e, err := fn(ctx, u)
+		event, err := fn(ctx, systemUser)
 		if err != nil {
 			return err
 		}
-		if err := s.d.SystemUsers.Save(ctx, u); err != nil {
+		if err := s.deps.SystemUserRepository.Save(ctx, systemUser); err != nil {
 			return err
 		}
-		if e == nil {
+		if event == nil {
 			return nil
 		}
-		e.Actor, e.Action, e.Result = actor.Audit(), op.action, audit.Success
-		if e.Target == nil {
-			e.Target = op.target
+		event.Actor, event.Action, event.Result = actor.Audit(), op.action, audit.Success
+		if event.Target == nil {
+			event.Target = op.target
 		}
-		return s.d.Audit.Record(ctx, *e)
+		return s.deps.AuditLogPort.Record(ctx, *event)
 	})
 }
 
 func (s *Service) checkName(ctx context.Context, name domain.Name, self domain.ID) error {
-	taken, err := s.d.SystemUsers.NameTaken(ctx, name, self)
+	taken, err := s.deps.SystemUserRepository.NameTaken(ctx, name, self)
 	if err != nil {
 		return err
 	}

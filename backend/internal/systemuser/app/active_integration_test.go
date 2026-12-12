@@ -17,22 +17,22 @@ import (
 // session context, which reads the state.
 func TestSetActive(t *testing.T) {
 	ctx := context.Background()
-	svc, _, log := newServiceAndLog(t)
-	id := create(t, svc, "batch").ID().String()
+	service, _, log := newServiceAndLog(t)
+	id := create(t, service, "batch").ID().String()
 
-	if _, err := svc.SetActive(ctx, other, id, false); !errors.Is(err, app.ErrNotAllowedUpdate) {
+	if _, err := service.SetActive(ctx, other, id, false); !errors.Is(err, app.ErrNotAllowedUpdate) {
 		t.Errorf("not a manager: %v", err)
 	}
-	if d, err := svc.SetActive(ctx, owner, id, false); err != nil || d.SystemUser.IsActive() {
+	if d, err := service.SetActive(ctx, owner, id, false); err != nil || d.SystemUser.IsActive() {
 		t.Fatalf("deactivate: %v", err)
 	}
-	if _, err := svc.SetActive(ctx, owner, id, false); err != nil {
+	if _, err := service.SetActive(ctx, owner, id, false); err != nil {
 		t.Errorf("twice: %v", err)
 	}
-	if got, err := svc.Get(ctx, id); err != nil || got.SystemUser.IsActive() {
+	if got, err := service.Get(ctx, id); err != nil || got.SystemUser.IsActive() {
 		t.Errorf("stored: %v", err)
 	}
-	if d, err := svc.SetActive(ctx, admin, id, true); err != nil || !d.SystemUser.IsActive() {
+	if d, err := service.SetActive(ctx, admin, id, true); err != nil || !d.SystemUser.IsActive() {
 		t.Errorf("an admin reactivates: %v", err)
 	}
 
@@ -49,10 +49,10 @@ func TestSetActive(t *testing.T) {
 		t.Errorf("audit log = %q", got)
 	}
 
-	if err := svc.Delete(ctx, owner, id); err != nil {
+	if err := service.Delete(ctx, owner, id); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.SetActive(ctx, owner, id, true); !errors.Is(err, app.ErrNotFound) {
+	if _, err := service.SetActive(ctx, owner, id, true); !errors.Is(err, app.ErrNotFound) {
 		t.Errorf("deleted: %v", err)
 	}
 }
@@ -68,28 +68,28 @@ func names(users []*domain.SystemUser) []string {
 // SolelyManaged finds the system users that would have no active manager without the account (ADR-013 6).
 func TestSolelyManaged(t *testing.T) {
 	ctx := context.Background()
-	svc, _, _, accounts := newServiceWithAccounts(t)
-	create(t, svc, "alone")
-	shared := create(t, svc, "shared")
-	withInactive := create(t, svc, "with-inactive")
-	stopped := create(t, svc, "stopped")
-	deleted := create(t, svc, "deleted")
-	if _, err := svc.AddManager(ctx, owner, shared.ID().String(), other.AccountID()); err != nil {
+	service, _, _, accountStatus := newServiceWithAccounts(t)
+	create(t, service, "alone")
+	shared := create(t, service, "shared")
+	withInactive := create(t, service, "with-inactive")
+	stopped := create(t, service, "stopped")
+	deleted := create(t, service, "deleted")
+	if _, err := service.AddManager(ctx, owner, shared.ID().String(), other.AccountID()); err != nil {
 		t.Fatal(err)
 	}
 	// 9 is active now and deactivated below: a manager whose account is not active does not count.
-	if _, err := svc.AddManager(ctx, owner, withInactive.ID().String(), 9); err != nil {
+	if _, err := service.AddManager(ctx, owner, withInactive.ID().String(), 9); err != nil {
 		t.Fatal(err)
 	}
-	accounts.deactivate(9)
-	if _, err := svc.SetActive(ctx, owner, stopped.ID().String(), false); err != nil {
+	accountStatus.deactivate(9)
+	if _, err := service.SetActive(ctx, owner, stopped.ID().String(), false); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.Delete(ctx, owner, deleted.ID().String()); err != nil {
+	if err := service.Delete(ctx, owner, deleted.ID().String()); err != nil {
 		t.Fatal(err)
 	}
 
-	got, err := svc.SolelyManaged(ctx, owner.AccountID())
+	got, err := service.SolelyManaged(ctx, owner.AccountID())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,12 +99,12 @@ func TestSolelyManaged(t *testing.T) {
 	if !slices.Equal(solely, []string{"alone", "stopped", "with-inactive"}) {
 		t.Errorf("solely managed by 7 = %v", solely)
 	}
-	if got, err := svc.SolelyManaged(ctx, other.AccountID()); err != nil || len(got) != 0 {
+	if got, err := service.SolelyManaged(ctx, other.AccountID()); err != nil || len(got) != 0 {
 		t.Errorf("solely managed by 8 = %v, %v", names(got), err)
 	}
 	// The account's own state does not matter: it may be changing in the same transaction.
-	accounts.deactivate(7)
-	if got, err := svc.SolelyManaged(ctx, owner.AccountID()); err != nil || len(got) != 3 {
+	accountStatus.deactivate(7)
+	if got, err := service.SolelyManaged(ctx, owner.AccountID()); err != nil || len(got) != 3 {
 		t.Errorf("after 7 is deactivated = %v, %v", names(got), err)
 	}
 }
@@ -112,23 +112,23 @@ func TestSolelyManaged(t *testing.T) {
 // Deleting a user who alone managed a system user deletes it with its keys (ADR-013 6).
 func TestDeleteWithAccessKeys(t *testing.T) {
 	ctx := context.Background()
-	svc, _, log := newServiceAndLog(t)
-	id := create(t, svc, "batch").ID().String()
-	issued, err := svc.IssueAccessKey(ctx, owner, id, app.AccessKeyInput{Name: ptr("key")})
+	service, _, log := newServiceAndLog(t)
+	id := create(t, service, "batch").ID().String()
+	issued, err := service.IssueAccessKey(ctx, owner, id, app.AccessKeyInput{Name: ptr("key")})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.Delete(ctx, owner, id); !errors.Is(err, domain.ErrHasAccessKeys) {
+	if err := service.Delete(ctx, owner, id); !errors.Is(err, domain.ErrHasAccessKeys) {
 		t.Fatalf("the API's delete still refuses: %v", err)
 	}
-	if err := svc.DeleteWithAccessKeys(ctx, admin, id); err != nil {
+	if err := service.DeleteWithAccessKeys(ctx, admin, id); err != nil {
 		t.Fatal(err)
 	}
-	got, err := svc.Get(ctx, id)
+	got, err := service.Get(ctx, id)
 	if err != nil || !got.SystemUser.IsDeleted() || len(got.AccessKeys) != 0 {
 		t.Errorf("after: %v %v", got, err)
 	}
-	if _, err := svc.Authenticate(ctx, issued.Secret.Reveal()); !errors.Is(err, domain.ErrInvalidAccessKey) {
+	if _, err := service.Authenticate(ctx, issued.Secret.Reveal()); !errors.Is(err, domain.ErrInvalidAccessKey) {
 		t.Errorf("the removed key: %v", err)
 	}
 	events := log.Events()
@@ -139,29 +139,29 @@ func TestDeleteWithAccessKeys(t *testing.T) {
 
 func TestRemoveManagerEverywhere(t *testing.T) {
 	ctx := context.Background()
-	svc, _, log := newServiceAndLog(t)
-	shared := create(t, svc, "shared").ID().String()
-	deleted := create(t, svc, "deleted").ID().String()
-	create(t, svc, "not-managed-by-8")
+	service, _, log := newServiceAndLog(t)
+	shared := create(t, service, "shared").ID().String()
+	deleted := create(t, service, "deleted").ID().String()
+	create(t, service, "not-managed-by-8")
 	for _, id := range []string{shared, deleted} {
-		if _, err := svc.AddManager(ctx, owner, id, other.AccountID()); err != nil {
+		if _, err := service.AddManager(ctx, owner, id, other.AccountID()); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := svc.Delete(ctx, owner, deleted); err != nil {
+	if err := service.Delete(ctx, owner, deleted); err != nil {
 		t.Fatal(err)
 	}
 	before := len(log.Events())
 
-	ids, err := svc.RemoveManagerEverywhere(ctx, admin, other.AccountID())
+	ids, err := service.RemoveManagerEverywhere(ctx, admin, other.AccountID())
 	if err != nil || !slices.Equal(ids, []string{shared}) {
 		t.Fatalf("removed from %v: %v", ids, err)
 	}
-	if got, _ := svc.Get(ctx, shared); !slices.Equal(managerIDs(got.SystemUser), []int64{7}) {
+	if got, _ := service.Get(ctx, shared); !slices.Equal(managerIDs(got.SystemUser), []int64{7}) {
 		t.Errorf("managers of shared = %v", managerIDs(got.SystemUser))
 	}
 	// A deleted system user keeps its managers as a record.
-	if got, _ := svc.Get(ctx, deleted); !slices.Equal(managerIDs(got.SystemUser), []int64{7, 8}) {
+	if got, _ := service.Get(ctx, deleted); !slices.Equal(managerIDs(got.SystemUser), []int64{7, 8}) {
 		t.Errorf("managers of deleted = %v", managerIDs(got.SystemUser))
 	}
 	if added := log.Events()[before:]; len(added) != 1 || added[0].Action != "system_users:remove_manager" {
