@@ -23,14 +23,25 @@ type Guards struct {
 	RequireAccessToken gin.HandlerFunc
 }
 
+type Usecases struct {
+	ListUsersUsecase            *app.ListUsersUsecase
+	GetUserUsecase              *app.GetUserUsecase
+	RegisterProfileUsecase      *app.RegisterProfileUsecase
+	UpdateProfileUsecase        *app.UpdateProfileUsecase
+	SetAdminUsecase             *app.SetAdminUsecase
+	AssignOrganizationUsecase   *app.AssignOrganizationUsecase
+	UnassignOrganizationUsecase *app.UnassignOrganizationUsecase
+}
+
 type Handler struct {
 	svc      *app.Service
+	usecases Usecases
 	sessions SessionStarter
 	guards   Guards
 }
 
-func NewHandler(svc *app.Service, sessions SessionStarter, guards Guards) *Handler {
-	return &Handler{svc: svc, sessions: sessions, guards: guards}
+func NewHandler(svc *app.Service, usecases Usecases, sessions SessionStarter, guards Guards) *Handler {
+	return &Handler{svc: svc, usecases: usecases, sessions: sessions, guards: guards}
 }
 
 func (h *Handler) Register(api *gin.RouterGroup) {

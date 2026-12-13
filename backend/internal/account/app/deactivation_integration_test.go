@@ -32,7 +32,7 @@ func signedUpUser(t *testing.T, f fixture, email, employeeNum string) int64 {
 	return a.ID().Int64()
 }
 
-func listedIDs(t *testing.T, f fixture, q app.UserQuery) []int64 {
+func listedIDs(t *testing.T, f fixture, q app.ListUsersInput) []int64 {
 	t.Helper()
 	users, err := f.svc.Users(context.Background(), q)
 	if err != nil {
@@ -70,13 +70,13 @@ func TestDeactivateAndReactivate(t *testing.T) {
 	}
 
 	// Lists show active users only unless asked; the detail shows the status.
-	if got := listedIDs(t, f, app.UserQuery{}); !slices.Equal(got, []int64{adminID}) {
+	if got := listedIDs(t, f, app.ListUsersInput{}); !slices.Equal(got, []int64{adminID}) {
 		t.Errorf("一覧 = %v", got)
 	}
-	if got := listedIDs(t, f, app.UserQuery{Status: "deactivated"}); !slices.Equal(got, []int64{userID}) {
+	if got := listedIDs(t, f, app.ListUsersInput{Status: "deactivated"}); !slices.Equal(got, []int64{userID}) {
 		t.Errorf("無効の一覧 = %v", got)
 	}
-	if _, err := f.svc.Users(ctx, app.UserQuery{Status: "removed"}); !errors.Is(err, app.ErrInvalidAccountStatus) {
+	if _, err := f.svc.Users(ctx, app.ListUsersInput{Status: "removed"}); !errors.Is(err, app.ErrInvalidAccountStatus) {
 		t.Errorf("知らない状態: err = %v", err)
 	}
 	if got, err := f.svc.User(ctx, userID); err != nil || got.Account.Status() != domain.StatusDeactivated {
@@ -97,7 +97,7 @@ func TestDeactivateAndReactivate(t *testing.T) {
 	if _, err := f.svc.SignIn(ctx, "user@example.com", "right-password", app.Origin{}); err != nil {
 		t.Errorf("有効に戻したあとのサインイン: err = %v", err)
 	}
-	if got := listedIDs(t, f, app.UserQuery{}); !slices.Equal(got, []int64{adminID, userID}) {
+	if got := listedIDs(t, f, app.ListUsersInput{}); !slices.Equal(got, []int64{adminID, userID}) {
 		t.Errorf("戻したあとの一覧 = %v", got)
 	}
 

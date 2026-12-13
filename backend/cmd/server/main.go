@@ -122,10 +122,17 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		RefreshSessionRepository: refreshSessions,
 	})}
 	managed := &managedSystemUsers{}
+	accountRepository := accountinfra.NewPostgresAccountRepository(db, auditLog)
+	organizations := organizationDirectory{
+		checkOrganizationExistsUsecase: organizationUsecases.checkOrganizationExistsUsecase,
+		listOrganizationNamesUsecase:   organizationUsecases.listOrganizationNamesUsecase,
+	}
+	accountUsecases := newAccountUsecases(accountRepository, organizations, cfg.AdminEmail)
+	members.listUsersUsecase = accountUsecases.httpUsecases.ListUsersUsecase
 	accounts := accountapp.NewService(accountapp.Deps{
 		Tx:             db,
 		Locker:         db,
-		Accounts:       accountinfra.NewPostgresAccountRepository(db, auditLog),
+		Accounts:       accountRepository,
 		Attempts:       accountinfra.NewPostgresSignInAttemptRepository(db),
 		PasswordTokens: accountinfra.NewPostgresPasswordTokenRepository(db),
 		Codes:          accountinfra.NewPostgresVerificationCodeRepository(db),
@@ -133,15 +140,11 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		Notifier:       accountinfra.NewMailNotifier(sender),
 		Audit:          auditLog,
 		APHost:         cfg.Mail.APHost,
-		Organizations: organizationDirectory{
-			checkOrganizationExistsUsecase: organizationUsecases.checkOrganizationExistsUsecase,
-			listOrganizationNamesUsecase:   organizationUsecases.listOrganizationNamesUsecase,
-		},
-		Sessions:    revoker,
-		SystemUsers: managed,
-		AdminEmail:  cfg.AdminEmail,
+		Organizations:  organizations,
+		Sessions:       revoker,
+		SystemUsers:    managed,
+		AdminEmail:     cfg.AdminEmail,
 	})
-	members.accounts = accounts
 
 	systemUserUsecases := newSystemUserUsecases(db, auditLog, accountReader{accounts: accounts})
 	managed.listSolelyManagedSystemUsersUsecase = systemUserUsecases.listSolelyManagedSystemUsersUsecase
@@ -178,19 +181,20 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	}
 
 	auditEvents := auditapp.NewService(auditapp.Deps{
-		Events: auditinfra.NewReader(db), Audit: auditLog, Users: userDirectory{accounts: accounts},
+		Events: auditinfra.NewReader(db), Audit: auditLog, Users: userDirectory{listAccountsByIDUsecase: accountUsecases.listAccountsByIDUsecase},
 	})
 	return newRouter(cfg, services{
-		accounts: accounts, sessionHTTPUsecases: sessionHTTPUsecases, organizationHTTPUsecases: organizationUsecases.httpUsecases, siteHTTPUsecases: newSiteUsecases(db, auditLog), systemUserHTTPUsecases: systemUserUsecases.httpUsecases,
+		accounts: accounts, accountHTTPUsecases: accountUsecases.httpUsecases, sessionHTTPUsecases: sessionHTTPUsecases, organizationHTTPUsecases: organizationUsecases.httpUsecases, siteHTTPUsecases: newSiteUsecases(db, auditLog), systemUserHTTPUsecases: systemUserUsecases.httpUsecases,
 		auditEvents: auditEvents, auditLog: auditLog,
 		listSigningKeysUsecase: sessionapp.NewListSigningKeysUsecase(sessionapp.ListSigningKeysDeps{SigningKeyRepository: sessioninfra.NewPostgresSigningKeyRepository(db, nil, auditLog)}),
 	}), nil
 }
 
 type services struct {
-	accounts    *accountapp.Service
-	auditEvents *auditapp.Service
-	auditLog    httpx.AuditLog
+	accounts            *accountapp.Service
+	accountHTTPUsecases accounthttp.Usecases
+	auditEvents         *auditapp.Service
+	auditLog            httpx.AuditLog
 
 	sessionHTTPUsecases      sessionhttp.Usecases
 	organizationHTTPUsecases orghttp.Usecases
@@ -203,7 +207,7 @@ func newRouter(cfg config.Config, s services) http.Handler {
 	router, api := httpx.New(cfg, s.auditLog)
 	sessionHandler := sessionhttp.NewHandler(s.sessionHTTPUsecases)
 	sessionHandler.Register(api)
-	accounthttp.NewHandler(s.accounts, sessionHandler, accounthttp.Guards{
+	accounthttp.NewHandler(s.accounts, s.accountHTTPUsecases, sessionHandler, accounthttp.Guards{
 		RequireSignIn:      sessionHandler.RequireSignIn(),
 		RequireAccessToken: sessionHandler.RequireAccessToken(),
 	}).Register(api)

@@ -41,7 +41,8 @@ var auditExempt = map[string]string{
 var recordingRepositories = map[string]bool{
 	"SystemUserRepository": true, "SiteRepository": true, "OrganizationRepository": true,
 	"RefreshSessionRepository.Delete": true, "RefreshSessionRepository.DeleteByKey": true,
-	"SigningKeyRepository.Update": true, "Accounts.Update": true,
+	"SigningKeyRepository.Update": true, "AccountRepository.Update": true,
+	"Accounts.Update": true, // account.Service until it is split
 }
 
 type auditUse struct{ writes, records bool }

@@ -72,17 +72,17 @@ func (d organizationDirectory) NamesOf(ctx context.Context, ids []int64) (map[in
 }
 
 // memberReader implements organization's MemberReader port with the account use cases.
-// accounts is set after both services exist, because each one uses the other.
-type memberReader struct{ accounts *accountapp.Service }
+// listUsersUsecase is set after both contexts' use cases exist, because each one uses the other.
+type memberReader struct{ listUsersUsecase *accountapp.ListUsersUsecase }
 
 // An organization's detail lists every member, the startup admin included.
 func (r *memberReader) Members(ctx context.Context, organizationID int64) ([]orgapp.Member, error) {
-	users, err := r.accounts.Users(ctx, accountapp.UserQuery{OrganizationID: &organizationID, IncludeAdmin: true})
+	output, err := r.listUsersUsecase.Run(ctx, accountapp.ListUsersInput{OrganizationID: &organizationID, IncludeAdmin: true})
 	if err != nil {
 		return nil, err
 	}
-	members := make([]orgapp.Member, 0, len(users))
-	for _, u := range users {
+	members := make([]orgapp.Member, 0, len(output.Users))
+	for _, u := range output.Users {
 		p := u.Account.Profile()
 		m := orgapp.Member{
 			ID: u.Account.ID().Int64(), EmployeeNum: p.EmployeeNum().String(),
