@@ -182,11 +182,6 @@ func (r *PostgresAccountRepository) Create(ctx context.Context, a *domain.Accoun
 	})
 }
 
-func (r *PostgresAccountRepository) Save(ctx context.Context, a *domain.Account) (err error) {
-	defer derrors.Wrap(&err, "account.PostgresAccountRepository.Save")
-	return r.save(ctx, a)
-}
-
 func (r *PostgresAccountRepository) Update(ctx context.Context, id domain.ID, change func(context.Context, *domain.Account) error) (err error) {
 	defer derrors.Wrap(&err, "account.PostgresAccountRepository.Update")
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {

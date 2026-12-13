@@ -141,14 +141,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	}
 	accountUsecases := newAccountUsecases(ports)
 	members.listUsersUsecase = accountUsecases.httpUsecases.ListUsersUsecase
-	accounts := accountapp.NewService(accountapp.Deps{
-		Tx:       db,
-		Locker:   db,
-		Accounts: accountRepository,
-		Hasher:   ports.hasher,
-	})
-
-	systemUserUsecases := newSystemUserUsecases(db, auditLog, accountReader{accounts: accounts})
+	systemUserUsecases := newSystemUserUsecases(db, auditLog, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase})
 	managed.listSolelyManagedSystemUsersUsecase = systemUserUsecases.listSolelyManagedSystemUsersUsecase
 	managed.setSystemUserActiveUsecase = systemUserUsecases.httpUsecases.SetSystemUserActiveUsecase
 	managed.deleteSystemUserWithAccessKeysUsecase = systemUserUsecases.deleteSystemUserWithAccessKeysUsecase
@@ -161,15 +154,17 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		temporaryTokens: temporaryTokens,
 		accessKeys:      sessioninfra.NewKeys(pool, sessioninfra.AccessToken, tc.KeyLifespan, tc.AccessTokenLifetime),
 		refreshKeys:     sessioninfra.NewKeys(pool, sessioninfra.RefreshToken, tc.KeyLifespan, tc.RefreshTokenLifetime),
-		subjects:        subjectReader{accounts: accounts, getOrganizationNamesUsecase: organizationUsecases.getOrganizationNamesUsecase},
+		subjects:        subjectReader{getAccountUsecase: accountUsecases.getAccountUsecase, getOrganizationNamesUsecase: organizationUsecases.getOrganizationNamesUsecase},
 		systemUsers: systemUserDirectory{
 			authenticateAccessKeyUsecase: systemUserUsecases.authenticateAccessKeyUsecase,
 			getSystemUserUsecase:         systemUserUsecases.httpUsecases.GetSystemUserUsecase,
 		},
 	})
 
-	// Startup tasks, as in the Python version.
-	if _, err := accounts.EnsureAdmin(ctx, cfg.AdminEmail, cfg.AdminPassword); err != nil {
+	// Startup tasks.
+	if _, err := accountUsecases.ensureAdminUsecase.Run(ctx, accountapp.EnsureAdminInput{
+		Email: cfg.AdminEmail, Password: cfg.AdminPassword,
+	}); err != nil {
 		return nil, fmt.Errorf("管理者を用意できません: %w", err)
 	}
 	if err := sessioninfra.DeleteExpiredKeys(ctx, pool); err != nil {
@@ -186,14 +181,13 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		Events: auditinfra.NewReader(db), Audit: auditLog, Users: userDirectory{listAccountsByIDUsecase: accountUsecases.listAccountsByIDUsecase},
 	})
 	return newRouter(cfg, services{
-		accounts: accounts, accountHTTPUsecases: accountUsecases.httpUsecases, sessionHTTPUsecases: sessionHTTPUsecases, organizationHTTPUsecases: organizationUsecases.httpUsecases, siteHTTPUsecases: newSiteUsecases(db, auditLog), systemUserHTTPUsecases: systemUserUsecases.httpUsecases,
+		accountHTTPUsecases: accountUsecases.httpUsecases, sessionHTTPUsecases: sessionHTTPUsecases, organizationHTTPUsecases: organizationUsecases.httpUsecases, siteHTTPUsecases: newSiteUsecases(db, auditLog), systemUserHTTPUsecases: systemUserUsecases.httpUsecases,
 		auditEvents: auditEvents, auditLog: auditLog,
 		listSigningKeysUsecase: sessionapp.NewListSigningKeysUsecase(sessionapp.ListSigningKeysDeps{SigningKeyRepository: sessioninfra.NewPostgresSigningKeyRepository(db, nil, auditLog)}),
 	}), nil
 }
 
 type services struct {
-	accounts            *accountapp.Service
 	accountHTTPUsecases accounthttp.Usecases
 	auditEvents         *auditapp.Service
 	auditLog            httpx.AuditLog

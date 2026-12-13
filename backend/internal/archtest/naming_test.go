@@ -35,15 +35,6 @@ var namingPending = map[string]string{
 	"port audit.AuditLog":         "docs/naming-migration.md の audit で移る",
 	"port audit.UserDirectory":    "docs/naming-migration.md の audit で移る",
 	"repository audit.Repository": "docs/naming-migration.md の audit で移る",
-
-	// account
-	"usecase account.Service":    "docs/naming-migration.md の account で移る",
-	"deps account.Deps.Accounts": "docs/naming-migration.md の account で移る",
-	"deps account.Deps.Hasher":   "docs/naming-migration.md の account で移る",
-	"deps account.Deps.Tx":       "docs/naming-migration.md の account で移る",
-	"holder account.Service.d":   "docs/naming-migration.md の account で移る",
-	"port account.Locker":        "docs/naming-migration.md の account で移る",
-	"port account.Transactor":    "docs/naming-migration.md の account で移る",
 }
 
 // namingViolations returns the names in f that break the rules, as "<kind> <context>.<name>".

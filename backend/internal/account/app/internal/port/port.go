@@ -8,15 +8,6 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 )
 
-type Transactor interface {
-	WithinTx(ctx context.Context, fn func(ctx context.Context) error) error
-}
-
-// Locker takes a named exclusive lock for the rest of the transaction.
-type Locker interface {
-	Lock(ctx context.Context, name string) error
-}
-
 // AuditLogPort records an event in the transaction in ctx, if any (ADR-012).
 type AuditLogPort interface {
 	Record(ctx context.Context, e audit.Event) error

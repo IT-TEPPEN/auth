@@ -20,10 +20,13 @@ func (r sessionRevoker) RevokeAll(ctx context.Context, accountID int64) (int64, 
 }
 
 // accountReader implements systemuser's Accounts port with the account use cases.
-type accountReader struct{ accounts *accountapp.Service }
+type accountReader struct {
+	getAccountUsecase *accountapp.GetAccountUsecase
+}
 
 func (r accountReader) IsActive(ctx context.Context, accountID int64) (bool, error) {
-	a, err := r.accounts.Account(ctx, accountID)
+	output, err := r.getAccountUsecase.Run(ctx, accountapp.GetAccountInput{AccountID: accountID})
+	a := output.Account
 	if err != nil || a == nil {
 		return false, err
 	}
@@ -32,12 +35,13 @@ func (r accountReader) IsActive(ctx context.Context, accountID int64) (bool, err
 
 // subjectReader implements session's SubjectReader port with the account and organization use cases.
 type subjectReader struct {
-	accounts                    *accountapp.Service
+	getAccountUsecase           *accountapp.GetAccountUsecase
 	getOrganizationNamesUsecase *orgapp.GetOrganizationNamesUsecase
 }
 
 func (r subjectReader) Subject(ctx context.Context, id sessiondomain.AccountID) (*sessiondomain.Subject, error) {
-	a, err := r.accounts.Account(ctx, id.Int64())
+	output, err := r.getAccountUsecase.Run(ctx, accountapp.GetAccountInput{AccountID: id.Int64()})
+	a := output.Account
 	if err != nil || a == nil {
 		return nil, err
 	}
