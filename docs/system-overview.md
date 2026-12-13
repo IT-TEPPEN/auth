@@ -85,7 +85,7 @@ organization・site は、この話には出てこない。暗号化（`platform
 
 ## 4. 使い手の例：AI 基盤
 
-AI 基盤の言葉を、1 の役割に当てはめると次のとおり。認証アプリは、AI 基盤だけのための仕組みを持たない。図は [準備](images/agent-secrets/2-setup.svg) と [space とグループ](images/agent-secrets/5-space-group.svg)。
+AI 基盤の言葉を、1 の役割に当てはめると次のとおり。認証アプリは、AI 基盤だけのための仕組みを持たない。図は [準備](images/agent-secrets/2-setup.svg)。
 
 | AI 基盤 | 役割 | 認証アプリでの表し方 |
 | --- | --- | --- |
