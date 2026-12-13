@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" font-family="'Noto Sans CJK JP','Hiragino Sans','Yu Gothic',sans-serif" font-size="14">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#333"/></marker></defs>
+<rect width="1200" height="760" fill="#fff"/>
+<text x="20" y="34" font-size="20" font-weight="bold">全体像 1：認証アプリと、外のシステムのやりとり</text>
+<text x="20" y="58" fill="#555">矢印は「呼ぶ向き」。ラベルは使う入口と形。（例）は今考えている使い手で、認証アプリはその名前を知らない</text>
+
+<!-- auth app -->
+<rect x="430" y="200" width="340" height="330" rx="12" fill="#eefaf0" stroke="#2e8b57" stroke-width="2.5"/>
+<text x="600" y="232" text-anchor="middle" font-size="18" font-weight="bold" fill="#1d6b40">認証アプリ</text>
+<text x="600" y="256" text-anchor="middle" font-size="12" fill="#555">（中の分け方は 全体像 2）</text>
+<g font-size="13">
+<rect x="456" y="276" width="288" height="44" rx="6" fill="#fff" stroke="#2e8b57"/><text x="470" y="303">画面</text>
+<rect x="456" y="332" width="288" height="44" rx="6" fill="#fff" stroke="#2e8b57"/><text x="470" y="359">/oauth2/*（標準の形）</text>
+<rect x="456" y="388" width="288" height="44" rx="6" fill="#fff" stroke="#2e8b57"/><text x="470" y="415">/api/v3/*（この認証アプリの API）</text>
+<rect x="456" y="444" width="288" height="66" rx="6" fill="#fff" stroke="#2e8b57" stroke-dasharray="5 3"/><text x="470" y="470">外へ出すもの</text><text x="470" y="494" font-size="12" fill="#555">知らせ（Webhook）、KMS の呼び出し、入れ替え</text>
+</g>
+
+<!-- left -->
+<g>
+<rect x="20" y="90" width="300" height="80" rx="10" fill="#fafafa" stroke="#999"/>
+<text x="36" y="118" font-weight="bold">人（ブラウザ）</text><text x="36" y="142" font-size="12" fill="#555">管理と承認：グループ、秘密の登録、</text><text x="36" y="160" font-size="12" fill="#555">システムユーザーの登録の承認</text>
+<rect x="20" y="210" width="300" height="100" rx="10" fill="#eef4ff" stroke="#4a78c2"/>
+<text x="36" y="238" font-weight="bold">連携アプリ</text><text x="36" y="260" font-size="12" fill="#555">人がサインインし、人の代わりに操作する</text><text x="36" y="280" font-size="12" fill="#555">（例）AI 基盤、運用管理アプリ</text>
+<rect x="20" y="350" width="300" height="110" rx="10" fill="#eef4ff" stroke="#4a78c2"/>
+<text x="36" y="378" font-weight="bold">システム（システムユーザー）</text><text x="36" y="400" font-size="12" fill="#555">自分の秘密を取り出す。一時トークンを取って渡す</text><text x="36" y="420" font-size="12" fill="#555">（例）オンプレのアプリ、AI 基盤の space、</text><text x="36" y="438" font-size="12" fill="#555">　　　運用管理アプリ（秘密の発行）</text>
+<rect x="20" y="560" width="300" height="80" rx="10" fill="#f4f4f4" stroke="#999" stroke-dasharray="5 3"/>
+<text x="36" y="588" font-weight="bold">渡される先</text><text x="36" y="610" font-size="12" fill="#555">一時トークンだけを持つ。認証アプリは知らない</text><text x="36" y="628" font-size="12" fill="#555">（例）エージェント</text>
+</g>
+<!-- right -->
+<g>
+<rect x="880" y="90" width="300" height="70" rx="10" fill="#f4f4f4" stroke="#777"/>
+<text x="896" y="118" font-weight="bold">AWS KMS</text><text x="896" y="142" font-size="12" fill="#555">データ鍵の暗号化と復号だけ</text>
+<rect x="880" y="330" width="300" height="110" rx="10" fill="#fff6e8" stroke="#d08a1c"/>
+<text x="896" y="358" font-weight="bold">受け手の API（システムユーザー）</text><text x="896" y="380" font-size="12" fill="#555">一時トークンを受け、交換して、</text><text x="896" y="398" font-size="12" fill="#555">渡した側の秘密で下流を呼ぶ</text><text x="896" y="418" font-size="12" fill="#555">（例）境界 MCP（gitlab-mcp など）</text>
+<rect x="880" y="560" width="300" height="80" rx="10" fill="#f4f4f4" stroke="#777"/>
+<text x="896" y="588" font-weight="bold">下流</text><text x="896" y="612" font-size="12" fill="#555">（例）GitLab、社内の DB、サーバー</text>
+</g>
+
+<!-- arrows -->
+<g stroke="#333" stroke-width="1.5" fill="none" font-size="12">
+<line x1="320" y1="130" x2="454" y2="298" marker-end="url(#a)"/>
+<line x1="320" y1="250" x2="454" y2="352" marker-end="url(#a)"/>
+<line x1="320" y1="280" x2="454" y2="404" marker-end="url(#a)"/>
+<line x1="320" y1="395" x2="454" y2="362" marker-end="url(#a)"/>
+<line x1="320" y1="420" x2="454" y2="418" marker-end="url(#a)"/>
+<line x1="878" y1="365" x2="746" y2="350" marker-end="url(#a)"/>
+<line x1="878" y1="395" x2="746" y2="410" marker-end="url(#a)"/>
+<line x1="746" y1="490" x2="878" y2="425" marker-end="url(#a)"/>
+<line x1="746" y1="460" x2="878" y2="130" marker-end="url(#a)"/>
+<line x1="746" y1="500" x2="878" y2="580" marker-end="url(#a)" stroke-dasharray="5 3"/>
+<line x1="1030" y1="440" x2="1030" y2="558" marker-end="url(#a)"/>
+<polyline points="170,460 170,558" marker-end="url(#a)"/>
+<polyline points="320,600 860,600 860,430 878,430" marker-end="url(#a)"/>
+</g>
+<g font-size="12" fill="#333">
+<text x="330" y="188">①</text>
+<text x="330" y="268">②</text>
+<text x="330" y="300">③</text>
+<text x="330" y="380">④</text>
+<text x="330" y="436">⑤</text>
+<text x="800" y="348">⑥</text>
+<text x="800" y="414">⑦</text>
+<text x="800" y="468">⑧</text>
+<text x="800" y="290">⑨</text>
+<text x="770" y="548">⑩</text>
+<text x="1040" y="505">⑪</text>
+<text x="180" y="515">⑫</text>
+<text x="560" y="594">⑬</text>
+</g>
+<rect x="20" y="660" width="1160" height="92" rx="8" fill="#fafafa" stroke="#bbb"/>
+<g font-size="12">
+<text x="34" y="682">① 画面と /api/v3（いつものサインイン）　② OIDC でサインイン、人の代わりのトークン（/oauth2。列 B・C）　③ 人の代わりの操作（/api/v3。トークンに人とアプリ）</text>
+<text x="34" y="702">④ client_credentials（/oauth2/token。鍵の署名かアクセスキー。一時トークンもここ）　⑤ 秘密の取り出し・一時トークンの許可の延長と打ち切り（/api/v3）</text>
+<text x="34" y="722">⑥ 交換（/oauth2/token。RFC 8693）　⑦ 秘密の取り出し（/api/v3。交換で得たトークン）　⑧ 知らせ（Webhook。中身なし）　⑨ データ鍵の暗号化と復号</text>
+<text x="34" y="742">⑩ 秘密の入れ替え（GitLab の self_rotate など）　⑪ 秘密で呼ぶ　⑫ 一時トークンを渡す　⑬ 一時トークンで呼ぶ（認証アプリを通らない）</text>
+</g>
+</svg>

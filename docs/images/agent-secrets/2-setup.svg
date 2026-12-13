@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" font-family="'Noto Sans CJK JP','Hiragino Sans','Yu Gothic',sans-serif" font-size="14">
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#333"/></marker></defs>
+  <rect width="1200" height="760" fill="#fff"/>
+  <text x="20" y="34" font-size="20" font-weight="bold">図 2：使い始める前の準備</text>
+  <text x="20" y="58" fill="#555">人は自分のシステムの画面だけを触る。鍵は、使うアプリの中で作られ、人には渡らない</text>
+
+  <!-- people -->
+  <rect x="20" y="90" width="200" height="300" rx="10" fill="#fafafa" stroke="#999"/>
+  <text x="36" y="118" font-weight="bold">人 1：space の人</text>
+  <text x="36" y="142" fill="#555" font-size="12">プロジェクトの人。</text>
+  <text x="36" y="160" fill="#555" font-size="12">AI 基盤の画面だけを触る</text>
+  <rect x="20" y="440" width="200" height="150" rx="10" fill="#fafafa" stroke="#999"/>
+  <text x="36" y="468" font-weight="bold">人 2：MCP を動かす人</text>
+  <text x="36" y="492" fill="#555" font-size="12">gitlab-mcp などを置いて動かす</text>
+  <rect x="20" y="620" width="200" height="110" rx="10" fill="#fafafa" stroke="#999"/>
+  <text x="36" y="648" font-weight="bold">人 3：MCP の管理者になる人</text>
+  <text x="36" y="672" fill="#555" font-size="12">登録を承認する</text>
+
+  <!-- AI platform -->
+  <rect x="270" y="80" width="360" height="330" rx="10" fill="#eef4ff" stroke="#4a78c2" stroke-width="2"/>
+  <text x="286" y="106" font-size="17" font-weight="bold" fill="#2a4f8f">A. AI 基盤</text>
+  <text x="290" y="140"><tspan font-weight="bold">①</tspan> space A を作る</text>
+  <text x="290" y="174"><tspan font-weight="bold">②</tspan> space A 用のシステムユーザーを申し込む</text>
+  <text x="310" y="194" fill="#555" font-size="12">鍵のペアは AI 基盤の中で作る</text>
+  <text x="290" y="228"><tspan font-weight="bold">③</tspan> space A に人を足す</text>
+  <text x="290" y="262"><tspan font-weight="bold">④</tspan> 接続を登録する（GitLab のトークンなど）</text>
+  <text x="290" y="296"><tspan font-weight="bold">⑤</tspan> 使えるツールと制約を決める</text>
+  <text x="310" y="316" fill="#555" font-size="12">AI 基盤の中だけ。認証アプリには送らない</text>
+  <text x="290" y="356" fill="#555" font-size="12">①③④ は、AI 基盤が人の OAuth で認証アプリを操作する</text>
+  <text x="290" y="376" fill="#555" font-size="12">（列 B・C1 のあと。それまでは認証アプリの画面で行う）</text>
+
+  <!-- boundary -->
+  <rect x="270" y="440" width="360" height="150" rx="10" fill="#fff6e8" stroke="#d08a1c" stroke-width="2"/>
+  <text x="286" y="466" font-size="17" font-weight="bold" fill="#8a5a0c">B. 境界ゾーン（gitlab-mcp）</text>
+  <text x="290" y="500"><tspan font-weight="bold">⑥</tspan> 「登録を始めて」の指示で、申し込む</text>
+  <text x="310" y="520" fill="#555" font-size="12">鍵のペアは gitlab-mcp の中で作る（図 4）</text>
+  <text x="290" y="554"><tspan font-weight="bold">⑦</tspan> 承認されたら、ツールと上限を登録する</text>
+
+  <!-- auth app -->
+  <rect x="690" y="80" width="490" height="650" rx="10" fill="#eefaf0" stroke="#2e8b57" stroke-width="2"/>
+  <text x="706" y="106" font-size="17" font-weight="bold" fill="#1d6b40">C. 認証アプリ</text>
+  <rect x="710" y="120" width="450" height="270" rx="8" fill="#fff" stroke="#2e8b57" stroke-width="2"/>
+  <text x="726" y="146" font-weight="bold">グループ「space A」</text>
+  <text x="726" y="176">・① で作られる。作った人が管理者</text>
+  <text x="726" y="206">・システムユーザー「space A 用」</text>
+  <text x="746" y="226" fill="#555" font-size="12">② をグループの管理者が承認するとできる。公開鍵だけを持つ</text>
+  <text x="746" y="242" fill="#555" font-size="12">スコープ：gitlab-mcp（受け手の API）、secrets:read</text>
+  <text x="726" y="270">・メンバー：③ で足した人</text>
+  <text x="726" y="296">・秘密：④ で登録した GitLab のトークン</text>
+  <text x="746" y="314" fill="#555" font-size="12">登録した人も含めて、値は誰にも見せない</text>
+  <text x="726" y="342">・共有された秘密（ほかのグループから）</text>
+  <text x="746" y="360" fill="#555" font-size="12">例：運用チームの共通の秘密</text>
+
+  <rect x="710" y="440" width="450" height="150" rx="8" fill="#fff" stroke="#2e8b57"/>
+  <text x="726" y="466" font-weight="bold">システムユーザー「gitlab-mcp 用」</text>
+  <text x="726" y="494">・受け手の API（宛先＝gitlab-mcp）。管理者権限を持つ人が受け手として承認</text>
+  <text x="726" y="522">・⑥ を承認した人が管理者になる。公開鍵だけを持つ</text>
+  <text x="726" y="550">・⑦ のツールと上限（できることの宣言。許可ではない）</text>
+
+  <rect x="710" y="620" width="450" height="90" rx="8" fill="#fff" stroke="#2e8b57" stroke-dasharray="5 3"/>
+  <text x="726" y="646" font-weight="bold">（あとで）AWS の運用管理アプリ</text>
+  <text x="726" y="672" font-size="13">発行した秘密を、依頼者のグループに直接入れる。</text>
+  <text x="726" y="694" font-size="13">いくつもの space で使う秘密は、運用チームのグループから共有する</text>
+
+  <!-- arrows -->
+  <line x1="220" y1="200" x2="268" y2="200" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+  <line x1="630" y1="140" x2="708" y2="150" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+  <line x1="630" y1="174" x2="708" y2="210" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+  <line x1="630" y1="228" x2="708" y2="266" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+  <line x1="630" y1="262" x2="708" y2="292" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+  <line x1="220" y1="500" x2="268" y2="500" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+  <text x="226" y="492" font-size="11">指示</text>
+  <line x1="630" y1="500" x2="708" y2="500" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+  <line x1="630" y1="554" x2="708" y2="550" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+  <polyline points="220,690 660,690 660,522 708,522" fill="none" stroke="#333" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#a)"/>
+  <text x="300" y="684" font-size="12">⑥ を確認コードで承認</text>
+</svg>

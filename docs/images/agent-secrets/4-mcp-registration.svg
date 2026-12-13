@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="782" viewBox="0 0 1200 782" font-family="'Noto Sans CJK JP','Hiragino Sans','Yu Gothic',sans-serif" font-size="13">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#333"/></marker></defs>
+<rect width="1200" height="782" fill="#fff"/>
+<text x="20" y="34" font-size="20" font-weight="bold">図 4：鍵を人に渡さないシステムユーザーの登録（例：gitlab-mcp）</text>
+<text x="20" y="58" fill="#555" font-size="14">OAuth のデバイス認可（RFC 8628）の形。人が指示したときだけ始まる。承認した人が管理者になるが、鍵はその人にも渡らない</text>
+<rect x="70" y="76" width="220" height="56" rx="8" fill="#fff6e8" stroke="#d08a1c" stroke-width="2"/>
+<text x="180" y="98" text-anchor="middle" font-size="11" fill="#d08a1c">B. 境界ゾーン</text>
+<text x="180" y="120" text-anchor="middle" font-weight="bold">gitlab-mcp</text>
+<line x1="180" y1="132" x2="180" y2="772" stroke="#bbb" stroke-dasharray="4 4"/>
+<rect x="490" y="76" width="220" height="56" rx="8" fill="#eefaf0" stroke="#2e8b57" stroke-width="2"/>
+<text x="600" y="98" text-anchor="middle" font-size="11" fill="#2e8b57">C. このリポジトリ</text>
+<text x="600" y="120" text-anchor="middle" font-weight="bold">認証アプリ</text>
+<line x1="600" y1="132" x2="600" y2="772" stroke="#bbb" stroke-dasharray="4 4"/>
+<rect x="910" y="76" width="220" height="56" rx="8" fill="#f5f5f5" stroke="#777" stroke-width="2"/>
+<text x="1020" y="98" text-anchor="middle" font-size="11" fill="#777">ブラウザ</text>
+<text x="1020" y="120" text-anchor="middle" font-weight="bold">承認する人</text>
+<line x1="1020" y1="132" x2="1020" y2="772" stroke="#bbb" stroke-dasharray="4 4"/>
+<rect x="174" y="156" width="12" height="24" fill="#d08a1c"/>
+<text x="196" y="172">① MCP を動かす人が「登録を始めて」と指示（コマンド）→ 鍵のペアを作る</text>
+<text x="196" y="192" fill="#555" font-size="11">秘密の鍵は gitlab-mcp の外に出さない</text>
+<line x1="180" y1="234" x2="598" y2="234" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="190" y="226">② 「システムユーザーとして登録したい」＋ 公開鍵 ＋ 名前（gitlab-mcp）</text>
+<text x="190" y="250" fill="#555" font-size="11">送り元の IP も認証アプリが記録する</text>
+<line x1="600" y1="300" x2="182" y2="300" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="190" y="292">③ 確認コード（例：WDJB-MJHT）と、承認の URL</text>
+<rect x="174" y="336" width="12" height="24" fill="#d08a1c"/>
+<text x="196" y="352">④ 確認コードを、① のコマンドの出力に出す</text>
+<text x="196" y="372" fill="#555" font-size="11">MCP を動かす人が、そのコードを承認する人に伝える（同じ人なら自分で入れる）</text>
+<line x1="1020" y1="414" x2="602" y2="414" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="610" y="406">⑤ サインインして URL を開き、確認コードを入れる</text>
+<line x1="600" y1="464" x2="1018" y2="464" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="610" y="456">⑥ 承認の画面：名前・送り元の IP を見せる</text>
+<line x1="1020" y1="514" x2="602" y2="514" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="610" y="506">⑦ 内容を確かめて「承認」</text>
+<text x="610" y="530" fill="#555" font-size="11">誰が承認したかが監査ログに残る。承認した人が管理者になる</text>
+<line x1="180" y1="580" x2="598" y2="580" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="190" y="572">⑧ 承認されたかを問い合わせる</text>
+<line x1="600" y1="630" x2="182" y2="630" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="190" y="622">⑨ システムユーザーの ID</text>
+<text x="190" y="646" fill="#555" font-size="11">鍵の値は返さない。公開鍵は ② で受け取り済み</text>
+<line x1="180" y1="696" x2="598" y2="696" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="190" y="688">⑩ 以後の交換などでは、秘密の鍵で署名して自分を証明する</text>
+<text x="190" y="712" fill="#555" font-size="11">承認した人も、MCP を動かす人も、鍵の値を一度も見ない</text>
+</svg>

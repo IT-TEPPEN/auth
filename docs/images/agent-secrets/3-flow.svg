@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="820" viewBox="0 0 1200 820" font-family="'Noto Sans CJK JP','Hiragino Sans','Yu Gothic',sans-serif" font-size="14">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#333"/></marker>
+<marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#c0392b"/></marker></defs>
+<rect width="1200" height="820" fill="#fff"/>
+<text x="20" y="34" font-size="20" font-weight="bold">図 3：一時トークンの発行と交換（例：エージェントが GitLab を使う）</text>
+<text x="20" y="58" fill="#555">例として AI 基盤と gitlab-mcp を置いたが、認証アプリから見ると「API を呼ぶシステムユーザー」と「受け手の API」でしかない</text>
+<g text-anchor="middle">
+<rect x="20" y="78" width="180" height="56" rx="8" fill="#eef4ff" stroke="#4a78c2"/><text x="110" y="100" font-size="12" fill="#4a78c2">呼ぶ側（例：AI 基盤）</text><text x="110" y="122" font-weight="bold">システムユーザー X</text>
+<rect x="220" y="78" width="180" height="56" rx="8" fill="#eef4ff" stroke="#4a78c2"/><text x="310" y="100" font-size="12" fill="#4a78c2">渡される先</text><text x="310" y="122" font-weight="bold">エージェント</text>
+<rect x="420" y="78" width="180" height="56" rx="8" fill="#fff6e8" stroke="#d08a1c"/><text x="510" y="100" font-size="12" fill="#d08a1c">受け手の API（例：gitlab-mcp）</text><text x="510" y="122" font-weight="bold">システムユーザー Y</text>
+<rect x="640" y="78" width="200" height="56" rx="8" fill="#eefaf0" stroke="#2e8b57"/><text x="740" y="100" font-size="12" fill="#2e8b57">認証アプリ</text><text x="740" y="122" font-weight="bold">/oauth2/token</text>
+<rect x="860" y="78" width="180" height="56" rx="8" fill="#eefaf0" stroke="#2e8b57"/><text x="950" y="100" font-size="12" fill="#2e8b57">認証アプリ</text><text x="950" y="122" font-weight="bold">秘密の保管 API</text>
+<rect x="1060" y="78" width="120" height="56" rx="8" fill="#f4f4f4" stroke="#777"/><text x="1120" y="100" font-size="12" fill="#777">下流</text><text x="1120" y="122" font-weight="bold">GitLab</text>
+</g>
+<g stroke="#ccc" stroke-dasharray="4 4"><line x1="110" y1="134" x2="110" y2="640"/><line x1="310" y1="134" x2="310" y2="640"/><line x1="510" y1="134" x2="510" y2="640"/><line x1="740" y1="134" x2="740" y2="640"/><line x1="950" y1="134" x2="950" y2="640"/><line x1="1120" y1="134" x2="1120" y2="640"/></g>
+
+<line x1="110" y1="180" x2="738" y2="180" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="120" y="172">① client_credentials（X の鍵で署名）＋ 宛先＝Y ＋ 使える操作・リソース・期限</text>
+<text x="120" y="198" font-size="12" fill="#555">RFC 6749・RFC 7523（private_key_jwt）・RFC 8707（宛先）・RFC 9396（使える操作の書き方）</text>
+<line x1="740" y1="230" x2="112" y2="230" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="120" y="222">② Y 宛てのアクセストークン（中身は「誰の、どの許可か（sid）、宛先 Y」だけ）</text>
+
+<line x1="110" y1="280" x2="308" y2="280" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/><text x="120" y="272">③ 渡す</text>
+<line x1="310" y1="320" x2="508" y2="320" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/><text x="320" y="312">④ 呼ぶ ＋ トークン</text>
+
+<line x1="510" y1="370" x2="738" y2="370" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="520" y="362">⑤ トークン交換（Y の鍵で署名）：② ⇒ 秘密の保管 API 宛て</text>
+<text x="520" y="388" font-size="12" fill="#555">RFC 8693。② の宛先が Y か、許可が有効かを確かめる</text>
+<line x1="740" y1="420" x2="512" y2="420" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="520" y="412">⑥ 秘密の保管 API 宛ての短いトークン（主体＝X、代わりに使う者＝Y）</text>
+<text x="520" y="438" font-size="12" fill="#555">＋ 使える操作（Y が守らせる）。期限は 30〜60 秒</text>
+
+<line x1="510" y1="480" x2="948" y2="480" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="520" y="472">⑦ 取り出し（ふつうの取り出しと同じ API）</text>
+<line x1="950" y1="520" x2="512" y2="520" stroke="#c0392b" stroke-width="2.5" marker-end="url(#r)"/>
+<text x="520" y="512" fill="#c0392b">⑧ GitLab のトークンの値（X のグループの秘密）</text>
+<line x1="510" y1="570" x2="1118" y2="570" stroke="#c0392b" stroke-width="2.5" marker-end="url(#r)"/>
+<text x="520" y="562" fill="#c0392b">⑨ 使う</text>
+<line x1="510" y1="610" x2="312" y2="610" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/><text x="320" y="602">⑩ 結果だけ</text>
+
+<rect x="20" y="660" width="1160" height="140" rx="8" fill="#fafafa" stroke="#999"/>
+<text x="36" y="688" font-weight="bold">標準の外にあるのは、許可の管理の API だけ（延長・打ち切り・状態の問い合わせ）</text>
+<text x="36" y="714">・ふつうの REST の API として作る（プロトコルに逆らうのではなく、プロトコルが決めていない部分）。打ち切りは RFC 7009 の形でも受け付ける</text>
+<text x="36" y="740">・やめること：交換の結果として秘密の値を返すこと（トークンの窓口から秘密の値を返すのは、RFC 8693 の使い方から外れる）。</text>
+<text x="36" y="760">　代わりに ⑥ で秘密の保管 API 宛てのトークンを返し、⑦ はふつうの取り出しにする。1 往復増えるが、取り出しの道が 1 つになり、記録も同じ形になる</text>
+<text x="36" y="786">・専用の入口（/oauth2/agent/token、/api/v3/agent-sessions）はなくなる。① と ⑤ は /oauth2/token に、grant_type で分けて受ける</text>
+</svg>
