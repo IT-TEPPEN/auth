@@ -17,8 +17,6 @@ import (
 type AddManagerUsecase struct{ deps AddManagerDeps }
 
 type AddManagerDeps struct {
-	TransactorPort       port.TransactorPort
-	AuditLogPort         port.AuditLogPort
 	SystemUserRepository domain.SystemUserRepository
 	AccountStatusPort    port.AccountStatusPort
 	// Now defaults to microsecondNow; tests replace it.
@@ -52,18 +50,14 @@ func (u *AddManagerUsecase) Run(ctx context.Context, input AddManagerInput) (_ A
 	target := systemUserTarget(input.SystemUserID)
 	details := map[string]any{"account_id": input.AccountID}
 
-	// One transaction: Find locks the system user so that concurrent changes are not lost, and the
-	// change and its audit record are saved together (ADR-012).
 	var systemUser *domain.SystemUser
-	err = u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
-		systemUser, err = u.deps.SystemUserRepository.Find(ctx, id)
-		if err != nil {
-			return err
-		}
-		if systemUser == nil || systemUser.IsDeleted() {
+	err = u.deps.SystemUserRepository.Update(ctx, id, func(found *domain.SystemUser) error {
+		systemUser = found
+		if systemUser.IsDeleted() {
 			return ErrNotFound
 		}
-		if !mayChange(input.Actor, systemUser) {
+		by, allowed := changerOf(input.Actor, systemUser)
+		if !allowed {
 			return audit.DenyWith(ErrNotAllowedUpdate, actionAddManager, target, details)
 		}
 
@@ -80,20 +74,7 @@ func (u *AddManagerUsecase) Run(ctx context.Context, input AddManagerInput) (_ A
 		if !active {
 			return ErrManagerNotFound
 		}
-		added, err := systemUser.AddManager(account, u.deps.Now())
-		if err != nil {
-			return err
-		}
-		if err := u.deps.SystemUserRepository.Save(ctx, systemUser); err != nil {
-			return err
-		}
-
-		if !added {
-			return nil
-		}
-		return u.deps.AuditLogPort.Record(ctx, audit.Event{
-			Actor: input.Actor.Audit(), Action: actionAddManager, Target: target, Result: audit.Success, Details: details,
-		})
+		return systemUser.AddManager(by, account, u.deps.Now())
 	})
 	if err != nil {
 		return AddManagerOutput{}, err

@@ -1,6 +1,7 @@
 package model
 
 import (
+	"slices"
 	"sort"
 	"strings"
 
@@ -19,8 +20,7 @@ type Hierarchy struct {
 	byID     map[value.ID]*Organization
 	topLevel []*Organization
 
-	added   []*Organization
-	removed []value.ID
+	events []Event
 }
 
 func NewHierarchy() *Hierarchy {
@@ -58,7 +58,7 @@ func RestoreHierarchy(saved []Snapshot) *Hierarchy {
 }
 
 // Add puts a new organization under parent (nil: top level).
-func (h *Hierarchy) Add(id value.ID, name value.Name, parent *value.ID) (*Organization, error) {
+func (h *Hierarchy) Add(id value.ID, name value.Name, parent *value.ID, by value.AccountID) (*Organization, error) {
 	if id.IsZero() {
 		return nil, value.ErrInvalidID
 	}
@@ -86,12 +86,12 @@ func (h *Hierarchy) Add(id value.ID, name value.Name, parent *value.ID) (*Organi
 	} else {
 		h.topLevel = append(h.topLevel, o)
 	}
-	h.added = append(h.added, o)
+	h.events = append(h.events, OrganizationAdded{By: by, Organization: id, Name: name, Parent: o.ParentID()})
 	return o, nil
 }
 
 // Remove takes an organization without children out of the hierarchy.
-func (h *Hierarchy) Remove(id value.ID) error {
+func (h *Hierarchy) Remove(id value.ID, by value.AccountID) error {
 	o, ok := h.byID[id]
 	if !ok {
 		return ErrNotFound
@@ -105,7 +105,7 @@ func (h *Hierarchy) Remove(id value.ID) error {
 		h.topLevel = without(h.topLevel, o)
 	}
 	delete(h.byID, id)
-	h.removed = append(h.removed, id)
+	h.events = append(h.events, OrganizationRemoved{By: by, Organization: id, Name: o.name})
 	return nil
 }
 
@@ -148,7 +148,7 @@ func (h *Hierarchy) Subtree(id value.ID) ([]*Organization, error) {
 	return out, nil
 }
 
-// FullName is the names from the top level down to id, joined by spaces (as the Python version does).
+// FullName is the names from the top level down to id, joined by spaces.
 func (h *Hierarchy) FullName(id value.ID) (string, error) {
 	path, err := h.Path(id)
 	if err != nil {
@@ -161,11 +161,8 @@ func (h *Hierarchy) FullName(id value.ID) (string, error) {
 	return strings.Join(names, " "), nil
 }
 
-// PendingChanges returns what Add and Remove changed since the hierarchy was restored,
-// for the repository to save.
-func (h *Hierarchy) PendingChanges() (added []*Organization, removed []value.ID) {
-	return h.added, h.removed
-}
+// Events are the changes made since the hierarchy was created or restored.
+func (h *Hierarchy) Events() []Event { return slices.Clone(h.events) }
 
 func (h *Hierarchy) link(parent, child *Organization) {
 	child.parent = parent

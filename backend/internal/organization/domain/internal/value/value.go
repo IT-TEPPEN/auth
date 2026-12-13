@@ -67,3 +67,17 @@ type ValidationError struct {
 }
 
 func (e *ValidationError) Error() string { return e.Field + ": " + string(e.Kind) }
+
+var ErrInvalidAccountID = errors.New("アカウントの ID が正しくありません")
+
+// AccountID is the account that makes a change.
+type AccountID struct{ value int64 }
+
+func NewAccountID(v int64) (AccountID, error) {
+	if v <= 0 {
+		return AccountID{}, ErrInvalidAccountID
+	}
+	return AccountID{value: v}, nil
+}
+
+func (id AccountID) Int64() int64 { return id.value }

@@ -25,7 +25,7 @@ make dev
 | 知りたいこと | 文書 |
 | --- | --- |
 | 開発環境・コマンド・テスト | [docs/development-guide.md](./docs/development-guide.md) |
-| バックエンドのディレクトリと、どこで何を確かめるか | [docs/backend-architecture.md](./docs/backend-architecture.md)（決まりは ADR-007） |
+| バックエンドのコンテキストと、そのつながり | [docs/backend-architecture.md](./docs/backend-architecture.md)（層の決まりは ADR-007） |
 | API の一覧・エラーの形・設定（環境変数） | [docs/api](./docs/api/)。サーバーの `/docs`・`/api/v3/openapi.json` でも見られる |
 | データベースの設計とマイグレーションの決まり | [docs/database](./docs/database/) |
 | 監査ログに残す操作 | [docs/audit-log.md](./docs/audit-log.md) |

@@ -55,14 +55,29 @@ func newSigningKeys(t *testing.T) *signingKeysFixture {
 	return f
 }
 
+func (f *signingKeysFixture) repository() *infra.PostgresSigningKeyRepository {
+	return infra.NewPostgresSigningKeyRepository(f.db, f.envelope, f.events)
+}
+
 // service is another server on the same database.
 func (f *signingKeysFixture) service() *app.KeepSigningKeysUsecase {
 	return app.NewKeepSigningKeysUsecase(app.KeepSigningKeysDeps{
-		Tx: f.db, Locker: f.db, Audit: f.events,
-		SigningKeyRepository: infra.NewSigningKeyRepository(f.db),
-		SigningKeyPairs:      infra.NewSigningKeyPairs(f.db, f.envelope),
+		SigningKeyRepository: f.repository(),
 		Now:                  func() time.Time { return f.now },
 	})
+}
+
+// revoke revokes a key as an administrator will (RevokeSigningKeyUsecase is not built yet).
+func (f *signingKeysFixture) revoke(t *testing.T, id domain.KeyID) {
+	t.Helper()
+	err := f.repository().Update(context.Background(), domain.StandardAccessTokenKeys, f.now,
+		func(ring *domain.KeyRing, _ domain.NewKeyPair) error {
+			_, err := ring.Revoke(id, f.now)
+			return err
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 func keep(ctx context.Context, u *app.KeepSigningKeysUsecase) (domain.KeyRing, error) {
@@ -193,15 +208,15 @@ func TestKeepSigningKeysFromManyServers(t *testing.T) {
 	}
 }
 
-// A private half whose key is never saved is refused at commit.
+// A private half whose key is never added to the ring is refused at commit.
 func TestPrivateKeyWithoutItsKeyIsRefused(t *testing.T) {
 	ctx := context.Background()
 	f := newSigningKeys(t)
-	pairs := infra.NewSigningKeyPairs(f.db, f.envelope)
-	err := f.db.WithinTx(ctx, func(ctx context.Context) error {
-		_, _, err := pairs.Generate(ctx, domain.StandardAccessTokenKeys)
-		return err
-	})
+	err := f.repository().Update(ctx, domain.StandardAccessTokenKeys, f.now,
+		func(_ *domain.KeyRing, newKeyPair domain.NewKeyPair) error {
+			_, _, err := newKeyPair()
+			return err
+		})
 	if err == nil {
 		t.Error("committed a private key without its key")
 	}
@@ -210,7 +225,7 @@ func TestPrivateKeyWithoutItsKeyIsRefused(t *testing.T) {
 	}
 }
 
-// A revocation saved by SaveKeyRing is read back.
+// A revocation saved by Update is read back.
 func TestRevocationIsStored(t *testing.T) {
 	ctx := context.Background()
 	f := newSigningKeys(t)
@@ -219,14 +234,8 @@ func TestRevocationIsStored(t *testing.T) {
 		t.Fatal(err)
 	}
 	signing, _ := ring.Signing(f.now)
-	if _, err := ring.Revoke(signing.ID(), f.now); err != nil {
-		t.Fatal(err)
-	}
-	repository := infra.NewSigningKeyRepository(f.db)
-	if err := repository.SaveKeyRing(ctx, ring); err != nil {
-		t.Fatal(err)
-	}
-	loaded, err := repository.LoadKeyRing(ctx, domain.StandardAccessTokenKeys)
+	f.revoke(t, signing.ID())
+	loaded, err := f.repository().LoadKeyRing(ctx, domain.StandardAccessTokenKeys)
 	if err != nil {
 		t.Fatal(err)
 	}

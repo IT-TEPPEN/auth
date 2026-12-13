@@ -7,7 +7,6 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal"
-	"github.com/IT-TEPPEN/auth/internal/systemuser/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/systemuser/domain"
 )
 
@@ -18,8 +17,6 @@ import (
 type SetSystemUserActiveUsecase struct{ deps SetSystemUserActiveDeps }
 
 type SetSystemUserActiveDeps struct {
-	TransactorPort       port.TransactorPort
-	AuditLogPort         port.AuditLogPort
 	SystemUserRepository domain.SystemUserRepository
 	// Now defaults to microsecondNow; tests replace it.
 	Now func() time.Time
@@ -54,37 +51,17 @@ func (u *SetSystemUserActiveUsecase) Run(ctx context.Context, input SetSystemUse
 		return SetSystemUserActiveOutput{}, ErrNotFound
 	}
 
-	// One transaction: Find locks the system user so that concurrent changes are not lost, and the
-	// change and its audit record are saved together (ADR-012).
 	var systemUser *domain.SystemUser
-	err = u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
-		systemUser, err = u.deps.SystemUserRepository.Find(ctx, id)
-		if err != nil {
-			return err
-		}
-		if systemUser == nil || systemUser.IsDeleted() {
+	err = u.deps.SystemUserRepository.Update(ctx, id, func(found *domain.SystemUser) error {
+		systemUser = found
+		if systemUser.IsDeleted() {
 			return ErrNotFound
 		}
-		if !mayChange(input.Actor, systemUser) {
+		by, allowed := changerOf(input.Actor, systemUser)
+		if !allowed {
 			return audit.DenyWith(ErrNotAllowedUpdate, action, systemUserTarget(input.SystemUserID), nil)
 		}
-
-		changed, err := systemUser.SetActive(input.Active, u.deps.Now())
-		if err != nil {
-			return err
-		}
-		if err := u.deps.SystemUserRepository.Save(ctx, systemUser); err != nil {
-			return err
-		}
-		if !changed {
-			return nil
-		}
-		return u.deps.AuditLogPort.Record(ctx, audit.Event{
-			Actor: input.Actor.Audit(), Action: action, Target: systemUserTarget(input.SystemUserID), Result: audit.Success,
-			Details: map[string]any{
-				"before": map[string]any{"is_active": !input.Active}, "after": map[string]any{"is_active": input.Active},
-			},
-		})
+		return systemUser.SetActive(by, input.Active, u.deps.Now())
 	})
 	if err != nil {
 		return SetSystemUserActiveOutput{}, err

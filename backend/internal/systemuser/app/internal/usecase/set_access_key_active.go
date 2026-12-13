@@ -7,7 +7,6 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal"
-	"github.com/IT-TEPPEN/auth/internal/systemuser/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/systemuser/domain"
 )
 
@@ -18,8 +17,6 @@ import (
 type SetAccessKeyActiveUsecase struct{ deps SetAccessKeyActiveDeps }
 
 type SetAccessKeyActiveDeps struct {
-	TransactorPort       port.TransactorPort
-	AuditLogPort         port.AuditLogPort
 	SystemUserRepository domain.SystemUserRepository
 	// Now defaults to microsecondNow; tests replace it.
 	Now func() time.Time
@@ -51,18 +48,10 @@ func (u *SetAccessKeyActiveUsecase) Run(ctx context.Context, input SetAccessKeyA
 	}
 	target := accessKeyTarget(input.AccessKeyID)
 
-	// One transaction: Find locks the system user so that concurrent changes are not lost, and the
-	// change and its audit record are saved together (ADR-012).
 	var accessKey *domain.AccessKey
-	err = u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
-		systemUser, err := u.deps.SystemUserRepository.Find(ctx, id)
-		if err != nil {
-			return err
-		}
-		if systemUser == nil {
-			return ErrNotFound
-		}
-		if !mayChange(input.Actor, systemUser) {
+	err = u.deps.SystemUserRepository.Update(ctx, id, func(systemUser *domain.SystemUser) error {
+		by, allowed := changerOf(input.Actor, systemUser)
+		if !allowed {
 			return audit.DenyWith(ErrNotAllowedUpdateKey, actionUpdateKey, target, map[string]any{"system_user_id": input.SystemUserID})
 		}
 
@@ -79,25 +68,8 @@ func (u *SetAccessKeyActiveUsecase) Run(ctx context.Context, input SetAccessKeyA
 		if input.Active == nil {
 			return nil
 		}
-		before := accessKey.IsActive()
-		if accessKey, err = systemUser.SetAccessKeyActive(accessKeyID, *input.Active, now); err != nil {
-			return err
-		}
-		if err := u.deps.SystemUserRepository.Save(ctx, systemUser); err != nil {
-			return err
-		}
-
-		after := accessKey.IsActive()
-		if before == after {
-			return nil
-		}
-		return u.deps.AuditLogPort.Record(ctx, audit.Event{
-			Actor: input.Actor.Audit(), Action: actionUpdateKey, Target: target, Result: audit.Success,
-			Details: map[string]any{
-				"system_user_id": input.SystemUserID,
-				"before":         map[string]any{"is_active": before}, "after": map[string]any{"is_active": after},
-			},
-		})
+		accessKey, err = systemUser.SetAccessKeyActive(by, accessKeyID, *input.Active, now)
+		return err
 	})
 	if err != nil {
 		return SetAccessKeyActiveOutput{}, err

@@ -4,13 +4,15 @@ package httpapi
 import (
 	"github.com/gin-gonic/gin"
 
-	"github.com/IT-TEPPEN/auth/internal/site/app"
 	"github.com/IT-TEPPEN/auth/internal/site/httpapi/internal/handler"
 )
 
-type Handler = handler.Handler
+type (
+	Handler  = handler.Handler
+	Usecases = handler.Usecases
+)
 
 // requireSignIn is the session context's middleware.
-func NewHandler(service *app.Service, requireSignIn gin.HandlerFunc) *Handler {
-	return handler.NewHandler(service, requireSignIn)
+func NewHandler(usecases Usecases, requireSignIn gin.HandlerFunc) *Handler {
+	return handler.NewHandler(usecases, requireSignIn)
 }

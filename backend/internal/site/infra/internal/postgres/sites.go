@@ -7,17 +7,26 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
+	"github.com/IT-TEPPEN/auth/internal/site/app"
 	"github.com/IT-TEPPEN/auth/internal/site/domain"
 )
 
-type PostgresSiteRepository struct{ db *database.DB }
+type PostgresSiteRepository struct {
+	db       *database.DB
+	auditLog AuditLogWriter
+}
+
+type AuditLogWriter interface {
+	Record(ctx context.Context, event audit.Event) error
+}
 
 var _ domain.SiteRepository = (*PostgresSiteRepository)(nil)
 
-func NewPostgresSiteRepository(db *database.DB) *PostgresSiteRepository {
-	return &PostgresSiteRepository{db: db}
+func NewPostgresSiteRepository(db *database.DB, auditLog AuditLogWriter) *PostgresSiteRepository {
+	return &PostgresSiteRepository{db: db, auditLog: auditLog}
 }
 
 func (r *PostgresSiteRepository) NextID(ctx context.Context) (_ domain.ID, err error) {
@@ -32,26 +41,52 @@ func (r *PostgresSiteRepository) List(ctx context.Context) (_ []*domain.Site, er
 	return r.query(ctx, `SELECT id, url FROM sites ORDER BY id`)
 }
 
-func (r *PostgresSiteRepository) Find(ctx context.Context, id domain.ID) (_ *domain.Site, err error) {
-	defer derrors.Wrap(&err, "site.PostgresSiteRepository.Find")
-	return r.first(r.query(ctx, `SELECT id, url FROM sites WHERE id = $1`, id.Int64()))
-}
-
 func (r *PostgresSiteRepository) FindByURL(ctx context.Context, url domain.URL) (_ *domain.Site, err error) {
 	defer derrors.Wrap(&err, "site.PostgresSiteRepository.FindByURL")
 	return r.first(r.query(ctx, `SELECT id, url FROM sites WHERE url = $1 ORDER BY id LIMIT 1`, url.String()))
 }
 
-func (r *PostgresSiteRepository) Create(ctx context.Context, s *domain.Site) (err error) {
+func (r *PostgresSiteRepository) Create(ctx context.Context, site *domain.Site) (err error) {
 	defer derrors.Wrap(&err, "site.PostgresSiteRepository.Create")
-	_, err = r.db.Q(ctx).Exec(ctx, `INSERT INTO sites (id, url) VALUES ($1, $2)`, s.ID().Int64(), s.URL().String())
-	return err
+	return r.db.WithinTx(ctx, func(ctx context.Context) error {
+		if _, err := r.db.Q(ctx).Exec(ctx, `INSERT INTO sites (id, url) VALUES ($1, $2)`, site.ID().Int64(), site.URL().String()); err != nil {
+			return err
+		}
+		return r.recordEvents(ctx, site)
+	})
 }
 
-func (r *PostgresSiteRepository) Delete(ctx context.Context, id domain.ID) (err error) {
+func (r *PostgresSiteRepository) Delete(ctx context.Context, id domain.ID, change func(*domain.Site) error) (err error) {
 	defer derrors.Wrap(&err, "site.PostgresSiteRepository.Delete")
-	_, err = r.db.Q(ctx).Exec(ctx, `DELETE FROM sites WHERE id = $1`, id.Int64())
-	return err
+	return r.db.WithinTx(ctx, func(ctx context.Context) error {
+		site, err := r.first(r.query(ctx, `SELECT id, url FROM sites WHERE id = $1 FOR UPDATE`, id.Int64()))
+		if err != nil {
+			return err
+		}
+		if site == nil {
+			return domain.ErrNotFound
+		}
+		if err := change(site); err != nil {
+			return err
+		}
+		if _, err := r.db.Q(ctx).Exec(ctx, `DELETE FROM sites WHERE id = $1`, id.Int64()); err != nil {
+			return err
+		}
+		return r.recordEvents(ctx, site)
+	})
+}
+
+func (r *PostgresSiteRepository) recordEvents(ctx context.Context, site *domain.Site) error {
+	for _, event := range site.Events() {
+		auditEvent, err := app.AuditEventOf(event)
+		if err != nil {
+			return err
+		}
+		if err := r.auditLog.Record(ctx, auditEvent); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (r *PostgresSiteRepository) first(sites []*domain.Site, err error) (*domain.Site, error) {

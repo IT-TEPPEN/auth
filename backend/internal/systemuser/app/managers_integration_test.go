@@ -7,9 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 	"github.com/IT-TEPPEN/auth/internal/systemuser/app"
 	"github.com/IT-TEPPEN/auth/internal/systemuser/domain"
 )
@@ -179,5 +182,31 @@ user/9 system_users:remove_manager system_users/%[1]s success`, id)
 	}
 	if got, want := log.Details(), "map[application_urls:[] name:batch]\nmap[account_id:8]\nmap[account_id:8]"; got != want {
 		t.Errorf("details:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestOnlyOneOfTwoManagersRemovingEachOtherSucceeds(t *testing.T) {
+	ctx := context.Background()
+	usecases, _ := newUsecases(t)
+	for i := range 20 {
+		id := create(t, usecases, fmt.Sprintf("batch-%d", i)).ID().String()
+		if _, err := usecases.AddManagerUsecase.Run(ctx, app.AddManagerInput{Actor: owner, SystemUserID: id, AccountID: other.AccountID()}); err != nil {
+			t.Fatal(err)
+		}
+		var wg sync.WaitGroup
+		var succeeded atomic.Int32
+		for _, pair := range [][2]principal.Principal{{owner, other}, {other, owner}} {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				if _, err := usecases.RemoveManagerUsecase.Run(ctx, app.RemoveManagerInput{Actor: pair[0], SystemUserID: id, AccountID: pair[1].AccountID()}); err == nil {
+					succeeded.Add(1)
+				}
+			}()
+		}
+		wg.Wait()
+		if n := succeeded.Load(); n != 1 {
+			t.Fatalf("%d removals succeeded", n)
+		}
 	}
 }

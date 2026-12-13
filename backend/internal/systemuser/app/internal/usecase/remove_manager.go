@@ -17,8 +17,6 @@ import (
 type RemoveManagerUsecase struct{ deps RemoveManagerDeps }
 
 type RemoveManagerDeps struct {
-	TransactorPort       port.TransactorPort
-	AuditLogPort         port.AuditLogPort
 	SystemUserRepository domain.SystemUserRepository
 	AccountStatusPort    port.AccountStatusPort
 	// Now defaults to microsecondNow; tests replace it.
@@ -52,19 +50,14 @@ func (u *RemoveManagerUsecase) Run(ctx context.Context, input RemoveManagerInput
 	target := systemUserTarget(input.SystemUserID)
 	details := map[string]any{"account_id": input.AccountID}
 
-	// One transaction: Find locks the system user so that concurrent changes are not lost (two
-	// managers removing each other cannot both succeed), and the change and its audit record are
-	// saved together (ADR-012).
 	var systemUser *domain.SystemUser
-	err = u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
-		systemUser, err = u.deps.SystemUserRepository.Find(ctx, id)
-		if err != nil {
-			return err
-		}
-		if systemUser == nil || systemUser.IsDeleted() {
+	err = u.deps.SystemUserRepository.Update(ctx, id, func(found *domain.SystemUser) error {
+		systemUser = found
+		if systemUser.IsDeleted() {
 			return ErrNotFound
 		}
-		if !mayChange(input.Actor, systemUser) {
+		by, allowed := changerOf(input.Actor, systemUser)
+		if !allowed {
 			return audit.DenyWith(ErrNotAllowedUpdate, actionRemoveManager, target, details)
 		}
 
@@ -72,30 +65,19 @@ func (u *RemoveManagerUsecase) Run(ctx context.Context, input RemoveManagerInput
 		if err != nil {
 			return domain.ErrNotManager
 		}
-		if err := systemUser.RemoveManager(account, u.deps.Now()); err != nil {
+		if err := systemUser.RemoveManager(by, account, u.deps.Now()); err != nil {
 			return err
 		}
-		activeManagerLeft := false
 		for _, manager := range systemUser.Managers() {
 			active, err := u.deps.AccountStatusPort.IsActive(ctx, manager.Int64())
 			if err != nil {
 				return err
 			}
 			if active {
-				activeManagerLeft = true
-				break
+				return nil
 			}
 		}
-		if !activeManagerLeft {
-			return ErrNoActiveManagerLeft
-		}
-		if err := u.deps.SystemUserRepository.Save(ctx, systemUser); err != nil {
-			return err
-		}
-
-		return u.deps.AuditLogPort.Record(ctx, audit.Event{
-			Actor: input.Actor.Audit(), Action: actionRemoveManager, Target: target, Result: audit.Success, Details: details,
-		})
+		return ErrNoActiveManagerLeft
 	})
 	if err != nil {
 		return RemoveManagerOutput{}, err

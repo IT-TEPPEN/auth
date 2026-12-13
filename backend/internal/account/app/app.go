@@ -4,20 +4,22 @@ package app
 import (
 	"github.com/IT-TEPPEN/auth/internal/account/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/account/app/internal/usecase"
+	"github.com/IT-TEPPEN/auth/internal/account/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 )
 
 // Ports (implemented by infra)
 
 type (
-	Transactor            = port.Transactor
-	Locker                = port.Locker
-	PasswordHasher        = port.PasswordHasher
-	Notifier              = port.Notifier
-	AuditLog              = port.AuditLog
-	OrganizationDirectory = port.OrganizationDirectory
-	SessionRevoker        = port.SessionRevoker
-	SystemUsers           = port.SystemUsers
-	SystemUserRef         = port.SystemUserRef
+	Transactor                = port.Transactor
+	Locker                    = port.Locker
+	PasswordHasherPort        = port.PasswordHasherPort
+	NotifierPort              = port.NotifierPort
+	AuditLogPort              = port.AuditLogPort
+	OrganizationDirectoryPort = port.OrganizationDirectoryPort
+	SessionRevokerPort        = port.SessionRevokerPort
+	ManagedSystemUsersPort    = port.ManagedSystemUsersPort
+	SystemUserRef             = port.SystemUserRef
 )
 
 // Use cases
@@ -29,13 +31,135 @@ type (
 	CreateUserInput = usecase.CreateUserInput
 	AdminResult     = usecase.AdminResult
 	User            = usecase.User
-	UserQuery       = usecase.UserQuery
 	ProfileInput    = usecase.ProfileInput
 
 	UnmanagedSystemUsersError = usecase.UnmanagedSystemUsersError
+
+	ListUsersUsecase = usecase.ListUsersUsecase
+	ListUsersDeps    = usecase.ListUsersDeps
+	ListUsersInput   = usecase.ListUsersInput
+	ListUsersOutput  = usecase.ListUsersOutput
+
+	GetUserUsecase = usecase.GetUserUsecase
+	GetUserDeps    = usecase.GetUserDeps
+	GetUserInput   = usecase.GetUserInput
+	GetUserOutput  = usecase.GetUserOutput
+
+	ListAccountsByIDUsecase = usecase.ListAccountsByIDUsecase
+	ListAccountsByIDDeps    = usecase.ListAccountsByIDDeps
+	ListAccountsByIDInput   = usecase.ListAccountsByIDInput
+	ListAccountsByIDOutput  = usecase.ListAccountsByIDOutput
+
+	RegisterProfileUsecase = usecase.RegisterProfileUsecase
+	RegisterProfileDeps    = usecase.RegisterProfileDeps
+	RegisterProfileInput   = usecase.RegisterProfileInput
+	RegisterProfileOutput  = usecase.RegisterProfileOutput
+
+	UpdateProfileUsecase = usecase.UpdateProfileUsecase
+	UpdateProfileDeps    = usecase.UpdateProfileDeps
+	UpdateProfileInput   = usecase.UpdateProfileInput
+	UpdateProfileOutput  = usecase.UpdateProfileOutput
+
+	SetAdminUsecase = usecase.SetAdminUsecase
+	SetAdminDeps    = usecase.SetAdminDeps
+	SetAdminInput   = usecase.SetAdminInput
+	SetAdminOutput  = usecase.SetAdminOutput
+
+	AssignOrganizationUsecase = usecase.AssignOrganizationUsecase
+	AssignOrganizationDeps    = usecase.AssignOrganizationDeps
+	AssignOrganizationInput   = usecase.AssignOrganizationInput
+	AssignOrganizationOutput  = usecase.AssignOrganizationOutput
+
+	UnassignOrganizationUsecase = usecase.UnassignOrganizationUsecase
+	UnassignOrganizationDeps    = usecase.UnassignOrganizationDeps
+	UnassignOrganizationInput   = usecase.UnassignOrganizationInput
+
+	SendPasswordResetLinkUsecase = usecase.SendPasswordResetLinkUsecase
+	SendPasswordResetLinkDeps    = usecase.SendPasswordResetLinkDeps
+	SendPasswordResetLinkInput   = usecase.SendPasswordResetLinkInput
+
+	ExchangeResetCodeUsecase = usecase.ExchangeResetCodeUsecase
+	ExchangeResetCodeDeps    = usecase.ExchangeResetCodeDeps
+	ExchangeResetCodeInput   = usecase.ExchangeResetCodeInput
+	ExchangeResetCodeOutput  = usecase.ExchangeResetCodeOutput
+
+	ResetPasswordUsecase = usecase.ResetPasswordUsecase
+	ResetPasswordDeps    = usecase.ResetPasswordDeps
+	ResetPasswordInput   = usecase.ResetPasswordInput
+
+	UpdatePasswordUsecase = usecase.UpdatePasswordUsecase
+	UpdatePasswordDeps    = usecase.UpdatePasswordDeps
+	UpdatePasswordInput   = usecase.UpdatePasswordInput
+
+	SendVerificationCodeUsecase = usecase.SendVerificationCodeUsecase
+	SendVerificationCodeDeps    = usecase.SendVerificationCodeDeps
+	SendVerificationCodeInput   = usecase.SendVerificationCodeInput
+
+	VerifyEmailUsecase = usecase.VerifyEmailUsecase
+	VerifyEmailDeps    = usecase.VerifyEmailDeps
+	VerifyEmailInput   = usecase.VerifyEmailInput
 )
 
 func NewService(d Deps) *Service { return usecase.NewService(d) }
+
+func NewListUsersUsecase(deps ListUsersDeps) *ListUsersUsecase {
+	return usecase.NewListUsersUsecase(deps)
+}
+
+func NewGetUserUsecase(deps GetUserDeps) *GetUserUsecase {
+	return usecase.NewGetUserUsecase(deps)
+}
+
+func NewListAccountsByIDUsecase(deps ListAccountsByIDDeps) *ListAccountsByIDUsecase {
+	return usecase.NewListAccountsByIDUsecase(deps)
+}
+
+func NewRegisterProfileUsecase(deps RegisterProfileDeps) *RegisterProfileUsecase {
+	return usecase.NewRegisterProfileUsecase(deps)
+}
+
+func NewUpdateProfileUsecase(deps UpdateProfileDeps) *UpdateProfileUsecase {
+	return usecase.NewUpdateProfileUsecase(deps)
+}
+
+func NewSetAdminUsecase(deps SetAdminDeps) *SetAdminUsecase {
+	return usecase.NewSetAdminUsecase(deps)
+}
+
+func NewAssignOrganizationUsecase(deps AssignOrganizationDeps) *AssignOrganizationUsecase {
+	return usecase.NewAssignOrganizationUsecase(deps)
+}
+
+func NewUnassignOrganizationUsecase(deps UnassignOrganizationDeps) *UnassignOrganizationUsecase {
+	return usecase.NewUnassignOrganizationUsecase(deps)
+}
+
+func NewSendPasswordResetLinkUsecase(deps SendPasswordResetLinkDeps) *SendPasswordResetLinkUsecase {
+	return usecase.NewSendPasswordResetLinkUsecase(deps)
+}
+
+func NewExchangeResetCodeUsecase(deps ExchangeResetCodeDeps) *ExchangeResetCodeUsecase {
+	return usecase.NewExchangeResetCodeUsecase(deps)
+}
+
+func NewResetPasswordUsecase(deps ResetPasswordDeps) *ResetPasswordUsecase {
+	return usecase.NewResetPasswordUsecase(deps)
+}
+
+func NewUpdatePasswordUsecase(deps UpdatePasswordDeps) *UpdatePasswordUsecase {
+	return usecase.NewUpdatePasswordUsecase(deps)
+}
+
+func NewSendVerificationCodeUsecase(deps SendVerificationCodeDeps) *SendVerificationCodeUsecase {
+	return usecase.NewSendVerificationCodeUsecase(deps)
+}
+
+func NewVerifyEmailUsecase(deps VerifyEmailDeps) *VerifyEmailUsecase {
+	return usecase.NewVerifyEmailUsecase(deps)
+}
+
+// AuditEventOf is the audit record of an account change; the repository writes it with the change.
+func AuditEventOf(event domain.Event) (audit.Event, error) { return usecase.AuditEventOf(event) }
 
 // Errors
 

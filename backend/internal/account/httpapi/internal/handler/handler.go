@@ -23,14 +23,32 @@ type Guards struct {
 	RequireAccessToken gin.HandlerFunc
 }
 
+type Usecases struct {
+	ListUsersUsecase            *app.ListUsersUsecase
+	GetUserUsecase              *app.GetUserUsecase
+	RegisterProfileUsecase      *app.RegisterProfileUsecase
+	UpdateProfileUsecase        *app.UpdateProfileUsecase
+	SetAdminUsecase             *app.SetAdminUsecase
+	AssignOrganizationUsecase   *app.AssignOrganizationUsecase
+	UnassignOrganizationUsecase *app.UnassignOrganizationUsecase
+
+	SendPasswordResetLinkUsecase *app.SendPasswordResetLinkUsecase
+	ExchangeResetCodeUsecase     *app.ExchangeResetCodeUsecase
+	ResetPasswordUsecase         *app.ResetPasswordUsecase
+	UpdatePasswordUsecase        *app.UpdatePasswordUsecase
+	SendVerificationCodeUsecase  *app.SendVerificationCodeUsecase
+	VerifyEmailUsecase           *app.VerifyEmailUsecase
+}
+
 type Handler struct {
 	svc      *app.Service
+	usecases Usecases
 	sessions SessionStarter
 	guards   Guards
 }
 
-func NewHandler(svc *app.Service, sessions SessionStarter, guards Guards) *Handler {
-	return &Handler{svc: svc, sessions: sessions, guards: guards}
+func NewHandler(svc *app.Service, usecases Usecases, sessions SessionStarter, guards Guards) *Handler {
+	return &Handler{svc: svc, usecases: usecases, sessions: sessions, guards: guards}
 }
 
 func (h *Handler) Register(api *gin.RouterGroup) {
@@ -107,7 +125,8 @@ func (h *Handler) createUser(c *gin.Context) {
 }
 
 func (h *Handler) sendVerificationCode(c *gin.Context) {
-	if err := h.svc.SendVerificationCode(c, httpx.PrincipalOf(c)); err != nil {
+	err := h.usecases.SendVerificationCodeUsecase.Run(c, app.SendVerificationCodeInput{Actor: httpx.PrincipalOf(c)})
+	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
@@ -120,7 +139,7 @@ func (h *Handler) verifyEmail(c *gin.Context) {
 		return
 	}
 	a := httpx.PrincipalOf(c)
-	if err := h.svc.VerifyEmail(c, a, body["code"]); err != nil {
+	if err := h.usecases.VerifyEmailUsecase.Run(c, app.VerifyEmailInput{Actor: a, Code: body["code"]}); err != nil {
 		errmap.Write(c, err)
 		return
 	}
@@ -137,7 +156,8 @@ func (h *Handler) sendResetLink(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.svc.SendPasswordResetLink(c, httpx.Value(body, "email")); err != nil {
+	err := h.usecases.SendPasswordResetLinkUsecase.Run(c, app.SendPasswordResetLinkInput{Email: httpx.Value(body, "email")})
+	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
@@ -145,12 +165,12 @@ func (h *Handler) sendResetLink(c *gin.Context) {
 }
 
 func (h *Handler) exchangeResetCode(c *gin.Context) {
-	next, expiresAt, err := h.svc.ExchangeResetCode(c, c.Query("code"))
+	output, err := h.usecases.ExchangeResetCodeUsecase.Run(c, app.ExchangeResetCodeInput{Code: c.Query("code")})
 	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
-	httpx.SetCookie(c, "reset_token", next, expiresAt)
+	httpx.SetCookie(c, "reset_token", output.Token, output.ExpiresAt)
 	c.JSON(http.StatusOK, nil)
 }
 
@@ -159,7 +179,10 @@ func (h *Handler) resetPassword(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.svc.ResetPassword(c, httpx.Cookie(c, "reset_token"), httpx.Value(body, "password")); err != nil {
+	err := h.usecases.ResetPasswordUsecase.Run(c, app.ResetPasswordInput{
+		Token: httpx.Cookie(c, "reset_token"), Password: httpx.Value(body, "password"),
+	})
+	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
@@ -172,7 +195,10 @@ func (h *Handler) updatePassword(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.svc.UpdatePassword(c, httpx.PrincipalOf(c), body["password"], body["new_password"]); err != nil {
+	err := h.usecases.UpdatePasswordUsecase.Run(c, app.UpdatePasswordInput{
+		Actor: httpx.PrincipalOf(c), Current: body["password"], New: body["new_password"],
+	})
+	if err != nil {
 		errmap.Write(c, err)
 		return
 	}

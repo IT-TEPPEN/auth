@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -22,6 +23,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/pgtest"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal/principaltest"
 )
 
@@ -207,9 +209,9 @@ func (noOrganizations) NamesOf(context.Context, []int64) (map[int64]string, erro
 }
 
 type fixture struct {
-	svc      *app.Service
+	svc      service
 	pool     *pgxpool.Pool
-	accounts *infra.Accounts
+	accounts *infra.PostgresAccountRepository
 	mail     *sentMail
 	audit    *auditEvents
 	sessions *revokedSessions
@@ -229,15 +231,124 @@ func newFixtureWithAdmin(t *testing.T, adminEmail string) fixture {
 		t.Fatal(err)
 	}
 	db := database.NewDB(pool)
-	f := fixture{pool: pool, accounts: infra.NewAccounts(db), mail: &sentMail{}, audit: &auditEvents{}, sessions: &revokedSessions{},
+	auditLog := &auditEvents{}
+	f := fixture{pool: pool, accounts: infra.NewPostgresAccountRepository(db, auditLog), mail: &sentMail{}, audit: auditLog, sessions: &revokedSessions{},
 		systems: &managedSystemUsers{solely: map[int64][]app.SystemUserRef{}}}
-	f.svc = app.NewService(app.Deps{
+	organizations := organizations{}
+	f.svc.Service = app.NewService(app.Deps{
 		Tx: db, Locker: db, Accounts: f.accounts,
-		Attempts: infra.NewSignInAttempts(db), PasswordTokens: infra.NewPasswordTokens(db),
-		Codes: infra.NewVerificationCodes(db), Hasher: infra.Hasher{}, Notifier: f.mail, Audit: f.audit,
-		Sessions: f.sessions, SystemUsers: f.systems, Organizations: organizations{}, APHost: "auth.example.com", AdminEmail: adminEmail,
+		Attempts: infra.NewPostgresSignInAttemptRepository(db), PasswordTokens: infra.NewPostgresPasswordTokenRepository(db),
+		Codes: infra.NewPostgresVerificationCodeRepository(db), Hasher: infra.Argon2PasswordHasher{}, Notifier: f.mail, Audit: f.audit,
+		Sessions: f.sessions, SystemUsers: f.systems, Organizations: organizations, APHost: "auth.example.com", AdminEmail: adminEmail,
+	})
+	f.svc.listUsers = app.NewListUsersUsecase(app.ListUsersDeps{
+		AccountRepository: f.accounts, OrganizationDirectoryPort: organizations, AdminEmail: adminEmail,
+	})
+	f.svc.getUser = app.NewGetUserUsecase(app.GetUserDeps{AccountRepository: f.accounts, OrganizationDirectoryPort: organizations})
+	f.svc.registerProfile = app.NewRegisterProfileUsecase(app.RegisterProfileDeps{AccountRepository: f.accounts, OrganizationDirectoryPort: organizations})
+	f.svc.updateProfile = app.NewUpdateProfileUsecase(app.UpdateProfileDeps{AccountRepository: f.accounts, OrganizationDirectoryPort: organizations})
+	f.svc.setAdmin = app.NewSetAdminUsecase(app.SetAdminDeps{AccountRepository: f.accounts, OrganizationDirectoryPort: organizations})
+	f.svc.assignOrganization = app.NewAssignOrganizationUsecase(app.AssignOrganizationDeps{
+		AccountRepository: f.accounts, OrganizationDirectoryPort: organizations,
+	})
+	f.svc.unassignOrganization = app.NewUnassignOrganizationUsecase(app.UnassignOrganizationDeps{AccountRepository: f.accounts})
+	f.svc.sendPasswordResetLink = app.NewSendPasswordResetLinkUsecase(app.SendPasswordResetLinkDeps{
+		AccountRepository: f.accounts, NotifierPort: f.mail, AuditLogPort: f.audit, APHost: "auth.example.com",
+	})
+	f.svc.exchangeResetCode = app.NewExchangeResetCodeUsecase(app.ExchangeResetCodeDeps{
+		AccountRepository: f.accounts,
+	})
+	f.svc.resetPassword = app.NewResetPasswordUsecase(app.ResetPasswordDeps{
+		AccountRepository: f.accounts, PasswordHasherPort: infra.Argon2PasswordHasher{},
+	})
+	f.svc.updatePassword = app.NewUpdatePasswordUsecase(app.UpdatePasswordDeps{
+		AccountRepository: f.accounts, PasswordHasherPort: infra.Argon2PasswordHasher{}, AuditLogPort: f.audit,
+	})
+	f.svc.sendVerificationCode = app.NewSendVerificationCodeUsecase(app.SendVerificationCodeDeps{
+		AccountRepository: f.accounts, NotifierPort: f.mail,
+	})
+	f.svc.verifyEmail = app.NewVerifyEmailUsecase(app.VerifyEmailDeps{
+		AccountRepository: f.accounts, NotifierPort: f.mail,
 	})
 	return f
+}
+
+// service is the account use cases under test, called as the tests read best: one method each.
+type service struct {
+	*app.Service
+	listUsers            *app.ListUsersUsecase
+	getUser              *app.GetUserUsecase
+	registerProfile      *app.RegisterProfileUsecase
+	updateProfile        *app.UpdateProfileUsecase
+	setAdmin             *app.SetAdminUsecase
+	assignOrganization   *app.AssignOrganizationUsecase
+	unassignOrganization *app.UnassignOrganizationUsecase
+
+	sendPasswordResetLink *app.SendPasswordResetLinkUsecase
+	exchangeResetCode     *app.ExchangeResetCodeUsecase
+	resetPassword         *app.ResetPasswordUsecase
+	updatePassword        *app.UpdatePasswordUsecase
+	sendVerificationCode  *app.SendVerificationCodeUsecase
+	verifyEmail           *app.VerifyEmailUsecase
+}
+
+func (s service) SendPasswordResetLink(ctx context.Context, email string) error {
+	return s.sendPasswordResetLink.Run(ctx, app.SendPasswordResetLinkInput{Email: email})
+}
+
+func (s service) ExchangeResetCode(ctx context.Context, code string) (string, time.Time, error) {
+	output, err := s.exchangeResetCode.Run(ctx, app.ExchangeResetCodeInput{Code: code})
+	return output.Token, output.ExpiresAt, err
+}
+
+func (s service) ResetPassword(ctx context.Context, token, password string) error {
+	return s.resetPassword.Run(ctx, app.ResetPasswordInput{Token: token, Password: password})
+}
+
+func (s service) UpdatePassword(ctx context.Context, actor principal.Principal, current, next *string) error {
+	return s.updatePassword.Run(ctx, app.UpdatePasswordInput{Actor: actor, Current: current, New: next})
+}
+
+func (s service) SendVerificationCode(ctx context.Context, actor principal.Principal) error {
+	return s.sendVerificationCode.Run(ctx, app.SendVerificationCodeInput{Actor: actor})
+}
+
+func (s service) VerifyEmail(ctx context.Context, actor principal.Principal, code *string) error {
+	return s.verifyEmail.Run(ctx, app.VerifyEmailInput{Actor: actor, Code: code})
+}
+
+func (s service) Users(ctx context.Context, input app.ListUsersInput) ([]app.User, error) {
+	output, err := s.listUsers.Run(ctx, input)
+	return output.Users, err
+}
+
+func (s service) User(ctx context.Context, id int64) (app.User, error) {
+	output, err := s.getUser.Run(ctx, app.GetUserInput{UserID: id})
+	return output.User, err
+}
+
+func (s service) RegisterProfile(ctx context.Context, actor principal.Principal, in app.ProfileInput) (app.User, error) {
+	output, err := s.registerProfile.Run(ctx, app.RegisterProfileInput{Actor: actor, Profile: in})
+	return output.User, err
+}
+
+func (s service) UpdateProfile(ctx context.Context, actor principal.Principal, in app.ProfileInput) (app.User, error) {
+	output, err := s.updateProfile.Run(ctx, app.UpdateProfileInput{Actor: actor, Profile: in})
+	return output.User, err
+}
+
+func (s service) SetAdmin(ctx context.Context, actor principal.Principal, id int64, admin bool) (app.User, error) {
+	output, err := s.setAdmin.Run(ctx, app.SetAdminInput{Actor: actor, UserID: id, Admin: admin})
+	return output.User, err
+}
+
+func (s service) AssignOrganization(ctx context.Context, actor principal.Principal, userID, organizationID int64) (app.User, error) {
+	output, err := s.assignOrganization.Run(ctx, app.AssignOrganizationInput{Actor: actor, UserID: userID, OrganizationID: organizationID})
+	return output.User, err
+}
+
+func (s service) UnassignOrganization(ctx context.Context, actor principal.Principal, userID int64) error {
+	return s.unassignOrganization.Run(ctx, app.UnassignOrganizationInput{Actor: actor, UserID: userID})
 }
 
 func (f fixture) count(t *testing.T, table string) int {
@@ -654,5 +765,269 @@ func TestUserChangesAreAudited(t *testing.T) {
 		if got := f.audit.details(action); got != want {
 			t.Errorf("%s details = %s, want %s", action, got, want)
 		}
+	}
+}
+
+// Each change saves the whole account, so two at once must not undo each other.
+func TestConcurrentChangesKeepEachOther(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	admin := principaltest.User(1000, true)
+	email, num, first := "hanako@example.com", "A001", "花子"
+	created, err := f.svc.CreateUser(ctx, admin, app.CreateUserInput{
+		Email: &email, ProfileInput: domain.ProfileInput{EmployeeNum: &num, LastName: &first, FirstName: &first},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := created.ID().Int64()
+	user := principaltest.User(id, false)
+
+	for round := range 20 {
+		if _, err := f.svc.SetAdmin(ctx, admin, id, false); err != nil {
+			t.Fatal(err)
+		}
+		last := fmt.Sprintf("山田%d", round)
+		var wg sync.WaitGroup
+		wg.Go(func() {
+			if _, err := f.svc.SetAdmin(ctx, admin, id, true); err != nil {
+				t.Error(err)
+			}
+		})
+		wg.Go(func() {
+			if _, err := f.svc.UpdateProfile(ctx, user, domain.ProfileInput{EmployeeNum: &num, LastName: &last, FirstName: &first}); err != nil {
+				t.Error(err)
+			}
+		})
+		wg.Wait()
+		got, err := f.svc.User(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !got.Account.IsAdmin() || got.Account.Profile().LastName().String() != last {
+			t.Fatalf("round %d: is_admin = %v, last_name = %s", round, got.Account.IsAdmin(), got.Account.Profile().LastName())
+		}
+	}
+}
+
+func TestUpdateProfileNeedsRegisteredProfile(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	a, err := f.svc.SignUp(ctx, "taro@example.com", "password-123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	num, last, first := "A001", "山田", "太郎"
+	_, err = f.svc.UpdateProfile(ctx, principaltest.User(a.ID().Int64(), false), domain.ProfileInput{EmployeeNum: &num, LastName: &last, FirstName: &first})
+	if !errors.Is(err, app.ErrUserNotFound) {
+		t.Errorf("err = %v", err)
+	}
+}
+
+// Refused changes leave the user as it was and record nothing but the creation.
+func TestUserChangesAreRefused(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	admin := principaltest.User(1000, true)
+	newUser := func(email, num string) int64 {
+		last, first := "山田", "花子"
+		a, err := f.svc.CreateUser(ctx, admin, app.CreateUserInput{
+			Email: &email, ProfileInput: domain.ProfileInput{EmployeeNum: &num, LastName: &last, FirstName: &first},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a.ID().Int64()
+	}
+	id := newUser("hanako@example.com", "A001")
+	deleted := newUser("deleted@example.com", "A002")
+	if _, err := f.svc.Delete(ctx, admin, deleted, false); err != nil {
+		t.Fatal(err)
+	}
+	signedUp, err := f.svc.SignUp(ctx, "taro@example.com", "password-123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := len(f.audit.summary())
+
+	if _, err := f.svc.SetAdmin(ctx, principaltest.User(id, false), deleted, true); !errors.Is(err, app.ErrNotAllowedSetAdmin) {
+		t.Errorf("SetAdmin by a user: %v", err)
+	}
+	if _, err := f.svc.AssignOrganization(ctx, admin, id, 6); !errors.Is(err, app.ErrOrganizationNotFound) {
+		t.Errorf("AssignOrganization to an unknown organization: %v", err)
+	}
+	if err := f.svc.UnassignOrganization(ctx, admin, deleted); !errors.Is(err, app.ErrUserDeleted) {
+		t.Errorf("UnassignOrganization of a deleted user: %v", err)
+	}
+	if _, err := f.svc.User(ctx, signedUp.ID().Int64()); !errors.Is(err, app.ErrUserNotFound) {
+		t.Errorf("User without a profile: %v", err)
+	}
+
+	if got := f.audit.summary()[before:]; len(got) != 0 {
+		t.Errorf("recorded %v", got)
+	}
+	u, err := f.svc.User(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.Account.Profile().OrganizationID() != nil {
+		t.Errorf("organization = %v", *u.Account.Profile().OrganizationID())
+	}
+}
+
+// A link works once, even when two requests use it at the same time.
+func TestLinkWorksOnceUnderConcurrency(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	if _, err := f.svc.SignUp(ctx, "taro@example.com", "password-123"); err != nil {
+		t.Fatal(err)
+	}
+	for round := range 10 {
+		if err := f.svc.SendPasswordResetLink(ctx, "taro@example.com"); err != nil {
+			t.Fatal(err)
+		}
+		code := f.mail.linkCode(t)
+		tokens := make(chan string, 2)
+		var wg sync.WaitGroup
+		for range 2 {
+			wg.Go(func() {
+				if next, _, err := f.svc.ExchangeResetCode(ctx, code); err == nil {
+					tokens <- next
+				} else if !errors.Is(err, app.ErrPasswordTokenNotFound) {
+					t.Error(err)
+				}
+			})
+		}
+		wg.Wait()
+		close(tokens)
+		if len(tokens) != 1 {
+			t.Fatalf("round %d: %d exchanges succeeded", round, len(tokens))
+		}
+		next := <-tokens
+		errs := make(chan error, 2)
+		for i := range 2 {
+			wg.Go(func() { errs <- f.svc.ResetPassword(ctx, next, fmt.Sprintf("new-password-%d-%d", round, i)) })
+		}
+		wg.Wait()
+		close(errs)
+		succeeded := 0
+		for err := range errs {
+			switch {
+			case err == nil:
+				succeeded++
+			case !errors.Is(err, app.ErrPasswordTokenNotFound):
+				t.Error(err)
+			}
+		}
+		if succeeded != 1 {
+			t.Fatalf("round %d: %d resets succeeded", round, succeeded)
+		}
+	}
+}
+
+// After too many mistakes the code is replaced and mailed again; the old one no longer works.
+func TestVerifyEmailReissuesTheCode(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	a, err := f.svc.SignUp(ctx, "user@example.com", "right-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor := principaltest.User(a.ID().Int64(), false)
+	if err := f.svc.SendVerificationCode(ctx, actor); err != nil {
+		t.Fatal(err)
+	}
+	codeOf := func(i int) string {
+		body := f.mail.messages[i].Body()
+		return body[strings.Index(body, "[")+1 : strings.Index(body, "]")]
+	}
+	first := codeOf(0)
+	wrong := "000000"
+	if first == wrong {
+		wrong = "111111"
+	}
+	for range 2 {
+		if err := f.svc.VerifyEmail(ctx, actor, &wrong); !errors.Is(err, app.ErrVerificationCodeMismatch) {
+			t.Fatalf("mistake: %v", err)
+		}
+	}
+	if err := f.svc.VerifyEmail(ctx, actor, &wrong); !errors.Is(err, app.ErrVerificationCodeReissued) {
+		t.Fatalf("third mistake: %v", err)
+	}
+	if len(f.mail.messages) != 2 {
+		t.Fatalf("%d mails, want the new code mailed", len(f.mail.messages))
+	}
+	second := codeOf(1)
+	if second != first {
+		if err := f.svc.VerifyEmail(ctx, actor, &first); !errors.Is(err, app.ErrVerificationCodeMismatch) {
+			t.Errorf("old code: %v", err)
+		}
+	}
+	if err := f.svc.VerifyEmail(ctx, actor, &second); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestConcurrentMistakesAllCount(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	a, err := f.svc.SignUp(ctx, "user@example.com", "right-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor := principaltest.User(a.ID().Int64(), false)
+	if err := f.svc.SendVerificationCode(ctx, actor); err != nil {
+		t.Fatal(err)
+	}
+	body := f.mail.messages[0].Body()
+	wrong := "000000"
+	if body[strings.Index(body, "[")+1:strings.Index(body, "]")] == wrong {
+		wrong = "111111"
+	}
+	errs := make(chan error, 3)
+	var wg sync.WaitGroup
+	for range 3 {
+		wg.Go(func() { errs <- f.svc.VerifyEmail(ctx, actor, &wrong) })
+	}
+	wg.Wait()
+	close(errs)
+	reissued := 0
+	for err := range errs {
+		switch {
+		case errors.Is(err, app.ErrVerificationCodeReissued):
+			reissued++
+		case !errors.Is(err, app.ErrVerificationCodeMismatch):
+			t.Error(err)
+		}
+	}
+	if reissued != 1 {
+		t.Errorf("%d reissues after 3 concurrent mistakes, want 1", reissued)
+	}
+}
+
+func TestResetLinkAnswers(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	if _, err := f.svc.SignUp(ctx, "taro@example.com", "password-123"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.SendPasswordResetLink(ctx, "taro@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	code := f.mail.linkCode(t)
+	// The emailed code does not set the password; the link is answered before the (invalid) password.
+	if err := f.svc.ResetPassword(ctx, code, ""); !errors.Is(err, app.ErrPasswordTokenNotFound) {
+		t.Errorf("ResetPassword with the emailed code: %v", err)
+	}
+	before := time.Now()
+	next, expiresAt, err := f.svc.ExchangeResetCode(ctx, code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := expiresAt.Sub(before); d < 9*time.Minute || d > 11*time.Minute {
+		t.Errorf("the token expires in %v, want 10 minutes", d)
+	}
+	if err := f.svc.ResetPassword(ctx, next, "new-password-123"); err != nil {
+		t.Fatal(err)
 	}
 }

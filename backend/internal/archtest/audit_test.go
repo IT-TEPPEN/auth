@@ -27,9 +27,19 @@ var auditExempt = map[string]string{
 	"account.Service.EnsureAdmin": "起動時に管理者を用意する処理（APP_ADMIN_EMAIL）。人の操作ではない",
 
 	// Tokens for users: the sign-in itself is recorded (auth:sign_in). Refreshing extends it.
-	"session.Service.issueFor":            "サインインの記録（account の auth:sign_in）に含まれる。リフレッシュは記録しない",
-	"session.Service.IssueTemporaryToken": "1.3.0 で記録する（システムユーザーのトークンの発行。ADR-010）",
-	"session.Service.RevokeAll":           "ユーザーを無効にしたときの記録（account の users:deactivate）に、取り消した数を残す（ADR-013）",
+	"session.tokenIssuer.issueFor":           "サインインの記録（account の auth:sign_in）に含まれる。リフレッシュは記録しない",
+	"session.IssueTemporaryTokenUsecase.Run": "1.3.0 で記録する（システムユーザーのトークンの発行。ADR-010）",
+	"session.RevokeAllSessionsUsecase.Run":   "ユーザーを無効にしたときの記録（account の users:deactivate）に、取り消した数を残す（ADR-013）",
+}
+
+// recordingRepositories write the audit record of a change themselves, in the same transaction: the
+// aggregate's events become audit events (an event without one fails the write). Keys are a
+// repository field (every write method) or "<field>.<method>".
+var recordingRepositories = map[string]bool{
+	"SystemUserRepository": true, "SiteRepository": true, "OrganizationRepository": true,
+	"RefreshSessionRepository.Delete": true, "RefreshSessionRepository.DeleteByKey": true,
+	"SigningKeyRepository.Update": true, "AccountRepository.Update": true,
+	"Accounts.Update": true, // account.Service until it is split
 }
 
 type auditUse struct{ writes, records bool }
@@ -64,7 +74,8 @@ func auditUses(f *ast.File) map[string]auditUse {
 			case !ok:
 			case auditFields[field] && method == "Record":
 				u.records = true
-			case !auditFields[field] && writeMethod.MatchString(method):
+			case !auditFields[field] && !recordingRepositories[field] && !recordingRepositories[field+"."+method] &&
+				writeMethod.MatchString(method):
 				u.writes = true
 			}
 			return true
@@ -165,12 +176,12 @@ func (s *Service) Exempted(ctx context.Context) error  { return s.d.Sites.Create
 func (s *Service) ReadOnly(ctx context.Context) error  { _, err := s.d.Sites.Find(ctx, id); return err }
 func helper(s *Service) error                           { return s.d.Organizations.Save(ctx, h) }
 func (u *XUsecase) Run(ctx context.Context) error {
-	if err := u.deps.SiteRepository.Delete(ctx, id); err != nil {
+	if err := u.deps.WidgetRepository.Delete(ctx, id); err != nil {
 		return err
 	}
 	return u.deps.AuditLogPort.Record(ctx, e)
 }
-func (u *YUsecase) Run(ctx context.Context) error { return u.deps.SiteRepository.Create(ctx, x) }
+func (u *YUsecase) Run(ctx context.Context) error { return u.deps.WidgetRepository.Create(ctx, x) }
 `, parser.SkipObjectResolution)
 	if err != nil {
 		t.Fatal(err)

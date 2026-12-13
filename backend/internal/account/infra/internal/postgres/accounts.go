@@ -2,27 +2,44 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/IT-TEPPEN/auth/internal/account/app"
 	"github.com/IT-TEPPEN/auth/internal/account/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 )
 
-type Accounts struct{ db *database.DB }
+type PostgresAccountRepository struct {
+	db       *database.DB
+	auditLog AuditLogWriter
+}
 
-var _ domain.Repository = (*Accounts)(nil)
+type AuditLogWriter interface {
+	Record(ctx context.Context, event audit.Event) error
+}
 
-func NewAccounts(db *database.DB) *Accounts { return &Accounts{db: db} }
+var _ domain.AccountRepository = (*PostgresAccountRepository)(nil)
+
+func NewPostgresAccountRepository(db *database.DB, auditLog AuditLogWriter) *PostgresAccountRepository {
+	return &PostgresAccountRepository{db: db, auditLog: auditLog}
+}
 
 const accountSelect = `
 SELECT u.id, u.email, u.email_verified, u.password_hash, u.is_admin, u.is_locked, u.locked_at, u.deactivated_at, u.deleted_at,
-       p.employee_num, p.last_name, p.first_name, p.phs_number, p.organization_id
-  FROM users u LEFT JOIN user_profiles p ON p.user_id = u.id `
+       p.employee_num, p.last_name, p.first_name, p.phs_number, p.organization_id,
+       c.code, c.failed_count, c.expires_at,
+       (SELECT json_agg(json_build_object('digest', t.token_hash, 'purpose', t.purpose, 'expires_at', t.expires_at))
+          FROM password_tokens t WHERE t.user_id = u.id)
+  FROM users u LEFT JOIN user_profiles p ON p.user_id = u.id LEFT JOIN email_verification_codes c ON c.user_id = u.id `
 
 func scanAccount(row pgx.Row) (*domain.Account, error) {
 	var (
@@ -30,9 +47,13 @@ func scanAccount(row pgx.Row) (*domain.Account, error) {
 		employeeNum, lastName, firstName *string
 		phs                              *string
 		orgID                            *int64
+		code                             *string
+		failedCount                      *int
+		codeExpiresAt                    *time.Time
+		links                            []byte
 	)
 	err := row.Scan(&s.ID, &s.Email, &s.EmailVerified, &s.PasswordHash, &s.IsAdmin, &s.Locked, &s.LockedAt, &s.DeactivatedAt, &s.DeletedAt,
-		&employeeNum, &lastName, &firstName, &phs, &orgID)
+		&employeeNum, &lastName, &firstName, &phs, &orgID, &code, &failedCount, &codeExpiresAt, &links)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -44,29 +65,51 @@ func scanAccount(row pgx.Row) (*domain.Account, error) {
 			EmployeeNum: *employeeNum, LastName: *lastName, FirstName: *firstName, PhsNumber: phs, OrganizationID: orgID,
 		}
 	}
+	if code != nil {
+		s.VerificationCode = &domain.VerificationCodeSnapshot{Code: *code, FailedCount: *failedCount, ExpiresAt: *codeExpiresAt}
+	}
+	if links != nil {
+		var rows []struct {
+			Digest    string    `json:"digest"`
+			Purpose   string    `json:"purpose"`
+			ExpiresAt time.Time `json:"expires_at"`
+		}
+		if err := json.Unmarshal(links, &rows); err != nil {
+			return nil, err
+		}
+		for _, l := range rows {
+			s.PasswordLinks = append(s.PasswordLinks, domain.PasswordLinkSnapshot{Digest: l.Digest, Purpose: l.Purpose, ExpiresAt: l.ExpiresAt})
+		}
+	}
 	return domain.RestoreAccount(s), nil
 }
 
 // NextID takes the next value of the users ID sequence.
-func (r *Accounts) NextID(ctx context.Context) (_ domain.ID, err error) {
-	defer derrors.Wrap(&err, "account.Accounts.NextID")
+func (r *PostgresAccountRepository) NextID(ctx context.Context) (_ domain.ID, err error) {
+	defer derrors.Wrap(&err, "account.PostgresAccountRepository.NextID")
 	var id int64
 	err = r.db.Q(ctx).QueryRow(ctx, "SELECT nextval(pg_get_serial_sequence('users', 'id'))").Scan(&id)
 	return domain.RestoreID(id), err
 }
 
-func (r *Accounts) FindByEmail(ctx context.Context, email string) (_ *domain.Account, err error) {
-	defer derrors.Wrap(&err, "account.Accounts.FindByEmail")
+func (r *PostgresAccountRepository) FindByEmail(ctx context.Context, email string) (_ *domain.Account, err error) {
+	defer derrors.Wrap(&err, "account.PostgresAccountRepository.FindByEmail")
 	return scanAccount(r.db.Q(ctx).QueryRow(ctx, accountSelect+"WHERE lower(u.email) = lower($1) AND u.deleted_at IS NULL", email))
 }
 
-func (r *Accounts) FindByID(ctx context.Context, id domain.ID) (_ *domain.Account, err error) {
-	defer derrors.Wrap(&err, "account.Accounts.FindByID")
+func (r *PostgresAccountRepository) FindByPasswordLink(ctx context.Context, secret domain.TokenSecret) (_ *domain.Account, err error) {
+	defer derrors.Wrap(&err, "account.PostgresAccountRepository.FindByPasswordLink")
+	return scanAccount(r.db.Q(ctx).QueryRow(ctx,
+		accountSelect+"WHERE u.id = (SELECT user_id FROM password_tokens WHERE token_hash = $1)", secret.Digest().String()))
+}
+
+func (r *PostgresAccountRepository) FindByID(ctx context.Context, id domain.ID) (_ *domain.Account, err error) {
+	defer derrors.Wrap(&err, "account.PostgresAccountRepository.FindByID")
 	return scanAccount(r.db.Q(ctx).QueryRow(ctx, accountSelect+"WHERE u.id = $1", id.Int64()))
 }
 
-func (r *Accounts) List(ctx context.Context, f domain.UserFilter) (_ []*domain.Account, err error) {
-	defer derrors.Wrap(&err, "account.Accounts.List")
+func (r *PostgresAccountRepository) List(ctx context.Context, f domain.UserFilter) (_ []*domain.Account, err error) {
+	defer derrors.Wrap(&err, "account.PostgresAccountRepository.List")
 	where := []string{"true"}
 	if !f.WithoutProfile {
 		where = append(where, "p.user_id IS NOT NULL")
@@ -122,8 +165,8 @@ func (r *Accounts) List(ctx context.Context, f domain.UserFilter) (_ []*domain.A
 	return accounts, rows.Err()
 }
 
-func (r *Accounts) Create(ctx context.Context, a *domain.Account) (err error) {
-	defer derrors.Wrap(&err, "account.Accounts.Create")
+func (r *PostgresAccountRepository) Create(ctx context.Context, a *domain.Account) (err error) {
+	defer derrors.Wrap(&err, "account.PostgresAccountRepository.Create")
 	s := a.Snapshot()
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
 		if _, err := r.db.Q(ctx).Exec(ctx,
@@ -136,8 +179,85 @@ func (r *Accounts) Create(ctx context.Context, a *domain.Account) (err error) {
 	})
 }
 
-func (r *Accounts) Update(ctx context.Context, a *domain.Account) (err error) {
-	defer derrors.Wrap(&err, "account.Accounts.Update")
+func (r *PostgresAccountRepository) Save(ctx context.Context, a *domain.Account) (err error) {
+	defer derrors.Wrap(&err, "account.PostgresAccountRepository.Save")
+	return r.save(ctx, a)
+}
+
+func (r *PostgresAccountRepository) Update(ctx context.Context, id domain.ID, change func(*domain.Account) error) (err error) {
+	defer derrors.Wrap(&err, "account.PostgresAccountRepository.Update")
+	return r.db.WithinTx(ctx, func(ctx context.Context) error {
+		// The account is read after the lock, by a second statement: one statement that locks the users
+		// row would keep the profile it read before waiting.
+		tag, err := r.db.Q(ctx).Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR UPDATE`, id.Int64())
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return domain.ErrAccountNotFound
+		}
+		a, err := scanAccount(r.db.Q(ctx).QueryRow(ctx, accountSelect+"WHERE u.id = $1", id.Int64()))
+		if err != nil {
+			return err
+		}
+		loaded := accountRow(a)
+		if err := change(a); err != nil {
+			return err
+		}
+		// Events about the account's links and code leave its row as it was; apply writes them.
+		if !reflect.DeepEqual(accountRow(a), loaded) {
+			if err := r.save(ctx, a); err != nil {
+				return err
+			}
+		}
+		for _, event := range a.Events() {
+			if err := r.apply(ctx, event); err != nil {
+				return err
+			}
+			auditEvent, err := app.AuditEventOf(event)
+			if err != nil {
+				return err
+			}
+			if err := r.auditLog.Record(ctx, auditEvent); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// accountRow is what save writes: the account without its verification code and links.
+func accountRow(a *domain.Account) domain.AccountSnapshot {
+	s := a.Snapshot()
+	s.VerificationCode = nil
+	s.PasswordLinks = nil
+	return s
+}
+
+// apply writes what an event changes outside the users and user_profiles rows.
+func (r *PostgresAccountRepository) apply(ctx context.Context, event domain.Event) error {
+	switch e := event.(type) {
+	case domain.PasswordResetLinkIssued:
+		return insertPasswordToken(ctx, r.db, e.Account, e.Link)
+	case domain.PasswordLinkOpened:
+		if err := deletePasswordToken(ctx, r.db, e.Used); err != nil {
+			return err
+		}
+		return insertPasswordToken(ctx, r.db, e.Account, e.Next)
+	case domain.PasswordReset:
+		return deletePasswordToken(ctx, r.db, e.Link)
+	case domain.VerificationCodeReplaced:
+		return saveVerificationCode(ctx, r.db, e.Account, e.Code)
+	case domain.EmailVerificationFailed:
+		if e.Code == nil {
+			return nil
+		}
+		return saveVerificationCode(ctx, r.db, e.Account, *e.Code)
+	}
+	return nil
+}
+
+func (r *PostgresAccountRepository) save(ctx context.Context, a *domain.Account) error {
 	s := a.Snapshot()
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
 		if _, err := r.db.Q(ctx).Exec(ctx,
@@ -151,7 +271,7 @@ func (r *Accounts) Update(ctx context.Context, a *domain.Account) (err error) {
 	})
 }
 
-func (r *Accounts) saveProfile(ctx context.Context, s domain.AccountSnapshot) error {
+func (r *PostgresAccountRepository) saveProfile(ctx context.Context, s domain.AccountSnapshot) error {
 	p := s.Profile
 	if p == nil {
 		return nil

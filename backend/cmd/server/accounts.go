@@ -1,0 +1,76 @@
+package main
+
+import (
+	accountapp "github.com/IT-TEPPEN/auth/internal/account/app"
+	accounthttp "github.com/IT-TEPPEN/auth/internal/account/httpapi"
+	accountinfra "github.com/IT-TEPPEN/auth/internal/account/infra"
+)
+
+// accountUsecases are the account use cases: those the handler serves, and those other contexts
+// read through cmd's adapters.
+type accountUsecases struct {
+	httpUsecases            accounthttp.Usecases
+	listAccountsByIDUsecase *accountapp.ListAccountsByIDUsecase
+}
+
+// accountPorts are what the account use cases are built from; Service shares them until it is split.
+type accountPorts struct {
+	accounts       *accountinfra.PostgresAccountRepository
+	passwordTokens *accountinfra.PostgresPasswordTokenRepository
+	codes          *accountinfra.PostgresVerificationCodeRepository
+	hasher         accountapp.PasswordHasherPort
+	notifier       accountapp.NotifierPort
+	auditLog       accountapp.AuditLogPort
+	organizations  accountapp.OrganizationDirectoryPort
+	adminEmail     string
+	// apHost is the host used in email links (AP_HOST).
+	apHost string
+}
+
+func newAccountUsecases(p accountPorts) accountUsecases {
+	accounts, organizations, adminEmail := p.accounts, p.organizations, p.adminEmail
+	return accountUsecases{
+		httpUsecases: accounthttp.Usecases{
+			ListUsersUsecase: accountapp.NewListUsersUsecase(accountapp.ListUsersDeps{
+				AccountRepository: accounts, OrganizationDirectoryPort: organizations, AdminEmail: adminEmail,
+			}),
+			GetUserUsecase: accountapp.NewGetUserUsecase(accountapp.GetUserDeps{
+				AccountRepository: accounts, OrganizationDirectoryPort: organizations,
+			}),
+			RegisterProfileUsecase: accountapp.NewRegisterProfileUsecase(accountapp.RegisterProfileDeps{
+				AccountRepository: accounts, OrganizationDirectoryPort: organizations,
+			}),
+			UpdateProfileUsecase: accountapp.NewUpdateProfileUsecase(accountapp.UpdateProfileDeps{
+				AccountRepository: accounts, OrganizationDirectoryPort: organizations,
+			}),
+			SetAdminUsecase: accountapp.NewSetAdminUsecase(accountapp.SetAdminDeps{
+				AccountRepository: accounts, OrganizationDirectoryPort: organizations,
+			}),
+			AssignOrganizationUsecase: accountapp.NewAssignOrganizationUsecase(accountapp.AssignOrganizationDeps{
+				AccountRepository: accounts, OrganizationDirectoryPort: organizations,
+			}),
+			UnassignOrganizationUsecase: accountapp.NewUnassignOrganizationUsecase(accountapp.UnassignOrganizationDeps{
+				AccountRepository: accounts,
+			}),
+			SendPasswordResetLinkUsecase: accountapp.NewSendPasswordResetLinkUsecase(accountapp.SendPasswordResetLinkDeps{
+				AccountRepository: accounts, NotifierPort: p.notifier, AuditLogPort: p.auditLog, APHost: p.apHost,
+			}),
+			ExchangeResetCodeUsecase: accountapp.NewExchangeResetCodeUsecase(accountapp.ExchangeResetCodeDeps{
+				AccountRepository: accounts,
+			}),
+			ResetPasswordUsecase: accountapp.NewResetPasswordUsecase(accountapp.ResetPasswordDeps{
+				AccountRepository: accounts, PasswordHasherPort: p.hasher,
+			}),
+			UpdatePasswordUsecase: accountapp.NewUpdatePasswordUsecase(accountapp.UpdatePasswordDeps{
+				AccountRepository: accounts, PasswordHasherPort: p.hasher, AuditLogPort: p.auditLog,
+			}),
+			SendVerificationCodeUsecase: accountapp.NewSendVerificationCodeUsecase(accountapp.SendVerificationCodeDeps{
+				AccountRepository: accounts, NotifierPort: p.notifier,
+			}),
+			VerifyEmailUsecase: accountapp.NewVerifyEmailUsecase(accountapp.VerifyEmailDeps{
+				AccountRepository: accounts, NotifierPort: p.notifier,
+			}),
+		},
+		listAccountsByIDUsecase: accountapp.NewListAccountsByIDUsecase(accountapp.ListAccountsByIDDeps{AccountRepository: accounts}),
+	}
+}

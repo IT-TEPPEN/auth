@@ -35,8 +35,6 @@ type Usecases struct {
 	IssueAccessKeyUsecase        *app.IssueAccessKeyUsecase
 	SetAccessKeyActiveUsecase    *app.SetAccessKeyActiveUsecase
 	RemoveAccessKeyUsecase       *app.RemoveAccessKeyUsecase
-	// Service holds the use cases that have not been split into one type each yet (ADR-007).
-	Service *app.Service
 }
 
 // requireSignIn is the session context's middleware.

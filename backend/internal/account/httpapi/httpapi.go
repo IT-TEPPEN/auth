@@ -7,13 +7,14 @@ import (
 )
 
 type (
-	Handler = handler.Handler
+	Handler  = handler.Handler
+	Usecases = handler.Usecases
 	// SessionStarter issues tokens into cookies; the session context implements it.
 	SessionStarter = handler.SessionStarter
 	// Guards are the sign-in middlewares from the session context.
 	Guards = handler.Guards
 )
 
-func NewHandler(svc *app.Service, sessions SessionStarter, guards Guards) *Handler {
-	return handler.NewHandler(svc, sessions, guards)
+func NewHandler(svc *app.Service, usecases Usecases, sessions SessionStarter, guards Guards) *Handler {
+	return handler.NewHandler(svc, usecases, sessions, guards)
 }

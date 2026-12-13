@@ -31,16 +31,11 @@ import (
 	auditapp "github.com/IT-TEPPEN/auth/internal/audit/app"
 	audithttp "github.com/IT-TEPPEN/auth/internal/audit/httpapi"
 	auditinfra "github.com/IT-TEPPEN/auth/internal/audit/infra"
-	orgapp "github.com/IT-TEPPEN/auth/internal/organization/app"
 	orghttp "github.com/IT-TEPPEN/auth/internal/organization/httpapi"
-	orginfra "github.com/IT-TEPPEN/auth/internal/organization/infra"
 	sessionapp "github.com/IT-TEPPEN/auth/internal/session/app"
-	sessiondomain "github.com/IT-TEPPEN/auth/internal/session/domain"
 	sessionhttp "github.com/IT-TEPPEN/auth/internal/session/httpapi"
 	sessioninfra "github.com/IT-TEPPEN/auth/internal/session/infra"
-	siteapp "github.com/IT-TEPPEN/auth/internal/site/app"
 	sitehttp "github.com/IT-TEPPEN/auth/internal/site/httpapi"
-	siteinfra "github.com/IT-TEPPEN/auth/internal/site/infra"
 	systemuserhttp "github.com/IT-TEPPEN/auth/internal/systemuser/httpapi"
 )
 
@@ -120,58 +115,67 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	auditLog := auditinfra.NewWriter(db)
 
 	members := &memberReader{}
-	organizations := orgapp.NewService(orgapp.Deps{
-		Tx:            db,
-		Audit:         auditLog,
-		Locker:        db,
-		Organizations: orginfra.NewOrganizations(db),
-		History:       orginfra.NewNames(db),
-		Members:       members,
-	})
+	organizationUsecases := newOrganizationUsecases(db, auditLog, members)
 
-	revoker := &sessionRevoker{}
+	refreshSessions := sessioninfra.NewPostgresRefreshSessionRepository(db, auditLog)
+	revoker := sessionRevoker{revokeAllSessionsUsecase: sessionapp.NewRevokeAllSessionsUsecase(sessionapp.RevokeAllSessionsDeps{
+		RefreshSessionRepository: refreshSessions,
+	})}
 	managed := &managedSystemUsers{}
+	accountRepository := accountinfra.NewPostgresAccountRepository(db, auditLog)
+	organizations := organizationDirectory{
+		checkOrganizationExistsUsecase: organizationUsecases.checkOrganizationExistsUsecase,
+		listOrganizationNamesUsecase:   organizationUsecases.listOrganizationNamesUsecase,
+	}
+	ports := accountPorts{
+		accounts:       accountRepository,
+		passwordTokens: accountinfra.NewPostgresPasswordTokenRepository(db),
+		codes:          accountinfra.NewPostgresVerificationCodeRepository(db),
+		hasher:         accountinfra.Argon2PasswordHasher{},
+		notifier:       accountinfra.NewMailNotifier(sender),
+		auditLog:       auditLog,
+		organizations:  organizations,
+		adminEmail:     cfg.AdminEmail,
+		apHost:         cfg.Mail.APHost,
+	}
+	accountUsecases := newAccountUsecases(ports)
+	members.listUsersUsecase = accountUsecases.httpUsecases.ListUsersUsecase
 	accounts := accountapp.NewService(accountapp.Deps{
 		Tx:             db,
 		Locker:         db,
-		Accounts:       accountinfra.NewAccounts(db),
-		Attempts:       accountinfra.NewSignInAttempts(db),
-		PasswordTokens: accountinfra.NewPasswordTokens(db),
-		Codes:          accountinfra.NewVerificationCodes(db),
-		Hasher:         accountinfra.Hasher{},
-		Notifier:       accountinfra.NewMailNotifier(sender),
+		Accounts:       accountRepository,
+		Attempts:       accountinfra.NewPostgresSignInAttemptRepository(db),
+		PasswordTokens: ports.passwordTokens,
+		Codes:          ports.codes,
+		Hasher:         ports.hasher,
+		Notifier:       ports.notifier,
 		Audit:          auditLog,
 		APHost:         cfg.Mail.APHost,
-		Organizations:  organizationDirectory{organizations: organizations},
+		Organizations:  organizations,
 		Sessions:       revoker,
 		SystemUsers:    managed,
 		AdminEmail:     cfg.AdminEmail,
 	})
-	members.accounts = accounts
 
 	systemUserUsecases := newSystemUserUsecases(db, auditLog, accountReader{accounts: accounts})
-	managed.usecases = systemUserUsecases
+	managed.listSolelyManagedSystemUsersUsecase = systemUserUsecases.listSolelyManagedSystemUsersUsecase
+	managed.setSystemUserActiveUsecase = systemUserUsecases.httpUsecases.SetSystemUserActiveUsecase
+	managed.deleteSystemUserWithAccessKeysUsecase = systemUserUsecases.deleteSystemUserWithAccessKeysUsecase
+	managed.removeManagerFromAllSystemUsersUsecase = systemUserUsecases.removeManagerFromAllSystemUsersUsecase
 
 	tc := cfg.Token
-	accessKeys := sessioninfra.NewKeys(pool, sessioninfra.AccessToken, tc.KeyLifespan, tc.AccessTokenLifetime)
-	refreshKeys := sessioninfra.NewKeys(pool, sessioninfra.RefreshToken, tc.KeyLifespan, tc.RefreshTokenLifetime)
-	sessionRepo := sessioninfra.NewSessions(db)
 	temporaryTokens := sessioninfra.NewTemporaryTokens(db)
-	sessions := sessionapp.NewService(sessionapp.Deps{
-		Tx:            db,
-		Audit:         auditLog,
-		Sessions:      sessionRepo,
-		Subjects:      subjectReader{accounts: accounts, organizations: organizations},
-		AccessTokens:  sessioninfra.NewManager(accessKeys, tc.Issuer, tc.AccessTokenLifetime),
-		RefreshTokens: sessioninfra.NewManager(refreshKeys, tc.Issuer, tc.RefreshTokenLifetime),
-		AccessKeys:    accessKeys,
-		Listings:      sessionRepo,
-		Applications:  sessiondomain.NewApplicationAllowlist(tc.AllowedApplicationHosts),
-
-		SystemUsers:     systemUserDirectory{usecases: systemUserUsecases},
-		TemporaryTokens: temporaryTokens,
+	sessionHTTPUsecases := newSessionHTTPUsecases(tc, sessionPorts{
+		refreshSessions: refreshSessions,
+		temporaryTokens: temporaryTokens,
+		accessKeys:      sessioninfra.NewKeys(pool, sessioninfra.AccessToken, tc.KeyLifespan, tc.AccessTokenLifetime),
+		refreshKeys:     sessioninfra.NewKeys(pool, sessioninfra.RefreshToken, tc.KeyLifespan, tc.RefreshTokenLifetime),
+		subjects:        subjectReader{accounts: accounts, getOrganizationNamesUsecase: organizationUsecases.getOrganizationNamesUsecase},
+		systemUsers: systemUserDirectory{
+			authenticateAccessKeyUsecase: systemUserUsecases.authenticateAccessKeyUsecase,
+			getSystemUserUsecase:         systemUserUsecases.httpUsecases.GetSystemUserUsecase,
+		},
 	})
-	revoker.sessions = sessions
 
 	// Startup tasks, as in the Python version.
 	if _, err := accounts.EnsureAdmin(ctx, cfg.AdminEmail, cfg.AdminPassword); err != nil {
@@ -180,54 +184,51 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	if err := sessioninfra.DeleteExpiredKeys(ctx, pool); err != nil {
 		return nil, fmt.Errorf("期限切れの署名の鍵を削除できません: %w", err)
 	}
-	if err := sessionRepo.DeleteExpired(ctx); err != nil {
+	if err := refreshSessions.DeleteExpired(ctx); err != nil {
 		return nil, fmt.Errorf("期限切れのセッションを削除できません: %w", err)
 	}
 	if err := temporaryTokens.DeleteExpired(ctx); err != nil {
 		return nil, fmt.Errorf("期限切れの一時トークンを削除できません: %w", err)
 	}
 
-	sites := siteapp.NewService(siteapp.Deps{
-		TransactorPort: db, AuditLogPort: auditLog,
-		SiteRepository: siteinfra.NewPostgresSiteRepository(db), PageReaderPort: siteinfra.NewOGPPageReader(),
-	})
 	auditEvents := auditapp.NewService(auditapp.Deps{
-		Events: auditinfra.NewReader(db), Audit: auditLog, Users: userDirectory{accounts: accounts},
+		Events: auditinfra.NewReader(db), Audit: auditLog, Users: userDirectory{listAccountsByIDUsecase: accountUsecases.listAccountsByIDUsecase},
 	})
 	return newRouter(cfg, services{
-		accounts: accounts, sessions: sessions, organizations: organizations, sites: sites, systemUserUsecases: systemUserUsecases,
+		accounts: accounts, accountHTTPUsecases: accountUsecases.httpUsecases, sessionHTTPUsecases: sessionHTTPUsecases, organizationHTTPUsecases: organizationUsecases.httpUsecases, siteHTTPUsecases: newSiteUsecases(db, auditLog), systemUserHTTPUsecases: systemUserUsecases.httpUsecases,
 		auditEvents: auditEvents, auditLog: auditLog,
-		listSigningKeysUsecase: sessionapp.NewListSigningKeysUsecase(sessionapp.ListSigningKeysDeps{SigningKeyRepository: sessioninfra.NewSigningKeyRepository(db)}),
+		listSigningKeysUsecase: sessionapp.NewListSigningKeysUsecase(sessionapp.ListSigningKeysDeps{SigningKeyRepository: sessioninfra.NewPostgresSigningKeyRepository(db, nil, auditLog)}),
 	}), nil
 }
 
 type services struct {
-	accounts      *accountapp.Service
-	sessions      *sessionapp.Service
-	organizations *orgapp.Service
-	sites         *siteapp.Service
-	auditEvents   *auditapp.Service
-	auditLog      httpx.AuditLog
+	accounts            *accountapp.Service
+	accountHTTPUsecases accounthttp.Usecases
+	auditEvents         *auditapp.Service
+	auditLog            httpx.AuditLog
 
-	systemUserUsecases     systemuserhttp.Usecases
-	listSigningKeysUsecase *sessionapp.ListSigningKeysUsecase
+	sessionHTTPUsecases      sessionhttp.Usecases
+	organizationHTTPUsecases orghttp.Usecases
+	siteHTTPUsecases         sitehttp.Usecases
+	systemUserHTTPUsecases   systemuserhttp.Usecases
+	listSigningKeysUsecase   *sessionapp.ListSigningKeysUsecase
 }
 
 func newRouter(cfg config.Config, s services) http.Handler {
 	router, api := httpx.New(cfg, s.auditLog)
-	sessionHandler := sessionhttp.NewHandler(s.sessions)
+	sessionHandler := sessionhttp.NewHandler(s.sessionHTTPUsecases)
 	sessionHandler.Register(api)
-	accounthttp.NewHandler(s.accounts, sessionHandler, accounthttp.Guards{
+	accounthttp.NewHandler(s.accounts, s.accountHTTPUsecases, sessionHandler, accounthttp.Guards{
 		RequireSignIn:      sessionHandler.RequireSignIn(),
 		RequireAccessToken: sessionHandler.RequireAccessToken(),
 	}).Register(api)
-	orghttp.NewHandler(s.organizations, sessionHandler.RequireSignIn()).Register(api)
-	sitehttp.NewHandler(s.sites, sessionHandler.RequireSignIn()).Register(api)
+	orghttp.NewHandler(s.organizationHTTPUsecases, sessionHandler.RequireSignIn()).Register(api)
+	sitehttp.NewHandler(s.siteHTTPUsecases, sessionHandler.RequireSignIn()).Register(api)
 	auditHandler := audithttp.NewHandler(s.auditEvents, sessionHandler.RequireSignIn())
 	auditHandler.Register(api)
 	v2 := api.Group("/v2")
 	sessionHandler.RegisterV2(v2)
-	systemuserhttp.NewHandler(s.systemUserUsecases, sessionHandler.RequireSignIn()).Register(v2)
+	systemuserhttp.NewHandler(s.systemUserHTTPUsecases, sessionHandler.RequireSignIn()).Register(v2)
 	// New APIs go under /api/v3 (ADR-018).
 	v3 := api.Group("/v3")
 	auditHandler.RegisterV3(v3)

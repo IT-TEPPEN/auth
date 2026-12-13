@@ -12,17 +12,23 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/site/httpapi/internal/errmap"
 )
 
+type Usecases struct {
+	ListSitesUsecase      *app.ListSitesUsecase
+	AddSiteUsecase        *app.AddSiteUsecase
+	DeleteSiteUsecase     *app.DeleteSiteUsecase
+	FetchOpenGraphUsecase *app.FetchOpenGraphUsecase
+}
+
 type Handler struct {
-	service       *app.Service
+	usecases      Usecases
 	requireSignIn gin.HandlerFunc
 }
 
 // requireSignIn is the session context's middleware.
-func NewHandler(service *app.Service, requireSignIn gin.HandlerFunc) *Handler {
-	return &Handler{service: service, requireSignIn: requireSignIn}
+func NewHandler(usecases Usecases, requireSignIn gin.HandlerFunc) *Handler {
+	return &Handler{usecases: usecases, requireSignIn: requireSignIn}
 }
 
-// Every route needs sign-in, as in the Python version.
 func (h *Handler) Register(api *gin.RouterGroup) {
 	signedIn := api.Group("", h.requireSignIn)
 	signedIn.GET("/sites", h.list)
@@ -32,13 +38,13 @@ func (h *Handler) Register(api *gin.RouterGroup) {
 }
 
 func (h *Handler) list(c *gin.Context) {
-	sites, err := h.service.List(c)
+	output, err := h.usecases.ListSitesUsecase.Run(c)
 	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
-	items := make([]gin.H, 0, len(sites))
-	for _, site := range sites {
+	items := make([]gin.H, 0, len(output.Sites))
+	for _, site := range output.Sites {
 		items = append(items, siteResponse(site))
 	}
 	c.JSON(http.StatusOK, items)
@@ -49,12 +55,12 @@ func (h *Handler) add(c *gin.Context) {
 	if !ok {
 		return
 	}
-	site, err := h.service.Add(c, httpx.PrincipalOf(c), body["url"])
+	output, err := h.usecases.AddSiteUsecase.Run(c, app.AddSiteInput{Actor: httpx.PrincipalOf(c), URL: body["url"]})
 	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
-	c.JSON(http.StatusCreated, siteResponse(site))
+	c.JSON(http.StatusCreated, siteResponse(output.Site))
 }
 
 func (h *Handler) remove(c *gin.Context) {
@@ -62,7 +68,7 @@ func (h *Handler) remove(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.service.Delete(c, httpx.PrincipalOf(c), id); err != nil {
+	if err := h.usecases.DeleteSiteUsecase.Run(c, app.DeleteSiteInput{Actor: httpx.PrincipalOf(c), SiteID: id}); err != nil {
 		errmap.Write(c, err)
 		return
 	}
@@ -74,12 +80,13 @@ func (h *Handler) openGraph(c *gin.Context) {
 	if !ok {
 		return
 	}
-	openGraph, err := h.service.OpenGraph(c, url)
+	output, err := h.usecases.FetchOpenGraphUsecase.Run(c, app.FetchOpenGraphInput{URL: url})
 	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
-	// ResponseOgpSchema in the Python version (og:type is read but not returned).
+	openGraph := output.OpenGraph
+	// og:type is read but not returned.
 	c.JSON(http.StatusOK, gin.H{"open_graph": gin.H{
 		"title": openGraph.Title, "description": openGraph.Description, "image": openGraph.Image, "site_name": openGraph.SiteName,
 	}})

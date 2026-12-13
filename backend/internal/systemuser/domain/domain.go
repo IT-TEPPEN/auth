@@ -91,9 +91,23 @@ type (
 	SystemUserSnapshot = model.SystemUserSnapshot
 	AccessKey          = model.AccessKey
 	AccessKeySnapshot  = model.AccessKeySnapshot
+
+	Event                           = model.Event
+	SystemUserCreated               = model.SystemUserCreated
+	SystemUserRenamed               = model.SystemUserRenamed
+	ApplicationURLsChanged          = model.ApplicationURLsChanged
+	SystemUserActiveChanged         = model.SystemUserActiveChanged
+	SystemUserDeleted               = model.SystemUserDeleted
+	SystemUserDeletedWithAccessKeys = model.SystemUserDeletedWithAccessKeys
+	ManagerAdded                    = model.ManagerAdded
+	ManagerRemoved                  = model.ManagerRemoved
+	AccessKeyIssued                 = model.AccessKeyIssued
+	AccessKeyActiveChanged          = model.AccessKeyActiveChanged
+	AccessKeyRemoved                = model.AccessKeyRemoved
 )
 
 var (
+	ErrNotFound          = model.ErrNotFound
 	ErrDeleted           = model.ErrDeleted
 	ErrDuplicateName     = model.ErrDuplicateName
 	ErrHasAccessKeys     = model.ErrHasAccessKeys

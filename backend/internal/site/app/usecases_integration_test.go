@@ -13,6 +13,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/audit/audittest"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/pgtest"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal/principaltest"
 	"github.com/IT-TEPPEN/auth/internal/site/app"
 	"github.com/IT-TEPPEN/auth/internal/site/domain"
@@ -44,13 +45,33 @@ func (reader *fakePageReader) OpenGraph(_ context.Context, site *domain.Site) (d
 
 var admin = principaltest.User(1, true)
 
-func newService(t *testing.T) (*app.Service, *fakePageReader) {
+type usecases struct {
+	add            *app.AddSiteUsecase
+	remove         *app.DeleteSiteUsecase
+	fetchOpenGraph *app.FetchOpenGraphUsecase
+}
+
+func (u usecases) Add(ctx context.Context, actor principal.Principal, url *string) (*domain.Site, error) {
+	output, err := u.add.Run(ctx, app.AddSiteInput{Actor: actor, URL: url})
+	return output.Site, err
+}
+
+func (u usecases) Delete(ctx context.Context, actor principal.Principal, id int64) error {
+	return u.remove.Run(ctx, app.DeleteSiteInput{Actor: actor, SiteID: id})
+}
+
+func (u usecases) OpenGraph(ctx context.Context, url string) (domain.OpenGraph, error) {
+	output, err := u.fetchOpenGraph.Run(ctx, app.FetchOpenGraphInput{URL: url})
+	return output.OpenGraph, err
+}
+
+func newService(t *testing.T) (usecases, *fakePageReader) {
 	t.Helper()
 	service, pageReader, _ := newServiceAndLog(t)
 	return service, pageReader
 }
 
-func newServiceAndLog(t *testing.T) (*app.Service, *fakePageReader, *audittest.Log) {
+func newServiceAndLog(t *testing.T) (usecases, *fakePageReader, *audittest.Log) {
 	t.Helper()
 	pool := pg.Connect(t, pg.NewDatabase(t))
 	if _, err := database.Migrate(context.Background(), pool); err != nil {
@@ -58,11 +79,14 @@ func newServiceAndLog(t *testing.T) (*app.Service, *fakePageReader, *audittest.L
 	}
 	db := database.NewDB(pool)
 	pageReader, log := &fakePageReader{}, &audittest.Log{}
-	service := app.NewService(app.Deps{
-		TransactorPort: db, AuditLogPort: log,
-		SiteRepository: infra.NewPostgresSiteRepository(db), PageReaderPort: pageReader,
-	})
-	return service, pageReader, log
+	sites := infra.NewPostgresSiteRepository(db, log)
+	return usecases{
+		add:    app.NewAddSiteUsecase(app.AddSiteDeps{SiteRepository: sites}),
+		remove: app.NewDeleteSiteUsecase(app.DeleteSiteDeps{SiteRepository: sites}),
+		fetchOpenGraph: app.NewFetchOpenGraphUsecase(app.FetchOpenGraphDeps{
+			SiteRepository: sites, PageReaderPort: pageReader,
+		}),
+	}, pageReader, log
 }
 
 func TestChangesAreAudited(t *testing.T) {

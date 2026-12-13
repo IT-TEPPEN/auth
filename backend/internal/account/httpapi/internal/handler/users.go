@@ -39,7 +39,7 @@ func (h *Handler) listUsers(c *gin.Context) {
 	if !ok {
 		return
 	}
-	q := app.UserQuery{IDs: ids, OnlyUnassigned: unassigned, Status: status}
+	q := app.ListUsersInput{IDs: ids, OnlyUnassigned: unassigned, Status: status}
 	if email, ok := c.GetQuery("email"); ok {
 		q.Email = &email
 	}
@@ -51,17 +51,17 @@ func (h *Handler) listMembers(c *gin.Context) {
 	if !ok {
 		return
 	}
-	h.writeUsers(c, app.UserQuery{OrganizationID: &id})
+	h.writeUsers(c, app.ListUsersInput{OrganizationID: &id})
 }
 
-func (h *Handler) writeUsers(c *gin.Context, q app.UserQuery) {
-	users, err := h.svc.Users(c, q)
+func (h *Handler) writeUsers(c *gin.Context, input app.ListUsersInput) {
+	output, err := h.usecases.ListUsersUsecase.Run(c, input)
 	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
-	out := make([]gin.H, 0, len(users))
-	for _, u := range users {
+	out := make([]gin.H, 0, len(output.Users))
+	for _, u := range output.Users {
 		out = append(out, userResponse(u))
 	}
 	c.JSON(http.StatusOK, out)
@@ -72,8 +72,8 @@ func (h *Handler) getUser(c *gin.Context) {
 	if !ok {
 		return
 	}
-	u, err := h.svc.User(c, id)
-	h.writeUser(c, http.StatusOK, u, err)
+	output, err := h.usecases.GetUserUsecase.Run(c, app.GetUserInput{UserID: id})
+	h.writeUser(c, http.StatusOK, output.User, err)
 }
 
 func (h *Handler) registerProfile(c *gin.Context) {
@@ -81,8 +81,8 @@ func (h *Handler) registerProfile(c *gin.Context) {
 	if !ok {
 		return
 	}
-	u, err := h.svc.RegisterProfile(c, httpx.PrincipalOf(c), in)
-	h.writeUser(c, http.StatusCreated, u, err)
+	output, err := h.usecases.RegisterProfileUsecase.Run(c, app.RegisterProfileInput{Actor: httpx.PrincipalOf(c), Profile: in})
+	h.writeUser(c, http.StatusCreated, output.User, err)
 }
 
 func (h *Handler) updateProfile(c *gin.Context) {
@@ -90,8 +90,8 @@ func (h *Handler) updateProfile(c *gin.Context) {
 	if !ok {
 		return
 	}
-	u, err := h.svc.UpdateProfile(c, httpx.PrincipalOf(c), in)
-	h.writeUser(c, http.StatusOK, u, err)
+	output, err := h.usecases.UpdateProfileUsecase.Run(c, app.UpdateProfileInput{Actor: httpx.PrincipalOf(c), Profile: in})
+	h.writeUser(c, http.StatusOK, output.User, err)
 }
 
 func (h *Handler) setAdmin(c *gin.Context) {
@@ -103,8 +103,8 @@ func (h *Handler) setAdmin(c *gin.Context) {
 	if !ok {
 		return
 	}
-	u, err := h.svc.SetAdmin(c, httpx.PrincipalOf(c), id, flag == 1)
-	h.writeUser(c, http.StatusOK, u, err)
+	output, err := h.usecases.SetAdminUsecase.Run(c, app.SetAdminInput{Actor: httpx.PrincipalOf(c), UserID: id, Admin: flag == 1})
+	h.writeUser(c, http.StatusOK, output.User, err)
 }
 
 func (h *Handler) setActive(c *gin.Context) {
@@ -149,8 +149,10 @@ func (h *Handler) assignMember(c *gin.Context) {
 	if !ok {
 		return
 	}
-	u, err := h.svc.AssignOrganization(c, httpx.PrincipalOf(c), *httpx.IntValue(body, "user_id"), orgID)
-	h.writeUser(c, http.StatusCreated, u, err)
+	output, err := h.usecases.AssignOrganizationUsecase.Run(c, app.AssignOrganizationInput{
+		Actor: httpx.PrincipalOf(c), UserID: *httpx.IntValue(body, "user_id"), OrganizationID: orgID,
+	})
+	h.writeUser(c, http.StatusCreated, output.User, err)
 }
 
 func (h *Handler) unassignMember(c *gin.Context) {
@@ -161,7 +163,8 @@ func (h *Handler) unassignMember(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.svc.UnassignOrganization(c, httpx.PrincipalOf(c), userID); err != nil {
+	err := h.usecases.UnassignOrganizationUsecase.Run(c, app.UnassignOrganizationInput{Actor: httpx.PrincipalOf(c), UserID: userID})
+	if err != nil {
 		errmap.Write(c, err)
 		return
 	}

@@ -118,9 +118,7 @@ internal/
 - エラーハンドリングはGo言語の慣例に従う
 
 #### コメント
-- **コードのコメントは英語で書く。** ドキュメント（`docs/`・`adr/`・README）は日本語のままでよい。
-- **必要なコメントだけを書く。** 名前・型・シグネチャを読めば分かることは書かず、理由・互換のための動き・守るべき決まり・単位や形式など、コードから読み取れないことだけを書く。
-- 書く・書かないの例と細かい決まりは [`.github/instructions/code-comments.md`](../.github/instructions/code-comments.md) に置く（開発のエージェントが読む場所なので、そちらを正にする）。
+`CLAUDE.md` の「Code and documents」を正とする。
 
 ### 4. 依存性注入（Dependency Injection）
 

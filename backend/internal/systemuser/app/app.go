@@ -2,17 +2,18 @@
 package app
 
 import (
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/systemuser/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/systemuser/app/internal/usecase"
+	"github.com/IT-TEPPEN/auth/internal/systemuser/domain"
 )
 
 // Ports
 
-type (
-	TransactorPort    = port.TransactorPort
-	AuditLogPort      = port.AuditLogPort
-	AccountStatusPort = port.AccountStatusPort
-)
+type AccountStatusPort = port.AccountStatusPort
+
+// AuditEventOf is what the repository records in the audit log for each event of a change (ADR-012).
+func AuditEventOf(event domain.Event) (audit.Event, error) { return usecase.AuditEventOf(event) }
 
 // Use cases
 
@@ -84,6 +85,22 @@ type (
 	RemoveAccessKeyUsecase    = usecase.RemoveAccessKeyUsecase
 	RemoveAccessKeyDeps       = usecase.RemoveAccessKeyDeps
 	RemoveAccessKeyInput      = usecase.RemoveAccessKeyInput
+
+	ListSolelyManagedSystemUsersUsecase    = usecase.ListSolelyManagedSystemUsersUsecase
+	ListSolelyManagedSystemUsersDeps       = usecase.ListSolelyManagedSystemUsersDeps
+	ListSolelyManagedSystemUsersInput      = usecase.ListSolelyManagedSystemUsersInput
+	ListSolelyManagedSystemUsersOutput     = usecase.ListSolelyManagedSystemUsersOutput
+	DeleteSystemUserWithAccessKeysUsecase  = usecase.DeleteSystemUserWithAccessKeysUsecase
+	DeleteSystemUserWithAccessKeysDeps     = usecase.DeleteSystemUserWithAccessKeysDeps
+	DeleteSystemUserWithAccessKeysInput    = usecase.DeleteSystemUserWithAccessKeysInput
+	RemoveManagerFromAllSystemUsersUsecase = usecase.RemoveManagerFromAllSystemUsersUsecase
+	RemoveManagerFromAllSystemUsersDeps    = usecase.RemoveManagerFromAllSystemUsersDeps
+	RemoveManagerFromAllSystemUsersInput   = usecase.RemoveManagerFromAllSystemUsersInput
+	RemoveManagerFromAllSystemUsersOutput  = usecase.RemoveManagerFromAllSystemUsersOutput
+	AuthenticateAccessKeyUsecase           = usecase.AuthenticateAccessKeyUsecase
+	AuthenticateAccessKeyDeps              = usecase.AuthenticateAccessKeyDeps
+	AuthenticateAccessKeyInput             = usecase.AuthenticateAccessKeyInput
+	AuthenticateAccessKeyOutput            = usecase.AuthenticateAccessKeyOutput
 )
 
 func NewListSystemUsersUsecase(deps ListSystemUsersDeps) *ListSystemUsersUsecase {
@@ -142,17 +159,25 @@ func NewRemoveAccessKeyUsecase(deps RemoveAccessKeyDeps) *RemoveAccessKeyUsecase
 	return usecase.NewRemoveAccessKeyUsecase(deps)
 }
 
+func NewListSolelyManagedSystemUsersUsecase(deps ListSolelyManagedSystemUsersDeps) *ListSolelyManagedSystemUsersUsecase {
+	return usecase.NewListSolelyManagedSystemUsersUsecase(deps)
+}
+
+func NewDeleteSystemUserWithAccessKeysUsecase(deps DeleteSystemUserWithAccessKeysDeps) *DeleteSystemUserWithAccessKeysUsecase {
+	return usecase.NewDeleteSystemUserWithAccessKeysUsecase(deps)
+}
+
+func NewRemoveManagerFromAllSystemUsersUsecase(deps RemoveManagerFromAllSystemUsersDeps) *RemoveManagerFromAllSystemUsersUsecase {
+	return usecase.NewRemoveManagerFromAllSystemUsersUsecase(deps)
+}
+
+func NewAuthenticateAccessKeyUsecase(deps AuthenticateAccessKeyDeps) *AuthenticateAccessKeyUsecase {
+	return usecase.NewAuthenticateAccessKeyUsecase(deps)
+}
+
 func NewSetSystemUserActiveUsecase(deps SetSystemUserActiveDeps) *SetSystemUserActiveUsecase {
 	return usecase.NewSetSystemUserActiveUsecase(deps)
 }
-
-// Service holds the use cases that have not been split into one type each yet (ADR-007).
-type (
-	Service = usecase.Service
-	Deps    = usecase.Deps
-)
-
-func NewService(deps Deps) *Service { return usecase.NewService(deps) }
 
 // Errors
 

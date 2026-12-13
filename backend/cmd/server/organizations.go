@@ -5,31 +5,84 @@ import (
 
 	accountapp "github.com/IT-TEPPEN/auth/internal/account/app"
 	orgapp "github.com/IT-TEPPEN/auth/internal/organization/app"
+	orghttp "github.com/IT-TEPPEN/auth/internal/organization/httpapi"
+	orginfra "github.com/IT-TEPPEN/auth/internal/organization/infra"
+	"github.com/IT-TEPPEN/auth/internal/platform/database"
 )
 
+// organizationUsecases are the organization use cases: those the HTTP API runs, and those only other
+// contexts call through the adapters below.
+type organizationUsecases struct {
+	httpUsecases                   orghttp.Usecases
+	checkOrganizationExistsUsecase *orgapp.CheckOrganizationExistsUsecase
+	getOrganizationNamesUsecase    *orgapp.GetOrganizationNamesUsecase
+	listOrganizationNamesUsecase   *orgapp.ListOrganizationNamesUsecase
+}
+
+func newOrganizationUsecases(db *database.DB, auditLog orginfra.AuditLogWriter, members orgapp.MemberReaderPort) organizationUsecases {
+	repository := orginfra.NewPostgresOrganizationRepository(db, auditLog)
+	nameHistory := orginfra.NewPostgresNameHistory(db)
+	return organizationUsecases{
+		httpUsecases: orghttp.Usecases{
+			ListOrganizationsUsecase: orgapp.NewListOrganizationsUsecase(orgapp.ListOrganizationsDeps{
+				OrganizationRepository: repository,
+			}),
+			GetOrganizationUsecase: orgapp.NewGetOrganizationUsecase(orgapp.GetOrganizationDeps{
+				OrganizationRepository: repository, MemberReaderPort: members,
+			}),
+			ListParentOrganizationsUsecase: orgapp.NewListParentOrganizationsUsecase(orgapp.ListParentOrganizationsDeps{
+				OrganizationRepository: repository,
+			}),
+			ListChildOrganizationsUsecase: orgapp.NewListChildOrganizationsUsecase(orgapp.ListChildOrganizationsDeps{
+				OrganizationRepository: repository,
+			}),
+			AddOrganizationUsecase: orgapp.NewAddOrganizationUsecase(orgapp.AddOrganizationDeps{
+				OrganizationRepository: repository,
+			}),
+			RemoveOrganizationUsecase: orgapp.NewRemoveOrganizationUsecase(orgapp.RemoveOrganizationDeps{
+				OrganizationRepository: repository,
+			}),
+		},
+		checkOrganizationExistsUsecase: orgapp.NewCheckOrganizationExistsUsecase(orgapp.CheckOrganizationExistsDeps{
+			OrganizationRepository: repository,
+		}),
+		getOrganizationNamesUsecase: orgapp.NewGetOrganizationNamesUsecase(orgapp.GetOrganizationNamesDeps{
+			OrganizationRepository: repository, NameHistoryPort: nameHistory,
+		}),
+		listOrganizationNamesUsecase: orgapp.NewListOrganizationNamesUsecase(orgapp.ListOrganizationNamesDeps{
+			NameHistoryPort: nameHistory,
+		}),
+	}
+}
+
 // organizationDirectory implements account's OrganizationDirectory port with the organization use cases.
-type organizationDirectory struct{ organizations *orgapp.Service }
+type organizationDirectory struct {
+	checkOrganizationExistsUsecase *orgapp.CheckOrganizationExistsUsecase
+	listOrganizationNamesUsecase   *orgapp.ListOrganizationNamesUsecase
+}
 
 func (d organizationDirectory) Exists(ctx context.Context, id int64) (bool, error) {
-	return d.organizations.Exists(ctx, id)
+	output, err := d.checkOrganizationExistsUsecase.Run(ctx, orgapp.CheckOrganizationExistsInput{OrganizationID: id})
+	return output.Exists, err
 }
 
 func (d organizationDirectory) NamesOf(ctx context.Context, ids []int64) (map[int64]string, error) {
-	return d.organizations.NamesOf(ctx, ids)
+	output, err := d.listOrganizationNamesUsecase.Run(ctx, orgapp.ListOrganizationNamesInput{OrganizationIDs: ids})
+	return output.NamesByID, err
 }
 
 // memberReader implements organization's MemberReader port with the account use cases.
-// accounts is set after both services exist, because each one uses the other.
-type memberReader struct{ accounts *accountapp.Service }
+// listUsersUsecase is set after both contexts' use cases exist, because each one uses the other.
+type memberReader struct{ listUsersUsecase *accountapp.ListUsersUsecase }
 
-// As in the Python version, an organization's detail lists every member, the startup admin included.
+// An organization's detail lists every member, the startup admin included.
 func (r *memberReader) Members(ctx context.Context, organizationID int64) ([]orgapp.Member, error) {
-	users, err := r.accounts.Users(ctx, accountapp.UserQuery{OrganizationID: &organizationID, IncludeAdmin: true})
+	output, err := r.listUsersUsecase.Run(ctx, accountapp.ListUsersInput{OrganizationID: &organizationID, IncludeAdmin: true})
 	if err != nil {
 		return nil, err
 	}
-	members := make([]orgapp.Member, 0, len(users))
-	for _, u := range users {
+	members := make([]orgapp.Member, 0, len(output.Users))
+	for _, u := range output.Users {
 		p := u.Account.Profile()
 		m := orgapp.Member{
 			ID: u.Account.ID().Int64(), EmployeeNum: p.EmployeeNum().String(),

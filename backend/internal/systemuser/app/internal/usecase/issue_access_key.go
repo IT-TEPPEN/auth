@@ -8,7 +8,6 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 	"github.com/IT-TEPPEN/auth/internal/platform/secret"
-	"github.com/IT-TEPPEN/auth/internal/systemuser/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/systemuser/domain"
 )
 
@@ -18,8 +17,6 @@ import (
 type IssueAccessKeyUsecase struct{ deps IssueAccessKeyDeps }
 
 type IssueAccessKeyDeps struct {
-	TransactorPort       port.TransactorPort
-	AuditLogPort         port.AuditLogPort
 	SystemUserRepository domain.SystemUserRepository
 	// Now defaults to microsecondNow; tests replace it.
 	Now func() time.Time
@@ -78,36 +75,19 @@ func (u *IssueAccessKeyUsecase) Run(ctx context.Context, input IssueAccessKeyInp
 		return IssueAccessKeyOutput{}, err
 	}
 
-	// One transaction: Find locks the system user so that concurrent changes are not lost, and the
-	// key and its audit record are saved together (ADR-012).
 	var accessKey *domain.AccessKey
-	err = u.deps.TransactorPort.WithinTx(ctx, func(ctx context.Context) error {
-		systemUser, err := u.deps.SystemUserRepository.Find(ctx, id)
-		if err != nil {
-			return err
-		}
-		if systemUser == nil || systemUser.IsDeleted() {
+	err = u.deps.SystemUserRepository.Update(ctx, id, func(systemUser *domain.SystemUser) error {
+		if systemUser.IsDeleted() {
 			return ErrNotFound
 		}
-		if !mayChange(input.Actor, systemUser) {
+		if _, allowed := changerOf(input.Actor, systemUser); !allowed {
 			// The key is not issued, so the refusal names the system user in the details.
 			return audit.DenyWith(ErrNotAllowedIssueKey, actionCreateKey, nil, map[string]any{"system_user_id": input.SystemUserID})
 		}
-
+		var err error
 		accessKey, err = systemUser.IssueAccessKey(accessKeyID, name, domain.NewDescription(input.Description),
 			accessKeySecret, creator, lifetime, u.deps.Now())
-		if err != nil {
-			return err
-		}
-		if err := u.deps.SystemUserRepository.Save(ctx, systemUser); err != nil {
-			return err
-		}
-		return u.deps.AuditLogPort.Record(ctx, audit.Event{
-			Actor: input.Actor.Audit(), Action: actionCreateKey, Target: accessKeyTarget(accessKeyID.String()), Result: audit.Success,
-			Details: map[string]any{
-				"system_user_id": input.SystemUserID, "name": accessKey.Name().String(), "expires_at": timeValue(accessKey.ExpiresAt()),
-			},
-		})
+		return err
 	})
 	if err != nil {
 		return IssueAccessKeyOutput{}, err

@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"unicode"
 )
 
 // Naming rules of ADR-007 ("名前の付け方") that a machine can check:
@@ -17,28 +18,16 @@ import (
 //   - a repository (domain/internal/repository) is an interface named <aggregate>Repository;
 //   - a field of a use case's ...Deps whose type is a port or a domain type is named after its
 //     type, with a role in front only when the struct has two fields of that type;
-//   - a use case holds its ...Deps in a field named deps.
+//   - a use case holds its ...Deps in a field named deps;
+//   - an exported type that holds a ...Deps is a use case, named <what it does>Usecase, alone in the
+//     file named after it (AddSiteUsecase in add_site.go).
 //
 // namingPending lists the names that have not moved yet, as docs/naming-migration.md plans. Keys
 // are those of namingViolations. Entries that no longer apply fail the test, so that the list
 // shrinks with each rename.
 var namingPending = map[string]string{
-
-	// organization
-	"deps organization.Deps.Audit":         "docs/naming-migration.md の organization で移る",
-	"deps organization.Deps.History":       "docs/naming-migration.md の organization で移る",
-	"deps organization.Deps.Members":       "docs/naming-migration.md の organization で移る",
-	"deps organization.Deps.Organizations": "docs/naming-migration.md の organization で移る",
-	"deps organization.Deps.Tx":            "docs/naming-migration.md の organization で移る",
-	"holder organization.Service.d":        "docs/naming-migration.md の organization で移る",
-	"port organization.AuditLog":           "docs/naming-migration.md の organization で移る",
-	"port organization.Locker":             "docs/naming-migration.md の organization で移る",
-	"port organization.MemberReader":       "docs/naming-migration.md の organization で移る",
-	"port organization.NameHistory":        "docs/naming-migration.md の organization で移る",
-	"port organization.Transactor":         "docs/naming-migration.md の organization で移る",
-	"repository organization.Repository":   "docs/naming-migration.md の organization で移る",
-
 	// audit
+	"usecase audit.Service":       "docs/naming-migration.md の audit で移る",
 	"deps audit.Deps.Audit":       "docs/naming-migration.md の audit で移る",
 	"deps audit.Deps.Events":      "docs/naming-migration.md の audit で移る",
 	"deps audit.Deps.Users":       "docs/naming-migration.md の audit で移る",
@@ -48,62 +37,26 @@ var namingPending = map[string]string{
 	"repository audit.Repository": "docs/naming-migration.md の audit で移る",
 
 	// account
-	"deps account.Deps.Accounts":           "docs/naming-migration.md の account で移る",
-	"deps account.Deps.Attempts":           "docs/naming-migration.md の account で移る",
-	"deps account.Deps.Audit":              "docs/naming-migration.md の account で移る",
-	"deps account.Deps.Codes":              "docs/naming-migration.md の account で移る",
-	"deps account.Deps.Hasher":             "docs/naming-migration.md の account で移る",
-	"deps account.Deps.Organizations":      "docs/naming-migration.md の account で移る",
-	"deps account.Deps.Sessions":           "docs/naming-migration.md の account で移る",
-	"deps account.Deps.Tx":                 "docs/naming-migration.md の account で移る",
-	"holder account.Service.d":             "docs/naming-migration.md の account で移る",
-	"port account.AuditLog":                "docs/naming-migration.md の account で移る",
-	"port account.Locker":                  "docs/naming-migration.md の account で移る",
-	"port account.Notifier":                "docs/naming-migration.md の account で移る",
-	"port account.OrganizationDirectory":   "docs/naming-migration.md の account で移る",
-	"port account.PasswordHasher":          "docs/naming-migration.md の account で移る",
-	"port account.SessionRevoker":          "docs/naming-migration.md の account で移る",
-	"port account.SystemUsers":             "docs/naming-migration.md の account で移る",
-	"port account.Transactor":              "docs/naming-migration.md の account で移る",
-	"repository account.PasswordTokens":    "docs/naming-migration.md の account で移る",
-	"repository account.Repository":        "docs/naming-migration.md の account で移る",
-	"repository account.SignInAttempts":    "docs/naming-migration.md の account で移る",
-	"repository account.VerificationCodes": "docs/naming-migration.md の account で移る",
-
-	// session
-	"deps session.Deps.AccessKeys":            "docs/naming-migration.md の session で移る",
-	"deps session.Deps.AccessTokens":          "docs/naming-migration.md の session で移る",
-	"deps session.Deps.Applications":          "docs/naming-migration.md の session で移る",
-	"deps session.Deps.Audit":                 "docs/naming-migration.md の session で移る",
-	"deps session.Deps.Listings":              "docs/naming-migration.md の session で移る",
-	"deps session.Deps.RefreshTokens":         "docs/naming-migration.md の session で移る",
-	"deps session.Deps.Sessions":              "docs/naming-migration.md の session で移る",
-	"deps session.Deps.Subjects":              "docs/naming-migration.md の session で移る",
-	"deps session.Deps.SystemUsers":           "docs/naming-migration.md の session で移る",
-	"deps session.Deps.TemporaryTokens":       "docs/naming-migration.md の session で移る",
-	"deps session.Deps.Tx":                    "docs/naming-migration.md の session で移る",
-	"deps session.KeepSigningKeysDeps.Audit":  "docs/naming-migration.md の session で移る",
-	"deps session.KeepSigningKeysDeps.Tx":     "docs/naming-migration.md の session で移る",
-	"holder session.GetStandardJWKSUsecase.d": "docs/naming-migration.md の session で移る",
-	"holder session.KeepSigningKeysUsecase.d": "docs/naming-migration.md の session で移る",
-	"holder session.ListSigningKeysUsecase.d": "docs/naming-migration.md の session で移る",
-	"holder session.Service.d":                "docs/naming-migration.md の session で移る",
-	"port session.AuditLog":                   "docs/naming-migration.md の session で移る",
-	"port session.KeySet":                     "docs/naming-migration.md の session で移る",
-	"port session.Locker":                     "docs/naming-migration.md の session で移る",
-	"port session.SessionListing":             "docs/naming-migration.md の session で移る",
-	"port session.SigningKeyPairs":            "docs/naming-migration.md の session で移る",
-	"port session.StandardAccessTokens":       "docs/naming-migration.md の session で移る",
-	"port session.SubjectReader":              "docs/naming-migration.md の session で移る",
-	"port session.SystemUserDirectory":        "docs/naming-migration.md の session で移る",
-	"port session.TokenCodec":                 "docs/naming-migration.md の session で移る",
-	"port session.Transactor":                 "docs/naming-migration.md の session で移る",
-	"repository session.Repository":           "docs/naming-migration.md の session で移る",
+	"usecase account.Service":          "docs/naming-migration.md の account で移る",
+	"deps account.Deps.Accounts":       "docs/naming-migration.md の account で移る",
+	"deps account.Deps.Attempts":       "docs/naming-migration.md の account で移る",
+	"deps account.Deps.Audit":          "docs/naming-migration.md の account で移る",
+	"deps account.Deps.Codes":          "docs/naming-migration.md の account で移る",
+	"deps account.Deps.Hasher":         "docs/naming-migration.md の account で移る",
+	"deps account.Deps.Notifier":       "docs/naming-migration.md の account で移る",
+	"deps account.Deps.Organizations":  "docs/naming-migration.md の account で移る",
+	"deps account.Deps.PasswordTokens": "docs/naming-migration.md の account で移る",
+	"deps account.Deps.Sessions":       "docs/naming-migration.md の account で移る",
+	"deps account.Deps.SystemUsers":    "docs/naming-migration.md の account で移る",
+	"deps account.Deps.Tx":             "docs/naming-migration.md の account で移る",
+	"holder account.Service.d":         "docs/naming-migration.md の account で移る",
+	"port account.Locker":              "docs/naming-migration.md の account で移る",
+	"port account.Transactor":          "docs/naming-migration.md の account で移る",
 }
 
 // namingViolations returns the names in f that break the rules, as "<kind> <context>.<name>".
 // layer and sub say where f is (app/port, domain/repository or app/usecase).
-func namingViolations(context, layer, sub string, f *ast.File) []string {
+func namingViolations(context, layer, sub, file string, f *ast.File) []string {
 	var out []string
 	add := func(kind, name string) { out = append(out, fmt.Sprintf("%s %s.%s", kind, context, name)) }
 	for _, d := range f.Decls {
@@ -134,16 +87,26 @@ func namingViolations(context, layer, sub string, f *ast.File) []string {
 					}
 					continue
 				}
+				holdsDeps := false
 				for _, field := range st.Fields.List {
 					id, ok := field.Type.(*ast.Ident)
 					if !ok || !strings.HasSuffix(id.Name, "Deps") {
 						continue
 					}
+					holdsDeps = true
 					for _, n := range field.Names {
 						if n.Name != "deps" {
 							add("holder", ts.Name.Name+"."+n.Name)
 						}
 					}
+				}
+				name := ts.Name.Name
+				switch {
+				case !holdsDeps || !ast.IsExported(name):
+				case !strings.HasSuffix(name, "Usecase"):
+					add("usecase", name)
+				case snakeCase(strings.TrimSuffix(name, "Usecase"))+".go" != file:
+					add("file", name)
 				}
 			}
 		}
@@ -187,6 +150,21 @@ func misnamedDeps(st *ast.StructType) []string {
 	return out
 }
 
+// snakeCase turns AddSite into add_site and GetLegacyJWKS into get_legacy_jwks: an initialism is one word.
+func snakeCase(name string) string {
+	var b strings.Builder
+	lower := false
+	for _, r := range name {
+		upper := 'A' <= r && r <= 'Z'
+		if upper && lower {
+			b.WriteByte('_')
+		}
+		lower = !upper
+		b.WriteRune(unicode.ToLower(r))
+	}
+	return b.String()
+}
+
 func TestNamesFollowTheRules(t *testing.T) {
 	found := map[string]bool{}
 	for _, p := range listPackages(t) {
@@ -202,7 +180,7 @@ func TestNamesFollowTheRules(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, v := range namingViolations(w.top, w.layer, w.sub, f) {
+			for _, v := range namingViolations(w.top, w.layer, w.sub, name, f) {
 				found[v] = true
 			}
 		}
@@ -222,7 +200,8 @@ func TestNamesFollowTheRules(t *testing.T) {
 	sort.Strings(stale)
 	for _, v := range violations {
 		t.Errorf("%s は ADR-007 の「名前の付け方」に合っていません（ポートは <役割>Port、リポジトリは <集約>Repository、"+
-			"Deps のフィールドは型の名前、Deps を持つフィールドは deps）", v)
+			"Deps のフィールドは型の名前、Deps を持つフィールドは deps、"+
+			"ユースケースは <何をするか>Usecase で、その名前のファイルに 1 つ）", v)
 	}
 	for _, v := range stale {
 		t.Errorf("namingPending の %s は、もう当てはまりません（名前を変え終わりました）。消してください", v)
@@ -241,13 +220,13 @@ func TestNamingRulesDetectViolations(t *testing.T) {
 type AuditLogPort interface{ Record() error }
 type Notifier interface{ Send() error }
 type JWK struct{ Kid string }`)
-	if got := namingViolations("c", "app", "port", ports); !slices.Equal(got, []string{"port c.Notifier"}) {
+	if got := namingViolations("c", "app", "port", "x.go", ports); !slices.Equal(got, []string{"port c.Notifier"}) {
 		t.Errorf("ports: %v", got)
 	}
 	repositories := parse(`package repository
 type AccountRepository interface{ Find() error }
 type Repository interface{ Find() error }`)
-	if got := namingViolations("c", "domain", "repository", repositories); !slices.Equal(got, []string{"repository c.Repository"}) {
+	if got := namingViolations("c", "domain", "repository", "x.go", repositories); !slices.Equal(got, []string{"repository c.Repository"}) {
 		t.Errorf("repositories: %v", got)
 	}
 	usecases := parse(`package usecase
@@ -261,9 +240,11 @@ type XDeps struct {
 	AdminEmail            string
 }
 type XUsecase struct{ deps XDeps }
+type OtherUsecase struct{ deps XDeps }
+type helper struct{ deps XDeps }
 type Service struct{ d Deps }`)
-	want := []string{"deps c.XDeps.Audit", "deps c.XDeps.Codec", "holder c.Service.d"}
-	if got := namingViolations("c", "app", "usecase", usecases); !slices.Equal(got, want) {
+	want := []string{"deps c.XDeps.Audit", "deps c.XDeps.Codec", "file c.OtherUsecase", "holder c.Service.d", "usecase c.Service"}
+	if got := namingViolations("c", "app", "usecase", "x.go", usecases); !slices.Equal(got, want) {
 		t.Errorf("use cases: %v, want %v", got, want)
 	}
 }

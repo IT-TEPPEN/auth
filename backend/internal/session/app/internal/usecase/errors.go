@@ -1,6 +1,10 @@
 package usecase
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/IT-TEPPEN/auth/internal/session/domain"
+)
 
 // httpapi maps these errors to HTTP responses.
 var (
@@ -8,7 +12,7 @@ var (
 	ErrInvalidAccessToken     = errors.New("アクセストークンが正しくありません")
 	ErrAccessTokenExpired     = errors.New("アクセストークンの期限が切れています")
 	ErrInvalidRefreshToken    = errors.New("リフレッシュトークンが正しくありません")
-	ErrRefreshSessionNotFound = errors.New("有効なリフレッシュセッションがありません")
+	ErrRefreshSessionNotFound = domain.ErrRefreshSessionNotFound
 	// ErrNotInitialized: tokens for other applications need a registered profile.
 	ErrNotInitialized    = errors.New("ユーザー情報が登録されていません")
 	ErrNotAllowedListAll = errors.New("すべてのリフレッシュセッションを見る権限がありません")
