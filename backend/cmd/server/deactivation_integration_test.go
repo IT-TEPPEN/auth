@@ -230,3 +230,39 @@ func TestDeleteUser(t *testing.T) {
 		t.Errorf("audit_events = %s, want %s", recorded, want)
 	}
 }
+
+// The account and what changes with it in the other contexts are one transaction (ADR-023 3): when
+// saving the account fails, the system users and the sessions stay as they were.
+func TestFailedUserChangeKeepsOtherContexts(t *testing.T) {
+	ctx := context.Background()
+	pool, newClient, expect := startApp(t)
+	admin := newClient()
+	admin.ok("POST", "/api/auth/sign-in", map[string]any{"email": "admin@example.com", "password": "admin-password"}, nil)
+	user, userID := signedUp(newClient, "user@example.com", "A001")
+	var alone struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal(user.ok("POST", "/api/v2/system-users", map[string]any{"username": "alone"}, nil), &alone)
+
+	if _, err := pool.Exec(ctx, `
+		CREATE FUNCTION refuse_user_change() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'refused by the test'; END $$ LANGUAGE plpgsql;
+		CREATE TRIGGER refuse_user_change BEFORE UPDATE ON users FOR EACH ROW
+		  WHEN (NEW.deactivated_at IS DISTINCT FROM OLD.deactivated_at OR NEW.deleted_at IS DISTINCT FROM OLD.deleted_at)
+		  EXECUTE FUNCTION refuse_user_change();`); err != nil {
+		t.Fatal(err)
+	}
+	usersPath := fmt.Sprintf("/api/users/%d", userID)
+	expect(admin, "PATCH", usersPath+"/active/0?force=1", nil, nil, http.StatusInternalServerError, "")
+	expect(admin, "DELETE", usersPath+"?force=1", nil, nil, http.StatusInternalServerError, "")
+
+	expect(admin, "GET", "/api/v2/system-users/"+alone.ID, nil, nil, http.StatusOK, `"is_active":true`)
+	expect(user, "POST", "/api/auth/refresh", nil, nil, http.StatusCreated, "")
+	var recorded int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM audit_events
+		WHERE action IN ('users:deactivate', 'users:delete', 'system_users:deactivate', 'system_users:delete')`).Scan(&recorded); err != nil {
+		t.Fatal(err)
+	}
+	if recorded != 0 {
+		t.Errorf("%d audit records of changes rolled back", recorded)
+	}
+}

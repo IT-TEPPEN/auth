@@ -44,7 +44,7 @@ func (u *SendVerificationCodeUsecase) Run(ctx context.Context, input SendVerific
 		return err
 	}
 	var email domain.Email
-	err = u.deps.AccountRepository.Update(ctx, id, func(a *domain.Account) error {
+	err = u.deps.AccountRepository.Update(ctx, id, func(ctx context.Context, a *domain.Account) error {
 		email = a.Email()
 		return a.IssueVerificationCode(id, code, u.deps.Now())
 	})

@@ -112,6 +112,16 @@ type (
 	CreateUserUsecase = usecase.CreateUserUsecase
 	CreateUserDeps    = usecase.CreateUserDeps
 	CreateUserOutput  = usecase.CreateUserOutput
+
+	SetUserActiveUsecase = usecase.SetUserActiveUsecase
+	SetUserActiveDeps    = usecase.SetUserActiveDeps
+	SetUserActiveInput   = usecase.SetUserActiveInput
+	SetUserActiveOutput  = usecase.SetUserActiveOutput
+
+	DeleteUserUsecase = usecase.DeleteUserUsecase
+	DeleteUserDeps    = usecase.DeleteUserDeps
+	DeleteUserInput   = usecase.DeleteUserInput
+	DeleteUserOutput  = usecase.DeleteUserOutput
 )
 
 func NewService(d Deps) *Service { return usecase.NewService(d) }
@@ -178,6 +188,14 @@ func NewSignInUsecase(deps SignInDeps) *SignInUsecase { return usecase.NewSignIn
 
 func NewCreateUserUsecase(deps CreateUserDeps) *CreateUserUsecase {
 	return usecase.NewCreateUserUsecase(deps)
+}
+
+func NewSetUserActiveUsecase(deps SetUserActiveDeps) *SetUserActiveUsecase {
+	return usecase.NewSetUserActiveUsecase(deps)
+}
+
+func NewDeleteUserUsecase(deps DeleteUserDeps) *DeleteUserUsecase {
+	return usecase.NewDeleteUserUsecase(deps)
 }
 
 // AuditEventOf is the audit record of an account change; the repository writes it with the change.

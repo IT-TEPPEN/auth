@@ -32,14 +32,15 @@ var auditExempt = map[string]string{
 	"session.RevokeAllSessionsUsecase.Run":   "ユーザーを無効にしたときの記録（account の users:deactivate）に、取り消した数を残す（ADR-013）",
 }
 
-// recordingRepositories write the audit record of a change themselves, in the same transaction: the
-// aggregate's events become audit events (an event without one fails the write). Keys are a
-// repository field (every write method) or "<field>.<method>".
-var recordingRepositories = map[string]bool{
+// recordingDependencies write the audit record of a change themselves, in the same transaction.
+// Repositories turn the aggregate's events into audit events (an event without one fails the write);
+// ports call another context's use cases, which record their own. Keys are a field (every write
+// method) or "<field>.<method>".
+var recordingDependencies = map[string]bool{
 	"SystemUserRepository": true, "SiteRepository": true, "OrganizationRepository": true,
 	"RefreshSessionRepository.Delete": true, "RefreshSessionRepository.DeleteByKey": true,
 	"SigningKeyRepository.Update": true, "AccountRepository.Update": true, "AccountRepository.Create": true,
-	"Accounts.Update": true, // account.Service until it is split
+	"ManagedSystemUsersPort": true,
 }
 
 // logWrites write records that are a log themselves, not data the audit log follows, with the reason.
@@ -79,7 +80,7 @@ func auditUses(f *ast.File) map[string]auditUse {
 			case !ok:
 			case auditFields[field] && method == "Record":
 				u.records = true
-			case !auditFields[field] && !recordingRepositories[field] && !recordingRepositories[field+"."+method] &&
+			case !auditFields[field] && !recordingDependencies[field] && !recordingDependencies[field+"."+method] &&
 				logWrites[field+"."+method] == "" && writeMethod.MatchString(method):
 				u.writes = true
 			}

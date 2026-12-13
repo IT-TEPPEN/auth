@@ -140,38 +140,50 @@ func (a *Account) DeactivatedAt() *time.Time { return a.activity.deactivatedAt }
 func (a *Account) DeletedAt() *time.Time { return a.activity.deletedAt }
 
 // Delete removes the account for good (ADR-013): it can no longer sign in, its password is replaced
-// with an unusable one and it loses the admin flag. The email and the employee number stay as a
-// record but are free for a new account. It reports whether the account was not deleted yet.
-func (a *Account) Delete(now time.Time, unusable value.PasswordHash) (bool, error) {
+// with an unusable one, and it loses the admin flag, its links and its code. The email and the
+// employee number stay as a record but are free for a new account. revokedSessions and
+// deletedSystemUsers are what went with it in the other contexts. A deleted account is left as it is.
+func (a *Account) Delete(by value.ID, now time.Time, unusable value.PasswordHash, revokedSessions int64, deletedSystemUsers []string) error {
 	if a.IsDeleted() {
-		return false, nil
+		return nil
 	}
 	if unusable.IsZero() {
-		return false, value.ErrInvalidPasswordHash
+		return value.ErrInvalidPasswordHash
 	}
+	before := a.copy()
 	a.activity.deletedAt = &now
 	a.credential.passwordHash = unusable
 	a.admin = false
-	return true, nil
+	a.passwordLinks = nil
+	a.verificationCode = nil
+	a.events = append(a.events, Deleted{
+		By: by, Change: a.changeFrom(before), RevokedSessions: revokedSessions, DeletedSystemUsers: deletedSystemUsers,
+	})
+	return nil
 }
 
-// Deactivate reports whether the account was active (a deleted account is not). Profile, admin flag and organization stay,
-// so that reactivating restores the account as it was.
-func (a *Account) Deactivate(now time.Time) bool {
+// Deactivate stops the account; revokedSessions and stoppedSystemUsers are what stopped with it in the
+// other contexts. Profile, admin flag and organization stay, so that reactivating restores the account
+// as it was. An account that is not active is left as it is.
+func (a *Account) Deactivate(by value.ID, now time.Time, revokedSessions int64, stoppedSystemUsers []string) {
 	if !a.IsActive() {
-		return false
+		return
 	}
+	before := a.copy()
 	a.activity.deactivatedAt = &now
-	return true
+	a.events = append(a.events, Deactivated{
+		By: by, Change: a.changeFrom(before), RevokedSessions: revokedSessions, StoppedSystemUsers: stoppedSystemUsers,
+	})
 }
 
-// Reactivate reports whether the account was deactivated. A deleted account stays deleted.
-func (a *Account) Reactivate() bool {
+// Reactivate lets a deactivated account in again. An active or deleted account is left as it is.
+func (a *Account) Reactivate(by value.ID) {
 	if a.IsActive() || a.IsDeleted() {
-		return false
+		return
 	}
+	before := a.copy()
 	a.activity.deactivatedAt = nil
-	return true
+	a.events = append(a.events, Reactivated{By: by, Change: a.changeFrom(before)})
 }
 
 // IssueVerificationCode replaces the code to be mailed to the account's address.

@@ -13,11 +13,9 @@ import (
 // Repositories (internal/postgres)
 
 type (
-	PostgresAccountRepository          = postgres.PostgresAccountRepository
-	PostgresSignInAttemptRepository    = postgres.PostgresSignInAttemptRepository
-	PostgresPasswordTokenRepository    = postgres.PostgresPasswordTokenRepository
-	PostgresVerificationCodeRepository = postgres.PostgresVerificationCodeRepository
-	AuditLogWriter                     = postgres.AuditLogWriter
+	PostgresAccountRepository       = postgres.PostgresAccountRepository
+	PostgresSignInAttemptRepository = postgres.PostgresSignInAttemptRepository
+	AuditLogWriter                  = postgres.AuditLogWriter
 )
 
 func NewPostgresAccountRepository(db *database.DB, auditLog AuditLogWriter) *PostgresAccountRepository {
@@ -26,14 +24,6 @@ func NewPostgresAccountRepository(db *database.DB, auditLog AuditLogWriter) *Pos
 
 func NewPostgresSignInAttemptRepository(db *database.DB) *PostgresSignInAttemptRepository {
 	return postgres.NewPostgresSignInAttemptRepository(db)
-}
-
-func NewPostgresPasswordTokenRepository(db *database.DB) *PostgresPasswordTokenRepository {
-	return postgres.NewPostgresPasswordTokenRepository(db)
-}
-
-func NewPostgresVerificationCodeRepository(db *database.DB) *PostgresVerificationCodeRepository {
-	return postgres.NewPostgresVerificationCodeRepository(db)
 }
 
 // Passwords (internal/password)

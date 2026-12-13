@@ -128,31 +128,24 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		listOrganizationNamesUsecase:   organizationUsecases.listOrganizationNamesUsecase,
 	}
 	ports := accountPorts{
-		accounts:       accountRepository,
-		attempts:       accountinfra.NewPostgresSignInAttemptRepository(db),
-		passwordTokens: accountinfra.NewPostgresPasswordTokenRepository(db),
-		codes:          accountinfra.NewPostgresVerificationCodeRepository(db),
-		hasher:         accountinfra.Argon2PasswordHasher{},
-		notifier:       accountinfra.NewMailNotifier(sender),
-		auditLog:       auditLog,
-		organizations:  organizations,
-		adminEmail:     cfg.AdminEmail,
-		apHost:         cfg.Mail.APHost,
+		accounts:      accountRepository,
+		attempts:      accountinfra.NewPostgresSignInAttemptRepository(db),
+		hasher:        accountinfra.Argon2PasswordHasher{},
+		notifier:      accountinfra.NewMailNotifier(sender),
+		auditLog:      auditLog,
+		organizations: organizations,
+		sessions:      revoker,
+		systemUsers:   managed,
+		adminEmail:    cfg.AdminEmail,
+		apHost:        cfg.Mail.APHost,
 	}
 	accountUsecases := newAccountUsecases(ports)
 	members.listUsersUsecase = accountUsecases.httpUsecases.ListUsersUsecase
 	accounts := accountapp.NewService(accountapp.Deps{
-		Tx:             db,
-		Locker:         db,
-		Accounts:       accountRepository,
-		PasswordTokens: ports.passwordTokens,
-		Codes:          ports.codes,
-		Hasher:         ports.hasher,
-		Audit:          auditLog,
-		Organizations:  organizations,
-		Sessions:       revoker,
-		SystemUsers:    managed,
-		AdminEmail:     cfg.AdminEmail,
+		Tx:       db,
+		Locker:   db,
+		Accounts: accountRepository,
+		Hasher:   ports.hasher,
 	})
 
 	systemUserUsecases := newSystemUserUsecases(db, auditLog, accountReader{accounts: accounts})
@@ -216,7 +209,7 @@ func newRouter(cfg config.Config, s services) http.Handler {
 	router, api := httpx.New(cfg, s.auditLog)
 	sessionHandler := sessionhttp.NewHandler(s.sessionHTTPUsecases)
 	sessionHandler.Register(api)
-	accounthttp.NewHandler(s.accounts, s.accountHTTPUsecases, sessionHandler, accounthttp.Guards{
+	accounthttp.NewHandler(s.accountHTTPUsecases, sessionHandler, accounthttp.Guards{
 		RequireSignIn:      sessionHandler.RequireSignIn(),
 		RequireAccessToken: sessionHandler.RequireAccessToken(),
 	}).Register(api)

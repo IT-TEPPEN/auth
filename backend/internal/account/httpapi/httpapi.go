@@ -2,7 +2,6 @@
 package httpapi
 
 import (
-	"github.com/IT-TEPPEN/auth/internal/account/app"
 	"github.com/IT-TEPPEN/auth/internal/account/httpapi/internal/handler"
 )
 
@@ -15,6 +14,6 @@ type (
 	Guards = handler.Guards
 )
 
-func NewHandler(svc *app.Service, usecases Usecases, sessions SessionStarter, guards Guards) *Handler {
-	return handler.NewHandler(svc, usecases, sessions, guards)
+func NewHandler(usecases Usecases, sessions SessionStarter, guards Guards) *Handler {
+	return handler.NewHandler(usecases, sessions, guards)
 }

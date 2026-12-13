@@ -42,7 +42,7 @@ func (u *RegisterProfileUsecase) Run(ctx context.Context, input RegisterProfileI
 		return RegisterProfileOutput{}, ErrAccountNotFound
 	}
 	var account *domain.Account
-	err = u.deps.AccountRepository.Update(ctx, id, func(a *domain.Account) error {
+	err = u.deps.AccountRepository.Update(ctx, id, func(ctx context.Context, a *domain.Account) error {
 		account = a
 		return a.RegisterProfile(id, profile)
 	})

@@ -21,12 +21,7 @@ ADR-007 の「名前の付け方」に合わせて、今の名前をどう変え
 
 ```
  Deps     Accounts               → AccountRepository
-          PasswordTokens         → PasswordTokenRepository
-          Codes                  → VerificationCodeRepository
           Hasher                 → PasswordHasherPort
-          Organizations          → OrganizationDirectoryPort
-          Sessions               → SessionRevokerPort
-          SystemUsers            → ManagedSystemUsersPort
 ```
 
 ## audit

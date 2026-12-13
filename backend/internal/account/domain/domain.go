@@ -139,6 +139,9 @@ type (
 	SignedUp                 = model.SignedUp
 	CreatedByAdmin           = model.CreatedByAdmin
 	SignedIn                 = model.SignedIn
+	Deactivated              = model.Deactivated
+	Reactivated              = model.Reactivated
+	Deleted                  = model.Deleted
 	SignInRefused            = model.SignInRefused
 	EmailVerified            = model.EmailVerified
 	PasswordResetLinkIssued  = model.PasswordResetLinkIssued
@@ -232,9 +235,7 @@ func PasswordSetupLink(host string, code TokenSecret) string {
 // Repositories (internal/repository)
 
 type (
-	AccountRepository          = repository.AccountRepository
-	SignInAttemptRepository    = repository.SignInAttemptRepository
-	PasswordTokenRepository    = repository.PasswordTokenRepository
-	VerificationCodeRepository = repository.VerificationCodeRepository
-	UserFilter                 = repository.UserFilter
+	AccountRepository       = repository.AccountRepository
+	SignInAttemptRepository = repository.SignInAttemptRepository
+	UserFilter              = repository.UserFilter
 )

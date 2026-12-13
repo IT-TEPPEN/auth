@@ -57,7 +57,7 @@ func (u *SendPasswordResetLinkUsecase) Run(ctx context.Context, input SendPasswo
 	if err != nil {
 		return err
 	}
-	err = u.deps.AccountRepository.Update(ctx, a.ID(), func(a *domain.Account) error {
+	err = u.deps.AccountRepository.Update(ctx, a.ID(), func(ctx context.Context, a *domain.Account) error {
 		return a.RequestPasswordReset(link, u.deps.Now())
 	})
 	// No mail for a deactivated account, but the same answer as for an active one (ADR-013).

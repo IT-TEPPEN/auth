@@ -46,7 +46,7 @@ func (u *ResetPasswordUsecase) Run(ctx context.Context, input ResetPasswordInput
 	if a == nil {
 		return ErrPasswordTokenNotFound
 	}
-	err = u.deps.AccountRepository.Update(ctx, a.ID(), func(a *domain.Account) error {
+	err = u.deps.AccountRepository.Update(ctx, a.ID(), func(ctx context.Context, a *domain.Account) error {
 		now := u.deps.Now()
 		// A bad link is answered before a bad password.
 		if _, ok := a.PasswordLink(token, now, domain.PurposeSetNewPassword); !ok {

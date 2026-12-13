@@ -49,7 +49,7 @@ func (u *VerifyEmailUsecase) Run(ctx context.Context, input VerifyEmailInput) (e
 		email  domain.Email
 		result domain.CheckResult
 	)
-	err = u.deps.AccountRepository.Update(ctx, id, func(a *domain.Account) error {
+	err = u.deps.AccountRepository.Update(ctx, id, func(ctx context.Context, a *domain.Account) error {
 		email = a.Email()
 		r, err := a.VerifyEmail(id, input.Code, u.deps.Now(), reissue)
 		result = r

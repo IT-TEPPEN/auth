@@ -53,7 +53,7 @@ func (u *ExchangeResetCodeUsecase) Run(ctx context.Context, input ExchangeResetC
 		return ExchangeResetCodeOutput{}, err
 	}
 	var expiresAt time.Time
-	err = u.deps.AccountRepository.Update(ctx, a.ID(), func(a *domain.Account) error {
+	err = u.deps.AccountRepository.Update(ctx, a.ID(), func(ctx context.Context, a *domain.Account) error {
 		now := u.deps.Now()
 		if err := a.OpenPasswordLink(used, next, now); err != nil {
 			return err

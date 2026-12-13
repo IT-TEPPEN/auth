@@ -40,7 +40,7 @@ func (u *UnassignOrganizationUsecase) Run(ctx context.Context, input UnassignOrg
 	if err != nil {
 		return err
 	}
-	err = u.deps.AccountRepository.Update(ctx, id, func(a *domain.Account) error {
+	err = u.deps.AccountRepository.Update(ctx, id, func(ctx context.Context, a *domain.Account) error {
 		if err := checkChangeable(a); err != nil {
 			return err
 		}
