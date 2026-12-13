@@ -21,11 +21,6 @@ import (
 //   - a use case holds its ...Deps in a field named deps;
 //   - an exported type that holds a ...Deps is a use case, named <what it does>Usecase, alone in the
 //     file named after it (AddSiteUsecase in add_site.go).
-//
-// namingPending lists the names that have not moved yet, as docs/naming-migration.md plans. Keys
-// are those of namingViolations. Entries that no longer apply fail the test, so that the list
-// shrinks with each rename.
-var namingPending = map[string]string{}
 
 // namingViolations returns the names in f that break the rules, as "<kind> <context>.<name>".
 // layer and sub say where f is (app/port, domain/repository or app/usecase).
@@ -139,7 +134,7 @@ func snakeCase(name string) string {
 }
 
 func TestNamesFollowTheRules(t *testing.T) {
-	found := map[string]bool{}
+	var violations []string
 	for _, p := range listPackages(t) {
 		w, ok := locate(p.ImportPath)
 		if !ok || !isContext(w.top) {
@@ -153,31 +148,14 @@ func TestNamesFollowTheRules(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, v := range namingViolations(w.top, w.layer, w.sub, name, f) {
-				found[v] = true
-			}
-		}
-	}
-	var violations, stale []string
-	for v := range found {
-		if _, pending := namingPending[v]; !pending {
-			violations = append(violations, v)
-		}
-	}
-	for v := range namingPending {
-		if !found[v] {
-			stale = append(stale, v)
+			violations = append(violations, namingViolations(w.top, w.layer, w.sub, name, f)...)
 		}
 	}
 	sort.Strings(violations)
-	sort.Strings(stale)
 	for _, v := range violations {
 		t.Errorf("%s は ADR-007 の「名前の付け方」に合っていません（ポートは <役割>Port、リポジトリは <集約>Repository、"+
 			"Deps のフィールドは型の名前、Deps を持つフィールドは deps、"+
 			"ユースケースは <何をするか>Usecase で、その名前のファイルに 1 つ）", v)
-	}
-	for _, v := range stale {
-		t.Errorf("namingPending の %s は、もう当てはまりません（名前を変え終わりました）。消してください", v)
 	}
 }
 
