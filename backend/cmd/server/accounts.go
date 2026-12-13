@@ -11,9 +11,11 @@ import (
 type accountUsecases struct {
 	httpUsecases            accounthttp.Usecases
 	listAccountsByIDUsecase *accountapp.ListAccountsByIDUsecase
+	getAccountUsecase       *accountapp.GetAccountUsecase
+	ensureAdminUsecase      *accountapp.EnsureAdminUsecase
 }
 
-// accountPorts are what the account use cases are built from; Service shares them until it is split.
+// accountPorts are what the account use cases are built from.
 type accountPorts struct {
 	accounts      *accountinfra.PostgresAccountRepository
 	attempts      *accountinfra.PostgresSignInAttemptRepository
@@ -91,5 +93,9 @@ func newAccountUsecases(p accountPorts) accountUsecases {
 			}),
 		},
 		listAccountsByIDUsecase: accountapp.NewListAccountsByIDUsecase(accountapp.ListAccountsByIDDeps{AccountRepository: accounts}),
+		getAccountUsecase:       accountapp.NewGetAccountUsecase(accountapp.GetAccountDeps{AccountRepository: accounts}),
+		ensureAdminUsecase: accountapp.NewEnsureAdminUsecase(accountapp.EnsureAdminDeps{
+			AccountRepository: accounts, PasswordHasherPort: p.hasher,
+		}),
 	}
 }

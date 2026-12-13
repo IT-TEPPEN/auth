@@ -1,3 +1,5 @@
+// Package usecase holds the account use cases: domain rules with persistence and notifications.
+// Issuing tokens belongs to the session context.
 package usecase
 
 import (

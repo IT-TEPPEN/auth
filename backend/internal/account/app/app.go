@@ -11,8 +11,6 @@ import (
 // Ports (implemented by infra)
 
 type (
-	Transactor                = port.Transactor
-	Locker                    = port.Locker
 	PasswordHasherPort        = port.PasswordHasherPort
 	NotifierPort              = port.NotifierPort
 	AuditLogPort              = port.AuditLogPort
@@ -25,11 +23,8 @@ type (
 // Use cases
 
 type (
-	Service         = usecase.Service
-	Deps            = usecase.Deps
 	Origin          = usecase.Origin
 	CreateUserInput = usecase.CreateUserInput
-	AdminResult     = usecase.AdminResult
 	User            = usecase.User
 	ProfileInput    = usecase.ProfileInput
 
@@ -122,9 +117,25 @@ type (
 	DeleteUserDeps    = usecase.DeleteUserDeps
 	DeleteUserInput   = usecase.DeleteUserInput
 	DeleteUserOutput  = usecase.DeleteUserOutput
+
+	EnsureAdminUsecase = usecase.EnsureAdminUsecase
+	EnsureAdminDeps    = usecase.EnsureAdminDeps
+	EnsureAdminInput   = usecase.EnsureAdminInput
+	EnsureAdminOutput  = usecase.EnsureAdminOutput
+
+	GetAccountUsecase = usecase.GetAccountUsecase
+	GetAccountDeps    = usecase.GetAccountDeps
+	GetAccountInput   = usecase.GetAccountInput
+	GetAccountOutput  = usecase.GetAccountOutput
 )
 
-func NewService(d Deps) *Service { return usecase.NewService(d) }
+func NewEnsureAdminUsecase(deps EnsureAdminDeps) *EnsureAdminUsecase {
+	return usecase.NewEnsureAdminUsecase(deps)
+}
+
+func NewGetAccountUsecase(deps GetAccountDeps) *GetAccountUsecase {
+	return usecase.NewGetAccountUsecase(deps)
+}
 
 func NewListUsersUsecase(deps ListUsersDeps) *ListUsersUsecase {
 	return usecase.NewListUsersUsecase(deps)

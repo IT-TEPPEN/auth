@@ -149,6 +149,8 @@ func TestDeactivateTheOnlyManagerOfASystemUser(t *testing.T) {
 	expect(admin, "GET", "/api/v2/system-users/"+shared.ID, nil, nil, http.StatusOK, `"is_active":true`)
 	// The colleague still manages the shared one; the deactivated user stays its manager.
 	expect(colleague, "PATCH", "/api/v2/system-users/"+shared.ID, map[string]any{"username": "shared2"}, nil, http.StatusOK, `"manager_ids":[`)
+	// A deactivated user cannot become a manager.
+	expect(colleague, "POST", "/api/v2/system-users/"+shared.ID+"/managers", map[string]any{"user_id": userID}, nil, http.StatusNotFound, "USU005")
 
 	// Coming back does not start the system user; its manager does, after checking it.
 	expect(admin, "PATCH", usersPath+"/active/1", nil, nil, http.StatusOK, `"status":"active"`)

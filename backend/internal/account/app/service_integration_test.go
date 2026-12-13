@@ -235,7 +235,8 @@ func newFixtureWithAdmin(t *testing.T, adminEmail string) fixture {
 	f := fixture{pool: pool, accounts: infra.NewPostgresAccountRepository(db, auditLog), mail: &sentMail{}, audit: auditLog, sessions: &revokedSessions{},
 		systems: &managedSystemUsers{solely: map[int64][]app.SystemUserRef{}}}
 	organizations := organizations{}
-	f.svc.Service = app.NewService(app.Deps{Tx: db, Locker: db, Accounts: f.accounts, Hasher: infra.Argon2PasswordHasher{}})
+	f.svc.ensureAdmin = app.NewEnsureAdminUsecase(app.EnsureAdminDeps{AccountRepository: f.accounts, PasswordHasherPort: infra.Argon2PasswordHasher{}})
+	f.svc.getAccount = app.NewGetAccountUsecase(app.GetAccountDeps{AccountRepository: f.accounts})
 	f.svc.setUserActive = app.NewSetUserActiveUsecase(app.SetUserActiveDeps{
 		AccountRepository: f.accounts, OrganizationDirectoryPort: organizations, SessionRevokerPort: f.sessions,
 		ManagedSystemUsersPort: f.systems, AdminEmail: adminEmail,
@@ -289,7 +290,8 @@ func newFixtureWithAdmin(t *testing.T, adminEmail string) fixture {
 
 // service is the account use cases under test, called as the tests read best: one method each.
 type service struct {
-	*app.Service
+	ensureAdmin          *app.EnsureAdminUsecase
+	getAccount           *app.GetAccountUsecase
 	listUsers            *app.ListUsersUsecase
 	getUser              *app.GetUserUsecase
 	registerProfile      *app.RegisterProfileUsecase
@@ -311,6 +313,15 @@ type service struct {
 
 	setUserActive *app.SetUserActiveUsecase
 	deleteUser    *app.DeleteUserUsecase
+}
+
+func (s service) EnsureAdmin(ctx context.Context, email, password string) (app.EnsureAdminOutput, error) {
+	return s.ensureAdmin.Run(ctx, app.EnsureAdminInput{Email: email, Password: password})
+}
+
+func (s service) Account(ctx context.Context, id int64) (*domain.Account, error) {
+	output, err := s.getAccount.Run(ctx, app.GetAccountInput{AccountID: id})
+	return output.Account, err
 }
 
 func (s service) SetActive(ctx context.Context, actor principal.Principal, id int64, active, force bool) (app.User, error) {
@@ -442,10 +453,13 @@ func TestEnsureAdminKeepsExistingPassword(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// A different password on restart does not overwrite the existing one (as the Python version).
+	// A different password on restart does not overwrite the existing one, and is not checked.
 	res, err := f.svc.EnsureAdmin(ctx, "admin@example.com", "second-password")
 	if err != nil || res.AccountCreated || res.ProfileCreated {
 		t.Fatalf("res=%+v err=%v", res, err)
+	}
+	if _, err := f.svc.EnsureAdmin(ctx, "admin@example.com", "short"); err != nil {
+		t.Fatalf("短いパスワードの設定: err = %v", err)
 	}
 	if _, err := f.svc.SignIn(ctx, "admin@example.com", "first-password", app.Origin{}); err != nil {
 		t.Errorf("元のパスワードでサインインできません: %v", err)
@@ -480,6 +494,19 @@ func TestEnsureAdminRejectsInvalidSettings(t *testing.T) {
 	}
 	if _, err := f.svc.EnsureAdmin(ctx, "not-an-email", "admin-password"); err == nil || !strings.Contains(err.Error(), "APP_ADMIN_EMAIL") {
 		t.Errorf("正しくないメールアドレス: err = %v", err)
+	}
+	if n := f.count(t, "users"); n != 0 {
+		t.Errorf("users = %d", n)
+	}
+}
+
+func TestEnsureAdminWithoutEmailDoesNothing(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+
+	res, err := f.svc.EnsureAdmin(ctx, "", "")
+	if err != nil || res != (app.EnsureAdminOutput{}) {
+		t.Fatalf("res = %+v, err = %v", res, err)
 	}
 	if n := f.count(t, "users"); n != 0 {
 		t.Errorf("users = %d", n)

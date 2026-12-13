@@ -22,8 +22,6 @@ type AccountRepository interface {
 	FindByID(ctx context.Context, id value.ID) (*model.Account, error)
 	// Create returns model.ErrDuplicateEmail or model.ErrDuplicateEmployeeNum on duplicates.
 	Create(ctx context.Context, a *model.Account) error
-	// Save writes a without recording anything in the audit log.
-	Save(ctx context.Context, a *model.Account) error
 	// Update locks the account, changes it with change and saves it with the audit records of its events,
 	// in one transaction. An unknown ID is model.ErrAccountNotFound. change gets the transaction's ctx,
 	// for the changes other contexts make with the account's (ADR-023).

@@ -23,9 +23,6 @@ var writeMethod = regexp.MustCompile(`^(Create|Update|Save|Delete|Record|Remove|
 // Keys are "<context>.<receiver>.<method>". Entries that no longer apply fail the test, so that
 // the list stays true.
 var auditExempt = map[string]string{
-	// Not operations by anyone: they keep the data consistent and are left out of the audit log.
-	"account.Service.EnsureAdmin": "起動時に管理者を用意する処理（APP_ADMIN_EMAIL）。人の操作ではない",
-
 	// Tokens for users: the sign-in itself is recorded (auth:sign_in). Refreshing extends it.
 	"session.tokenIssuer.issueFor":           "サインインの記録（account の auth:sign_in）に含まれる。リフレッシュは記録しない",
 	"session.IssueTemporaryTokenUsecase.Run": "1.3.0 で記録する（システムユーザーのトークンの発行。ADR-010）",
