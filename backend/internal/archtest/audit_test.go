@@ -38,6 +38,7 @@ var auditExempt = map[string]string{
 var recordingRepositories = map[string]bool{
 	"SystemUserRepository": true, "SiteRepository": true, "OrganizationRepository": true,
 	"RefreshSessionRepository.Delete": true, "RefreshSessionRepository.DeleteByKey": true,
+	"SigningKeyRepository.Update": true,
 }
 
 type auditUse struct{ writes, records bool }

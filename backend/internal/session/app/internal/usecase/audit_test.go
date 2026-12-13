@@ -23,3 +23,10 @@ func TestEveryEventHasAnAuditEvent(t *testing.T) {
 		}
 	}
 }
+
+func TestSigningKeyCreatedIsRecordedAsTheSystem(t *testing.T) {
+	got, err := AuditEventOf(domain.SigningKeyCreated{})
+	if err != nil || got.Action != actionCreateSigningKey || got.Actor.Type != "system" {
+		t.Errorf("%+v, %v", got, err)
+	}
+}

@@ -10,13 +10,12 @@ import (
 
 	"github.com/IT-TEPPEN/auth/internal/session/app"
 	"github.com/IT-TEPPEN/auth/internal/session/domain"
-	"github.com/IT-TEPPEN/auth/internal/session/infra"
 )
 
 func (f *signingKeysFixture) jwks(t *testing.T) []string {
 	t.Helper()
 	u := app.NewGetStandardJWKSUsecase(app.GetStandardJWKSDeps{
-		SigningKeyRepository: infra.NewSigningKeyRepository(f.db),
+		SigningKeyRepository: f.repository(),
 		Now:                  func() time.Time { return f.now },
 	})
 	out, err := u.Run(context.Background())
@@ -26,7 +25,7 @@ func (f *signingKeysFixture) jwks(t *testing.T) []string {
 	if out.Keys == nil {
 		t.Error("Keys is nil")
 	}
-	ring, err := infra.NewSigningKeyRepository(f.db).LoadKeyRing(context.Background(), domain.StandardAccessTokenKeys)
+	ring, err := f.repository().LoadKeyRing(context.Background(), domain.StandardAccessTokenKeys)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,16 +76,7 @@ func TestGetStandardJWKSFollowsTheSchedule(t *testing.T) {
 	}
 
 	// A revoked key leaves at once, without waiting for any reload.
-	repository := infra.NewSigningKeyRepository(f.db)
-	if ring, err = repository.LoadKeyRing(ctx, domain.StandardAccessTokenKeys); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := ring.Revoke(c.ID(), f.now); err != nil {
-		t.Fatal(err)
-	}
-	if err := repository.SaveKeyRing(ctx, ring); err != nil {
-		t.Fatal(err)
-	}
+	f.revoke(t, c.ID())
 	if got, want := f.jwks(t), []string{b.ID().String()}; !slices.Equal(got, want) {
 		t.Errorf("after c revoked: %v, want %v", got, want)
 	}
@@ -99,7 +89,7 @@ func TestGetStandardJWKSWithoutTheDatabase(t *testing.T) {
 	if _, err := keep(context.Background(), f.keys); err != nil {
 		t.Fatal(err)
 	}
-	u := app.NewGetStandardJWKSUsecase(app.GetStandardJWKSDeps{SigningKeyRepository: infra.NewSigningKeyRepository(f.db)})
+	u := app.NewGetStandardJWKSUsecase(app.GetStandardJWKSDeps{SigningKeyRepository: f.repository()})
 	canceled, cancel := context.WithCancel(context.Background())
 	cancel()
 	if out, err := u.Run(canceled); err == nil {

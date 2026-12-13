@@ -13,7 +13,7 @@ import (
 //
 // It reads the database on every call instead of keeping the keys in memory: the callers cache
 // the result for an hour, so calls are rare, and a revoked key leaves the list at once.
-type GetStandardJWKSUsecase struct{ d GetStandardJWKSDeps }
+type GetStandardJWKSUsecase struct{ deps GetStandardJWKSDeps }
 
 type GetStandardJWKSDeps struct {
 	SigningKeyRepository domain.SigningKeyRepository
@@ -32,21 +32,21 @@ type PublishedKey struct {
 	PublicKey domain.SigningPublicKey
 }
 
-func NewGetStandardJWKSUsecase(d GetStandardJWKSDeps) *GetStandardJWKSUsecase {
-	if d.Now == nil {
-		d.Now = time.Now
+func NewGetStandardJWKSUsecase(deps GetStandardJWKSDeps) *GetStandardJWKSUsecase {
+	if deps.Now == nil {
+		deps.Now = time.Now
 	}
-	return &GetStandardJWKSUsecase{d: d}
+	return &GetStandardJWKSUsecase{deps: deps}
 }
 
 func (u *GetStandardJWKSUsecase) Run(ctx context.Context) (_ GetStandardJWKSOutput, err error) {
 	defer derrors.Wrap(&err, "session.GetStandardJWKSUsecase.Run")
-	ring, err := u.d.SigningKeyRepository.LoadKeyRing(ctx, domain.StandardAccessTokenKeys)
+	ring, err := u.deps.SigningKeyRepository.LoadKeyRing(ctx, domain.StandardAccessTokenKeys)
 	if err != nil {
 		return GetStandardJWKSOutput{}, err
 	}
 	// The next key, the signing key and the keys that only verify; not retired or revoked ones.
-	published := ring.Published(u.d.Now())
+	published := ring.Published(u.deps.Now())
 	keys := make([]PublishedKey, 0, len(published))
 	for _, k := range published {
 		keys = append(keys, PublishedKey{ID: k.ID(), PublicKey: k.PublicKey()})

@@ -280,3 +280,21 @@ func TestRestoreKeyRingRefusesMixedKeys(t *testing.T) {
 		t.Errorf("signs before it is published: %v", err)
 	}
 }
+
+func TestAddedKeysMakeEvents(t *testing.T) {
+	f := newRing(t)
+	if got := f.ring.Events(); len(got) != 0 {
+		t.Errorf("restored ring has events: %+v", got)
+	}
+	f.fill(t0)
+	events := f.ring.Events()
+	if len(events) != 2 {
+		t.Fatalf("events = %+v", events)
+	}
+	for i, name := range []string{"k1", "k2"} {
+		if created, ok := events[i].(SigningKeyCreated); !ok || created.Key.ID().String() != name ||
+			!created.Key.SigningFrom().Equal(f.key(name).SigningFrom()) {
+			t.Errorf("event %d = %+v", i, events[i])
+		}
+	}
+}

@@ -11,11 +11,6 @@ import (
 // Ports
 
 type (
-	Transactor      = port.Transactor
-	Locker          = port.Locker
-	AuditLog        = port.AuditLog
-	SigningKeyPairs = port.SigningKeyPairs
-
 	LegacyAccessTokenCodecPort   = port.LegacyAccessTokenCodecPort
 	LegacyRefreshTokenCodecPort  = port.LegacyRefreshTokenCodecPort
 	LegacyJWKSPort               = port.LegacyJWKSPort

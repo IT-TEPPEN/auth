@@ -3,6 +3,7 @@ package repository
 
 import (
 	"context"
+	"time"
 
 	"github.com/IT-TEPPEN/auth/internal/session/domain/internal/model"
 	"github.com/IT-TEPPEN/auth/internal/session/domain/internal/value"
@@ -27,11 +28,17 @@ type TemporaryTokenRepository interface {
 	Save(ctx context.Context, t model.TemporaryToken) error
 }
 
-// SigningKeyRepository stores the public halves and schedules of standard-format keys. Private
-// halves are kept by infra alone (app's SigningKeyPairs).
+// NewKeyPair makes a key pair for the ring being changed. The private half never leaves infra.
+type NewKeyPair func() (value.KeyID, value.SigningPublicKey, error)
+
+// SigningKeyRepository stores the keys of standard-format tokens: the public halves and schedules,
+// and, in infra alone, the private halves.
 type SigningKeyRepository interface {
 	// LoadKeyRing returns every key of purpose; an empty ring if there is none.
 	LoadKeyRing(ctx context.Context, purpose value.KeyPurpose) (model.KeyRing, error)
-	// SaveKeyRing adds the ring's new keys and stores the schedules and revocations of the others.
-	SaveKeyRing(ctx context.Context, ring model.KeyRing) error
+	// Update calls change with the latest ring of purpose, letting no other server change it in
+	// between, and stores the ring and its events (in the audit log). A key pair made with
+	// newKeyPair must be added to the ring. Then it discards the private halves that the keys no
+	// longer need at now. If change fails, nothing is stored.
+	Update(ctx context.Context, purpose value.KeyPurpose, now time.Time, change func(ring *model.KeyRing, newKeyPair NewKeyPair) error) error
 }

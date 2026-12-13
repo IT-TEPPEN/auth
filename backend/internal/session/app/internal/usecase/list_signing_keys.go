@@ -13,7 +13,7 @@ import (
 // ListSigningKeysUsecase: an administrator lists the keys with their purpose, state and schedule
 // (GET /api/v3/signing-keys, K4-5, ADR-021 §8), to see what happened to them. Retired and revoked
 // keys are listed too. Only a refusal is recorded in the audit log.
-type ListSigningKeysUsecase struct{ d ListSigningKeysDeps }
+type ListSigningKeysUsecase struct{ deps ListSigningKeysDeps }
 
 type ListSigningKeysDeps struct {
 	SigningKeyRepository domain.SigningKeyRepository
@@ -35,11 +35,11 @@ type ListedSigningKey struct {
 	State domain.KeyState // at the time of the listing
 }
 
-func NewListSigningKeysUsecase(d ListSigningKeysDeps) *ListSigningKeysUsecase {
-	if d.Now == nil {
-		d.Now = time.Now
+func NewListSigningKeysUsecase(deps ListSigningKeysDeps) *ListSigningKeysUsecase {
+	if deps.Now == nil {
+		deps.Now = time.Now
 	}
-	return &ListSigningKeysUsecase{d: d}
+	return &ListSigningKeysUsecase{deps: deps}
 }
 
 func (u *ListSigningKeysUsecase) Run(ctx context.Context, in ListSigningKeysInput) (_ ListSigningKeysOutput, err error) {
@@ -47,11 +47,11 @@ func (u *ListSigningKeysUsecase) Run(ctx context.Context, in ListSigningKeysInpu
 	if !in.Actor.IsAdmin() {
 		return ListSigningKeysOutput{}, audit.Deny(ErrNotAllowedListSigningKeys, actionListSigningKeys, nil)
 	}
-	ring, err := u.d.SigningKeyRepository.LoadKeyRing(ctx, domain.StandardAccessTokenKeys)
+	ring, err := u.deps.SigningKeyRepository.LoadKeyRing(ctx, domain.StandardAccessTokenKeys)
 	if err != nil {
 		return ListSigningKeysOutput{}, err
 	}
-	now := u.d.Now()
+	now := u.deps.Now()
 	keys := make([]ListedSigningKey, 0, len(ring.Keys()))
 	for _, key := range ring.Keys() {
 		keys = append(keys, ListedSigningKey{Key: key, State: key.State(now)})

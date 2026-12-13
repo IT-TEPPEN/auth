@@ -13,12 +13,11 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/principal/principaltest"
 	"github.com/IT-TEPPEN/auth/internal/session/app"
 	"github.com/IT-TEPPEN/auth/internal/session/domain"
-	"github.com/IT-TEPPEN/auth/internal/session/infra"
 )
 
 func (f *signingKeysFixture) list() *app.ListSigningKeysUsecase {
 	return app.NewListSigningKeysUsecase(app.ListSigningKeysDeps{
-		SigningKeyRepository: infra.NewSigningKeyRepository(f.db),
+		SigningKeyRepository: f.repository(),
 		Now:                  func() time.Time { return f.now },
 	})
 }
@@ -66,16 +65,7 @@ func TestListSigningKeysShowsEveryState(t *testing.T) {
 	}
 
 	f.now = f.now.Add(domain.StandardAccessTokenKeys.VerifyWindow())
-	repository := infra.NewSigningKeyRepository(f.db)
-	if ring, err = repository.LoadKeyRing(ctx, domain.StandardAccessTokenKeys); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := ring.Revoke(c.ID(), f.now); err != nil {
-		t.Fatal(err)
-	}
-	if err := repository.SaveKeyRing(ctx, ring); err != nil {
-		t.Fatal(err)
-	}
+	f.revoke(t, c.ID())
 	if got, want := f.listed(t), []string{id(a) + ":retired", id(b) + ":signing", id(c) + ":revoked"}; !slices.Equal(got, want) {
 		t.Errorf("retired and revoked: %v, want %v", got, want)
 	}

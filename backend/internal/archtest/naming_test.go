@@ -54,17 +54,6 @@ var namingPending = map[string]string{
 	"repository account.Repository":        "docs/naming-migration.md の account で移る",
 	"repository account.SignInAttempts":    "docs/naming-migration.md の account で移る",
 	"repository account.VerificationCodes": "docs/naming-migration.md の account で移る",
-
-	// session
-	"deps session.KeepSigningKeysDeps.Audit":  "docs/naming-migration.md の session で移る",
-	"deps session.KeepSigningKeysDeps.Tx":     "docs/naming-migration.md の session で移る",
-	"holder session.GetStandardJWKSUsecase.d": "docs/naming-migration.md の session で移る",
-	"holder session.KeepSigningKeysUsecase.d": "docs/naming-migration.md の session で移る",
-	"holder session.ListSigningKeysUsecase.d": "docs/naming-migration.md の session で移る",
-	"port session.AuditLog":                   "docs/naming-migration.md の session で移る",
-	"port session.Locker":                     "docs/naming-migration.md の session で移る",
-	"port session.SigningKeyPairs":            "docs/naming-migration.md の session で移る",
-	"port session.Transactor":                 "docs/naming-migration.md の session で移る",
 }
 
 // namingViolations returns the names in f that break the rules, as "<kind> <context>.<name>".
