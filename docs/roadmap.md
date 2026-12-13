@@ -271,8 +271,8 @@ G7 ──→ B・V・E のスイッチを本番で入れる
 | # | PR | 内容 | 先に要るもの |
 | --- | --- | --- | --- |
 | E1 | 鍵を人に渡さない登録と、承認が要るスコープ | デバイス認可（RFC 8628）の形の登録：アプリが人の指示で申し込み、承認した人が管理者になる。アプリが作った鍵の公開鍵を登録し、`private_key_jwt` で確かめる。送り元の制限。管理者権限を持つユーザーの承認が要るスコープ（`secrets:issue`、連携アプリが頼む `secrets:*`・`groups:write`）と、それを持つものに公開鍵と送り元の制限を必須にすること | K2・A4 |
-| E2 | 受け手の API の登録 | A の API の登録に、受け付ける `authorization_details` の形（`type`・JSON Schema・上限）、リソースの ID、知らせの受け口を足す。受け手が自分の鍵で登録し直す | E1・A1 |
-| E3 | 一時トークンの発行と許可 | client_credentials に `resource` と `authorization_details` を付けると、許可を作り、一時トークンを返す（期限は許可の上限、使える操作は入れない）。許可の延長・変更・打ち切り（`/api/v3/grants`、RFC 7009） | E2・K3・K4 |
+| E2 | 受け手の API の登録 | 管理者権限を持つユーザーが、API を「受け手」として承認する（一時トークンの宛先にできるのは承認した受け手だけ）。A の API の登録に、受け付ける `authorization_details` の形（`type`・JSON Schema・上限）、リソースの ID、知らせの受け口を足す。受け手が自分の鍵で登録し直す | E1・A1 |
+| E3 | 一時トークンの発行と許可 | client_credentials に `resource` と `authorization_details`（期限・トークンを使ってよい送り元を含む）を付けると、許可を作り、一時トークンを返す（期限は許可の上限、使える操作は入れない）。許可の延長・変更・打ち切り（`/api/v3/grants`、RFC 7009） | E2・K3・K4 |
 | E4 | 交換 | `/oauth2/token` の token-exchange（RFC 8693）。受け手の署名と送り元、`aud` の照合、許可の有効性、渡した側と受け手の `secrets:read`。秘密の保管 API 宛ての短いトークン（`sub` が渡した側、`act` が受け手）と、上限に丸めた `authorization_details` を返す。監査ログ | E3・V7 |
 | E5 | 通知と状態の問い合わせ | アウトボックスと、中身を載せない Webhook（`grant_id`・`event_id` だけ。署名しない）。`GET /api/v3/grants/{grant_id}`（状態・期限・版・使える操作） | E3 |
 
