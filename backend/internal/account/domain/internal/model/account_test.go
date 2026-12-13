@@ -45,7 +45,7 @@ func TestEntitiesRejectZeroValues(t *testing.T) {
 	if _, err := SignUp(id(1), email, value.PasswordHash{}); !errors.Is(err, value.ErrInvalidPasswordHash) {
 		t.Errorf("SignUp: err = %v", err)
 	}
-	if _, err := CreateByAdmin(id(1), email, value.PasswordHash{}, value.AdminProfile()); !errors.Is(err, value.ErrInvalidPasswordHash) {
+	if _, err := CreateByAdmin(id(1), id(9), email, value.PasswordHash{}, value.AdminProfile(), secret("s"), time.Now()); !errors.Is(err, value.ErrInvalidPasswordHash) {
 		t.Errorf("CreateByAdmin: err = %v", err)
 	}
 	if _, err := NewPasswordToken(value.TokenSecret{}, value.PurposeNewUser, time.Now()); !errors.Is(err, value.ErrInvalidTokenSecret) {
@@ -92,7 +92,7 @@ func TestSnapshotRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, _ := CreateByAdmin(id(7), mustEmail(t, "a@example.com"), hash("h"), p)
+	a, _ := CreateByAdmin(id(7), id(9), mustEmail(t, "a@example.com"), hash("h"), p, secret("first"), time.Unix(0, 0))
 	a.Lock(time.Unix(100, 0))
 
 	if got := RestoreAccount(a.Snapshot()).Snapshot(); !reflect.DeepEqual(got, a.Snapshot()) {
@@ -103,7 +103,7 @@ func TestSnapshotRoundTrip(t *testing.T) {
 func TestChangePasswordUnlocks(t *testing.T) {
 	a, _ := SignUp(id(1), mustEmail(t, "a@example.com"), hash("old"))
 	a.Lock(time.Now())
-	if a.CanSignIn() {
+	if !a.Locked() {
 		t.Fatal("ロックしたのにサインインできます")
 	}
 
@@ -111,7 +111,7 @@ func TestChangePasswordUnlocks(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if !a.CanSignIn() || a.PasswordHash() != hash("new") {
+	if a.Locked() || a.PasswordHash() != hash("new") {
 		t.Errorf("account = %+v", a.Snapshot())
 	}
 }
@@ -122,7 +122,7 @@ func TestRehashKeepsLock(t *testing.T) {
 	if err := a.Rehash(hash("new")); err != nil {
 		t.Fatal(err)
 	}
-	if a.CanSignIn() {
+	if !a.Locked() {
 		t.Error("保存し直しでロックが解除されました")
 	}
 }
@@ -201,7 +201,7 @@ func TestDeactivateAndReactivate(t *testing.T) {
 		t.Error("無効なアカウントをもう一度無効にすると、時刻が変わります")
 	}
 	// The lock is separate: a deactivated account is not locked.
-	if !a.CanSignIn() {
+	if a.Locked() {
 		t.Error("無効にするとロックもかかります")
 	}
 
@@ -266,6 +266,7 @@ func TestChangesRecordEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 	a, _ := SignUp(id(1), mustEmail(t, "a@example.com"), hash("h"))
+	a.events = nil // the sign-up
 	org := value.RestoreOrganizationID(5)
 	admin := id(9)
 	verified, reissue := "123456", value.RestoreSixDigitCode("654321")
@@ -313,6 +314,7 @@ func TestChangesRecordEvents(t *testing.T) {
 
 func TestStartupChangesRecordNoEvent(t *testing.T) {
 	a, _ := SignUp(id(1), mustEmail(t, "admin@example.com"), hash("h"))
+	a.events = nil // the sign-up
 	if err := a.AddAdminProfile(); err != nil {
 		t.Fatal(err)
 	}
@@ -326,6 +328,7 @@ func TestStartupChangesRecordNoEvent(t *testing.T) {
 
 func TestPasswordLinks(t *testing.T) {
 	a, _ := SignUp(id(1), mustEmail(t, "a@example.com"), hash("h"))
+	a.events = nil // the sign-up
 	now := time.Unix(0, 0)
 	if err := a.RequestPasswordReset(secret("reset"), now); err != nil {
 		t.Fatal(err)
@@ -392,6 +395,7 @@ func TestLinksOfDeactivatedAccounts(t *testing.T) {
 
 func TestVerifyEmailMistakes(t *testing.T) {
 	a, _ := SignUp(id(1), mustEmail(t, "a@example.com"), hash("h"))
+	a.events = nil // the sign-up
 	now := time.Unix(0, 0)
 	reissue := value.RestoreSixDigitCode("654321")
 	wrong := "000000"
@@ -422,5 +426,71 @@ func TestVerifyEmailMistakes(t *testing.T) {
 	}
 	if a.EmailVerified() {
 		t.Error("verified after mistakes")
+	}
+}
+
+func TestCreationRecordsEvents(t *testing.T) {
+	a, err := SignUp(id(1), mustEmail(t, "a@example.com"), hash("h"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []Event{SignedUp{After: a.copy()}}; !reflect.DeepEqual(a.Events(), want) {
+		t.Errorf("sign-up events = %+v", a.Events())
+	}
+
+	now := time.Unix(0, 0)
+	b, err := CreateByAdmin(id(2), id(9), mustEmail(t, "b@example.com"), hash("h"), value.AdminProfile(), secret("first"), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link, ok := b.PasswordLink(secret("first"), now, value.LinkPurposes()...)
+	if !ok || link.Purpose() != value.PurposeNewUser {
+		t.Fatalf("first link = %+v, %v", link, ok)
+	}
+	if want := []Event{CreatedByAdmin{By: id(9), After: b.copy(), Link: link}}; !reflect.DeepEqual(b.Events(), want) {
+		t.Errorf("events = %+v", b.Events())
+	}
+	if !b.EmailVerified() {
+		t.Error("an account an admin created needs no email verification")
+	}
+
+	admin, err := NewAdmin(id(3), mustEmail(t, "admin@example.com"), hash("h"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(admin.Events()) != 0 || len(admin.passwordLinks) != 0 {
+		t.Errorf("the startup admin: events %+v, links %+v", admin.Events(), admin.passwordLinks)
+	}
+}
+
+func TestSignIn(t *testing.T) {
+	refusal := func(err error) value.FailureReason {
+		var r SignInRefused
+		if !errors.As(err, &r) {
+			t.Fatalf("err = %v", err)
+		}
+		return r.Reason
+	}
+	a, _ := SignUp(id(1), mustEmail(t, "a@example.com"), hash("h"))
+	a.events = nil
+	if got := refusal(a.SignIn(false)); got != value.FailurePasswordIncorrect {
+		t.Errorf("wrong password: %v", got)
+	}
+	a.Lock(time.Unix(0, 0))
+	if got := refusal(a.SignIn(true)); got != value.FailureLocked {
+		t.Errorf("locked: %v", got)
+	}
+	a.Deactivate(time.Unix(0, 0))
+	if got := refusal(a.SignIn(true)); got != value.FailureDeactivated {
+		t.Errorf("deactivated and locked: %v", got)
+	}
+
+	b, _ := SignUp(id(2), mustEmail(t, "b@example.com"), hash("h"))
+	b.events = nil
+	if err := b.SignIn(true); err != nil {
+		t.Fatal(err)
+	}
+	if want := []Event{SignedIn{Account: id(2)}}; !reflect.DeepEqual(b.Events(), want) {
+		t.Errorf("events = %+v", b.Events())
 	}
 }

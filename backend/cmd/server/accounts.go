@@ -16,6 +16,7 @@ type accountUsecases struct {
 // accountPorts are what the account use cases are built from; Service shares them until it is split.
 type accountPorts struct {
 	accounts       *accountinfra.PostgresAccountRepository
+	attempts       *accountinfra.PostgresSignInAttemptRepository
 	passwordTokens *accountinfra.PostgresPasswordTokenRepository
 	codes          *accountinfra.PostgresVerificationCodeRepository
 	hasher         accountapp.PasswordHasherPort
@@ -69,6 +70,16 @@ func newAccountUsecases(p accountPorts) accountUsecases {
 			}),
 			VerifyEmailUsecase: accountapp.NewVerifyEmailUsecase(accountapp.VerifyEmailDeps{
 				AccountRepository: accounts, NotifierPort: p.notifier,
+			}),
+			SignUpUsecase: accountapp.NewSignUpUsecase(accountapp.SignUpDeps{
+				AccountRepository: accounts, SignInAttemptRepository: p.attempts, PasswordHasherPort: p.hasher,
+			}),
+			SignInUsecase: accountapp.NewSignInUsecase(accountapp.SignInDeps{
+				AccountRepository: accounts, SignInAttemptRepository: p.attempts, PasswordHasherPort: p.hasher,
+				NotifierPort: p.notifier, AuditLogPort: p.auditLog,
+			}),
+			CreateUserUsecase: accountapp.NewCreateUserUsecase(accountapp.CreateUserDeps{
+				AccountRepository: accounts, PasswordHasherPort: p.hasher, NotifierPort: p.notifier, APHost: p.apHost,
 			}),
 		},
 		listAccountsByIDUsecase: accountapp.NewListAccountsByIDUsecase(accountapp.ListAccountsByIDDeps{AccountRepository: accounts}),

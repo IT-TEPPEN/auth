@@ -38,8 +38,13 @@ var auditExempt = map[string]string{
 var recordingRepositories = map[string]bool{
 	"SystemUserRepository": true, "SiteRepository": true, "OrganizationRepository": true,
 	"RefreshSessionRepository.Delete": true, "RefreshSessionRepository.DeleteByKey": true,
-	"SigningKeyRepository.Update": true, "AccountRepository.Update": true,
+	"SigningKeyRepository.Update": true, "AccountRepository.Update": true, "AccountRepository.Create": true,
 	"Accounts.Update": true, // account.Service until it is split
+}
+
+// logWrites write records that are a log themselves, not data the audit log follows, with the reason.
+var logWrites = map[string]string{
+	"SignInAttemptRepository.Record": "サインインの試行の記録。ロックの判断に使うログで、サインイン自体の監査は AccountRepository が書く",
 }
 
 type auditUse struct{ writes, records bool }
@@ -75,7 +80,7 @@ func auditUses(f *ast.File) map[string]auditUse {
 			case auditFields[field] && method == "Record":
 				u.records = true
 			case !auditFields[field] && !recordingRepositories[field] && !recordingRepositories[field+"."+method] &&
-				writeMethod.MatchString(method):
+				logWrites[field+"."+method] == "" && writeMethod.MatchString(method):
 				u.writes = true
 			}
 			return true

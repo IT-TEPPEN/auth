@@ -200,7 +200,7 @@ func (s *Service) Delete(ctx context.Context, actor principal.Principal, id int6
 		}
 
 		before := a.Status()
-		unusable, err := s.unusablePassword(ctx)
+		unusable, err := unusablePassword(ctx, s.d.Hasher)
 		if err != nil {
 			return err
 		}

@@ -43,6 +43,23 @@ type PasswordChanged struct {
 	Change
 }
 
+// SignedUp is an account that its user created.
+type SignedUp struct {
+	After Account
+}
+
+// CreatedByAdmin is an account that an admin created, with the link that sets its first password.
+type CreatedByAdmin struct {
+	By    value.ID
+	After Account
+	Link  PasswordToken
+}
+
+// SignedIn is a successful sign-in.
+type SignedIn struct {
+	Account value.ID
+}
+
 // PasswordReset is a change through a link that PasswordLinkOpened issued, by whoever holds the link.
 // The link is used up.
 type PasswordReset struct {
@@ -92,6 +109,9 @@ func (OrganizationAssigned) accountEvent()     {}
 func (OrganizationUnassigned) accountEvent()   {}
 func (PasswordChanged) accountEvent()          {}
 func (PasswordReset) accountEvent()            {}
+func (SignedUp) accountEvent()                 {}
+func (CreatedByAdmin) accountEvent()           {}
+func (SignedIn) accountEvent()                 {}
 func (EmailVerified) accountEvent()            {}
 func (PasswordResetLinkIssued) accountEvent()  {}
 func (PasswordLinkOpened) accountEvent()       {}

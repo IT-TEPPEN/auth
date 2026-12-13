@@ -32,3 +32,16 @@ func newSixDigitCode() (domain.SixDigitCode, error) {
 	}
 	return domain.NewSixDigitCode(raw)
 }
+
+// unusablePassword hashes a random password that nobody knows.
+func unusablePassword(ctx context.Context, hasher port.PasswordHasherPort) (domain.PasswordHash, error) {
+	random, err := secret.RandomString(32)
+	if err != nil {
+		return domain.PasswordHash{}, err
+	}
+	pw, err := domain.NewPassword(random)
+	if err != nil {
+		return domain.PasswordHash{}, err
+	}
+	return hasher.Hash(ctx, pw)
+}

@@ -237,9 +237,9 @@ func newFixtureWithAdmin(t *testing.T, adminEmail string) fixture {
 	organizations := organizations{}
 	f.svc.Service = app.NewService(app.Deps{
 		Tx: db, Locker: db, Accounts: f.accounts,
-		Attempts: infra.NewPostgresSignInAttemptRepository(db), PasswordTokens: infra.NewPostgresPasswordTokenRepository(db),
-		Codes: infra.NewPostgresVerificationCodeRepository(db), Hasher: infra.Argon2PasswordHasher{}, Notifier: f.mail, Audit: f.audit,
-		Sessions: f.sessions, SystemUsers: f.systems, Organizations: organizations, APHost: "auth.example.com", AdminEmail: adminEmail,
+		PasswordTokens: infra.NewPostgresPasswordTokenRepository(db),
+		Codes:          infra.NewPostgresVerificationCodeRepository(db), Hasher: infra.Argon2PasswordHasher{}, Audit: f.audit,
+		Sessions: f.sessions, SystemUsers: f.systems, Organizations: organizations, AdminEmail: adminEmail,
 	})
 	f.svc.listUsers = app.NewListUsersUsecase(app.ListUsersDeps{
 		AccountRepository: f.accounts, OrganizationDirectoryPort: organizations, AdminEmail: adminEmail,
@@ -270,6 +270,17 @@ func newFixtureWithAdmin(t *testing.T, adminEmail string) fixture {
 	f.svc.verifyEmail = app.NewVerifyEmailUsecase(app.VerifyEmailDeps{
 		AccountRepository: f.accounts, NotifierPort: f.mail,
 	})
+	attempts := infra.NewPostgresSignInAttemptRepository(db)
+	f.svc.signUp = app.NewSignUpUsecase(app.SignUpDeps{
+		AccountRepository: f.accounts, SignInAttemptRepository: attempts, PasswordHasherPort: infra.Argon2PasswordHasher{},
+	})
+	f.svc.signIn = app.NewSignInUsecase(app.SignInDeps{
+		AccountRepository: f.accounts, SignInAttemptRepository: attempts, PasswordHasherPort: infra.Argon2PasswordHasher{},
+		NotifierPort: f.mail, AuditLogPort: f.audit,
+	})
+	f.svc.createUser = app.NewCreateUserUsecase(app.CreateUserDeps{
+		AccountRepository: f.accounts, PasswordHasherPort: infra.Argon2PasswordHasher{}, NotifierPort: f.mail, APHost: "auth.example.com",
+	})
 	return f
 }
 
@@ -290,6 +301,29 @@ type service struct {
 	updatePassword        *app.UpdatePasswordUsecase
 	sendVerificationCode  *app.SendVerificationCodeUsecase
 	verifyEmail           *app.VerifyEmailUsecase
+
+	signUp     *app.SignUpUsecase
+	signIn     *app.SignInUsecase
+	createUser *app.CreateUserUsecase
+}
+
+func (s service) SignUp(ctx context.Context, email, password string) (*domain.Account, error) {
+	output, err := s.signUp.Run(ctx, app.SignUpInput{Email: email, Password: password})
+	return output.Account, err
+}
+
+// SignIn returns the account as stored after the sign-in.
+func (s service) SignIn(ctx context.Context, email, password string, from app.Origin) (*domain.Account, error) {
+	output, err := s.signIn.Run(ctx, app.SignInInput{Email: email, Password: password, Origin: from})
+	if err != nil {
+		return nil, err
+	}
+	return s.Account(ctx, output.AccountID.Int64())
+}
+
+func (s service) CreateUser(ctx context.Context, actor principal.Principal, in domain.NewUserInput) (*domain.Account, error) {
+	output, err := s.createUser.Run(ctx, app.CreateUserInput{Actor: actor, NewUser: in})
+	return output.Account, err
 }
 
 func (s service) SendPasswordResetLink(ctx context.Context, email string) error {
@@ -606,9 +640,9 @@ func TestCreateUserIsAtomic(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
 	admin := principaltest.User(1, true)
-	in := func(email, num string) app.CreateUserInput {
+	in := func(email, num string) domain.NewUserInput {
 		last, first := "山田", "太郎"
-		return app.CreateUserInput{Email: &email, ProfileInput: domain.ProfileInput{EmployeeNum: &num, LastName: &last, FirstName: &first}}
+		return domain.NewUserInput{Email: &email, ProfileInput: domain.ProfileInput{EmployeeNum: &num, LastName: &last, FirstName: &first}}
 	}
 	if _, err := f.svc.CreateUser(ctx, admin, in("a@example.com", "A001")); err != nil {
 		t.Fatal(err)
@@ -714,7 +748,7 @@ func TestUserChangesAreAudited(t *testing.T) {
 	}
 	admin := principaltest.User(1000, true)
 	email, num, last, first := "hanako@example.com", "A001", "山田", "花子"
-	created, err := f.svc.CreateUser(ctx, admin, app.CreateUserInput{
+	created, err := f.svc.CreateUser(ctx, admin, domain.NewUserInput{
 		Email: &email, ProfileInput: domain.ProfileInput{EmployeeNum: &num, LastName: &last, FirstName: &first},
 	})
 	if err != nil {
@@ -774,7 +808,7 @@ func TestConcurrentChangesKeepEachOther(t *testing.T) {
 	f := newFixture(t)
 	admin := principaltest.User(1000, true)
 	email, num, first := "hanako@example.com", "A001", "花子"
-	created, err := f.svc.CreateUser(ctx, admin, app.CreateUserInput{
+	created, err := f.svc.CreateUser(ctx, admin, domain.NewUserInput{
 		Email: &email, ProfileInput: domain.ProfileInput{EmployeeNum: &num, LastName: &first, FirstName: &first},
 	})
 	if err != nil {
@@ -831,7 +865,7 @@ func TestUserChangesAreRefused(t *testing.T) {
 	admin := principaltest.User(1000, true)
 	newUser := func(email, num string) int64 {
 		last, first := "山田", "花子"
-		a, err := f.svc.CreateUser(ctx, admin, app.CreateUserInput{
+		a, err := f.svc.CreateUser(ctx, admin, domain.NewUserInput{
 			Email: &email, ProfileInput: domain.ProfileInput{EmployeeNum: &num, LastName: &last, FirstName: &first},
 		})
 		if err != nil {
@@ -1029,5 +1063,56 @@ func TestResetLinkAnswers(t *testing.T) {
 	}
 	if err := f.svc.ResetPassword(ctx, next, "new-password-123"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestFailuresCountFromTheLastSuccess(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	if _, err := f.svc.SignUp(ctx, "user@example.com", "right-password"); err != nil {
+		t.Fatal(err)
+	}
+	var signUps int
+	if err := f.pool.QueryRow(ctx, `SELECT count(*) FROM sign_in_attempts WHERE email = 'user@example.com' AND succeeded`).Scan(&signUps); err != nil {
+		t.Fatal(err)
+	}
+	if signUps != 1 {
+		t.Fatalf("the sign-up is %d successful attempts, want 1", signUps)
+	}
+	wrong := func() {
+		t.Helper()
+		if _, err := f.svc.SignIn(ctx, "user@example.com", "wrong-password", app.Origin{}); !errors.Is(err, app.ErrSignInFailed) {
+			t.Fatal(err)
+		}
+	}
+	for range 3 {
+		wrong()
+	}
+	if _, err := f.svc.SignIn(ctx, "user@example.com", "right-password", app.Origin{}); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		wrong()
+	}
+	if len(f.mail.messages) != 2 {
+		t.Errorf("%d mails, want a warning after each 3 failures in a row", len(f.mail.messages))
+	}
+	if _, err := f.svc.SignIn(ctx, "user@example.com", "right-password", app.Origin{}); err != nil {
+		t.Errorf("locked after 6 failures with a success between: %v", err)
+	}
+}
+
+func TestCreatedUserLinkHost(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	email, num, last, first := "new@example.com", "N001", "山田", "花子"
+	_, err := f.svc.CreateUser(ctx, principaltest.User(1, true), domain.NewUserInput{
+		Email: &email, ProfileInput: domain.ProfileInput{EmployeeNum: &num, LastName: &last, FirstName: &first},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body := f.mail.messages[0].Body(); !strings.Contains(body, "http://auth.example.com/") {
+		t.Errorf("the link is not on AP_HOST: %s", body)
 	}
 }

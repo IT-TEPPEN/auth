@@ -44,11 +44,6 @@ func NewPostgresPasswordTokenRepository(db *database.DB) *PostgresPasswordTokenR
 	return &PostgresPasswordTokenRepository{db: db}
 }
 
-func (r *PostgresPasswordTokenRepository) Save(ctx context.Context, account domain.ID, t domain.PasswordToken) (err error) {
-	defer derrors.Wrap(&err, "account.PostgresPasswordTokenRepository.Save")
-	return insertPasswordToken(ctx, r.db, account, t)
-}
-
 func insertPasswordToken(ctx context.Context, db *database.DB, account domain.ID, t domain.PasswordToken) error {
 	_, err := db.Q(ctx).Exec(ctx,
 		`INSERT INTO password_tokens (token_hash, user_id, purpose, expires_at) VALUES ($1, $2, $3, $4)`,

@@ -37,10 +37,9 @@ type SignInAttemptRepository interface {
 	RecentResults(ctx context.Context, email string, limit int) ([]bool, error)
 }
 
-// PasswordTokenRepository writes the links of accounts created or deleted outside Update. The links
-// are read and written with the account (AccountRepository).
+// PasswordTokenRepository deletes the links of a deleted account. The links are read and written
+// with the account (AccountRepository).
 type PasswordTokenRepository interface {
-	Save(ctx context.Context, account value.ID, t model.PasswordToken) error
 	DeleteAll(ctx context.Context, account value.ID) error
 }
 

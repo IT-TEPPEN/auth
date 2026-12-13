@@ -112,6 +112,20 @@ func changes(before, after map[string]any) map[string]any {
 
 func AuditEventOf(event domain.Event) (audit.Event, error) {
 	switch e := event.(type) {
+	case domain.SignedUp:
+		return audit.Event{
+			Actor: audit.AnonymousActor, Action: actionCreate, Target: userTarget(&e.After), Result: audit.Success,
+			Details: map[string]any{"after": accountFields(&e.After)},
+		}, nil
+	case domain.CreatedByAdmin:
+		return audit.Event{
+			Actor: audit.UserActor(e.By.Int64()), Action: actionCreate, Target: userTarget(&e.After), Result: audit.Success,
+			Details: map[string]any{"after": accountFields(&e.After)},
+		}, nil
+	case domain.SignedIn:
+		return audit.Event{
+			Actor: audit.UserActor(e.Account.Int64()), Action: actionSignIn, Target: userTargetID(e.Account), Result: audit.Success,
+		}, nil
 	case domain.LockedByFailures:
 		return changeEvent(audit.SystemActor, actionLock, e.Change), nil
 	case domain.ProfileRegistered:

@@ -175,7 +175,10 @@ func (r *PostgresAccountRepository) Create(ctx context.Context, a *domain.Accoun
 			s.ID, s.Email, s.EmailVerified, s.PasswordHash, s.IsAdmin, s.Locked, s.LockedAt, s.DeactivatedAt, s.DeletedAt); err != nil {
 			return uniqueError(err)
 		}
-		return r.saveProfile(ctx, s)
+		if err := r.saveProfile(ctx, s); err != nil {
+			return err
+		}
+		return r.recordEvents(ctx, a)
 	})
 }
 
@@ -210,20 +213,25 @@ func (r *PostgresAccountRepository) Update(ctx context.Context, id domain.ID, ch
 				return err
 			}
 		}
-		for _, event := range a.Events() {
-			if err := r.apply(ctx, event); err != nil {
-				return err
-			}
-			auditEvent, err := app.AuditEventOf(event)
-			if err != nil {
-				return err
-			}
-			if err := r.auditLog.Record(ctx, auditEvent); err != nil {
-				return err
-			}
-		}
-		return nil
+		return r.recordEvents(ctx, a)
 	})
+}
+
+// recordEvents writes what the account's events change outside its rows, and their audit records.
+func (r *PostgresAccountRepository) recordEvents(ctx context.Context, a *domain.Account) error {
+	for _, event := range a.Events() {
+		if err := r.apply(ctx, a.ID(), event); err != nil {
+			return err
+		}
+		auditEvent, err := app.AuditEventOf(event)
+		if err != nil {
+			return err
+		}
+		if err := r.auditLog.Record(ctx, auditEvent); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // accountRow is what save writes: the account without its verification code and links.
@@ -235,24 +243,26 @@ func accountRow(a *domain.Account) domain.AccountSnapshot {
 }
 
 // apply writes what an event changes outside the users and user_profiles rows.
-func (r *PostgresAccountRepository) apply(ctx context.Context, event domain.Event) error {
+func (r *PostgresAccountRepository) apply(ctx context.Context, account domain.ID, event domain.Event) error {
 	switch e := event.(type) {
+	case domain.CreatedByAdmin:
+		return insertPasswordToken(ctx, r.db, account, e.Link)
 	case domain.PasswordResetLinkIssued:
-		return insertPasswordToken(ctx, r.db, e.Account, e.Link)
+		return insertPasswordToken(ctx, r.db, account, e.Link)
 	case domain.PasswordLinkOpened:
 		if err := deletePasswordToken(ctx, r.db, e.Used); err != nil {
 			return err
 		}
-		return insertPasswordToken(ctx, r.db, e.Account, e.Next)
+		return insertPasswordToken(ctx, r.db, account, e.Next)
 	case domain.PasswordReset:
 		return deletePasswordToken(ctx, r.db, e.Link)
 	case domain.VerificationCodeReplaced:
-		return saveVerificationCode(ctx, r.db, e.Account, e.Code)
+		return saveVerificationCode(ctx, r.db, account, e.Code)
 	case domain.EmailVerificationFailed:
 		if e.Code == nil {
 			return nil
 		}
-		return saveVerificationCode(ctx, r.db, e.Account, *e.Code)
+		return saveVerificationCode(ctx, r.db, account, *e.Code)
 	}
 	return nil
 }

@@ -49,32 +49,49 @@ func SignUp(id value.ID, email value.Email, hash value.PasswordHash) (*Account, 
 	if hash.IsZero() {
 		return nil, value.ErrInvalidPasswordHash
 	}
-	return &Account{id: id, credential: credential{email: email, passwordHash: hash}}, nil
+	a := &Account{id: id, credential: credential{email: email, passwordHash: hash}}
+	a.events = append(a.events, SignedUp{After: a.copy()})
+	return a, nil
 }
 
-// CreateByAdmin creates an account with a verified email and an unusable password,
-// which the user replaces through the emailed link.
-func CreateByAdmin(id value.ID, email value.Email, unusable value.PasswordHash, profile *value.Profile) (*Account, error) {
-	if id.IsZero() {
-		return nil, value.ErrInvalidID
+// CreateByAdmin creates an account with a verified email and an unusable password, which the user
+// replaces through the link identified by firstLink (to be mailed).
+func CreateByAdmin(id, by value.ID, email value.Email, unusable value.PasswordHash, profile *value.Profile,
+	firstLink value.TokenSecret, now time.Time) (*Account, error) {
+	a, err := withProfile(id, email, unusable, profile)
+	if err != nil {
+		return nil, err
 	}
-	if unusable.IsZero() {
-		return nil, value.ErrInvalidPasswordHash
+	link, err := NewPasswordToken(firstLink, value.PurposeNewUser, now)
+	if err != nil {
+		return nil, err
 	}
-	if profile == nil {
-		return nil, errors.New("ユーザー情報が必要です")
-	}
-	return &Account{id: id, credential: credential{email: email, passwordHash: unusable, emailVerified: true}, profile: profile}, nil
+	a.passwordLinks = []PasswordToken{link}
+	a.events = append(a.events, CreatedByAdmin{By: by, After: a.copy(), Link: link})
+	return a, nil
 }
 
 // NewAdmin creates the startup admin (verified email, profile "admin").
 func NewAdmin(id value.ID, email value.Email, hash value.PasswordHash) (*Account, error) {
-	a, err := CreateByAdmin(id, email, hash, value.AdminProfile())
+	a, err := withProfile(id, email, hash, value.AdminProfile())
 	if err != nil {
 		return nil, err
 	}
 	a.admin = true
 	return a, nil
+}
+
+func withProfile(id value.ID, email value.Email, hash value.PasswordHash, profile *value.Profile) (*Account, error) {
+	if id.IsZero() {
+		return nil, value.ErrInvalidID
+	}
+	if hash.IsZero() {
+		return nil, value.ErrInvalidPasswordHash
+	}
+	if profile == nil {
+		return nil, errors.New("ユーザー情報が必要です")
+	}
+	return &Account{id: id, credential: credential{email: email, passwordHash: hash, emailVerified: true}, profile: profile}, nil
 }
 
 func (a *Account) ID() value.ID { return a.id }
@@ -101,9 +118,6 @@ func (a *Account) IsAdmin() bool { return a.admin }
 func (a *Account) Profile() *value.Profile { return a.profile }
 
 func (a *Account) Initialized() bool { return a.profile != nil }
-
-// CanSignIn reports the lock only; IsActive is checked separately so that sign-in can record why it failed.
-func (a *Account) CanSignIn() bool { return !a.lock.locked }
 
 func (a *Account) Locked() bool { return a.lock.locked }
 
@@ -293,6 +307,21 @@ func (a *Account) Rehash(hash value.PasswordHash) error {
 		return value.ErrInvalidPasswordHash
 	}
 	a.credential.passwordHash = hash
+	return nil
+}
+
+// SignIn lets the user in when the account is active, not locked and passwordMatches. Otherwise it
+// returns SignInRefused with the first of these that fails.
+func (a *Account) SignIn(passwordMatches bool) error {
+	switch {
+	case !a.IsActive():
+		return SignInRefused{Reason: value.FailureDeactivated}
+	case a.lock.locked:
+		return SignInRefused{Reason: value.FailureLocked}
+	case !passwordMatches:
+		return SignInRefused{Reason: value.FailurePasswordIncorrect}
+	}
+	a.events = append(a.events, SignedIn{Account: a.id})
 	return nil
 }
 
