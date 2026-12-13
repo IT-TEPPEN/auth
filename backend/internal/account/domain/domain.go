@@ -123,6 +123,22 @@ type (
 	PasswordToken    = model.PasswordToken
 )
 
+// Events (internal/model)
+
+type (
+	Event                  = model.Event
+	Change                 = model.Change
+	LockedByFailures       = model.LockedByFailures
+	ProfileRegistered      = model.ProfileRegistered
+	ProfileUpdated         = model.ProfileUpdated
+	AdminSet               = model.AdminSet
+	OrganizationAssigned   = model.OrganizationAssigned
+	OrganizationUnassigned = model.OrganizationUnassigned
+	PasswordChanged        = model.PasswordChanged
+	PasswordReset          = model.PasswordReset
+	EmailVerified          = model.EmailVerified
+)
+
 const (
 	CodeVerified = model.CodeVerified
 	CodeMismatch = model.CodeMismatch
@@ -140,6 +156,7 @@ var (
 	ErrDuplicateEmployeeNum = model.ErrDuplicateEmployeeNum
 	ErrProfileExists        = model.ErrProfileExists
 	ErrNoProfile            = model.ErrNoProfile
+	ErrAccountNotFound      = model.ErrAccountNotFound
 )
 
 func SignUp(id ID, email Email, hash PasswordHash) (*Account, error) {

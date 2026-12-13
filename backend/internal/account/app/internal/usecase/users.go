@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/IT-TEPPEN/auth/internal/account/app/internal/port"
@@ -99,18 +100,14 @@ func (s *Service) RegisterProfile(ctx context.Context, actor principal.Principal
 	if err != nil {
 		return User{}, err
 	}
-	a, err := s.findActor(ctx, actor)
+	id, err := domain.NewID(actor.AccountID())
 	if err != nil {
-		return User{}, err
+		return User{}, ErrAccountNotFound
 	}
-	before := accountFields(a)
-	if err := a.RegisterProfile(p); err != nil {
-		return User{}, err
+	a, err := s.update(ctx, id, func(a *domain.Account) error { return a.RegisterProfile(id, p) })
+	if errors.Is(err, domain.ErrAccountNotFound) {
+		return User{}, ErrAccountNotFound
 	}
-	err = s.updateAndRecord(ctx, a, audit.Event{
-		Actor: actor.Audit(), Action: actionRegisterProfile, Target: userTarget(a), Result: audit.Success,
-		Details: changes(before, accountFields(a)),
-	})
 	if err != nil {
 		return User{}, err
 	}
@@ -124,17 +121,11 @@ func (s *Service) UpdateProfile(ctx context.Context, actor principal.Principal, 
 	if err != nil {
 		return User{}, err
 	}
-	a, err := s.findUser(ctx, actor.AccountID())
-	if err != nil {
-		return User{}, err
-	}
-	before := accountFields(a)
-	if err := a.UpdateProfile(p); err != nil {
-		return User{}, err
-	}
-	err = s.updateAndRecord(ctx, a, audit.Event{
-		Actor: actor.Audit(), Action: actionUpdateProfile, Target: userTarget(a), Result: audit.Success,
-		Details: changes(before, accountFields(a)),
+	a, err := s.updateUser(ctx, actor.AccountID(), func(a *domain.Account) error {
+		if err := checkUser(a); err != nil {
+			return err
+		}
+		return a.UpdateProfile(a.ID(), p)
 	})
 	if err != nil {
 		return User{}, err
@@ -151,17 +142,15 @@ func (s *Service) SetAdmin(ctx context.Context, actor principal.Principal, id in
 	if id == actor.AccountID() {
 		return User{}, ErrCantSetOwnAdmin
 	}
-	a, err := s.findChangeable(ctx, id)
+	by, err := domain.NewID(actor.AccountID())
 	if err != nil {
 		return User{}, err
 	}
-	before := accountFields(a)
-	if err := a.SetAdmin(admin); err != nil {
-		return User{}, err
-	}
-	err = s.updateAndRecord(ctx, a, audit.Event{
-		Actor: actor.Audit(), Action: adminAction(admin), Target: userTarget(a), Result: audit.Success,
-		Details: changes(before, accountFields(a)),
+	a, err := s.updateUser(ctx, id, func(a *domain.Account) error {
+		if err := checkChangeable(a); err != nil {
+			return err
+		}
+		return a.SetAdmin(by, admin)
 	})
 	if err != nil {
 		return User{}, err
@@ -203,7 +192,7 @@ func (s *Service) SetActive(ctx context.Context, actor principal.Principal, id i
 		if !changed {
 			return nil
 		}
-		if err := s.d.Accounts.Update(ctx, a); err != nil {
+		if err := s.d.Accounts.Save(ctx, a); err != nil {
 			return err
 		}
 		details := map[string]any{
@@ -241,28 +230,26 @@ func (s *Service) AssignOrganization(ctx context.Context, actor principal.Princi
 		return User{}, audit.DenyWith(ErrNotAllowedAssign, actionAssignOrganization, userTargetID64(userID),
 			map[string]any{"organization_id": organizationID})
 	}
-	a, err := s.findChangeable(ctx, userID)
+	by, err := domain.NewID(actor.AccountID())
 	if err != nil {
 		return User{}, err
 	}
-	org, err := domain.NewOrganizationID(organizationID)
-	if err != nil {
-		return User{}, ErrOrganizationNotFound
-	}
-	exists, err := s.d.Organizations.Exists(ctx, organizationID)
-	if err != nil {
-		return User{}, err
-	}
-	if !exists {
-		return User{}, ErrOrganizationNotFound
-	}
-	before := accountFields(a)
-	if err := a.AssignOrganization(org); err != nil {
-		return User{}, err
-	}
-	err = s.updateAndRecord(ctx, a, audit.Event{
-		Actor: actor.Audit(), Action: actionAssignOrganization, Target: userTarget(a), Result: audit.Success,
-		Details: changes(before, accountFields(a)),
+	a, err := s.updateUser(ctx, userID, func(a *domain.Account) error {
+		if err := checkChangeable(a); err != nil {
+			return err
+		}
+		org, err := domain.NewOrganizationID(organizationID)
+		if err != nil {
+			return ErrOrganizationNotFound
+		}
+		exists, err := s.d.Organizations.Exists(ctx, organizationID)
+		if err != nil {
+			return err
+		}
+		if !exists {
+			return ErrOrganizationNotFound
+		}
+		return a.AssignOrganization(by, org)
 	})
 	if err != nil {
 		return User{}, err
@@ -276,18 +263,17 @@ func (s *Service) UnassignOrganization(ctx context.Context, actor principal.Prin
 	if !actor.IsAdmin() {
 		return audit.Deny(ErrNotAllowedUnassign, actionUnassignOrganization, userTargetID64(userID))
 	}
-	a, err := s.findChangeable(ctx, userID)
+	by, err := domain.NewID(actor.AccountID())
 	if err != nil {
 		return err
 	}
-	before := accountFields(a)
-	if err := a.UnassignOrganization(); err != nil {
-		return err
-	}
-	return s.updateAndRecord(ctx, a, audit.Event{
-		Actor: actor.Audit(), Action: actionUnassignOrganization, Target: userTarget(a), Result: audit.Success,
-		Details: changes(before, accountFields(a)),
+	_, err = s.updateUser(ctx, userID, func(a *domain.Account) error {
+		if err := checkChangeable(a); err != nil {
+			return err
+		}
+		return a.UnassignOrganization(by)
 	})
+	return err
 }
 
 // findUser returns an account that has a profile.
@@ -300,8 +286,11 @@ func (s *Service) findUser(ctx context.Context, id int64) (*domain.Account, erro
 	if err != nil {
 		return nil, err
 	}
-	if a == nil || a.Profile() == nil {
+	if a == nil {
 		return nil, ErrUserNotFound
+	}
+	if err := checkUser(a); err != nil {
+		return nil, err
 	}
 	return a, nil
 }
@@ -309,10 +298,61 @@ func (s *Service) findUser(ctx context.Context, id int64) (*domain.Account, erro
 // findChangeable is findUser for admin changes, which a deleted account does not take.
 func (s *Service) findChangeable(ctx context.Context, id int64) (*domain.Account, error) {
 	a, err := s.findUser(ctx, id)
-	if err == nil && a.IsDeleted() {
-		return nil, ErrUserDeleted
+	if err != nil {
+		return nil, err
+	}
+	if err := checkChangeable(a); err != nil {
+		return nil, err
+	}
+	return a, nil
+}
+
+// checkUser fails unless the account has a profile.
+func checkUser(a *domain.Account) error {
+	if a.Profile() == nil {
+		return ErrUserNotFound
+	}
+	return nil
+}
+
+// checkChangeable is checkUser for admin changes, which a deleted account does not take.
+func checkChangeable(a *domain.Account) error {
+	if err := checkUser(a); err != nil {
+		return err
+	}
+	if a.IsDeleted() {
+		return ErrUserDeleted
+	}
+	return nil
+}
+
+// updateUser is update for a user ID from the request: an invalid or unknown one is ErrUserNotFound.
+func (s *Service) updateUser(ctx context.Context, id int64, change func(*domain.Account) error) (*domain.Account, error) {
+	accountID, err := domain.NewID(id)
+	if err != nil {
+		return nil, ErrUserNotFound
+	}
+	a, err := s.update(ctx, accountID, change)
+	if errors.Is(err, domain.ErrAccountNotFound) {
+		return nil, ErrUserNotFound
 	}
 	return a, err
+}
+
+// update changes the account through the repository, which records its events, and returns it as saved.
+func (s *Service) update(ctx context.Context, id domain.ID, change func(*domain.Account) error) (*domain.Account, error) {
+	var updated *domain.Account
+	err := s.d.Accounts.Update(ctx, id, func(a *domain.Account) error {
+		if err := change(a); err != nil {
+			return err
+		}
+		updated = a
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return updated, nil
 }
 
 func (s *Service) user(ctx context.Context, a *domain.Account) (User, error) {
@@ -426,7 +466,7 @@ func (s *Service) Delete(ctx context.Context, actor principal.Principal, id int6
 		if _, err := a.Delete(s.d.Now(), unusable); err != nil {
 			return err
 		}
-		if err := s.d.Accounts.Update(ctx, a); err != nil {
+		if err := s.d.Accounts.Save(ctx, a); err != nil {
 			return err
 		}
 		if err := s.d.PasswordTokens.DeleteAll(ctx, a.ID()); err != nil {

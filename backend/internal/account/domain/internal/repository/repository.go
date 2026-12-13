@@ -19,7 +19,11 @@ type Repository interface {
 	FindByID(ctx context.Context, id value.ID) (*model.Account, error)
 	// Create returns model.ErrDuplicateEmail or model.ErrDuplicateEmployeeNum on duplicates.
 	Create(ctx context.Context, a *model.Account) error
-	Update(ctx context.Context, a *model.Account) error
+	// Save writes a without recording anything in the audit log.
+	Save(ctx context.Context, a *model.Account) error
+	// Update locks the account, changes it with change and saves it with the audit records of its events,
+	// in one transaction. An unknown ID is model.ErrAccountNotFound.
+	Update(ctx context.Context, id value.ID, change func(*model.Account) error) error
 	// List returns the accounts with a profile that match the filter, ordered by ID.
 	List(ctx context.Context, f UserFilter) ([]*model.Account, error)
 }

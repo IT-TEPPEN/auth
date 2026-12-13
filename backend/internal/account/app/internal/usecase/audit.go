@@ -1,7 +1,7 @@
 package usecase
 
 import (
-	"context"
+	"fmt"
 	"reflect"
 	"strconv"
 	"strings"
@@ -110,12 +110,33 @@ func changes(before, after map[string]any) map[string]any {
 	return map[string]any{"before": b, "after": a}
 }
 
-// updateAndRecord saves the account and its audit record together: neither without the other.
-func (s *Service) updateAndRecord(ctx context.Context, a *domain.Account, e audit.Event) error {
-	return s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		if err := s.d.Accounts.Update(ctx, a); err != nil {
-			return err
-		}
-		return s.d.Audit.Record(ctx, e)
-	})
+func AuditEventOf(event domain.Event) (audit.Event, error) {
+	switch e := event.(type) {
+	case domain.LockedByFailures:
+		return changeEvent(audit.SystemActor, actionLock, e.Change), nil
+	case domain.ProfileRegistered:
+		return changeEvent(audit.UserActor(e.By.Int64()), actionRegisterProfile, e.Change), nil
+	case domain.ProfileUpdated:
+		return changeEvent(audit.UserActor(e.By.Int64()), actionUpdateProfile, e.Change), nil
+	case domain.AdminSet:
+		return changeEvent(audit.UserActor(e.By.Int64()), adminAction(e.After.IsAdmin()), e.Change), nil
+	case domain.OrganizationAssigned:
+		return changeEvent(audit.UserActor(e.By.Int64()), actionAssignOrganization, e.Change), nil
+	case domain.OrganizationUnassigned:
+		return changeEvent(audit.UserActor(e.By.Int64()), actionUnassignOrganization, e.Change), nil
+	case domain.PasswordChanged:
+		return changeEvent(audit.UserActor(e.By.Int64()), actionChangePassword, e.Change), nil
+	case domain.PasswordReset:
+		return changeEvent(audit.AnonymousActor, actionSetPassword, e.Change), nil
+	case domain.EmailVerified:
+		return changeEvent(audit.UserActor(e.By.Int64()), actionVerifyEmail, e.Change), nil
+	}
+	return audit.Event{}, fmt.Errorf("no audit event for %T", event)
+}
+
+func changeEvent(actor audit.Actor, action string, c domain.Change) audit.Event {
+	return audit.Event{
+		Actor: actor, Action: action, Target: userTarget(&c.After), Result: audit.Success,
+		Details: changes(accountFields(&c.Before), accountFields(&c.After)),
+	}
 }

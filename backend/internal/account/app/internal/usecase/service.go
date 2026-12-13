@@ -144,7 +144,7 @@ func (s *Service) SignIn(ctx context.Context, email, plain string, from Origin) 
 		if rehash {
 			if pw, err := domain.NewPassword(plain); err == nil {
 				if hash, err := s.d.Hasher.Hash(ctx, pw); err == nil && a.Rehash(hash) == nil {
-					if err := s.d.Accounts.Update(ctx, a); err != nil {
+					if err := s.d.Accounts.Save(ctx, a); err != nil {
 						return err
 					}
 				}
@@ -172,11 +172,9 @@ func (s *Service) handleConsecutiveFailures(ctx context.Context, a *domain.Accou
 		}
 	}
 	if verdict.Lock {
-		before := accountFields(a)
-		a.Lock(s.d.Now())
-		err := s.updateAndRecord(ctx, a, audit.Event{
-			Actor: audit.SystemActor, Action: actionLock, Target: userTarget(a), Result: audit.Success,
-			Details: changes(before, accountFields(a)),
+		_, err := s.update(ctx, a.ID(), func(a *domain.Account) error {
+			a.Lock(s.d.Now())
+			return nil
 		})
 		if err != nil {
 			return err
@@ -339,27 +337,23 @@ func (s *Service) ResetPassword(ctx context.Context, rawToken, newPassword strin
 		if t == nil {
 			return ErrPasswordTokenNotFound
 		}
-		a, err := s.d.Accounts.FindByID(ctx, t.AccountID())
+		_, err = s.update(ctx, t.AccountID(), func(a *domain.Account) error {
+			if !a.IsActive() {
+				return ErrPasswordTokenNotFound
+			}
+			hash, err := s.newPasswordHash(ctx, &newPassword)
+			if err != nil {
+				return err
+			}
+			return a.ResetPassword(hash)
+		})
+		if errors.Is(err, domain.ErrAccountNotFound) {
+			return ErrPasswordTokenNotFound
+		}
 		if err != nil {
 			return err
 		}
-		if a == nil || !a.IsActive() {
-			return ErrPasswordTokenNotFound
-		}
-		before := accountFields(a)
-		if err := s.changePassword(ctx, a, &newPassword); err != nil {
-			return err
-		}
-		if err := s.d.Accounts.Update(ctx, a); err != nil {
-			return err
-		}
-		if err := s.d.PasswordTokens.Delete(ctx, resetToken); err != nil {
-			return err
-		}
-		return s.d.Audit.Record(ctx, audit.Event{
-			Actor: audit.AnonymousActor, Action: actionSetPassword, Target: userTarget(a), Result: audit.Success,
-			Details: changes(before, accountFields(a)),
-		})
+		return s.d.PasswordTokens.Delete(ctx, resetToken)
 	})
 }
 
@@ -383,27 +377,23 @@ func (s *Service) UpdatePassword(ctx context.Context, actor principal.Principal,
 		}
 		return ErrWrongCurrentPassword
 	}
-	before := accountFields(a)
-	if err := s.changePassword(ctx, a, next); err != nil {
+	hash, err := s.newPasswordHash(ctx, next)
+	if err != nil {
 		return err
 	}
-	return s.updateAndRecord(ctx, a, audit.Event{
-		Actor: actor.Audit(), Action: actionChangePassword, Target: userTarget(a), Result: audit.Success,
-		Details: changes(before, accountFields(a)),
-	})
+	_, err = s.update(ctx, a.ID(), func(a *domain.Account) error { return a.ChangePassword(a.ID(), hash) })
+	if errors.Is(err, domain.ErrAccountNotFound) {
+		return ErrWrongCurrentPassword
+	}
+	return err
 }
 
-// changePassword changes a; the caller saves it, with its audit record.
-func (s *Service) changePassword(ctx context.Context, a *domain.Account, plain *string) error {
+func (s *Service) newPasswordHash(ctx context.Context, plain *string) (domain.PasswordHash, error) {
 	pw, err := domain.ValidateNewPassword(plain)
 	if err != nil {
-		return err
+		return domain.PasswordHash{}, err
 	}
-	hash, err := s.d.Hasher.Hash(ctx, pw)
-	if err != nil {
-		return err
-	}
-	return a.ChangePassword(hash)
+	return s.d.Hasher.Hash(ctx, pw)
 }
 
 func (s *Service) SendVerificationCode(ctx context.Context, actor principal.Principal) (err error) {
@@ -468,12 +458,11 @@ func (s *Service) VerifyEmail(ctx context.Context, actor principal.Principal, in
 	}
 	switch c.Check(input, s.d.Now()) {
 	case domain.CodeVerified:
-		before := accountFields(a)
-		a.VerifyEmail()
-		return s.updateAndRecord(ctx, a, audit.Event{
-			Actor: actor.Audit(), Action: actionVerifyEmail, Target: userTarget(a), Result: audit.Success,
-			Details: changes(before, accountFields(a)),
+		_, err := s.update(ctx, a.ID(), func(a *domain.Account) error {
+			a.VerifyEmail(a.ID())
+			return nil
 		})
+		return err
 	case domain.CodeMissing:
 		if err := s.d.Audit.Record(ctx, failed("code_missing")); err != nil {
 			return err

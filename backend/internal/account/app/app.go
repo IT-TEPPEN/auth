@@ -4,6 +4,8 @@ package app
 import (
 	"github.com/IT-TEPPEN/auth/internal/account/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/account/app/internal/usecase"
+	"github.com/IT-TEPPEN/auth/internal/account/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 )
 
 // Ports (implemented by infra)
@@ -36,6 +38,9 @@ type (
 )
 
 func NewService(d Deps) *Service { return usecase.NewService(d) }
+
+// AuditEventOf is the audit record of an account change; the repository writes it with the change.
+func AuditEventOf(event domain.Event) (audit.Event, error) { return usecase.AuditEventOf(event) }
 
 // Errors
 

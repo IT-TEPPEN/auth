@@ -8,16 +8,27 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/IT-TEPPEN/auth/internal/account/app"
 	"github.com/IT-TEPPEN/auth/internal/account/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 )
 
-type Accounts struct{ db *database.DB }
+type Accounts struct {
+	db       *database.DB
+	auditLog AuditLogWriter
+}
+
+type AuditLogWriter interface {
+	Record(ctx context.Context, event audit.Event) error
+}
 
 var _ domain.Repository = (*Accounts)(nil)
 
-func NewAccounts(db *database.DB) *Accounts { return &Accounts{db: db} }
+func NewAccounts(db *database.DB, auditLog AuditLogWriter) *Accounts {
+	return &Accounts{db: db, auditLog: auditLog}
+}
 
 const accountSelect = `
 SELECT u.id, u.email, u.email_verified, u.password_hash, u.is_admin, u.is_locked, u.locked_at, u.deactivated_at, u.deleted_at,
@@ -136,8 +147,47 @@ func (r *Accounts) Create(ctx context.Context, a *domain.Account) (err error) {
 	})
 }
 
-func (r *Accounts) Update(ctx context.Context, a *domain.Account) (err error) {
+func (r *Accounts) Save(ctx context.Context, a *domain.Account) (err error) {
+	defer derrors.Wrap(&err, "account.Accounts.Save")
+	return r.save(ctx, a)
+}
+
+func (r *Accounts) Update(ctx context.Context, id domain.ID, change func(*domain.Account) error) (err error) {
 	defer derrors.Wrap(&err, "account.Accounts.Update")
+	return r.db.WithinTx(ctx, func(ctx context.Context) error {
+		// The account is read after the lock, by a second statement: one statement that locks the users
+		// row would keep the profile it read before waiting.
+		tag, err := r.db.Q(ctx).Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR UPDATE`, id.Int64())
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return domain.ErrAccountNotFound
+		}
+		a, err := scanAccount(r.db.Q(ctx).QueryRow(ctx, accountSelect+"WHERE u.id = $1", id.Int64()))
+		if err != nil {
+			return err
+		}
+		if err := change(a); err != nil {
+			return err
+		}
+		if err := r.save(ctx, a); err != nil {
+			return err
+		}
+		for _, event := range a.Events() {
+			auditEvent, err := app.AuditEventOf(event)
+			if err != nil {
+				return err
+			}
+			if err := r.auditLog.Record(ctx, auditEvent); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func (r *Accounts) save(ctx context.Context, a *domain.Account) error {
 	s := a.Snapshot()
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
 		if _, err := r.db.Q(ctx).Exec(ctx,

@@ -47,7 +47,7 @@ func (s *Service) EnsureAdmin(ctx context.Context, email, plain string) (_ Admin
 			return err
 		}
 		result.ProfileCreated = true
-		return s.d.Accounts.Update(ctx, a)
+		return s.d.Accounts.Save(ctx, a)
 	})
 	if err != nil {
 		return AdminResult{}, err

@@ -229,7 +229,8 @@ func newFixtureWithAdmin(t *testing.T, adminEmail string) fixture {
 		t.Fatal(err)
 	}
 	db := database.NewDB(pool)
-	f := fixture{pool: pool, accounts: infra.NewAccounts(db), mail: &sentMail{}, audit: &auditEvents{}, sessions: &revokedSessions{},
+	auditLog := &auditEvents{}
+	f := fixture{pool: pool, accounts: infra.NewAccounts(db, auditLog), mail: &sentMail{}, audit: auditLog, sessions: &revokedSessions{},
 		systems: &managedSystemUsers{solely: map[int64][]app.SystemUserRef{}}}
 	f.svc = app.NewService(app.Deps{
 		Tx: db, Locker: db, Accounts: f.accounts,
@@ -654,5 +655,61 @@ func TestUserChangesAreAudited(t *testing.T) {
 		if got := f.audit.details(action); got != want {
 			t.Errorf("%s details = %s, want %s", action, got, want)
 		}
+	}
+}
+
+// Each change saves the whole account, so two at once must not undo each other.
+func TestConcurrentChangesKeepEachOther(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	admin := principaltest.User(1000, true)
+	email, num, first := "hanako@example.com", "A001", "花子"
+	created, err := f.svc.CreateUser(ctx, admin, app.CreateUserInput{
+		Email: &email, ProfileInput: domain.ProfileInput{EmployeeNum: &num, LastName: &first, FirstName: &first},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := created.ID().Int64()
+	user := principaltest.User(id, false)
+
+	for round := range 20 {
+		if _, err := f.svc.SetAdmin(ctx, admin, id, false); err != nil {
+			t.Fatal(err)
+		}
+		last := fmt.Sprintf("山田%d", round)
+		var wg sync.WaitGroup
+		wg.Go(func() {
+			if _, err := f.svc.SetAdmin(ctx, admin, id, true); err != nil {
+				t.Error(err)
+			}
+		})
+		wg.Go(func() {
+			if _, err := f.svc.UpdateProfile(ctx, user, domain.ProfileInput{EmployeeNum: &num, LastName: &last, FirstName: &first}); err != nil {
+				t.Error(err)
+			}
+		})
+		wg.Wait()
+		got, err := f.svc.User(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !got.Account.IsAdmin() || got.Account.Profile().LastName().String() != last {
+			t.Fatalf("round %d: is_admin = %v, last_name = %s", round, got.Account.IsAdmin(), got.Account.Profile().LastName())
+		}
+	}
+}
+
+func TestUpdateProfileNeedsRegisteredProfile(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	a, err := f.svc.SignUp(ctx, "taro@example.com", "password-123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	num, last, first := "A001", "山田", "太郎"
+	_, err = f.svc.UpdateProfile(ctx, principaltest.User(a.ID().Int64(), false), domain.ProfileInput{EmployeeNum: &num, LastName: &last, FirstName: &first})
+	if !errors.Is(err, app.ErrUserNotFound) {
+		t.Errorf("err = %v", err)
 	}
 }

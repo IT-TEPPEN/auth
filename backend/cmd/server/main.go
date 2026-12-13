@@ -125,7 +125,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	accounts := accountapp.NewService(accountapp.Deps{
 		Tx:             db,
 		Locker:         db,
-		Accounts:       accountinfra.NewAccounts(db),
+		Accounts:       accountinfra.NewAccounts(db, auditLog),
 		Attempts:       accountinfra.NewSignInAttempts(db),
 		PasswordTokens: accountinfra.NewPasswordTokens(db),
 		Codes:          accountinfra.NewVerificationCodes(db),
