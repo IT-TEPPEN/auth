@@ -39,11 +39,9 @@ var namingPending = map[string]string{
 	// account
 	"usecase account.Service":          "docs/naming-migration.md の account で移る",
 	"deps account.Deps.Accounts":       "docs/naming-migration.md の account で移る",
-	"deps account.Deps.Attempts":       "docs/naming-migration.md の account で移る",
 	"deps account.Deps.Audit":          "docs/naming-migration.md の account で移る",
 	"deps account.Deps.Codes":          "docs/naming-migration.md の account で移る",
 	"deps account.Deps.Hasher":         "docs/naming-migration.md の account で移る",
-	"deps account.Deps.Notifier":       "docs/naming-migration.md の account で移る",
 	"deps account.Deps.Organizations":  "docs/naming-migration.md の account で移る",
 	"deps account.Deps.PasswordTokens": "docs/naming-migration.md の account で移る",
 	"deps account.Deps.Sessions":       "docs/naming-migration.md の account で移る",

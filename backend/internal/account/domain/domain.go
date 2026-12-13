@@ -136,6 +136,10 @@ type (
 	OrganizationUnassigned   = model.OrganizationUnassigned
 	PasswordChanged          = model.PasswordChanged
 	PasswordReset            = model.PasswordReset
+	SignedUp                 = model.SignedUp
+	CreatedByAdmin           = model.CreatedByAdmin
+	SignedIn                 = model.SignedIn
+	SignInRefused            = model.SignInRefused
 	EmailVerified            = model.EmailVerified
 	PasswordResetLinkIssued  = model.PasswordResetLinkIssued
 	PasswordLinkOpened       = model.PasswordLinkOpened
@@ -170,16 +174,12 @@ func SignUp(id ID, email Email, hash PasswordHash) (*Account, error) {
 	return model.SignUp(id, email, hash)
 }
 
-func CreateByAdmin(id ID, email Email, unusable PasswordHash, p *Profile) (*Account, error) {
-	return model.CreateByAdmin(id, email, unusable, p)
+func CreateByAdmin(id, by ID, email Email, unusable PasswordHash, p *Profile, firstLink TokenSecret, now time.Time) (*Account, error) {
+	return model.CreateByAdmin(id, by, email, unusable, p, firstLink, now)
 }
 
 func NewAdmin(id ID, email Email, hash PasswordHash) (*Account, error) {
 	return model.NewAdmin(id, email, hash)
-}
-
-func NewPasswordToken(secret TokenSecret, purpose PasswordTokenPurpose, now time.Time) (PasswordToken, error) {
-	return model.NewPasswordToken(secret, purpose, now)
 }
 
 // Persistence. Restore... skips validation; only this context's domain and infra may call it (checked by archtest).

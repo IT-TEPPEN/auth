@@ -1,6 +1,10 @@
 package model
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/IT-TEPPEN/auth/internal/account/domain/internal/value"
+)
 
 // Uniqueness violations, returned by the repository.
 var (
@@ -16,6 +20,13 @@ var (
 
 // ErrAccountNotFound is returned by the repository when the account to change does not exist.
 var ErrAccountNotFound = errors.New("アカウントが見つかりません")
+
+// SignInRefused tells why an account was not signed in.
+type SignInRefused struct{ Reason value.FailureReason }
+
+func (e SignInRefused) Error() string {
+	return "サインインできません（" + e.Reason.String() + "）"
+}
 
 // ErrDeactivated: a deactivated (or deleted) account cannot be changed this way.
 var ErrDeactivated = errors.New("アカウントが無効です")

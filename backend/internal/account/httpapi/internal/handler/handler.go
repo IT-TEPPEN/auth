@@ -38,6 +38,10 @@ type Usecases struct {
 	UpdatePasswordUsecase        *app.UpdatePasswordUsecase
 	SendVerificationCodeUsecase  *app.SendVerificationCodeUsecase
 	VerifyEmailUsecase           *app.VerifyEmailUsecase
+
+	SignUpUsecase     *app.SignUpUsecase
+	SignInUsecase     *app.SignInUsecase
+	CreateUserUsecase *app.CreateUserUsecase
 }
 
 type Handler struct {
@@ -72,16 +76,16 @@ func (h *Handler) signUp(c *gin.Context) {
 	if !ok {
 		return
 	}
-	a, err := h.svc.SignUp(c, httpx.Value(body, "email"), httpx.Value(body, "password"))
+	out, err := h.usecases.SignUpUsecase.Run(c, app.SignUpInput{Email: httpx.Value(body, "email"), Password: httpx.Value(body, "password")})
 	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
-	if err := h.sessions.StartSession(c, a.ID().Int64()); err != nil {
+	if err := h.sessions.StartSession(c, out.Account.ID().Int64()); err != nil {
 		errmap.Write(c, err)
 		return
 	}
-	c.JSON(http.StatusCreated, accountResponse(a))
+	c.JSON(http.StatusCreated, accountResponse(out.Account))
 }
 
 func (h *Handler) signIn(c *gin.Context) {
@@ -90,12 +94,14 @@ func (h *Handler) signIn(c *gin.Context) {
 		return
 	}
 	ip, userAgent := httpx.Origin(c)
-	a, err := h.svc.SignIn(c, httpx.Value(body, "email"), httpx.Value(body, "password"), app.Origin{IP: ip, UserAgent: userAgent})
+	out, err := h.usecases.SignInUsecase.Run(c, app.SignInInput{
+		Email: httpx.Value(body, "email"), Password: httpx.Value(body, "password"), Origin: app.Origin{IP: ip, UserAgent: userAgent},
+	})
 	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
-	if err := h.sessions.StartSession(c, a.ID().Int64()); err != nil {
+	if err := h.sessions.StartSession(c, out.AccountID.Int64()); err != nil {
 		errmap.Write(c, err)
 		return
 	}
@@ -110,18 +116,21 @@ func (h *Handler) createUser(c *gin.Context) {
 	if !ok {
 		return
 	}
-	a, err := h.svc.CreateUser(c, httpx.PrincipalOf(c), domain.NewUserInput{
-		Email: body["email"],
-		ProfileInput: domain.ProfileInput{
-			EmployeeNum: body["employee_num"], LastName: body["last_name"],
-			FirstName: body["first_name"], PhsNumber: body["phs_number"],
+	out, err := h.usecases.CreateUserUsecase.Run(c, app.CreateUserInput{
+		Actor: httpx.PrincipalOf(c),
+		NewUser: domain.NewUserInput{
+			Email: body["email"],
+			ProfileInput: domain.ProfileInput{
+				EmployeeNum: body["employee_num"], LastName: body["last_name"],
+				FirstName: body["first_name"], PhsNumber: body["phs_number"],
+			},
 		},
 	})
 	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
-	c.JSON(http.StatusCreated, accountResponse(a))
+	c.JSON(http.StatusCreated, accountResponse(out.Account))
 }
 
 func (h *Handler) sendVerificationCode(c *gin.Context) {

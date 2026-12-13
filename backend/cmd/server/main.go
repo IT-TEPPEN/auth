@@ -129,6 +129,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	}
 	ports := accountPorts{
 		accounts:       accountRepository,
+		attempts:       accountinfra.NewPostgresSignInAttemptRepository(db),
 		passwordTokens: accountinfra.NewPostgresPasswordTokenRepository(db),
 		codes:          accountinfra.NewPostgresVerificationCodeRepository(db),
 		hasher:         accountinfra.Argon2PasswordHasher{},
@@ -144,13 +145,10 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		Tx:             db,
 		Locker:         db,
 		Accounts:       accountRepository,
-		Attempts:       accountinfra.NewPostgresSignInAttemptRepository(db),
 		PasswordTokens: ports.passwordTokens,
 		Codes:          ports.codes,
 		Hasher:         ports.hasher,
-		Notifier:       ports.notifier,
 		Audit:          auditLog,
-		APHost:         cfg.Mail.APHost,
 		Organizations:  organizations,
 		Sessions:       revoker,
 		SystemUsers:    managed,
