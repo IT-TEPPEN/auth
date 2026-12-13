@@ -22,6 +22,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/pgtest"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal/principaltest"
 )
 
@@ -207,7 +208,7 @@ func (noOrganizations) NamesOf(context.Context, []int64) (map[int64]string, erro
 }
 
 type fixture struct {
-	svc      *app.Service
+	svc      service
 	pool     *pgxpool.Pool
 	accounts *infra.PostgresAccountRepository
 	mail     *sentMail
@@ -232,13 +233,71 @@ func newFixtureWithAdmin(t *testing.T, adminEmail string) fixture {
 	auditLog := &auditEvents{}
 	f := fixture{pool: pool, accounts: infra.NewPostgresAccountRepository(db, auditLog), mail: &sentMail{}, audit: auditLog, sessions: &revokedSessions{},
 		systems: &managedSystemUsers{solely: map[int64][]app.SystemUserRef{}}}
-	f.svc = app.NewService(app.Deps{
+	organizations := organizations{}
+	f.svc.Service = app.NewService(app.Deps{
 		Tx: db, Locker: db, Accounts: f.accounts,
 		Attempts: infra.NewPostgresSignInAttemptRepository(db), PasswordTokens: infra.NewPostgresPasswordTokenRepository(db),
 		Codes: infra.NewPostgresVerificationCodeRepository(db), Hasher: infra.Argon2PasswordHasher{}, Notifier: f.mail, Audit: f.audit,
-		Sessions: f.sessions, SystemUsers: f.systems, Organizations: organizations{}, APHost: "auth.example.com", AdminEmail: adminEmail,
+		Sessions: f.sessions, SystemUsers: f.systems, Organizations: organizations, APHost: "auth.example.com", AdminEmail: adminEmail,
 	})
+	f.svc.listUsers = app.NewListUsersUsecase(app.ListUsersDeps{
+		AccountRepository: f.accounts, OrganizationDirectoryPort: organizations, AdminEmail: adminEmail,
+	})
+	f.svc.getUser = app.NewGetUserUsecase(app.GetUserDeps{AccountRepository: f.accounts, OrganizationDirectoryPort: organizations})
+	f.svc.registerProfile = app.NewRegisterProfileUsecase(app.RegisterProfileDeps{AccountRepository: f.accounts, OrganizationDirectoryPort: organizations})
+	f.svc.updateProfile = app.NewUpdateProfileUsecase(app.UpdateProfileDeps{AccountRepository: f.accounts, OrganizationDirectoryPort: organizations})
+	f.svc.setAdmin = app.NewSetAdminUsecase(app.SetAdminDeps{AccountRepository: f.accounts, OrganizationDirectoryPort: organizations})
+	f.svc.assignOrganization = app.NewAssignOrganizationUsecase(app.AssignOrganizationDeps{
+		AccountRepository: f.accounts, OrganizationDirectoryPort: organizations,
+	})
+	f.svc.unassignOrganization = app.NewUnassignOrganizationUsecase(app.UnassignOrganizationDeps{AccountRepository: f.accounts})
 	return f
+}
+
+// service is the account use cases under test, called as the tests read best: one method each.
+type service struct {
+	*app.Service
+	listUsers            *app.ListUsersUsecase
+	getUser              *app.GetUserUsecase
+	registerProfile      *app.RegisterProfileUsecase
+	updateProfile        *app.UpdateProfileUsecase
+	setAdmin             *app.SetAdminUsecase
+	assignOrganization   *app.AssignOrganizationUsecase
+	unassignOrganization *app.UnassignOrganizationUsecase
+}
+
+func (s service) Users(ctx context.Context, input app.ListUsersInput) ([]app.User, error) {
+	output, err := s.listUsers.Run(ctx, input)
+	return output.Users, err
+}
+
+func (s service) User(ctx context.Context, id int64) (app.User, error) {
+	output, err := s.getUser.Run(ctx, app.GetUserInput{UserID: id})
+	return output.User, err
+}
+
+func (s service) RegisterProfile(ctx context.Context, actor principal.Principal, in app.ProfileInput) (app.User, error) {
+	output, err := s.registerProfile.Run(ctx, app.RegisterProfileInput{Actor: actor, Profile: in})
+	return output.User, err
+}
+
+func (s service) UpdateProfile(ctx context.Context, actor principal.Principal, in app.ProfileInput) (app.User, error) {
+	output, err := s.updateProfile.Run(ctx, app.UpdateProfileInput{Actor: actor, Profile: in})
+	return output.User, err
+}
+
+func (s service) SetAdmin(ctx context.Context, actor principal.Principal, id int64, admin bool) (app.User, error) {
+	output, err := s.setAdmin.Run(ctx, app.SetAdminInput{Actor: actor, UserID: id, Admin: admin})
+	return output.User, err
+}
+
+func (s service) AssignOrganization(ctx context.Context, actor principal.Principal, userID, organizationID int64) (app.User, error) {
+	output, err := s.assignOrganization.Run(ctx, app.AssignOrganizationInput{Actor: actor, UserID: userID, OrganizationID: organizationID})
+	return output.User, err
+}
+
+func (s service) UnassignOrganization(ctx context.Context, actor principal.Principal, userID int64) error {
+	return s.unassignOrganization.Run(ctx, app.UnassignOrganizationInput{Actor: actor, UserID: userID})
 }
 
 func (f fixture) count(t *testing.T, table string) int {
@@ -711,5 +770,56 @@ func TestUpdateProfileNeedsRegisteredProfile(t *testing.T) {
 	_, err = f.svc.UpdateProfile(ctx, principaltest.User(a.ID().Int64(), false), domain.ProfileInput{EmployeeNum: &num, LastName: &last, FirstName: &first})
 	if !errors.Is(err, app.ErrUserNotFound) {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// Refused changes leave the user as it was and record nothing but the creation.
+func TestUserChangesAreRefused(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	admin := principaltest.User(1000, true)
+	newUser := func(email, num string) int64 {
+		last, first := "山田", "花子"
+		a, err := f.svc.CreateUser(ctx, admin, app.CreateUserInput{
+			Email: &email, ProfileInput: domain.ProfileInput{EmployeeNum: &num, LastName: &last, FirstName: &first},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a.ID().Int64()
+	}
+	id := newUser("hanako@example.com", "A001")
+	deleted := newUser("deleted@example.com", "A002")
+	if _, err := f.svc.Delete(ctx, admin, deleted, false); err != nil {
+		t.Fatal(err)
+	}
+	signedUp, err := f.svc.SignUp(ctx, "taro@example.com", "password-123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := len(f.audit.summary())
+
+	if _, err := f.svc.SetAdmin(ctx, principaltest.User(id, false), deleted, true); !errors.Is(err, app.ErrNotAllowedSetAdmin) {
+		t.Errorf("SetAdmin by a user: %v", err)
+	}
+	if _, err := f.svc.AssignOrganization(ctx, admin, id, 6); !errors.Is(err, app.ErrOrganizationNotFound) {
+		t.Errorf("AssignOrganization to an unknown organization: %v", err)
+	}
+	if err := f.svc.UnassignOrganization(ctx, admin, deleted); !errors.Is(err, app.ErrUserDeleted) {
+		t.Errorf("UnassignOrganization of a deleted user: %v", err)
+	}
+	if _, err := f.svc.User(ctx, signedUp.ID().Int64()); !errors.Is(err, app.ErrUserNotFound) {
+		t.Errorf("User without a profile: %v", err)
+	}
+
+	if got := f.audit.summary()[before:]; len(got) != 0 {
+		t.Errorf("recorded %v", got)
+	}
+	u, err := f.svc.User(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.Account.Profile().OrganizationID() != nil {
+		t.Errorf("organization = %v", *u.Account.Profile().OrganizationID())
 	}
 }

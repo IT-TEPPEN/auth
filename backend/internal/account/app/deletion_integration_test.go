@@ -54,10 +54,10 @@ func TestDeleteUser(t *testing.T) {
 	if _, err := f.svc.SignIn(ctx, "user@example.com", "right-password", app.Origin{}); !errors.Is(err, app.ErrSignInFailed) {
 		t.Errorf("sign-in: %v", err)
 	}
-	if got := listedIDs(t, f, app.UserQuery{}); !slices.Equal(got, []int64{adminID}) {
+	if got := listedIDs(t, f, app.ListUsersInput{}); !slices.Equal(got, []int64{adminID}) {
 		t.Errorf("list = %v", got)
 	}
-	if got := listedIDs(t, f, app.UserQuery{Status: "deleted"}); !slices.Equal(got, []int64{userID}) {
+	if got := listedIDs(t, f, app.ListUsersInput{Status: "deleted"}); !slices.Equal(got, []int64{userID}) {
 		t.Errorf("deleted list = %v", got)
 	}
 	if got, err := f.svc.User(ctx, userID); err != nil || got.Account.Status() != domain.StatusDeleted {
