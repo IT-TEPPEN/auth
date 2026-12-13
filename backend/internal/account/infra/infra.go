@@ -13,28 +13,32 @@ import (
 // Repositories (internal/postgres)
 
 type (
-	Accounts          = postgres.Accounts
-	SignInAttempts    = postgres.SignInAttempts
-	PasswordTokens    = postgres.PasswordTokens
-	VerificationCodes = postgres.VerificationCodes
-	AuditLogWriter    = postgres.AuditLogWriter
+	PostgresAccountRepository          = postgres.PostgresAccountRepository
+	PostgresSignInAttemptRepository    = postgres.PostgresSignInAttemptRepository
+	PostgresPasswordTokenRepository    = postgres.PostgresPasswordTokenRepository
+	PostgresVerificationCodeRepository = postgres.PostgresVerificationCodeRepository
+	AuditLogWriter                     = postgres.AuditLogWriter
 )
 
-func NewAccounts(db *database.DB, auditLog AuditLogWriter) *Accounts {
-	return postgres.NewAccounts(db, auditLog)
+func NewPostgresAccountRepository(db *database.DB, auditLog AuditLogWriter) *PostgresAccountRepository {
+	return postgres.NewPostgresAccountRepository(db, auditLog)
 }
 
-func NewSignInAttempts(db *database.DB) *SignInAttempts { return postgres.NewSignInAttempts(db) }
+func NewPostgresSignInAttemptRepository(db *database.DB) *PostgresSignInAttemptRepository {
+	return postgres.NewPostgresSignInAttemptRepository(db)
+}
 
-func NewPasswordTokens(db *database.DB) *PasswordTokens { return postgres.NewPasswordTokens(db) }
+func NewPostgresPasswordTokenRepository(db *database.DB) *PostgresPasswordTokenRepository {
+	return postgres.NewPostgresPasswordTokenRepository(db)
+}
 
-func NewVerificationCodes(db *database.DB) *VerificationCodes {
-	return postgres.NewVerificationCodes(db)
+func NewPostgresVerificationCodeRepository(db *database.DB) *PostgresVerificationCodeRepository {
+	return postgres.NewPostgresVerificationCodeRepository(db)
 }
 
 // Passwords (internal/password)
 
-type Hasher = password.Hasher
+type Argon2PasswordHasher = password.Argon2PasswordHasher
 
 // Legacy converts a Python version salt and hash into the stored format. Accounts imported at the
 // cutover keep that format until their next sign-in rehashes it.

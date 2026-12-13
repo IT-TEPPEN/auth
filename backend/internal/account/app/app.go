@@ -11,15 +11,15 @@ import (
 // Ports (implemented by infra)
 
 type (
-	Transactor            = port.Transactor
-	Locker                = port.Locker
-	PasswordHasher        = port.PasswordHasher
-	Notifier              = port.Notifier
-	AuditLog              = port.AuditLog
-	OrganizationDirectory = port.OrganizationDirectory
-	SessionRevoker        = port.SessionRevoker
-	SystemUsers           = port.SystemUsers
-	SystemUserRef         = port.SystemUserRef
+	Transactor                = port.Transactor
+	Locker                    = port.Locker
+	PasswordHasherPort        = port.PasswordHasherPort
+	NotifierPort              = port.NotifierPort
+	AuditLog                  = port.AuditLog
+	OrganizationDirectoryPort = port.OrganizationDirectoryPort
+	SessionRevokerPort        = port.SessionRevokerPort
+	ManagedSystemUsersPort    = port.ManagedSystemUsersPort
+	SystemUserRef             = port.SystemUserRef
 )
 
 // Use cases

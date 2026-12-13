@@ -9,7 +9,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/account/domain/internal/value"
 )
 
-type Repository interface {
+type AccountRepository interface {
 	// NextID issues the ID before the entity is created.
 	NextID(ctx context.Context) (value.ID, error)
 	// FindByEmail ignores case (addresses are unique without regard to case) and deleted accounts, whose
@@ -28,13 +28,13 @@ type Repository interface {
 	List(ctx context.Context, f UserFilter) ([]*model.Account, error)
 }
 
-type SignInAttempts interface {
+type SignInAttemptRepository interface {
 	Record(ctx context.Context, a value.SignInAttempt) error
 	// RecentResults returns whether the latest attempts for the address (in any case) succeeded, newest first.
 	RecentResults(ctx context.Context, email string, limit int) ([]bool, error)
 }
 
-type PasswordTokens interface {
+type PasswordTokenRepository interface {
 	Save(ctx context.Context, t model.PasswordToken) error
 	// Find returns an unexpired token with one of the purposes, or nil.
 	Find(ctx context.Context, secret value.TokenSecret, purposes ...value.PasswordTokenPurpose) (*model.PasswordToken, error)
@@ -43,7 +43,7 @@ type PasswordTokens interface {
 }
 
 // One code per account.
-type VerificationCodes interface {
+type VerificationCodeRepository interface {
 	Find(ctx context.Context, id value.ID) (*model.VerificationCode, error)
 	Save(ctx context.Context, c *model.VerificationCode) error
 	Delete(ctx context.Context, account value.ID) error

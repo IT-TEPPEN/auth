@@ -235,9 +235,9 @@ func PasswordSetupLink(host string, code TokenSecret) string {
 // Repositories (internal/repository)
 
 type (
-	Repository        = repository.Repository
-	SignInAttempts    = repository.SignInAttempts
-	PasswordTokens    = repository.PasswordTokens
-	VerificationCodes = repository.VerificationCodes
-	UserFilter        = repository.UserFilter
+	AccountRepository          = repository.AccountRepository
+	SignInAttemptRepository    = repository.SignInAttemptRepository
+	PasswordTokenRepository    = repository.PasswordTokenRepository
+	VerificationCodeRepository = repository.VerificationCodeRepository
+	UserFilter                 = repository.UserFilter
 )

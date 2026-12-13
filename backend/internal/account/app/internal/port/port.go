@@ -22,25 +22,25 @@ type AuditLog interface {
 	Record(ctx context.Context, e audit.Event) error
 }
 
-type PasswordHasher interface {
+type PasswordHasherPort interface {
 	Hash(ctx context.Context, p domain.Password) (domain.PasswordHash, error)
 	// needsRehash means the hash uses an old scheme and should be replaced.
 	Verify(ctx context.Context, hash domain.PasswordHash, plain string) (ok, needsRehash bool, err error)
 }
 
-type Notifier interface {
+type NotifierPort interface {
 	Notify(ctx context.Context, n domain.Notification) error
 }
 
-// SessionRevoker ends sessions in the session context.
-type SessionRevoker interface {
+// SessionRevokerPort ends sessions in the session context.
+type SessionRevokerPort interface {
 	// RevokeAll deletes every refresh session of the account and returns how many it deleted.
 	RevokeAll(ctx context.Context, accountID int64) (int64, error)
 }
 
-// SystemUsers reads and stops system users in the systemuser context (ADR-013 6). It works in the
+// ManagedSystemUsersPort reads and stops system users in the systemuser context (ADR-013 6). It works in the
 // transaction in ctx, so that the account and its system users change together.
-type SystemUsers interface {
+type ManagedSystemUsersPort interface {
 	// SolelyManaged returns the system users (not deleted) whose only active manager is the account,
 	// ordered by ID. The account's own state is not looked at.
 	SolelyManaged(ctx context.Context, accountID int64) ([]SystemUserRef, error)
@@ -59,8 +59,8 @@ type SystemUserRef struct {
 	Active bool
 }
 
-// OrganizationDirectory reads organizations from the organization context.
-type OrganizationDirectory interface {
+// OrganizationDirectoryPort reads organizations from the organization context.
+type OrganizationDirectoryPort interface {
 	// Exists reports whether a not deleted organization has the ID.
 	Exists(ctx context.Context, id int64) (bool, error)
 	// NamesOf returns organization names by ID, including deleted organizations (as the Python version does).

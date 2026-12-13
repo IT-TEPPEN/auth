@@ -209,7 +209,7 @@ func (noOrganizations) NamesOf(context.Context, []int64) (map[int64]string, erro
 type fixture struct {
 	svc      *app.Service
 	pool     *pgxpool.Pool
-	accounts *infra.Accounts
+	accounts *infra.PostgresAccountRepository
 	mail     *sentMail
 	audit    *auditEvents
 	sessions *revokedSessions
@@ -230,12 +230,12 @@ func newFixtureWithAdmin(t *testing.T, adminEmail string) fixture {
 	}
 	db := database.NewDB(pool)
 	auditLog := &auditEvents{}
-	f := fixture{pool: pool, accounts: infra.NewAccounts(db, auditLog), mail: &sentMail{}, audit: auditLog, sessions: &revokedSessions{},
+	f := fixture{pool: pool, accounts: infra.NewPostgresAccountRepository(db, auditLog), mail: &sentMail{}, audit: auditLog, sessions: &revokedSessions{},
 		systems: &managedSystemUsers{solely: map[int64][]app.SystemUserRef{}}}
 	f.svc = app.NewService(app.Deps{
 		Tx: db, Locker: db, Accounts: f.accounts,
-		Attempts: infra.NewSignInAttempts(db), PasswordTokens: infra.NewPasswordTokens(db),
-		Codes: infra.NewVerificationCodes(db), Hasher: infra.Hasher{}, Notifier: f.mail, Audit: f.audit,
+		Attempts: infra.NewPostgresSignInAttemptRepository(db), PasswordTokens: infra.NewPostgresPasswordTokenRepository(db),
+		Codes: infra.NewPostgresVerificationCodeRepository(db), Hasher: infra.Argon2PasswordHasher{}, Notifier: f.mail, Audit: f.audit,
 		Sessions: f.sessions, SystemUsers: f.systems, Organizations: organizations{}, APHost: "auth.example.com", AdminEmail: adminEmail,
 	})
 	return f

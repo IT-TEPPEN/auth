@@ -15,7 +15,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 )
 
-type Accounts struct {
+type PostgresAccountRepository struct {
 	db       *database.DB
 	auditLog AuditLogWriter
 }
@@ -24,10 +24,10 @@ type AuditLogWriter interface {
 	Record(ctx context.Context, event audit.Event) error
 }
 
-var _ domain.Repository = (*Accounts)(nil)
+var _ domain.AccountRepository = (*PostgresAccountRepository)(nil)
 
-func NewAccounts(db *database.DB, auditLog AuditLogWriter) *Accounts {
-	return &Accounts{db: db, auditLog: auditLog}
+func NewPostgresAccountRepository(db *database.DB, auditLog AuditLogWriter) *PostgresAccountRepository {
+	return &PostgresAccountRepository{db: db, auditLog: auditLog}
 }
 
 const accountSelect = `
@@ -59,25 +59,25 @@ func scanAccount(row pgx.Row) (*domain.Account, error) {
 }
 
 // NextID takes the next value of the users ID sequence.
-func (r *Accounts) NextID(ctx context.Context) (_ domain.ID, err error) {
-	defer derrors.Wrap(&err, "account.Accounts.NextID")
+func (r *PostgresAccountRepository) NextID(ctx context.Context) (_ domain.ID, err error) {
+	defer derrors.Wrap(&err, "account.PostgresAccountRepository.NextID")
 	var id int64
 	err = r.db.Q(ctx).QueryRow(ctx, "SELECT nextval(pg_get_serial_sequence('users', 'id'))").Scan(&id)
 	return domain.RestoreID(id), err
 }
 
-func (r *Accounts) FindByEmail(ctx context.Context, email string) (_ *domain.Account, err error) {
-	defer derrors.Wrap(&err, "account.Accounts.FindByEmail")
+func (r *PostgresAccountRepository) FindByEmail(ctx context.Context, email string) (_ *domain.Account, err error) {
+	defer derrors.Wrap(&err, "account.PostgresAccountRepository.FindByEmail")
 	return scanAccount(r.db.Q(ctx).QueryRow(ctx, accountSelect+"WHERE lower(u.email) = lower($1) AND u.deleted_at IS NULL", email))
 }
 
-func (r *Accounts) FindByID(ctx context.Context, id domain.ID) (_ *domain.Account, err error) {
-	defer derrors.Wrap(&err, "account.Accounts.FindByID")
+func (r *PostgresAccountRepository) FindByID(ctx context.Context, id domain.ID) (_ *domain.Account, err error) {
+	defer derrors.Wrap(&err, "account.PostgresAccountRepository.FindByID")
 	return scanAccount(r.db.Q(ctx).QueryRow(ctx, accountSelect+"WHERE u.id = $1", id.Int64()))
 }
 
-func (r *Accounts) List(ctx context.Context, f domain.UserFilter) (_ []*domain.Account, err error) {
-	defer derrors.Wrap(&err, "account.Accounts.List")
+func (r *PostgresAccountRepository) List(ctx context.Context, f domain.UserFilter) (_ []*domain.Account, err error) {
+	defer derrors.Wrap(&err, "account.PostgresAccountRepository.List")
 	where := []string{"true"}
 	if !f.WithoutProfile {
 		where = append(where, "p.user_id IS NOT NULL")
@@ -133,8 +133,8 @@ func (r *Accounts) List(ctx context.Context, f domain.UserFilter) (_ []*domain.A
 	return accounts, rows.Err()
 }
 
-func (r *Accounts) Create(ctx context.Context, a *domain.Account) (err error) {
-	defer derrors.Wrap(&err, "account.Accounts.Create")
+func (r *PostgresAccountRepository) Create(ctx context.Context, a *domain.Account) (err error) {
+	defer derrors.Wrap(&err, "account.PostgresAccountRepository.Create")
 	s := a.Snapshot()
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
 		if _, err := r.db.Q(ctx).Exec(ctx,
@@ -147,13 +147,13 @@ func (r *Accounts) Create(ctx context.Context, a *domain.Account) (err error) {
 	})
 }
 
-func (r *Accounts) Save(ctx context.Context, a *domain.Account) (err error) {
-	defer derrors.Wrap(&err, "account.Accounts.Save")
+func (r *PostgresAccountRepository) Save(ctx context.Context, a *domain.Account) (err error) {
+	defer derrors.Wrap(&err, "account.PostgresAccountRepository.Save")
 	return r.save(ctx, a)
 }
 
-func (r *Accounts) Update(ctx context.Context, id domain.ID, change func(*domain.Account) error) (err error) {
-	defer derrors.Wrap(&err, "account.Accounts.Update")
+func (r *PostgresAccountRepository) Update(ctx context.Context, id domain.ID, change func(*domain.Account) error) (err error) {
+	defer derrors.Wrap(&err, "account.PostgresAccountRepository.Update")
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
 		// The account is read after the lock, by a second statement: one statement that locks the users
 		// row would keep the profile it read before waiting.
@@ -187,7 +187,7 @@ func (r *Accounts) Update(ctx context.Context, id domain.ID, change func(*domain
 	})
 }
 
-func (r *Accounts) save(ctx context.Context, a *domain.Account) error {
+func (r *PostgresAccountRepository) save(ctx context.Context, a *domain.Account) error {
 	s := a.Snapshot()
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
 		if _, err := r.db.Q(ctx).Exec(ctx,
@@ -201,7 +201,7 @@ func (r *Accounts) save(ctx context.Context, a *domain.Account) error {
 	})
 }
 
-func (r *Accounts) saveProfile(ctx context.Context, s domain.AccountSnapshot) error {
+func (r *PostgresAccountRepository) saveProfile(ctx context.Context, s domain.AccountSnapshot) error {
 	p := s.Profile
 	if p == nil {
 		return nil
