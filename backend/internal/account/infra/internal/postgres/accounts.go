@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -168,13 +169,20 @@ func (r *PostgresAccountRepository) Update(ctx context.Context, id domain.ID, ch
 		if err != nil {
 			return err
 		}
+		loaded := a.Snapshot()
 		if err := change(a); err != nil {
 			return err
 		}
-		if err := r.save(ctx, a); err != nil {
-			return err
+		// Events about the account's links and codes leave the users row as it was.
+		if !reflect.DeepEqual(a.Snapshot(), loaded) {
+			if err := r.save(ctx, a); err != nil {
+				return err
+			}
 		}
 		for _, event := range a.Events() {
+			if err := r.apply(ctx, event); err != nil {
+				return err
+			}
 			auditEvent, err := app.AuditEventOf(event)
 			if err != nil {
 				return err
@@ -185,6 +193,29 @@ func (r *PostgresAccountRepository) Update(ctx context.Context, id domain.ID, ch
 		}
 		return nil
 	})
+}
+
+// apply writes what an event changes outside the users and user_profiles rows.
+func (r *PostgresAccountRepository) apply(ctx context.Context, event domain.Event) error {
+	switch e := event.(type) {
+	case domain.PasswordResetLinkIssued:
+		return insertPasswordToken(ctx, r.db, e.Link)
+	case domain.PasswordLinkOpened:
+		if err := deletePasswordToken(ctx, r.db, e.Used); err != nil {
+			return err
+		}
+		return insertPasswordToken(ctx, r.db, e.Next)
+	case domain.PasswordReset:
+		return deletePasswordToken(ctx, r.db, e.Link)
+	case domain.VerificationCodeReplaced:
+		return saveVerificationCode(ctx, r.db, e.Code)
+	case domain.EmailVerificationFailed:
+		if e.Code == nil {
+			return nil
+		}
+		return saveVerificationCode(ctx, r.db, e.Code)
+	}
+	return nil
 }
 
 func (r *PostgresAccountRepository) save(ctx context.Context, a *domain.Account) error {

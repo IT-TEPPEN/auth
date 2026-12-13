@@ -2,6 +2,7 @@ package model
 
 import (
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/IT-TEPPEN/auth/internal/account/domain/internal/value"
@@ -155,10 +156,60 @@ func (a *Account) Reactivate() bool {
 	return true
 }
 
-func (a *Account) VerifyEmail(by value.ID) {
-	before := a.copy()
-	a.credential.emailVerified = true
-	a.events = append(a.events, EmailVerified{By: by, Change: a.changeFrom(before)})
+// IssueVerificationCode replaces the code sent to the account's address.
+func (a *Account) IssueVerificationCode(by value.ID, code *VerificationCode) error {
+	if code.ID() != a.id {
+		return ErrNotThisAccount
+	}
+	a.events = append(a.events, VerificationCodeReplaced{By: by, Code: code})
+	return nil
+}
+
+// VerifyEmail checks the input against the account's code. After too many mistakes the code is
+// reissued as reissue.
+func (a *Account) VerifyEmail(by value.ID, code *VerificationCode, input *string, now time.Time, reissue value.SixDigitCode) (CheckResult, error) {
+	if code.ID() != a.id {
+		return 0, ErrNotThisAccount
+	}
+	result := code.Check(input, now)
+	switch result {
+	case CodeVerified:
+		before := a.copy()
+		a.credential.emailVerified = true
+		a.events = append(a.events, EmailVerified{By: by, Change: a.changeFrom(before)})
+		return result, nil
+	case CodeMissing:
+		a.events = append(a.events, EmailVerificationFailed{By: by, Result: result})
+		return result, nil
+	case CodeReissue:
+		code.Reissue(reissue, now)
+	}
+	a.events = append(a.events, EmailVerificationFailed{By: by, Result: result, Code: code})
+	return result, nil
+}
+
+// RequestPasswordReset issues a reset link for the account.
+func (a *Account) RequestPasswordReset(link PasswordToken) error {
+	if link.AccountID() != a.id {
+		return ErrNotThisAccount
+	}
+	if link.Purpose() != value.PurposeResetPassword {
+		return ErrWrongLinkPurpose
+	}
+	a.events = append(a.events, PasswordResetLinkIssued{Account: a.id, Link: link})
+	return nil
+}
+
+// OpenPasswordLink uses up a link from an email and issues next, which sets the password.
+func (a *Account) OpenPasswordLink(used, next PasswordToken) error {
+	if used.AccountID() != a.id || next.AccountID() != a.id {
+		return ErrNotThisAccount
+	}
+	if !slices.Contains(value.LinkPurposes(), used.Purpose()) || next.Purpose() != value.PurposeSetNewPassword {
+		return ErrWrongLinkPurpose
+	}
+	a.events = append(a.events, PasswordLinkOpened{Account: a.id, Used: used, Next: next})
+	return nil
 }
 
 // ChangePassword also unlocks the account.
@@ -171,13 +222,20 @@ func (a *Account) ChangePassword(by value.ID, hash value.PasswordHash) error {
 	return nil
 }
 
-// ResetPassword is ChangePassword through an emailed link: it unlocks the account too.
-func (a *Account) ResetPassword(hash value.PasswordHash) error {
+// ResetPassword is ChangePassword through the link that OpenPasswordLink issued, which it uses up.
+// It unlocks the account too.
+func (a *Account) ResetPassword(link PasswordToken, hash value.PasswordHash) error {
+	if link.AccountID() != a.id {
+		return ErrNotThisAccount
+	}
+	if link.Purpose() != value.PurposeSetNewPassword {
+		return ErrWrongLinkPurpose
+	}
 	before := a.copy()
 	if err := a.setPassword(hash); err != nil {
 		return err
 	}
-	a.events = append(a.events, PasswordReset{Change: a.changeFrom(before)})
+	a.events = append(a.events, PasswordReset{Change: a.changeFrom(before), Link: link})
 	return nil
 }
 

@@ -184,7 +184,8 @@ func TestSecretsStayOutOfLogs(t *testing.T) {
 		return &client{t: t, base: server.URL, http: &http.Client{Jar: jar}, secrets: secrets}
 	}
 	codePattern := regexp.MustCompile(`コード: \[([0-9]{6})\]`)
-	linkPattern := regexp.MustCompile(`\?code=([^\s]+)`)
+	// The link points at AP_HOST.
+	linkPattern := regexp.MustCompile(`http://auth\.example\.com/[^\s?]*\?code=([^\s]+)`)
 
 	// Sign-in, including a wrong password.
 	admin := newClient()

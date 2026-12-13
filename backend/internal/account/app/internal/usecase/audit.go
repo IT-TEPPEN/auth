@@ -130,8 +130,39 @@ func AuditEventOf(event domain.Event) (audit.Event, error) {
 		return changeEvent(audit.AnonymousActor, actionSetPassword, e.Change), nil
 	case domain.EmailVerified:
 		return changeEvent(audit.UserActor(e.By.Int64()), actionVerifyEmail, e.Change), nil
+	case domain.EmailVerificationFailed:
+		// Failures are recorded: the code has only 6 digits.
+		return audit.Event{
+			Actor: audit.UserActor(e.By.Int64()), Action: actionVerifyEmail, Target: userTargetID(e.By),
+			Result: audit.Failure, Reason: verificationFailure(e.Result),
+		}, nil
+	case domain.VerificationCodeReplaced:
+		return audit.Event{
+			Actor: audit.UserActor(e.By.Int64()), Action: actionSendVerificationCode, Target: userTargetID(e.Code.ID()),
+			Result: audit.Success,
+		}, nil
+	case domain.PasswordResetLinkIssued:
+		return audit.Event{
+			Actor: audit.AnonymousActor, Action: actionRequestPasswordReset, Target: userTargetID(e.Account), Result: audit.Success,
+		}, nil
+	case domain.PasswordLinkOpened:
+		// The purpose tells a reset from the first password of a user an admin created.
+		return audit.Event{
+			Actor: audit.AnonymousActor, Action: actionOpenPasswordLink, Target: userTargetID(e.Account),
+			Result: audit.Success, Details: map[string]any{"purpose": e.Used.Purpose().String()},
+		}, nil
 	}
 	return audit.Event{}, fmt.Errorf("no audit event for %T", event)
+}
+
+func verificationFailure(r domain.CheckResult) string {
+	switch r {
+	case domain.CodeMissing:
+		return "code_missing"
+	case domain.CodeMismatch:
+		return "code_mismatch"
+	}
+	return "code_reissued"
 }
 
 func changeEvent(actor audit.Actor, action string, c domain.Change) audit.Event {

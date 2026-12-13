@@ -126,17 +126,21 @@ type (
 // Events (internal/model)
 
 type (
-	Event                  = model.Event
-	Change                 = model.Change
-	LockedByFailures       = model.LockedByFailures
-	ProfileRegistered      = model.ProfileRegistered
-	ProfileUpdated         = model.ProfileUpdated
-	AdminSet               = model.AdminSet
-	OrganizationAssigned   = model.OrganizationAssigned
-	OrganizationUnassigned = model.OrganizationUnassigned
-	PasswordChanged        = model.PasswordChanged
-	PasswordReset          = model.PasswordReset
-	EmailVerified          = model.EmailVerified
+	Event                    = model.Event
+	Change                   = model.Change
+	LockedByFailures         = model.LockedByFailures
+	ProfileRegistered        = model.ProfileRegistered
+	ProfileUpdated           = model.ProfileUpdated
+	AdminSet                 = model.AdminSet
+	OrganizationAssigned     = model.OrganizationAssigned
+	OrganizationUnassigned   = model.OrganizationUnassigned
+	PasswordChanged          = model.PasswordChanged
+	PasswordReset            = model.PasswordReset
+	EmailVerified            = model.EmailVerified
+	PasswordResetLinkIssued  = model.PasswordResetLinkIssued
+	PasswordLinkOpened       = model.PasswordLinkOpened
+	VerificationCodeReplaced = model.VerificationCodeReplaced
+	EmailVerificationFailed  = model.EmailVerificationFailed
 )
 
 const (
@@ -147,16 +151,19 @@ const (
 )
 
 var (
-	ErrInvalidID            = value.ErrInvalidID
-	ErrInvalidPasswordHash  = value.ErrInvalidPasswordHash
-	ErrInvalidSixDigitCode  = value.ErrInvalidSixDigitCode
-	ErrInvalidTokenSecret   = value.ErrInvalidTokenSecret
-	ErrInvalidAccountStatus = value.ErrInvalidAccountStatus
-	ErrDuplicateEmail       = model.ErrDuplicateEmail
-	ErrDuplicateEmployeeNum = model.ErrDuplicateEmployeeNum
-	ErrProfileExists        = model.ErrProfileExists
-	ErrNoProfile            = model.ErrNoProfile
-	ErrAccountNotFound      = model.ErrAccountNotFound
+	ErrInvalidID             = value.ErrInvalidID
+	ErrInvalidPasswordHash   = value.ErrInvalidPasswordHash
+	ErrInvalidSixDigitCode   = value.ErrInvalidSixDigitCode
+	ErrInvalidTokenSecret    = value.ErrInvalidTokenSecret
+	ErrInvalidAccountStatus  = value.ErrInvalidAccountStatus
+	ErrDuplicateEmail        = model.ErrDuplicateEmail
+	ErrDuplicateEmployeeNum  = model.ErrDuplicateEmployeeNum
+	ErrProfileExists         = model.ErrProfileExists
+	ErrNoProfile             = model.ErrNoProfile
+	ErrAccountNotFound       = model.ErrAccountNotFound
+	ErrNotThisAccount        = model.ErrNotThisAccount
+	ErrWrongLinkPurpose      = model.ErrWrongLinkPurpose
+	ErrPasswordTokenNotFound = model.ErrPasswordTokenNotFound
 )
 
 func SignUp(id ID, email Email, hash PasswordHash) (*Account, error) {

@@ -16,3 +16,11 @@ var (
 
 // ErrAccountNotFound is returned by the repository when the account to change does not exist.
 var ErrAccountNotFound = errors.New("アカウントが見つかりません")
+
+// ErrNotThisAccount: a link or a code of another account.
+var ErrNotThisAccount = errors.New("別のアカウントのリンクまたはコードです")
+
+var ErrWrongLinkPurpose = errors.New("リンクの用途が違います")
+
+// ErrPasswordTokenNotFound is returned by the repository when the link to use up is gone.
+var ErrPasswordTokenNotFound = errors.New("リンクが見つかりません")

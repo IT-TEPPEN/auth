@@ -17,8 +17,8 @@ type Locker interface {
 	Lock(ctx context.Context, name string) error
 }
 
-// AuditLog records an event in the transaction in ctx, if any (ADR-012).
-type AuditLog interface {
+// AuditLogPort records an event in the transaction in ctx, if any (ADR-012).
+type AuditLogPort interface {
 	Record(ctx context.Context, e audit.Event) error
 }
 

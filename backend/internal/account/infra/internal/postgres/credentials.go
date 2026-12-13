@@ -50,10 +50,27 @@ func NewPostgresPasswordTokenRepository(db *database.DB) *PostgresPasswordTokenR
 
 func (r *PostgresPasswordTokenRepository) Save(ctx context.Context, t domain.PasswordToken) (err error) {
 	defer derrors.Wrap(&err, "account.PostgresPasswordTokenRepository.Save")
-	_, err = r.db.Q(ctx).Exec(ctx,
+	return insertPasswordToken(ctx, r.db, t)
+}
+
+func insertPasswordToken(ctx context.Context, db *database.DB, t domain.PasswordToken) error {
+	_, err := db.Q(ctx).Exec(ctx,
 		`INSERT INTO password_tokens (token_hash, user_id, purpose, expires_at) VALUES ($1, $2, $3, $4)`,
 		secret.Hash(t.ID().Reveal()), t.AccountID().Int64(), t.Purpose().String(), t.ExpiresAt())
 	return err
+}
+
+// deletePasswordToken uses up a link: one that is gone (used by another request) is
+// domain.ErrPasswordTokenNotFound.
+func deletePasswordToken(ctx context.Context, db *database.DB, t domain.PasswordToken) error {
+	tag, err := db.Q(ctx).Exec(ctx, "DELETE FROM password_tokens WHERE token_hash = $1", secret.Hash(t.ID().Reveal()))
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return domain.ErrPasswordTokenNotFound
+	}
+	return nil
 }
 
 func (r *PostgresPasswordTokenRepository) Find(ctx context.Context, value domain.TokenSecret, purposes ...domain.PasswordTokenPurpose) (_ *domain.PasswordToken, err error) {
@@ -83,12 +100,6 @@ func (r *PostgresPasswordTokenRepository) Find(ctx context.Context, value domain
 	}
 	t := domain.RestorePasswordToken(value, domain.RestoreID(id), p, expiresAt)
 	return &t, nil
-}
-
-func (r *PostgresPasswordTokenRepository) Delete(ctx context.Context, value domain.TokenSecret) (err error) {
-	defer derrors.Wrap(&err, "account.PostgresPasswordTokenRepository.Delete")
-	_, err = r.db.Q(ctx).Exec(ctx, "DELETE FROM password_tokens WHERE token_hash = $1", secret.Hash(value.Reveal()))
-	return err
 }
 
 func (r *PostgresPasswordTokenRepository) DeleteAll(ctx context.Context, account domain.ID) (err error) {
@@ -124,10 +135,9 @@ func (r *PostgresVerificationCodeRepository) Find(ctx context.Context, id domain
 	return domain.RestoreVerificationCode(id, domain.RestoreSixDigitCode(code), failed, expiresAt), nil
 }
 
-// Save replaces the existing code.
-func (r *PostgresVerificationCodeRepository) Save(ctx context.Context, c *domain.VerificationCode) (err error) {
-	defer derrors.Wrap(&err, "account.PostgresVerificationCodeRepository.Save")
-	_, err = r.db.Q(ctx).Exec(ctx,
+// saveVerificationCode replaces the account's code.
+func saveVerificationCode(ctx context.Context, db *database.DB, c *domain.VerificationCode) error {
+	_, err := db.Q(ctx).Exec(ctx,
 		`INSERT INTO email_verification_codes (user_id, code, failed_count, expires_at) VALUES ($1, $2, $3, $4)
 		 ON CONFLICT (user_id) DO UPDATE SET code = EXCLUDED.code, failed_count = EXCLUDED.failed_count,
 		        expires_at = EXCLUDED.expires_at`,

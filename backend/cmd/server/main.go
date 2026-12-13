@@ -127,17 +127,28 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		checkOrganizationExistsUsecase: organizationUsecases.checkOrganizationExistsUsecase,
 		listOrganizationNamesUsecase:   organizationUsecases.listOrganizationNamesUsecase,
 	}
-	accountUsecases := newAccountUsecases(accountRepository, organizations, cfg.AdminEmail)
+	ports := accountPorts{
+		accounts:       accountRepository,
+		passwordTokens: accountinfra.NewPostgresPasswordTokenRepository(db),
+		codes:          accountinfra.NewPostgresVerificationCodeRepository(db),
+		hasher:         accountinfra.Argon2PasswordHasher{},
+		notifier:       accountinfra.NewMailNotifier(sender),
+		auditLog:       auditLog,
+		organizations:  organizations,
+		adminEmail:     cfg.AdminEmail,
+		apHost:         cfg.Mail.APHost,
+	}
+	accountUsecases := newAccountUsecases(ports)
 	members.listUsersUsecase = accountUsecases.httpUsecases.ListUsersUsecase
 	accounts := accountapp.NewService(accountapp.Deps{
 		Tx:             db,
 		Locker:         db,
 		Accounts:       accountRepository,
 		Attempts:       accountinfra.NewPostgresSignInAttemptRepository(db),
-		PasswordTokens: accountinfra.NewPostgresPasswordTokenRepository(db),
-		Codes:          accountinfra.NewPostgresVerificationCodeRepository(db),
-		Hasher:         accountinfra.Argon2PasswordHasher{},
-		Notifier:       accountinfra.NewMailNotifier(sender),
+		PasswordTokens: ports.passwordTokens,
+		Codes:          ports.codes,
+		Hasher:         ports.hasher,
+		Notifier:       ports.notifier,
 		Audit:          auditLog,
 		APHost:         cfg.Mail.APHost,
 		Organizations:  organizations,

@@ -26,9 +26,6 @@ var auditExempt = map[string]string{
 	// Not operations by anyone: they keep the data consistent and are left out of the audit log.
 	"account.Service.EnsureAdmin": "起動時に管理者を用意する処理（APP_ADMIN_EMAIL）。人の操作ではない",
 
-	// Part of a change that the repository records.
-	"account.Service.ResetPassword": "使ったリンクを消す。記録は同じトランザクションで Accounts.Update が書く users:set_password",
-
 	// Tokens for users: the sign-in itself is recorded (auth:sign_in). Refreshing extends it.
 	"session.tokenIssuer.issueFor":           "サインインの記録（account の auth:sign_in）に含まれる。リフレッシュは記録しない",
 	"session.IssueTemporaryTokenUsecase.Run": "1.3.0 で記録する（システムユーザーのトークンの発行。ADR-010）",

@@ -38,14 +38,12 @@ type PasswordTokenRepository interface {
 	Save(ctx context.Context, t model.PasswordToken) error
 	// Find returns an unexpired token with one of the purposes, or nil.
 	Find(ctx context.Context, secret value.TokenSecret, purposes ...value.PasswordTokenPurpose) (*model.PasswordToken, error)
-	Delete(ctx context.Context, secret value.TokenSecret) error
 	DeleteAll(ctx context.Context, account value.ID) error
 }
 
 // One code per account.
 type VerificationCodeRepository interface {
 	Find(ctx context.Context, id value.ID) (*model.VerificationCode, error)
-	Save(ctx context.Context, c *model.VerificationCode) error
 	Delete(ctx context.Context, account value.ID) error
 }
 
