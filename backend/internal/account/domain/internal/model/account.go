@@ -17,7 +17,9 @@ type Account struct {
 	activity   activity
 	admin      bool
 	profile    *value.Profile // nil until the profile is registered
-	events     []Event
+	// verificationCode is the code mailed to confirm the address; nil until one is issued.
+	verificationCode *VerificationCode
+	events           []Event
 }
 
 type credential struct {
@@ -156,20 +158,24 @@ func (a *Account) Reactivate() bool {
 	return true
 }
 
-// IssueVerificationCode replaces the code sent to the account's address.
-func (a *Account) IssueVerificationCode(by value.ID, code *VerificationCode) error {
-	if code.ID() != a.id {
-		return ErrNotThisAccount
+// IssueVerificationCode replaces the code to be mailed to the account's address.
+func (a *Account) IssueVerificationCode(by value.ID, code value.SixDigitCode, now time.Time) error {
+	c, err := NewVerificationCode(a.id, code, now)
+	if err != nil {
+		return err
 	}
-	a.events = append(a.events, VerificationCodeReplaced{By: by, Code: code})
+	a.verificationCode = c
+	a.events = append(a.events, VerificationCodeReplaced{By: by, Code: c})
 	return nil
 }
 
-// VerifyEmail checks the input against the account's code. After too many mistakes the code is
+// VerifyEmail checks the input against the account's code and tells how it went: a mistake is not
+// an error, because it is kept (counted, and recorded). After too many mistakes the code is
 // reissued as reissue.
-func (a *Account) VerifyEmail(by value.ID, code *VerificationCode, input *string, now time.Time, reissue value.SixDigitCode) (CheckResult, error) {
-	if code.ID() != a.id {
-		return 0, ErrNotThisAccount
+func (a *Account) VerifyEmail(by value.ID, input *string, now time.Time, reissue value.SixDigitCode) (CheckResult, error) {
+	code := a.verificationCode
+	if code == nil {
+		return 0, ErrNoVerificationCode
 	}
 	result := code.Check(input, now)
 	switch result {
@@ -188,28 +194,31 @@ func (a *Account) VerifyEmail(by value.ID, code *VerificationCode, input *string
 	return result, nil
 }
 
-// RequestPasswordReset issues a reset link for the account.
-func (a *Account) RequestPasswordReset(link PasswordToken) error {
-	if link.AccountID() != a.id {
-		return ErrNotThisAccount
-	}
-	if link.Purpose() != value.PurposeResetPassword {
-		return ErrWrongLinkPurpose
+// RequestPasswordReset issues a reset link for the account, identified by secret.
+func (a *Account) RequestPasswordReset(secret value.TokenSecret, now time.Time) error {
+	link, err := NewPasswordToken(secret, a.id, value.PurposeResetPassword, now)
+	if err != nil {
+		return err
 	}
 	a.events = append(a.events, PasswordResetLinkIssued{Account: a.id, Link: link})
 	return nil
 }
 
-// OpenPasswordLink uses up a link from an email and issues next, which sets the password.
-func (a *Account) OpenPasswordLink(used, next PasswordToken) error {
-	if used.AccountID() != a.id || next.AccountID() != a.id {
-		return ErrNotThisAccount
+// OpenPasswordLink uses up a link from an email (found by its secret, so checked here) and
+// returns the link it issues in its place, identified by next, which sets the password.
+func (a *Account) OpenPasswordLink(used PasswordToken, next value.TokenSecret, now time.Time) (PasswordToken, error) {
+	if used.AccountID() != a.id {
+		return PasswordToken{}, ErrNotThisAccount
 	}
-	if !slices.Contains(value.LinkPurposes(), used.Purpose()) || next.Purpose() != value.PurposeSetNewPassword {
-		return ErrWrongLinkPurpose
+	if !slices.Contains(value.LinkPurposes(), used.Purpose()) {
+		return PasswordToken{}, ErrWrongLinkPurpose
 	}
-	a.events = append(a.events, PasswordLinkOpened{Account: a.id, Used: used, Next: next})
-	return nil
+	link, err := NewPasswordToken(next, a.id, value.PurposeSetNewPassword, now)
+	if err != nil {
+		return PasswordToken{}, err
+	}
+	a.events = append(a.events, PasswordLinkOpened{Account: a.id, Used: used, Next: link})
+	return link, nil
 }
 
 // ChangePassword also unlocks the account.
@@ -222,7 +231,8 @@ func (a *Account) ChangePassword(by value.ID, hash value.PasswordHash) error {
 	return nil
 }
 
-// ResetPassword is ChangePassword through the link that OpenPasswordLink issued, which it uses up.
+// ResetPassword is ChangePassword through the link that OpenPasswordLink issued (found by its
+// secret, so checked here), which it uses up.
 // It unlocks the account too.
 func (a *Account) ResetPassword(link PasswordToken, hash value.PasswordHash) error {
 	if link.AccountID() != a.id {

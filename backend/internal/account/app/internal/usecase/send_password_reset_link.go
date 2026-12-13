@@ -59,15 +59,15 @@ func (u *SendPasswordResetLinkUsecase) Run(ctx context.Context, input SendPasswo
 			Reason: "account_deactivated", Details: map[string]any{"email": input.Email},
 		})
 	}
-	link, err := newPasswordToken(a.ID(), domain.PurposeResetPassword, u.deps.Now())
+	link, err := newTokenSecret()
 	if err != nil {
 		return err
 	}
 	err = u.deps.AccountRepository.Update(ctx, a.ID(), func(a *domain.Account) error {
-		return a.RequestPasswordReset(link)
+		return a.RequestPasswordReset(link, u.deps.Now())
 	})
 	if err != nil {
 		return err
 	}
-	return u.deps.NotifierPort.Notify(ctx, domain.PasswordResetRequested(a.Email(), domain.PasswordSetupLink(u.deps.APHost, link.ID())))
+	return u.deps.NotifierPort.Notify(ctx, domain.PasswordResetRequested(a.Email(), domain.PasswordSetupLink(u.deps.APHost, link)))
 }

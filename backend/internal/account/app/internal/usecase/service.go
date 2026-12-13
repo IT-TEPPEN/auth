@@ -217,7 +217,7 @@ func (s *Service) CreateUser(ctx context.Context, actor principal.Principal, in 
 		if err := s.d.Accounts.Create(ctx, a); err != nil {
 			return err
 		}
-		if token, err = newPasswordToken(id, domain.PurposeNewUser, s.d.Now()); err != nil {
+		if token, err = s.newUserLink(id); err != nil {
 			return err
 		}
 		if err := s.d.PasswordTokens.Save(ctx, token); err != nil {
@@ -246,6 +246,15 @@ func (s *Service) Account(ctx context.Context, id int64) (_ *domain.Account, err
 		return nil, nil
 	}
 	return s.d.Accounts.FindByID(ctx, accountID)
+}
+
+// newUserLink is the link with which a user created by an admin sets the first password.
+func (s *Service) newUserLink(id domain.ID) (domain.PasswordToken, error) {
+	secret, err := newTokenSecret()
+	if err != nil {
+		return domain.PasswordToken{}, err
+	}
+	return domain.NewPasswordToken(secret, id, domain.PurposeNewUser, s.d.Now())
 }
 
 // unusablePassword hashes a random password that nobody knows.

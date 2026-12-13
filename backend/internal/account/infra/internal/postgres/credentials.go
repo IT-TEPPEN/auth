@@ -116,25 +116,6 @@ func NewPostgresVerificationCodeRepository(db *database.DB) *PostgresVerificatio
 	return &PostgresVerificationCodeRepository{db: db}
 }
 
-func (r *PostgresVerificationCodeRepository) Find(ctx context.Context, id domain.ID) (_ *domain.VerificationCode, err error) {
-	defer derrors.Wrap(&err, "account.PostgresVerificationCodeRepository.Find")
-	var (
-		code      string
-		failed    int
-		expiresAt time.Time
-	)
-	err = r.db.Q(ctx).QueryRow(ctx,
-		`SELECT code, failed_count, expires_at FROM email_verification_codes WHERE user_id = $1`, id.Int64()).
-		Scan(&code, &failed, &expiresAt)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return domain.RestoreVerificationCode(id, domain.RestoreSixDigitCode(code), failed, expiresAt), nil
-}
-
 // saveVerificationCode replaces the account's code.
 func saveVerificationCode(ctx context.Context, db *database.DB, c *domain.VerificationCode) error {
 	_, err := db.Q(ctx).Exec(ctx,

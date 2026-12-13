@@ -16,9 +16,8 @@ import (
 type VerifyEmailUsecase struct{ deps VerifyEmailDeps }
 
 type VerifyEmailDeps struct {
-	AccountRepository          domain.AccountRepository
-	VerificationCodeRepository domain.VerificationCodeRepository
-	NotifierPort               port.NotifierPort
+	AccountRepository domain.AccountRepository
+	NotifierPort      port.NotifierPort
 	// Now defaults to time.Now; tests replace it.
 	Now func() time.Time
 }
@@ -38,39 +37,37 @@ func NewVerifyEmailUsecase(deps VerifyEmailDeps) *VerifyEmailUsecase {
 
 func (u *VerifyEmailUsecase) Run(ctx context.Context, input VerifyEmailInput) (err error) {
 	defer derrors.Wrap(&err, "account.VerifyEmailUsecase.Run")
-	a, err := findActor(ctx, u.deps.AccountRepository, input.Actor)
+	id, err := domain.NewID(input.Actor.AccountID())
 	if err != nil {
-		return err
-	}
-	c, err := u.deps.VerificationCodeRepository.Find(ctx, a.ID())
-	if err != nil {
-		return err
-	}
-	if c == nil {
-		return ErrNoVerificationCode
+		return ErrAccountNotFound
 	}
 	reissue, err := newSixDigitCode()
 	if err != nil {
 		return err
 	}
-	var result domain.CheckResult
-	// A mistake is kept (and recorded) too: change returns no error for it.
-	err = u.deps.AccountRepository.Update(ctx, a.ID(), func(a *domain.Account) error {
-		r, err := a.VerifyEmail(a.ID(), c, input.Code, u.deps.Now(), reissue)
+	var (
+		email  domain.Email
+		result domain.CheckResult
+	)
+	err = u.deps.AccountRepository.Update(ctx, id, func(a *domain.Account) error {
+		email = a.Email()
+		r, err := a.VerifyEmail(id, input.Code, u.deps.Now(), reissue)
 		result = r
 		return err
 	})
-	if errors.Is(err, domain.ErrAccountNotFound) {
+	switch {
+	case errors.Is(err, domain.ErrAccountNotFound):
 		return ErrAccountNotFound
-	}
-	if err != nil {
+	case errors.Is(err, domain.ErrNoVerificationCode):
+		return ErrNoVerificationCode
+	case err != nil:
 		return err
 	}
 	switch result {
 	case domain.CodeVerified:
 		return nil
 	case domain.CodeReissue:
-		if err := u.deps.NotifierPort.Notify(ctx, domain.VerificationCodeIssued(a.Email(), reissue)); err != nil {
+		if err := u.deps.NotifierPort.Notify(ctx, domain.VerificationCodeIssued(email, reissue)); err != nil {
 			return err
 		}
 		return ErrVerificationCodeReissued

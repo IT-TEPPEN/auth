@@ -18,6 +18,14 @@ type AccountSnapshot struct {
 	DeactivatedAt *time.Time
 	DeletedAt     *time.Time
 	Profile       *ProfileSnapshot
+	// VerificationCode is stored apart from the account's row.
+	VerificationCode *VerificationCodeSnapshot
+}
+
+type VerificationCodeSnapshot struct {
+	Code        string
+	FailedCount int
+	ExpiresAt   time.Time
 }
 
 type ProfileSnapshot struct {
@@ -49,6 +57,9 @@ func (a *Account) Snapshot() AccountSnapshot {
 		}
 		s.Profile = &ps
 	}
+	if c := a.verificationCode; c != nil {
+		s.VerificationCode = &VerificationCodeSnapshot{Code: c.Code().Reveal(), FailedCount: c.FailedCount(), ExpiresAt: c.ExpiresAt()}
+	}
 	return s
 }
 
@@ -65,6 +76,9 @@ func RestoreAccount(s AccountSnapshot) *Account {
 	}
 	if ps := s.Profile; ps != nil {
 		a.profile = value.RestoreProfile(ps.EmployeeNum, ps.LastName, ps.FirstName, ps.PhsNumber, ps.OrganizationID)
+	}
+	if cs := s.VerificationCode; cs != nil {
+		a.verificationCode = RestoreVerificationCode(a.id, value.RestoreSixDigitCode(cs.Code), cs.FailedCount, cs.ExpiresAt)
 	}
 	return a
 }

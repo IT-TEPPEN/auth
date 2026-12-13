@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -33,8 +34,9 @@ func NewPostgresAccountRepository(db *database.DB, auditLog AuditLogWriter) *Pos
 
 const accountSelect = `
 SELECT u.id, u.email, u.email_verified, u.password_hash, u.is_admin, u.is_locked, u.locked_at, u.deactivated_at, u.deleted_at,
-       p.employee_num, p.last_name, p.first_name, p.phs_number, p.organization_id
-  FROM users u LEFT JOIN user_profiles p ON p.user_id = u.id `
+       p.employee_num, p.last_name, p.first_name, p.phs_number, p.organization_id,
+       c.code, c.failed_count, c.expires_at
+  FROM users u LEFT JOIN user_profiles p ON p.user_id = u.id LEFT JOIN email_verification_codes c ON c.user_id = u.id `
 
 func scanAccount(row pgx.Row) (*domain.Account, error) {
 	var (
@@ -42,9 +44,12 @@ func scanAccount(row pgx.Row) (*domain.Account, error) {
 		employeeNum, lastName, firstName *string
 		phs                              *string
 		orgID                            *int64
+		code                             *string
+		failedCount                      *int
+		codeExpiresAt                    *time.Time
 	)
 	err := row.Scan(&s.ID, &s.Email, &s.EmailVerified, &s.PasswordHash, &s.IsAdmin, &s.Locked, &s.LockedAt, &s.DeactivatedAt, &s.DeletedAt,
-		&employeeNum, &lastName, &firstName, &phs, &orgID)
+		&employeeNum, &lastName, &firstName, &phs, &orgID, &code, &failedCount, &codeExpiresAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -55,6 +60,9 @@ func scanAccount(row pgx.Row) (*domain.Account, error) {
 		s.Profile = &domain.ProfileSnapshot{
 			EmployeeNum: *employeeNum, LastName: *lastName, FirstName: *firstName, PhsNumber: phs, OrganizationID: orgID,
 		}
+	}
+	if code != nil {
+		s.VerificationCode = &domain.VerificationCodeSnapshot{Code: *code, FailedCount: *failedCount, ExpiresAt: *codeExpiresAt}
 	}
 	return domain.RestoreAccount(s), nil
 }
@@ -169,12 +177,12 @@ func (r *PostgresAccountRepository) Update(ctx context.Context, id domain.ID, ch
 		if err != nil {
 			return err
 		}
-		loaded := a.Snapshot()
+		loaded := accountRow(a)
 		if err := change(a); err != nil {
 			return err
 		}
-		// Events about the account's links and codes leave the users row as it was.
-		if !reflect.DeepEqual(a.Snapshot(), loaded) {
+		// Events about the account's links and code leave its row as it was; apply writes them.
+		if !reflect.DeepEqual(accountRow(a), loaded) {
 			if err := r.save(ctx, a); err != nil {
 				return err
 			}
@@ -193,6 +201,13 @@ func (r *PostgresAccountRepository) Update(ctx context.Context, id domain.ID, ch
 		}
 		return nil
 	})
+}
+
+// accountRow is what save writes: the account without its verification code.
+func accountRow(a *domain.Account) domain.AccountSnapshot {
+	s := a.Snapshot()
+	s.VerificationCode = nil
+	return s
 }
 
 // apply writes what an event changes outside the users and user_profiles rows.

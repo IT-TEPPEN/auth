@@ -49,16 +49,19 @@ func (u *ExchangeResetCodeUsecase) Run(ctx context.Context, input ExchangeResetC
 	if used == nil {
 		return ExchangeResetCodeOutput{}, ErrPasswordTokenNotFound
 	}
-	next, err := newPasswordToken(used.AccountID(), domain.PurposeSetNewPassword, u.deps.Now())
+	secret, err := newTokenSecret()
 	if err != nil {
 		return ExchangeResetCodeOutput{}, err
 	}
+	var next domain.PasswordToken
 	err = u.deps.AccountRepository.Update(ctx, used.AccountID(), func(a *domain.Account) error {
 		// A link sent before the account was deactivated no longer works.
 		if !a.IsActive() {
 			return ErrPasswordTokenNotFound
 		}
-		return a.OpenPasswordLink(*used, next)
+		link, err := a.OpenPasswordLink(*used, secret, u.deps.Now())
+		next = link
+		return err
 	})
 	if errors.Is(err, domain.ErrAccountNotFound) || errors.Is(err, domain.ErrPasswordTokenNotFound) {
 		return ExchangeResetCodeOutput{}, ErrPasswordTokenNotFound

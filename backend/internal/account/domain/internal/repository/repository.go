@@ -41,9 +41,9 @@ type PasswordTokenRepository interface {
 	DeleteAll(ctx context.Context, account value.ID) error
 }
 
-// One code per account.
+// VerificationCodeRepository deletes the code of a deleted account. The code is read and written
+// with the account (AccountRepository).
 type VerificationCodeRepository interface {
-	Find(ctx context.Context, id value.ID) (*model.VerificationCode, error)
 	Delete(ctx context.Context, account value.ID) error
 }
 

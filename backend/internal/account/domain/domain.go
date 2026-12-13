@@ -162,6 +162,7 @@ var (
 	ErrNoProfile             = model.ErrNoProfile
 	ErrAccountNotFound       = model.ErrAccountNotFound
 	ErrNotThisAccount        = model.ErrNotThisAccount
+	ErrNoVerificationCode    = model.ErrNoVerificationCode
 	ErrWrongLinkPurpose      = model.ErrWrongLinkPurpose
 	ErrPasswordTokenNotFound = model.ErrPasswordTokenNotFound
 )
@@ -189,8 +190,9 @@ func NewPasswordToken(secret TokenSecret, accountID ID, purpose PasswordTokenPur
 // Persistence. Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
 
 type (
-	AccountSnapshot = model.AccountSnapshot
-	ProfileSnapshot = model.ProfileSnapshot
+	AccountSnapshot          = model.AccountSnapshot
+	ProfileSnapshot          = model.ProfileSnapshot
+	VerificationCodeSnapshot = model.VerificationCodeSnapshot
 )
 
 func RestoreID(v int64) ID { return value.RestoreID(v) }

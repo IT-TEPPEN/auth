@@ -2,7 +2,6 @@ package usecase
 
 import (
 	"context"
-	"time"
 
 	"github.com/IT-TEPPEN/auth/internal/account/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/account/domain"
@@ -26,17 +25,13 @@ func findActor(ctx context.Context, accounts domain.AccountRepository, actor pri
 	return a, nil
 }
 
-// newPasswordToken makes a link with a random secret.
-func newPasswordToken(id domain.ID, purpose domain.PasswordTokenPurpose, now time.Time) (domain.PasswordToken, error) {
+// newTokenSecret makes the random secret of a link.
+func newTokenSecret() (domain.TokenSecret, error) {
 	raw, err := secret.RandomString(64)
 	if err != nil {
-		return domain.PasswordToken{}, err
+		return domain.TokenSecret{}, err
 	}
-	tokenSecret, err := domain.NewTokenSecret(raw)
-	if err != nil {
-		return domain.PasswordToken{}, err
-	}
-	return domain.NewPasswordToken(tokenSecret, id, purpose, now)
+	return domain.NewTokenSecret(raw)
 }
 
 func newPasswordHash(ctx context.Context, hasher port.PasswordHasherPort, plain *string) (domain.PasswordHash, error) {

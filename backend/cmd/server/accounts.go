@@ -68,7 +68,7 @@ func newAccountUsecases(p accountPorts) accountUsecases {
 				AccountRepository: accounts, NotifierPort: p.notifier,
 			}),
 			VerifyEmailUsecase: accountapp.NewVerifyEmailUsecase(accountapp.VerifyEmailDeps{
-				AccountRepository: accounts, VerificationCodeRepository: p.codes, NotifierPort: p.notifier,
+				AccountRepository: accounts, NotifierPort: p.notifier,
 			}),
 		},
 		listAccountsByIDUsecase: accountapp.NewListAccountsByIDUsecase(accountapp.ListAccountsByIDDeps{AccountRepository: accounts}),

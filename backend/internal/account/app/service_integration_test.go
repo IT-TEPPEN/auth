@@ -252,7 +252,7 @@ func newFixtureWithAdmin(t *testing.T, adminEmail string) fixture {
 		AccountRepository: f.accounts, OrganizationDirectoryPort: organizations,
 	})
 	f.svc.unassignOrganization = app.NewUnassignOrganizationUsecase(app.UnassignOrganizationDeps{AccountRepository: f.accounts})
-	passwordTokens, codes := infra.NewPostgresPasswordTokenRepository(db), infra.NewPostgresVerificationCodeRepository(db)
+	passwordTokens := infra.NewPostgresPasswordTokenRepository(db)
 	f.svc.sendPasswordResetLink = app.NewSendPasswordResetLinkUsecase(app.SendPasswordResetLinkDeps{
 		AccountRepository: f.accounts, NotifierPort: f.mail, AuditLogPort: f.audit, APHost: "auth.example.com",
 	})
@@ -269,7 +269,7 @@ func newFixtureWithAdmin(t *testing.T, adminEmail string) fixture {
 		AccountRepository: f.accounts, NotifierPort: f.mail,
 	})
 	f.svc.verifyEmail = app.NewVerifyEmailUsecase(app.VerifyEmailDeps{
-		AccountRepository: f.accounts, VerificationCodeRepository: codes, NotifierPort: f.mail,
+		AccountRepository: f.accounts, NotifierPort: f.mail,
 	})
 	return f
 }
@@ -966,5 +966,42 @@ func TestVerifyEmailReissuesTheCode(t *testing.T) {
 	}
 	if err := f.svc.VerifyEmail(ctx, actor, &second); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestConcurrentMistakesAllCount(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	a, err := f.svc.SignUp(ctx, "user@example.com", "right-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor := principaltest.User(a.ID().Int64(), false)
+	if err := f.svc.SendVerificationCode(ctx, actor); err != nil {
+		t.Fatal(err)
+	}
+	body := f.mail.messages[0].Body()
+	wrong := "000000"
+	if body[strings.Index(body, "[")+1:strings.Index(body, "]")] == wrong {
+		wrong = "111111"
+	}
+	errs := make(chan error, 3)
+	var wg sync.WaitGroup
+	for range 3 {
+		wg.Go(func() { errs <- f.svc.VerifyEmail(ctx, actor, &wrong) })
+	}
+	wg.Wait()
+	close(errs)
+	reissued := 0
+	for err := range errs {
+		switch {
+		case errors.Is(err, app.ErrVerificationCodeReissued):
+			reissued++
+		case !errors.Is(err, app.ErrVerificationCodeMismatch):
+			t.Error(err)
+		}
+	}
+	if reissued != 1 {
+		t.Errorf("%d reissues after 3 concurrent mistakes, want 1", reissued)
 	}
 }

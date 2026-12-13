@@ -43,14 +43,10 @@ func (u *SendVerificationCodeUsecase) Run(ctx context.Context, input SendVerific
 	if err != nil {
 		return err
 	}
-	c, err := domain.NewVerificationCode(id, code, u.deps.Now())
-	if err != nil {
-		return err
-	}
 	var email domain.Email
 	err = u.deps.AccountRepository.Update(ctx, id, func(a *domain.Account) error {
 		email = a.Email()
-		return a.IssueVerificationCode(id, c)
+		return a.IssueVerificationCode(id, code, u.deps.Now())
 	})
 	if errors.Is(err, domain.ErrAccountNotFound) {
 		return ErrAccountNotFound
