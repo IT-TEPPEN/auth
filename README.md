@@ -60,7 +60,7 @@ make dev
 | [020](./adr/020-token-formats.md) | トークンの形式（旧形式の凍結と標準形式） | Accepted |
 | [021](./adr/021-signing-keys.md) | 署名の鍵の管理 | Accepted |
 | [022](./adr/022-groups.md) | グループ | Accepted |
-| [023](./adr/023-system-user-keys.md) | システムユーザーの鍵と、呼び出し元の確かめ方 | Accepted |
+| [024](./adr/024-system-user-keys.md) | システムユーザーの鍵と、呼び出し元の確かめ方 | Accepted |
 
 ADR を足したら、この表にも足す。後の ADR で決め直したときは、前の ADR の Status と該当箇所に、置き換えた ADR を書く。
 
