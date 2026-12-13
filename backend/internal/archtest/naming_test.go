@@ -25,17 +25,7 @@ import (
 // namingPending lists the names that have not moved yet, as docs/naming-migration.md plans. Keys
 // are those of namingViolations. Entries that no longer apply fail the test, so that the list
 // shrinks with each rename.
-var namingPending = map[string]string{
-	// audit
-	"usecase audit.Service":       "docs/naming-migration.md の audit で移る",
-	"deps audit.Deps.Audit":       "docs/naming-migration.md の audit で移る",
-	"deps audit.Deps.Events":      "docs/naming-migration.md の audit で移る",
-	"deps audit.Deps.Users":       "docs/naming-migration.md の audit で移る",
-	"holder audit.Service.d":      "docs/naming-migration.md の audit で移る",
-	"port audit.AuditLog":         "docs/naming-migration.md の audit で移る",
-	"port audit.UserDirectory":    "docs/naming-migration.md の audit で移る",
-	"repository audit.Repository": "docs/naming-migration.md の audit で移る",
-}
+var namingPending = map[string]string{}
 
 // namingViolations returns the names in f that break the rules, as "<kind> <context>.<name>".
 // layer and sub say where f is (app/port, domain/repository or app/usecase).

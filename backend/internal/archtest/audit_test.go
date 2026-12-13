@@ -12,11 +12,11 @@ import (
 )
 
 // Audit log rule of ADR-012: a use case that changes stored data records it in the audit log, so
-// that a new operation cannot be added without one. The check sees only whether Audit.Record is
-// called; what is recorded is checked by the integration tests.
+// that a new operation cannot be added without one. The check sees only whether AuditLogPort.Record
+// is called; what is recorded is checked by the integration tests.
 
 // writeMethod names the repository and port methods that change stored data. Called on the
-// service's dependencies (s.d.<Field>.<Method>), other than the audit log itself.
+// use case's dependencies (u.deps.<Field>.<Method>), other than the audit log itself.
 var writeMethod = regexp.MustCompile(`^(Create|Update|Save|Delete|Record|Remove|Insert)`)
 
 // auditExempt lists use cases that change stored data without an audit record, with the reason.
@@ -90,12 +90,10 @@ func auditUses(f *ast.File) map[string]auditUse {
 	return out
 }
 
-// auditFields name the audit log among the dependencies. Audit and d are the names before ADR-007's
-// naming rules; they go when docs/naming-migration.md is done.
-var auditFields = map[string]bool{"Audit": true, "AuditLogPort": true}
+// auditFields name the audit log among the dependencies.
+var auditFields = map[string]bool{"AuditLogPort": true}
 
-// dependencyCall matches <x>.deps.<field>.<method>(...) (or <x>.d.…), a call on the use case's
-// dependencies.
+// dependencyCall matches <x>.deps.<field>.<method>(...), a call on the use case's dependencies.
 func dependencyCall(call *ast.CallExpr) (field, method string, ok bool) {
 	sel, ok := call.Fun.(*ast.SelectorExpr)
 	if !ok {
@@ -106,7 +104,7 @@ func dependencyCall(call *ast.CallExpr) (field, method string, ok bool) {
 		return "", "", false
 	}
 	deps, ok := dep.X.(*ast.SelectorExpr)
-	if !ok || (deps.Sel.Name != "deps" && deps.Sel.Name != "d") {
+	if !ok || (deps.Sel.Name != "deps") {
 		return "", "", false
 	}
 	if _, ok := deps.X.(*ast.Ident); !ok {
@@ -166,35 +164,26 @@ func TestUseCasesRecordWrites(t *testing.T) {
 
 func TestAuditRuleDetectsViolations(t *testing.T) {
 	f, err := parser.ParseFile(token.NewFileSet(), "x.go", `package usecase
-func (s *Service) Recorded(ctx context.Context) error {
-	return s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
-		if err := s.d.Accounts.Update(ctx, a); err != nil {
-			return err
-		}
-		return s.d.Audit.Record(ctx, e)
-	})
-}
-func (s *Service) Forgotten(ctx context.Context) error { return s.d.Sites.Delete(ctx, id) }
-func (s *Service) Exempted(ctx context.Context) error  { return s.d.Sites.Create(ctx, x) }
-func (s *Service) ReadOnly(ctx context.Context) error  { _, err := s.d.Sites.Find(ctx, id); return err }
-func helper(s *Service) error                           { return s.d.Organizations.Save(ctx, h) }
-func (u *XUsecase) Run(ctx context.Context) error {
+func (u *RecordedUsecase) Run(ctx context.Context) error {
 	if err := u.deps.WidgetRepository.Delete(ctx, id); err != nil {
 		return err
 	}
 	return u.deps.AuditLogPort.Record(ctx, e)
 }
-func (u *YUsecase) Run(ctx context.Context) error { return u.deps.WidgetRepository.Create(ctx, x) }
+func (u *ForgottenUsecase) Run(ctx context.Context) error { return u.deps.WidgetRepository.Delete(ctx, id) }
+func (u *ExemptedUsecase) Run(ctx context.Context) error  { return u.deps.WidgetRepository.Create(ctx, x) }
+func (u *ReadOnlyUsecase) Run(ctx context.Context) error  { _, err := u.deps.WidgetRepository.Find(ctx, id); return err }
+func helper(u *ForgottenUsecase) error                    { return u.deps.WidgetRepository.Save(ctx, h) }
 `, parser.SkipObjectResolution)
 	if err != nil {
 		t.Fatal(err)
 	}
-	exempt := map[string]string{"Service.Exempted": "x", "Service.ReadOnly": "x", "Service.Recorded": "x"}
+	exempt := map[string]string{"ExemptedUsecase.Run": "x", "ReadOnlyUsecase.Run": "x", "RecordedUsecase.Run": "x"}
 	unrecorded, stale := auditViolations(auditUses(f), exempt)
-	if want := []string{"Service.Forgotten", "YUsecase.Run", "helper"}; !slices.Equal(unrecorded, want) {
+	if want := []string{"ForgottenUsecase.Run", "helper"}; !slices.Equal(unrecorded, want) {
 		t.Errorf("unrecorded = %v, want %v", unrecorded, want)
 	}
-	if want := []string{"Service.ReadOnly", "Service.Recorded"}; !slices.Equal(stale, want) {
+	if want := []string{"ReadOnlyUsecase.Run", "RecordedUsecase.Run"}; !slices.Equal(stale, want) {
 		t.Errorf("stale = %v, want %v", stale, want)
 	}
 }

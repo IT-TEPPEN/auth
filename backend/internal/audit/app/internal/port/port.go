@@ -8,8 +8,8 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 )
 
-// AuditLog records an event (ADR-012): reading the audit log is recorded too.
-type AuditLog interface {
+// AuditLogPort records an event (ADR-012): exporting the audit log is recorded too.
+type AuditLogPort interface {
 	Record(ctx context.Context, e audit.Event) error
 }
 
@@ -19,7 +19,7 @@ type User struct {
 	Name  string // empty until the user registers a profile
 }
 
-type UserDirectory interface {
+type UserDirectoryPort interface {
 	// Users returns the users by ID, deactivated ones included; unknown IDs are left out.
 	Users(ctx context.Context, ids []int64) (map[int64]User, error)
 }

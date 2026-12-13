@@ -9,18 +9,25 @@ import (
 // Ports (implemented by infra and cmd/server)
 
 type (
-	AuditLog      = port.AuditLog
-	User          = port.User
-	UserDirectory = port.UserDirectory
+	AuditLogPort      = port.AuditLogPort
+	User              = port.User
+	UserDirectoryPort = port.UserDirectoryPort
 )
 
 // Use cases
 
 type (
-	Service = usecase.Service
-	Deps    = usecase.Deps
-	Event   = usecase.Event
-	Page    = usecase.Page
+	Event = usecase.Event
+
+	ListAuditEventsUsecase = usecase.ListAuditEventsUsecase
+	ListAuditEventsDeps    = usecase.ListAuditEventsDeps
+	ListAuditEventsInput   = usecase.ListAuditEventsInput
+	ListAuditEventsOutput  = usecase.ListAuditEventsOutput
+
+	ExportAuditEventsUsecase = usecase.ExportAuditEventsUsecase
+	ExportAuditEventsDeps    = usecase.ExportAuditEventsDeps
+	ExportAuditEventsInput   = usecase.ExportAuditEventsInput
+	ExportAuditEventsOutput  = usecase.ExportAuditEventsOutput
 )
 
 const (
@@ -28,7 +35,13 @@ const (
 	ExportLimit = usecase.ExportLimit
 )
 
-func NewService(d Deps) *Service { return usecase.NewService(d) }
+func NewListAuditEventsUsecase(deps ListAuditEventsDeps) *ListAuditEventsUsecase {
+	return usecase.NewListAuditEventsUsecase(deps)
+}
+
+func NewExportAuditEventsUsecase(deps ExportAuditEventsDeps) *ExportAuditEventsUsecase {
+	return usecase.NewExportAuditEventsUsecase(deps)
+}
 
 // Errors
 

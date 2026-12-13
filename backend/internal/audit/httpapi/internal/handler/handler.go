@@ -15,14 +15,19 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/httpx"
 )
 
+type Usecases struct {
+	ListAuditEventsUsecase   *app.ListAuditEventsUsecase
+	ExportAuditEventsUsecase *app.ExportAuditEventsUsecase
+}
+
 type Handler struct {
-	svc           *app.Service
+	usecases      Usecases
 	requireSignIn gin.HandlerFunc
 }
 
 // requireSignIn is the session context's middleware.
-func NewHandler(svc *app.Service, requireSignIn gin.HandlerFunc) *Handler {
-	return &Handler{svc: svc, requireSignIn: requireSignIn}
+func NewHandler(usecases Usecases, requireSignIn gin.HandlerFunc) *Handler {
+	return &Handler{usecases: usecases, requireSignIn: requireSignIn}
 }
 
 // deprecatedSince is when /api/audit-events was deprecated in favour of /api/v3 (ADR-018 §7). It
@@ -40,7 +45,7 @@ func (h *Handler) list(c *gin.Context) {
 	if !ok {
 		return
 	}
-	page, err := h.svc.List(c, httpx.PrincipalOf(c), f)
+	page, err := h.usecases.ListAuditEventsUsecase.Run(c, app.ListAuditEventsInput{Actor: httpx.PrincipalOf(c), Filter: f})
 	if err != nil {
 		errmap.Write(c, err)
 		return
@@ -61,12 +66,12 @@ func (h *Handler) export(c *gin.Context) {
 	if !ok {
 		return
 	}
-	events, err := h.svc.Export(c, httpx.PrincipalOf(c), f)
+	output, err := h.usecases.ExportAuditEventsUsecase.Run(c, app.ExportAuditEventsInput{Actor: httpx.PrincipalOf(c), Filter: f})
 	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
-	writeCSV(c, events, time.Now())
+	writeCSV(c, output.Events, time.Now())
 }
 
 // filter reads the query. Times are RFC 3339 with an offset (the screen sends the start of a day

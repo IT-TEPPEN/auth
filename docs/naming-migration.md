@@ -2,32 +2,6 @@
 
 ADR-007 の「名前の付け方」に合わせて、今の名前をどう変えるかの一覧。コンテキストごとの PR で変え、変え終わった行は消す。すべて終わったら、このファイルを消す。動きは変えない（名前だけ）。
 
-**要相談** と書いた行は、`Port` などを付けるだけでは役割が分からないため、名前そのものを変える案。
-
-## すべてのコンテキストに共通
-
-```
- ユースケースの道具のフィールド   d                      → deps（archtest の監査ログの検査も合わせる）
- ポート                         Transactor             → TransactorPort
-                                Locker                 → LockerPort
-                                AuditLog               → AuditLogPort
- Deps のフィールド               Tx                     → TransactorPort
-                                Locker                 → LockerPort
-                                Audit                  → AuditLogPort（archtest の監査ログの検査も合わせる）
- httpapi のハンドラー            svc *app.Service       → service
-```
-
-## audit
-
-```
- domain   Repository             → AuditEventRepository
- port     UserDirectory          → UserDirectoryPort
- Deps     Events                 → AuditEventRepository
-          Users                  → UserDirectoryPort
- infra    postgres.Reader        → PostgresAuditEventRepository
-          postgres.Writer        → PostgresAuditLog（AuditLogPort の実装。cmd/server がほかのコンテキストに渡す）
-```
-
 ## session
 
 ```
@@ -43,4 +17,4 @@ ADR-007 の「名前の付け方」に合わせて、今の名前をどう変え
 
 1. この文書（ルールと一覧）を決める。
 2. （済み）archtest に入れる（`internal/archtest/naming_test.go`）：`...Deps` のフィールド名が型の名前と同じこと、ユースケースの道具のフィールドが `deps` であること、リポジトリの名前が `Repository` で終わること、ポートの名前が `Port` で終わること。まだ移っていないものは `namingPending` に入れてあり、移るたびに消す（消し忘れるとテストが落ちる）。
-3. コンテキストごとに名前を変える（1 つの PR に 1 つのコンテキスト）。小さいものから：site（済み）→ systemuser（済み）→ organization（済み）→ account（済み）→ audit → session。
+3. コンテキストごとに名前を変える（1 つの PR に 1 つのコンテキスト）。小さいものから：site（済み）→ systemuser（済み）→ organization（済み）→ account（済み）→ audit（済み）→ session。

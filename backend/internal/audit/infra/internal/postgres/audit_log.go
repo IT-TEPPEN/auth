@@ -14,18 +14,20 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/logging"
 )
 
-// Writer joins the caller's transaction, so that an operation and its record are committed together
+// PostgresAuditLog joins the caller's transaction, so that an operation and its record are committed together
 // or not at all (ADR-012). Record failures and denials outside the operation's transaction, since
 // that one rolls back.
-type Writer struct {
+type PostgresAuditLog struct {
 	db  *database.DB
 	now func() time.Time
 }
 
-func NewWriter(db *database.DB) *Writer { return &Writer{db: db, now: time.Now} }
+func NewPostgresAuditLog(db *database.DB) *PostgresAuditLog {
+	return &PostgresAuditLog{db: db, now: time.Now}
+}
 
-func (w *Writer) Record(ctx context.Context, e audit.Event) (err error) {
-	defer derrors.Wrap(&err, "audit.Writer.Record")
+func (w *PostgresAuditLog) Record(ctx context.Context, e audit.Event) (err error) {
+	defer derrors.Wrap(&err, "audit.PostgresAuditLog.Record")
 	if err := e.Validate(); err != nil {
 		return err
 	}

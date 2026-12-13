@@ -7,10 +7,13 @@ import (
 )
 
 type (
-	Writer = postgres.Writer
-	Reader = postgres.Reader
+	PostgresAuditLog             = postgres.PostgresAuditLog
+	PostgresAuditEventRepository = postgres.PostgresAuditEventRepository
 )
 
-func NewWriter(db *database.DB) *Writer { return postgres.NewWriter(db) }
+// NewPostgresAuditLog is the AuditLogPort of every context: cmd/server passes it to them.
+func NewPostgresAuditLog(db *database.DB) *PostgresAuditLog { return postgres.NewPostgresAuditLog(db) }
 
-func NewReader(db *database.DB) *Reader { return postgres.NewReader(db) }
+func NewPostgresAuditEventRepository(db *database.DB) *PostgresAuditEventRepository {
+	return postgres.NewPostgresAuditEventRepository(db)
+}
