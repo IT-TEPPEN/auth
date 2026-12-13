@@ -37,19 +37,13 @@ var namingPending = map[string]string{
 	"repository audit.Repository": "docs/naming-migration.md の audit で移る",
 
 	// account
-	"usecase account.Service":          "docs/naming-migration.md の account で移る",
-	"deps account.Deps.Accounts":       "docs/naming-migration.md の account で移る",
-	"deps account.Deps.Audit":          "docs/naming-migration.md の account で移る",
-	"deps account.Deps.Codes":          "docs/naming-migration.md の account で移る",
-	"deps account.Deps.Hasher":         "docs/naming-migration.md の account で移る",
-	"deps account.Deps.Organizations":  "docs/naming-migration.md の account で移る",
-	"deps account.Deps.PasswordTokens": "docs/naming-migration.md の account で移る",
-	"deps account.Deps.Sessions":       "docs/naming-migration.md の account で移る",
-	"deps account.Deps.SystemUsers":    "docs/naming-migration.md の account で移る",
-	"deps account.Deps.Tx":             "docs/naming-migration.md の account で移る",
-	"holder account.Service.d":         "docs/naming-migration.md の account で移る",
-	"port account.Locker":              "docs/naming-migration.md の account で移る",
-	"port account.Transactor":          "docs/naming-migration.md の account で移る",
+	"usecase account.Service":    "docs/naming-migration.md の account で移る",
+	"deps account.Deps.Accounts": "docs/naming-migration.md の account で移る",
+	"deps account.Deps.Hasher":   "docs/naming-migration.md の account で移る",
+	"deps account.Deps.Tx":       "docs/naming-migration.md の account で移る",
+	"holder account.Service.d":   "docs/naming-migration.md の account で移る",
+	"port account.Locker":        "docs/naming-migration.md の account で移る",
+	"port account.Transactor":    "docs/naming-migration.md の account で移る",
 }
 
 // namingViolations returns the names in f that break the rules, as "<kind> <context>.<name>".

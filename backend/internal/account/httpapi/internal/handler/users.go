@@ -121,8 +121,10 @@ func (h *Handler) setActive(c *gin.Context) {
 	if !ok {
 		return
 	}
-	u, err := h.svc.SetActive(c, httpx.PrincipalOf(c), id, active, force == "1")
-	h.writeUser(c, http.StatusOK, u, err)
+	out, err := h.usecases.SetUserActiveUsecase.Run(c, app.SetUserActiveInput{
+		Actor: httpx.PrincipalOf(c), UserID: id, Active: active, Force: force == "1",
+	})
+	h.writeUser(c, http.StatusOK, out.User, err)
 }
 
 // deleteUser answers with the deleted user, whose detail stays readable (ADR-013).
@@ -136,8 +138,8 @@ func (h *Handler) deleteUser(c *gin.Context) {
 	if !ok {
 		return
 	}
-	u, err := h.svc.Delete(c, httpx.PrincipalOf(c), id, force == "1")
-	h.writeUser(c, http.StatusOK, u, err)
+	out, err := h.usecases.DeleteUserUsecase.Run(c, app.DeleteUserInput{Actor: httpx.PrincipalOf(c), UserID: id, Force: force == "1"})
+	h.writeUser(c, http.StatusOK, out.User, err)
 }
 
 func (h *Handler) assignMember(c *gin.Context) {

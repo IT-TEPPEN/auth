@@ -25,8 +25,9 @@ type AccountRepository interface {
 	// Save writes a without recording anything in the audit log.
 	Save(ctx context.Context, a *model.Account) error
 	// Update locks the account, changes it with change and saves it with the audit records of its events,
-	// in one transaction. An unknown ID is model.ErrAccountNotFound.
-	Update(ctx context.Context, id value.ID, change func(*model.Account) error) error
+	// in one transaction. An unknown ID is model.ErrAccountNotFound. change gets the transaction's ctx,
+	// for the changes other contexts make with the account's (ADR-023).
+	Update(ctx context.Context, id value.ID, change func(context.Context, *model.Account) error) error
 	// List returns the accounts with a profile that match the filter, ordered by ID.
 	List(ctx context.Context, f UserFilter) ([]*model.Account, error)
 }
@@ -35,18 +36,6 @@ type SignInAttemptRepository interface {
 	Record(ctx context.Context, a value.SignInAttempt) error
 	// RecentResults returns whether the latest attempts for the address (in any case) succeeded, newest first.
 	RecentResults(ctx context.Context, email string, limit int) ([]bool, error)
-}
-
-// PasswordTokenRepository deletes the links of a deleted account. The links are read and written
-// with the account (AccountRepository).
-type PasswordTokenRepository interface {
-	DeleteAll(ctx context.Context, account value.ID) error
-}
-
-// VerificationCodeRepository deletes the code of a deleted account. The code is read and written
-// with the account (AccountRepository).
-type VerificationCodeRepository interface {
-	Delete(ctx context.Context, account value.ID) error
 }
 
 // UserFilter selects accounts that have a profile. Empty fields do not filter.

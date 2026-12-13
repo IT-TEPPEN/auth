@@ -186,19 +186,24 @@ func TestDeactivateAndReactivate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	a.events = nil // the sign-up
 	if !a.IsActive() || a.Status() != value.StatusActive || a.DeactivatedAt() != nil {
 		t.Fatalf("新しいアカウントが有効ではありません: %+v", a.Snapshot())
 	}
 
 	now := time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC)
-	if !a.Deactivate(now) {
-		t.Fatal("Deactivate が変化を返しません")
-	}
+	before := a.copy()
+	a.Deactivate(id(9), now, 2, []string{"s1"})
 	if a.IsActive() || a.Status() != value.StatusDeactivated || !a.DeactivatedAt().Equal(now) {
 		t.Fatalf("無効になっていません: %+v", a.Snapshot())
 	}
-	if a.Deactivate(now.Add(time.Hour)) || !a.DeactivatedAt().Equal(now) {
-		t.Error("無効なアカウントをもう一度無効にすると、時刻が変わります")
+	want := []Event{Deactivated{By: id(9), Change: Change{Before: before, After: a.copy()}, RevokedSessions: 2, StoppedSystemUsers: []string{"s1"}}}
+	if !reflect.DeepEqual(a.Events(), want) {
+		t.Errorf("events = %+v", a.Events())
+	}
+	a.Deactivate(id(9), now.Add(time.Hour), 0, nil)
+	if !a.DeactivatedAt().Equal(now) || len(a.Events()) != 1 {
+		t.Error("無効なアカウントをもう一度無効にすると、変わります")
 	}
 	// The lock is separate: a deactivated account is not locked.
 	if a.Locked() {
@@ -210,11 +215,17 @@ func TestDeactivateAndReactivate(t *testing.T) {
 		t.Errorf("復元で無効の状態が失われます: %+v", restored.Snapshot())
 	}
 
-	if !a.Reactivate() || !a.IsActive() || a.DeactivatedAt() != nil {
+	before = a.copy()
+	a.Reactivate(id(9))
+	if !a.IsActive() || a.DeactivatedAt() != nil {
 		t.Fatalf("有効に戻りません: %+v", a.Snapshot())
 	}
-	if a.Reactivate() {
-		t.Error("有効なアカウントを有効に戻すと、変化を返します")
+	if got, want := a.Events()[1], (Reactivated{By: id(9), Change: Change{Before: before, After: a.copy()}}); !reflect.DeepEqual(got, want) {
+		t.Errorf("event = %+v", got)
+	}
+	a.Reactivate(id(9))
+	if len(a.Events()) != 2 {
+		t.Error("有効なアカウントを有効に戻すと、記録が残ります")
 	}
 }
 
@@ -223,8 +234,8 @@ func TestDeactivateKeepsAdminAndProfile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.Deactivate(time.Now())
-	a.Reactivate()
+	a.Deactivate(id(9), time.Now(), 0, nil)
+	a.Reactivate(id(9))
 	if !a.IsAdmin() || a.Profile() == nil {
 		t.Errorf("無効にして戻すと、管理者の権限かユーザー情報が失われます: %+v", a.Snapshot())
 	}
@@ -236,11 +247,19 @@ func TestDelete(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC)
-	if _, err := a.Delete(now, value.PasswordHash{}); !errors.Is(err, value.ErrInvalidPasswordHash) {
+	if err := a.IssueVerificationCode(id(1), code("123456"), now); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.RequestPasswordReset(secret("reset"), now); err != nil {
+		t.Fatal(err)
+	}
+	a.events = nil
+	if err := a.Delete(id(9), now, value.PasswordHash{}, 0, nil); !errors.Is(err, value.ErrInvalidPasswordHash) {
 		t.Errorf("使えないパスワードがありません: %v", err)
 	}
-	if changed, err := a.Delete(now, hash("unusable")); !changed || err != nil {
-		t.Fatalf("Delete: %v %v", changed, err)
+	before := a.copy()
+	if err := a.Delete(id(9), now, hash("unusable"), 3, []string{"s1"}); err != nil {
+		t.Fatal(err)
 	}
 	if a.IsActive() || !a.IsDeleted() || a.Status() != value.StatusDeleted || !a.DeletedAt().Equal(now) {
 		t.Errorf("削除されていません: %+v", a.Snapshot())
@@ -248,10 +267,19 @@ func TestDelete(t *testing.T) {
 	if a.IsAdmin() || a.PasswordHash() != hash("unusable") || a.Profile() == nil || a.Email().String() != "a@example.com" {
 		t.Errorf("削除で変わるのは、パスワードと管理者の権限だけです: %+v", a.Snapshot())
 	}
-	if changed, _ := a.Delete(now.Add(time.Hour), hash("other")); changed || !a.DeletedAt().Equal(now) {
+	if a.verificationCode != nil || len(a.passwordLinks) != 0 {
+		t.Errorf("削除してもコードかリンクが残ります: %+v", a.Snapshot())
+	}
+	want := []Event{Deleted{By: id(9), Change: Change{Before: before, After: a.copy()}, RevokedSessions: 3, DeletedSystemUsers: []string{"s1"}}}
+	if !reflect.DeepEqual(a.Events(), want) {
+		t.Errorf("events = %+v", a.Events())
+	}
+	if err := a.Delete(id(9), now.Add(time.Hour), hash("other"), 0, nil); err != nil || !a.DeletedAt().Equal(now) || len(a.Events()) != 1 {
 		t.Error("二度目の削除で変わりました")
 	}
-	if a.Reactivate() || a.Deactivate(now) || a.Status() != value.StatusDeleted {
+	a.Reactivate(id(9))
+	a.Deactivate(id(9), now, 0, nil)
+	if a.Status() != value.StatusDeleted || len(a.Events()) != 1 {
 		t.Error("削除したアカウントの状態が変わりました")
 	}
 	if restored := RestoreAccount(a.Snapshot()); !restored.IsDeleted() || !restored.DeletedAt().Equal(now) {
@@ -384,7 +412,7 @@ func TestLinksOfDeactivatedAccounts(t *testing.T) {
 	if err := a.RequestPasswordReset(secret("reset"), now); err != nil {
 		t.Fatal(err)
 	}
-	a.Deactivate(now)
+	a.Deactivate(id(9), now, 0, nil)
 	if err := a.RequestPasswordReset(secret("again"), now); !errors.Is(err, ErrDeactivated) {
 		t.Errorf("RequestPasswordReset: %v", err)
 	}
@@ -480,7 +508,7 @@ func TestSignIn(t *testing.T) {
 	if got := refusal(a.SignIn(true)); got != value.FailureLocked {
 		t.Errorf("locked: %v", got)
 	}
-	a.Deactivate(time.Unix(0, 0))
+	a.Deactivate(id(9), time.Unix(0, 0), 0, nil)
 	if got := refusal(a.SignIn(true)); got != value.FailureDeactivated {
 		t.Errorf("deactivated and locked: %v", got)
 	}

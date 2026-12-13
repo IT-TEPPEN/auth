@@ -42,17 +42,19 @@ type Usecases struct {
 	SignUpUsecase     *app.SignUpUsecase
 	SignInUsecase     *app.SignInUsecase
 	CreateUserUsecase *app.CreateUserUsecase
+
+	SetUserActiveUsecase *app.SetUserActiveUsecase
+	DeleteUserUsecase    *app.DeleteUserUsecase
 }
 
 type Handler struct {
-	svc      *app.Service
 	usecases Usecases
 	sessions SessionStarter
 	guards   Guards
 }
 
-func NewHandler(svc *app.Service, usecases Usecases, sessions SessionStarter, guards Guards) *Handler {
-	return &Handler{svc: svc, usecases: usecases, sessions: sessions, guards: guards}
+func NewHandler(usecases Usecases, sessions SessionStarter, guards Guards) *Handler {
+	return &Handler{usecases: usecases, sessions: sessions, guards: guards}
 }
 
 func (h *Handler) Register(api *gin.RouterGroup) {

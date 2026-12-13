@@ -235,11 +235,14 @@ func newFixtureWithAdmin(t *testing.T, adminEmail string) fixture {
 	f := fixture{pool: pool, accounts: infra.NewPostgresAccountRepository(db, auditLog), mail: &sentMail{}, audit: auditLog, sessions: &revokedSessions{},
 		systems: &managedSystemUsers{solely: map[int64][]app.SystemUserRef{}}}
 	organizations := organizations{}
-	f.svc.Service = app.NewService(app.Deps{
-		Tx: db, Locker: db, Accounts: f.accounts,
-		PasswordTokens: infra.NewPostgresPasswordTokenRepository(db),
-		Codes:          infra.NewPostgresVerificationCodeRepository(db), Hasher: infra.Argon2PasswordHasher{}, Audit: f.audit,
-		Sessions: f.sessions, SystemUsers: f.systems, Organizations: organizations, AdminEmail: adminEmail,
+	f.svc.Service = app.NewService(app.Deps{Tx: db, Locker: db, Accounts: f.accounts, Hasher: infra.Argon2PasswordHasher{}})
+	f.svc.setUserActive = app.NewSetUserActiveUsecase(app.SetUserActiveDeps{
+		AccountRepository: f.accounts, OrganizationDirectoryPort: organizations, SessionRevokerPort: f.sessions,
+		ManagedSystemUsersPort: f.systems, AdminEmail: adminEmail,
+	})
+	f.svc.deleteUser = app.NewDeleteUserUsecase(app.DeleteUserDeps{
+		AccountRepository: f.accounts, OrganizationDirectoryPort: organizations, SessionRevokerPort: f.sessions,
+		ManagedSystemUsersPort: f.systems, PasswordHasherPort: infra.Argon2PasswordHasher{}, AdminEmail: adminEmail,
 	})
 	f.svc.listUsers = app.NewListUsersUsecase(app.ListUsersDeps{
 		AccountRepository: f.accounts, OrganizationDirectoryPort: organizations, AdminEmail: adminEmail,
@@ -305,6 +308,19 @@ type service struct {
 	signUp     *app.SignUpUsecase
 	signIn     *app.SignInUsecase
 	createUser *app.CreateUserUsecase
+
+	setUserActive *app.SetUserActiveUsecase
+	deleteUser    *app.DeleteUserUsecase
+}
+
+func (s service) SetActive(ctx context.Context, actor principal.Principal, id int64, active, force bool) (app.User, error) {
+	output, err := s.setUserActive.Run(ctx, app.SetUserActiveInput{Actor: actor, UserID: id, Active: active, Force: force})
+	return output.User, err
+}
+
+func (s service) Delete(ctx context.Context, actor principal.Principal, id int64, force bool) (app.User, error) {
+	output, err := s.deleteUser.Run(ctx, app.DeleteUserInput{Actor: actor, UserID: id, Force: force})
+	return output.User, err
 }
 
 func (s service) SignUp(ctx context.Context, email, password string) (*domain.Account, error) {

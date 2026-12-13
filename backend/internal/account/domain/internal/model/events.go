@@ -55,6 +55,29 @@ type CreatedByAdmin struct {
 	Link  PasswordToken
 }
 
+// Deactivated is an account an admin stopped, with what stopped with it in the other contexts
+// (ADR-023: recorded together).
+type Deactivated struct {
+	By value.ID
+	Change
+	RevokedSessions    int64
+	StoppedSystemUsers []string
+}
+
+// Reactivated is an account an admin let in again.
+type Reactivated struct {
+	By value.ID
+	Change
+}
+
+// Deleted is an account an admin removed for good, with what went with it in the other contexts.
+type Deleted struct {
+	By value.ID
+	Change
+	RevokedSessions    int64
+	DeletedSystemUsers []string
+}
+
 // SignedIn is a successful sign-in.
 type SignedIn struct {
 	Account value.ID
@@ -112,6 +135,9 @@ func (PasswordReset) accountEvent()            {}
 func (SignedUp) accountEvent()                 {}
 func (CreatedByAdmin) accountEvent()           {}
 func (SignedIn) accountEvent()                 {}
+func (Deactivated) accountEvent()              {}
+func (Reactivated) accountEvent()              {}
+func (Deleted) accountEvent()                  {}
 func (EmailVerified) accountEvent()            {}
 func (PasswordResetLinkIssued) accountEvent()  {}
 func (PasswordLinkOpened) accountEvent()       {}

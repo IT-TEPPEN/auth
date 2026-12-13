@@ -49,7 +49,7 @@ func (u *AssignOrganizationUsecase) Run(ctx context.Context, input AssignOrganiz
 		return AssignOrganizationOutput{}, err
 	}
 	var account *domain.Account
-	err = u.deps.AccountRepository.Update(ctx, id, func(a *domain.Account) error {
+	err = u.deps.AccountRepository.Update(ctx, id, func(ctx context.Context, a *domain.Account) error {
 		account = a
 		if err := checkChangeable(a); err != nil {
 			return err

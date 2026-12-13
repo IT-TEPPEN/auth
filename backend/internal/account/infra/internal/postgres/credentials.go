@@ -36,14 +36,6 @@ func (r *PostgresSignInAttemptRepository) RecentResults(ctx context.Context, ema
 	return pgx.CollectRows(rows, pgx.RowTo[bool])
 }
 
-type PostgresPasswordTokenRepository struct{ db *database.DB }
-
-var _ domain.PasswordTokenRepository = (*PostgresPasswordTokenRepository)(nil)
-
-func NewPostgresPasswordTokenRepository(db *database.DB) *PostgresPasswordTokenRepository {
-	return &PostgresPasswordTokenRepository{db: db}
-}
-
 func insertPasswordToken(ctx context.Context, db *database.DB, account domain.ID, t domain.PasswordToken) error {
 	_, err := db.Q(ctx).Exec(ctx,
 		`INSERT INTO password_tokens (token_hash, user_id, purpose, expires_at) VALUES ($1, $2, $3, $4)`,
@@ -56,20 +48,6 @@ func deletePasswordToken(ctx context.Context, db *database.DB, t domain.Password
 	return err
 }
 
-func (r *PostgresPasswordTokenRepository) DeleteAll(ctx context.Context, account domain.ID) (err error) {
-	defer derrors.Wrap(&err, "account.PostgresPasswordTokenRepository.DeleteAll")
-	_, err = r.db.Q(ctx).Exec(ctx, "DELETE FROM password_tokens WHERE user_id = $1", account.Int64())
-	return err
-}
-
-type PostgresVerificationCodeRepository struct{ db *database.DB }
-
-var _ domain.VerificationCodeRepository = (*PostgresVerificationCodeRepository)(nil)
-
-func NewPostgresVerificationCodeRepository(db *database.DB) *PostgresVerificationCodeRepository {
-	return &PostgresVerificationCodeRepository{db: db}
-}
-
 // saveVerificationCode replaces the account's code.
 func saveVerificationCode(ctx context.Context, db *database.DB, account domain.ID, c domain.VerificationCode) error {
 	_, err := db.Q(ctx).Exec(ctx,
@@ -80,8 +58,11 @@ func saveVerificationCode(ctx context.Context, db *database.DB, account domain.I
 	return err
 }
 
-func (r *PostgresVerificationCodeRepository) Delete(ctx context.Context, account domain.ID) (err error) {
-	defer derrors.Wrap(&err, "account.PostgresVerificationCodeRepository.Delete")
-	_, err = r.db.Q(ctx).Exec(ctx, "DELETE FROM email_verification_codes WHERE user_id = $1", account.Int64())
+// deleteLinksAndCode removes what a deleted account no longer holds.
+func deleteLinksAndCode(ctx context.Context, db *database.DB, account domain.ID) error {
+	if _, err := db.Q(ctx).Exec(ctx, "DELETE FROM password_tokens WHERE user_id = $1", account.Int64()); err != nil {
+		return err
+	}
+	_, err := db.Q(ctx).Exec(ctx, "DELETE FROM email_verification_codes WHERE user_id = $1", account.Int64())
 	return err
 }

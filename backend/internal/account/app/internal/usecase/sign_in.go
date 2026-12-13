@@ -58,7 +58,7 @@ func (u *SignInUsecase) Run(ctx context.Context, input SignInInput) (_ SignInOut
 	if a == nil {
 		return SignInOutput{}, u.fail(ctx, input.Email, origin, nil, domain.FailureEmailNotFound)
 	}
-	err = u.deps.AccountRepository.Update(ctx, a.ID(), func(a *domain.Account) error {
+	err = u.deps.AccountRepository.Update(ctx, a.ID(), func(ctx context.Context, a *domain.Account) error {
 		ok, rehash, err := u.deps.PasswordHasherPort.Verify(ctx, a.PasswordHash(), input.Password)
 		if err != nil {
 			return err
@@ -140,7 +140,7 @@ func (u *SignInUsecase) judgeFailures(ctx context.Context, a *domain.Account) er
 	if !verdict.Lock {
 		return nil
 	}
-	err = u.deps.AccountRepository.Update(ctx, a.ID(), func(a *domain.Account) error {
+	err = u.deps.AccountRepository.Update(ctx, a.ID(), func(ctx context.Context, a *domain.Account) error {
 		a.Lock(u.deps.Now())
 		return nil
 	})

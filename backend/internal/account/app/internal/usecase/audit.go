@@ -122,6 +122,22 @@ func AuditEventOf(event domain.Event) (audit.Event, error) {
 			Actor: audit.UserActor(e.By.Int64()), Action: actionCreate, Target: userTarget(&e.After), Result: audit.Success,
 			Details: map[string]any{"after": accountFields(&e.After)},
 		}, nil
+	case domain.Deactivated:
+		details := statusChange(e.Change)
+		if len(e.StoppedSystemUsers) > 0 {
+			details["deactivated_system_users"] = e.StoppedSystemUsers
+		}
+		details["revoked_sessions"] = e.RevokedSessions
+		return statusEvent(e.By, actionDeactivate, e.Change, details), nil
+	case domain.Reactivated:
+		return statusEvent(e.By, actionReactivate, e.Change, statusChange(e.Change)), nil
+	case domain.Deleted:
+		details := statusChange(e.Change)
+		details["revoked_sessions"] = e.RevokedSessions
+		if len(e.DeletedSystemUsers) > 0 {
+			details["deleted_system_users"] = e.DeletedSystemUsers
+		}
+		return statusEvent(e.By, actionDelete, e.Change, details), nil
 	case domain.SignedIn:
 		return audit.Event{
 			Actor: audit.UserActor(e.Account.Int64()), Action: actionSignIn, Target: userTargetID(e.Account), Result: audit.Success,
@@ -177,6 +193,20 @@ func verificationFailure(r domain.CheckResult) string {
 		return "code_mismatch"
 	}
 	return "code_reissued"
+}
+
+// statusChange is the details of a change of status: only the status, before and after.
+func statusChange(c domain.Change) map[string]any {
+	return map[string]any{
+		"before": map[string]any{"status": c.Before.Status().String()},
+		"after":  map[string]any{"status": c.After.Status().String()},
+	}
+}
+
+func statusEvent(by domain.ID, action string, c domain.Change, details map[string]any) audit.Event {
+	return audit.Event{
+		Actor: audit.UserActor(by.Int64()), Action: action, Target: userTarget(&c.After), Result: audit.Success, Details: details,
+	}
 }
 
 func changeEvent(actor audit.Actor, action string, c domain.Change) audit.Event {

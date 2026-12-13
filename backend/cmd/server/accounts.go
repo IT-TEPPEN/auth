@@ -15,15 +15,15 @@ type accountUsecases struct {
 
 // accountPorts are what the account use cases are built from; Service shares them until it is split.
 type accountPorts struct {
-	accounts       *accountinfra.PostgresAccountRepository
-	attempts       *accountinfra.PostgresSignInAttemptRepository
-	passwordTokens *accountinfra.PostgresPasswordTokenRepository
-	codes          *accountinfra.PostgresVerificationCodeRepository
-	hasher         accountapp.PasswordHasherPort
-	notifier       accountapp.NotifierPort
-	auditLog       accountapp.AuditLogPort
-	organizations  accountapp.OrganizationDirectoryPort
-	adminEmail     string
+	accounts      *accountinfra.PostgresAccountRepository
+	attempts      *accountinfra.PostgresSignInAttemptRepository
+	hasher        accountapp.PasswordHasherPort
+	notifier      accountapp.NotifierPort
+	auditLog      accountapp.AuditLogPort
+	organizations accountapp.OrganizationDirectoryPort
+	sessions      accountapp.SessionRevokerPort
+	systemUsers   accountapp.ManagedSystemUsersPort
+	adminEmail    string
 	// apHost is the host used in email links (AP_HOST).
 	apHost string
 }
@@ -80,6 +80,14 @@ func newAccountUsecases(p accountPorts) accountUsecases {
 			}),
 			CreateUserUsecase: accountapp.NewCreateUserUsecase(accountapp.CreateUserDeps{
 				AccountRepository: accounts, PasswordHasherPort: p.hasher, NotifierPort: p.notifier, APHost: p.apHost,
+			}),
+			SetUserActiveUsecase: accountapp.NewSetUserActiveUsecase(accountapp.SetUserActiveDeps{
+				AccountRepository: accounts, OrganizationDirectoryPort: organizations, SessionRevokerPort: p.sessions,
+				ManagedSystemUsersPort: p.systemUsers, AdminEmail: adminEmail,
+			}),
+			DeleteUserUsecase: accountapp.NewDeleteUserUsecase(accountapp.DeleteUserDeps{
+				AccountRepository: accounts, OrganizationDirectoryPort: organizations, SessionRevokerPort: p.sessions,
+				ManagedSystemUsersPort: p.systemUsers, PasswordHasherPort: p.hasher, AdminEmail: adminEmail,
 			}),
 		},
 		listAccountsByIDUsecase: accountapp.NewListAccountsByIDUsecase(accountapp.ListAccountsByIDDeps{AccountRepository: accounts}),

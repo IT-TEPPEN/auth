@@ -187,7 +187,7 @@ func (r *PostgresAccountRepository) Save(ctx context.Context, a *domain.Account)
 	return r.save(ctx, a)
 }
 
-func (r *PostgresAccountRepository) Update(ctx context.Context, id domain.ID, change func(*domain.Account) error) (err error) {
+func (r *PostgresAccountRepository) Update(ctx context.Context, id domain.ID, change func(context.Context, *domain.Account) error) (err error) {
 	defer derrors.Wrap(&err, "account.PostgresAccountRepository.Update")
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
 		// The account is read after the lock, by a second statement: one statement that locks the users
@@ -204,7 +204,7 @@ func (r *PostgresAccountRepository) Update(ctx context.Context, id domain.ID, ch
 			return err
 		}
 		loaded := accountRow(a)
-		if err := change(a); err != nil {
+		if err := change(ctx, a); err != nil {
 			return err
 		}
 		// Events about the account's links and code leave its row as it was; apply writes them.
@@ -245,6 +245,8 @@ func accountRow(a *domain.Account) domain.AccountSnapshot {
 // apply writes what an event changes outside the users and user_profiles rows.
 func (r *PostgresAccountRepository) apply(ctx context.Context, account domain.ID, event domain.Event) error {
 	switch e := event.(type) {
+	case domain.Deleted:
+		return deleteLinksAndCode(ctx, r.db, account)
 	case domain.CreatedByAdmin:
 		return insertPasswordToken(ctx, r.db, account, e.Link)
 	case domain.PasswordResetLinkIssued:

@@ -39,7 +39,7 @@ func (u *UpdatePasswordUsecase) Run(ctx context.Context, input UpdatePasswordInp
 	if err != nil || input.Current == nil {
 		return ErrWrongCurrentPassword
 	}
-	err = u.deps.AccountRepository.Update(ctx, id, func(a *domain.Account) error {
+	err = u.deps.AccountRepository.Update(ctx, id, func(ctx context.Context, a *domain.Account) error {
 		if ok, _, err := u.deps.PasswordHasherPort.Verify(ctx, a.PasswordHash(), *input.Current); err != nil || !ok {
 			return errIncorrectPassword
 		}

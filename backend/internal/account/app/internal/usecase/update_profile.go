@@ -43,7 +43,7 @@ func (u *UpdateProfileUsecase) Run(ctx context.Context, input UpdateProfileInput
 		return UpdateProfileOutput{}, err
 	}
 	var account *domain.Account
-	err = u.deps.AccountRepository.Update(ctx, id, func(a *domain.Account) error {
+	err = u.deps.AccountRepository.Update(ctx, id, func(ctx context.Context, a *domain.Account) error {
 		account = a
 		if err := checkUser(a); err != nil {
 			return err

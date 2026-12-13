@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"strings"
 
 	"github.com/IT-TEPPEN/auth/internal/account/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/account/domain"
@@ -74,4 +75,9 @@ func usersOf(ctx context.Context, organizations port.OrganizationDirectoryPort, 
 		users = append(users, u)
 	}
 	return users, nil
+}
+
+// isStartupAdmin tells the admin of APP_ADMIN_EMAIL, who always stays, so that an admin remains.
+func isStartupAdmin(a *domain.Account, adminEmail string) bool {
+	return adminEmail != "" && strings.EqualFold(a.Email().String(), adminEmail)
 }

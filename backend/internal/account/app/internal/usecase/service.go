@@ -4,7 +4,6 @@ package usecase
 
 import (
 	"context"
-	"time"
 
 	"github.com/IT-TEPPEN/auth/internal/account/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/account/domain"
@@ -12,28 +11,15 @@ import (
 )
 
 type Deps struct {
-	Tx             port.Transactor
-	Locker         port.Locker
-	Accounts       domain.AccountRepository
-	PasswordTokens domain.PasswordTokenRepository
-	Codes          domain.VerificationCodeRepository
-	Hasher         port.PasswordHasherPort
-	Audit          port.AuditLogPort
-	Organizations  port.OrganizationDirectoryPort
-	Sessions       port.SessionRevokerPort
-	SystemUsers    port.ManagedSystemUsersPort
-	// AdminEmail (APP_ADMIN_EMAIL) is left out of user lists, as in the Python version.
-	AdminEmail string
-	// Now defaults to time.Now; tests replace it.
-	Now func() time.Time
+	Tx       port.Transactor
+	Locker   port.Locker
+	Accounts domain.AccountRepository
+	Hasher   port.PasswordHasherPort
 }
 
 type Service struct{ d Deps }
 
 func NewService(d Deps) *Service {
-	if d.Now == nil {
-		d.Now = time.Now
-	}
 	return &Service{d: d}
 }
 
