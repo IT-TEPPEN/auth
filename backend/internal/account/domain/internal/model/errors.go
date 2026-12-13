@@ -13,3 +13,6 @@ var (
 	// ErrNoProfile: the operation needs a registered profile (the Python version keeps these on the profile).
 	ErrNoProfile = errors.New("ユーザー情報が登録されていません")
 )
+
+// ErrAccountNotFound is returned by the repository when the account to change does not exist.
+var ErrAccountNotFound = errors.New("アカウントが見つかりません")

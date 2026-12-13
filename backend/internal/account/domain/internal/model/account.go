@@ -16,6 +16,7 @@ type Account struct {
 	activity   activity
 	admin      bool
 	profile    *value.Profile // nil until the profile is registered
+	events     []Event
 }
 
 type credential struct {
@@ -72,6 +73,17 @@ func NewAdmin(id value.ID, email value.Email, hash value.PasswordHash) (*Account
 }
 
 func (a *Account) ID() value.ID { return a.id }
+
+// Events are the changes made since the account was loaded or created.
+func (a *Account) Events() []Event { return a.events }
+
+func (a *Account) copy() Account {
+	c := *a
+	c.events = nil
+	return c
+}
+
+func (a *Account) changeFrom(before Account) Change { return Change{Before: before, After: a.copy()} }
 
 func (a *Account) Email() value.Email { return a.credential.email }
 
@@ -143,10 +155,33 @@ func (a *Account) Reactivate() bool {
 	return true
 }
 
-func (a *Account) VerifyEmail() { a.credential.emailVerified = true }
+func (a *Account) VerifyEmail(by value.ID) {
+	before := a.copy()
+	a.credential.emailVerified = true
+	a.events = append(a.events, EmailVerified{By: by, Change: a.changeFrom(before)})
+}
 
-// ChangePassword also unlocks the account (unlock by password reset).
-func (a *Account) ChangePassword(hash value.PasswordHash) error {
+// ChangePassword also unlocks the account.
+func (a *Account) ChangePassword(by value.ID, hash value.PasswordHash) error {
+	before := a.copy()
+	if err := a.setPassword(hash); err != nil {
+		return err
+	}
+	a.events = append(a.events, PasswordChanged{By: by, Change: a.changeFrom(before)})
+	return nil
+}
+
+// ResetPassword is ChangePassword through an emailed link: it unlocks the account too.
+func (a *Account) ResetPassword(hash value.PasswordHash) error {
+	before := a.copy()
+	if err := a.setPassword(hash); err != nil {
+		return err
+	}
+	a.events = append(a.events, PasswordReset{Change: a.changeFrom(before)})
+	return nil
+}
+
+func (a *Account) setPassword(hash value.PasswordHash) error {
 	if hash.IsZero() {
 		return value.ErrInvalidPasswordHash
 	}
@@ -165,12 +200,14 @@ func (a *Account) Rehash(hash value.PasswordHash) error {
 }
 
 func (a *Account) Lock(now time.Time) {
+	before := a.copy()
 	a.lock = lockState{locked: true, lockedAt: &now}
+	a.events = append(a.events, LockedByFailures{Change: a.changeFrom(before)})
 }
 
 // AddAdminProfile turns an account without a profile into the admin (startup only).
 func (a *Account) AddAdminProfile() error {
-	if err := a.RegisterProfile(value.AdminProfile()); err != nil {
+	if err := a.registerProfile(value.AdminProfile()); err != nil {
 		return err
 	}
 	a.admin = true
@@ -178,7 +215,16 @@ func (a *Account) AddAdminProfile() error {
 }
 
 // RegisterProfile adds the profile after sign-up. It belongs to no organization yet.
-func (a *Account) RegisterProfile(p *value.Profile) error {
+func (a *Account) RegisterProfile(by value.ID, p *value.Profile) error {
+	before := a.copy()
+	if err := a.registerProfile(p); err != nil {
+		return err
+	}
+	a.events = append(a.events, ProfileRegistered{By: by, Change: a.changeFrom(before)})
+	return nil
+}
+
+func (a *Account) registerProfile(p *value.Profile) error {
 	if a.profile != nil {
 		return ErrProfileExists
 	}
@@ -187,34 +233,42 @@ func (a *Account) RegisterProfile(p *value.Profile) error {
 }
 
 // UpdateProfile replaces the profile but keeps the organization.
-func (a *Account) UpdateProfile(p *value.Profile) error {
+func (a *Account) UpdateProfile(by value.ID, p *value.Profile) error {
 	if a.profile == nil {
 		return ErrNoProfile
 	}
+	before := a.copy()
 	a.profile = p.WithOrganization(a.profile.OrganizationID())
+	a.events = append(a.events, ProfileUpdated{By: by, Change: a.changeFrom(before)})
 	return nil
 }
 
-func (a *Account) SetAdmin(admin bool) error {
+func (a *Account) SetAdmin(by value.ID, admin bool) error {
 	if a.profile == nil {
 		return ErrNoProfile
 	}
+	before := a.copy()
 	a.admin = admin
+	a.events = append(a.events, AdminSet{By: by, Change: a.changeFrom(before)})
 	return nil
 }
 
-func (a *Account) AssignOrganization(id value.OrganizationID) error {
+func (a *Account) AssignOrganization(by value.ID, id value.OrganizationID) error {
 	if a.profile == nil {
 		return ErrNoProfile
 	}
+	before := a.copy()
 	a.profile = a.profile.WithOrganization(&id)
+	a.events = append(a.events, OrganizationAssigned{By: by, Change: a.changeFrom(before)})
 	return nil
 }
 
-func (a *Account) UnassignOrganization() error {
+func (a *Account) UnassignOrganization(by value.ID) error {
 	if a.profile == nil {
 		return ErrNoProfile
 	}
+	before := a.copy()
 	a.profile = a.profile.WithOrganization(nil)
+	a.events = append(a.events, OrganizationUnassigned{By: by, Change: a.changeFrom(before)})
 	return nil
 }

@@ -63,7 +63,7 @@ func TestEntitiesRejectZeroValues(t *testing.T) {
 		t.Error("NewPasswordToken: 用途がゼロ値でも作れました")
 	}
 	a, _ := SignUp(id(1), email, hash("old"))
-	if err := a.ChangePassword(value.PasswordHash{}); !errors.Is(err, value.ErrInvalidPasswordHash) {
+	if err := a.ChangePassword(id(1), value.PasswordHash{}); !errors.Is(err, value.ErrInvalidPasswordHash) {
 		t.Errorf("ChangePassword: err = %v", err)
 	}
 	if err := a.Rehash(value.PasswordHash{}); !errors.Is(err, value.ErrInvalidPasswordHash) {
@@ -115,7 +115,7 @@ func TestChangePasswordUnlocks(t *testing.T) {
 		t.Fatal("ロックしたのにサインインできます")
 	}
 
-	if err := a.ChangePassword(hash("new")); err != nil {
+	if err := a.ChangePassword(id(1), hash("new")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -185,34 +185,34 @@ func TestProfileOperations(t *testing.T) {
 	org := value.RestoreOrganizationID(5)
 
 	for name, op := range map[string]func() error{
-		"UpdateProfile":        func() error { return a.UpdateProfile(p) },
-		"SetAdmin":             func() error { return a.SetAdmin(true) },
-		"AssignOrganization":   func() error { return a.AssignOrganization(org) },
-		"UnassignOrganization": func() error { return a.UnassignOrganization() },
+		"UpdateProfile":        func() error { return a.UpdateProfile(id(9), p) },
+		"SetAdmin":             func() error { return a.SetAdmin(id(9), true) },
+		"AssignOrganization":   func() error { return a.AssignOrganization(id(9), org) },
+		"UnassignOrganization": func() error { return a.UnassignOrganization(id(9)) },
 	} {
 		if err := op(); !errors.Is(err, ErrNoProfile) {
 			t.Errorf("%s without a profile: %v", name, err)
 		}
 	}
 
-	if err := a.RegisterProfile(p); err != nil {
+	if err := a.RegisterProfile(id(1), p); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.RegisterProfile(p); !errors.Is(err, ErrProfileExists) {
+	if err := a.RegisterProfile(id(1), p); !errors.Is(err, ErrProfileExists) {
 		t.Errorf("second RegisterProfile: %v", err)
 	}
-	if err := a.AssignOrganization(org); err != nil || *a.Profile().OrganizationID() != org {
+	if err := a.AssignOrganization(id(9), org); err != nil || *a.Profile().OrganizationID() != org {
 		t.Errorf("AssignOrganization: %v", err)
 	}
 	newLast := "佐藤"
 	p2, _ := value.NewProfile(value.ProfileInput{EmployeeNum: &num, LastName: &newLast, FirstName: &first})
-	if err := a.UpdateProfile(p2); err != nil || a.Profile().LastName().String() != "佐藤" || *a.Profile().OrganizationID() != org {
+	if err := a.UpdateProfile(id(1), p2); err != nil || a.Profile().LastName().String() != "佐藤" || *a.Profile().OrganizationID() != org {
 		t.Errorf("UpdateProfile must keep the organization: %v", err)
 	}
-	if err := a.UnassignOrganization(); err != nil || a.Profile().OrganizationID() != nil {
+	if err := a.UnassignOrganization(id(9)); err != nil || a.Profile().OrganizationID() != nil {
 		t.Errorf("UnassignOrganization: %v", err)
 	}
-	if err := a.SetAdmin(true); err != nil || !a.IsAdmin() {
+	if err := a.SetAdmin(id(9), true); err != nil || !a.IsAdmin() {
 		t.Errorf("SetAdmin: %v", err)
 	}
 }
@@ -292,5 +292,57 @@ func TestDelete(t *testing.T) {
 	}
 	if restored := RestoreAccount(a.Snapshot()); !restored.IsDeleted() || !restored.DeletedAt().Equal(now) {
 		t.Error("削除が保存されません")
+	}
+}
+
+func TestChangesRecordEvents(t *testing.T) {
+	num, last, first := "A001", "山田", "太郎"
+	p, err := value.NewProfile(value.ProfileInput{EmployeeNum: &num, LastName: &last, FirstName: &first})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, _ := SignUp(id(1), mustEmail(t, "a@example.com"), hash("h"))
+	org := value.RestoreOrganizationID(5)
+	admin := id(9)
+
+	steps := []struct {
+		change func() error
+		want   func(Change) Event
+	}{
+		{func() error { return a.RegisterProfile(id(1), p) }, func(c Change) Event { return ProfileRegistered{By: id(1), Change: c} }},
+		{func() error { return a.UpdateProfile(id(1), p) }, func(c Change) Event { return ProfileUpdated{By: id(1), Change: c} }},
+		{func() error { return a.SetAdmin(admin, true) }, func(c Change) Event { return AdminSet{By: admin, Change: c} }},
+		{func() error { return a.AssignOrganization(admin, org) }, func(c Change) Event { return OrganizationAssigned{By: admin, Change: c} }},
+		{func() error { return a.UnassignOrganization(admin) }, func(c Change) Event { return OrganizationUnassigned{By: admin, Change: c} }},
+		{func() error { a.VerifyEmail(id(1)); return nil }, func(c Change) Event { return EmailVerified{By: id(1), Change: c} }},
+		{func() error { a.Lock(time.Unix(100, 0)); return nil }, func(c Change) Event { return LockedByFailures{Change: c} }},
+		{func() error { return a.ResetPassword(hash("reset")) }, func(c Change) Event { return PasswordReset{Change: c} }},
+		{func() error { return a.ChangePassword(id(1), hash("new")) }, func(c Change) Event { return PasswordChanged{By: id(1), Change: c} }},
+	}
+	for i, step := range steps {
+		before := a.copy()
+		if err := step.change(); err != nil {
+			t.Fatalf("step %d: %v", i, err)
+		}
+		events := a.Events()
+		if len(events) != i+1 {
+			t.Fatalf("step %d: %d events", i, len(events))
+		}
+		if want := step.want(Change{Before: before, After: a.copy()}); !reflect.DeepEqual(events[i], want) {
+			t.Errorf("step %d: event = %+v, want %+v", i, events[i], want)
+		}
+	}
+}
+
+func TestStartupChangesRecordNoEvent(t *testing.T) {
+	a, _ := SignUp(id(1), mustEmail(t, "admin@example.com"), hash("h"))
+	if err := a.AddAdminProfile(); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Rehash(hash("new")); err != nil {
+		t.Fatal(err)
+	}
+	if len(a.Events()) != 0 {
+		t.Errorf("events = %+v", a.Events())
 	}
 }

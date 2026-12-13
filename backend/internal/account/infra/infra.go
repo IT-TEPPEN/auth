@@ -17,9 +17,12 @@ type (
 	SignInAttempts    = postgres.SignInAttempts
 	PasswordTokens    = postgres.PasswordTokens
 	VerificationCodes = postgres.VerificationCodes
+	AuditLogWriter    = postgres.AuditLogWriter
 )
 
-func NewAccounts(db *database.DB) *Accounts { return postgres.NewAccounts(db) }
+func NewAccounts(db *database.DB, auditLog AuditLogWriter) *Accounts {
+	return postgres.NewAccounts(db, auditLog)
+}
 
 func NewSignInAttempts(db *database.DB) *SignInAttempts { return postgres.NewSignInAttempts(db) }
 
