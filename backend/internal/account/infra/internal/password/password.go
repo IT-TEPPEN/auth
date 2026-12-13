@@ -115,13 +115,13 @@ func verifyLegacy(encoded, password string) (bool, error) {
 	return subtle.ConstantTimeCompare(got[:], want) == 1, nil
 }
 
-type Hasher struct{}
+type Argon2PasswordHasher struct{}
 
-var _ app.PasswordHasher = Hasher{}
+var _ app.PasswordHasherPort = Argon2PasswordHasher{}
 
 // argon2 cannot be interrupted, so ctx is only checked before hashing.
-func (Hasher) Hash(ctx context.Context, p domain.Password) (_ domain.PasswordHash, err error) {
-	defer derrors.Wrap(&err, "account.Hasher.Hash")
+func (Argon2PasswordHasher) Hash(ctx context.Context, p domain.Password) (_ domain.PasswordHash, err error) {
+	defer derrors.Wrap(&err, "account.Argon2PasswordHasher.Hash")
 	if err := ctx.Err(); err != nil {
 		return domain.PasswordHash{}, err
 	}
@@ -132,8 +132,8 @@ func (Hasher) Hash(ctx context.Context, p domain.Password) (_ domain.PasswordHas
 	return domain.NewPasswordHash(h)
 }
 
-func (Hasher) Verify(ctx context.Context, hash domain.PasswordHash, plain string) (ok, needsRehash bool, err error) {
-	defer derrors.Wrap(&err, "account.Hasher.Verify")
+func (Argon2PasswordHasher) Verify(ctx context.Context, hash domain.PasswordHash, plain string) (ok, needsRehash bool, err error) {
+	defer derrors.Wrap(&err, "account.Argon2PasswordHasher.Verify")
 	if err := ctx.Err(); err != nil {
 		return false, false, err
 	}

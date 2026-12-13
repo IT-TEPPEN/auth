@@ -20,15 +20,6 @@ ADR-007 の「名前の付け方」に合わせて、今の名前をどう変え
 ## account
 
 ```
- domain   Repository             → AccountRepository
-          SignInAttempts         → SignInAttemptRepository
-          PasswordTokens         → PasswordTokenRepository
-          VerificationCodes      → VerificationCodeRepository
- port     PasswordHasher         → PasswordHasherPort
-          Notifier               → NotifierPort
-          SessionRevoker         → SessionRevokerPort
-          SystemUsers            → ManagedSystemUsersPort（要相談：管理しているシステムユーザーを調べて止める口）
-          OrganizationDirectory  → OrganizationDirectoryPort
  Deps     Accounts               → AccountRepository
           Attempts               → SignInAttemptRepository
           PasswordTokens         → PasswordTokenRepository
@@ -38,12 +29,6 @@ ADR-007 の「名前の付け方」に合わせて、今の名前をどう変え
           Organizations          → OrganizationDirectoryPort
           Sessions               → SessionRevokerPort
           SystemUsers            → ManagedSystemUsersPort
- infra    postgres.Accounts          → PostgresAccountRepository
-          postgres.SignInAttempts    → PostgresSignInAttemptRepository
-          postgres.PasswordTokens    → PostgresPasswordTokenRepository
-          postgres.VerificationCodes → PostgresVerificationCodeRepository
-          password.Hasher            → Argon2PasswordHasher
-          mail.MailNotifier          → MailNotifier（そのまま）
 ```
 
 ## audit

@@ -30,14 +30,14 @@ Go では、エラーを「どの層で起きたか」で型に分けること�
 infra のアダプター（`infra/internal/*`）とユースケース（`app/internal/usecase`）の公開メソッドは、最初の文で操作名を付ける。
 
 ```go
-func (r *Accounts) FindByID(ctx context.Context, id domain.ID) (_ *domain.Account, err error) {
-	defer derrors.Wrap(&err, "account.Accounts.FindByID")
+func (r *PostgresSiteRepository) Create(ctx context.Context, site *domain.Site) (err error) {
+	defer derrors.Wrap(&err, "site.PostgresSiteRepository.Create")
 ```
 
 - 操作名は `<コンテキスト>.<型>.<メソッド>`。引数は入れない（メールアドレスやトークンがログに出ないように）。
 - 原因は `%w` で鎖に残るので、`errors.Is` / `errors.As` はそのまま使える。
 - ログの 1 行で、ユースケースから元のエラーまで分かる。
-  - 例: `account.Service.SignIn: account.SignInAttempts.Record: ERROR: ...`
+  - 例: `site.AddSiteUsecase.Run: site.PostgresSiteRepository.Create: ERROR: ...`
 - `derrors`（`platform/derrors`）は golang.org/x/pkgsite の `internal/derrors` と同じ形。
 - archtest が、対象のメソッドが `defer derrors.Wrap(&err, ...)` で始まっていることを確かめる。
 

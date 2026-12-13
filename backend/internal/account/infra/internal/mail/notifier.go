@@ -11,7 +11,7 @@ import (
 
 type MailNotifier struct{ sender platformmail.Sender }
 
-var _ app.Notifier = (*MailNotifier)(nil)
+var _ app.NotifierPort = (*MailNotifier)(nil)
 
 func NewMailNotifier(sender platformmail.Sender) *MailNotifier {
 	return &MailNotifier{sender: sender}

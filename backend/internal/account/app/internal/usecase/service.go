@@ -18,16 +18,16 @@ import (
 type Deps struct {
 	Tx             port.Transactor
 	Locker         port.Locker
-	Accounts       domain.Repository
-	Attempts       domain.SignInAttempts
-	PasswordTokens domain.PasswordTokens
-	Codes          domain.VerificationCodes
-	Hasher         port.PasswordHasher
-	Notifier       port.Notifier
+	Accounts       domain.AccountRepository
+	Attempts       domain.SignInAttemptRepository
+	PasswordTokens domain.PasswordTokenRepository
+	Codes          domain.VerificationCodeRepository
+	Hasher         port.PasswordHasherPort
+	Notifier       port.NotifierPort
 	Audit          port.AuditLog
-	Organizations  port.OrganizationDirectory
-	Sessions       port.SessionRevoker
-	SystemUsers    port.SystemUsers
+	Organizations  port.OrganizationDirectoryPort
+	Sessions       port.SessionRevokerPort
+	SystemUsers    port.ManagedSystemUsersPort
 	// AdminEmail (APP_ADMIN_EMAIL) is left out of user lists, as in the Python version.
 	AdminEmail string
 	// APHost is the host used in email links (AP_HOST).
