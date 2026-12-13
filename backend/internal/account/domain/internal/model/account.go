@@ -2,6 +2,7 @@ package model
 
 import (
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/IT-TEPPEN/auth/internal/account/domain/internal/value"
@@ -16,7 +17,11 @@ type Account struct {
 	activity   activity
 	admin      bool
 	profile    *value.Profile // nil until the profile is registered
-	events     []Event
+	// verificationCode is the code mailed to confirm the address; nil until one is issued.
+	verificationCode *value.VerificationCode
+	// passwordLinks are the links mailed (or handed out) to set the password.
+	passwordLinks []PasswordToken
+	events        []Event
 }
 
 type credential struct {
@@ -155,10 +160,95 @@ func (a *Account) Reactivate() bool {
 	return true
 }
 
-func (a *Account) VerifyEmail(by value.ID) {
-	before := a.copy()
-	a.credential.emailVerified = true
-	a.events = append(a.events, EmailVerified{By: by, Change: a.changeFrom(before)})
+// IssueVerificationCode replaces the code to be mailed to the account's address.
+func (a *Account) IssueVerificationCode(by value.ID, code value.SixDigitCode, now time.Time) error {
+	c, err := value.NewVerificationCode(code, now)
+	if err != nil {
+		return err
+	}
+	a.verificationCode = &c
+	a.events = append(a.events, VerificationCodeReplaced{By: by, Account: a.id, Code: c})
+	return nil
+}
+
+// VerifyEmail checks the input against the account's code and tells how it went: a mistake is not
+// an error, because it is kept (counted, and recorded). After too many mistakes the code is
+// reissued as reissue.
+func (a *Account) VerifyEmail(by value.ID, input *string, now time.Time, reissue value.SixDigitCode) (value.CheckResult, error) {
+	if a.verificationCode == nil {
+		return value.CheckResult{}, ErrNoVerificationCode
+	}
+	result, code := a.verificationCode.Check(input, now)
+	switch result {
+	case value.CodeVerified:
+		before := a.copy()
+		a.credential.emailVerified = true
+		a.events = append(a.events, EmailVerified{By: by, Change: a.changeFrom(before)})
+		return result, nil
+	case value.CodeMissing:
+		a.events = append(a.events, EmailVerificationFailed{By: by, Account: a.id, Result: result})
+		return result, nil
+	case value.CodeReissue:
+		code = code.Reissued(reissue, now)
+	}
+	a.verificationCode = &code
+	a.events = append(a.events, EmailVerificationFailed{By: by, Account: a.id, Result: result, Code: &code})
+	return result, nil
+}
+
+// PasswordLink returns the account's link for secret while it works: the account is active and the
+// link unexpired and of one of the purposes.
+func (a *Account) PasswordLink(secret value.TokenSecret, now time.Time, purposes ...value.PasswordTokenPurpose) (PasswordToken, bool) {
+	if !a.IsActive() {
+		return PasswordToken{}, false
+	}
+	for _, link := range a.passwordLinks {
+		if link.works(secret, now, purposes) {
+			return link, true
+		}
+	}
+	return PasswordToken{}, false
+}
+
+// RequestPasswordReset issues a reset link identified by secret.
+func (a *Account) RequestPasswordReset(secret value.TokenSecret, now time.Time) error {
+	if !a.IsActive() {
+		return ErrDeactivated
+	}
+	link, err := NewPasswordToken(secret, value.PurposeResetPassword, now)
+	if err != nil {
+		return err
+	}
+	a.passwordLinks = append(slices.Clip(a.passwordLinks), link)
+	a.events = append(a.events, PasswordResetLinkIssued{Account: a.id, Link: link})
+	return nil
+}
+
+// OpenPasswordLink uses up the link from an email identified by used, and issues in its place the
+// link identified by next, which sets the password.
+func (a *Account) OpenPasswordLink(used, next value.TokenSecret, now time.Time) error {
+	link, ok := a.PasswordLink(used, now, value.LinkPurposes()...)
+	if !ok {
+		return ErrPasswordTokenNotFound
+	}
+	nextLink, err := NewPasswordToken(next, value.PurposeSetNewPassword, now)
+	if err != nil {
+		return err
+	}
+	a.passwordLinks = append(a.withoutLink(link), nextLink)
+	a.events = append(a.events, PasswordLinkOpened{Account: a.id, Used: link, Next: nextLink})
+	return nil
+}
+
+// withoutLink returns a new slice, so that copies made before keep their links.
+func (a *Account) withoutLink(link PasswordToken) []PasswordToken {
+	links := make([]PasswordToken, 0, len(a.passwordLinks))
+	for _, l := range a.passwordLinks {
+		if l.digest != link.digest {
+			links = append(links, l)
+		}
+	}
+	return links
 }
 
 // ChangePassword also unlocks the account.
@@ -171,13 +261,20 @@ func (a *Account) ChangePassword(by value.ID, hash value.PasswordHash) error {
 	return nil
 }
 
-// ResetPassword is ChangePassword through an emailed link: it unlocks the account too.
-func (a *Account) ResetPassword(hash value.PasswordHash) error {
+// ResetPassword is ChangePassword through the link identified by secret, which OpenPasswordLink
+// issued. The link is used up.
+// It unlocks the account too.
+func (a *Account) ResetPassword(secret value.TokenSecret, hash value.PasswordHash, now time.Time) error {
+	link, ok := a.PasswordLink(secret, now, value.PurposeSetNewPassword)
+	if !ok {
+		return ErrPasswordTokenNotFound
+	}
 	before := a.copy()
 	if err := a.setPassword(hash); err != nil {
 		return err
 	}
-	a.events = append(a.events, PasswordReset{Change: a.changeFrom(before)})
+	a.passwordLinks = a.withoutLink(link)
+	a.events = append(a.events, PasswordReset{Change: a.changeFrom(before), Link: link})
 	return nil
 }
 

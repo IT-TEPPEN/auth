@@ -50,7 +50,6 @@ var namingPending = map[string]string{
 	"deps account.Deps.SystemUsers":    "docs/naming-migration.md の account で移る",
 	"deps account.Deps.Tx":             "docs/naming-migration.md の account で移る",
 	"holder account.Service.d":         "docs/naming-migration.md の account で移る",
-	"port account.AuditLog":            "docs/naming-migration.md の account で移る",
 	"port account.Locker":              "docs/naming-migration.md の account で移る",
 	"port account.Transactor":          "docs/naming-migration.md の account で移る",
 }

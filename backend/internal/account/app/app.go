@@ -15,7 +15,7 @@ type (
 	Locker                    = port.Locker
 	PasswordHasherPort        = port.PasswordHasherPort
 	NotifierPort              = port.NotifierPort
-	AuditLog                  = port.AuditLog
+	AuditLogPort              = port.AuditLogPort
 	OrganizationDirectoryPort = port.OrganizationDirectoryPort
 	SessionRevokerPort        = port.SessionRevokerPort
 	ManagedSystemUsersPort    = port.ManagedSystemUsersPort
@@ -73,6 +73,31 @@ type (
 	UnassignOrganizationUsecase = usecase.UnassignOrganizationUsecase
 	UnassignOrganizationDeps    = usecase.UnassignOrganizationDeps
 	UnassignOrganizationInput   = usecase.UnassignOrganizationInput
+
+	SendPasswordResetLinkUsecase = usecase.SendPasswordResetLinkUsecase
+	SendPasswordResetLinkDeps    = usecase.SendPasswordResetLinkDeps
+	SendPasswordResetLinkInput   = usecase.SendPasswordResetLinkInput
+
+	ExchangeResetCodeUsecase = usecase.ExchangeResetCodeUsecase
+	ExchangeResetCodeDeps    = usecase.ExchangeResetCodeDeps
+	ExchangeResetCodeInput   = usecase.ExchangeResetCodeInput
+	ExchangeResetCodeOutput  = usecase.ExchangeResetCodeOutput
+
+	ResetPasswordUsecase = usecase.ResetPasswordUsecase
+	ResetPasswordDeps    = usecase.ResetPasswordDeps
+	ResetPasswordInput   = usecase.ResetPasswordInput
+
+	UpdatePasswordUsecase = usecase.UpdatePasswordUsecase
+	UpdatePasswordDeps    = usecase.UpdatePasswordDeps
+	UpdatePasswordInput   = usecase.UpdatePasswordInput
+
+	SendVerificationCodeUsecase = usecase.SendVerificationCodeUsecase
+	SendVerificationCodeDeps    = usecase.SendVerificationCodeDeps
+	SendVerificationCodeInput   = usecase.SendVerificationCodeInput
+
+	VerifyEmailUsecase = usecase.VerifyEmailUsecase
+	VerifyEmailDeps    = usecase.VerifyEmailDeps
+	VerifyEmailInput   = usecase.VerifyEmailInput
 )
 
 func NewService(d Deps) *Service { return usecase.NewService(d) }
@@ -107,6 +132,30 @@ func NewAssignOrganizationUsecase(deps AssignOrganizationDeps) *AssignOrganizati
 
 func NewUnassignOrganizationUsecase(deps UnassignOrganizationDeps) *UnassignOrganizationUsecase {
 	return usecase.NewUnassignOrganizationUsecase(deps)
+}
+
+func NewSendPasswordResetLinkUsecase(deps SendPasswordResetLinkDeps) *SendPasswordResetLinkUsecase {
+	return usecase.NewSendPasswordResetLinkUsecase(deps)
+}
+
+func NewExchangeResetCodeUsecase(deps ExchangeResetCodeDeps) *ExchangeResetCodeUsecase {
+	return usecase.NewExchangeResetCodeUsecase(deps)
+}
+
+func NewResetPasswordUsecase(deps ResetPasswordDeps) *ResetPasswordUsecase {
+	return usecase.NewResetPasswordUsecase(deps)
+}
+
+func NewUpdatePasswordUsecase(deps UpdatePasswordDeps) *UpdatePasswordUsecase {
+	return usecase.NewUpdatePasswordUsecase(deps)
+}
+
+func NewSendVerificationCodeUsecase(deps SendVerificationCodeDeps) *SendVerificationCodeUsecase {
+	return usecase.NewSendVerificationCodeUsecase(deps)
+}
+
+func NewVerifyEmailUsecase(deps VerifyEmailDeps) *VerifyEmailUsecase {
+	return usecase.NewVerifyEmailUsecase(deps)
 }
 
 // AuditEventOf is the audit record of an account change; the repository writes it with the change.

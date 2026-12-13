@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -251,6 +252,24 @@ func newFixtureWithAdmin(t *testing.T, adminEmail string) fixture {
 		AccountRepository: f.accounts, OrganizationDirectoryPort: organizations,
 	})
 	f.svc.unassignOrganization = app.NewUnassignOrganizationUsecase(app.UnassignOrganizationDeps{AccountRepository: f.accounts})
+	f.svc.sendPasswordResetLink = app.NewSendPasswordResetLinkUsecase(app.SendPasswordResetLinkDeps{
+		AccountRepository: f.accounts, NotifierPort: f.mail, AuditLogPort: f.audit, APHost: "auth.example.com",
+	})
+	f.svc.exchangeResetCode = app.NewExchangeResetCodeUsecase(app.ExchangeResetCodeDeps{
+		AccountRepository: f.accounts,
+	})
+	f.svc.resetPassword = app.NewResetPasswordUsecase(app.ResetPasswordDeps{
+		AccountRepository: f.accounts, PasswordHasherPort: infra.Argon2PasswordHasher{},
+	})
+	f.svc.updatePassword = app.NewUpdatePasswordUsecase(app.UpdatePasswordDeps{
+		AccountRepository: f.accounts, PasswordHasherPort: infra.Argon2PasswordHasher{}, AuditLogPort: f.audit,
+	})
+	f.svc.sendVerificationCode = app.NewSendVerificationCodeUsecase(app.SendVerificationCodeDeps{
+		AccountRepository: f.accounts, NotifierPort: f.mail,
+	})
+	f.svc.verifyEmail = app.NewVerifyEmailUsecase(app.VerifyEmailDeps{
+		AccountRepository: f.accounts, NotifierPort: f.mail,
+	})
 	return f
 }
 
@@ -264,6 +283,38 @@ type service struct {
 	setAdmin             *app.SetAdminUsecase
 	assignOrganization   *app.AssignOrganizationUsecase
 	unassignOrganization *app.UnassignOrganizationUsecase
+
+	sendPasswordResetLink *app.SendPasswordResetLinkUsecase
+	exchangeResetCode     *app.ExchangeResetCodeUsecase
+	resetPassword         *app.ResetPasswordUsecase
+	updatePassword        *app.UpdatePasswordUsecase
+	sendVerificationCode  *app.SendVerificationCodeUsecase
+	verifyEmail           *app.VerifyEmailUsecase
+}
+
+func (s service) SendPasswordResetLink(ctx context.Context, email string) error {
+	return s.sendPasswordResetLink.Run(ctx, app.SendPasswordResetLinkInput{Email: email})
+}
+
+func (s service) ExchangeResetCode(ctx context.Context, code string) (string, time.Time, error) {
+	output, err := s.exchangeResetCode.Run(ctx, app.ExchangeResetCodeInput{Code: code})
+	return output.Token, output.ExpiresAt, err
+}
+
+func (s service) ResetPassword(ctx context.Context, token, password string) error {
+	return s.resetPassword.Run(ctx, app.ResetPasswordInput{Token: token, Password: password})
+}
+
+func (s service) UpdatePassword(ctx context.Context, actor principal.Principal, current, next *string) error {
+	return s.updatePassword.Run(ctx, app.UpdatePasswordInput{Actor: actor, Current: current, New: next})
+}
+
+func (s service) SendVerificationCode(ctx context.Context, actor principal.Principal) error {
+	return s.sendVerificationCode.Run(ctx, app.SendVerificationCodeInput{Actor: actor})
+}
+
+func (s service) VerifyEmail(ctx context.Context, actor principal.Principal, code *string) error {
+	return s.verifyEmail.Run(ctx, app.VerifyEmailInput{Actor: actor, Code: code})
 }
 
 func (s service) Users(ctx context.Context, input app.ListUsersInput) ([]app.User, error) {
@@ -821,5 +872,162 @@ func TestUserChangesAreRefused(t *testing.T) {
 	}
 	if u.Account.Profile().OrganizationID() != nil {
 		t.Errorf("organization = %v", *u.Account.Profile().OrganizationID())
+	}
+}
+
+// A link works once, even when two requests use it at the same time.
+func TestLinkWorksOnceUnderConcurrency(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	if _, err := f.svc.SignUp(ctx, "taro@example.com", "password-123"); err != nil {
+		t.Fatal(err)
+	}
+	for round := range 10 {
+		if err := f.svc.SendPasswordResetLink(ctx, "taro@example.com"); err != nil {
+			t.Fatal(err)
+		}
+		code := f.mail.linkCode(t)
+		tokens := make(chan string, 2)
+		var wg sync.WaitGroup
+		for range 2 {
+			wg.Go(func() {
+				if next, _, err := f.svc.ExchangeResetCode(ctx, code); err == nil {
+					tokens <- next
+				} else if !errors.Is(err, app.ErrPasswordTokenNotFound) {
+					t.Error(err)
+				}
+			})
+		}
+		wg.Wait()
+		close(tokens)
+		if len(tokens) != 1 {
+			t.Fatalf("round %d: %d exchanges succeeded", round, len(tokens))
+		}
+		next := <-tokens
+		errs := make(chan error, 2)
+		for i := range 2 {
+			wg.Go(func() { errs <- f.svc.ResetPassword(ctx, next, fmt.Sprintf("new-password-%d-%d", round, i)) })
+		}
+		wg.Wait()
+		close(errs)
+		succeeded := 0
+		for err := range errs {
+			switch {
+			case err == nil:
+				succeeded++
+			case !errors.Is(err, app.ErrPasswordTokenNotFound):
+				t.Error(err)
+			}
+		}
+		if succeeded != 1 {
+			t.Fatalf("round %d: %d resets succeeded", round, succeeded)
+		}
+	}
+}
+
+// After too many mistakes the code is replaced and mailed again; the old one no longer works.
+func TestVerifyEmailReissuesTheCode(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	a, err := f.svc.SignUp(ctx, "user@example.com", "right-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor := principaltest.User(a.ID().Int64(), false)
+	if err := f.svc.SendVerificationCode(ctx, actor); err != nil {
+		t.Fatal(err)
+	}
+	codeOf := func(i int) string {
+		body := f.mail.messages[i].Body()
+		return body[strings.Index(body, "[")+1 : strings.Index(body, "]")]
+	}
+	first := codeOf(0)
+	wrong := "000000"
+	if first == wrong {
+		wrong = "111111"
+	}
+	for range 2 {
+		if err := f.svc.VerifyEmail(ctx, actor, &wrong); !errors.Is(err, app.ErrVerificationCodeMismatch) {
+			t.Fatalf("mistake: %v", err)
+		}
+	}
+	if err := f.svc.VerifyEmail(ctx, actor, &wrong); !errors.Is(err, app.ErrVerificationCodeReissued) {
+		t.Fatalf("third mistake: %v", err)
+	}
+	if len(f.mail.messages) != 2 {
+		t.Fatalf("%d mails, want the new code mailed", len(f.mail.messages))
+	}
+	second := codeOf(1)
+	if second != first {
+		if err := f.svc.VerifyEmail(ctx, actor, &first); !errors.Is(err, app.ErrVerificationCodeMismatch) {
+			t.Errorf("old code: %v", err)
+		}
+	}
+	if err := f.svc.VerifyEmail(ctx, actor, &second); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestConcurrentMistakesAllCount(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	a, err := f.svc.SignUp(ctx, "user@example.com", "right-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor := principaltest.User(a.ID().Int64(), false)
+	if err := f.svc.SendVerificationCode(ctx, actor); err != nil {
+		t.Fatal(err)
+	}
+	body := f.mail.messages[0].Body()
+	wrong := "000000"
+	if body[strings.Index(body, "[")+1:strings.Index(body, "]")] == wrong {
+		wrong = "111111"
+	}
+	errs := make(chan error, 3)
+	var wg sync.WaitGroup
+	for range 3 {
+		wg.Go(func() { errs <- f.svc.VerifyEmail(ctx, actor, &wrong) })
+	}
+	wg.Wait()
+	close(errs)
+	reissued := 0
+	for err := range errs {
+		switch {
+		case errors.Is(err, app.ErrVerificationCodeReissued):
+			reissued++
+		case !errors.Is(err, app.ErrVerificationCodeMismatch):
+			t.Error(err)
+		}
+	}
+	if reissued != 1 {
+		t.Errorf("%d reissues after 3 concurrent mistakes, want 1", reissued)
+	}
+}
+
+func TestResetLinkAnswers(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	if _, err := f.svc.SignUp(ctx, "taro@example.com", "password-123"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.SendPasswordResetLink(ctx, "taro@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	code := f.mail.linkCode(t)
+	// The emailed code does not set the password; the link is answered before the (invalid) password.
+	if err := f.svc.ResetPassword(ctx, code, ""); !errors.Is(err, app.ErrPasswordTokenNotFound) {
+		t.Errorf("ResetPassword with the emailed code: %v", err)
+	}
+	before := time.Now()
+	next, expiresAt, err := f.svc.ExchangeResetCode(ctx, code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := expiresAt.Sub(before); d < 9*time.Minute || d > 11*time.Minute {
+		t.Errorf("the token expires in %v, want 10 minutes", d)
+	}
+	if err := f.svc.ResetPassword(ctx, next, "new-password-123"); err != nil {
+		t.Fatal(err)
 	}
 }

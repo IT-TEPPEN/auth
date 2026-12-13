@@ -13,8 +13,22 @@ type accountUsecases struct {
 	listAccountsByIDUsecase *accountapp.ListAccountsByIDUsecase
 }
 
-func newAccountUsecases(accounts *accountinfra.PostgresAccountRepository, organizations accountapp.OrganizationDirectoryPort,
-	adminEmail string) accountUsecases {
+// accountPorts are what the account use cases are built from; Service shares them until it is split.
+type accountPorts struct {
+	accounts       *accountinfra.PostgresAccountRepository
+	passwordTokens *accountinfra.PostgresPasswordTokenRepository
+	codes          *accountinfra.PostgresVerificationCodeRepository
+	hasher         accountapp.PasswordHasherPort
+	notifier       accountapp.NotifierPort
+	auditLog       accountapp.AuditLogPort
+	organizations  accountapp.OrganizationDirectoryPort
+	adminEmail     string
+	// apHost is the host used in email links (AP_HOST).
+	apHost string
+}
+
+func newAccountUsecases(p accountPorts) accountUsecases {
+	accounts, organizations, adminEmail := p.accounts, p.organizations, p.adminEmail
 	return accountUsecases{
 		httpUsecases: accounthttp.Usecases{
 			ListUsersUsecase: accountapp.NewListUsersUsecase(accountapp.ListUsersDeps{
@@ -37,6 +51,24 @@ func newAccountUsecases(accounts *accountinfra.PostgresAccountRepository, organi
 			}),
 			UnassignOrganizationUsecase: accountapp.NewUnassignOrganizationUsecase(accountapp.UnassignOrganizationDeps{
 				AccountRepository: accounts,
+			}),
+			SendPasswordResetLinkUsecase: accountapp.NewSendPasswordResetLinkUsecase(accountapp.SendPasswordResetLinkDeps{
+				AccountRepository: accounts, NotifierPort: p.notifier, AuditLogPort: p.auditLog, APHost: p.apHost,
+			}),
+			ExchangeResetCodeUsecase: accountapp.NewExchangeResetCodeUsecase(accountapp.ExchangeResetCodeDeps{
+				AccountRepository: accounts,
+			}),
+			ResetPasswordUsecase: accountapp.NewResetPasswordUsecase(accountapp.ResetPasswordDeps{
+				AccountRepository: accounts, PasswordHasherPort: p.hasher,
+			}),
+			UpdatePasswordUsecase: accountapp.NewUpdatePasswordUsecase(accountapp.UpdatePasswordDeps{
+				AccountRepository: accounts, PasswordHasherPort: p.hasher, AuditLogPort: p.auditLog,
+			}),
+			SendVerificationCodeUsecase: accountapp.NewSendVerificationCodeUsecase(accountapp.SendVerificationCodeDeps{
+				AccountRepository: accounts, NotifierPort: p.notifier,
+			}),
+			VerifyEmailUsecase: accountapp.NewVerifyEmailUsecase(accountapp.VerifyEmailDeps{
+				AccountRepository: accounts, NotifierPort: p.notifier,
 			}),
 		},
 		listAccountsByIDUsecase: accountapp.NewListAccountsByIDUsecase(accountapp.ListAccountsByIDDeps{AccountRepository: accounts}),

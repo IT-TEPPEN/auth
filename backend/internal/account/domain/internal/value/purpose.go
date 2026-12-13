@@ -29,6 +29,11 @@ func ParsePasswordTokenPurpose(s string) (PasswordTokenPurpose, error) {
 	return PasswordTokenPurpose{}, ErrInvalidPasswordTokenPurpose
 }
 
+// Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
+func RestorePasswordTokenPurpose(s string) PasswordTokenPurpose {
+	return PasswordTokenPurpose{value: s}
+}
+
 // LinkPurposes are the purposes accepted as a link code from an email.
 func LinkPurposes() []PasswordTokenPurpose {
 	return []PasswordTokenPurpose{PurposeResetPassword, PurposeNewUser}

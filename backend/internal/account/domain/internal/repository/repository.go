@@ -15,6 +15,9 @@ type AccountRepository interface {
 	// FindByEmail ignores case (addresses are unique without regard to case) and deleted accounts, whose
 	// addresses are free for new ones. It returns nil if not found.
 	FindByEmail(ctx context.Context, email string) (*model.Account, error)
+	// FindByPasswordLink finds the account that holds the link identified by secret, working or not.
+	// It returns nil if not found.
+	FindByPasswordLink(ctx context.Context, secret value.TokenSecret) (*model.Account, error)
 	// FindByID returns deleted accounts too, and nil if not found.
 	FindByID(ctx context.Context, id value.ID) (*model.Account, error)
 	// Create returns model.ErrDuplicateEmail or model.ErrDuplicateEmployeeNum on duplicates.
@@ -34,18 +37,16 @@ type SignInAttemptRepository interface {
 	RecentResults(ctx context.Context, email string, limit int) ([]bool, error)
 }
 
+// PasswordTokenRepository writes the links of accounts created or deleted outside Update. The links
+// are read and written with the account (AccountRepository).
 type PasswordTokenRepository interface {
-	Save(ctx context.Context, t model.PasswordToken) error
-	// Find returns an unexpired token with one of the purposes, or nil.
-	Find(ctx context.Context, secret value.TokenSecret, purposes ...value.PasswordTokenPurpose) (*model.PasswordToken, error)
-	Delete(ctx context.Context, secret value.TokenSecret) error
+	Save(ctx context.Context, account value.ID, t model.PasswordToken) error
 	DeleteAll(ctx context.Context, account value.ID) error
 }
 
-// One code per account.
+// VerificationCodeRepository deletes the code of a deleted account. The code is read and written
+// with the account (AccountRepository).
 type VerificationCodeRepository interface {
-	Find(ctx context.Context, id value.ID) (*model.VerificationCode, error)
-	Save(ctx context.Context, c *model.VerificationCode) error
 	Delete(ctx context.Context, account value.ID) error
 }
 
