@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/IT-TEPPEN/auth/internal/account/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/account/domain"
@@ -14,9 +15,10 @@ import (
 type ResetPasswordUsecase struct{ deps ResetPasswordDeps }
 
 type ResetPasswordDeps struct {
-	AccountRepository       domain.AccountRepository
-	PasswordTokenRepository domain.PasswordTokenRepository
-	PasswordHasherPort      port.PasswordHasherPort
+	AccountRepository  domain.AccountRepository
+	PasswordHasherPort port.PasswordHasherPort
+	// Now defaults to time.Now; tests replace it.
+	Now func() time.Time
 }
 
 type ResetPasswordInput struct {
@@ -25,6 +27,9 @@ type ResetPasswordInput struct {
 }
 
 func NewResetPasswordUsecase(deps ResetPasswordDeps) *ResetPasswordUsecase {
+	if deps.Now == nil {
+		deps.Now = time.Now
+	}
 	return &ResetPasswordUsecase{deps: deps}
 }
 
@@ -34,22 +39,24 @@ func (u *ResetPasswordUsecase) Run(ctx context.Context, input ResetPasswordInput
 	if err != nil {
 		return ErrPasswordTokenNotFound
 	}
-	link, err := u.deps.PasswordTokenRepository.Find(ctx, token, domain.PurposeSetNewPassword)
+	a, err := u.deps.AccountRepository.FindByPasswordLink(ctx, token)
 	if err != nil {
 		return err
 	}
-	if link == nil {
+	if a == nil {
 		return ErrPasswordTokenNotFound
 	}
-	err = u.deps.AccountRepository.Update(ctx, link.AccountID(), func(a *domain.Account) error {
-		if !a.IsActive() {
-			return ErrPasswordTokenNotFound
+	err = u.deps.AccountRepository.Update(ctx, a.ID(), func(a *domain.Account) error {
+		now := u.deps.Now()
+		// A bad link is answered before a bad password.
+		if _, ok := a.PasswordLink(token, now, domain.PurposeSetNewPassword); !ok {
+			return domain.ErrPasswordTokenNotFound
 		}
 		hash, err := newPasswordHash(ctx, u.deps.PasswordHasherPort, &input.Password)
 		if err != nil {
 			return err
 		}
-		return a.ResetPassword(*link, hash)
+		return a.ResetPassword(token, hash, now)
 	})
 	if errors.Is(err, domain.ErrAccountNotFound) || errors.Is(err, domain.ErrPasswordTokenNotFound) {
 		return ErrPasswordTokenNotFound

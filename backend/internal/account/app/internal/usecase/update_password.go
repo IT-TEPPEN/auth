@@ -35,17 +35,27 @@ func NewUpdatePasswordUsecase(deps UpdatePasswordDeps) *UpdatePasswordUsecase {
 
 func (u *UpdatePasswordUsecase) Run(ctx context.Context, input UpdatePasswordInput) (err error) {
 	defer derrors.Wrap(&err, "account.UpdatePasswordUsecase.Run")
-	a, err := findActor(ctx, u.deps.AccountRepository, input.Actor)
-	if errors.Is(err, ErrAccountNotFound) || (err == nil && input.Current == nil) {
+	id, err := domain.NewID(input.Actor.AccountID())
+	if err != nil || input.Current == nil {
 		return ErrWrongCurrentPassword
 	}
-	if err != nil {
-		return err
-	}
-	if ok, _, err := u.deps.PasswordHasherPort.Verify(ctx, a.PasswordHash(), *input.Current); err != nil || !ok {
+	err = u.deps.AccountRepository.Update(ctx, id, func(a *domain.Account) error {
+		if ok, _, err := u.deps.PasswordHasherPort.Verify(ctx, a.PasswordHash(), *input.Current); err != nil || !ok {
+			return errIncorrectPassword
+		}
+		hash, err := newPasswordHash(ctx, u.deps.PasswordHasherPort, input.New)
+		if err != nil {
+			return err
+		}
+		return a.ChangePassword(id, hash)
+	})
+	switch {
+	case errors.Is(err, domain.ErrAccountNotFound):
+		return ErrWrongCurrentPassword
+	case errors.Is(err, errIncorrectPassword):
 		// Someone with the user's session may be guessing the password.
 		err := u.deps.AuditLogPort.Record(ctx, audit.Event{
-			Actor: input.Actor.Audit(), Action: actionChangePassword, Target: userTarget(a), Result: audit.Failure,
+			Actor: input.Actor.Audit(), Action: actionChangePassword, Target: userTargetID(id), Result: audit.Failure,
 			Reason: "incorrect_password",
 		})
 		if err != nil {
@@ -53,13 +63,8 @@ func (u *UpdatePasswordUsecase) Run(ctx context.Context, input UpdatePasswordInp
 		}
 		return ErrWrongCurrentPassword
 	}
-	hash, err := newPasswordHash(ctx, u.deps.PasswordHasherPort, input.New)
-	if err != nil {
-		return err
-	}
-	err = u.deps.AccountRepository.Update(ctx, a.ID(), func(a *domain.Account) error { return a.ChangePassword(a.ID(), hash) })
-	if errors.Is(err, domain.ErrAccountNotFound) {
-		return ErrWrongCurrentPassword
-	}
 	return err
 }
+
+// errIncorrectPassword rolls back the change; Run answers ErrWrongCurrentPassword.
+var errIncorrectPassword = errors.New("incorrect current password")

@@ -133,12 +133,12 @@ func AuditEventOf(event domain.Event) (audit.Event, error) {
 	case domain.EmailVerificationFailed:
 		// Failures are recorded: the code has only 6 digits.
 		return audit.Event{
-			Actor: audit.UserActor(e.By.Int64()), Action: actionVerifyEmail, Target: userTargetID(e.By),
+			Actor: audit.UserActor(e.By.Int64()), Action: actionVerifyEmail, Target: userTargetID(e.Account),
 			Result: audit.Failure, Reason: verificationFailure(e.Result),
 		}, nil
 	case domain.VerificationCodeReplaced:
 		return audit.Event{
-			Actor: audit.UserActor(e.By.Int64()), Action: actionSendVerificationCode, Target: userTargetID(e.Code.ID()),
+			Actor: audit.UserActor(e.By.Int64()), Action: actionSendVerificationCode, Target: userTargetID(e.Account),
 			Result: audit.Success,
 		}, nil
 	case domain.PasswordResetLinkIssued:

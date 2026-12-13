@@ -5,25 +5,8 @@ import (
 
 	"github.com/IT-TEPPEN/auth/internal/account/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/account/domain"
-	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 	"github.com/IT-TEPPEN/auth/internal/platform/secret"
 )
-
-// findActor returns the signed-in user's account; none (or a system user) is ErrAccountNotFound.
-func findActor(ctx context.Context, accounts domain.AccountRepository, actor principal.Principal) (*domain.Account, error) {
-	id, err := domain.NewID(actor.AccountID())
-	if err != nil {
-		return nil, ErrAccountNotFound
-	}
-	a, err := accounts.FindByID(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	if a == nil {
-		return nil, ErrAccountNotFound
-	}
-	return a, nil
-}
 
 // newTokenSecret makes the random secret of a link.
 func newTokenSecret() (domain.TokenSecret, error) {

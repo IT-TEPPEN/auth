@@ -43,7 +43,8 @@ type PasswordChanged struct {
 	Change
 }
 
-// PasswordReset is a change through an emailed link, by whoever holds the link. The link is used up.
+// PasswordReset is a change through a link that PasswordLinkOpened issued, by whoever holds the link.
+// The link is used up.
 type PasswordReset struct {
 	Change
 	Link PasswordToken
@@ -64,16 +65,18 @@ type PasswordLinkOpened struct {
 
 // VerificationCodeReplaced is a new code for the account, which replaces the one it had.
 type VerificationCodeReplaced struct {
-	By   value.ID
-	Code *VerificationCode
+	By      value.ID
+	Account value.ID
+	Code    value.VerificationCode
 }
 
 // EmailVerificationFailed is a wrong or missing code. Code is the code to keep (its failures counted,
 // or reissued), nil when it did not change.
 type EmailVerificationFailed struct {
-	By     value.ID
-	Result CheckResult
-	Code   *VerificationCode
+	By      value.ID
+	Account value.ID
+	Result  value.CheckResult
+	Code    *value.VerificationCode
 }
 
 type EmailVerified struct {

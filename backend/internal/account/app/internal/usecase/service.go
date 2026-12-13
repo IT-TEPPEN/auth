@@ -204,8 +204,15 @@ func (s *Service) CreateUser(ctx context.Context, actor principal.Principal, in 
 		return nil, err
 	}
 
+	secret, err := newTokenSecret()
+	if err != nil {
+		return nil, err
+	}
+	token, err := domain.NewPasswordToken(secret, domain.PurposeNewUser, s.d.Now())
+	if err != nil {
+		return nil, err
+	}
 	var a *domain.Account
-	var token domain.PasswordToken
 	err = s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		id, err := s.d.Accounts.NextID(ctx)
 		if err != nil {
@@ -217,10 +224,7 @@ func (s *Service) CreateUser(ctx context.Context, actor principal.Principal, in 
 		if err := s.d.Accounts.Create(ctx, a); err != nil {
 			return err
 		}
-		if token, err = s.newUserLink(id); err != nil {
-			return err
-		}
-		if err := s.d.PasswordTokens.Save(ctx, token); err != nil {
+		if err := s.d.PasswordTokens.Save(ctx, id, token); err != nil {
 			return err
 		}
 		return s.d.Audit.Record(ctx, audit.Event{
@@ -231,7 +235,7 @@ func (s *Service) CreateUser(ctx context.Context, actor principal.Principal, in 
 	if err != nil {
 		return nil, err
 	}
-	link := domain.PasswordSetupLink(s.d.APHost, token.ID())
+	link := domain.PasswordSetupLink(s.d.APHost, secret)
 	if err := s.d.Notifier.Notify(ctx, domain.NewUserCreated(email, link)); err != nil {
 		return nil, err
 	}
@@ -246,15 +250,6 @@ func (s *Service) Account(ctx context.Context, id int64) (_ *domain.Account, err
 		return nil, nil
 	}
 	return s.d.Accounts.FindByID(ctx, accountID)
-}
-
-// newUserLink is the link with which a user created by an admin sets the first password.
-func (s *Service) newUserLink(id domain.ID) (domain.PasswordToken, error) {
-	secret, err := newTokenSecret()
-	if err != nil {
-		return domain.PasswordToken{}, err
-	}
-	return domain.NewPasswordToken(secret, id, domain.PurposeNewUser, s.d.Now())
 }
 
 // unusablePassword hashes a random password that nobody knows.

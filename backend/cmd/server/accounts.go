@@ -56,10 +56,10 @@ func newAccountUsecases(p accountPorts) accountUsecases {
 				AccountRepository: accounts, NotifierPort: p.notifier, AuditLogPort: p.auditLog, APHost: p.apHost,
 			}),
 			ExchangeResetCodeUsecase: accountapp.NewExchangeResetCodeUsecase(accountapp.ExchangeResetCodeDeps{
-				AccountRepository: accounts, PasswordTokenRepository: p.passwordTokens,
+				AccountRepository: accounts,
 			}),
 			ResetPasswordUsecase: accountapp.NewResetPasswordUsecase(accountapp.ResetPasswordDeps{
-				AccountRepository: accounts, PasswordTokenRepository: p.passwordTokens, PasswordHasherPort: p.hasher,
+				AccountRepository: accounts, PasswordHasherPort: p.hasher,
 			}),
 			UpdatePasswordUsecase: accountapp.NewUpdatePasswordUsecase(accountapp.UpdatePasswordDeps{
 				AccountRepository: accounts, PasswordHasherPort: p.hasher, AuditLogPort: p.auditLog,

@@ -17,13 +17,11 @@ var (
 // ErrAccountNotFound is returned by the repository when the account to change does not exist.
 var ErrAccountNotFound = errors.New("アカウントが見つかりません")
 
-// ErrNotThisAccount: a link of another account.
-var ErrNotThisAccount = errors.New("別のアカウントのリンクです")
+// ErrDeactivated: a deactivated (or deleted) account cannot be changed this way.
+var ErrDeactivated = errors.New("アカウントが無効です")
 
 // ErrNoVerificationCode: no code has been issued to the account.
 var ErrNoVerificationCode = errors.New("検証用コードがありません")
 
-var ErrWrongLinkPurpose = errors.New("リンクの用途が違います")
-
-// ErrPasswordTokenNotFound is returned by the repository when the link to use up is gone.
+// ErrPasswordTokenNotFound: the account has no working link for the secret.
 var ErrPasswordTokenNotFound = errors.New("リンクが見つかりません")

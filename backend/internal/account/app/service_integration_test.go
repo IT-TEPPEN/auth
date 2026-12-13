@@ -252,15 +252,14 @@ func newFixtureWithAdmin(t *testing.T, adminEmail string) fixture {
 		AccountRepository: f.accounts, OrganizationDirectoryPort: organizations,
 	})
 	f.svc.unassignOrganization = app.NewUnassignOrganizationUsecase(app.UnassignOrganizationDeps{AccountRepository: f.accounts})
-	passwordTokens := infra.NewPostgresPasswordTokenRepository(db)
 	f.svc.sendPasswordResetLink = app.NewSendPasswordResetLinkUsecase(app.SendPasswordResetLinkDeps{
 		AccountRepository: f.accounts, NotifierPort: f.mail, AuditLogPort: f.audit, APHost: "auth.example.com",
 	})
 	f.svc.exchangeResetCode = app.NewExchangeResetCodeUsecase(app.ExchangeResetCodeDeps{
-		AccountRepository: f.accounts, PasswordTokenRepository: passwordTokens,
+		AccountRepository: f.accounts,
 	})
 	f.svc.resetPassword = app.NewResetPasswordUsecase(app.ResetPasswordDeps{
-		AccountRepository: f.accounts, PasswordTokenRepository: passwordTokens, PasswordHasherPort: infra.Argon2PasswordHasher{},
+		AccountRepository: f.accounts, PasswordHasherPort: infra.Argon2PasswordHasher{},
 	})
 	f.svc.updatePassword = app.NewUpdatePasswordUsecase(app.UpdatePasswordDeps{
 		AccountRepository: f.accounts, PasswordHasherPort: infra.Argon2PasswordHasher{}, AuditLogPort: f.audit,
@@ -1003,5 +1002,32 @@ func TestConcurrentMistakesAllCount(t *testing.T) {
 	}
 	if reissued != 1 {
 		t.Errorf("%d reissues after 3 concurrent mistakes, want 1", reissued)
+	}
+}
+
+func TestResetLinkAnswers(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	if _, err := f.svc.SignUp(ctx, "taro@example.com", "password-123"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.SendPasswordResetLink(ctx, "taro@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	code := f.mail.linkCode(t)
+	// The emailed code does not set the password; the link is answered before the (invalid) password.
+	if err := f.svc.ResetPassword(ctx, code, ""); !errors.Is(err, app.ErrPasswordTokenNotFound) {
+		t.Errorf("ResetPassword with the emailed code: %v", err)
+	}
+	before := time.Now()
+	next, expiresAt, err := f.svc.ExchangeResetCode(ctx, code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := expiresAt.Sub(before); d < 9*time.Minute || d > 11*time.Minute {
+		t.Errorf("the token expires in %v, want 10 minutes", d)
+	}
+	if err := f.svc.ResetPassword(ctx, next, "new-password-123"); err != nil {
+		t.Fatal(err)
 	}
 }

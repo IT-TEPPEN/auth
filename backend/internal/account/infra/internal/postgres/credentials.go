@@ -2,15 +2,12 @@ package postgres
 
 import (
 	"context"
-	"errors"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/IT-TEPPEN/auth/internal/account/domain"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
-	"github.com/IT-TEPPEN/auth/internal/platform/secret"
 )
 
 type PostgresSignInAttemptRepository struct{ db *database.DB }
@@ -39,7 +36,6 @@ func (r *PostgresSignInAttemptRepository) RecentResults(ctx context.Context, ema
 	return pgx.CollectRows(rows, pgx.RowTo[bool])
 }
 
-// Only the hash of the secret is stored.
 type PostgresPasswordTokenRepository struct{ db *database.DB }
 
 var _ domain.PasswordTokenRepository = (*PostgresPasswordTokenRepository)(nil)
@@ -48,58 +44,21 @@ func NewPostgresPasswordTokenRepository(db *database.DB) *PostgresPasswordTokenR
 	return &PostgresPasswordTokenRepository{db: db}
 }
 
-func (r *PostgresPasswordTokenRepository) Save(ctx context.Context, t domain.PasswordToken) (err error) {
+func (r *PostgresPasswordTokenRepository) Save(ctx context.Context, account domain.ID, t domain.PasswordToken) (err error) {
 	defer derrors.Wrap(&err, "account.PostgresPasswordTokenRepository.Save")
-	return insertPasswordToken(ctx, r.db, t)
+	return insertPasswordToken(ctx, r.db, account, t)
 }
 
-func insertPasswordToken(ctx context.Context, db *database.DB, t domain.PasswordToken) error {
+func insertPasswordToken(ctx context.Context, db *database.DB, account domain.ID, t domain.PasswordToken) error {
 	_, err := db.Q(ctx).Exec(ctx,
 		`INSERT INTO password_tokens (token_hash, user_id, purpose, expires_at) VALUES ($1, $2, $3, $4)`,
-		secret.Hash(t.ID().Reveal()), t.AccountID().Int64(), t.Purpose().String(), t.ExpiresAt())
+		t.ID().String(), account.Int64(), t.Purpose().String(), t.ExpiresAt())
 	return err
 }
 
-// deletePasswordToken uses up a link: one that is gone (used by another request) is
-// domain.ErrPasswordTokenNotFound.
 func deletePasswordToken(ctx context.Context, db *database.DB, t domain.PasswordToken) error {
-	tag, err := db.Q(ctx).Exec(ctx, "DELETE FROM password_tokens WHERE token_hash = $1", secret.Hash(t.ID().Reveal()))
-	if err != nil {
-		return err
-	}
-	if tag.RowsAffected() == 0 {
-		return domain.ErrPasswordTokenNotFound
-	}
-	return nil
-}
-
-func (r *PostgresPasswordTokenRepository) Find(ctx context.Context, value domain.TokenSecret, purposes ...domain.PasswordTokenPurpose) (_ *domain.PasswordToken, err error) {
-	defer derrors.Wrap(&err, "account.PostgresPasswordTokenRepository.Find")
-	ps := make([]string, len(purposes))
-	for i, p := range purposes {
-		ps[i] = p.String()
-	}
-	var (
-		id        int64
-		purpose   string
-		expiresAt time.Time
-	)
-	err = r.db.Q(ctx).QueryRow(ctx,
-		`SELECT user_id, purpose, expires_at FROM password_tokens
-		  WHERE token_hash = $1 AND purpose = ANY($2) AND expires_at > now()`,
-		secret.Hash(value.Reveal()), ps).Scan(&id, &purpose, &expiresAt)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	p, err := domain.ParsePasswordTokenPurpose(purpose)
-	if err != nil {
-		return nil, err
-	}
-	t := domain.RestorePasswordToken(value, domain.RestoreID(id), p, expiresAt)
-	return &t, nil
+	_, err := db.Q(ctx).Exec(ctx, "DELETE FROM password_tokens WHERE token_hash = $1", t.ID().String())
+	return err
 }
 
 func (r *PostgresPasswordTokenRepository) DeleteAll(ctx context.Context, account domain.ID) (err error) {
@@ -117,12 +76,12 @@ func NewPostgresVerificationCodeRepository(db *database.DB) *PostgresVerificatio
 }
 
 // saveVerificationCode replaces the account's code.
-func saveVerificationCode(ctx context.Context, db *database.DB, c *domain.VerificationCode) error {
+func saveVerificationCode(ctx context.Context, db *database.DB, account domain.ID, c domain.VerificationCode) error {
 	_, err := db.Q(ctx).Exec(ctx,
 		`INSERT INTO email_verification_codes (user_id, code, failed_count, expires_at) VALUES ($1, $2, $3, $4)
 		 ON CONFLICT (user_id) DO UPDATE SET code = EXCLUDED.code, failed_count = EXCLUDED.failed_count,
 		        expires_at = EXCLUDED.expires_at`,
-		c.ID().Int64(), c.Code().Reveal(), c.FailedCount(), c.ExpiresAt())
+		account.Int64(), c.Code().Reveal(), c.FailedCount(), c.ExpiresAt())
 	return err
 }
 

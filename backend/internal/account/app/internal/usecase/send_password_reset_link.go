@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/IT-TEPPEN/auth/internal/account/app/internal/port"
@@ -52,13 +53,6 @@ func (u *SendPasswordResetLinkUsecase) Run(ctx context.Context, input SendPasswo
 		}
 		return ErrEmailNotRegistered
 	}
-	// No mail for a deactivated account, but the same answer as for an active one (ADR-013).
-	if !a.IsActive() {
-		return u.deps.AuditLogPort.Record(ctx, audit.Event{
-			Actor: audit.AnonymousActor, Action: actionRequestPasswordReset, Target: userTarget(a), Result: audit.Failure,
-			Reason: "account_deactivated", Details: map[string]any{"email": input.Email},
-		})
-	}
 	link, err := newTokenSecret()
 	if err != nil {
 		return err
@@ -66,6 +60,13 @@ func (u *SendPasswordResetLinkUsecase) Run(ctx context.Context, input SendPasswo
 	err = u.deps.AccountRepository.Update(ctx, a.ID(), func(a *domain.Account) error {
 		return a.RequestPasswordReset(link, u.deps.Now())
 	})
+	// No mail for a deactivated account, but the same answer as for an active one (ADR-013).
+	if errors.Is(err, domain.ErrDeactivated) {
+		return u.deps.AuditLogPort.Record(ctx, audit.Event{
+			Actor: audit.AnonymousActor, Action: actionRequestPasswordReset, Target: userTarget(a), Result: audit.Failure,
+			Reason: "account_deactivated", Details: map[string]any{"email": input.Email},
+		})
+	}
 	if err != nil {
 		return err
 	}

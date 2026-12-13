@@ -20,6 +20,14 @@ type AccountSnapshot struct {
 	Profile       *ProfileSnapshot
 	// VerificationCode is stored apart from the account's row.
 	VerificationCode *VerificationCodeSnapshot
+	// PasswordLinks are stored apart from the account's row.
+	PasswordLinks []PasswordLinkSnapshot
+}
+
+type PasswordLinkSnapshot struct {
+	Digest    string
+	Purpose   string
+	ExpiresAt time.Time
 }
 
 type VerificationCodeSnapshot struct {
@@ -60,6 +68,9 @@ func (a *Account) Snapshot() AccountSnapshot {
 	if c := a.verificationCode; c != nil {
 		s.VerificationCode = &VerificationCodeSnapshot{Code: c.Code().Reveal(), FailedCount: c.FailedCount(), ExpiresAt: c.ExpiresAt()}
 	}
+	for _, l := range a.passwordLinks {
+		s.PasswordLinks = append(s.PasswordLinks, PasswordLinkSnapshot{Digest: l.digest.String(), Purpose: l.purpose.String(), ExpiresAt: l.expiresAt})
+	}
 	return s
 }
 
@@ -78,7 +89,12 @@ func RestoreAccount(s AccountSnapshot) *Account {
 		a.profile = value.RestoreProfile(ps.EmployeeNum, ps.LastName, ps.FirstName, ps.PhsNumber, ps.OrganizationID)
 	}
 	if cs := s.VerificationCode; cs != nil {
-		a.verificationCode = RestoreVerificationCode(a.id, value.RestoreSixDigitCode(cs.Code), cs.FailedCount, cs.ExpiresAt)
+		c := value.RestoreVerificationCode(value.RestoreSixDigitCode(cs.Code), cs.FailedCount, cs.ExpiresAt)
+		a.verificationCode = &c
+	}
+	for _, l := range s.PasswordLinks {
+		a.passwordLinks = append(a.passwordLinks,
+			RestorePasswordToken(value.RestoreTokenDigest(l.Digest), value.RestorePasswordTokenPurpose(l.Purpose), l.ExpiresAt))
 	}
 	return a
 }

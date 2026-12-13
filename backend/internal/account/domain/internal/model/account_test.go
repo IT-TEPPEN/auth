@@ -38,12 +38,6 @@ func TestEntitiesNeedIssuedID(t *testing.T) {
 	if _, err := NewAdmin(value.ID{}, email, hash("h")); !errors.Is(err, value.ErrInvalidID) {
 		t.Errorf("NewAdmin: err = %v", err)
 	}
-	if _, err := NewVerificationCode(value.ID{}, code("123456"), time.Now()); !errors.Is(err, value.ErrInvalidID) {
-		t.Errorf("NewVerificationCode: err = %v", err)
-	}
-	if _, err := NewPasswordToken(secret("s"), value.ID{}, value.PurposeNewUser, time.Now()); !errors.Is(err, value.ErrInvalidID) {
-		t.Errorf("NewPasswordToken: err = %v", err)
-	}
 }
 
 func TestEntitiesRejectZeroValues(t *testing.T) {
@@ -54,13 +48,10 @@ func TestEntitiesRejectZeroValues(t *testing.T) {
 	if _, err := CreateByAdmin(id(1), email, value.PasswordHash{}, value.AdminProfile()); !errors.Is(err, value.ErrInvalidPasswordHash) {
 		t.Errorf("CreateByAdmin: err = %v", err)
 	}
-	if _, err := NewVerificationCode(id(1), value.SixDigitCode{}, time.Now()); !errors.Is(err, value.ErrInvalidSixDigitCode) {
-		t.Errorf("NewVerificationCode: err = %v", err)
-	}
-	if _, err := NewPasswordToken(value.TokenSecret{}, id(1), value.PurposeNewUser, time.Now()); !errors.Is(err, value.ErrInvalidTokenSecret) {
+	if _, err := NewPasswordToken(value.TokenSecret{}, value.PurposeNewUser, time.Now()); !errors.Is(err, value.ErrInvalidTokenSecret) {
 		t.Errorf("NewPasswordToken: err = %v", err)
 	}
-	if _, err := NewPasswordToken(secret("s"), id(1), value.PasswordTokenPurpose{}, time.Now()); err == nil {
+	if _, err := NewPasswordToken(secret("s"), value.PasswordTokenPurpose{}, time.Now()); err == nil {
 		t.Error("NewPasswordToken: 用途がゼロ値でも作れました")
 	}
 	a, _ := SignUp(id(1), email, hash("old"))
@@ -136,38 +127,10 @@ func TestRehashKeepsLock(t *testing.T) {
 	}
 }
 
-func TestVerificationCode(t *testing.T) {
-	now := time.Now()
-	c, err := NewVerificationCode(id(1), code("123456"), now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	wrong, right := "000000", "123456"
-
-	// A missing code is not an attempt (as in the Python version).
-	if c.Check(nil, now) != CodeMissing || c.FailedCount() != 0 {
-		t.Fatal("a missing code must not count")
-	}
-	if c.Check(&wrong, now) != CodeMismatch || c.Check(&wrong, now) != CodeMismatch {
-		t.Fatal("1・2 回目の間違い")
-	}
-	if c.Check(&wrong, now) != CodeReissue {
-		t.Fatal("3 回目の間違いで作り直しにならない")
-	}
-	c.Reissue(code("654321"), now)
-	if c.FailedCount() != 0 || c.Check(&right, now) != CodeMismatch {
-		t.Error("作り直した後は、新しいコードだけが一致する")
-	}
-	right = "654321"
-	if c.Check(&right, now.Add(VerificationCodeLifetime+time.Second)) == CodeVerified {
-		t.Error("期限切れのコードで検証できました")
-	}
-}
-
 func TestPasswordTokenLifetime(t *testing.T) {
 	now := time.Now()
-	newUser, _ := NewPasswordToken(secret("a"), id(1), value.PurposeNewUser, now)
-	reset, _ := NewPasswordToken(secret("b"), id(1), value.PurposeResetPassword, now)
+	newUser, _ := NewPasswordToken(secret("a"), value.PurposeNewUser, now)
+	reset, _ := NewPasswordToken(secret("b"), value.PurposeResetPassword, now)
 	if got := newUser.ExpiresAt().Sub(now); got != 7*24*time.Hour {
 		t.Errorf("新規ユーザー: %v", got)
 	}
@@ -306,7 +269,15 @@ func TestChangesRecordEvents(t *testing.T) {
 	org := value.RestoreOrganizationID(5)
 	admin := id(9)
 	verified, reissue := "123456", value.RestoreSixDigitCode("654321")
-	setLink, _ := NewPasswordToken(secret("set"), id(1), value.PurposeSetNewPassword, time.Now())
+	now := time.Unix(0, 0)
+	if err := a.RequestPasswordReset(secret("reset"), now); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.OpenPasswordLink(secret("reset"), secret("set"), now); err != nil {
+		t.Fatal(err)
+	}
+	setLink, _ := a.PasswordLink(secret("set"), now, value.PurposeSetNewPassword)
+	a.events = nil
 
 	steps := []struct {
 		change func() error
@@ -317,10 +288,12 @@ func TestChangesRecordEvents(t *testing.T) {
 		{func() error { return a.SetAdmin(admin, true) }, func(c Change) Event { return AdminSet{By: admin, Change: c} }},
 		{func() error { return a.AssignOrganization(admin, org) }, func(c Change) Event { return OrganizationAssigned{By: admin, Change: c} }},
 		{func() error { return a.UnassignOrganization(admin) }, func(c Change) Event { return OrganizationUnassigned{By: admin, Change: c} }},
-		{func() error { return a.IssueVerificationCode(id(1), code(verified), time.Unix(0, 0)) }, func(Change) Event { return VerificationCodeReplaced{By: id(1), Code: a.verificationCode} }},
+		{func() error { return a.IssueVerificationCode(id(1), code(verified), time.Unix(0, 0)) }, func(Change) Event {
+			return VerificationCodeReplaced{By: id(1), Account: id(1), Code: *a.verificationCode}
+		}},
 		{func() error { _, err := a.VerifyEmail(id(1), &verified, time.Unix(0, 0), reissue); return err }, func(c Change) Event { return EmailVerified{By: id(1), Change: c} }},
 		{func() error { a.Lock(time.Unix(100, 0)); return nil }, func(c Change) Event { return LockedByFailures{Change: c} }},
-		{func() error { return a.ResetPassword(setLink, hash("reset")) }, func(c Change) Event { return PasswordReset{Change: c, Link: setLink} }},
+		{func() error { return a.ResetPassword(secret("set"), hash("reset"), now) }, func(c Change) Event { return PasswordReset{Change: c, Link: setLink} }},
 		{func() error { return a.ChangePassword(id(1), hash("new")) }, func(c Change) Event { return PasswordChanged{By: id(1), Change: c} }},
 	}
 	for i, step := range steps {
@@ -354,46 +327,66 @@ func TestStartupChangesRecordNoEvent(t *testing.T) {
 func TestPasswordLinks(t *testing.T) {
 	a, _ := SignUp(id(1), mustEmail(t, "a@example.com"), hash("h"))
 	now := time.Unix(0, 0)
-	link := func(account int64, purpose value.PasswordTokenPurpose) PasswordToken {
-		t.Helper()
-		l, err := NewPasswordToken(secret("s"), id(account), purpose, now)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return l
+	if err := a.RequestPasswordReset(secret("reset"), now); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := a.OpenPasswordLink(link(1, value.PurposeSetNewPassword), secret("n"), now); !errors.Is(err, ErrWrongLinkPurpose) {
-		t.Errorf("OpenPasswordLink of a set-password link: %v", err)
+	reset, ok := a.PasswordLink(secret("reset"), now, value.LinkPurposes()...)
+	if !ok || reset.Purpose() != value.PurposeResetPassword || reset.ID() != secret("reset").Digest() {
+		t.Fatalf("reset link = %+v, %v", reset, ok)
 	}
-	if _, err := a.OpenPasswordLink(link(2, value.PurposeResetPassword), secret("n"), now); !errors.Is(err, ErrNotThisAccount) {
-		t.Errorf("OpenPasswordLink of another account's link: %v", err)
-	}
-	if err := a.ResetPassword(link(1, value.PurposeResetPassword), hash("new")); !errors.Is(err, ErrWrongLinkPurpose) {
+	if err := a.ResetPassword(secret("reset"), hash("new"), now); !errors.Is(err, ErrPasswordTokenNotFound) {
 		t.Errorf("ResetPassword with the emailed link: %v", err)
 	}
-	if err := a.ResetPassword(link(2, value.PurposeSetNewPassword), hash("new")); !errors.Is(err, ErrNotThisAccount) {
-		t.Errorf("ResetPassword with another account's link: %v", err)
+	if err := a.OpenPasswordLink(secret("unknown"), secret("set"), now); !errors.Is(err, ErrPasswordTokenNotFound) {
+		t.Errorf("OpenPasswordLink with an unknown secret: %v", err)
 	}
-	if len(a.Events()) != 0 {
-		t.Fatalf("refused changes made events: %+v", a.Events())
+	if err := a.OpenPasswordLink(secret("reset"), secret("set"), reset.ExpiresAt()); !errors.Is(err, ErrPasswordTokenNotFound) {
+		t.Errorf("OpenPasswordLink of an expired link: %v", err)
 	}
 
-	if err := a.RequestPasswordReset(secret("r"), now); err != nil {
+	if err := a.OpenPasswordLink(secret("reset"), secret("set"), now); err != nil {
 		t.Fatal(err)
 	}
-	reset := a.Events()[0].(PasswordResetLinkIssued).Link
-	if reset.AccountID() != id(1) || reset.Purpose() != value.PurposeResetPassword || reset.ID() != secret("r") {
-		t.Errorf("reset link = %+v", reset)
+	next, ok := a.PasswordLink(secret("set"), now, value.PurposeSetNewPassword)
+	if !ok {
+		t.Fatal("no set-password link")
 	}
-	next, err := a.OpenPasswordLink(reset, secret("n"), now)
-	if err != nil {
+	if err := a.OpenPasswordLink(secret("reset"), secret("again"), now); !errors.Is(err, ErrPasswordTokenNotFound) {
+		t.Errorf("the emailed link works twice: %v", err)
+	}
+	if err := a.OpenPasswordLink(secret("set"), secret("again"), now); !errors.Is(err, ErrPasswordTokenNotFound) {
+		t.Errorf("OpenPasswordLink of a set-password link: %v", err)
+	}
+	if err := a.ResetPassword(secret("set"), hash("new"), now); err != nil {
 		t.Fatal(err)
 	}
-	if next.AccountID() != id(1) || next.Purpose() != value.PurposeSetNewPassword || next.ID() != secret("n") {
-		t.Errorf("next link = %+v", next)
+	if err := a.ResetPassword(secret("set"), hash("newer"), now); !errors.Is(err, ErrPasswordTokenNotFound) {
+		t.Errorf("the set-password link works twice: %v", err)
 	}
-	if got, want := a.Events()[1], (PasswordLinkOpened{Account: id(1), Used: reset, Next: next}); !reflect.DeepEqual(got, want) {
-		t.Errorf("event = %+v, want %+v", got, want)
+	want := []Event{
+		PasswordResetLinkIssued{Account: id(1), Link: reset},
+		PasswordLinkOpened{Account: id(1), Used: reset, Next: next},
+	}
+	if got := a.Events()[:2]; !reflect.DeepEqual(got, want) {
+		t.Errorf("events = %+v, want %+v", got, want)
+	}
+	if e, ok := a.Events()[2].(PasswordReset); !ok || e.Link != next || len(e.Before.passwordLinks) != 1 || len(e.After.passwordLinks) != 0 {
+		t.Errorf("reset event = %+v", a.Events()[2])
+	}
+}
+
+func TestLinksOfDeactivatedAccounts(t *testing.T) {
+	a, _ := SignUp(id(1), mustEmail(t, "a@example.com"), hash("h"))
+	now := time.Unix(0, 0)
+	if err := a.RequestPasswordReset(secret("reset"), now); err != nil {
+		t.Fatal(err)
+	}
+	a.Deactivate(now)
+	if err := a.RequestPasswordReset(secret("again"), now); !errors.Is(err, ErrDeactivated) {
+		t.Errorf("RequestPasswordReset: %v", err)
+	}
+	if err := a.OpenPasswordLink(secret("reset"), secret("set"), now); !errors.Is(err, ErrPasswordTokenNotFound) {
+		t.Errorf("OpenPasswordLink: %v", err)
 	}
 }
 
@@ -409,7 +402,7 @@ func TestVerifyEmailMistakes(t *testing.T) {
 	if err := a.IssueVerificationCode(id(1), code("123456"), now); err != nil {
 		t.Fatal(err)
 	}
-	var results []CheckResult
+	var results []value.CheckResult
 	for _, input := range []*string{nil, &wrong, &wrong, &wrong} {
 		r, err := a.VerifyEmail(id(1), input, now, reissue)
 		if err != nil {
@@ -417,11 +410,11 @@ func TestVerifyEmailMistakes(t *testing.T) {
 		}
 		results = append(results, r)
 	}
-	if want := []CheckResult{CodeMissing, CodeMismatch, CodeMismatch, CodeReissue}; !slices.Equal(results, want) {
+	if want := []value.CheckResult{value.CodeMissing, value.CodeMismatch, value.CodeMismatch, value.CodeReissue}; !slices.Equal(results, want) {
 		t.Errorf("results = %v, want %v", results, want)
 	}
 	events := a.Events()[1:]
-	if missing := events[0].(EmailVerificationFailed); missing.Code != nil || missing.Result != CodeMissing {
+	if missing := events[0].(EmailVerificationFailed); missing.Code != nil || missing.Result != value.CodeMissing {
 		t.Errorf("missing code: %+v", missing)
 	}
 	if last := events[3].(EmailVerificationFailed); last.Code.Code() != reissue || last.Code.FailedCount() != 0 {

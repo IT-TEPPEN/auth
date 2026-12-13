@@ -118,8 +118,8 @@ const (
 
 type (
 	Account          = model.Account
-	VerificationCode = model.VerificationCode
-	CheckResult      = model.CheckResult
+	VerificationCode = value.VerificationCode
+	CheckResult      = value.CheckResult
 	PasswordToken    = model.PasswordToken
 )
 
@@ -143,11 +143,11 @@ type (
 	EmailVerificationFailed  = model.EmailVerificationFailed
 )
 
-const (
-	CodeVerified = model.CodeVerified
-	CodeMismatch = model.CodeMismatch
-	CodeReissue  = model.CodeReissue
-	CodeMissing  = model.CodeMissing
+var (
+	CodeVerified = value.CodeVerified
+	CodeMismatch = value.CodeMismatch
+	CodeReissue  = value.CodeReissue
+	CodeMissing  = value.CodeMissing
 )
 
 var (
@@ -161,9 +161,8 @@ var (
 	ErrProfileExists         = model.ErrProfileExists
 	ErrNoProfile             = model.ErrNoProfile
 	ErrAccountNotFound       = model.ErrAccountNotFound
-	ErrNotThisAccount        = model.ErrNotThisAccount
+	ErrDeactivated           = model.ErrDeactivated
 	ErrNoVerificationCode    = model.ErrNoVerificationCode
-	ErrWrongLinkPurpose      = model.ErrWrongLinkPurpose
 	ErrPasswordTokenNotFound = model.ErrPasswordTokenNotFound
 )
 
@@ -179,12 +178,8 @@ func NewAdmin(id ID, email Email, hash PasswordHash) (*Account, error) {
 	return model.NewAdmin(id, email, hash)
 }
 
-func NewVerificationCode(id ID, code SixDigitCode, now time.Time) (*VerificationCode, error) {
-	return model.NewVerificationCode(id, code, now)
-}
-
-func NewPasswordToken(secret TokenSecret, accountID ID, purpose PasswordTokenPurpose, now time.Time) (PasswordToken, error) {
-	return model.NewPasswordToken(secret, accountID, purpose, now)
+func NewPasswordToken(secret TokenSecret, purpose PasswordTokenPurpose, now time.Time) (PasswordToken, error) {
+	return model.NewPasswordToken(secret, purpose, now)
 }
 
 // Persistence. Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
@@ -193,6 +188,7 @@ type (
 	AccountSnapshot          = model.AccountSnapshot
 	ProfileSnapshot          = model.ProfileSnapshot
 	VerificationCodeSnapshot = model.VerificationCodeSnapshot
+	PasswordLinkSnapshot     = model.PasswordLinkSnapshot
 )
 
 func RestoreID(v int64) ID { return value.RestoreID(v) }
@@ -200,14 +196,6 @@ func RestoreID(v int64) ID { return value.RestoreID(v) }
 func RestoreSixDigitCode(s string) SixDigitCode { return value.RestoreSixDigitCode(s) }
 
 func RestoreAccount(s AccountSnapshot) *Account { return model.RestoreAccount(s) }
-
-func RestoreVerificationCode(id ID, code SixDigitCode, failedCount int, expiresAt time.Time) *VerificationCode {
-	return model.RestoreVerificationCode(id, code, failedCount, expiresAt)
-}
-
-func RestorePasswordToken(secret TokenSecret, accountID ID, purpose PasswordTokenPurpose, expiresAt time.Time) PasswordToken {
-	return model.RestorePasswordToken(secret, accountID, purpose, expiresAt)
-}
 
 // Domain rules (internal/policy)
 
