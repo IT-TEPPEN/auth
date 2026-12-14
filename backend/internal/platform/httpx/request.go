@@ -16,7 +16,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// ErrorCode maps an error to the API contract (status, code and message of the Python version).
+// ErrorCode maps an error to its answer in the current API: status, code and message.
 type ErrorCode struct {
 	Err     error
 	Status  int
@@ -55,7 +55,7 @@ type Field struct {
 }
 
 // BindBody validates the JSON body with FastAPI's rules and responds with FastAPI's 422 format on failure.
-// Every body of the Python version is required: an empty body (or JSON null) is a missing body.
+// Every body of the current API is required: an empty body (or JSON null) is a missing body.
 func BindBody(c *gin.Context, fields ...Field) (map[string]*string, bool) {
 	var body parsedBody
 	if v, ok := c.Get(bodyKey); ok {
@@ -151,7 +151,7 @@ func Value(v map[string]*string, name string) string {
 	return ""
 }
 
-// SetCookie writes the cookie as Starlette's set_cookie(httponly=True) does in the Python version.
+// SetCookie writes the cookie as Starlette's set_cookie(httponly=True) does (docs/follow-ups.md).
 // A zero expires makes a session cookie. Values are tokens, which need no quoting.
 func SetCookie(c *gin.Context, name, value string, expires time.Time) {
 	cookie := name + "=" + value
@@ -174,7 +174,7 @@ func Cookie(c *gin.Context, name string) string {
 	return v
 }
 
-// Origin uses X-Forwarded-For (or the peer address) and User-Agent, as the Python version does.
+// Origin uses X-Forwarded-For (or the peer address) and User-Agent.
 func Origin(c *gin.Context) (ip, userAgent string) {
 	ip = c.GetHeader("X-Forwarded-For")
 	if ip == "" {
@@ -389,7 +389,7 @@ func QueryBool(c *gin.Context, name string) (bool, bool) {
 	return false, false
 }
 
-// FieldError is one validation error in the Python version's fastddd format.
+// FieldError is one validation error in fastddd's format.
 type FieldError struct {
 	Msg  string `json:"msg"`
 	Name string `json:"name"`
@@ -404,7 +404,7 @@ func StringTooLong(name string, max int) FieldError {
 	return FieldError{Msg: fmt.Sprintf("%d文字以内で入力してください。", max), Name: name, Type: "string_too_long"}
 }
 
-// WriteFieldErrors responds 400 with fastddd's format, as the Python version does for domain validation.
+// WriteFieldErrors responds 400 with fastddd's format, the current API's answer to invalid values.
 func WriteFieldErrors(c *gin.Context, errs []FieldError) {
 	c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"detail": errs})
 }
@@ -434,7 +434,7 @@ func QueryInt(c *gin.Context, name string) (*int64, bool) {
 	return &n, true
 }
 
-// QueryChoice reads a query parameter that must be one of choices (a Python Enum); missing gives def.
+// QueryChoice reads a query parameter that must be one of choices (an enum); missing gives def.
 // On failure it responds 422 like FastAPI.
 func QueryChoice(c *gin.Context, name, def string, choices ...string) (string, bool) {
 	raw, ok := c.GetQuery(name)
@@ -459,7 +459,7 @@ func QueryChoice(c *gin.Context, name, def string, choices ...string) (string, b
 	return "", false
 }
 
-// Timestamp writes a time as pydantic does in the Python version's responses: UTC with "Z",
+// Timestamp writes a time as pydantic does: UTC with "Z",
 // and microseconds only when they are not zero.
 func Timestamp(t time.Time) string {
 	t = t.UTC().Truncate(time.Microsecond)

@@ -13,11 +13,12 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// This file reproduces what the Python version's framework (FastAPI on Starlette 0.41) does around
-// the endpoints: CORS, the API documents, 404 and 405 responses, the redirect for a trailing slash,
-// reading the request body, and the 500 response. Clients see the same responses as before.
+// The current API (/api and /api/v2, outside V3Prefix; ADR-018 §2) answers around its endpoints as
+// FastAPI on Starlette 0.41 does, and clients rely on it: CORS, the API documents, 404 and 405
+// responses, the redirect for a trailing slash, reading the request body, and the 500 response.
+// This file keeps those answers.
 
-// fastapi/ holds what the Python version (0.0.16) serves at /openapi.json, /docs, /redoc and
+// fastapi/ holds what the current API serves at /openapi.json, /docs, /redoc and
 // /docs/oauth2-redirect, byte for byte. openapi.json is also the list of routes used below.
 //
 //go:embed fastapi
@@ -33,16 +34,16 @@ func mustRead(name string) []byte {
 
 var openAPIDocument = mustRead("openapi.json")
 
-// route is a path of the Python version and its methods, in the order they were registered.
+// route is a path of openapi.json and its methods, in the order they were registered.
 type route struct {
 	segments []string // "" for a path parameter
 	methods  []string
 	bodies   map[string]bool // methods that read a JSON body
 }
 
-// pythonRoutes are the Python version's routes in its order: the framework's document routes
-// first (they also answer HEAD), then the paths of openapi.json.
-var pythonRoutes = loadRoutes()
+// documentedRoutes are the document routes first (they also answer HEAD), then the paths of
+// openapi.json, in the order the 405 answer depends on.
+var documentedRoutes = loadRoutes()
 
 func loadRoutes() []route {
 	var doc struct {
@@ -135,7 +136,7 @@ func (r route) matches(path string) bool {
 // firstRoute is the route Starlette picks for a path when no route takes the method:
 // the first one registered.
 func firstRoute(path string) (route, bool) {
-	for _, r := range pythonRoutes {
+	for _, r := range documentedRoutes {
 		if r.matches(path) {
 			return r, true
 		}
@@ -143,13 +144,13 @@ func firstRoute(path string) (route, bool) {
 	return route{}, false
 }
 
-// readsBody reports whether the route (gin's full path) takes a JSON body in the Python version.
+// readsBody reports whether the route (gin's full path) takes a JSON body in openapi.json.
 func readsBody(method, fullPath string) bool {
 	if fullPath == "" {
 		return false
 	}
 	segments := splitPath(fullPath)
-	for _, r := range pythonRoutes {
+	for _, r := range documentedRoutes {
 		if slices.Equal(r.segments, segments) && r.bodies[method] {
 			return true
 		}
@@ -184,14 +185,14 @@ type app struct {
 	cors   corsPolicy
 }
 
-// corsPolicy is Starlette's CORSMiddleware as the Python version configures it: the origins of
+// corsPolicy is Starlette's CORSMiddleware configured with the origins of
 // CORS_ALLOWED_ORIGINS ("*" for all), credentials allowed, and every method and header.
 type corsPolicy struct {
 	allowAll bool
 	origins  map[string]bool
 }
 
-// newCORSPolicy allows every origin for an empty list, the Python version's default.
+// newCORSPolicy allows every origin for an empty list (docs/design-concerns.md).
 func newCORSPolicy(origins []string) corsPolicy {
 	p := corsPolicy{allowAll: len(origins) == 0, origins: map[string]bool{}}
 	for _, o := range origins {
@@ -205,7 +206,7 @@ func newCORSPolicy(origins []string) corsPolicy {
 
 func (p corsPolicy) allows(origin string) bool { return p.allowAll || p.origins[origin] }
 
-// allMethods is Starlette's ALL_METHODS: the Python version allows every method for CORS.
+// allMethods is Starlette's ALL_METHODS: CORS allows every method.
 const allMethods = "DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT"
 
 func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -339,7 +340,7 @@ func noRoute(frontend gin.HandlerFunc, routes func() gin.RoutesInfo) gin.Handler
 	}
 }
 
-// noMethod relies on the Python version's routes, not gin's tree: gin also gets here for some
+// noMethod relies on documentedRoutes, not gin's tree: gin also gets here for some
 // paths that no route has.
 func noMethod(frontend gin.HandlerFunc, routes func() gin.RoutesInfo) gin.HandlerFunc {
 	notFound := noRoute(frontend, routes)
@@ -481,8 +482,8 @@ func isJSONContentType(ct string) bool {
 	return main == "application" && (sub == "json" || strings.HasSuffix(sub, "+json"))
 }
 
-// RouteDifferences compares the routes of a handler made by New with the Python version's:
-// missing ones (in the Python version only) and extra ones ("METHOD /path" with {} for parameters).
+// RouteDifferences compares the routes of a handler made by New with documentedRoutes: missing
+// ones (documented only) and extra ones ("METHOD /path" with {} for parameters).
 // The development health check is not an API route.
 func RouteDifferences(h http.Handler) (missing, extra []string) {
 	a, ok := h.(*app)
@@ -500,7 +501,7 @@ func RouteDifferences(h http.Handler) (missing, extra []string) {
 		return method + " /" + strings.Join(parts, "/")
 	}
 	want := map[string]bool{}
-	for _, r := range pythonRoutes {
+	for _, r := range documentedRoutes {
 		for _, m := range r.methods {
 			want[key(m, r.segments)] = true
 		}

@@ -42,7 +42,7 @@ func NewHandler(usecases Usecases, requireSignIn gin.HandlerFunc) *Handler {
 	return &Handler{usecases: usecases, requireSignIn: requireSignIn}
 }
 
-// Register takes the /api/v2 group. Every route needs sign-in, as in the Python version.
+// Register takes the /api/v2 group. Every route needs sign-in.
 func (h *Handler) Register(v2 *gin.RouterGroup) {
 	systemUsers := v2.Group("/system-users", h.requireSignIn)
 	systemUsers.GET("", h.list)
@@ -62,7 +62,7 @@ func (h *Handler) Register(v2 *gin.RouterGroup) {
 	systemUsers.DELETE("/:id/access-keys/:key_id", h.removeKey)
 }
 
-// The order of the choices is the Python enum's (it appears in the 422 message).
+// The order of the choices shows in the 422 message.
 var triStates = []string{"all", "true", "false"}
 
 func (h *Handler) list(c *gin.Context) {
@@ -103,7 +103,7 @@ func triState(c *gin.Context, name string, fallback domain.TriState) (domain.Tri
 	return parsed, true
 }
 
-// application_ids is accepted and ignored, as in the Python version.
+// application_ids is accepted and ignored (docs/follow-ups.md).
 func (h *Handler) create(c *gin.Context) {
 	body, ok := httpx.BindBody(c,
 		httpx.Field{Name: "username"},
@@ -313,8 +313,8 @@ func (h *Handler) writeSystemUser(c *gin.Context, status int, systemUser *domain
 	c.JSON(status, response)
 }
 
-// systemUserBase is BaseResponse of the Python version (a list item has no access_keys).
-// applications is always empty: the Python version accepts application_ids but never stores them.
+// systemUserBase is a system user without access_keys (a list item). applications is always empty
+// (docs/follow-ups.md).
 func systemUserBase(systemUser *domain.SystemUser) gin.H {
 	urls := make([]string, 0)
 	for _, url := range systemUser.ApplicationURLs() {

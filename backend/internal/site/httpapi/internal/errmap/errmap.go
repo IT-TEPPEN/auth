@@ -1,4 +1,4 @@
-// Package errmap maps site errors to the API contract (status, error code and message of the Python version).
+// Package errmap maps site errors to their answers in the API: status, error code and message.
 // Error codes are written only here.
 package errmap
 
@@ -22,7 +22,6 @@ var errorCodes = []httpx.ErrorCode{
 }
 
 func Write(c *gin.Context, err error) {
-	// The Python version answers 500 here: fastddd does not know pydantic's URL error types.
 	if errors.Is(err, domain.ErrInvalidURL) {
 		httpx.WriteFieldErrors(c, []httpx.FieldError{{Msg: "正しいURLを入力してください。", Name: "url", Type: "url_parsing"}})
 		return

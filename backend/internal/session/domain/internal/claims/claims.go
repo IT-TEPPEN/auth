@@ -7,7 +7,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/session/domain/internal/value"
 )
 
-// AccessClaims has the same claims as the Python version. Profile, admin and organization claims
+// AccessClaims: profile, admin and organization claims
 // are omitted until the profile is registered. iat, exp and jti are added when signing.
 func AccessClaims(s value.Subject, audience value.Audience) map[string]any {
 	c := map[string]any{
@@ -27,7 +27,7 @@ func AccessClaims(s value.Subject, audience value.Audience) map[string]any {
 	c["name"] = p.LastName + " " + p.FirstName
 	c["phs_number"] = p.PhsNumber
 	c["is_admin"] = s.IsAdmin
-	// Without an organization the names are "", not null (as in the Python version).
+	// Without an organization the names are "", not null.
 	c["organization_id"] = nil
 	c["organization_name"] = ""
 	c["organization_full_name"] = ""

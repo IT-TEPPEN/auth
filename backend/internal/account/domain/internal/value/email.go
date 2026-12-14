@@ -12,7 +12,7 @@ type Email struct{ value string }
 // Special-use domains that cannot be used in an email address.
 var specialUseDomains = []string{"arpa", "invalid", "local", "localhost", "onion", "test"}
 
-// NewEmail accepts the same addresses as pydantic's EmailStr in the Python version.
+// NewEmail accepts the same addresses as pydantic's EmailStr, as the API always has.
 func NewEmail(s string) (Email, error) {
 	invalid := &Violation{Kind: KindInvalid}
 	s = strings.TrimSpace(s)

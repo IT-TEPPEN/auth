@@ -13,7 +13,7 @@ import (
 )
 
 // Everything under V3Prefix answers in the shape of ADR-018: errors are RFC 9457 problem details.
-// The other paths keep the Python version's shapes (fastapi.go).
+// The other paths keep the shapes of the current API (fastapi.go).
 const V3Prefix = "/api/v3"
 
 // Codes of the failures that belong to no context (ADR-018 §3).

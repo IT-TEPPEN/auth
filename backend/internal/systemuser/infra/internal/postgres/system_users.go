@@ -31,7 +31,7 @@ func NewPostgresSystemUserRepository(db *database.DB, auditLog AuditLogWriter) *
 	return &PostgresSystemUserRepository{db: db, auditLog: auditLog}
 }
 
-// NextID makes a random ID like the Python version's. A collision fails the insert (primary key).
+// NextID makes a random ID. A collision fails the insert (primary key).
 func (r *PostgresSystemUserRepository) NextID(_ context.Context) (_ domain.ID, err error) {
 	defer derrors.Wrap(&err, "systemuser.PostgresSystemUserRepository.NextID")
 	random, err := secret.RandomString(domain.IDRandomLength)

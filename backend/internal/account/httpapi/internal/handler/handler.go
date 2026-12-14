@@ -63,7 +63,7 @@ func (h *Handler) Register(api *gin.RouterGroup) {
 	g.POST("/sign-in", h.signIn)
 	g.POST("/users", h.guards.RequireSignIn, h.createUser)
 	g.POST("/validate-code", h.guards.RequireSignIn, h.sendVerificationCode)
-	// As in the Python version, email verification checks only the access token (no auto refresh).
+	// Email verification checks only the access token (no auto refresh).
 	g.POST("/validate-email", h.guards.RequireAccessToken, h.verifyEmail)
 	g.POST("/reset-password-send-url", h.sendResetLink)
 	g.GET("/validate-code", h.exchangeResetCode)
@@ -216,7 +216,6 @@ func (h *Handler) updatePassword(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-// accountResponse matches ReadAuthBase in the Python version.
 func accountResponse(a *domain.Account) gin.H {
 	return gin.H{"user_id": a.ID().Int64(), "email": a.Email().String(), "validated": a.EmailVerified()}
 }

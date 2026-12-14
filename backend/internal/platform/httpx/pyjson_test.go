@@ -5,9 +5,9 @@ import (
 	"testing"
 )
 
-// The cases and answers come from json.loads of the Python version's image (CPython 3.12).
+// The cases and answers were recorded with json.loads of CPython 3.12.
 // An empty message means Python accepts the input. Positions count characters, not bytes.
-func TestDecodePyJSONMatchesPython(t *testing.T) {
+func TestDecodePyJSONMatchesCPython(t *testing.T) {
 	cases := []struct {
 		in  string
 		msg string
@@ -92,7 +92,7 @@ func TestDecodePyJSONMatchesPython(t *testing.T) {
 }
 
 func TestPyFloatRepr(t *testing.T) {
-	// repr(float) of the Python version
+	// repr(float) of CPython
 	for f, want := range map[float64]string{
 		1: "1.0", 1.5: "1.5", -0.5: "-0.5", 1e16: "1e+16", 1e15: "1000000000000000.0", 1.5e-5: "1.5e-05",
 		0.0001: "0.0001", 123456789.125: "123456789.125", 1e20: "1e+20", 2.5e-300: "2.5e-300", 0.1: "0.1",

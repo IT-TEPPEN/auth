@@ -9,8 +9,8 @@ import (
 )
 
 // ListAccessKeysUsecase: anyone signed in lists a system user's keys that have not expired
-// (GET /api/v2/system-users/{id}/access-keys). Key values are never returned. As in the Python
-// version, an unknown system user has no keys (not an error), and a deleted one still lists its keys.
+// (GET /api/v2/system-users/{id}/access-keys). Key values are never returned. An unknown system user
+// has no keys (not an error; docs/follow-ups.md), and a deleted one still lists its keys.
 type ListAccessKeysUsecase struct{ deps ListAccessKeysDeps }
 
 type ListAccessKeysDeps struct {

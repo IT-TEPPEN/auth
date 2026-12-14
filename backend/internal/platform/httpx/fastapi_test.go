@@ -12,7 +12,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/config"
 )
 
-// The expected responses below are what the Python version (FastAPI on Starlette) answers.
+// The expected responses below are what FastAPI on Starlette answers, which clients rely on.
 
 func serve(h http.Handler, method, path, body string, header map[string]string) *httptest.ResponseRecorder {
 	var r *http.Request

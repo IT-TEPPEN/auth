@@ -16,7 +16,7 @@ var (
 
 const systemUserType = "system_user"
 
-// SystemAccessClaims has the same claims as the Python version: aud lists the application URLs.
+// SystemAccessClaims: aud lists the application URLs.
 // iat, exp, jti, iss and token_type are added when signing.
 func SystemAccessClaims(s value.SystemSubject) (map[string]any, error) {
 	if err := issuable(s); err != nil {
@@ -30,7 +30,7 @@ func SystemAccessClaims(s value.SystemSubject) (map[string]any, error) {
 }
 
 // SystemRefreshClaims has no aud, like the users' refresh tokens. System users have no refresh sessions:
-// a refresh token stays valid until it expires (as in the Python version).
+// a refresh token stays valid until it expires (docs/follow-ups.md).
 func SystemRefreshClaims(s value.SystemSubject) (map[string]any, error) {
 	if err := issuable(s); err != nil {
 		return nil, err

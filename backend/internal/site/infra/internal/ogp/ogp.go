@@ -16,9 +16,8 @@ import (
 )
 
 const (
-	// requestTimeout matches REQUEST_TIMEOUT_SECONDS in the Python version.
 	requestTimeout = 5 * time.Second
-	// maxPageBytes stops reading huge pages; the Python version reads the whole body.
+	// maxPageBytes stops reading huge pages.
 	maxPageBytes = 2 << 20
 )
 
@@ -26,7 +25,7 @@ type OGPPageReader struct{ client *http.Client }
 
 var _ app.PageReaderPort = (*OGPPageReader)(nil)
 
-// NewOGPPageReader follows redirects like Python's requests (net/http stops after 10).
+// NewOGPPageReader follows up to 10 redirects (docs/follow-ups.md).
 func NewOGPPageReader() *OGPPageReader {
 	return &OGPPageReader{client: &http.Client{Timeout: requestTimeout}}
 }
@@ -49,8 +48,8 @@ func (r *OGPPageReader) OpenGraph(ctx context.Context, site *domain.Site) (_ dom
 	return parse(io.LimitReader(res.Body, maxPageBytes)), nil
 }
 
-// parse reads <meta property="og:..." content="..."> anywhere in the page. As in the Python version
-// (BeautifulSoup), a later tag overrides an earlier one with the same property.
+// parse reads <meta property="og:..." content="..."> anywhere in the page. A later tag overrides an
+// earlier one with the same property.
 func parse(r io.Reader) domain.OpenGraph {
 	var og domain.OpenGraph
 	fields := map[string]**string{

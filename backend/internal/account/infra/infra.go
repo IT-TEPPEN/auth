@@ -30,7 +30,7 @@ func NewPostgresSignInAttemptRepository(db *database.DB) *PostgresSignInAttemptR
 
 type Argon2PasswordHasher = password.Argon2PasswordHasher
 
-// Legacy converts a Python version salt and hash into the stored format. Accounts imported at the
+// Legacy converts an imported salt and SHA-256 hash into the stored format. Accounts imported at the
 // cutover keep that format until their next sign-in rehashes it.
 func Legacy(salt, sha256Hex string) string { return password.Legacy(salt, sha256Hex) }
 

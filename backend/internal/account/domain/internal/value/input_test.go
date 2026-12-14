@@ -29,7 +29,7 @@ func TestValidateNewUserChecksEmailFirst(t *testing.T) {
 	bad, empty := "not-an-email", ""
 	_, _, err := ValidateNewUser(NewUserInput{Email: &bad, ProfileInput: ProfileInput{LastName: &empty}})
 
-	// As in the Python version, profile errors are not reported when the email is invalid.
+	// Profile errors are not reported when the email is invalid (ADR-008).
 	var ve *ValidationError
 	if !errors.As(err, &ve) || len(ve.Fields) != 1 || ve.Fields[0].Field != "email" || ve.Fields[0].Kind != KindInvalid {
 		t.Errorf("err = %v", err)

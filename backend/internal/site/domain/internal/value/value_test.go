@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// Expected values follow pydantic's AnyHttpUrl in the Python version.
+// Expected values follow pydantic's AnyHttpUrl.
 func TestNewURL(t *testing.T) {
 	cases := map[string]string{
 		"https://Example.COM":              "https://example.com/",

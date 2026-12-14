@@ -1,4 +1,4 @@
-// Package errmap maps session errors to the API contract (status, error code and message of the Python version).
+// Package errmap maps session errors to their answers in the API: status, error code and message.
 // Error codes are written only here.
 package errmap
 
@@ -19,13 +19,13 @@ var errorCodes = []httpx.ErrorCode{
 	{Err: app.ErrAccessTokenExpired, Status: http.StatusBadRequest, Code: "UTK202", Message: "Access Tokenの期限が切れています。"},
 	{Err: domain.ErrInvalidApplicationAudience, Status: http.StatusBadRequest, Code: "UTK002", Message: "ユースケースが不正です。"},
 	{Err: app.ErrNotInitialized, Status: http.StatusForbidden, Code: "UTK401", Message: "トークンの初期化が完了するまでの操作は許可されていません。"},
-	// The Python version answers this from its authentication use case, hence the UAU code.
+	// A UAU code, though the session context answers it: clients know it by this code.
 	{Err: app.ErrNotAllowedListAll, Status: http.StatusForbidden, Code: "UAU104", Message: "全てのリフレッシュセッションの取得権限がありません。"},
 	// Signing keys (/api/v3/signing-keys, ADR-021).
 	{Err: app.ErrNotAllowedListSigningKeys, Status: http.StatusForbidden, Code: "USK001", Message: "署名の鍵の一覧を見る権限がありません。"},
 	{Err: app.ErrInvalidRefreshToken, Status: http.StatusUnauthorized, Code: "UTK303", Message: "Refresh Tokenのエラーが発生しました。"},
 
-	// System users (/api/v2). The Python version answers an invalid refresh token with 400 and an expired one with 401.
+	// System users (/api/v2): an invalid refresh token is 400 and an expired one 401.
 	{Err: app.ErrInvalidAccessKey, Status: http.StatusBadRequest, Code: "USU203", Message: "指定されたアクセスキーは無効です"},
 	{Err: app.ErrSystemUserNotFound, Status: http.StatusBadRequest, Code: "USU004", Message: "指定されたIDのシステムユーザは存在しません。"},
 	{Err: app.ErrInvalidSystemRefreshToken, Status: http.StatusBadRequest, Code: "UTK301", Message: "Refresh Tokenが不正です。"},

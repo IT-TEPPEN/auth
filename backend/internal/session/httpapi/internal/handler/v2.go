@@ -19,7 +19,7 @@ func (h *Handler) RegisterV2(v2 *gin.RouterGroup) {
 
 const invalidAuthorization = "Invalid Authorization header format"
 
-// credentials reads "<scheme> <value>" like the Python version: the value is the second word.
+// credentials reads "<scheme> <value>": the value is the second word.
 func credentials(header, scheme string) (string, bool) {
 	if !strings.HasPrefix(header, scheme+" ") {
 		return "", false
@@ -62,7 +62,7 @@ func (h *Handler) issueForSystemUser(c *gin.Context) {
 		errmap.Write(c, err)
 		return
 	}
-	// expires_in is 300 whatever the access token's lifetime, as in the Python version.
+	// expires_in is 300 whatever the access token's lifetime (docs/follow-ups.md).
 	c.JSON(http.StatusCreated, gin.H{
 		"access_token": tokens.AccessToken, "refresh_token": tokens.RefreshToken, "expires_in": 300, "token_type": "Bearer",
 	})
@@ -76,8 +76,7 @@ func (h *Handler) issueTemporaryToken(c *gin.Context) {
 		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"detail": "Authorization header or access token cookie is required"})
 		return
 	case header == "":
-		// Temporary tokens for users are not designed yet: the Python version answers 500 here
-		// (its response lacks expired_at).
+		// Temporary tokens for users are not designed yet (docs/follow-ups.md).
 		c.AbortWithStatusJSON(http.StatusNotImplemented, gin.H{"detail": "Not Implemented"})
 		return
 	}

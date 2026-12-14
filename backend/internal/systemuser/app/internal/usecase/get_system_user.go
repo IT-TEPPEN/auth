@@ -10,7 +10,7 @@ import (
 
 // GetSystemUserUsecase: anyone signed in reads a system user with its unexpired keys
 // (GET /api/v2/system-users/{id}); the session context reads it to issue tokens. Deleted system
-// users are returned too, as in the Python version.
+// users are returned too.
 type GetSystemUserUsecase struct{ deps GetSystemUserDeps }
 
 type GetSystemUserDeps struct {

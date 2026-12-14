@@ -1,4 +1,4 @@
-// Package errmap maps system user errors to the API contract (status, error code and message of the Python version).
+// Package errmap maps system user errors to their answers in the API: status, error code and message.
 // Error codes are written only here.
 package errmap
 
@@ -30,7 +30,7 @@ var errorCodes = []httpx.ErrorCode{
 	{Err: app.ErrNotAllowedUpdate, Status: http.StatusForbidden, Code: "USU309", Message: "システムユーザの更新は許可されていません。"},
 }
 
-// Write answers invalid input with 400 in fastddd's format, as the Python version does for USU002.
+// Write answers invalid input with 400 in fastddd's format (USU002).
 func Write(c *gin.Context, err error) {
 	var ve *domain.ValidationError
 	if errors.As(err, &ve) {
@@ -40,8 +40,6 @@ func Write(c *gin.Context, err error) {
 	httpx.WriteError(c, err, errorCodes)
 }
 
-// The Python version answers 500 for the kinds other than too_short and too_long (its validation
-// of the access key and its lifetime is not mapped to a response); they follow fastddd's format here.
 func fieldError(ve *domain.ValidationError) httpx.FieldError {
 	switch ve.Kind {
 	case domain.KindTooShort:

@@ -1,4 +1,4 @@
-// Package errmap maps account errors to the API contract (status, error code and message of the Python version).
+// Package errmap maps account errors to their answers in the API: status, error code and message.
 // Error codes are written only here.
 package errmap
 
@@ -32,7 +32,7 @@ var errorCodes = []httpx.ErrorCode{
 	{Err: app.ErrNotAllowedSetAdmin, Status: http.StatusForbidden, Code: "UAU103", Message: "ユーザの権限変更権限がありません。"},
 	{Err: app.ErrNotAllowedAssign, Status: http.StatusForbidden, Code: "UAU105", Message: "組織の割り当て権限がありません。"},
 	{Err: app.ErrNotAllowedUnassign, Status: http.StatusForbidden, Code: "UAU106", Message: "組織の割り当て解除権限がありません。"},
-	// Not in the Python version, which cannot deactivate users (ADR-013).
+	// ADR-013.
 	{Err: app.ErrNotAllowedSetActive, Status: http.StatusForbidden, Code: "UAU107", Message: "ユーザの無効化・有効化の権限がありません。"},
 	{Err: app.ErrCantSetOwnActive, Status: http.StatusBadRequest, Code: "UAU018", Message: "自身を無効化・有効化することはできません。"},
 	{Err: app.ErrCantDeactivateAdmin, Status: http.StatusBadRequest, Code: "UAU019", Message: "起動時の管理者は無効化できません。"},
@@ -41,19 +41,18 @@ var errorCodes = []httpx.ErrorCode{
 	{Err: app.ErrCantDeleteAdmin, Status: http.StatusBadRequest, Code: "UAU022", Message: "起動時の管理者は削除できません。"},
 	{Err: app.ErrUserDeleted, Status: http.StatusBadRequest, Code: "UAU023", Message: "削除されたユーザは変更できません。"},
 	{Err: app.ErrLeavesSystemUsersUnmanaged, Status: http.StatusConflict, Code: "UAU020", Message: "このユーザだけが管理するシステムユーザがあります。"},
-	// The Python version has no code for this (registering twice fails inside the database).
 	{Err: domain.ErrProfileExists, Status: http.StatusConflict, Code: "UUI002", Message: "ユーザ情報は既に登録されています。"},
 	{Err: domain.ErrDuplicateEmployeeNum, Status: http.StatusConflict, Code: "UUI003", Message: "指定された社員番号は既に登録されています。"},
 }
 
-// fieldError is one validation error in the Python version's fastddd format.
+// fieldError is one validation error in fastddd's format.
 type fieldError struct {
 	Msg  string `json:"msg"`
 	Name string `json:"name"`
 	Type string `json:"type"`
 }
 
-// Write formats validation errors like pydantic and fastddd in the Python version.
+// Write formats validation errors like pydantic and fastddd.
 func Write(c *gin.Context, err error) {
 	var ve *domain.ValidationError
 	if errors.As(err, &ve) {
@@ -68,7 +67,7 @@ func Write(c *gin.Context, err error) {
 	httpx.WriteError(c, err, errorCodes)
 }
 
-// invalidMessages are the Python version's messages for a malformed value, per field.
+// invalidMessages are the messages for a malformed value, per field.
 var invalidMessages = map[string]string{
 	"email": "正しいメールアドレスを入力してください。",
 }

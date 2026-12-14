@@ -12,7 +12,7 @@ import (
 
 // SetAccessKeyActiveUsecase: an admin or a manager stops one of a system user's keys or lets it work
 // again (PATCH /api/v2/system-users/{id}/access-keys/{key_id}). Without Active it only returns the key
-// (still only to an admin or a manager). As in the Python version, a deleted system user's keys can be
+// (still only to an admin or a manager). A deleted system user's keys can be
 // changed. A change that leaves the key as it was records nothing.
 type SetAccessKeyActiveUsecase struct{ deps SetAccessKeyActiveDeps }
 

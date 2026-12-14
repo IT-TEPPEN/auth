@@ -1,4 +1,4 @@
-// Package errmap maps organization errors to the API contract (status, error code and message of the Python version).
+// Package errmap maps organization errors to their answers in the API: status, error code and message.
 // Error codes are written only here.
 package errmap
 

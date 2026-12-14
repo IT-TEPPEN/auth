@@ -69,7 +69,6 @@ func (h *Handler) refreshForApplication(c *gin.Context) {
 	h.writeTokens(c, output.Tokens, err)
 }
 
-// writeTokens answers TokenSchema.ReadToken of the Python version.
 func (h *Handler) writeTokens(c *gin.Context, tokens *app.Tokens, err error) {
 	if err != nil {
 		errmap.Write(c, err)
@@ -105,8 +104,7 @@ func (h *Handler) removeMySession(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-// sessionResponse matches TokenSchema.ReadSession of the Python version.
-// exp is a column the Python version never filled, so it is always null.
+// sessionResponse: exp is always null; no session stores it.
 func sessionResponse(v app.SessionView) gin.H {
 	res := gin.H{
 		"id": v.ID, "user_id": v.AccountID.Int64(), "key": v.Key, "usecase": v.Audience,

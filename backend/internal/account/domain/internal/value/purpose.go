@@ -10,7 +10,7 @@ var ErrInvalidPasswordTokenPurpose = errors.New("パスワード設定用のト�
 // Only the Purpose... values are valid.
 type PasswordTokenPurpose struct{ value string }
 
-// Stored values match the Python version.
+// Values are stored: existing rows use them.
 var (
 	// PurposeNewUser: first password of a user created by an admin (link in the email).
 	PurposeNewUser = PasswordTokenPurpose{value: "new_user"}
@@ -61,12 +61,12 @@ func (p PasswordTokenPurpose) LifetimeText() string {
 // Only the Failure... values are valid. A successful attempt has the zero value.
 type FailureReason struct{ value string }
 
-// Recorded values match the Python version.
+// Values are stored in sign-in attempts: existing rows use them.
 var (
 	FailureEmailNotFound     = FailureReason{value: "email not found"}
 	FailurePasswordIncorrect = FailureReason{value: "incorrect password"}
 	FailureLocked            = FailureReason{value: "account locked"}
-	// FailureDeactivated is not in the Python version, which cannot deactivate accounts (ADR-013).
+	// FailureDeactivated: ADR-013.
 	FailureDeactivated = FailureReason{value: "account deactivated"}
 )
 

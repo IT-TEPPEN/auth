@@ -16,8 +16,8 @@ var _ domain.TemporaryTokenRepository = (*TemporaryTokens)(nil)
 
 func NewTemporaryTokens(db *database.DB) *TemporaryTokens { return &TemporaryTokens{db: db} }
 
-// temporaryTokenAudience is the Python version's token_for for system users ("system"),
-// which the data import copies into the audience column.
+// temporaryTokenAudience is stored in the audience column of system users' temporary tokens;
+// existing rows hold it.
 const temporaryTokenAudience = "system"
 
 func (r *TemporaryTokens) Save(ctx context.Context, t domain.TemporaryToken) (err error) {

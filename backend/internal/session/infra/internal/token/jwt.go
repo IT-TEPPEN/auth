@@ -37,7 +37,7 @@ func (m *Manager) Keys() *Keys { return m.keys }
 
 func (m *Manager) Lifetime() time.Duration { return m.lifetime }
 
-// Encode adds jti, token_type, iss, iat and exp, as the Python version does.
+// Encode adds jti, token_type, iss, iat and exp.
 func (m *Manager) Encode(ctx context.Context, claims Claims) (_ string, err error) {
 	defer derrors.Wrap(&err, "session.Manager.Encode")
 	key, err := m.keys.signer(ctx)

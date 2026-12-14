@@ -9,8 +9,8 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/config"
 )
 
-// New is separate from Run so that tests can build the router. The handler answers like the
-// Python version's framework around the routes (see fastapi.go); routes go on the returned group.
+// New is separate from Run so that tests can build the router. Around the routes, the handler
+// answers as fastapi.go describes; routes go on the returned group.
 func New(cfg config.Config, auditLog AuditLog) (http.Handler, *gin.RouterGroup) {
 	router := gin.New()
 	// Handlers pass *gin.Context to use cases as their context.Context. Without this, it carries
@@ -28,7 +28,7 @@ func New(cfg config.Config, auditLog AuditLog) (http.Handler, *gin.RouterGroup) 
 	})
 
 	api := router.Group("/api")
-	// Same as the Python version apart from the name. apitest uses it to wait for the API.
+	// apitest uses it to wait for the API.
 	api.GET("/health-check", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"message": "Health Check O.K. (Go)"})
 	})

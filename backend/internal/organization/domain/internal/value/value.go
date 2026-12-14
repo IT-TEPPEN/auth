@@ -26,7 +26,6 @@ func (id ID) Int64() int64 { return id.value }
 
 func (id ID) IsZero() bool { return id.value <= 0 }
 
-// Name lengths match the Python version.
 const (
 	NameMinLength = 1
 	NameMaxLength = 50

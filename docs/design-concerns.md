@@ -81,7 +81,7 @@ ADR-010〜012 と docs/roadmap.md の計画を、「これから版を重ねる�
 
 - サインイン状態は、Cookie の 2 つの JWT と、`refresh_sessions` の行（ユーザー・キー・宛先）だけ。
 - サインインした時刻（`auth_time`）、サインインの方法（`amr`）、セッションの ID（`sid`）を持っていない。
-- リフレッシュでは、使ったセッションを残したまま新しいセッションを足す（Python 版と同じ）。1 回のサインインから生まれたセッションを、まとめて表すものがない。
+- リフレッシュでは、使ったセッションを残したまま新しいセッションを足す（1.0 からの動き）。1 回のサインインから生まれたセッションを、まとめて表すものがない。
 
 **なぜ問題か**
 
@@ -126,7 +126,7 @@ ADR-010〜012 と docs/roadmap.md の計画を、「これから版を重ねる�
 
 **今**
 
-- `CORS_ALLOWED_ORIGINS` を設定しないと、すべての Origin を許す。Cookie が付いたリクエストには、その Origin をそのまま返し、`Access-Control-Allow-Credentials: true` を付ける（`platform/httpx/fastapi.go`。Python 版と同じ）。
+- `CORS_ALLOWED_ORIGINS` を設定しないと、すべての Origin を許す。Cookie が付いたリクエストには、その Origin をそのまま返し、`Access-Control-Allow-Credentials: true` を付ける（`platform/httpx/fastapi.go`。1.0 からの動き）。
 - Cookie は `SameSite=Lax`。
 
 **なぜ問題か**
