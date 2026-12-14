@@ -187,10 +187,20 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 			AuditEventRepository: auditEvents, UserDirectoryPort: users, AuditLogPort: auditLog,
 		}),
 	}
+	envelope, err := signingKeyEnvelope(ctx, cfg.KMS)
+	if err != nil {
+		// The standard-format keys are not used yet: the server starts without them.
+		slog.ErrorContext(ctx, "署名の鍵のマスター鍵（KMS）を用意できません", errAttr(err))
+	}
+	signingKeys := sessioninfra.NewPostgresSigningKeyRepository(db, envelope, auditLog)
+	if envelope != nil {
+		keepSigningKeys(ctx, sessionapp.NewKeepSigningKeysUsecase(sessionapp.KeepSigningKeysDeps{SigningKeyRepository: signingKeys}), keepSigningKeysInterval)
+	}
+
 	return newRouter(cfg, services{
 		accountHTTPUsecases: accountUsecases.httpUsecases, sessionHTTPUsecases: sessionHTTPUsecases, organizationHTTPUsecases: organizationUsecases.httpUsecases, siteHTTPUsecases: newSiteUsecases(db, auditLog), systemUserHTTPUsecases: systemUserUsecases.httpUsecases,
 		auditHTTPUsecases: auditHTTPUsecases, auditLog: auditLog,
-		listSigningKeysUsecase: sessionapp.NewListSigningKeysUsecase(sessionapp.ListSigningKeysDeps{SigningKeyRepository: sessioninfra.NewPostgresSigningKeyRepository(db, nil, auditLog)}),
+		listSigningKeysUsecase: sessionapp.NewListSigningKeysUsecase(sessionapp.ListSigningKeysDeps{SigningKeyRepository: signingKeys}),
 	}), nil
 }
 

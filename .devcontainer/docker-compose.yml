@@ -17,6 +17,8 @@ services:
       - POSTGRES_USER=auth_user
       - POSTGRES_PASSWORD=auth_password
       - APP_ENV=development
+      # Development master key for the standard-format signing keys (ADR-021 §5). Never in production.
+      - LOCAL_KMS_KEY=ZGV2ZWxvcG1lbnQtb25seS1tYXN0ZXIta2V5LTMyYnk=
       # Text is easier to read on a terminal; production uses the JSON default.
       - LOG_FORMAT=text
       - NODE_ENV=development
