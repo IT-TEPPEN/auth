@@ -46,6 +46,7 @@ const (
 	InputTooSmall      = "too_small"
 	InputTooLarge      = "too_large"
 	InputNotOneOf      = "not_one_of"
+	InputDuplicate     = "duplicate"
 )
 
 type problem struct {

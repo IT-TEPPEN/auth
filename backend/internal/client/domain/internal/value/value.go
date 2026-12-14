@@ -4,7 +4,6 @@ package value
 
 import (
 	"errors"
-	"fmt"
 	"net/url"
 	"regexp"
 	"strings"
@@ -51,8 +50,6 @@ func alphanumeric(s string) bool {
 	return true
 }
 
-var ErrInvalidIdentifier = errors.New("API の識別子が正しくありません")
-
 // Schemes are the URL schemes an identifier may have.
 type Schemes struct{ http bool }
 
@@ -66,20 +63,22 @@ var (
 // so it is never changed once registered.
 type Identifier struct{ value string }
 
+// IdentifierMaxLength keeps the aud of a token short.
+const IdentifierMaxLength = 200
+
+// NewIdentifier follows ADR-025 §2: an absolute https URL (http only with HTTPOrHTTPS) with a host,
+// without user info, query, fragment or a trailing slash.
 func NewIdentifier(s string, schemes Schemes) (Identifier, error) {
-	u, err := url.Parse(s)
-	if err != nil {
-		return Identifier{}, fmt.Errorf("%w: %w", ErrInvalidIdentifier, err)
+	if utf8.RuneCountInString(s) > IdentifierMaxLength {
+		return Identifier{}, &Violation{Kind: KindTooLong, Max: IdentifierMaxLength}
 	}
-	switch {
-	case u.Scheme != "https" && !(schemes.http && u.Scheme == "http"):
-		return Identifier{}, fmt.Errorf("%w: https の URL にしてください", ErrInvalidIdentifier)
-	case u.Host == "" || u.User != nil:
-		return Identifier{}, fmt.Errorf("%w: ホスト名を書き、ユーザー名などは付けないでください", ErrInvalidIdentifier)
-	case u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.Contains(s, "#"):
-		return Identifier{}, fmt.Errorf("%w: クエリやフラグメントは付けないでください", ErrInvalidIdentifier)
-	case strings.HasSuffix(s, "/"):
-		return Identifier{}, fmt.Errorf("%w: 末尾の / は付けないでください", ErrInvalidIdentifier)
+	u, err := url.Parse(s)
+	if err != nil ||
+		u.Scheme != "https" && !(schemes.http && u.Scheme == "http") ||
+		u.Host == "" || u.User != nil ||
+		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.Contains(s, "#") ||
+		strings.HasSuffix(s, "/") {
+		return Identifier{}, &Violation{Kind: KindInvalidFormat}
 	}
 	return Identifier{value: s}, nil
 }
@@ -91,16 +90,17 @@ func (i Identifier) String() string { return i.value }
 
 func (i Identifier) IsZero() bool { return i.value == "" }
 
-var ErrInvalidAPIName = errors.New("API の名前は 1〜64 文字にしてください")
-
-const apiNameMaxLength = 64
+const APINameMaxLength = 64
 
 // APIName is what people see; it need not be unique.
 type APIName struct{ value string }
 
 func NewAPIName(s string) (APIName, error) {
-	if n := utf8.RuneCountInString(s); n == 0 || n > apiNameMaxLength {
-		return APIName{}, ErrInvalidAPIName
+	switch n := utf8.RuneCountInString(s); {
+	case n == 0:
+		return APIName{}, &Violation{Kind: KindTooShort, Min: 1}
+	case n > APINameMaxLength:
+		return APIName{}, &Violation{Kind: KindTooLong, Max: APINameMaxLength}
 	}
 	return APIName{value: s}, nil
 }
@@ -110,16 +110,14 @@ func RestoreAPIName(s string) APIName { return APIName{value: s} }
 
 func (n APIName) String() string { return n.value }
 
-var ErrInvalidDescription = errors.New("説明は 200 文字までにしてください")
-
-const descriptionMaxLength = 200
+const DescriptionMaxLength = 200
 
 // Description may be empty.
 type Description struct{ value string }
 
 func NewDescription(s string) (Description, error) {
-	if utf8.RuneCountInString(s) > descriptionMaxLength {
-		return Description{}, ErrInvalidDescription
+	if utf8.RuneCountInString(s) > DescriptionMaxLength {
+		return Description{}, &Violation{Kind: KindTooLong, Max: DescriptionMaxLength}
 	}
 	return Description{value: s}, nil
 }
@@ -129,16 +127,19 @@ func RestoreDescription(s string) Description { return Description{value: s} }
 
 func (d Description) String() string { return d.value }
 
-var ErrInvalidScopeName = errors.New("スコープは、英小文字で始め、英小文字・数字・_ . - : だけの 64 文字までにしてください")
+const ScopeNameMaxLength = 64
 
 // scopeName is ADR-025 §3: characters that need no escaping in a space-separated scope or a URL.
-var scopeName = regexp.MustCompile(`^[a-z][a-z0-9_.:-]{0,63}$`)
+var scopeName = regexp.MustCompile(`^[a-z][a-z0-9_.:-]*$`)
 
 type ScopeName struct{ value string }
 
 func NewScopeName(s string) (ScopeName, error) {
-	if !scopeName.MatchString(s) {
-		return ScopeName{}, ErrInvalidScopeName
+	switch {
+	case len(s) > ScopeNameMaxLength:
+		return ScopeName{}, &Violation{Kind: KindTooLong, Max: ScopeNameMaxLength}
+	case !scopeName.MatchString(s):
+		return ScopeName{}, &Violation{Kind: KindInvalidFormat}
 	}
 	return ScopeName{value: s}, nil
 }

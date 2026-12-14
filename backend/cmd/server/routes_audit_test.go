@@ -89,6 +89,7 @@ var routeAudit = map[string]auditing{
 	"POST /api/v3/signing-keys/rotate":                 records("signing_keys:rotate", "signing_keys:create"),
 	"GET /api/v3/apis":                                 readOnly,
 	"GET /api/v3/apis/:id":                             readOnly,
+	"POST /api/v3/apis":                                records("apis:create"),
 	"GET /api/v3/openapi.json":                         readOnly,
 	"GET /api/tokens/jwks":                             readOnly,
 	"GET /api/tokens/my":                               readOnly,

@@ -73,7 +73,7 @@ ADR-008 の 4 の「新しい API で形式を変えるときは、そのとき�
 | --- | --- |
 | `in` | `body`・`query`・`path` のどれか |
 | `field` | 項目名。入れ子はドットで区切る（`members.0.user_id`） |
-| `code` | 誤りの種類：`missing`（ない）・`invalid_type`（型が違う）・`invalid_format`（形式が違う）・`too_short`・`too_long`（文字数）・`too_small`・`too_large`（値の大きさ）・`not_one_of`（決まった値のどれでもない）。必要になったら足す |
+| `code` | 誤りの種類：`missing`（ない）・`invalid_type`（型が違う）・`invalid_format`（形式が違う）・`too_short`・`too_long`（文字数）・`too_small`・`too_large`（値の大きさ）・`not_one_of`（決まった値のどれでもない）・`duplicate`（1 つの入力の中で同じ値が重なる。A1-3 で足した）。必要になったら足す |
 | `message` | 項目の下に出す日本語の文章 |
 
 - 本文が JSON として読めないときは、`errors` を `[{"in": "body", "field": "", "code": "invalid_type", …}]` にする。

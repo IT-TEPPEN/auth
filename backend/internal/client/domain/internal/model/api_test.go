@@ -23,6 +23,54 @@ func identifier(t *testing.T, s string) value.Identifier {
 	return i
 }
 
+func TestNewAPI(t *testing.T) {
+	values, err := value.ValidateAPI(value.APIInput{
+		Identifier: "https://orders.example", Name: "注文", Scopes: []value.ScopeInput{{Name: "orders:read"}},
+	}, value.HTTPSOnly)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, by := value.RestoreAPIID("api-orders01"), mustAccount(t, 7)
+	api, err := NewAPI(id, values, by, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if api.ID() != id || api.IsSelf() || api.Identifier() != values.Identifier || api.Name().String() != "注文" ||
+		api.Version() != 1 || api.CreatedAt() != t0 || api.UpdatedAt() != t0 || len(api.Scopes()) != 1 {
+		t.Errorf("api = %+v", api)
+	}
+	registered, ok := api.Events()[0].(APIRegistered)
+	if len(api.Events()) != 1 || !ok || registered.By != by || registered.API != id || registered.Identifier != values.Identifier ||
+		!slices.Equal(registered.Scopes, values.Scopes) {
+		t.Errorf("events = %+v", api.Events())
+	}
+
+	for name, tc := range map[string]struct {
+		id     value.APIID
+		values value.APIValues
+		by     value.AccountID
+		want   error
+	}{
+		"no id":         {value.APIID{}, values, by, value.ErrInvalidAPIID},
+		"self id":       {value.SelfAPIID, values, by, ErrDuplicateAPIID},
+		"no identifier": {id, value.APIValues{}, by, ErrMissingIdentifier},
+		"no actor":      {id, values, value.AccountID{}, value.ErrInvalidAccountID},
+	} {
+		if _, err := NewAPI(tc.id, tc.values, tc.by, t0); !errors.Is(err, tc.want) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func mustAccount(t *testing.T, v int64) value.AccountID {
+	t.Helper()
+	id, err := value.NewAccountID(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
 func TestNewSelfAPI(t *testing.T) {
 	api, err := NewSelfAPI(identifier(t, "https://auth.example/api"), t0)
 	if err != nil {
@@ -40,7 +88,7 @@ func TestNewSelfAPI(t *testing.T) {
 		len(created.Scopes) != 3 {
 		t.Errorf("events = %+v", events)
 	}
-	if _, err := NewSelfAPI(value.Identifier{}, t0); !errors.Is(err, value.ErrInvalidIdentifier) {
+	if _, err := NewSelfAPI(value.Identifier{}, t0); !errors.Is(err, ErrMissingIdentifier) {
 		t.Errorf("zero identifier: %v", err)
 	}
 }
@@ -120,7 +168,7 @@ func TestKeepSelfRefusals(t *testing.T) {
 	if err := other.KeepSelf(identifier(t, "https://auth.example/api"), t1); !errors.Is(err, ErrNotSelfAPI) {
 		t.Errorf("other API: %v", err)
 	}
-	if err := restoredSelf(t, APISnapshot{}).KeepSelf(value.Identifier{}, t1); !errors.Is(err, value.ErrInvalidIdentifier) {
+	if err := restoredSelf(t, APISnapshot{}).KeepSelf(value.Identifier{}, t1); !errors.Is(err, ErrMissingIdentifier) {
 		t.Errorf("zero identifier: %v", err)
 	}
 }

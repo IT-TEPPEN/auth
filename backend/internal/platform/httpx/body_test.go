@@ -1,0 +1,84 @@
+package httpx
+
+import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+)
+
+// readTestBody reads body as a handler of /api/v3 would, and returns what it read and the answer.
+func readTestBody(t *testing.T, body string, read func(*Body) string) (string, int, string) {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v3/things", strings.NewReader(body))
+	b, ok := ReadBody(c)
+	if !ok {
+		return "", w.Code, w.Body.String()
+	}
+	got := read(b)
+	if b.Answered(c) {
+		return got, w.Code, w.Body.String()
+	}
+	return got, 0, ""
+}
+
+func TestReadBodyRefusesWhatIsNotOneObject(t *testing.T) {
+	for _, body := range []string{"", "null", "[]", `"a"`, "{", `{"a":1} {}`, `{"a":1} x`} {
+		_, status, answer := readTestBody(t, body, func(*Body) string { return "" })
+		if status != http.StatusBadRequest || !strings.Contains(answer, `"errors":[{"in":"body","field":"","code":"invalid_type"`) {
+			t.Errorf("%q: %d %s", body, status, answer)
+		}
+	}
+	_, status, answer := readTestBody(t, `{"a":"`+strings.Repeat("x", MaxBodyBytes)+`"}`, func(*Body) string { return "" })
+	if status != http.StatusBadRequest || !strings.Contains(answer, `"code":"too_large"`) {
+		t.Errorf("too large: %d %s", status, answer)
+	}
+}
+
+func TestBodyReadsFields(t *testing.T) {
+	got, status, answer := readTestBody(t, `{"name":"a","note":null,"items":[{"name":"b"},{"name":"c","note":"d"}]}`, func(b *Body) string {
+		out := []string{b.String("name", true), b.String("note", false), b.String("absent", false)}
+		for _, item := range b.Objects("items") {
+			out = append(out, item.String("name", true)+"/"+item.String("note", false))
+		}
+		out = append(out, fmt.Sprint(len(b.Objects("none"))))
+		return strings.Join(out, ",")
+	})
+	if got != "a,,,b/,c/d,0" || status != 0 {
+		t.Errorf("got %q, %d %s", got, status, answer)
+	}
+}
+
+func TestBodyAnswersEveryWrongField(t *testing.T) {
+	_, status, answer := readTestBody(t, `{"name":1,"items":[{"name":true},"x",{}],"list":{}}`, func(b *Body) string {
+		b.String("name", true)
+		b.String("missing", true)
+		b.String("optional", false)
+		for _, item := range b.Objects("items") {
+			item.String("name", true)
+		}
+		b.Objects("list")
+		return ""
+	})
+	for _, want := range []string{
+		`{"in":"body","field":"name","code":"invalid_type"`,
+		`{"in":"body","field":"missing","code":"missing"`,
+		`{"in":"body","field":"items.1","code":"invalid_type"`,
+		`{"in":"body","field":"items.0.name","code":"invalid_type"`,
+		`{"in":"body","field":"items.2.name","code":"missing"`,
+		`{"in":"body","field":"list","code":"invalid_type"`,
+	} {
+		if !strings.Contains(answer, want) {
+			t.Errorf("missing %s in %s", want, answer)
+		}
+	}
+	if status != http.StatusBadRequest || strings.Count(answer, `"in":"body"`) != 6 || !strings.Contains(answer, `"code":"UCM001"`) {
+		t.Errorf("%d %s", status, answer)
+	}
+}

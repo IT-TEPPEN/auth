@@ -20,6 +20,11 @@ func apiTarget(id domain.APIID) *audit.Target {
 
 func AuditEventOf(event domain.Event) (audit.Event, error) {
 	switch e := event.(type) {
+	case domain.APIRegistered:
+		return audit.Event{
+			Actor: audit.UserActor(e.By.Int64()), Action: actionCreateAPI, Target: apiTarget(e.API), Result: audit.Success,
+			Details: map[string]any{"identifier": e.Identifier.String(), "scopes": domain.ScopeNames(e.Scopes)},
+		}, nil
 	case domain.SelfAPICreated:
 		return audit.Event{
 			Actor: audit.SystemActor, Action: actionCreateAPI, Target: apiTarget(e.API), Result: audit.Success,

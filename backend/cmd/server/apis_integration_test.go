@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -22,7 +23,8 @@ type apiBody struct {
 	ID         string `json:"id"`
 	Identifier string `json:"identifier"`
 	Scopes     []struct {
-		Name string `json:"name"`
+		Name        string `json:"name"`
+		Description string `json:"description"`
 	} `json:"scopes"`
 	BuiltIn bool  `json:"built_in"`
 	Version int64 `json:"version"`
@@ -122,5 +124,87 @@ func TestStartupWithoutTheAuthAppsOwnAPI(t *testing.T) {
 	}
 	if !strings.Contains(logs.String(), failure) {
 		t.Errorf("identifier taken, not logged: %s", logs.String())
+	}
+}
+
+// An administrator registers an API through /api/v3/apis (ADR-025); everyone signed in sees it.
+func TestAdministratorRegistersAnAPI(t *testing.T) {
+	pool := signingKeysDB(t)
+	t.Setenv("ISSUER_URL", "")
+	newClient := startServer(t, pool, "")
+	admin := signedInAdmin(newClient)
+	user := newClient()
+	user.ok("POST", "/api/auth/sign-up", map[string]any{"email": "user@example.com", "password": "user-password"}, nil)
+	expect := func(c *client, body any, status int, contains ...string) []byte {
+		t.Helper()
+		got, out := c.do("POST", "/api/v3/apis", body, nil)
+		if got != status {
+			t.Errorf("POST /api/v3/apis = %d %s, want %d", got, out, status)
+		}
+		for _, want := range contains {
+			if !strings.Contains(string(out), want) {
+				t.Errorf("POST /api/v3/apis = %s, want %s", out, want)
+			}
+		}
+		return out
+	}
+
+	orders := map[string]any{
+		"identifier": "http://orders.localhost:9000", "name": "注文",
+		"scopes": []any{map[string]any{"name": "orders:read", "description": "読む"}, map[string]any{"name": "orders:write"}},
+	}
+	expect(user, orders, http.StatusForbidden, `"code":"UAP002"`)
+	expect(user, map[string]any{"identifier": "x"}, http.StatusBadRequest, `"code":"UCM001"`,
+		`{"in":"body","field":"name","code":"missing"`)
+	expect(admin, map[string]any{"identifier": "orders", "name": "", "scopes": []any{
+		map[string]any{"name": "Orders"}, map[string]any{"name": "a"}, map[string]any{"name": "a"},
+	}}, http.StatusBadRequest,
+		`{"in":"body","field":"identifier","code":"invalid_format"`, `{"in":"body","field":"name","code":"too_short"`,
+		`{"in":"body","field":"scopes.0.name","code":"invalid_format"`, `{"in":"body","field":"scopes.2.name","code":"duplicate"`)
+	expect(admin, map[string]any{"identifier": 1, "name": "a", "scopes": "orders:read"}, http.StatusBadRequest,
+		`{"in":"body","field":"identifier","code":"invalid_type"`, `{"in":"body","field":"scopes","code":"invalid_type"`)
+
+	status, out := admin.do("POST", "/api/v3/apis", orders, nil)
+	if status != http.StatusCreated {
+		t.Fatalf("register = %d %s", status, out)
+	}
+	registered := readJSON[apiBody](t, out)
+	if !strings.HasPrefix(registered.ID, "api-") || registered.String() != registered.ID+" http://orders.localhost:9000 orders:read,orders:write" ||
+		registered.BuiltIn || registered.Version != 1 || registered.Scopes[0].Description != "読む" {
+		t.Errorf("registered = %+v", registered)
+	}
+	if got := readJSON[apiBody](t, user.ok("GET", "/api/v3/apis/"+registered.ID, nil, nil)); got.String() != registered.String() {
+		t.Errorf("read by a user = %s", got)
+	}
+	expect(admin, map[string]any{"identifier": "http://orders.localhost:9000", "name": "別"}, http.StatusConflict, `"code":"UAP003"`)
+
+	var recorded string
+	if err := pool.QueryRow(context.Background(), `SELECT string_agg(actor_type || ' ' || action || ' ' || result, ',' ORDER BY id)
+		FROM audit_events WHERE action LIKE 'apis:%'`).Scan(&recorded); err != nil {
+		t.Fatal(err)
+	}
+	if want := "user apis:create denied,user apis:create success"; recorded != want {
+		t.Errorf("audit = %s, want %s", recorded, want)
+	}
+}
+
+// The Location header names the registered API.
+func TestRegisteredAPIsLocation(t *testing.T) {
+	pool := signingKeysDB(t)
+	admin := signedInAdmin(startServer(t, pool, ""))
+	req, _ := http.NewRequest("POST", admin.base+"/api/v3/apis", strings.NewReader(`{"identifier":"https://a.example","name":"a"}`))
+	req.Header.Set("Content-Type", "application/json")
+	res, err := admin.http.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	out, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	registered := readJSON[apiBody](t, out)
+	if res.StatusCode != http.StatusCreated || res.Header.Get("Location") != "/api/v3/apis/"+registered.ID {
+		t.Errorf("%d Location = %q, id = %s", res.StatusCode, res.Header.Get("Location"), registered.ID)
 	}
 }
