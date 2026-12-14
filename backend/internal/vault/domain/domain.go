@@ -1,0 +1,112 @@
+// Package domain is the public entry point of the vault context's domain layer: the items that hold
+// secrets for a group (ADR-016).
+package domain
+
+import (
+	"time"
+
+	"github.com/IT-TEPPEN/auth/internal/vault/domain/internal/model"
+	"github.com/IT-TEPPEN/auth/internal/vault/domain/internal/repository"
+	"github.com/IT-TEPPEN/auth/internal/vault/domain/internal/value"
+)
+
+// Value objects (internal/value)
+
+type (
+	ItemID       = value.ItemID
+	GroupID      = value.GroupID
+	ItemName     = value.ItemName
+	Tag          = value.Tag
+	Usage        = value.Usage
+	Status       = value.Status
+	ItemKind     = value.ItemKind
+	Attributes   = value.Attributes
+	SecretFields = value.SecretFields
+	ItemInput    = value.ItemInput
+	ItemValues   = value.ItemValues
+
+	Kind            = value.Kind
+	Violation       = value.Violation
+	FieldViolation  = value.FieldViolation
+	ValidationError = value.ValidationError
+)
+
+const (
+	ItemIDPrefix       = value.ItemIDPrefix
+	ItemIDRandomLength = value.ItemIDRandomLength
+
+	KindTooShort      = value.KindTooShort
+	KindTooLong       = value.KindTooLong
+	KindInvalidFormat = value.KindInvalidFormat
+	KindNotOneOf      = value.KindNotOneOf
+	KindDuplicate     = value.KindDuplicate
+)
+
+var (
+	UsageMediated   = value.UsageMediated
+	UsageSystem     = value.UsageSystem
+	UsageShown      = value.UsageShown
+	StatusActive    = value.StatusActive
+	StatusSuspended = value.StatusSuspended
+	ItemKindGeneric = value.ItemKindGeneric
+
+	ErrInvalidItemID   = value.ErrInvalidItemID
+	ErrInvalidGroupID  = value.ErrInvalidGroupID
+	ErrUnknownUsage    = value.ErrUnknownUsage
+	ErrUnknownStatus   = value.ErrUnknownStatus
+	ErrUnknownItemKind = value.ErrUnknownItemKind
+)
+
+func NewItemID(s string) (ItemID, error) { return value.NewItemID(s) }
+
+func NewGroupID(s string) (GroupID, error) { return value.NewGroupID(s) }
+
+func ParseUsage(s string) (Usage, error) { return value.ParseUsage(s) }
+
+func ParseStatus(s string) (Status, error) { return value.ParseStatus(s) }
+
+func ParseItemKind(s string) (ItemKind, error) { return value.ParseItemKind(s) }
+
+// ValidateItem returns a *ValidationError with every violation.
+func ValidateItem(in ItemInput) (ItemValues, error) { return value.ValidateItem(in) }
+
+func Tags(tags []Tag) []string { return value.Tags(tags) }
+
+// Restore... skip validation; only this context's domain and infra may call them (checked by archtest).
+
+func RestoreItemID(s string) ItemID { return value.RestoreItemID(s) }
+
+func RestoreGroupID(s string) GroupID { return value.RestoreGroupID(s) }
+
+func RestoreItemName(s string) ItemName { return value.RestoreItemName(s) }
+
+func RestoreTag(s string) Tag { return value.RestoreTag(s) }
+
+func RestoreAttributes(encoded string) Attributes { return value.RestoreAttributes(encoded) }
+
+func RestoreSecretFields(encoded []byte) SecretFields { return value.RestoreSecretFields(encoded) }
+
+// Entities (internal/model)
+
+type (
+	Item         = model.Item
+	ItemSnapshot = model.ItemSnapshot
+)
+
+var (
+	ErrItemNotFound      = model.ErrItemNotFound
+	ErrDuplicateItemID   = model.ErrDuplicateItemID
+	ErrDuplicateItemName = model.ErrDuplicateItemName
+	ErrAlreadyExpired    = model.ErrAlreadyExpired
+	ErrMissingValues     = model.ErrMissingValues
+)
+
+func NewItem(id ItemID, values ItemValues, now time.Time) (*Item, error) {
+	return model.NewItem(id, values, now)
+}
+
+func RestoreItem(s ItemSnapshot) *Item { return model.RestoreItem(s) }
+
+// Repositories (internal/repository)
+
+type ItemRepository = repository.ItemRepository

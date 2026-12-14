@@ -1,0 +1,134 @@
+package value
+
+import (
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"strings"
+	"testing"
+	"time"
+)
+
+func validInput() ItemInput {
+	return ItemInput{
+		GroupID: "group-a", Kind: "generic", Name: "本番 DB", Tags: []string{"prod"}, Usage: "system",
+		Attributes: map[string]string{"host": "db.internal"},
+		Secrets:    map[string]string{"password": "s3cret"},
+	}
+}
+
+func fields(err error) map[string]Kind {
+	out := map[string]Kind{}
+	if v, ok := err.(*ValidationError); ok {
+		for _, f := range v.Fields {
+			out[f.Field] = f.Kind
+		}
+	}
+	return out
+}
+
+func TestValidateItem(t *testing.T) {
+	values, err := ValidateItem(validInput())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if values.Kind != ItemKindGeneric || values.Usage != UsageSystem || values.Attributes.Map()["host"] != "db.internal" ||
+		values.Secrets.Reveal()["password"] != "s3cret" {
+		t.Errorf("values = %+v", values)
+	}
+}
+
+func TestValidateItemReportsEveryViolation(t *testing.T) {
+	in := ItemInput{
+		GroupID: "", Kind: "gitlab:unknown", Name: "", Tags: []string{"a", "a", ""}, Usage: "anyone",
+		Attributes: map[string]string{"Host": "x", "ok": strings.Repeat("あ", AttributeValueMaxLength+1)},
+		Secrets:    map[string]string{"password": "", "key": "\xff"},
+	}
+	_, err := ValidateItem(in)
+	want := map[string]Kind{
+		"group_id": KindInvalidFormat, "kind": KindNotOneOf, "name": KindTooShort,
+		"tags.1": KindDuplicate, "tags.2": KindTooShort, "usage": KindNotOneOf,
+		"attributes.Host": KindInvalidFormat, "attributes.ok": KindTooLong,
+		"secrets.password": KindTooShort, "secrets.key": KindInvalidFormat,
+	}
+	if got := fields(err); fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("violations = %v\nwant %v", got, want)
+	}
+}
+
+func TestSecretsNeedAFieldAndAreBounded(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		secrets map[string]string
+		want    Kind
+	}{
+		{"none", map[string]string{}, KindTooShort},
+		{"too big", map[string]string{"a": strings.Repeat("x", SecretsMaxBytes), "b": "x"}, KindTooLong},
+	} {
+		in := validInput()
+		in.Secrets = tc.secrets
+		_, err := ValidateItem(in)
+		if got := fields(err)["secrets"]; got != tc.want {
+			t.Errorf("%s: %v", tc.name, err)
+		}
+	}
+}
+
+func TestSecretFieldsNeverShow(t *testing.T) {
+	s, err := NewSecretFields(map[string]string{"password": "s3cret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(struct{ S SecretFields }{s})
+	var log strings.Builder
+	slog.New(slog.NewTextHandler(&log, nil)).Info("x", "s", s)
+	for _, shown := range []string{fmt.Sprint(s), fmt.Sprintf("%#v", s), string(b), log.String()} {
+		if strings.Contains(shown, "s3cret") {
+			t.Errorf("shown: %s", shown)
+		}
+	}
+	// Violations never carry the value.
+	_, err = NewSecretFields(map[string]string{"Bad": "s3cret"})
+	if err == nil || strings.Contains(fmt.Sprintf("%+v", err), "s3cret") {
+		t.Errorf("error = %+v", err)
+	}
+}
+
+func TestAttributesCompareByContent(t *testing.T) {
+	a, _ := NewAttributes(map[string]string{"user": "app", "host": "db"})
+	b, _ := NewAttributes(map[string]string{"host": "db", "user": "app"})
+	// jsonb orders keys by length first
+	if a != b || RestoreAttributes(`{"user": "app", "host": "db"}`) != a {
+		t.Errorf("%s != %s", a.JSON(), b.JSON())
+	}
+}
+
+func TestParseRefusesUnknownValues(t *testing.T) {
+	if _, err := ParseUsage("mediated"); err != nil {
+		t.Error(err)
+	}
+	if _, err := ParseStatus("deleted"); err != ErrUnknownStatus {
+		t.Errorf("status: %v", err)
+	}
+	if _, err := ParseItemKind("ssh:connection"); err != ErrUnknownItemKind {
+		t.Errorf("kind: %v", err)
+	}
+}
+
+func TestItemID(t *testing.T) {
+	for s, ok := range map[string]bool{"secret-AbC12345": true, "secret-": false, "api-12345678": false, "secret-a_b": false} {
+		if _, err := NewItemID(s); (err == nil) != ok {
+			t.Errorf("%q: %v", s, err)
+		}
+	}
+}
+
+func TestExpiresAtIsUTC(t *testing.T) {
+	in := validInput()
+	at := time.Date(2027, 1, 1, 9, 0, 0, 0, time.FixedZone("JST", 9*60*60))
+	in.ExpiresAt = &at
+	values, err := ValidateItem(in)
+	if err != nil || values.ExpiresAt.Location() != time.UTC || !values.ExpiresAt.Equal(at) {
+		t.Errorf("ExpiresAt = %v, %v", values.ExpiresAt, err)
+	}
+}

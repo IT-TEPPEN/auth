@@ -1,0 +1,83 @@
+package value
+
+import (
+	"strconv"
+	"time"
+)
+
+// ItemInput is an item as it is registered: a person of the group, or a system, enters it.
+type ItemInput struct {
+	GroupID    string
+	Kind       string
+	Name       string
+	Tags       []string
+	Usage      string
+	Attributes map[string]string
+	Secrets    map[string]string
+	// ExpiresAt is when the secret stops working, if it does (a token's expiry).
+	ExpiresAt *time.Time
+}
+
+// ItemValues are the checked values of an ItemInput.
+type ItemValues struct {
+	GroupID    GroupID
+	Kind       ItemKind
+	Name       ItemName
+	Tags       []Tag
+	Usage      Usage
+	Attributes Attributes
+	Secrets    SecretFields
+	ExpiresAt  *time.Time
+}
+
+// ValidateItem checks every field and returns all violations at once, named after the request's
+// fields. Tags must not repeat. The values of the secrets never appear in a violation.
+func ValidateItem(in ItemInput) (ItemValues, error) {
+	var v Violations
+	var out ItemValues
+	var err error
+	if out.GroupID, err = NewGroupID(in.GroupID); err != nil {
+		v.Add("group_id", &Violation{Kind: KindInvalidFormat})
+	}
+	if out.Kind, err = ParseItemKind(in.Kind); err != nil {
+		v.Add("kind", &Violation{Kind: KindNotOneOf})
+	}
+	out.Name, err = NewItemName(in.Name)
+	v.Add("name", err)
+	if len(in.Tags) > MaxTags {
+		v.Add("tags", &Violation{Kind: KindTooLong, Max: MaxTags})
+	}
+	seen := map[string]bool{}
+	for i, s := range in.Tags {
+		field := "tags." + strconv.Itoa(i)
+		tag, tagErr := NewTag(s)
+		v.Add(field, tagErr)
+		if tagErr == nil && seen[s] {
+			v.Add(field, &Violation{Kind: KindDuplicate})
+		}
+		seen[s] = true
+		out.Tags = append(out.Tags, tag)
+	}
+	if out.Usage, err = ParseUsage(in.Usage); err != nil {
+		v.Add("usage", &Violation{Kind: KindNotOneOf})
+	}
+	out.Attributes, err = NewAttributes(in.Attributes)
+	addAll(&v, err)
+	out.Secrets, err = NewSecretFields(in.Secrets)
+	addAll(&v, err)
+	if in.ExpiresAt != nil {
+		expiresAt := in.ExpiresAt.UTC()
+		out.ExpiresAt = &expiresAt
+	}
+	if err := v.Err(); err != nil {
+		return ItemValues{}, err
+	}
+	return out, nil
+}
+
+// addAll adds the violations of a value that names its own fields.
+func addAll(v *Violations, err error) {
+	if validation, ok := err.(*ValidationError); ok {
+		v.fields = append(v.fields, validation.Fields...)
+	}
+}
