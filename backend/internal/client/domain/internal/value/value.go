@@ -55,7 +55,7 @@ type Schemes struct{ http bool }
 
 var (
 	HTTPSOnly = Schemes{}
-	// HTTPOrHTTPS is for development (APP_ENV=development) only.
+	// HTTPOrHTTPS is for development, or where ALLOW_HTTP_URLS allows http.
 	HTTPOrHTTPS = Schemes{http: true}
 )
 

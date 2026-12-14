@@ -57,31 +57,35 @@ func TestEnvRejectsOtherValues(t *testing.T) {
 
 func TestIssuerURL(t *testing.T) {
 	for _, tc := range []struct {
-		env, url string
-		ok       bool
+		env, allowHTTP, url string
+		ok                  bool
 	}{
-		{Production, "", true}, // unset: the standard format is off
-		{Production, "https://auth.example.internal", true},
-		{Production, "https://auth.example.internal:8443/auth", true},
-		{Production, "http://auth.example.internal", false},
-		{Development, "http://localhost:8000", true},
-		{Development, "https://auth.example.internal", true},
-		{Production, "https://auth.example.internal/", false},
-		{Production, "https://auth.example.internal?a=1", false},
-		{Production, "https://auth.example.internal#x", false},
-		{Production, "https://user@auth.example.internal", false},
-		{Production, "auth.example.internal", false},
-		{Production, "https://", false},
-		{Development, "ftp://auth.example.internal", false},
+		{Production, "", "", true}, // unset: the standard format is off
+		{Production, "", "https://auth.example.internal", true},
+		{Production, "", "https://auth.example.internal:8443/auth", true},
+		{Production, "", "http://auth.example.internal", false},
+		{Development, "", "http://localhost:8000", true},
+		{Development, "", "https://auth.example.internal", true},
+		{Production, "", "https://auth.example.internal/", false},
+		{Production, "", "https://auth.example.internal?a=1", false},
+		{Production, "", "https://auth.example.internal#x", false},
+		{Production, "", "https://user@auth.example.internal", false},
+		{Production, "", "auth.example.internal", false},
+		{Production, "", "https://", false},
+		{Development, "", "ftp://auth.example.internal", false},
+		{Production, "true", "http://auth.example.internal", true},
+		{Production, "yes", "http://auth.example.internal", false}, // only "true" allows it
+		{Production, "true", "ftp://auth.example.internal", false},
 	} {
 		t.Setenv("APP_ENV", tc.env)
+		t.Setenv("ALLOW_HTTP_URLS", tc.allowHTTP)
 		t.Setenv("ISSUER_URL", tc.url)
 		c := Load()
 		if c.Token.IssuerURL != tc.url {
 			t.Errorf("IssuerURL = %q", c.Token.IssuerURL)
 		}
 		if err := c.Check(); (err == nil) != tc.ok {
-			t.Errorf("APP_ENV=%s ISSUER_URL=%q: Check = %v", tc.env, tc.url, err)
+			t.Errorf("APP_ENV=%s ALLOW_HTTP_URLS=%s ISSUER_URL=%q: Check = %v", tc.env, tc.allowHTTP, tc.url, err)
 		}
 	}
 }

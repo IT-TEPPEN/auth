@@ -9,9 +9,9 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/config"
 )
 
-// identifierSchemes allows http identifiers in development only (ADR-025 §2).
+// identifierSchemes allows http identifiers where the settings allow http URLs (ADR-025 §2).
 func identifierSchemes(cfg config.Config) clientdomain.Schemes {
-	if cfg.IsDevelopment() {
+	if cfg.HTTPAllowed() {
 		return clientdomain.HTTPOrHTTPS
 	}
 	return clientdomain.HTTPSOnly

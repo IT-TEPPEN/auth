@@ -323,7 +323,7 @@
         "type": "object",
         "required": ["identifier", "name"],
         "properties": {
-          "identifier": {"type": "string", "maxLength": 200, "description": "トークンの aud に入る値。https の URL（development では http も可）。ホスト名を含み、クエリ・フラグメント・末尾の / は付けない"},
+          "identifier": {"type": "string", "maxLength": 200, "description": "トークンの aud に入る値。https の URL（APP_ENV=development か ALLOW_HTTP_URLS=true なら http も可）。ホスト名を含み、クエリ・フラグメント・末尾の / は付けない"},
           "name": {"type": "string", "minLength": 1, "maxLength": 64},
           "description": {"type": ["string", "null"], "maxLength": 200},
           "scopes": {"type": ["array", "null"], "maxItems": 100, "description": "名前は重ならないこと", "items": {"$ref": "#/components/schemas/NewScope"}}
