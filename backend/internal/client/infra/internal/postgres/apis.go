@@ -1,0 +1,167 @@
+// Package postgres stores APIs in apis and their scopes in api_scopes.
+package postgres
+
+import (
+	"context"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/IT-TEPPEN/auth/internal/client/app"
+	"github.com/IT-TEPPEN/auth/internal/client/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
+	"github.com/IT-TEPPEN/auth/internal/platform/database"
+	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
+)
+
+type PostgresAPIRepository struct {
+	db       *database.DB
+	auditLog AuditLogWriter
+}
+
+type AuditLogWriter interface {
+	Record(ctx context.Context, event audit.Event) error
+}
+
+var _ domain.APIRepository = (*PostgresAPIRepository)(nil)
+
+func NewPostgresAPIRepository(db *database.DB, auditLog AuditLogWriter) *PostgresAPIRepository {
+	return &PostgresAPIRepository{db: db, auditLog: auditLog}
+}
+
+const selectAPIs = `
+	SELECT id, identifier, name, description, version, created_at, updated_at,
+	       COALESCE((SELECT json_agg(json_build_object('name', s.name, 'description', s.description) ORDER BY s.position)
+	                   FROM api_scopes s WHERE s.api_id = apis.id), '[]')
+	  FROM apis`
+
+func (r *PostgresAPIRepository) List(ctx context.Context) (_ []*domain.API, err error) {
+	defer derrors.Wrap(&err, "client.PostgresAPIRepository.List")
+	return r.query(ctx, selectAPIs+` ORDER BY created_at, id`)
+}
+
+func (r *PostgresAPIRepository) Find(ctx context.Context, id domain.APIID) (_ *domain.API, err error) {
+	defer derrors.Wrap(&err, "client.PostgresAPIRepository.Find")
+	return first(r.query(ctx, selectAPIs+` WHERE id = $1`, id.String()))
+}
+
+func (r *PostgresAPIRepository) Create(ctx context.Context, api *domain.API) (err error) {
+	defer derrors.Wrap(&err, "client.PostgresAPIRepository.Create")
+	return r.db.WithinTx(ctx, func(ctx context.Context) error {
+		_, err := r.db.Q(ctx).Exec(ctx, `
+			INSERT INTO apis (id, identifier, name, description, version, created_at, updated_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+			api.ID().String(), api.Identifier().String(), api.Name().String(), api.Description().String(),
+			api.Version(), api.CreatedAt(), api.UpdatedAt())
+		if err := duplicate(err); err != nil {
+			return err
+		}
+		return r.write(ctx, api)
+	})
+}
+
+func (r *PostgresAPIRepository) Update(ctx context.Context, id domain.APIID, change func(*domain.API) error) (err error) {
+	defer derrors.Wrap(&err, "client.PostgresAPIRepository.Update")
+	return r.db.WithinTx(ctx, func(ctx context.Context) error {
+		api, err := first(r.query(ctx, selectAPIs+` WHERE id = $1 FOR UPDATE`, id.String()))
+		if err != nil {
+			return err
+		}
+		if api == nil {
+			return domain.ErrAPINotFound
+		}
+		if err := change(api); err != nil {
+			return err
+		}
+		if len(api.Events()) == 0 {
+			return nil
+		}
+		_, err = r.db.Q(ctx).Exec(ctx, `
+			UPDATE apis SET identifier = $2, name = $3, description = $4, version = $5, updated_at = $6 WHERE id = $1`,
+			api.ID().String(), api.Identifier().String(), api.Name().String(), api.Description().String(),
+			api.Version(), api.UpdatedAt())
+		if err := duplicate(err); err != nil {
+			return err
+		}
+		return r.write(ctx, api)
+	})
+}
+
+// duplicate turns a unique violation into the domain's error.
+func duplicate(err error) error {
+	switch constraint, _ := database.UniqueViolation(err); constraint {
+	case "apis_pkey":
+		return domain.ErrDuplicateAPIID
+	case "apis_identifier_key":
+		return domain.ErrDuplicateIdentifier
+	}
+	return err
+}
+
+// write stores the scopes and the audit records of the events. Scopes keep their rows while they
+// are registered, so that what refers to them stays.
+func (r *PostgresAPIRepository) write(ctx context.Context, api *domain.API) error {
+	querier := r.db.Q(ctx)
+	scopes := api.Scopes()
+	for position, scope := range scopes {
+		if _, err := querier.Exec(ctx, `
+			INSERT INTO api_scopes (api_id, name, description, position) VALUES ($1, $2, $3, $4)
+			ON CONFLICT (api_id, name) DO UPDATE SET description = EXCLUDED.description, position = EXCLUDED.position`,
+			api.ID().String(), scope.Name().String(), scope.Description().String(), position); err != nil {
+			return err
+		}
+	}
+	if _, err := querier.Exec(ctx, `DELETE FROM api_scopes WHERE api_id = $1 AND NOT (name = ANY($2))`,
+		api.ID().String(), domain.ScopeNames(scopes)); err != nil {
+		return err
+	}
+	for _, event := range api.Events() {
+		auditEvent, err := app.AuditEventOf(event)
+		if err != nil {
+			return err
+		}
+		if err := r.auditLog.Record(ctx, auditEvent); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+type scopeRow struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+}
+
+func (r *PostgresAPIRepository) query(ctx context.Context, sql string, args ...any) ([]*domain.API, error) {
+	rows, err := r.db.Q(ctx).Query(ctx, sql, args...)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (*domain.API, error) {
+		var (
+			id, identifier, name, description string
+			version                           int64
+			created, updated                  time.Time
+			scopeRows                         []scopeRow
+		)
+		if err := row.Scan(&id, &identifier, &name, &description, &version, &created, &updated, &scopeRows); err != nil {
+			return nil, err
+		}
+		scopes := make([]domain.Scope, len(scopeRows))
+		for i, scope := range scopeRows {
+			scopes[i] = domain.NewScope(domain.RestoreScopeName(scope.Name), domain.RestoreDescription(scope.Description))
+		}
+		return domain.RestoreAPI(domain.APISnapshot{
+			ID: domain.RestoreAPIID(id), Identifier: domain.RestoreIdentifier(identifier), Name: domain.RestoreAPIName(name),
+			Description: domain.RestoreDescription(description), Scopes: scopes, Version: version,
+			CreatedAt: created, UpdatedAt: updated,
+		}), nil
+	})
+}
+
+func first(apis []*domain.API, err error) (*domain.API, error) {
+	if err != nil || len(apis) == 0 {
+		return nil, err
+	}
+	return apis[0], nil
+}

@@ -1,0 +1,132 @@
+// Package model holds the API aggregate. It may import only value.
+package model
+
+import (
+	"errors"
+	"slices"
+	"time"
+
+	"github.com/IT-TEPPEN/auth/internal/client/domain/internal/value"
+)
+
+var (
+	ErrAPINotFound = errors.New("API が見つかりません")
+	// ErrDuplicateAPIID: another API has the ID (two servers registered the auth app's own API at once).
+	ErrDuplicateAPIID      = errors.New("同じ ID の API があります")
+	ErrDuplicateIdentifier = errors.New("同じ識別子の API があります")
+	ErrNotSelfAPI          = errors.New("認証アプリ自身の API ではありません")
+)
+
+// API is a receiver of tokens (ADR-010 §1.3): tokens for it carry its identifier as aud and some
+// of its scopes. Each API is its own aggregate; the unique identifier spans APIs and is checked by
+// the repository.
+//
+//   - The identifier never changes, except the auth app's own one, which follows ISSUER_URL (ADR-025 §4).
+//   - The version goes up with every change.
+type API struct {
+	id          value.APIID
+	identifier  value.Identifier
+	name        value.APIName
+	description value.Description
+	scopes      []value.Scope
+	version     int64
+	createdAt   time.Time
+	updatedAt   time.Time
+	events      []Event
+}
+
+// selfAPI is what the auth app's own API offers (ADR-010 §3); only its identifier depends on the
+// deployment.
+var selfAPI = struct {
+	name        value.APIName
+	description value.Description
+	scopes      []value.Scope
+}{
+	name:        value.RestoreAPIName("認証アプリ"),
+	description: value.RestoreDescription("ユーザー・組織・サイトの情報"),
+	scopes: []value.Scope{
+		value.NewScope(value.RestoreScopeName("users:read"), value.RestoreDescription("ユーザーの一覧と詳細を読む")),
+		value.NewScope(value.RestoreScopeName("organizations:read"), value.RestoreDescription("組織とメンバーを読む")),
+		value.NewScope(value.RestoreScopeName("sites:read"), value.RestoreDescription("サイトを読む")),
+	},
+}
+
+// NewSelfAPI registers the auth app's own API.
+func NewSelfAPI(identifier value.Identifier, now time.Time) (*API, error) {
+	if identifier.IsZero() {
+		return nil, value.ErrInvalidIdentifier
+	}
+	a := &API{
+		id: value.SelfAPIID, identifier: identifier, name: selfAPI.name, description: selfAPI.description,
+		scopes: slices.Clone(selfAPI.scopes), version: 1, createdAt: now, updatedAt: now,
+	}
+	a.events = []Event{SelfAPICreated{API: a.id, Identifier: identifier, Scopes: slices.Clone(a.scopes)}}
+	return a, nil
+}
+
+// KeepSelf brings the auth app's own API in line with the deployment (identifier) and the code
+// (everything else).
+func (a *API) KeepSelf(identifier value.Identifier, now time.Time) error {
+	if !a.IsSelf() {
+		return ErrNotSelfAPI
+	}
+	if identifier.IsZero() {
+		return value.ErrInvalidIdentifier
+	}
+	if identifier == a.identifier && a.name == selfAPI.name && a.description == selfAPI.description &&
+		slices.Equal(a.scopes, selfAPI.scopes) {
+		return nil
+	}
+	a.events = append(a.events, SelfAPIChanged{
+		API:              a.id,
+		IdentifierBefore: a.identifier, IdentifierAfter: identifier,
+		ScopesBefore: slices.Clone(a.scopes), ScopesAfter: slices.Clone(selfAPI.scopes),
+	})
+	a.identifier, a.name, a.description = identifier, selfAPI.name, selfAPI.description
+	a.scopes = slices.Clone(selfAPI.scopes)
+	a.version++
+	a.updatedAt = now
+	return nil
+}
+
+type APISnapshot struct {
+	ID          value.APIID
+	Identifier  value.Identifier
+	Name        value.APIName
+	Description value.Description
+	Scopes      []value.Scope
+	Version     int64
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+// Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
+func RestoreAPI(s APISnapshot) *API {
+	return &API{
+		id: s.ID, identifier: s.Identifier, name: s.Name, description: s.Description,
+		scopes: slices.Clone(s.Scopes), version: s.Version, createdAt: s.CreatedAt, updatedAt: s.UpdatedAt,
+	}
+}
+
+func (a *API) ID() value.APIID { return a.id }
+
+func (a *API) Identifier() value.Identifier { return a.identifier }
+
+func (a *API) Name() value.APIName { return a.name }
+
+func (a *API) Description() value.Description { return a.description }
+
+// Scopes are in the order they were registered.
+func (a *API) Scopes() []value.Scope { return slices.Clone(a.scopes) }
+
+func (a *API) Version() int64 { return a.version }
+
+func (a *API) CreatedAt() time.Time { return a.createdAt }
+
+func (a *API) UpdatedAt() time.Time { return a.updatedAt }
+
+// IsSelf reports whether this is the auth app's own API, which no one changes by hand.
+func (a *API) IsSelf() bool { return a.id == value.SelfAPIID }
+
+// Events are the changes made since the API was created or restored.
+func (a *API) Events() []Event { return slices.Clone(a.events) }
