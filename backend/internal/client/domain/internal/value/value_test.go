@@ -39,11 +39,21 @@ func TestNewIdentifier(t *testing.T) {
 		{"https://app.example.co.jp/", HTTPSOnly, false},
 		{"https://app.example.co.jp/api/", HTTPSOnly, false},
 		{"https://app example", HTTPSOnly, false},
+		{"https://a.example/" + strings.Repeat("a", IdentifierMaxLength-len("https://a.example/")), HTTPSOnly, true},
 	} {
 		_, err := NewIdentifier(tc.s, tc.schemes)
-		if (err == nil) != tc.ok || (err != nil && !errors.Is(err, ErrInvalidIdentifier)) {
+		var violation *Violation
+		if (err == nil) != tc.ok || (err != nil && (!errors.As(err, &violation) || violation.Kind != KindInvalidFormat)) {
 			t.Errorf("NewIdentifier(%q, %v) = %v", tc.s, tc.schemes, err)
 		}
+	}
+}
+
+func TestNewIdentifierIsShort(t *testing.T) {
+	_, err := NewIdentifier("https://a.example/"+strings.Repeat("a", IdentifierMaxLength), HTTPSOnly)
+	var violation *Violation
+	if !errors.As(err, &violation) || violation.Kind != KindTooLong || violation.Max != IdentifierMaxLength {
+		t.Errorf("err = %v", err)
 	}
 }
 

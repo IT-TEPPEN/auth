@@ -20,7 +20,18 @@ type (
 	KeepSelfAPIUsecase = usecase.KeepSelfAPIUsecase
 	KeepSelfAPIDeps    = usecase.KeepSelfAPIDeps
 	KeepSelfAPIInput   = usecase.KeepSelfAPIInput
+
+	RegisterAPIUsecase = usecase.RegisterAPIUsecase
+	RegisterAPIDeps    = usecase.RegisterAPIDeps
+	RegisterAPIInput   = usecase.RegisterAPIInput
+	RegisterAPIOutput  = usecase.RegisterAPIOutput
 )
+
+var ErrNotAllowedRegisterAPI = usecase.ErrNotAllowedRegisterAPI
+
+func NewRegisterAPIUsecase(d RegisterAPIDeps) *RegisterAPIUsecase {
+	return usecase.NewRegisterAPIUsecase(d)
+}
 
 func NewListAPIsUsecase(d ListAPIsDeps) *ListAPIsUsecase { return usecase.NewListAPIsUsecase(d) }
 

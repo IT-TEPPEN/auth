@@ -83,7 +83,7 @@
 
 | 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
 | --- | --- | --- | --- | --- |
-| `apis:create` | API（トークンの受け手）を登録した。今は、起動のときに認証アプリ自身の API を登録したときだけ（ADR-025 の 4） | `system` | | `identifier`・`scopes`（スコープの名前） |
+| `apis:create` | API（トークンの受け手）を登録した（ADR-025）。起動のときに認証アプリ自身の API を登録したときも（actor は `system`。ADR-025 の 4） | 管理者か `system` | `not_allowed` | `identifier`・`scopes`（スコープの名前） |
 | `apis:update` | API を変えた。今は、起動のときに認証アプリ自身の API を `ISSUER_URL` とコードに合わせたときだけ | `system` | | `before`・`after`（変わった `identifier`・`scopes` だけ。名前と説明は残さない） |
 
 ## 監査ログ（`audit_events:`）

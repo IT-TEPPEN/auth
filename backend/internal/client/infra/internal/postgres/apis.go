@@ -12,6 +12,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
+	"github.com/IT-TEPPEN/auth/internal/platform/secret"
 )
 
 type PostgresAPIRepository struct {
@@ -27,6 +28,16 @@ var _ domain.APIRepository = (*PostgresAPIRepository)(nil)
 
 func NewPostgresAPIRepository(db *database.DB, auditLog AuditLogWriter) *PostgresAPIRepository {
 	return &PostgresAPIRepository{db: db, auditLog: auditLog}
+}
+
+// NextID makes a random ID. A collision fails the insert (primary key).
+func (r *PostgresAPIRepository) NextID(_ context.Context) (_ domain.APIID, err error) {
+	defer derrors.Wrap(&err, "client.PostgresAPIRepository.NextID")
+	random, err := secret.RandomString(domain.APIIDRandomLength)
+	if err != nil {
+		return domain.APIID{}, err
+	}
+	return domain.NewAPIID(domain.APIIDPrefix + random)
 }
 
 const selectAPIs = `

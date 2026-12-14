@@ -18,6 +18,8 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/pgtest"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal/principaltest"
 )
 
 var pg *pgtest.Server
@@ -187,7 +189,8 @@ func TestKeepSelfAPIFollowsTheCode(t *testing.T) {
 
 func TestKeepSelfAPIRefusals(t *testing.T) {
 	f := newAPIs(t)
-	if err := f.keep("http://localhost:8000", domain.HTTPSOnly); !errors.Is(err, domain.ErrInvalidIdentifier) {
+	var violation *domain.Violation
+	if err := f.keep("http://localhost:8000", domain.HTTPSOnly); !errors.As(err, &violation) || violation.Kind != domain.KindInvalidFormat {
 		t.Errorf("http outside development: %v", err)
 	}
 	if err := f.keep("http://localhost:8000", domain.HTTPOrHTTPS); err != nil {
@@ -224,5 +227,76 @@ func TestGetAPI(t *testing.T) {
 		if _, err := f.get(id); !errors.Is(err, domain.ErrAPINotFound) {
 			t.Errorf("get(%q) = %v", id, err)
 		}
+	}
+}
+
+var (
+	apiAdmin    = principaltest.User(1, true)
+	apiNotAdmin = principaltest.User(2, false)
+)
+
+func (f *apisFixture) register(actor principal.Principal, in domain.APIInput) (*domain.API, error) {
+	u := app.NewRegisterAPIUsecase(app.RegisterAPIDeps{APIRepository: f.apis, Now: func() time.Time { return f.now }})
+	out, err := u.Run(context.Background(), app.RegisterAPIInput{Actor: actor, API: in, Schemes: domain.HTTPSOnly})
+	return out.API, err
+}
+
+var ordersAPI = domain.APIInput{
+	Identifier: "https://orders.example", Name: "注文", Description: "注文の API",
+	Scopes: []domain.ScopeInput{{Name: "orders:read", Description: "読む"}, {Name: "orders:write"}},
+}
+
+func TestRegisterAPI(t *testing.T) {
+	f := newAPIs(t)
+	registered, err := f.register(apiAdmin, ordersAPI)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := f.get(registered.ID().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(stored.ID().String(), "api-") || stored.IsSelf() ||
+		describe(stored) != stored.ID().String()+" https://orders.example v1 orders:read=読む,orders:write=" ||
+		stored.Name().String() != "注文" || stored.Description().String() != "注文の API" || !stored.CreatedAt().Equal(f.now) {
+		t.Errorf("stored = %s", describe(stored))
+	}
+	if len(f.events.events) != 1 {
+		t.Fatalf("events = %+v", f.events.events)
+	}
+	created := f.events.events[0]
+	if created.Actor != audit.UserActor(1) || created.Action != "apis:create" || created.Target.ID != stored.ID().String() ||
+		created.Details["identifier"] != "https://orders.example" ||
+		!slices.Equal(created.Details["scopes"].([]string), []string{"orders:read", "orders:write"}) {
+		t.Errorf("event = %+v", created)
+	}
+}
+
+func TestRegisterAPIRefusals(t *testing.T) {
+	f := newAPIs(t)
+	if err := f.keep("https://auth.example", domain.HTTPSOnly); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.register(apiAdmin, ordersAPI); err != nil {
+		t.Fatal(err)
+	}
+	f.events.events = nil
+
+	var denial *audit.Denial
+	if _, err := f.register(apiNotAdmin, domain.APIInput{Identifier: "https://other.example", Name: "other"}); !errors.Is(err, app.ErrNotAllowedRegisterAPI) ||
+		!errors.As(err, &denial) || denial.Action != "apis:create" {
+		t.Errorf("not an administrator: %v", err)
+	}
+	var invalid *domain.ValidationError
+	if _, err := f.register(apiNotAdmin, domain.APIInput{Identifier: "https://other.example"}); !errors.As(err, &invalid) {
+		t.Errorf("an input error comes before the permission: %v", err)
+	}
+	for _, identifier := range []string{"https://orders.example", "https://auth.example/api"} {
+		if _, err := f.register(apiAdmin, domain.APIInput{Identifier: identifier, Name: "dup"}); !errors.Is(err, domain.ErrDuplicateIdentifier) {
+			t.Errorf("%s: %v", identifier, err)
+		}
+	}
+	if apis := f.list(t); len(apis) != 2 || len(f.events.events) != 0 {
+		t.Errorf("apis = %d, events = %+v", len(apis), f.events.events)
 	}
 }

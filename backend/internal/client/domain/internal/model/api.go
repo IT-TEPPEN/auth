@@ -15,6 +15,7 @@ var (
 	ErrDuplicateAPIID      = errors.New("同じ ID の API があります")
 	ErrDuplicateIdentifier = errors.New("同じ識別子の API があります")
 	ErrNotSelfAPI          = errors.New("認証アプリ自身の API ではありません")
+	ErrMissingIdentifier   = errors.New("API の識別子がありません")
 )
 
 // API is a receiver of tokens (ADR-010 §1.3): tokens for it carry its identifier as aud and some
@@ -51,10 +52,30 @@ var selfAPI = struct {
 	},
 }
 
+// NewAPI is an API that an administrator registers.
+func NewAPI(id value.APIID, values value.APIValues, by value.AccountID, now time.Time) (*API, error) {
+	switch {
+	case id.IsZero():
+		return nil, value.ErrInvalidAPIID
+	case id == value.SelfAPIID:
+		return nil, ErrDuplicateAPIID
+	case values.Identifier.IsZero():
+		return nil, ErrMissingIdentifier
+	case by.IsZero():
+		return nil, value.ErrInvalidAccountID
+	}
+	a := &API{
+		id: id, identifier: values.Identifier, name: values.Name, description: values.Description,
+		scopes: slices.Clone(values.Scopes), version: 1, createdAt: now, updatedAt: now,
+	}
+	a.events = []Event{APIRegistered{By: by, API: id, Identifier: values.Identifier, Scopes: slices.Clone(values.Scopes)}}
+	return a, nil
+}
+
 // NewSelfAPI registers the auth app's own API.
 func NewSelfAPI(identifier value.Identifier, now time.Time) (*API, error) {
 	if identifier.IsZero() {
-		return nil, value.ErrInvalidIdentifier
+		return nil, ErrMissingIdentifier
 	}
 	a := &API{
 		id: value.SelfAPIID, identifier: identifier, name: selfAPI.name, description: selfAPI.description,
@@ -71,7 +92,7 @@ func (a *API) KeepSelf(identifier value.Identifier, now time.Time) error {
 		return ErrNotSelfAPI
 	}
 	if identifier.IsZero() {
-		return value.ErrInvalidIdentifier
+		return ErrMissingIdentifier
 	}
 	if identifier == a.identifier && a.name == selfAPI.name && a.description == selfAPI.description &&
 		slices.Equal(a.scopes, selfAPI.scopes) {

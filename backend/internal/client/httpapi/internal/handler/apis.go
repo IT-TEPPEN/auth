@@ -13,24 +13,28 @@ import (
 )
 
 type APIsUsecases struct {
-	ListAPIsUsecase *app.ListAPIsUsecase
-	GetAPIUsecase   *app.GetAPIUsecase
+	ListAPIsUsecase    *app.ListAPIsUsecase
+	GetAPIUsecase      *app.GetAPIUsecase
+	RegisterAPIUsecase *app.RegisterAPIUsecase
 }
 
 // APIsHandler serves the registered APIs under /api/v3/apis (ADR-025 §6).
 type APIsHandler struct {
 	usecases      APIsUsecases
 	requireSignIn gin.HandlerFunc
+	schemes       domain.Schemes
 }
 
-func NewAPIsHandler(usecases APIsUsecases, requireSignIn gin.HandlerFunc) *APIsHandler {
-	return &APIsHandler{usecases: usecases, requireSignIn: requireSignIn}
+// schemes is domain.HTTPOrHTTPS in development, else domain.HTTPSOnly.
+func NewAPIsHandler(usecases APIsUsecases, requireSignIn gin.HandlerFunc, schemes domain.Schemes) *APIsHandler {
+	return &APIsHandler{usecases: usecases, requireSignIn: requireSignIn, schemes: schemes}
 }
 
 func (h *APIsHandler) RegisterV3(v3 *gin.RouterGroup) {
 	apis := v3.Group("/apis", h.requireSignIn)
 	apis.GET("", h.listAPIs)
 	apis.GET("/:id", h.getAPI)
+	apis.POST("", h.registerAPI)
 }
 
 func (h *APIsHandler) listAPIs(c *gin.Context) {
@@ -53,6 +57,31 @@ func (h *APIsHandler) getAPI(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, apiBody(output.API))
+}
+
+func (h *APIsHandler) registerAPI(c *gin.Context) {
+	body, ok := httpx.ReadBody(c)
+	if !ok {
+		return
+	}
+	in := domain.APIInput{
+		Identifier:  body.String("identifier", true),
+		Name:        body.String("name", true),
+		Description: body.String("description", false),
+	}
+	for _, scope := range body.Objects("scopes") {
+		in.Scopes = append(in.Scopes, domain.ScopeInput{Name: scope.String("name", true), Description: scope.String("description", false)})
+	}
+	if body.Answered(c) {
+		return
+	}
+	output, err := h.usecases.RegisterAPIUsecase.Run(c, app.RegisterAPIInput{Actor: httpx.PrincipalOf(c), API: in, Schemes: h.schemes})
+	if err != nil {
+		errmap.Write(c, err)
+		return
+	}
+	c.Header("Location", httpx.V3Prefix+"/apis/"+output.API.ID().String())
+	c.JSON(http.StatusCreated, apiBody(output.API))
 }
 
 func apiBody(api *domain.API) gin.H {
