@@ -90,6 +90,7 @@ var routeAudit = map[string]auditing{
 	"GET /api/v3/apis":                                 readOnly,
 	"GET /api/v3/apis/:id":                             readOnly,
 	"POST /api/v3/apis":                                records("apis:create"),
+	"PATCH /api/v3/apis/:id":                           records("apis:update"),
 	"GET /api/v3/openapi.json":                         readOnly,
 	"GET /api/tokens/jwks":                             readOnly,
 	"GET /api/tokens/my":                               readOnly,

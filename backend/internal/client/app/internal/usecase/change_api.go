@@ -1,0 +1,70 @@
+package usecase
+
+import (
+	"context"
+	"time"
+
+	"github.com/IT-TEPPEN/auth/internal/client/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
+	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal"
+)
+
+// ChangeAPIUsecase: an administrator changes an API's name, description or scopes (PATCH
+// /api/v3/apis/{id}, ADR-025), based on the version they read. Input errors are answered before
+// the permission, as in RegisterAPIUsecase.
+type ChangeAPIUsecase struct{ deps ChangeAPIDeps }
+
+type ChangeAPIDeps struct {
+	APIRepository domain.APIRepository
+	// Now defaults to time.Now; tests replace it.
+	Now func() time.Time
+}
+
+type ChangeAPIInput struct {
+	Actor   principal.Principal
+	APIID   string // from the path
+	Version int64  // the version the change is based on
+	// Identifier is the identifier sent back, if any; it must be the current one.
+	Identifier *string
+	Change     domain.APIChangeInput
+}
+
+type ChangeAPIOutput struct {
+	API *domain.API // after the change
+}
+
+func NewChangeAPIUsecase(deps ChangeAPIDeps) *ChangeAPIUsecase {
+	if deps.Now == nil {
+		deps.Now = time.Now
+	}
+	return &ChangeAPIUsecase{deps: deps}
+}
+
+func (u *ChangeAPIUsecase) Run(ctx context.Context, in ChangeAPIInput) (_ ChangeAPIOutput, err error) {
+	defer derrors.Wrap(&err, "client.ChangeAPIUsecase.Run")
+	change, err := domain.ValidateAPIChange(in.Change)
+	if err != nil {
+		return ChangeAPIOutput{}, err
+	}
+	id, err := domain.NewAPIID(in.APIID)
+	if err != nil {
+		return ChangeAPIOutput{}, domain.ErrAPINotFound
+	}
+	if !in.Actor.IsAdmin() {
+		return ChangeAPIOutput{}, audit.Deny(ErrNotAllowedChangeAPI, actionUpdateAPI, apiTarget(id))
+	}
+	by, err := domain.NewAccountID(in.Actor.AccountID())
+	if err != nil {
+		return ChangeAPIOutput{}, err
+	}
+	var changed *domain.API
+	err = u.deps.APIRepository.Update(ctx, id, func(api *domain.API) error {
+		changed = api
+		return api.Change(by, in.Version, in.Identifier, change, u.deps.Now())
+	})
+	if err != nil {
+		return ChangeAPIOutput{}, err
+	}
+	return ChangeAPIOutput{API: changed}, nil
+}

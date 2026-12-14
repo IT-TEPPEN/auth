@@ -55,6 +55,28 @@ func TestBodyReadsFields(t *testing.T) {
 	}
 }
 
+func TestBodyReadsIntegersAndPresence(t *testing.T) {
+	got, status, answer := readTestBody(t, `{"n":12,"null":null,"s":""}`, func(b *Body) string {
+		return fmt.Sprint(b.Int("n", true), b.Int("absent", false), b.Has("n"), b.Has("null"), b.Has("absent"), b.Has("s"))
+	})
+	if got != "12 0 true false false true" || status != 0 {
+		t.Errorf("got %q, %d %s", got, status, answer)
+	}
+	_, status, answer = readTestBody(t, `{"f":1.5,"s":"1","big":1e40}`, func(b *Body) string {
+		b.Int("f", true)
+		b.Int("s", true)
+		b.Int("big", true)
+		b.Int("missing", true)
+		return ""
+	})
+	for _, want := range []string{`"field":"f","code":"invalid_type"`, `"field":"s","code":"invalid_type"`,
+		`"field":"big","code":"invalid_type"`, `"field":"missing","code":"missing"`} {
+		if status != http.StatusBadRequest || !strings.Contains(answer, want) {
+			t.Errorf("missing %s in %d %s", want, status, answer)
+		}
+	}
+}
+
 func TestBodyAnswersEveryWrongField(t *testing.T) {
 	_, status, answer := readTestBody(t, `{"name":1,"items":[{"name":true},"x",{}],"list":{}}`, func(b *Body) string {
 		b.String("name", true)
