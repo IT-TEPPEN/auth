@@ -211,7 +211,8 @@ API は **ポート 8000** で待ち受ける。
 Go 版だけの設定:
 - `SMTP_TLS_VERIFY=true` で、STARTTLS のときに SMTP サーバーの証明書を検証する（既定では検証しない）。
 - `APP_ENV` は `production`（既定）か `development`。それ以外の値では起動しない。`development` は、本番で使ってはいけない設定（http の issuer〔ADR-020〕、KMS の代わりの手元の鍵など）を許す。開発コンテナは `development`。本番と、本番に近い確かめ（`apitest`・画面の E2E）は設定しない（`production`）。
-- `ISSUER_URL` は、標準形式のトークン（ADR-020）と OIDC の `iss`。https の URL で、クエリ・フラグメント・末尾の `/` は付けない（例：`https://auth.example.internal`）。http は `APP_ENV=development` のときだけ。条件に合わない値では起動しない。未設定なら標準形式は使えない（今はまだ使う機能がないので、設定しなくてよい）。旧形式の `iss`（`JWT_ISS`）とは別。
+- `ISSUER_URL` は、標準形式のトークン（ADR-020）と OIDC の `iss`。https の URL で、クエリ・フラグメント・末尾の `/` は付けない（例：`https://auth.example.internal`）。http は `APP_ENV=development` か `ALLOW_HTTP_URLS=true` のときだけ。条件に合わない値では起動しない。未設定なら標準形式は使えない（今はまだ使う機能がないので、設定しなくてよい）。旧形式の `iss`（`JWT_ISS`）とは別。
+- `ALLOW_HTTP_URLS=true` で、本番でも `ISSUER_URL` と API の識別子（ADR-025）に http の URL を許す（既定は https だけ）。http で動かしている社内のネットワーク向け。`ISSUER_URL` を http にすると、受け手が署名の公開鍵（JWKS）を http で取るので、途中で鍵をすり替えられないネットワークでだけ使う。OIDC のライブラリには、http の issuer を断るものがある。
 - `LOCAL_KMS_KEY` は、開発とテスト用の暗号の鍵（32 バイトを base64 で。例：`openssl rand -base64 32`）。署名の鍵や秘密を DB に暗号化して置くときに、KMS の代わりに使う（ADR-021 の 5）。鍵が暗号文と同じところに置かれるので、`APP_ENV=development` のときだけ使える。本番で設定すると起動しない。開発コンテナには設定してある。設定すると、`KMS_KEY_ID` と同じく署名の鍵を用意する。
 - `KMS_KEY_ID` は、本番で標準形式の署名の鍵（ADR-021）を暗号化するための AWS KMS の鍵（鍵の ID・ARN・エイリアス。例：`alias/auth`）。リージョンと資格情報は AWS の既定（ECS では `AWS_REGION` とタスクロール）を使う。タスクロールには、この鍵への `kms:GenerateDataKey` と `kms:Decrypt` だけを許す（ADR-021 の 5）。`LOCAL_KMS_KEY` と一緒には設定できない。設定すると、起動時と 1 分ごとに標準形式の署名の鍵を確かめ、足りなければ作る（ADR-021 の 3。最初の起動で 2 本）。KMS に届かないなどで用意できないときは、エラーのログを出して起動する（旧形式のトークンと画面は、この鍵を使わない）。まだ鍵を使う機能はないので、設定しなくてよい。秘密の保管サービス（ADR-016）は、これとは別の鍵（`SECRETS_KMS_KEY_ID`。列 V で足す）を使う。
 - `LOG_FORMAT` でログの形を選ぶ。`json`（既定）か `text`。それ以外の値では起動しない（ADR-012）。既定は 1.2.x までは `text` だった。テキストのログのままにしたい環境は `LOG_FORMAT=text` を指定する。

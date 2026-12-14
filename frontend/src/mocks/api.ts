@@ -37,7 +37,7 @@ const apiInputErrors = (body: Json): MockResponse | null => {
   if (!identifier) errors.push(required("identifier"));
   else if (!/^https:\/\/[^/?#@\s]+(\/[^?#\s]*[^/?#\s])?$/.test(identifier)) {
     errors.push({ field: "identifier", code: "invalid_format",
-      message: "https の URL（ホスト名を含み、クエリ・フラグメント・末尾の / なし）にしてください。" });
+      message: "https の URL（ホスト名を含み、クエリ・フラグメント・末尾の / なし）にしてください。http は、設定で許したときだけ使えます。" });
   }
   if (!String(body.name ?? "").trim()) errors.push(required("name"));
   const seen = new Set<string>();
