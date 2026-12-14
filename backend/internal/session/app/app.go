@@ -161,10 +161,14 @@ type (
 	ListedSigningKey       = usecase.ListedSigningKey
 
 	RevokeSigningKeyUsecase = usecase.RevokeSigningKeyUsecase
+	RevokeSigningKeyDeps    = usecase.RevokeSigningKeyDeps
 	RevokeSigningKeyInput   = usecase.RevokeSigningKeyInput
+	RevokeSigningKeyOutput  = usecase.RevokeSigningKeyOutput
 
 	RotateSigningKeysUsecase = usecase.RotateSigningKeysUsecase
+	RotateSigningKeysDeps    = usecase.RotateSigningKeysDeps
 	RotateSigningKeysInput   = usecase.RotateSigningKeysInput
+	RotateSigningKeysOutput  = usecase.RotateSigningKeysOutput
 
 	GetStandardJWKSUsecase = usecase.GetStandardJWKSUsecase
 	GetStandardJWKSDeps    = usecase.GetStandardJWKSDeps
@@ -178,11 +182,11 @@ func NewKeepSigningKeysUsecase(d KeepSigningKeysDeps) *KeepSigningKeysUsecase {
 func NewListSigningKeysUsecase(d ListSigningKeysDeps) *ListSigningKeysUsecase {
 	return usecase.NewListSigningKeysUsecase(d)
 }
-func NewRevokeSigningKeyUsecase() *RevokeSigningKeyUsecase {
-	return usecase.NewRevokeSigningKeyUsecase()
+func NewRevokeSigningKeyUsecase(d RevokeSigningKeyDeps) *RevokeSigningKeyUsecase {
+	return usecase.NewRevokeSigningKeyUsecase(d)
 }
-func NewRotateSigningKeysUsecase() *RotateSigningKeysUsecase {
-	return usecase.NewRotateSigningKeysUsecase()
+func NewRotateSigningKeysUsecase(d RotateSigningKeysDeps) *RotateSigningKeysUsecase {
+	return usecase.NewRotateSigningKeysUsecase(d)
 }
 func NewGetStandardJWKSUsecase(d GetStandardJWKSDeps) *GetStandardJWKSUsecase {
 	return usecase.NewGetStandardJWKSUsecase(d)
@@ -199,8 +203,9 @@ var (
 	ErrNotInitialized         = usecase.ErrNotInitialized
 	ErrNotAllowedListAll      = usecase.ErrNotAllowedListAll
 
-	ErrNotAllowedListSigningKeys = usecase.ErrNotAllowedListSigningKeys
-	ErrNotImplemented            = usecase.ErrNotImplemented
+	ErrNotAllowedListSigningKeys   = usecase.ErrNotAllowedListSigningKeys
+	ErrNotAllowedRevokeSigningKey  = usecase.ErrNotAllowedRevokeSigningKey
+	ErrNotAllowedRotateSigningKeys = usecase.ErrNotAllowedRotateSigningKeys
 
 	ErrInvalidAccessKey          = usecase.ErrInvalidAccessKey
 	ErrSystemUserNotFound        = usecase.ErrSystemUserNotFound

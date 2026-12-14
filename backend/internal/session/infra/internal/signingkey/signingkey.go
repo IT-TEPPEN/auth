@@ -24,7 +24,7 @@ import (
 
 type PostgresSigningKeyRepository struct {
 	db *database.DB
-	// envelope seals the private halves; nil where keys are only read.
+	// envelope seals the private halves of new keys; nil where no key is made.
 	envelope *kms.Envelope
 	auditLog AuditLogWriter
 }
@@ -82,9 +82,6 @@ func (r *PostgresSigningKeyRepository) LoadKeyRing(ctx context.Context, purpose 
 func (r *PostgresSigningKeyRepository) Update(ctx context.Context, purpose domain.KeyPurpose, now time.Time,
 	change func(*domain.KeyRing, domain.NewKeyPair) error) (err error) {
 	defer derrors.Wrap(&err, "session.PostgresSigningKeyRepository.Update")
-	if r.envelope == nil {
-		return errNoEnvelope
-	}
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
 		if err := r.db.Lock(ctx, "signing-keys:"+purpose.String()); err != nil {
 			return err
@@ -169,6 +166,9 @@ const rsaBits = 2048
 // key at commit.
 func (r *PostgresSigningKeyRepository) generate(ctx context.Context, purpose domain.KeyPurpose) (_ domain.KeyID, _ domain.SigningPublicKey, err error) {
 	defer derrors.Wrap(&err, "session.PostgresSigningKeyRepository.generate")
+	if r.envelope == nil {
+		return domain.KeyID{}, domain.SigningPublicKey{}, errNoEnvelope
+	}
 	private, err := rsa.GenerateKey(rand.Reader, rsaBits)
 	if err != nil {
 		return domain.KeyID{}, domain.SigningPublicKey{}, err

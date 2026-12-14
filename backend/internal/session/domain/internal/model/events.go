@@ -16,11 +16,30 @@ type RefreshSessionRemoved struct {
 	Session value.RefreshSessionID
 }
 
-// SigningKeyCreated: the server added a key on schedule; no person made it.
+// SigningKeyCreated: the server added a key the ring was missing; no person made it.
 type SigningKeyCreated struct {
 	Key SigningKey
+}
+
+// SigningKeyRevoked: an administrator revoked Key, which was in state Before. Promoted is the next
+// key that signs in its place, if Key was signing and a next key was waiting.
+type SigningKeyRevoked struct {
+	By       value.AccountID
+	Key      SigningKey
+	Before   value.KeyState
+	Promoted *SigningKey
+}
+
+// SigningKeysRotated: an administrator made the next key Signing now. Previous is the key that
+// signed until now, if any; it verifies only from now on.
+type SigningKeysRotated struct {
+	By       value.AccountID
+	Previous *SigningKey
+	Signing  SigningKey
 }
 
 func (SignedOut) sessionEvent()             {}
 func (RefreshSessionRemoved) sessionEvent() {}
 func (SigningKeyCreated) sessionEvent()     {}
+func (SigningKeyRevoked) sessionEvent()     {}
+func (SigningKeysRotated) sessionEvent()    {}

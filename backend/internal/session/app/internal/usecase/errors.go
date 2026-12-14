@@ -17,7 +17,7 @@ var (
 	ErrNotInitialized    = errors.New("ユーザー情報が登録されていません")
 	ErrNotAllowedListAll = errors.New("すべてのリフレッシュセッションを見る権限がありません")
 	// ErrNotAllowedListSigningKeys: the signing keys are listed to administrators only.
-	ErrNotAllowedListSigningKeys = errors.New("署名の鍵の一覧を見る権限がありません")
-	// ErrNotImplemented: the use case has its shape but not its logic yet (httpapi does not call it).
-	ErrNotImplemented = errors.New("まだ作っていません")
+	ErrNotAllowedListSigningKeys   = errors.New("署名の鍵の一覧を見る権限がありません")
+	ErrNotAllowedRevokeSigningKey  = errors.New("署名の鍵を失効させる権限がありません")
+	ErrNotAllowedRotateSigningKeys = errors.New("署名の鍵を入れ替える権限がありません")
 )

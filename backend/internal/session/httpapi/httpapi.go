@@ -4,7 +4,6 @@ package httpapi
 import (
 	"github.com/gin-gonic/gin"
 
-	"github.com/IT-TEPPEN/auth/internal/session/app"
 	"github.com/IT-TEPPEN/auth/internal/session/httpapi/internal/handler"
 )
 
@@ -16,9 +15,12 @@ type (
 
 func NewHandler(usecases Usecases) *Handler { return handler.NewHandler(usecases) }
 
-type SigningKeysHandler = handler.SigningKeysHandler
+type (
+	SigningKeysHandler  = handler.SigningKeysHandler
+	SigningKeysUsecases = handler.SigningKeysUsecases
+)
 
 // requireSignIn is Handler.RequireSignIn.
-func NewSigningKeysHandler(listSigningKeysUsecase *app.ListSigningKeysUsecase, requireSignIn gin.HandlerFunc) *SigningKeysHandler {
-	return handler.NewSigningKeysHandler(listSigningKeysUsecase, requireSignIn)
+func NewSigningKeysHandler(usecases SigningKeysUsecases, requireSignIn gin.HandlerFunc) *SigningKeysHandler {
+	return handler.NewSigningKeysHandler(usecases, requireSignIn)
 }

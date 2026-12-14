@@ -196,11 +196,16 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	if envelope != nil {
 		keepSigningKeys(ctx, sessionapp.NewKeepSigningKeysUsecase(sessionapp.KeepSigningKeysDeps{SigningKeyRepository: signingKeys}), keepSigningKeysInterval)
 	}
+	signingKeysHTTPUsecases := sessionhttp.SigningKeysUsecases{
+		ListSigningKeysUsecase:   sessionapp.NewListSigningKeysUsecase(sessionapp.ListSigningKeysDeps{SigningKeyRepository: signingKeys}),
+		RevokeSigningKeyUsecase:  sessionapp.NewRevokeSigningKeyUsecase(sessionapp.RevokeSigningKeyDeps{SigningKeyRepository: signingKeys}),
+		RotateSigningKeysUsecase: sessionapp.NewRotateSigningKeysUsecase(sessionapp.RotateSigningKeysDeps{SigningKeyRepository: signingKeys}),
+	}
 
 	return newRouter(cfg, services{
 		accountHTTPUsecases: accountUsecases.httpUsecases, sessionHTTPUsecases: sessionHTTPUsecases, organizationHTTPUsecases: organizationUsecases.httpUsecases, siteHTTPUsecases: newSiteUsecases(db, auditLog), systemUserHTTPUsecases: systemUserUsecases.httpUsecases,
 		auditHTTPUsecases: auditHTTPUsecases, auditLog: auditLog,
-		listSigningKeysUsecase: sessionapp.NewListSigningKeysUsecase(sessionapp.ListSigningKeysDeps{SigningKeyRepository: signingKeys}),
+		signingKeysHTTPUsecases: signingKeysHTTPUsecases,
 	}), nil
 }
 
@@ -213,7 +218,7 @@ type services struct {
 	organizationHTTPUsecases orghttp.Usecases
 	siteHTTPUsecases         sitehttp.Usecases
 	systemUserHTTPUsecases   systemuserhttp.Usecases
-	listSigningKeysUsecase   *sessionapp.ListSigningKeysUsecase
+	signingKeysHTTPUsecases  sessionhttp.SigningKeysUsecases
 }
 
 func newRouter(cfg config.Config, s services) http.Handler {
@@ -234,7 +239,7 @@ func newRouter(cfg config.Config, s services) http.Handler {
 	// New APIs go under /api/v3 (ADR-018).
 	v3 := api.Group("/v3")
 	auditHandler.RegisterV3(v3)
-	sessionhttp.NewSigningKeysHandler(s.listSigningKeysUsecase, sessionHandler.RequireSignIn()).RegisterV3(v3)
+	sessionhttp.NewSigningKeysHandler(s.signingKeysHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
 	return router
 }
 

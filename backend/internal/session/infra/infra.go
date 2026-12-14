@@ -60,7 +60,8 @@ type (
 	PostgresSigningKeyRepository = signingkey.PostgresSigningKeyRepository
 )
 
-// envelope seals the private halves of new keys; nil where keys are only read (Update then fails).
+// envelope seals the private halves of new keys. Without it, keys can be revoked and rotated but
+// not made.
 func NewPostgresSigningKeyRepository(db *database.DB, envelope *kms.Envelope, auditLog AuditLogWriter) *PostgresSigningKeyRepository {
 	return signingkey.NewPostgresSigningKeyRepository(db, envelope, auditLog)
 }

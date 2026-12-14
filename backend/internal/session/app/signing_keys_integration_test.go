@@ -8,6 +8,7 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -15,9 +16,12 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/kms"
 	"github.com/IT-TEPPEN/auth/internal/platform/kms/local"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal/principaltest"
 	"github.com/IT-TEPPEN/auth/internal/session/app"
 	"github.com/IT-TEPPEN/auth/internal/session/domain"
 	"github.com/IT-TEPPEN/auth/internal/session/infra"
@@ -67,17 +71,48 @@ func (f *signingKeysFixture) service() *app.KeepSigningKeysUsecase {
 	})
 }
 
-// revoke revokes a key as an administrator will (RevokeSigningKeyUsecase is not built yet).
-func (f *signingKeysFixture) revoke(t *testing.T, id domain.KeyID) {
+var (
+	keyAdmin    = principaltest.User(1, true)
+	keyNotAdmin = principaltest.User(2, false)
+)
+
+// revoke runs RevokeSigningKeyUsecase with repository as the server's.
+func (f *signingKeysFixture) revoke(actor principal.Principal, kid string, repository domain.SigningKeyRepository) ([]app.ListedSigningKey, error) {
+	u := app.NewRevokeSigningKeyUsecase(app.RevokeSigningKeyDeps{SigningKeyRepository: repository, Now: func() time.Time { return f.now }})
+	out, err := u.Run(context.Background(), app.RevokeSigningKeyInput{Actor: actor, KeyID: kid})
+	return out.Keys, err
+}
+
+func (f *signingKeysFixture) rotate(actor principal.Principal) ([]app.ListedSigningKey, error) {
+	u := app.NewRotateSigningKeysUsecase(app.RotateSigningKeysDeps{SigningKeyRepository: f.repository(), Now: func() time.Time { return f.now }})
+	out, err := u.Run(context.Background(), app.RotateSigningKeysInput{Actor: actor})
+	return out.Keys, err
+}
+
+// revokeOnly revokes a key and makes no new one, to see the revocation alone.
+func (f *signingKeysFixture) revokeOnly(t *testing.T, id domain.KeyID) {
 	t.Helper()
-	err := f.repository().Update(context.Background(), domain.StandardAccessTokenKeys, f.now,
+	by, err := domain.NewAccountID(keyAdmin.AccountID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = f.repository().Update(context.Background(), domain.StandardAccessTokenKeys, f.now,
 		func(ring *domain.KeyRing, _ domain.NewKeyPair) error {
-			_, err := ring.Revoke(id, f.now)
+			_, err := ring.Revoke(by, id, f.now)
 			return err
 		})
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+// states lists the keys as "kid=state", oldest first, naming the kids k1, k2, ... in that order.
+func states(keys []app.ListedSigningKey) string {
+	var out []string
+	for i, k := range keys {
+		out = append(out, fmt.Sprintf("k%d=%s", i+1, k.State))
+	}
+	return strings.Join(out, " ")
 }
 
 func keep(ctx context.Context, u *app.KeepSigningKeysUsecase) (domain.KeyRing, error) {
@@ -234,7 +269,9 @@ func TestRevocationIsStored(t *testing.T) {
 		t.Fatal(err)
 	}
 	signing, _ := ring.Signing(f.now)
-	f.revoke(t, signing.ID())
+	if _, err := f.revoke(keyAdmin, signing.ID().String(), f.repository()); err != nil {
+		t.Fatal(err)
+	}
 	loaded, err := f.repository().LoadKeyRing(ctx, domain.StandardAccessTokenKeys)
 	if err != nil {
 		t.Fatal(err)
@@ -244,5 +281,132 @@ func TestRevocationIsStored(t *testing.T) {
 	}
 	if next, ok := loaded.Signing(f.now); !ok || next.ID() == signing.ID() {
 		t.Errorf("signing after revocation = %v, %v", next.ID(), ok)
+	}
+}
+
+// Revoking the signing key: the next key signs at once, a new next key is made, and the audit log
+// names the administrator (ADR-021 §4).
+func TestRevokeTheSigningKey(t *testing.T) {
+	ctx := context.Background()
+	f := newSigningKeys(t)
+	ring, err := keep(ctx, f.keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signing, _ := ring.Signing(f.now)
+	next, _ := ring.Next(f.now)
+	f.events.events = nil
+	f.now = f.now.Add(time.Hour)
+
+	keys, err := f.revoke(keyAdmin, signing.ID().String(), f.repository())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := states(keys), "k1=revoked k2=signing k3=next"; got != want {
+		t.Errorf("keys = %s, want %s", got, want)
+	}
+	if want := "user/1 signing_keys:revoke signing_keys/" + signing.ID().String() + " success\n" +
+		"system/ signing_keys:create signing_keys/" + keys[2].Key.ID().String() + " success"; f.events.summary() != want {
+		t.Errorf("audit = %s\nwant %s", f.events.summary(), want)
+	}
+	details := f.events.events[0].Details
+	if details["state"] != "signing" || details["promoted"] != next.ID().String() || details["purpose"] != "standard_access_token" {
+		t.Errorf("details = %v", details)
+	}
+	if _, ok := f.privateKeys(t)[signing.ID().String()]; ok {
+		t.Error("the revoked key's private half is kept")
+	}
+}
+
+// Revocation needs neither KMS nor a new key: it stands when no key can be made, and the next run of
+// KeepSigningKeysUsecase makes the missing key.
+func TestRevocationStandsWithoutKMS(t *testing.T) {
+	ctx := context.Background()
+	f := newSigningKeys(t)
+	ring, err := keep(ctx, f.keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, _ := ring.Next(f.now)
+	withoutKMS := infra.NewPostgresSigningKeyRepository(f.db, nil, f.events)
+	f.events.events = nil
+	keys, err := f.revoke(keyAdmin, next.ID().String(), withoutKMS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := states(keys), "k1=signing k2=revoked"; got != want {
+		t.Errorf("keys = %s, want %s", got, want)
+	}
+	if details := f.events.events[0].Details; details["state"] != "next" || details["promoted"] != nil {
+		t.Errorf("details = %v", details)
+	}
+	if ring, err = keep(ctx, f.keys); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := ring.Next(f.now); !ok {
+		t.Error("no next key after KeepSigningKeysUsecase")
+	}
+}
+
+func TestRevokeRefusals(t *testing.T) {
+	ctx := context.Background()
+	f := newSigningKeys(t)
+	ring, err := keep(ctx, f.keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signing, _ := ring.Signing(f.now)
+	kid := signing.ID().String()
+	f.events.events = nil
+
+	_, err = f.revoke(keyNotAdmin, kid, f.repository())
+	if d := new(audit.Denial); !errors.As(err, &d) || !errors.Is(err, app.ErrNotAllowedRevokeSigningKey) ||
+		d.Action != "signing_keys:revoke" || d.Target.ID != kid {
+		t.Errorf("not an admin: %v", err)
+	}
+	for _, unknown := range []string{"no-such-kid", ""} {
+		if _, err := f.revoke(keyAdmin, unknown, f.repository()); !errors.Is(err, domain.ErrUnknownSigningKey) {
+			t.Errorf("unknown kid %q: %v", unknown, err)
+		}
+	}
+	if _, err := f.revoke(keyAdmin, kid, f.repository()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.revoke(keyAdmin, kid, f.repository()); !errors.Is(err, domain.ErrKeyNotRevocable) {
+		t.Errorf("twice: %v", err)
+	}
+}
+
+// Rotating: the next key signs now, the current one verifies only (its tokens stay valid), a new
+// next key is made, and the audit log names the administrator.
+func TestRotateSigningKeys(t *testing.T) {
+	ctx := context.Background()
+	f := newSigningKeys(t)
+	ring, err := keep(ctx, f.keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signing, _ := ring.Signing(f.now)
+	next, _ := ring.Next(f.now)
+	f.events.events = nil
+	f.now = f.now.Add(time.Hour)
+
+	_, err = f.rotate(keyNotAdmin)
+	if d := new(audit.Denial); !errors.As(err, &d) || !errors.Is(err, app.ErrNotAllowedRotateSigningKeys) || d.Action != "signing_keys:rotate" {
+		t.Errorf("not an admin: %v", err)
+	}
+	keys, err := f.rotate(keyAdmin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := states(keys), "k1=verify_only k2=signing k3=next"; got != want {
+		t.Errorf("keys = %s, want %s", got, want)
+	}
+	if want := "user/1 signing_keys:rotate signing_keys/" + next.ID().String() + " success\n" +
+		"system/ signing_keys:create signing_keys/" + keys[2].Key.ID().String() + " success"; f.events.summary() != want {
+		t.Errorf("audit = %s\nwant %s", f.events.summary(), want)
+	}
+	if previous := f.events.events[0].Details["previous"]; previous != signing.ID().String() {
+		t.Errorf("previous = %v", previous)
 	}
 }

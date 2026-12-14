@@ -16,8 +16,14 @@ const (
 
 	actionCreateSigningKey = "signing_keys:create"
 	// actionListSigningKeys is recorded only when refused, like actionListAll.
-	actionListSigningKeys = "signing_keys:list"
+	actionListSigningKeys   = "signing_keys:list"
+	actionRevokeSigningKey  = "signing_keys:revoke"
+	actionRotateSigningKeys = "signing_keys:rotate"
 )
+
+func signingKeyTarget(kid string) *audit.Target {
+	return &audit.Target{Type: "signing_keys", ID: kid}
+}
 
 // sessionTarget names a session by its key, which the session lists show; the key cannot refresh
 // a token without the signed refresh token.
@@ -38,15 +44,33 @@ func AuditEventOf(event domain.Event) (audit.Event, error) {
 			Target: sessionTarget(e.Session.Key()), Result: audit.Success,
 		}, nil
 	case domain.SigningKeyCreated:
-		// Keys are added on schedule, not by a person.
+		// Keys are added where the ring lacks one, not by a person.
 		return audit.Event{
 			Actor: audit.SystemActor, Action: actionCreateSigningKey,
-			Target: &audit.Target{Type: "signing_keys", ID: e.Key.ID().String()}, Result: audit.Success,
+			Target: signingKeyTarget(e.Key.ID().String()), Result: audit.Success,
 			Details: map[string]any{
 				"purpose":       e.Key.Purpose().String(),
 				"signing_from":  e.Key.SigningFrom(),
 				"signing_until": e.Key.SigningUntil(),
 			},
+		}, nil
+	case domain.SigningKeyRevoked:
+		details := map[string]any{"purpose": e.Key.Purpose().String(), "state": e.Before.String()}
+		if e.Promoted != nil {
+			details["promoted"] = e.Promoted.ID().String()
+		}
+		return audit.Event{
+			Actor: audit.UserActor(e.By.Int64()), Action: actionRevokeSigningKey,
+			Target: signingKeyTarget(e.Key.ID().String()), Result: audit.Success, Details: details,
+		}, nil
+	case domain.SigningKeysRotated:
+		details := map[string]any{"purpose": e.Signing.Purpose().String()}
+		if e.Previous != nil {
+			details["previous"] = e.Previous.ID().String()
+		}
+		return audit.Event{
+			Actor: audit.UserActor(e.By.Int64()), Action: actionRotateSigningKeys,
+			Target: signingKeyTarget(e.Signing.ID().String()), Result: audit.Success, Details: details,
 		}, nil
 	}
 	return audit.Event{}, fmt.Errorf("no audit event for %T", event)
