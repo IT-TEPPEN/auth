@@ -172,3 +172,91 @@ func TestKeepSelfRefusals(t *testing.T) {
 		t.Errorf("zero identifier: %v", err)
 	}
 }
+
+func registered(t *testing.T) *API {
+	t.Helper()
+	values, err := value.ValidateAPI(value.APIInput{
+		Identifier: "https://orders.example", Name: "注文", Description: "説明",
+		Scopes: []value.ScopeInput{{Name: "orders:read"}, {Name: "orders:write"}},
+	}, value.HTTPSOnly)
+	if err != nil {
+		t.Fatal(err)
+	}
+	api, err := NewAPI(value.RestoreAPIID("api-orders01"), values, mustAccount(t, 7), t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return RestoreAPI(APISnapshot{
+		ID: api.ID(), Identifier: api.Identifier(), Name: api.Name(), Description: api.Description(),
+		Scopes: api.Scopes(), Version: api.Version(), CreatedAt: t0, UpdatedAt: t0,
+	})
+}
+
+func changeOf(t *testing.T, in value.APIChangeInput) value.APIChange {
+	t.Helper()
+	change, err := value.ValidateAPIChange(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return change
+}
+
+func TestChange(t *testing.T) {
+	api := registered(t)
+	by := mustAccount(t, 9)
+	name, identifier := "受注", "https://orders.example"
+	scopes := []value.ScopeInput{{Name: "orders:read", Description: "読む"}, {Name: "orders:cancel"}}
+	if err := api.Change(by, 1, &identifier, changeOf(t, value.APIChangeInput{Name: &name, Scopes: &scopes}), t1); err != nil {
+		t.Fatal(err)
+	}
+	if api.Name().String() != "受注" || api.Description().String() != "説明" || api.Version() != 2 || api.UpdatedAt() != t1 ||
+		!slices.Equal(value.ScopeNames(api.Scopes()), []string{"orders:read", "orders:cancel"}) || api.Scopes()[0].Description().String() != "読む" {
+		t.Errorf("api = %+v", api)
+	}
+	changed, ok := api.Events()[0].(APIChanged)
+	if len(api.Events()) != 1 || !ok || changed.By != by || changed.API != api.ID() ||
+		changed.NameBefore.String() != "注文" || changed.NameAfter.String() != "受注" ||
+		changed.DescriptionBefore != changed.DescriptionAfter ||
+		!slices.Equal(value.ScopeNames(changed.ScopesBefore), []string{"orders:read", "orders:write"}) ||
+		!slices.Equal(changed.ScopesAfter, api.Scopes()) {
+		t.Errorf("events = %+v", api.Events())
+	}
+}
+
+func TestChangeWithoutAChange(t *testing.T) {
+	api := registered(t)
+	same := "注文"
+	if err := api.Change(mustAccount(t, 9), 1, nil, changeOf(t, value.APIChangeInput{Name: &same}), t1); err != nil {
+		t.Fatal(err)
+	}
+	if len(api.Events()) != 0 || api.Version() != 1 || api.UpdatedAt() != t0 {
+		t.Errorf("events = %v, version = %d", api.Events(), api.Version())
+	}
+}
+
+func TestChangeRefusals(t *testing.T) {
+	other := "https://other.example"
+	name := "a"
+	change := value.APIChangeInput{Name: &name}
+	self := restoredSelf(t, APISnapshot{})
+	for label, tc := range map[string]struct {
+		api        *API
+		by         value.AccountID
+		version    int64
+		identifier *string
+		want       error
+	}{
+		"self":       {self, mustAccount(t, 9), self.Version(), nil, ErrSelfAPIImmutable},
+		"old":        {registered(t), mustAccount(t, 9), 0, nil, ErrVersionConflict},
+		"newer":      {registered(t), mustAccount(t, 9), 2, nil, ErrVersionConflict},
+		"identifier": {registered(t), mustAccount(t, 9), 1, &other, ErrIdentifierImmutable},
+		"no actor":   {registered(t), value.AccountID{}, 1, nil, value.ErrInvalidAccountID},
+	} {
+		if err := tc.api.Change(tc.by, tc.version, tc.identifier, changeOf(t, change), t1); !errors.Is(err, tc.want) {
+			t.Errorf("%s: %v", label, err)
+		}
+		if len(tc.api.Events()) != 0 {
+			t.Errorf("%s: events = %v", label, tc.api.Events())
+		}
+	}
+}

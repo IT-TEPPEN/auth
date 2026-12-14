@@ -16,6 +16,7 @@ type APIsUsecases struct {
 	ListAPIsUsecase    *app.ListAPIsUsecase
 	GetAPIUsecase      *app.GetAPIUsecase
 	RegisterAPIUsecase *app.RegisterAPIUsecase
+	ChangeAPIUsecase   *app.ChangeAPIUsecase
 }
 
 // APIsHandler serves the registered APIs under /api/v3/apis (ADR-025 §6).
@@ -35,6 +36,7 @@ func (h *APIsHandler) RegisterV3(v3 *gin.RouterGroup) {
 	apis.GET("", h.listAPIs)
 	apis.GET("/:id", h.getAPI)
 	apis.POST("", h.registerAPI)
+	apis.PATCH("/:id", h.changeAPI)
 }
 
 func (h *APIsHandler) listAPIs(c *gin.Context) {
@@ -82,6 +84,41 @@ func (h *APIsHandler) registerAPI(c *gin.Context) {
 	}
 	c.Header("Location", httpx.V3Prefix+"/apis/"+output.API.ID().String())
 	c.JSON(http.StatusCreated, apiBody(output.API))
+}
+
+// changeAPI changes only the fields sent; scopes replace all the scopes.
+func (h *APIsHandler) changeAPI(c *gin.Context) {
+	body, ok := httpx.ReadBody(c)
+	if !ok {
+		return
+	}
+	in := app.ChangeAPIInput{Actor: httpx.PrincipalOf(c), APIID: c.Param("id"), Version: body.Int("version", true)}
+	optional := func(name string) *string {
+		if !body.Has(name) {
+			return nil
+		}
+		s := body.String(name, true)
+		return &s
+	}
+	in.Identifier = optional("identifier")
+	in.Change.Name = optional("name")
+	in.Change.Description = optional("description")
+	if body.Has("scopes") {
+		var scopes []domain.ScopeInput
+		for _, scope := range body.Objects("scopes") {
+			scopes = append(scopes, domain.ScopeInput{Name: scope.String("name", true), Description: scope.String("description", false)})
+		}
+		in.Change.Scopes = &scopes
+	}
+	if body.Answered(c) {
+		return
+	}
+	output, err := h.usecases.ChangeAPIUsecase.Run(c, in)
+	if err != nil {
+		errmap.Write(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, apiBody(output.API))
 }
 
 func apiBody(api *domain.API) gin.H {

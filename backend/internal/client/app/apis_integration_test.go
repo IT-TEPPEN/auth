@@ -300,3 +300,112 @@ func TestRegisterAPIRefusals(t *testing.T) {
 		t.Errorf("apis = %d, events = %+v", len(apis), f.events.events)
 	}
 }
+
+func (f *apisFixture) change(actor principal.Principal, id string, version int64, identifier *string, change domain.APIChangeInput) (*domain.API, error) {
+	u := app.NewChangeAPIUsecase(app.ChangeAPIDeps{APIRepository: f.apis, Now: func() time.Time { return f.now }})
+	out, err := u.Run(context.Background(), app.ChangeAPIInput{
+		Actor: actor, APIID: id, Version: version, Identifier: identifier, Change: change,
+	})
+	return out.API, err
+}
+
+func TestChangeAPI(t *testing.T) {
+	f := newAPIs(t)
+	orders, err := f.register(apiAdmin, ordersAPI)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := orders.ID().String()
+	f.events.events = nil
+	f.now = f.now.Add(time.Hour)
+
+	name, description := "受注", ""
+	scopes := []domain.ScopeInput{{Name: "orders:write", Description: "書く"}, {Name: "orders:cancel"}}
+	changed, err := f.change(apiAdmin, id, 1, nil, domain.APIChangeInput{Name: &name, Description: &description, Scopes: &scopes})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := f.get(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := id + " https://orders.example v2 orders:write=書く,orders:cancel="
+	if describe(changed) != want || describe(stored) != want || stored.Name().String() != "受注" || stored.Description().String() != "" ||
+		!stored.UpdatedAt().Equal(f.now) {
+		t.Errorf("changed = %s, stored = %s", describe(changed), describe(stored))
+	}
+	if len(f.events.events) != 1 {
+		t.Fatalf("events = %+v", f.events.events)
+	}
+	updated := f.events.events[0]
+	before, after := updated.Details["before"].(map[string]any), updated.Details["after"].(map[string]any)
+	if updated.Actor != audit.UserActor(1) || updated.Action != "apis:update" || updated.Target.ID != id ||
+		before["name"] != "注文" || after["name"] != "受注" || before["description"] != "注文の API" || after["description"] != "" ||
+		!slices.Equal(before["scopes"].([]string), []string{"orders:read", "orders:write"}) ||
+		!slices.Equal(after["scopes"].([]string), []string{"orders:write", "orders:cancel"}) {
+		t.Errorf("event = %+v", updated)
+	}
+
+	// Sending back what was read changes nothing and records nothing.
+	identifier := "https://orders.example"
+	if _, err := f.change(apiAdmin, id, 2, &identifier, domain.APIChangeInput{Name: &name}); err != nil {
+		t.Fatal(err)
+	}
+	if stored, _ := f.get(id); stored.Version() != 2 || len(f.events.events) != 1 {
+		t.Errorf("version = %d, events = %+v", stored.Version(), f.events.events)
+	}
+
+	// A description of a scope alone is a change; the audit record names no scope.
+	scopes[1].Description = "取り消す"
+	if _, err := f.change(apiAdmin, id, 2, nil, domain.APIChangeInput{Scopes: &scopes}); err != nil {
+		t.Fatal(err)
+	}
+	if stored, _ := f.get(id); describe(stored) != id+" https://orders.example v3 orders:write=書く,orders:cancel=取り消す" ||
+		len(f.events.events) != 2 || len(f.events.events[1].Details["before"].(map[string]any)) != 0 {
+		t.Errorf("stored = %s, events = %+v", describe(stored), f.events.events)
+	}
+}
+
+func TestChangeAPIRefusals(t *testing.T) {
+	f := newAPIs(t)
+	if err := f.keep("https://auth.example", domain.HTTPSOnly); err != nil {
+		t.Fatal(err)
+	}
+	orders, err := f.register(apiAdmin, ordersAPI)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := orders.ID().String()
+	f.events.events = nil
+	name, empty, other := "a", "", "https://other.example"
+	change := domain.APIChangeInput{Name: &name}
+
+	var denial *audit.Denial
+	if _, err := f.change(apiNotAdmin, id, 1, nil, change); !errors.Is(err, app.ErrNotAllowedChangeAPI) ||
+		!errors.As(err, &denial) || denial.Action != "apis:update" || denial.Target.ID != id {
+		t.Errorf("not an administrator: %v", err)
+	}
+	var invalid *domain.ValidationError
+	if _, err := f.change(apiNotAdmin, id, 1, nil, domain.APIChangeInput{Name: &empty}); !errors.As(err, &invalid) {
+		t.Errorf("an input error comes before the permission: %v", err)
+	}
+	for label, tc := range map[string]struct {
+		id         string
+		version    int64
+		identifier *string
+		want       error
+	}{
+		"old version":   {id, 0, nil, domain.ErrVersionConflict},
+		"identifier":    {id, 1, &other, domain.ErrIdentifierImmutable},
+		"self":          {"api-selfauth", 1, nil, domain.ErrSelfAPIImmutable},
+		"unknown":       {"api-unknown1", 1, nil, domain.ErrAPINotFound},
+		"not an api id": {"orders", 1, nil, domain.ErrAPINotFound},
+	} {
+		if _, err := f.change(apiAdmin, tc.id, tc.version, tc.identifier, change); !errors.Is(err, tc.want) {
+			t.Errorf("%s: %v", label, err)
+		}
+	}
+	if stored, _ := f.get(id); describe(stored) != describe(orders) || stored.Name().String() != "注文" || len(f.events.events) != 0 {
+		t.Errorf("stored = %s, events = %+v", describe(stored), f.events.events)
+	}
+}

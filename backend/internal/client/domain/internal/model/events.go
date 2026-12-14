@@ -13,6 +13,15 @@ type APIRegistered struct {
 	Scopes     []value.Scope
 }
 
+// APIChanged: an administrator changed an API. Fields that did not change are the same before and after.
+type APIChanged struct {
+	By                                  value.AccountID
+	API                                 value.APIID
+	NameBefore, NameAfter               value.APIName
+	DescriptionBefore, DescriptionAfter value.Description
+	ScopesBefore, ScopesAfter           []value.Scope
+}
+
 // SelfAPICreated: the server registered the auth app's own API, not a person.
 type SelfAPICreated struct {
 	API        value.APIID
@@ -28,5 +37,6 @@ type SelfAPIChanged struct {
 }
 
 func (APIRegistered) apiEvent()  {}
+func (APIChanged) apiEvent()     {}
 func (SelfAPICreated) apiEvent() {}
 func (SelfAPIChanged) apiEvent() {}

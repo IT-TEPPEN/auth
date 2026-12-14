@@ -16,6 +16,11 @@ var (
 	ErrDuplicateIdentifier = errors.New("同じ識別子の API があります")
 	ErrNotSelfAPI          = errors.New("認証アプリ自身の API ではありません")
 	ErrMissingIdentifier   = errors.New("API の識別子がありません")
+	// ErrVersionConflict: the API changed after the version the change was based on.
+	ErrVersionConflict     = errors.New("API がほかの操作で先に変わりました")
+	ErrIdentifierImmutable = errors.New("API の識別子は変えられません")
+	// ErrSelfAPIImmutable: the server keeps the auth app's own API (ADR-025 §4).
+	ErrSelfAPIImmutable = errors.New("認証アプリ自身の API は変えられません")
 )
 
 // API is a receiver of tokens (ADR-010 §1.3): tokens for it carry its identifier as aud and some
@@ -83,6 +88,44 @@ func NewSelfAPI(identifier value.Identifier, now time.Time) (*API, error) {
 	}
 	a.events = []Event{SelfAPICreated{API: a.id, Identifier: identifier, Scopes: slices.Clone(a.scopes)}}
 	return a, nil
+}
+
+// Change applies what an administrator changed, based on the version they read. identifier is the
+// one they sent, if any: it must be the current one, so that a whole API read before can be sent back.
+func (a *API) Change(by value.AccountID, version int64, identifier *string, change value.APIChange, now time.Time) error {
+	switch {
+	case by.IsZero():
+		return value.ErrInvalidAccountID
+	case a.IsSelf():
+		return ErrSelfAPIImmutable
+	case version != a.version:
+		return ErrVersionConflict
+	case identifier != nil && *identifier != a.identifier.String():
+		return ErrIdentifierImmutable
+	}
+	changed := APIChanged{
+		By: by, API: a.id,
+		NameBefore: a.name, NameAfter: a.name,
+		DescriptionBefore: a.description, DescriptionAfter: a.description,
+		ScopesBefore: slices.Clone(a.scopes), ScopesAfter: slices.Clone(a.scopes),
+	}
+	if change.Name != nil {
+		changed.NameAfter = *change.Name
+	}
+	if change.Description != nil {
+		changed.DescriptionAfter = *change.Description
+	}
+	if change.Scopes != nil {
+		changed.ScopesAfter = slices.Clone(*change.Scopes)
+	}
+	if changed.NameAfter == a.name && changed.DescriptionAfter == a.description && slices.Equal(changed.ScopesAfter, a.scopes) {
+		return nil
+	}
+	a.name, a.description, a.scopes = changed.NameAfter, changed.DescriptionAfter, slices.Clone(changed.ScopesAfter)
+	a.version++
+	a.updatedAt = now
+	a.events = append(a.events, changed)
+	return nil
 }
 
 // KeepSelf brings the auth app's own API in line with the deployment (identifier) and the code
