@@ -57,11 +57,21 @@ func ValidateAPI(in APIInput, schemes Schemes) (APIValues, error) {
 	v.Add("name", err)
 	out.Description, err = NewDescription(in.Description)
 	v.Add("description", err)
-	if len(in.Scopes) > MaxScopes {
+	out.Scopes = validateScopes(&v, in.Scopes)
+	if err := v.Err(); err != nil {
+		return APIValues{}, err
+	}
+	return out, nil
+}
+
+// validateScopes adds the violations of the scopes field to v.
+func validateScopes(v *Violations, in []ScopeInput) []Scope {
+	if len(in) > MaxScopes {
 		v.Add("scopes", &Violation{Kind: KindTooLong, Max: MaxScopes})
 	}
+	scopes := make([]Scope, 0, len(in))
 	seen := map[string]bool{}
-	for i, scope := range in.Scopes {
+	for i, scope := range in {
 		field := "scopes." + strconv.Itoa(i)
 		name, nameErr := NewScopeName(scope.Name)
 		v.Add(field+".name", nameErr)
@@ -71,10 +81,46 @@ func ValidateAPI(in APIInput, schemes Schemes) (APIValues, error) {
 		seen[scope.Name] = true
 		description, descriptionErr := NewDescription(scope.Description)
 		v.Add(field+".description", descriptionErr)
-		out.Scopes = append(out.Scopes, NewScope(name, description))
+		scopes = append(scopes, NewScope(name, description))
+	}
+	return scopes
+}
+
+// APIChangeInput is what an administrator changes in an API; nil fields stay as they are.
+// Scopes replace all the scopes.
+type APIChangeInput struct {
+	Name        *string
+	Description *string
+	Scopes      *[]ScopeInput
+}
+
+// APIChange are the checked values of an APIChangeInput; nil fields stay as they are.
+type APIChange struct {
+	Name        *APIName
+	Description *Description
+	Scopes      *[]Scope
+}
+
+// ValidateAPIChange checks the fields that are there, as ValidateAPI does.
+func ValidateAPIChange(in APIChangeInput) (APIChange, error) {
+	var v Violations
+	var out APIChange
+	if in.Name != nil {
+		name, err := NewAPIName(*in.Name)
+		v.Add("name", err)
+		out.Name = &name
+	}
+	if in.Description != nil {
+		description, err := NewDescription(*in.Description)
+		v.Add("description", err)
+		out.Description = &description
+	}
+	if in.Scopes != nil {
+		scopes := validateScopes(&v, *in.Scopes)
+		out.Scopes = &scopes
 	}
 	if err := v.Err(); err != nil {
-		return APIValues{}, err
+		return APIChange{}, err
 	}
 	return out, nil
 }

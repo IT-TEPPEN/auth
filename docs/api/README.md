@@ -144,6 +144,7 @@ CSV では、`=`・`+`・`-`・`@` などで始まる値の先頭に `'` を付�
 | GET | `/api/v3/apis` | Cookie | API（トークンの受け手）の一覧（ADR-025）。サインインしている人なら誰でも見られる。登録した順に、ページに分けずに返す。項目は `id`・`identifier`（トークンの `aud`）・`name`・`description`・`scopes`（`name`・`description`）・`built_in`（認証アプリ自身の API。人は変えられない）・`version`・`created_at`・`updated_at` |
 | GET | `/api/v3/apis/{id}` | Cookie | API の詳細（一覧と同じ項目）。知らない ID は `UAP001`（404） |
 | POST | `/api/v3/apis` | Cookie（管理者） | API を登録する（ADR-025）。本文は `identifier`・`name`・`description`（任意）・`scopes`（任意。`name`・`description`）。答えは 201 と登録した API（GET と同じ形）、`Location` ヘッダー。入力の誤りは、権限より先にまとめて `UCM001`（400）。管理者でなければ `UAP002`（403）、同じ識別子の API があれば `UAP003`（409） |
+| PATCH | `/api/v3/apis/{id}` | Cookie（管理者） | API を変える（ADR-025）。本文の `version`（読んだときの版）は必須。`name`・`description`・`scopes` は送ったものだけ変え、`scopes` は丸ごと置き換える。`identifier` は送らなくてよく、送るなら今と同じ値。答えは変えたあとの API。入力の誤りは、権限より先にまとめて `UCM001`（400）。管理者でなければ `UAP004`（403）、知らない ID は `UAP001`（404）。版が古ければ `UAP005`、識別子が違えば `UAP006`、認証アプリ自身の API は `UAP007`（どれも 409） |
 
 ## エラーの形
 

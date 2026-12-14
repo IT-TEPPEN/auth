@@ -208,3 +208,67 @@ func TestRegisteredAPIsLocation(t *testing.T) {
 		t.Errorf("%d Location = %q, id = %s", res.StatusCode, res.Header.Get("Location"), registered.ID)
 	}
 }
+
+// An administrator changes an API through PATCH /api/v3/apis/{id}, based on the version they read.
+func TestAdministratorChangesAnAPI(t *testing.T) {
+	pool := signingKeysDB(t)
+	t.Setenv("ISSUER_URL", "http://localhost:8000")
+	newClient := startServer(t, pool, "")
+	admin := signedInAdmin(newClient)
+	user := newClient()
+	user.ok("POST", "/api/auth/sign-up", map[string]any{"email": "user@example.com", "password": "user-password"}, nil)
+	orders := readJSON[apiBody](t, admin.ok("POST", "/api/v3/apis", map[string]any{
+		"identifier": "http://orders.localhost:9000", "name": "注文", "scopes": []any{map[string]any{"name": "orders:read"}},
+	}, nil))
+	path := "/api/v3/apis/" + orders.ID
+	expect := func(c *client, path string, body any, status int, contains ...string) []byte {
+		t.Helper()
+		got, out := c.do("PATCH", path, body, nil)
+		if got != status {
+			t.Errorf("PATCH %s = %d %s, want %d", path, got, out, status)
+		}
+		for _, want := range contains {
+			if !strings.Contains(string(out), want) {
+				t.Errorf("PATCH %s = %s, want %s", path, out, want)
+			}
+		}
+		return out
+	}
+
+	rename := map[string]any{"version": 1, "name": "受注"}
+	expect(user, path, rename, http.StatusForbidden, `"code":"UAP004"`)
+	expect(admin, path, map[string]any{"name": "", "scopes": []any{map[string]any{"name": "A"}}}, http.StatusBadRequest,
+		`{"in":"body","field":"version","code":"missing"`)
+	expect(admin, path, map[string]any{"version": 1, "name": "", "scopes": []any{map[string]any{"name": "A"}}}, http.StatusBadRequest,
+		`{"in":"body","field":"name","code":"too_short"`, `{"in":"body","field":"scopes.0.name","code":"invalid_format"`)
+	expect(admin, path, map[string]any{"version": "1"}, http.StatusBadRequest, `{"in":"body","field":"version","code":"invalid_type"`)
+	expect(admin, "/api/v3/apis/api-unknown1", rename, http.StatusNotFound, `"code":"UAP001"`)
+	expect(admin, "/api/v3/apis/api-selfauth", rename, http.StatusConflict, `"code":"UAP007"`)
+	expect(admin, path, map[string]any{"version": 1, "identifier": "http://other.localhost"}, http.StatusConflict, `"code":"UAP006"`)
+
+	// The API as read, with changes, can be sent back.
+	changed := readJSON[apiBody](t, expect(admin, path, map[string]any{
+		"version": 1, "identifier": "http://orders.localhost:9000", "name": "受注", "description": nil,
+		"scopes": []any{map[string]any{"name": "orders:read"}, map[string]any{"name": "orders:write", "description": "書く"}},
+	}, http.StatusOK))
+	if changed.String() != orders.ID+" http://orders.localhost:9000 orders:read,orders:write" || changed.Version != 2 ||
+		changed.Scopes[1].Description != "書く" {
+		t.Errorf("changed = %+v", changed)
+	}
+	expect(admin, path, rename, http.StatusConflict, `"code":"UAP005"`)
+	if got := readJSON[apiBody](t, user.ok("GET", path, nil, nil)); got.String() != changed.String() || got.Version != 2 {
+		t.Errorf("read by a user = %+v", got)
+	}
+	if got := readJSON[apiBody](t, expect(admin, path, map[string]any{"version": 2, "scopes": []any{}}, http.StatusOK)); len(got.Scopes) != 0 || got.Version != 3 {
+		t.Errorf("without scopes = %+v", got)
+	}
+
+	var recorded string
+	if err := pool.QueryRow(context.Background(), `SELECT string_agg(actor_type || ' ' || action || ' ' || result, ',' ORDER BY id)
+		FROM audit_events WHERE action = 'apis:update'`).Scan(&recorded); err != nil {
+		t.Fatal(err)
+	}
+	if want := "user apis:update denied,user apis:update success,user apis:update success"; recorded != want {
+		t.Errorf("audit = %s, want %s", recorded, want)
+	}
+}

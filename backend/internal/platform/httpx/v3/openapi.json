@@ -165,6 +165,28 @@
           "401": {"$ref": "#/components/responses/Problem"},
           "404": {"$ref": "#/components/responses/Problem"}
         }
+      },
+      "patch": {
+        "summary": "API（トークンの受け手）を変える（管理者だけ）",
+        "description": "送った項目だけを変える。scopes は丸ごと置き換える（足す・説明を変える・外す）。version は読んだときの値で、そのあとほかの操作で変わっていれば 409（UAP005）。identifier は送らなくてよく、送るなら今と同じ値（違えば 409（UAP006）。識別子は変えられない）。認証アプリ自身の API は 409（UAP007）。入力の誤りは、権限より先に、まとめて 400（UCM001）。管理者でなければ 403（UAP004）、知らない ID は 404（UAP001）。何も変わらなければ、版は上がらず、監査ログにも残さない。変わったら監査ログに apis:update を残す。",
+        "operationId": "changeAPI",
+        "tags": ["apis"],
+        "parameters": [{"name": "id", "in": "path", "required": true, "description": "API の ID", "schema": {"type": "string"}}],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/APIChange"}}}
+        },
+        "responses": {
+          "200": {
+            "description": "変えたあとの API",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/API"}}}
+          },
+          "400": {"$ref": "#/components/responses/Problem"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"}
+        }
       }
     }
   },
@@ -305,6 +327,18 @@
           "name": {"type": "string", "minLength": 1, "maxLength": 64},
           "description": {"type": ["string", "null"], "maxLength": 200},
           "scopes": {"type": ["array", "null"], "maxItems": 100, "description": "名前は重ならないこと", "items": {"$ref": "#/components/schemas/NewScope"}}
+        }
+      },
+      "APIChange": {
+        "type": "object",
+        "required": ["version"],
+        "description": "null の項目と、送らなかった項目は変えない",
+        "properties": {
+          "version": {"type": "integer", "description": "読んだときの版"},
+          "identifier": {"type": ["string", "null"], "description": "送るなら今と同じ値"},
+          "name": {"type": ["string", "null"], "minLength": 1, "maxLength": 64},
+          "description": {"type": ["string", "null"], "maxLength": 200, "description": "空の文字列で消す"},
+          "scopes": {"type": ["array", "null"], "maxItems": 100, "description": "丸ごと置き換える。空の配列ですべて外す", "items": {"$ref": "#/components/schemas/NewScope"}}
         }
       },
       "NewScope": {
