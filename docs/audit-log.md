@@ -11,7 +11,7 @@
 | 項目 | 内容 |
 | --- | --- |
 | `actor_type`・`actor_id` | `user`（サインインしたユーザー）・`anonymous`（サインインしていない人）・`system`（サーバー自身）・`system_user` |
-| `target_type`・`target_id` | `users/<ユーザー ID>`・`sessions/<セッションのキー>`・`organizations/<組織 ID>`・`sites/<サイト ID>`・`system_users/<sysuser-…>`・`access_keys/<キーの ID>`・`signing_keys/<kid>` |
+| `target_type`・`target_id` | `users/<ユーザー ID>`・`sessions/<セッションのキー>`・`organizations/<組織 ID>`・`sites/<サイト ID>`・`system_users/<sysuser-…>`・`access_keys/<キーの ID>`・`signing_keys/<kid>`・`apis/<api-…>` |
 | `result` | `success`・`failure`・`denied`（権限がなく断った。下の「権限がなく断った操作」） |
 | `details` の `before`・`after` | 変わった項目だけ。アカウントの項目は `email`・`email_verified`・`is_admin`・`is_locked`・`status`・`employee_num`・`last_name`・`first_name`・`phs_number`・`organization_id`。パスワードは残さない |
 
@@ -78,6 +78,13 @@
 | `signing_keys:list` | 管理者でない人が鍵の一覧を見ようとした（断ったときだけ残す。管理者が見たことは残さない） | 本人 | `not_allowed` | |
 | `signing_keys:revoke` | 管理者が鍵を失効させた（ADR-021 の 4）。`target_id` は失効させた鍵 | 管理者 | `not_allowed` | `purpose`・`state`（失効させる前の状態）・`promoted`（代わりに署名に上がった次の鍵。署名に使っていた鍵を失効させたときだけ） |
 | `signing_keys:rotate` | 管理者が次の鍵を今すぐ署名に使った。`target_id` は署名に上がった鍵 | 管理者 | `not_allowed` | `purpose`・`previous`（それまで署名に使っていた鍵。これからは確かめるだけ） |
+
+## API（`apis:`）
+
+| 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
+| --- | --- | --- | --- | --- |
+| `apis:create` | API（トークンの受け手）を登録した。今は、起動のときに認証アプリ自身の API を登録したときだけ（ADR-025 の 4） | `system` | | `identifier`・`scopes`（スコープの名前） |
+| `apis:update` | API を変えた。今は、起動のときに認証アプリ自身の API を `ISSUER_URL` とコードに合わせたときだけ | `system` | | `before`・`after`（変わった `identifier`・`scopes` だけ。名前と説明は残さない） |
 
 ## 監査ログ（`audit_events:`）
 

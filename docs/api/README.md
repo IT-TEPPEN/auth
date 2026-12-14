@@ -141,6 +141,8 @@ CSV では、`=`・`+`・`-`・`@` などで始まる値の先頭に `'` を付�
 | GET | `/api/v3/signing-keys` | Cookie（管理者） | 標準形式の署名の鍵の一覧（ADR-021）。退役・失効した鍵も含め、古い順にすべて返す。項目は `kid`・`purpose`・`state`（`next`・`signing`・`verify_only`・`retired`・`revoked`）・`published_at`・`signing_from`・`signing_until`・`retires_at`・`revoked_at`。秘密鍵と公開鍵は返さない。管理者でなければ `USK001`（403） |
 | POST | `/api/v3/signing-keys/{kid}/revoke` | Cookie（管理者） | 鍵を失効させる（漏れたときの操作。ADR-021 の 4）。署名に使っている鍵なら、次の鍵がその場で署名に上がり、新しい次の鍵を作る。答えは操作のあとの鍵の一覧（GET と同じ形）。管理者でなければ `USK002`（403）、知らない kid は `USK004`（404）、退役・失効した鍵は `USK005`（409） |
 | POST | `/api/v3/signing-keys/rotate` | Cookie（管理者） | 次の鍵を今すぐ署名に使い、新しい次の鍵を作る。今の鍵は確かめるだけになる（その鍵のトークンは期限まで使える）。答えは操作のあとの鍵の一覧。管理者でなければ `USK003`（403）、次の鍵がなければ `USK006`（409） |
+| GET | `/api/v3/apis` | Cookie | API（トークンの受け手）の一覧（ADR-025）。サインインしている人なら誰でも見られる。登録した順に、ページに分けずに返す。項目は `id`・`identifier`（トークンの `aud`）・`name`・`description`・`scopes`（`name`・`description`）・`built_in`（認証アプリ自身の API。人は変えられない）・`version`・`created_at`・`updated_at` |
+| GET | `/api/v3/apis/{id}` | Cookie | API の詳細（一覧と同じ項目）。知らない ID は `UAP001`（404） |
 
 ## エラーの形
 
