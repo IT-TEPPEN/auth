@@ -5,6 +5,8 @@ import (
 	"crypto/rsa"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -32,6 +34,15 @@ func testPublicKey(t *testing.T) value.SigningPublicKey {
 }
 
 var t0 = time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+
+// admin is the administrator who revokes and rotates.
+var admin = func() value.AccountID {
+	id, err := value.NewAccountID(1)
+	if err != nil {
+		panic(err)
+	}
+	return id
+}()
 
 const day = 24 * time.Hour
 
@@ -156,7 +167,7 @@ func TestRevokeTheSigningKey(t *testing.T) {
 	f := newRing(t)
 	f.fill(t0)
 	now := t0.Add(3 * day)
-	revoked, err := f.ring.Revoke(kid("k1"), now)
+	revoked, err := f.ring.Revoke(admin, kid("k1"), now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +198,7 @@ func TestRevokeTheNextKeyJustBeforeItSigns(t *testing.T) {
 	f := newRing(t)
 	f.fill(t0)
 	now := t0.Add(value.KeySigningPeriod - time.Hour)
-	if _, err := f.ring.Revoke(kid("k2"), now); err != nil {
+	if _, err := f.ring.Revoke(admin, kid("k2"), now); err != nil {
 		t.Fatal(err)
 	}
 	f.fill(now)
@@ -200,20 +211,64 @@ func TestRevokeTheNextKeyJustBeforeItSigns(t *testing.T) {
 func TestRevokeRefusals(t *testing.T) {
 	f := newRing(t)
 	f.fill(t0)
-	if _, err := f.ring.Revoke(kid("nope"), t0); !errors.Is(err, ErrUnknownSigningKey) {
+	if _, err := f.ring.Revoke(admin, kid("nope"), t0); !errors.Is(err, ErrUnknownSigningKey) {
 		t.Errorf("unknown: %v", err)
 	}
-	if _, err := f.ring.Revoke(kid("k1"), t0); err != nil {
+	if _, err := f.ring.Revoke(admin, kid("k1"), t0); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.ring.Revoke(kid("k1"), t0); !errors.Is(err, ErrKeyNotRevocable) {
+	if _, err := f.ring.Revoke(admin, kid("k1"), t0); !errors.Is(err, ErrKeyNotRevocable) {
 		t.Errorf("twice: %v", err)
 	}
 	g := newRing(t)
 	g.fill(t0)
 	later := t0.Add(value.KeySigningPeriod + value.StandardAccessTokenKeys.VerifyWindow())
-	if _, err := g.ring.Revoke(kid("k1"), later); !errors.Is(err, ErrKeyNotRevocable) {
+	if _, err := g.ring.Revoke(admin, kid("k1"), later); !errors.Is(err, ErrKeyNotRevocable) {
 		t.Errorf("retired: %v", err)
+	}
+}
+
+// The events name the administrator, the key and what took its place (the audit log reads them).
+func TestRevokeAndRotateRecordEvents(t *testing.T) {
+	f := newRing(t)
+	f.fill(t0)
+	f.ring.events = nil
+	now := t0.Add(3 * day)
+	if _, err := f.ring.Revoke(admin, kid("k1"), now); err != nil {
+		t.Fatal(err)
+	}
+	f.fill(now) // k3 next
+	if _, err := f.ring.Revoke(admin, kid("k3"), now); err != nil {
+		t.Fatal(err)
+	}
+	f.fill(now) // k4 next
+	if err := f.ring.Rotate(admin, now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, e := range f.ring.Events() {
+		switch e := e.(type) {
+		case SigningKeyRevoked:
+			promoted := "-"
+			if e.Promoted != nil {
+				promoted = e.Promoted.ID().String() + "=" + e.Promoted.State(now).String()
+			}
+			got = append(got, fmt.Sprintf("revoked %s by %d (was %s, promoted %s)", e.Key.ID(), e.By.Int64(), e.Before, promoted))
+		case SigningKeysRotated:
+			got = append(got, fmt.Sprintf("rotated %s -> %s by %d", e.Previous.ID(), e.Signing.ID(), e.By.Int64()))
+		case SigningKeyCreated:
+			got = append(got, "created "+e.Key.ID().String())
+		}
+	}
+	want := []string{
+		"revoked k1 by 1 (was signing, promoted k2=signing)",
+		"created k3",
+		"revoked k3 by 1 (was next, promoted -)",
+		"created k4",
+		"rotated k2 -> k4 by 1",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("events:\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
 
@@ -221,7 +276,7 @@ func TestRotate(t *testing.T) {
 	f := newRing(t)
 	f.fill(t0)
 	now := t0.Add(2 * day)
-	if err := f.ring.Rotate(now); err != nil {
+	if err := f.ring.Rotate(admin, now); err != nil {
 		t.Fatal(err)
 	}
 	if got, want := f.states(now), "k1=verify_only k2=signing "; got != want {
@@ -230,7 +285,7 @@ func TestRotate(t *testing.T) {
 	if k1 := f.key("k1"); !k1.RetiresAt().Equal(now.Add(value.StandardAccessTokenKeys.VerifyWindow())) {
 		t.Errorf("k1 retires at %v", k1.RetiresAt())
 	}
-	if err := f.ring.Rotate(now); !errors.Is(err, ErrNoNextKey) {
+	if err := f.ring.Rotate(admin, now); !errors.Is(err, ErrNoNextKey) {
 		t.Errorf("without a next key: %v", err)
 	}
 }
@@ -239,11 +294,11 @@ func TestRotate(t *testing.T) {
 func TestOnlyANextKeyLeft(t *testing.T) {
 	f := newRing(t)
 	f.fill(t0)
-	if _, err := f.ring.Revoke(kid("k1"), t0); err != nil { // k2 signs now
+	if _, err := f.ring.Revoke(admin, kid("k1"), t0); err != nil { // k2 signs now
 		t.Fatal(err)
 	}
-	f.fill(t0)                                              // k3 next
-	if _, err := f.ring.Revoke(kid("k2"), t0); err != nil { // k3 signs now
+	f.fill(t0)                                                     // k3 next
+	if _, err := f.ring.Revoke(admin, kid("k2"), t0); err != nil { // k3 signs now
 		t.Fatal(err)
 	}
 	now := t0.Add(time.Hour)

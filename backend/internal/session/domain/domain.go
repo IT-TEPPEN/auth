@@ -77,6 +77,8 @@ type (
 	SignedOut             = model.SignedOut
 	RefreshSessionRemoved = model.RefreshSessionRemoved
 	SigningKeyCreated     = model.SigningKeyCreated
+	SigningKeyRevoked     = model.SigningKeyRevoked
+	SigningKeysRotated    = model.SigningKeysRotated
 )
 
 const TemporaryTokenLifetime = model.TemporaryTokenLifetime

@@ -74,8 +74,10 @@
 
 | 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
 | --- | --- | --- | --- | --- |
-| `signing_keys:create` | 標準形式の署名の鍵を作った（最初の鍵と、次の鍵。ADR-021） | `system` | | `purpose`・`signing_from`・`signing_until`。秘密鍵は残さない |
+| `signing_keys:create` | 標準形式の署名の鍵を作った（最初の鍵と、次の鍵。失効・入れ替えのあとの新しい次の鍵も。ADR-021） | `system` | | `purpose`・`signing_from`・`signing_until`。秘密鍵は残さない |
 | `signing_keys:list` | 管理者でない人が鍵の一覧を見ようとした（断ったときだけ残す。管理者が見たことは残さない） | 本人 | `not_allowed` | |
+| `signing_keys:revoke` | 管理者が鍵を失効させた（ADR-021 の 4）。`target_id` は失効させた鍵 | 管理者 | `not_allowed` | `purpose`・`state`（失効させる前の状態）・`promoted`（代わりに署名に上がった次の鍵。署名に使っていた鍵を失効させたときだけ） |
+| `signing_keys:rotate` | 管理者が次の鍵を今すぐ署名に使った。`target_id` は署名に上がった鍵 | 管理者 | `not_allowed` | `purpose`・`previous`（それまで署名に使っていた鍵。これからは確かめるだけ） |
 
 ## 監査ログ（`audit_events:`）
 

@@ -78,6 +78,42 @@
           "403": {"$ref": "#/components/responses/Problem"}
         }
       }
+    },
+    "/signing-keys/{kid}/revoke": {
+      "post": {
+        "summary": "署名の鍵を失効させる（管理者だけ）",
+        "description": "鍵が漏れたときの操作（ADR-021 の 4）。すぐに確かめるのをやめ、JWKS からも外す。その鍵で署名したトークンは、すべて使えなくなる（全サーバーに効くまで最大 1 分）。署名に使っている鍵なら、次の鍵がその場で署名に上がる。そのあと新しい次の鍵を作る。新しい鍵を作れなくても（KMS に届かないなど）失効は効き、鍵は 1 分以内に作り直す。監査ログに signing_keys:revoke と signing_keys:create を残す。知らない kid は 404（USK004）、退役・失効した鍵は 409（USK005）。",
+        "operationId": "revokeSigningKey",
+        "tags": ["signing-keys"],
+        "parameters": [{"name": "kid", "in": "path", "required": true, "description": "失効させる鍵の kid", "schema": {"type": "string"}}],
+        "responses": {
+          "200": {
+            "description": "失効のあとの鍵の一覧（GET と同じ形）",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SigningKeyList"}}}
+          },
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/signing-keys/rotate": {
+      "post": {
+        "summary": "次の署名の鍵を今すぐ使う（管理者だけ）",
+        "description": "決まった入れ替え（30 日）を待たずに、次の鍵を署名に上げる（ADR-021 の 8）。今の鍵は確かめるだけになり、今の鍵で署名したトークンは期限まで使える（失効との違い）。次の鍵が公開されて 1 日たっていなくても許す（キャッシュの古いアプリでは、最大 1 時間「知らない鍵」になる）。そのあと新しい次の鍵を作る。監査ログに signing_keys:rotate と signing_keys:create を残す。次の鍵がなければ 409（USK006）。",
+        "operationId": "rotateSigningKeys",
+        "tags": ["signing-keys"],
+        "responses": {
+          "200": {
+            "description": "入れ替えのあとの鍵の一覧（GET と同じ形）",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SigningKeyList"}}}
+          },
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"}
+        }
+      }
     }
   },
   "components": {

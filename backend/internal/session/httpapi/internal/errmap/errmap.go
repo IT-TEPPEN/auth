@@ -23,6 +23,11 @@ var errorCodes = []httpx.ErrorCode{
 	{Err: app.ErrNotAllowedListAll, Status: http.StatusForbidden, Code: "UAU104", Message: "全てのリフレッシュセッションの取得権限がありません。"},
 	// Signing keys (/api/v3/signing-keys, ADR-021).
 	{Err: app.ErrNotAllowedListSigningKeys, Status: http.StatusForbidden, Code: "USK001", Message: "署名の鍵の一覧を見る権限がありません。"},
+	{Err: app.ErrNotAllowedRevokeSigningKey, Status: http.StatusForbidden, Code: "USK002", Message: "署名の鍵を失効させる権限がありません。"},
+	{Err: app.ErrNotAllowedRotateSigningKeys, Status: http.StatusForbidden, Code: "USK003", Message: "署名の鍵を入れ替える権限がありません。"},
+	{Err: domain.ErrUnknownSigningKey, Status: http.StatusNotFound, Code: "USK004", Message: "指定された署名の鍵はありません。"},
+	{Err: domain.ErrKeyNotRevocable, Status: http.StatusConflict, Code: "USK005", Message: "退役・失効した署名の鍵は失効させられません。"},
+	{Err: domain.ErrNoNextKey, Status: http.StatusConflict, Code: "USK006", Message: "次の署名の鍵がありません。"},
 	{Err: app.ErrInvalidRefreshToken, Status: http.StatusUnauthorized, Code: "UTK303", Message: "Refresh Tokenのエラーが発生しました。"},
 
 	// System users (/api/v2): an invalid refresh token is 400 and an expired one 401.

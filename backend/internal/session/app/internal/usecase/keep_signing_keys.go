@@ -37,12 +37,21 @@ func NewKeepSigningKeysUsecase(deps KeepSigningKeysDeps) *KeepSigningKeysUsecase
 
 func (u *KeepSigningKeysUsecase) Run(ctx context.Context, input KeepSigningKeysInput) (_ KeepSigningKeysOutput, err error) {
 	defer derrors.Wrap(&err, "session.KeepSigningKeysUsecase.Run")
-	ring, err := u.deps.SigningKeyRepository.LoadKeyRing(ctx, input.Purpose)
-	now := u.deps.Now()
-	if err != nil || !ring.NeedsKey(now) {
-		return KeepSigningKeysOutput{Ring: ring}, err
+	ring, err := addMissingKeys(ctx, u.deps.SigningKeyRepository, input.Purpose, u.deps.Now())
+	if err != nil {
+		return KeepSigningKeysOutput{}, err
 	}
-	err = u.deps.SigningKeyRepository.Update(ctx, input.Purpose, now, func(latest *domain.KeyRing, newKeyPair domain.NewKeyPair) error {
+	return KeepSigningKeysOutput{Ring: ring}, nil
+}
+
+// addMissingKeys adds the keys the ring of purpose lacks at now (a signing key, a next key) and
+// returns the ring. It changes nothing when no key is missing.
+func addMissingKeys(ctx context.Context, keys domain.SigningKeyRepository, purpose domain.KeyPurpose, now time.Time) (domain.KeyRing, error) {
+	ring, err := keys.LoadKeyRing(ctx, purpose)
+	if err != nil || !ring.NeedsKey(now) {
+		return ring, err
+	}
+	err = keys.Update(ctx, purpose, now, func(latest *domain.KeyRing, newKeyPair domain.NewKeyPair) error {
 		// Another server may have added the keys in the meantime. At most two keys are missing: one
 		// that signs and one that waits.
 		for i := 0; i < 2 && latest.NeedsKey(now); i++ {
@@ -58,7 +67,7 @@ func (u *KeepSigningKeysUsecase) Run(ctx context.Context, input KeepSigningKeysI
 		return nil
 	})
 	if err != nil {
-		return KeepSigningKeysOutput{}, err
+		return domain.KeyRing{}, err
 	}
-	return KeepSigningKeysOutput{Ring: ring}, nil
+	return ring, nil
 }

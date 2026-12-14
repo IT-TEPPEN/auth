@@ -10,36 +10,68 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/session/httpapi/internal/errmap"
 )
 
+type SigningKeysUsecases struct {
+	ListSigningKeysUsecase   *app.ListSigningKeysUsecase
+	RevokeSigningKeyUsecase  *app.RevokeSigningKeyUsecase
+	RotateSigningKeysUsecase *app.RotateSigningKeysUsecase
+}
+
 // SigningKeysHandler serves the administrators' operations on the standard-format signing keys
 // under /api/v3/signing-keys (ADR-021 §6, ADR-018).
 type SigningKeysHandler struct {
-	listSigningKeysUsecase *app.ListSigningKeysUsecase
-	requireSignIn          gin.HandlerFunc
+	usecases      SigningKeysUsecases
+	requireSignIn gin.HandlerFunc
 }
 
-func NewSigningKeysHandler(listSigningKeysUsecase *app.ListSigningKeysUsecase, requireSignIn gin.HandlerFunc) *SigningKeysHandler {
-	return &SigningKeysHandler{listSigningKeysUsecase: listSigningKeysUsecase, requireSignIn: requireSignIn}
+func NewSigningKeysHandler(usecases SigningKeysUsecases, requireSignIn gin.HandlerFunc) *SigningKeysHandler {
+	return &SigningKeysHandler{usecases: usecases, requireSignIn: requireSignIn}
 }
 
 func (h *SigningKeysHandler) RegisterV3(v3 *gin.RouterGroup) {
 	signingKeys := v3.Group("/signing-keys", h.requireSignIn)
 	signingKeys.GET("", h.listSigningKeys)
+	signingKeys.POST("/rotate", h.rotateSigningKeys)
+	signingKeys.POST("/:kid/revoke", h.revokeSigningKey)
 }
 
 func (h *SigningKeysHandler) listSigningKeys(c *gin.Context) {
-	output, err := h.listSigningKeysUsecase.Run(c, app.ListSigningKeysInput{Actor: httpx.PrincipalOf(c)})
+	output, err := h.usecases.ListSigningKeysUsecase.Run(c, app.ListSigningKeysInput{Actor: httpx.PrincipalOf(c)})
 	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
-	items := make([]gin.H, len(output.Keys))
-	for i, listed := range output.Keys {
+	c.JSON(http.StatusOK, signingKeyList(output.Keys))
+}
+
+func (h *SigningKeysHandler) revokeSigningKey(c *gin.Context) {
+	output, err := h.usecases.RevokeSigningKeyUsecase.Run(c, app.RevokeSigningKeyInput{
+		Actor: httpx.PrincipalOf(c), KeyID: c.Param("kid"),
+	})
+	if err != nil {
+		errmap.Write(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, signingKeyList(output.Keys))
+}
+
+func (h *SigningKeysHandler) rotateSigningKeys(c *gin.Context) {
+	output, err := h.usecases.RotateSigningKeysUsecase.Run(c, app.RotateSigningKeysInput{Actor: httpx.PrincipalOf(c)})
+	if err != nil {
+		errmap.Write(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, signingKeyList(output.Keys))
+}
+
+// signingKeyList never has the public key: the JWKS serves it.
+func signingKeyList(keys []app.ListedSigningKey) gin.H {
+	items := make([]gin.H, len(keys))
+	for i, listed := range keys {
 		key := listed.Key
 		var revokedAt any // null unless revoked
 		if at, revoked := key.RevokedAt(); revoked {
 			revokedAt = httpx.Timestamp(at)
 		}
-		// The public key is not listed: the JWKS serves it.
 		items[i] = gin.H{
 			"kid":           key.ID().String(),
 			"purpose":       key.Purpose().String(),
@@ -51,5 +83,5 @@ func (h *SigningKeysHandler) listSigningKeys(c *gin.Context) {
 			"revoked_at":    revokedAt,
 		}
 	}
-	c.JSON(http.StatusOK, gin.H{"items": items})
+	return gin.H{"items": items}
 }

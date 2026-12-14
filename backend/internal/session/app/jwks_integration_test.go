@@ -76,7 +76,7 @@ func TestGetStandardJWKSFollowsTheSchedule(t *testing.T) {
 	}
 
 	// A revoked key leaves at once, without waiting for any reload.
-	f.revoke(t, c.ID())
+	f.revokeOnly(t, c.ID())
 	if got, want := f.jwks(t), []string{b.ID().String()}; !slices.Equal(got, want) {
 		t.Errorf("after c revoked: %v, want %v", got, want)
 	}

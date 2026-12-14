@@ -225,8 +225,8 @@ func (r *KeyRing) AddKey(id value.KeyID, public value.SigningPublicKey, now time
 
 // Revoke stops a key at once: it no longer verifies and leaves the JWKS. If it was signing, the
 // next key signs from now on, so that signing does not stop; call AddKey afterwards for a new next
-// key (NeedsKey).
-func (r *KeyRing) Revoke(id value.KeyID, now time.Time) (SigningKey, error) {
+// key (NeedsKey). by is the administrator who revoked it.
+func (r *KeyRing) Revoke(by value.AccountID, id value.KeyID, now time.Time) (SigningKey, error) {
 	now = now.UTC().Truncate(time.Second)
 	i := slices.IndexFunc(r.keys, func(k SigningKey) bool { return k.id == id })
 	if i < 0 {
@@ -236,27 +236,37 @@ func (r *KeyRing) Revoke(id value.KeyID, now time.Time) (SigningKey, error) {
 	if !r.keys[i].IsPublished(now) {
 		return SigningKey{}, ErrKeyNotRevocable
 	}
+	r.keys[i].revokedAt = now
+	event := SigningKeyRevoked{By: by, Key: r.keys[i], Before: state}
 	if state == value.KeySigning {
 		if next, ok := r.find(value.KeyNext, now); ok {
 			r.promote(next, now)
+			promoted := r.keys[next]
+			event.Promoted = &promoted
 		}
 	}
-	r.keys[i].revokedAt = now
+	r.events = append(r.events, event)
 	return r.keys[i], nil
 }
 
 // Rotate makes the next key sign now, before its time, and the current key verify only. The next
-// key may have been published for less than KeyPublishLead; it is the administrator's choice.
-func (r *KeyRing) Rotate(now time.Time) error {
+// key may have been published for less than KeyPublishLead; it is the administrator's choice (by).
+// Call AddKey afterwards for a new next key (NeedsKey).
+func (r *KeyRing) Rotate(by value.AccountID, now time.Time) error {
 	now = now.UTC().Truncate(time.Second)
 	next, ok := r.find(value.KeyNext, now)
 	if !ok {
 		return ErrNoNextKey
 	}
+	event := SigningKeysRotated{By: by}
 	if signing, ok := r.find(value.KeySigning, now); ok {
 		r.keys[signing].signingUntil = now
+		previous := r.keys[signing]
+		event.Previous = &previous
 	}
 	r.promote(next, now)
+	event.Signing = r.keys[next]
+	r.events = append(r.events, event)
 	return nil
 }
 

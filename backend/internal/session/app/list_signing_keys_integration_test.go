@@ -65,7 +65,7 @@ func TestListSigningKeysShowsEveryState(t *testing.T) {
 	}
 
 	f.now = f.now.Add(domain.StandardAccessTokenKeys.VerifyWindow())
-	f.revoke(t, c.ID())
+	f.revokeOnly(t, c.ID())
 	if got, want := f.listed(t), []string{id(a) + ":retired", id(b) + ":signing", id(c) + ":revoked"}; !slices.Equal(got, want) {
 		t.Errorf("retired and revoked: %v, want %v", got, want)
 	}
