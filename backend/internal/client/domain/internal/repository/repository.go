@@ -10,6 +10,8 @@ import (
 )
 
 type APIRepository interface {
+	// NextID makes an ID for a new API.
+	NextID(ctx context.Context) (value.APIID, error)
 	// List returns every API, oldest first.
 	List(ctx context.Context) ([]*model.API, error)
 	// Find returns nil if the API does not exist.

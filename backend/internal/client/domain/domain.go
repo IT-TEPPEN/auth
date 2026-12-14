@@ -20,11 +20,25 @@ type (
 	Description = value.Description
 	ScopeName   = value.ScopeName
 	Scope       = value.Scope
+	AccountID   = value.AccountID
+	APIInput    = value.APIInput
+	ScopeInput  = value.ScopeInput
+	APIValues   = value.APIValues
+
+	Kind            = value.Kind
+	Violation       = value.Violation
+	FieldViolation  = value.FieldViolation
+	ValidationError = value.ValidationError
 )
 
 const (
 	APIIDPrefix       = value.APIIDPrefix
 	APIIDRandomLength = value.APIIDRandomLength
+
+	KindTooShort      = value.KindTooShort
+	KindTooLong       = value.KindTooLong
+	KindInvalidFormat = value.KindInvalidFormat
+	KindDuplicate     = value.KindDuplicate
 )
 
 var (
@@ -32,11 +46,8 @@ var (
 	HTTPSOnly   = value.HTTPSOnly
 	HTTPOrHTTPS = value.HTTPOrHTTPS
 
-	ErrInvalidAPIID       = value.ErrInvalidAPIID
-	ErrInvalidIdentifier  = value.ErrInvalidIdentifier
-	ErrInvalidAPIName     = value.ErrInvalidAPIName
-	ErrInvalidDescription = value.ErrInvalidDescription
-	ErrInvalidScopeName   = value.ErrInvalidScopeName
+	ErrInvalidAPIID     = value.ErrInvalidAPIID
+	ErrInvalidAccountID = value.ErrInvalidAccountID
 )
 
 func NewAPIID(s string) (APIID, error) { return value.NewAPIID(s) }
@@ -45,11 +56,12 @@ func NewIdentifier(s string, schemes Schemes) (Identifier, error) {
 	return value.NewIdentifier(s, schemes)
 }
 
-func NewAPIName(s string) (APIName, error) { return value.NewAPIName(s) }
+func NewAccountID(v int64) (AccountID, error) { return value.NewAccountID(v) }
 
-func NewDescription(s string) (Description, error) { return value.NewDescription(s) }
-
-func NewScopeName(s string) (ScopeName, error) { return value.NewScopeName(s) }
+// ValidateAPI returns a *ValidationError with every violation.
+func ValidateAPI(in APIInput, schemes Schemes) (APIValues, error) {
+	return value.ValidateAPI(in, schemes)
+}
 
 func NewScope(name ScopeName, description Description) Scope {
 	return value.NewScope(name, description)
@@ -76,6 +88,7 @@ type (
 	APISnapshot = model.APISnapshot
 
 	Event          = model.Event
+	APIRegistered  = model.APIRegistered
 	SelfAPICreated = model.SelfAPICreated
 	SelfAPIChanged = model.SelfAPIChanged
 )
@@ -85,7 +98,12 @@ var (
 	ErrDuplicateAPIID      = model.ErrDuplicateAPIID
 	ErrDuplicateIdentifier = model.ErrDuplicateIdentifier
 	ErrNotSelfAPI          = model.ErrNotSelfAPI
+	ErrMissingIdentifier   = model.ErrMissingIdentifier
 )
+
+func NewAPI(id APIID, values APIValues, by AccountID, now time.Time) (*API, error) {
+	return model.NewAPI(id, values, by, now)
+}
 
 func NewSelfAPI(identifier Identifier, now time.Time) (*API, error) {
 	return model.NewSelfAPI(identifier, now)

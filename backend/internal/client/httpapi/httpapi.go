@@ -4,6 +4,7 @@ package httpapi
 import (
 	"github.com/gin-gonic/gin"
 
+	"github.com/IT-TEPPEN/auth/internal/client/domain"
 	"github.com/IT-TEPPEN/auth/internal/client/httpapi/internal/handler"
 )
 
@@ -12,6 +13,7 @@ type (
 	APIsUsecases = handler.APIsUsecases
 )
 
-func NewAPIsHandler(usecases APIsUsecases, requireSignIn gin.HandlerFunc) *APIsHandler {
-	return handler.NewAPIsHandler(usecases, requireSignIn)
+// schemes is domain.HTTPOrHTTPS in development, else domain.HTTPSOnly.
+func NewAPIsHandler(usecases APIsUsecases, requireSignIn gin.HandlerFunc, schemes domain.Schemes) *APIsHandler {
+	return handler.NewAPIsHandler(usecases, requireSignIn, schemes)
 }
