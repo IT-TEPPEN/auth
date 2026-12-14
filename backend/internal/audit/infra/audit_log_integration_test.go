@@ -34,7 +34,7 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-func setup(t *testing.T) (*database.DB, *infra.Writer, *bytes.Buffer) {
+func setup(t *testing.T) (*database.DB, *infra.PostgresAuditLog, *bytes.Buffer) {
 	t.Helper()
 	pool := pg.Connect(t, pg.NewDatabase(t))
 	if _, err := database.Migrate(context.Background(), pool); err != nil {
@@ -45,7 +45,7 @@ func setup(t *testing.T) (*database.DB, *infra.Writer, *bytes.Buffer) {
 	slog.SetDefault(logging.New(&logs, logging.JSON))
 	t.Cleanup(func() { slog.SetDefault(saved) })
 	db := database.NewDB(pool)
-	return db, infra.NewWriter(db), &logs
+	return db, infra.NewPostgresAuditLog(db), &logs
 }
 
 var signIn = audit.Event{

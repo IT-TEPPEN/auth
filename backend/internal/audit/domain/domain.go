@@ -8,7 +8,7 @@ import (
 )
 
 type (
-	Filter     = value.Filter
-	Entry      = model.Entry
-	Repository = repository.Repository
+	Filter               = value.Filter
+	Entry                = model.Entry
+	AuditEventRepository = repository.AuditEventRepository
 )

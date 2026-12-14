@@ -112,7 +112,7 @@ func serve(ctx context.Context, cfg config.Config, pool *pgxpool.Pool) {
 // newApp wires the contexts and runs the startup tasks. Tests pass their own mail sender.
 func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender mail.Sender) (http.Handler, error) {
 	db := database.NewDB(pool)
-	auditLog := auditinfra.NewWriter(db)
+	auditLog := auditinfra.NewPostgresAuditLog(db)
 
 	members := &memberReader{}
 	organizationUsecases := newOrganizationUsecases(db, auditLog, members)
@@ -177,19 +177,26 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		return nil, fmt.Errorf("期限切れの一時トークンを削除できません: %w", err)
 	}
 
-	auditEvents := auditapp.NewService(auditapp.Deps{
-		Events: auditinfra.NewReader(db), Audit: auditLog, Users: userDirectory{listAccountsByIDUsecase: accountUsecases.listAccountsByIDUsecase},
-	})
+	auditEvents := auditinfra.NewPostgresAuditEventRepository(db)
+	users := userDirectory{listAccountsByIDUsecase: accountUsecases.listAccountsByIDUsecase}
+	auditHTTPUsecases := audithttp.Usecases{
+		ListAuditEventsUsecase: auditapp.NewListAuditEventsUsecase(auditapp.ListAuditEventsDeps{
+			AuditEventRepository: auditEvents, UserDirectoryPort: users,
+		}),
+		ExportAuditEventsUsecase: auditapp.NewExportAuditEventsUsecase(auditapp.ExportAuditEventsDeps{
+			AuditEventRepository: auditEvents, UserDirectoryPort: users, AuditLogPort: auditLog,
+		}),
+	}
 	return newRouter(cfg, services{
 		accountHTTPUsecases: accountUsecases.httpUsecases, sessionHTTPUsecases: sessionHTTPUsecases, organizationHTTPUsecases: organizationUsecases.httpUsecases, siteHTTPUsecases: newSiteUsecases(db, auditLog), systemUserHTTPUsecases: systemUserUsecases.httpUsecases,
-		auditEvents: auditEvents, auditLog: auditLog,
+		auditHTTPUsecases: auditHTTPUsecases, auditLog: auditLog,
 		listSigningKeysUsecase: sessionapp.NewListSigningKeysUsecase(sessionapp.ListSigningKeysDeps{SigningKeyRepository: sessioninfra.NewPostgresSigningKeyRepository(db, nil, auditLog)}),
 	}), nil
 }
 
 type services struct {
 	accountHTTPUsecases accounthttp.Usecases
-	auditEvents         *auditapp.Service
+	auditHTTPUsecases   audithttp.Usecases
 	auditLog            httpx.AuditLog
 
 	sessionHTTPUsecases      sessionhttp.Usecases
@@ -209,7 +216,7 @@ func newRouter(cfg config.Config, s services) http.Handler {
 	}).Register(api)
 	orghttp.NewHandler(s.organizationHTTPUsecases, sessionHandler.RequireSignIn()).Register(api)
 	sitehttp.NewHandler(s.siteHTTPUsecases, sessionHandler.RequireSignIn()).Register(api)
-	auditHandler := audithttp.NewHandler(s.auditEvents, sessionHandler.RequireSignIn())
+	auditHandler := audithttp.NewHandler(s.auditHTTPUsecases, sessionHandler.RequireSignIn())
 	auditHandler.Register(api)
 	v2 := api.Group("/v2")
 	sessionHandler.RegisterV2(v2)

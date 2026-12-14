@@ -11,12 +11,14 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 )
 
-type Reader struct{ db *database.DB }
+type PostgresAuditEventRepository struct{ db *database.DB }
 
-func NewReader(db *database.DB) *Reader { return &Reader{db: db} }
+func NewPostgresAuditEventRepository(db *database.DB) *PostgresAuditEventRepository {
+	return &PostgresAuditEventRepository{db: db}
+}
 
-func (r *Reader) Find(ctx context.Context, f domain.Filter, limit int) (_ []*domain.Entry, err error) {
-	defer derrors.Wrap(&err, "audit.Reader.Find")
+func (r *PostgresAuditEventRepository) Find(ctx context.Context, f domain.Filter, limit int) (_ []*domain.Entry, err error) {
+	defer derrors.Wrap(&err, "audit.PostgresAuditEventRepository.Find")
 	var where []string
 	var args []any
 	add := func(cond string, v any) {

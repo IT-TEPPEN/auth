@@ -9,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/IT-TEPPEN/auth/internal/audit/app"
 	"github.com/IT-TEPPEN/auth/internal/audit/domain"
 	"github.com/IT-TEPPEN/auth/internal/audit/httpapi/internal/errmap"
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
@@ -30,7 +31,7 @@ func (h *Handler) listV3(c *gin.Context) {
 	if !ok {
 		return
 	}
-	page, err := h.svc.List(c, httpx.PrincipalOf(c), f)
+	page, err := h.usecases.ListAuditEventsUsecase.Run(c, app.ListAuditEventsInput{Actor: httpx.PrincipalOf(c), Filter: f})
 	if err != nil {
 		errmap.Write(c, err)
 		return
@@ -51,12 +52,12 @@ func (h *Handler) exportV3(c *gin.Context) {
 	if !ok {
 		return
 	}
-	events, err := h.svc.Export(c, httpx.PrincipalOf(c), f)
+	output, err := h.usecases.ExportAuditEventsUsecase.Run(c, app.ExportAuditEventsInput{Actor: httpx.PrincipalOf(c), Filter: f})
 	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
-	writeCSV(c, events, time.Now())
+	writeCSV(c, output.Events, time.Now())
 }
 
 // filterV3 reads the same conditions as filter and answers every wrong one at once.

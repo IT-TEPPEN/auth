@@ -7,7 +7,7 @@ import (
 	auditapp "github.com/IT-TEPPEN/auth/internal/audit/app"
 )
 
-// userDirectory implements audit's UserDirectory port with the account use cases.
+// userDirectory implements audit's UserDirectoryPort with the account use cases.
 type userDirectory struct {
 	listAccountsByIDUsecase *accountapp.ListAccountsByIDUsecase
 }

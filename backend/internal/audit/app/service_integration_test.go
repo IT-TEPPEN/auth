@@ -17,6 +17,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/pgtest"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal/principaltest"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -53,18 +54,36 @@ var (
 	day      = time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 )
 
-func setup(t *testing.T) (*app.Service, *pgxpool.Pool) {
+// service is the audit use cases under test, called as the tests read best.
+type service struct {
+	list   *app.ListAuditEventsUsecase
+	export *app.ExportAuditEventsUsecase
+}
+
+func (s service) List(ctx context.Context, actor principal.Principal, f domain.Filter) (app.ListAuditEventsOutput, error) {
+	return s.list.Run(ctx, app.ListAuditEventsInput{Actor: actor, Filter: f})
+}
+
+func (s service) Export(ctx context.Context, actor principal.Principal, f domain.Filter) ([]app.Event, error) {
+	output, err := s.export.Run(ctx, app.ExportAuditEventsInput{Actor: actor, Filter: f})
+	return output.Events, err
+}
+
+func setup(t *testing.T) (service, *pgxpool.Pool) {
 	t.Helper()
 	pool := pg.Connect(t, pg.NewDatabase(t))
 	if _, err := database.Migrate(context.Background(), pool); err != nil {
 		t.Fatal(err)
 	}
 	db := database.NewDB(pool)
-	svc := app.NewService(app.Deps{
-		Events: infra.NewReader(db), Audit: infra.NewWriter(db),
-		Users: users{1: {Email: "admin@example.com"}, 7: {Email: "taro@example.com", Name: "山田 太郎"}},
-	})
-	return svc, pool
+	events := infra.NewPostgresAuditEventRepository(db)
+	directory := users{1: {Email: "admin@example.com"}, 7: {Email: "taro@example.com", Name: "山田 太郎"}}
+	return service{
+		list: app.NewListAuditEventsUsecase(app.ListAuditEventsDeps{AuditEventRepository: events, UserDirectoryPort: directory}),
+		export: app.NewExportAuditEventsUsecase(app.ExportAuditEventsDeps{
+			AuditEventRepository: events, UserDirectoryPort: directory, AuditLogPort: infra.NewPostgresAuditLog(db),
+		}),
+	}, pool
 }
 
 // insert writes events directly, to choose their time; the writer always uses now.
@@ -220,6 +239,23 @@ func TestOnlyAdminsRead(t *testing.T) {
 	}
 	t1, t2 := day, day
 	if _, err := svc.List(ctx, admin, domain.Filter{From: &t1, To: &t2}); !errors.Is(err, app.ErrInvalidPeriod) {
-		t.Errorf("empty period: %v", err)
+		t.Errorf("List, empty period: %v", err)
+	}
+	if _, err := svc.Export(ctx, admin, domain.Filter{From: &t1, To: &t2}); !errors.Is(err, app.ErrInvalidPeriod) {
+		t.Errorf("Export, empty period: %v", err)
+	}
+}
+
+// The events are handed out only once their export is recorded.
+func TestExportFailsWithoutItsRecord(t *testing.T) {
+	ctx := context.Background()
+	svc, pool := setup(t)
+	if _, err := pool.Exec(ctx, `CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN RAISE EXCEPTION 'refused'; END $$;
+		CREATE TRIGGER refuse BEFORE INSERT ON audit_events FOR EACH ROW EXECUTE FUNCTION refuse()`); err != nil {
+		t.Fatal(err)
+	}
+	if events, err := svc.Export(ctx, admin, domain.Filter{}); err == nil || events != nil {
+		t.Errorf("events = %v, err = %v", events, err)
 	}
 }
