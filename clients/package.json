@@ -1,0 +1,26 @@
+{
+  "name": "teppen-clients",
+  "private": true,
+  "description": "The TypeScript libraries of the auth app (ADR-017 §5). react-auth is not a workspace: it keeps its own setup.",
+  "type": "module",
+  "workspaces": [
+    "secrets-client"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "npm run typecheck --workspaces",
+    "test": "vitest run",
+    "build": "npm run build --workspaces"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "@types/node": "^24.0.0",
+    "eslint": "^10.14.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.72.1",
+    "vitest": "^5.1.0"
+  }
+}

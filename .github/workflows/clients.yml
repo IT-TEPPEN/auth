@@ -12,6 +12,7 @@ on:
       - "apitest/support/**"
       - "apitest/requirements.txt"
       - ".github/workflows/clients.yml"
+      - ".github/workflows/publish-typescript-library.yml"
   workflow_dispatch:
 
 jobs:
@@ -45,6 +46,30 @@ jobs:
             find dist -path '*node_modules/react*'
             exit 1
           fi
+
+  typescript-libraries:
+    name: TypeScript libraries (lint, typecheck, test, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: clients
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: clients/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      # Known vulnerabilities in the dependencies (high or critical fail)
+      - run: npm audit --audit-level=high
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      # What npm would publish: the built files only
+      - run: npm pack --workspaces --dry-run
 
   fastauth-unit:
     name: fastauth unit test (Python ${{ matrix.python }})

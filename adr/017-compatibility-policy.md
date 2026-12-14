@@ -44,7 +44,7 @@ Accepted（2026-12）
 
 - **認証アプリのライブラリは、すべてこのリポジトリの `clients/` に置く。** サーバーの変更・ライブラリの対応・互換のテストを、1 つの PR で直せるようにする。
   - 今のライブラリ：`clients/react-auth/`（`@teppen/react-auth`）・`clients/fastauth/`（`teppen-fastauth`）。IT-TEPPEN/authentication の `libs/` から移した（roadmap の L0a〜L0c）。IT-TEPPEN/authentication はアーカイブする
-  - これから作る TypeScript のライブラリ（関門 G6 で決めた）。上は下を使い、下は上を知らない。MCP SDK に依存するのは `@teppen/token-grant-mcp` だけにし、ほかを使う人が MCP SDK を入れずに済むようにする。
+  - これから作る TypeScript のライブラリ（関門 G6 で決めた）。`clients/` の npm のワークスペースにまとめ、使ってよい向き（上は下を使う）は `clients/packages.test.ts` で確かめる。
 
     | パッケージ | 中身 |
     | --- | --- |

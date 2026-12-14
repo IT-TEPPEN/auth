@@ -293,11 +293,11 @@ G7 ──→ B・V・E のスイッチを本番で入れる
 **進め方**：このリポジトリの `clients/` に置く。サーバーの PR と同じ PR か、すぐ次の PR で直す。リリースのたびに、その版の認証アプリのイメージに向けてテストを流す。
 今のライブラリ（react-auth・`fastauth`）を移す作業（L0a〜L0c）は終わった（記録は 6）。
 
-| # | PR | 内容 | 先に要るもの |
-| --- | --- | --- | --- |
-| L0 | 新しい TypeScript のライブラリの土台 | 3 つのパッケージ（ADR-017 の 5）の置き場所、lint、テスト、公開のワークフロー | なし |
-| L1 | `@teppen/token-grant-receiver` と `@teppen/token-grant-mcp` | ADR-015 の 7。適合テストも出す。E に合わせて PR を分ける | L0・L2・E2（以降、E4・E5） |
-| L2 | `@teppen/secrets-client` | トークンを取る、取り出し、キャッシュ、一度だけの取り直し（ADR-016 の 6・8）、エラーの形 | L0・V7 |
+| # | PR | 内容 | 先に要るもの | 状態 |
+| --- | --- | --- | --- | --- |
+| L0 | 新しい TypeScript のライブラリの土台 | 3 つのパッケージ（ADR-017 の 5）の置き場所、lint、テスト、公開のワークフロー | なし | |
+| L1 | `@teppen/token-grant-receiver` と `@teppen/token-grant-mcp` | ADR-015 の 7。適合テストも出す。E に合わせて PR を分ける | L0・L2・E2（以降、E4・E5） | |
+| L2 | `@teppen/secrets-client` | トークンを取る、取り出し、キャッシュ、一度だけの取り直し（ADR-016 の 6・8）、エラーの形 | L0・V7 | |
 
 今のライブラリ（`fastauth`・react-auth）の機能の対応は、K・A・B・C の各列に書く。
 

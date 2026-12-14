@@ -1,0 +1,32 @@
+{
+  "name": "@teppen/secrets-client",
+  "version": "0.1.0",
+  "description": "Gets a token and takes secrets out of the auth app's secrets service (ADR-016).",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/IT-TEPPEN/auth.git",
+    "directory": "clients/secrets-client"
+  },
+  "homepage": "https://github.com/IT-TEPPEN/auth/tree/main/clients/secrets-client#readme",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "build": "tsc -p tsconfig.build.json"
+  }
+}
