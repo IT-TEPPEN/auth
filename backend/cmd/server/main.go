@@ -31,6 +31,9 @@ import (
 	auditapp "github.com/IT-TEPPEN/auth/internal/audit/app"
 	audithttp "github.com/IT-TEPPEN/auth/internal/audit/httpapi"
 	auditinfra "github.com/IT-TEPPEN/auth/internal/audit/infra"
+	clientapp "github.com/IT-TEPPEN/auth/internal/client/app"
+	clienthttp "github.com/IT-TEPPEN/auth/internal/client/httpapi"
+	clientinfra "github.com/IT-TEPPEN/auth/internal/client/infra"
 	orghttp "github.com/IT-TEPPEN/auth/internal/organization/httpapi"
 	sessionapp "github.com/IT-TEPPEN/auth/internal/session/app"
 	sessionhttp "github.com/IT-TEPPEN/auth/internal/session/httpapi"
@@ -202,10 +205,17 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		RotateSigningKeysUsecase: sessionapp.NewRotateSigningKeysUsecase(sessionapp.RotateSigningKeysDeps{SigningKeyRepository: signingKeys}),
 	}
 
+	apis := clientinfra.NewPostgresAPIRepository(db, auditLog)
+	keepSelfAPI(ctx, cfg, clientapp.NewKeepSelfAPIUsecase(clientapp.KeepSelfAPIDeps{APIRepository: apis}))
+	apisHTTPUsecases := clienthttp.APIsUsecases{
+		ListAPIsUsecase: clientapp.NewListAPIsUsecase(clientapp.ListAPIsDeps{APIRepository: apis}),
+		GetAPIUsecase:   clientapp.NewGetAPIUsecase(clientapp.GetAPIDeps{APIRepository: apis}),
+	}
+
 	return newRouter(cfg, services{
 		accountHTTPUsecases: accountUsecases.httpUsecases, sessionHTTPUsecases: sessionHTTPUsecases, organizationHTTPUsecases: organizationUsecases.httpUsecases, siteHTTPUsecases: newSiteUsecases(db, auditLog), systemUserHTTPUsecases: systemUserUsecases.httpUsecases,
 		auditHTTPUsecases: auditHTTPUsecases, auditLog: auditLog,
-		signingKeysHTTPUsecases: signingKeysHTTPUsecases,
+		signingKeysHTTPUsecases: signingKeysHTTPUsecases, apisHTTPUsecases: apisHTTPUsecases,
 	}), nil
 }
 
@@ -219,6 +229,7 @@ type services struct {
 	siteHTTPUsecases         sitehttp.Usecases
 	systemUserHTTPUsecases   systemuserhttp.Usecases
 	signingKeysHTTPUsecases  sessionhttp.SigningKeysUsecases
+	apisHTTPUsecases         clienthttp.APIsUsecases
 }
 
 func newRouter(cfg config.Config, s services) http.Handler {
@@ -240,6 +251,7 @@ func newRouter(cfg config.Config, s services) http.Handler {
 	v3 := api.Group("/v3")
 	auditHandler.RegisterV3(v3)
 	sessionhttp.NewSigningKeysHandler(s.signingKeysHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
+	clienthttp.NewAPIsHandler(s.apisHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
 	return router
 }
 

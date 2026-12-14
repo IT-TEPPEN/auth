@@ -114,6 +114,38 @@
           "409": {"$ref": "#/components/responses/Problem"}
         }
       }
+    },
+    "/apis": {
+      "get": {
+        "summary": "API（トークンの受け手）の一覧",
+        "description": "サインインしている人なら誰でも見られる（ADR-025 の 5）。登録した順に、ページに分けずに返す。",
+        "operationId": "listAPIs",
+        "tags": ["apis"],
+        "responses": {
+          "200": {
+            "description": "API の一覧",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/APIList"}}}
+          },
+          "401": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/apis/{id}": {
+      "get": {
+        "summary": "API（トークンの受け手）の詳細",
+        "description": "サインインしている人なら誰でも見られる。知らない ID は 404（UAP001）。",
+        "operationId": "getAPI",
+        "tags": ["apis"],
+        "parameters": [{"name": "id", "in": "path", "required": true, "description": "API の ID（api- で始まる）", "schema": {"type": "string"}}],
+        "responses": {
+          "200": {
+            "description": "API",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/API"}}}
+          },
+          "401": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"}
+        }
+      }
     }
   },
   "components": {
@@ -221,6 +253,37 @@
         "type": "string",
         "description": "next：次の鍵（JWKS に載せ、まだ署名しない）。signing：署名に使う。verify_only：確かめるだけ。retired：退役。revoked：失効",
         "enum": ["next", "signing", "verify_only", "retired", "revoked"]
+      },
+      "APIList": {
+        "type": "object",
+        "required": ["items"],
+        "properties": {
+          "items": {"type": "array", "items": {"$ref": "#/components/schemas/API"}}
+        }
+      },
+      "API": {
+        "type": "object",
+        "description": "項目の決まりは ADR-025",
+        "required": ["id", "identifier", "name", "description", "scopes", "built_in", "version", "created_at", "updated_at"],
+        "properties": {
+          "id": {"type": "string", "description": "API の ID。トークンには入らない"},
+          "identifier": {"type": "string", "description": "トークンの aud に入る値。登録したあとは変わらない"},
+          "name": {"type": "string"},
+          "description": {"type": "string", "description": "なければ空の文字列"},
+          "scopes": {"type": "array", "description": "登録した順", "items": {"$ref": "#/components/schemas/Scope"}},
+          "built_in": {"type": "boolean", "description": "認証アプリ自身の API。サーバーが ISSUER_URL とコードに合わせ、人は変えられない"},
+          "version": {"type": "integer", "description": "変えるたびに 1 増える"},
+          "created_at": {"type": "string", "format": "date-time"},
+          "updated_at": {"type": "string", "format": "date-time"}
+        }
+      },
+      "Scope": {
+        "type": "object",
+        "required": ["name", "description"],
+        "properties": {
+          "name": {"type": "string", "description": "例：orders:read"},
+          "description": {"type": "string", "description": "なければ空の文字列"}
+        }
       }
     }
   }
