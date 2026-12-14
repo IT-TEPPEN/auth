@@ -18,6 +18,10 @@ var errorCodes = []httpx.ErrorCode{
 	{Err: domain.ErrAPINotFound, Status: http.StatusNotFound, Code: "UAP001", Message: "指定された API はありません。"},
 	{Err: app.ErrNotAllowedRegisterAPI, Status: http.StatusForbidden, Code: "UAP002", Message: "API を登録する権限がありません。"},
 	{Err: domain.ErrDuplicateIdentifier, Status: http.StatusConflict, Code: "UAP003", Message: "同じ識別子の API がすでにあります。"},
+	{Err: app.ErrNotAllowedChangeAPI, Status: http.StatusForbidden, Code: "UAP004", Message: "API を変える権限がありません。"},
+	{Err: domain.ErrVersionConflict, Status: http.StatusConflict, Code: "UAP005", Message: "API がほかの操作で先に変わりました。読み直してから変えてください。"},
+	{Err: domain.ErrIdentifierImmutable, Status: http.StatusConflict, Code: "UAP006", Message: "API の識別子は変えられません。新しい API として登録してください。"},
+	{Err: domain.ErrSelfAPIImmutable, Status: http.StatusConflict, Code: "UAP007", Message: "認証アプリ自身の API は変えられません。"},
 }
 
 // Write responds 400 for input errors and 500 for unmapped errors.

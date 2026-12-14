@@ -27,7 +27,19 @@ type (
 	RegisterAPIOutput  = usecase.RegisterAPIOutput
 )
 
-var ErrNotAllowedRegisterAPI = usecase.ErrNotAllowedRegisterAPI
+type (
+	ChangeAPIUsecase = usecase.ChangeAPIUsecase
+	ChangeAPIDeps    = usecase.ChangeAPIDeps
+	ChangeAPIInput   = usecase.ChangeAPIInput
+	ChangeAPIOutput  = usecase.ChangeAPIOutput
+)
+
+var (
+	ErrNotAllowedRegisterAPI = usecase.ErrNotAllowedRegisterAPI
+	ErrNotAllowedChangeAPI   = usecase.ErrNotAllowedChangeAPI
+)
+
+func NewChangeAPIUsecase(d ChangeAPIDeps) *ChangeAPIUsecase { return usecase.NewChangeAPIUsecase(d) }
 
 func NewRegisterAPIUsecase(d RegisterAPIDeps) *RegisterAPIUsecase {
 	return usecase.NewRegisterAPIUsecase(d)

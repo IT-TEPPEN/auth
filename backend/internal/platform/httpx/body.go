@@ -71,6 +71,27 @@ func (b *Body) String(name string, required bool) string {
 	return ""
 }
 
+// Has reports whether the field is there and not null: PATCH changes only those.
+func (b *Body) Has(name string) bool { return b.fields[name] != nil }
+
+// Int is the field's integer; a missing or null field is 0 and, if required, an error.
+func (b *Body) Int(name string, required bool) int64 {
+	switch v := b.fields[name].(type) {
+	case json.Number:
+		if i, err := v.Int64(); err == nil {
+			return i
+		}
+		b.wrong(name, InputInvalidType, "整数にしてください。")
+	case nil:
+		if required {
+			b.wrong(name, InputMissing, "入力してください。")
+		}
+	default:
+		b.wrong(name, InputInvalidType, "整数にしてください。")
+	}
+	return 0
+}
+
 // Objects are the elements of an array of objects; a missing or null field is none.
 func (b *Body) Objects(name string) []*Body {
 	switch v := b.fields[name].(type) {

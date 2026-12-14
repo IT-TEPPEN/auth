@@ -65,3 +65,21 @@ func TestValidateAPIReportsEveryViolation(t *testing.T) {
 		t.Errorf("http in development: %v", err)
 	}
 }
+
+func TestValidateAPIChange(t *testing.T) {
+	change, err := ValidateAPIChange(APIChangeInput{})
+	if err != nil || change.Name != nil || change.Description != nil || change.Scopes != nil {
+		t.Errorf("nothing: %+v, %v", change, err)
+	}
+	name, description, none := "注文", "", []ScopeInput{}
+	change, err = ValidateAPIChange(APIChangeInput{Name: &name, Description: &description, Scopes: &none})
+	if err != nil || change.Name.String() != "注文" || change.Description.String() != "" || change.Scopes == nil || len(*change.Scopes) != 0 {
+		t.Errorf("everything: %+v, %v", change, err)
+	}
+	empty, long := "", strings.Repeat("a", 201)
+	scopes := []ScopeInput{{Name: "a"}, {Name: "a"}}
+	_, err = ValidateAPIChange(APIChangeInput{Name: &empty, Description: &long, Scopes: &scopes})
+	if got, want := violations(err), "name=too_short/1/0 description=too_long/0/200 scopes.1.name=duplicate/0/0"; got != want {
+		t.Errorf("violations = %s, want %s", got, want)
+	}
+}

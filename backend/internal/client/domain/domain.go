@@ -25,6 +25,9 @@ type (
 	ScopeInput  = value.ScopeInput
 	APIValues   = value.APIValues
 
+	APIChangeInput = value.APIChangeInput
+	APIChange      = value.APIChange
+
 	Kind            = value.Kind
 	Violation       = value.Violation
 	FieldViolation  = value.FieldViolation
@@ -63,6 +66,9 @@ func ValidateAPI(in APIInput, schemes Schemes) (APIValues, error) {
 	return value.ValidateAPI(in, schemes)
 }
 
+// ValidateAPIChange returns a *ValidationError with every violation.
+func ValidateAPIChange(in APIChangeInput) (APIChange, error) { return value.ValidateAPIChange(in) }
+
 func NewScope(name ScopeName, description Description) Scope {
 	return value.NewScope(name, description)
 }
@@ -89,6 +95,7 @@ type (
 
 	Event          = model.Event
 	APIRegistered  = model.APIRegistered
+	APIChanged     = model.APIChanged
 	SelfAPICreated = model.SelfAPICreated
 	SelfAPIChanged = model.SelfAPIChanged
 )
@@ -99,6 +106,9 @@ var (
 	ErrDuplicateIdentifier = model.ErrDuplicateIdentifier
 	ErrNotSelfAPI          = model.ErrNotSelfAPI
 	ErrMissingIdentifier   = model.ErrMissingIdentifier
+	ErrVersionConflict     = model.ErrVersionConflict
+	ErrIdentifierImmutable = model.ErrIdentifierImmutable
+	ErrSelfAPIImmutable    = model.ErrSelfAPIImmutable
 )
 
 func NewAPI(id APIID, values APIValues, by AccountID, now time.Time) (*API, error) {
