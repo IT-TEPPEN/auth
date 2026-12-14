@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// Expected values were checked against pydantic's EmailStr in the Python version.
+// Expected values were checked against pydantic's EmailStr.
 func TestNewEmail(t *testing.T) {
 	cases := map[string]string{
 		"User@Example.COM":     "User@example.com",

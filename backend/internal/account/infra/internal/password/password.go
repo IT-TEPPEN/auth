@@ -4,7 +4,7 @@
 //
 //	$argon2id$v=19$m=19456,t=2,p=1$<salt(base64)>$<hash(base64)>
 //
-// Passwords migrated from the Python version keep its SHA-256 of salt + password:
+// Passwords imported at the cutover keep their SHA-256 of salt + password until the next sign-in:
 //
 //	$legacy-sha256$<salt>$<hex>
 //
@@ -66,7 +66,7 @@ func Verify(encoded, password string) (ok, needsRehash bool, err error) {
 	}
 }
 
-// Legacy converts the Python version's salt and hash (authentications.password) into the stored format.
+// Legacy converts an imported salt and hash into the stored format.
 func Legacy(salt, sha256Hex string) string {
 	return legacyPrefix + salt + "$" + sha256Hex
 }

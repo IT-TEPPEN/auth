@@ -44,7 +44,7 @@ func (k SessionKey) IsZero() bool { return k.value == "" }
 // Audience is the aud claim: this application or another application that uses the token.
 type Audience struct{ value string }
 
-// Same value as the Python version.
+// Tokens already issued carry this audience.
 const defaultAudience = "authentication"
 
 func DefaultAudience() Audience { return Audience{value: defaultAudience} }
@@ -129,7 +129,7 @@ type Organization struct {
 
 // ApplicationAllowlist holds the applications (host names, as the token's audience) that may
 // receive tokens. An empty list allows every application, as before the list existed.
-// Names compare without case, as in the Python version.
+// Names compare without case.
 type ApplicationAllowlist struct{ hosts map[string]bool }
 
 func NewApplicationAllowlist(hosts []string) ApplicationAllowlist {

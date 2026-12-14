@@ -102,7 +102,7 @@ func TestV3InputErrorsKeepEveryField(t *testing.T) {
 	}
 }
 
-// The paths outside /api/v3 keep the Python version's shapes.
+// The paths outside /api/v3 keep the shapes of the current API.
 func TestOtherPathsKeepTheirShape(t *testing.T) {
 	h := newV3TestRouter(t)
 	if rec, body := serveV3(t, h, "GET", "/api/things/1"); rec.Code != http.StatusConflict || body["detail"] != "[UXX001] 重複しています。" {

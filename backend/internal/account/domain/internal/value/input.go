@@ -1,6 +1,6 @@
 package value
 
-// Validation that spans several values. Field names and error order match the Python version.
+// Validation that spans several values. Field names and error order are part of the API answer.
 
 // ValidateSignUp reports errors for both fields together.
 func ValidateSignUp(email, password string) (Email, Password, error) {
@@ -17,7 +17,7 @@ type NewUserInput struct {
 	ProfileInput
 }
 
-// ValidateNewUser does not check the profile when the email is invalid (as the Python version).
+// ValidateNewUser does not check the profile when the email is invalid (ADR-008).
 func ValidateNewUser(in NewUserInput) (Email, *Profile, error) {
 	var v Violations
 	raw, err := Required(in.Email)

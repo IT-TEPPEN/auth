@@ -14,7 +14,7 @@ var (
 
 var (
 	ErrProfileExists = errors.New("ユーザー情報はすでに登録されています")
-	// ErrNoProfile: the operation needs a registered profile (the Python version keeps these on the profile).
+	// ErrNoProfile: the operation needs a registered profile.
 	ErrNoProfile = errors.New("ユーザー情報が登録されていません")
 )
 

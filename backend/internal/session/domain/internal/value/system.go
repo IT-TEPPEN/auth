@@ -34,7 +34,7 @@ type SystemSubject struct {
 	ApplicationURLs []string
 }
 
-// The secret looks like the Python version's: a prefix and random letters or digits, 256 characters in all.
+// The secret is a prefix and random letters or digits, 256 characters in all.
 const (
 	temporaryTokenPrefix             = "TEMPORARY-TOKEN-"
 	TemporaryTokenSecretRandomLength = 256 - len(temporaryTokenPrefix)

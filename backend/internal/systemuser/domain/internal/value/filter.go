@@ -13,7 +13,7 @@ var (
 	Both = TriState{name: "all"}
 )
 
-// ParseTriState accepts the spellings the Python version's query parameters accept.
+// ParseTriState accepts the spellings of the query parameters.
 func ParseTriState(s string) (TriState, error) {
 	for _, t := range []TriState{Yes, No, Both} {
 		if t.name == s {
@@ -37,7 +37,7 @@ func (t TriState) Matches(v bool) bool {
 	}
 }
 
-// Filter selects system users in a list. The Python version's defaults are active and not deleted.
+// Filter selects system users in a list. The defaults are active and not deleted.
 type Filter struct {
 	Owner   *AccountID
 	Manager *AccountID

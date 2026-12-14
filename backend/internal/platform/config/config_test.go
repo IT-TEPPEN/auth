@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestDatabaseURLFromPythonCompatibleEnv(t *testing.T) {
+func TestDatabaseURLFromDBPGEnv(t *testing.T) {
 	t.Setenv("DB_PG_USER", "user")
 	t.Setenv("DB_PG_PASSWORD", "p@ss:word")
 	t.Setenv("DB_PG_HOST", "db:5433")

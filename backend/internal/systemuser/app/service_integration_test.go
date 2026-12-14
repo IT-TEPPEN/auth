@@ -241,7 +241,7 @@ func TestNamesAreUnique(t *testing.T) {
 	if _, err := usecases.RenameSystemUserUsecase.Run(ctx, app.RenameSystemUserInput{Actor: owner, SystemUserID: a.ID().String(), Name: "a"}); err != nil {
 		t.Errorf("Rename to its own name: %v", err)
 	}
-	// A deleted system user keeps its name (as in the Python version).
+	// A deleted system user keeps its name (docs/follow-ups.md).
 	if err := usecases.DeleteSystemUserUsecase.Run(ctx, app.DeleteSystemUserInput{Actor: owner, SystemUserID: a.ID().String()}); err != nil {
 		t.Fatal(err)
 	}
@@ -370,7 +370,7 @@ func TestDeletedSystemUser(t *testing.T) {
 		t.Errorf("Delete twice: %v", err)
 	}
 
-	// As in the Python version, the key operations do not look at whether the system user is deleted.
+	// The key operations do not look at whether the system user is deleted.
 	// A deleted system user has no keys, so they answer that the key is not found.
 	const keyID = "00000000-0000-0000-0000-000000000000"
 	if listed, err := usecases.ListAccessKeysUsecase.Run(ctx, app.ListAccessKeysInput{SystemUserID: id}); err != nil || len(listed.AccessKeys) != 0 {
@@ -387,7 +387,7 @@ func TestDeletedSystemUser(t *testing.T) {
 	}
 }
 
-// As in the Python version, an unknown system user has no keys (not an error), but reading one of its
+// An unknown system user has no keys (not an error; docs/follow-ups.md), but reading one of its
 // keys is ErrNotFound.
 func TestUnknownSystemUsersKeys(t *testing.T) {
 	ctx := context.Background()

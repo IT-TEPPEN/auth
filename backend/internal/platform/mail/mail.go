@@ -1,4 +1,4 @@
-// Package mail sends emails. Subject and body follow the Python version:
+// Package mail sends emails. Subject and body:
 //
 //	subject: [<APP_NAME>] <subject>
 //	body:    automatic-email notice + body + contact
@@ -38,7 +38,7 @@ func NewSMTPSender(cfg config.MailConfig) *SMTPSender {
 	return &SMTPSender{cfg: cfg}
 }
 
-// Without SMTP_HOST or MAIL_FROM, Send logs the email instead (as the Python version does).
+// Without SMTP_HOST or MAIL_FROM, Send logs the email instead.
 func (s *SMTPSender) Send(ctx context.Context, m Message) error {
 	if s.cfg.SMTPHost == "" || s.cfg.From == "" {
 		slog.InfoContext(ctx, "SMTP_HOST, MAIL_FROM が未設定のため、メールを送りません", slog.String("to", m.To), slog.String("subject", m.Subject))
@@ -62,10 +62,10 @@ func (s *SMTPSender) Send(ctx context.Context, m Message) error {
 	}
 	defer c.Close()
 
-	// The Python version (smtplib starttls()) does not verify certificates, so verification is off by default.
+	// Verification is off unless SMTP_TLS_VERIFY=true (see config.Mail.SMTPTLSVerify).
 	if err := c.StartTLS(&tls.Config{
 		ServerName:         s.cfg.SMTPHost,
-		InsecureSkipVerify: !s.cfg.SMTPTLSVerify, //nolint:gosec // see above; SMTP_TLS_VERIFY=true enables it
+		InsecureSkipVerify: !s.cfg.SMTPTLSVerify, //nolint:gosec // see above
 		MinVersion:         tls.VersionTLS12,
 	}); err != nil {
 		return fmt.Errorf("STARTTLS に失敗しました: %w", err)

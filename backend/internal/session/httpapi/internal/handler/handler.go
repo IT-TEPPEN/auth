@@ -56,8 +56,7 @@ func (h *Handler) Register(api *gin.RouterGroup) {
 	h.registerTokens(api)
 }
 
-// RequireSignIn refreshes an expired access token with the refresh token and updates the cookies,
-// as the Python version does.
+// RequireSignIn refreshes an expired access token with the refresh token and updates the cookies.
 func (h *Handler) RequireSignIn() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		access, refresh := httpx.Cookie(c, "access_token"), httpx.Cookie(c, "refresh_token")
@@ -84,8 +83,7 @@ func (h *Handler) RequireSignIn() gin.HandlerFunc {
 	}
 }
 
-// RequireAccessToken checks only the access token cookie, without auto refresh,
-// like POST /api/auth/validate-email in the Python version.
+// RequireAccessToken checks only the access token cookie, without auto refresh.
 func (h *Handler) RequireAccessToken() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		p, err := h.authenticate(c, httpx.Cookie(c, "access_token"), "")
@@ -183,7 +181,7 @@ func setPrincipal(c *gin.Context, p *app.Principal) error {
 	return nil
 }
 
-// signInStatus has the fields and order of ResAccessTokenPayload in the Python version.
+// signInStatus: the field order shows in the answer.
 type signInStatus struct {
 	ID                   any `json:"id"`
 	EmployeeNum          any `json:"employee_num"`
@@ -214,7 +212,6 @@ func newSignInStatus(c map[string]any) signInStatus {
 	}
 }
 
-// tokenPayload has the fields of AccessTokenPayloadEntity in the Python version.
 type tokenPayload struct {
 	ID                   any    `json:"id"`
 	EmployeeNum          any    `json:"employee_num"`

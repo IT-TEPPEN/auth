@@ -7,7 +7,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/httpx"
 )
 
-// Other apps call the routes of the published API (openapi.json, ported from the Python version);
+// Other apps call the routes of the published API (openapi.json);
 // removing one is a major change. Added routes are not checked here: routeAudit lists every route.
 func TestPublishedRoutesAreServed(t *testing.T) {
 	missing, _ := httpx.RouteDifferences(newRouter(config.Config{}, services{}))

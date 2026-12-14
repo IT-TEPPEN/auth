@@ -11,8 +11,8 @@ import (
 )
 
 // RemoveAccessKeyUsecase: an admin or a manager removes one of a system user's keys
-// (DELETE /api/v2/system-users/{id}/access-keys/{key_id}). As in the Python version, a deleted system
-// user's keys can be removed. An expired key cannot be removed (domain.ErrAccessKeyNotFound).
+// (DELETE /api/v2/system-users/{id}/access-keys/{key_id}). A deleted system user's keys can be
+// removed. An expired key cannot be removed (domain.ErrAccessKeyNotFound).
 type RemoveAccessKeyUsecase struct{ deps RemoveAccessKeyDeps }
 
 type RemoveAccessKeyDeps struct {

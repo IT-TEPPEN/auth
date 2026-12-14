@@ -54,6 +54,6 @@ type SystemUserRef struct {
 type OrganizationDirectoryPort interface {
 	// Exists reports whether a not deleted organization has the ID.
 	Exists(ctx context.Context, id int64) (bool, error)
-	// NamesOf returns organization names by ID, including deleted organizations (as the Python version does).
+	// NamesOf returns organization names by ID, including deleted organizations.
 	NamesOf(ctx context.Context, ids []int64) (map[int64]string, error)
 }

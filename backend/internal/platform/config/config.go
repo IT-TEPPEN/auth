@@ -1,5 +1,5 @@
 // Package config reads the server settings from environment variables.
-// Names and defaults match the Python version; see docs/api/README.md.
+// Existing deployments set these names: renaming one or changing a default breaks them.
 package config
 
 import (
@@ -83,7 +83,7 @@ type MailConfig struct {
 	// SMTP_HOST / SMTP_PORT. Without SMTPHost or From, emails are logged instead of sent.
 	SMTPHost string
 	SMTPPort string
-	// SMTP_TLS_VERIFY. Defaults to false because the Python version does not verify certificates.
+	// SMTP_TLS_VERIFY. Off by default, so that existing deployments keep sending (docs/follow-ups.md).
 	SMTPTLSVerify bool
 	// ADMIN_MAILING_LIST, shown at the end of the body
 	AdminContact string
@@ -202,8 +202,8 @@ func corsOrigins() []string {
 	return origins
 }
 
-// databaseURL prefers DB_PG_USER / DB_PG_PASSWORD / DB_PG_HOST / DB_PG_NAME as the Python version does
-// (DB_PG_HOST may include a port) and falls back to DATABASE_URL used in development.
+// databaseURL prefers DB_PG_USER / DB_PG_PASSWORD / DB_PG_HOST / DB_PG_NAME, which deployments set
+// (DB_PG_HOST may include a port), and falls back to DATABASE_URL used in development.
 func databaseURL() string {
 	host := os.Getenv("DB_PG_HOST")
 	if host == "" {

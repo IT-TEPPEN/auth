@@ -32,7 +32,7 @@ var ErrInvalidURL = errors.New("URL の形式が正しくありません")
 // urlMaxLength is pydantic's limit for AnyHttpUrl.
 const urlMaxLength = 2083
 
-// URL is an absolute http or https URL, normalized like pydantic's AnyHttpUrl in the Python version:
+// URL is an absolute http or https URL, normalized like pydantic's AnyHttpUrl:
 // lower-case scheme and host, no default port, and "/" for an empty path. Query and fragment are kept.
 // Two URLs that normalize to the same string are the same site.
 type URL struct{ value string }

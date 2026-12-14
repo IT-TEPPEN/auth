@@ -76,7 +76,7 @@ func TestAccessKeySecret(t *testing.T) {
 	if err != nil || len(s.Reveal()) != 128 || !strings.HasPrefix(s.Reveal(), "SYSUSER-ACCESS-KEY-") {
 		t.Fatalf("got %q, %v", s.Reveal(), err)
 	}
-	// The Python version stores sha256(value).hexdigest().
+	// Stored keys are sha256(value).hexdigest().
 	if s.Hash() != HashAccessKey(s.Reveal()) || len(s.Hash().String()) != 64 {
 		t.Errorf("hash = %q", s.Hash().String())
 	}
@@ -99,7 +99,7 @@ func TestNewKeyLifetime(t *testing.T) {
 	}{
 		{nil, nil, 0},
 		{nil, s("day"), 0},
-		{n(0), nil, 0}, // 0 means no expiry, as in the Python version
+		{n(0), nil, 0}, // 0 means no expiry
 		{n(30), s("second"), 30 * time.Second},
 		{n(2), s("hour"), 2 * time.Hour},
 		{n(1), s("month"), 30 * 24 * time.Hour},

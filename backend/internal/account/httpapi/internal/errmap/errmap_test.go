@@ -31,7 +31,7 @@ func respond(t *testing.T, err error) (int, any) {
 	return rec.Code, body["detail"]
 }
 
-func TestBusinessErrorsUsePythonCodes(t *testing.T) {
+func TestBusinessErrorsAnswerTheirCodes(t *testing.T) {
 	status, detail := respond(t, fmt.Errorf("包んでも: %w", app.ErrSignInFailed))
 	if status != 400 || detail != "[UAU007] メールアドレスもしくはパスワードが間違っています。" {
 		t.Errorf("%d %v", status, detail)

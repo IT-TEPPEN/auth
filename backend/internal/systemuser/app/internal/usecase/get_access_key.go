@@ -10,7 +10,7 @@ import (
 
 // GetAccessKeyUsecase: anyone signed in reads one of a system user's keys that has not expired
 // (GET /api/v2/system-users/{id}/access-keys/{key_id}). The key's value is never returned. A deleted
-// system user's keys can be read, as in the Python version.
+// system user's keys can be read.
 type GetAccessKeyUsecase struct{ deps GetAccessKeyDeps }
 
 type GetAccessKeyDeps struct {

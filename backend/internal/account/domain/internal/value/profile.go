@@ -60,7 +60,7 @@ func RestoreProfile(employeeNum, lastName, firstName string, phsNumber *string, 
 	return p
 }
 
-// AdminProfile matches the Python version.
+// AdminProfile is the startup admin's profile.
 func AdminProfile() *Profile {
 	admin := RestorePersonName("admin")
 	return &Profile{employeeNum: RestoreEmployeeNum("admin"), lastName: admin, firstName: admin}

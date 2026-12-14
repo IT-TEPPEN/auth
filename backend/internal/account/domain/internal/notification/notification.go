@@ -1,4 +1,4 @@
-// Package notification holds the email texts, which match the Python version.
+// Package notification holds the email texts.
 // It may import only value and model.
 package notification
 
@@ -56,7 +56,7 @@ func VerificationCodeIssued(to value.Email, code value.SixDigitCode) Notificatio
 			"有効期限は10分間です。"}
 }
 
-// PasswordSetupLink keeps the Python version's spelling.
+// PasswordSetupLink keeps the misspelled path (vaildate) that the frontend serves.
 func PasswordSetupLink(host string, code value.TokenSecret) string {
 	return "http://" + host + "/vaildate-password-reset-code?code=" + code.Reveal()
 }

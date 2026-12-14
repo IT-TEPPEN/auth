@@ -11,7 +11,7 @@ import (
 )
 
 // registerUsers serves /api/users and the membership routes under /api/organizations,
-// which change the users' profiles. As in the Python version, reading needs no sign-in.
+// which change the users' profiles. Reading needs no sign-in (docs/follow-ups.md).
 func (h *Handler) registerUsers(api *gin.RouterGroup) {
 	api.GET("/users", h.listUsers)
 	api.POST("/users", h.guards.RequireSignIn, h.registerProfile)
@@ -181,7 +181,7 @@ func (h *Handler) writeUser(c *gin.Context, status int, u app.User, err error) {
 	c.JSON(status, userResponse(u))
 }
 
-// bindProfile reads UserSchema.CreateMinimum of the Python version.
+// bindProfile reads the profile fields of the body.
 func bindProfile(c *gin.Context) (app.ProfileInput, bool) {
 	body, ok := httpx.BindBody(c,
 		httpx.Field{Name: "employee_num", Required: true}, httpx.Field{Name: "last_name", Required: true},
@@ -195,7 +195,7 @@ func bindProfile(c *gin.Context) (app.ProfileInput, bool) {
 	}, true
 }
 
-// userResponse matches UserSchema.Read in the Python version, plus status (ADR-013).
+// userResponse: status is ADR-013.
 func userResponse(u app.User) gin.H {
 	a := u.Account
 	p := a.Profile()

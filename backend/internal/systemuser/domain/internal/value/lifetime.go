@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// TimeUnit is a unit of an access key's lifetime. A month is 30 days and a year 365 days, as in the Python version.
+// TimeUnit is a unit of an access key's lifetime. A month is 30 days and a year 365 days.
 type TimeUnit struct {
 	name    string
 	seconds int64
@@ -45,7 +45,7 @@ func TimeUnitNames() []string {
 // KeyLifetime is how long an access key stays valid. The zero value means the key never expires.
 type KeyLifetime struct{ d time.Duration }
 
-// NewKeyLifetime reads expires_in and expires_in_unit as the Python version does:
+// NewKeyLifetime reads expires_in and expires_in_unit:
 // no amount (or 0) means no expiry and the unit is then ignored; an amount needs a unit and must be positive.
 func NewKeyLifetime(amount *int64, unit *string) (KeyLifetime, error) {
 	if amount == nil || *amount == 0 {

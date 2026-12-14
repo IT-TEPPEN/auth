@@ -13,7 +13,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/config"
 )
 
-func TestComposeMatchesPythonFormat(t *testing.T) {
+func TestComposeFormat(t *testing.T) {
 	s := NewSMTPSender(config.MailConfig{AppName: "共通認証アプリ", From: "no-reply@example.com", AdminContact: "admin@example.com"})
 
 	raw := s.compose(Message{To: "user@example.com", Subject: "パスワード再設定", Body: "本文1\n本文2"}, time.Unix(0, 0))

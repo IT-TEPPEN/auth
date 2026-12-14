@@ -12,7 +12,7 @@ import (
 
 var ErrInvalidID = errors.New("システムユーザーの ID が正しくありません")
 
-// IDPrefix and IDRandomLength give IDs like the Python version's ("sysuser-" and 8 letters or digits).
+// IDPrefix and IDRandomLength give IDs of "sysuser-" and 8 letters or digits.
 const (
 	IDPrefix       = "sysuser-"
 	IDRandomLength = 8
@@ -56,14 +56,13 @@ func (id AccountID) Int64() int64 { return id.value }
 
 func (id AccountID) IsZero() bool { return id.value <= 0 }
 
-// Name lengths match the Python version.
 const (
 	NameMinLength = 1
 	NameMaxLength = 64
 )
 
 // Name is 1-64 characters (not bytes). It is unique among all system users, deleted ones included
-// (as in the Python version); the repository checks that.
+// (docs/follow-ups.md); the repository checks that.
 type Name struct{ value string }
 
 func NewName(s string) (Name, error) {
@@ -84,7 +83,7 @@ func (n Name) String() string { return n.value }
 func (n Name) IsZero() bool { return n.value == "" }
 
 // ApplicationURL is where the system user's access tokens are used; it becomes an aud of the token.
-// As in the Python version its format is not checked, but it must not be empty: an empty aud would
+// Its format is not checked, but it must not be empty: an empty aud would
 // match any application that checks for an empty audience.
 type ApplicationURL struct{ value string }
 
@@ -157,7 +156,7 @@ func isUUID(s string) bool {
 
 const AccessKeyNameMaxLength = 64
 
-// AccessKeyName is at most 64 characters. It is required, but may be empty (as in the Python version).
+// AccessKeyName is at most 64 characters. It is required, but may be empty.
 type AccessKeyName struct{ value string }
 
 // NewAccessKeyName takes a pointer because a missing name and an empty one are different errors.
@@ -201,7 +200,7 @@ func (d Description) Ptr() *string {
 	return &v
 }
 
-// The secret looks like the Python version's: a prefix and random letters or digits, 128 characters in all.
+// The secret is a prefix and random letters or digits, 128 characters in all.
 const (
 	accessKeySecretPrefix       = "SYSUSER-ACCESS-KEY-"
 	AccessKeySecretRandomLength = 128 - len(accessKeySecretPrefix)
@@ -225,7 +224,7 @@ func (s AccessKeySecret) Reveal() string { return s.value }
 
 func (s AccessKeySecret) Hash() AccessKeyHash { return HashAccessKey(s.value) }
 
-// AccessKeyHash is the SHA-256 (hex) of an access key, as stored by the Python version.
+// AccessKeyHash is the SHA-256 (hex) of an access key, as stored.
 type AccessKeyHash struct{ value string }
 
 // HashAccessKey hashes a presented key. Any string can be presented; one that is not a key

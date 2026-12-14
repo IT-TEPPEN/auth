@@ -11,9 +11,9 @@ import (
 	"unicode/utf8"
 )
 
-// This file reads request bodies the way the Python version does (json.loads of CPython 3.12,
-// whose C scanner gives the error messages and positions FastAPI returns), so that invalid JSON
-// gets the same 422 response. Positions count characters, not bytes.
+// The current API answers invalid JSON with 422 and the error message and position of CPython
+// 3.12's json.loads (its C scanner), as FastAPI does. This file reads request bodies the same way.
+// Positions count characters, not bytes.
 
 // pyJSONError is json.JSONDecodeError: Msg and the character position Pos.
 type pyJSONError struct {
@@ -75,8 +75,8 @@ func (n pyInt) MarshalJSON() ([]byte, error) { return []byte(n.text), nil }
 // pyFloat is a JSON number with a fraction or an exponent (or NaN or Infinity).
 type pyFloat struct{ value float64 }
 
-// MarshalJSON writes Python's repr of a float. NaN and infinities cannot be written as JSON
-// (the Python version fails with 500 then); they become null here.
+// MarshalJSON writes Python's repr of a float. NaN and infinities cannot be written as JSON;
+// they become null.
 func (f pyFloat) MarshalJSON() ([]byte, error) {
 	if math.IsNaN(f.value) || math.IsInf(f.value, 0) {
 		return []byte("null"), nil

@@ -107,7 +107,7 @@
 
 ### 監査ログ（`/api/audit-events`。やめる予定）
 
-管理者の画面のための API（1.2.0）。Python 版にはない。**やめる予定**：同じものを `/api/v3/audit-events` に作り、画面もそちらを使う（ADR-018 の 7）。2.0.0 でなくす。応答には `Deprecation` ヘッダー（RFC 9745）と、移る先を示す `Link: </api/v3/audit-events>; rel="successor-version"` が付き、呼ばれるたびにアプリのログに `"deprecated": true` の行が出る。
+管理者の画面のための API（1.2.0）。**やめる予定**：同じものを `/api/v3/audit-events` に作り、画面もそちらを使う（ADR-018 の 7）。2.0.0 でなくす。応答には `Deprecation` ヘッダー（RFC 9745）と、移る先を示す `Link: </api/v3/audit-events>; rel="successor-version"` が付き、呼ばれるたびにアプリのログに `"deprecated": true` の行が出る。
 
 | メソッド | パス | 認証 | 内容 |
 | --- | --- | --- | --- |

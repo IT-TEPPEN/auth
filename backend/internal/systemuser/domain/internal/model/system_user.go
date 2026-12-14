@@ -252,7 +252,7 @@ func (u *SystemUser) DeleteWithAccessKeys(by value.AccountID, now time.Time) err
 	return nil
 }
 
-// AccessKeys returns the keys that have not expired, ordered by ID (as the Python version lists them).
+// AccessKeys returns the keys that have not expired, ordered by ID.
 func (u *SystemUser) AccessKeys(now time.Time) []*AccessKey {
 	var out []*AccessKey
 	for _, k := range u.keys {

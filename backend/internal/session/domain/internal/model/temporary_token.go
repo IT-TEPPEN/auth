@@ -6,7 +6,6 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/session/domain/internal/value"
 )
 
-// TemporaryTokenLifetime matches the Python version.
 const TemporaryTokenLifetime = 5 * time.Minute
 
 // TemporaryToken is a short-lived token issued to a system user for its access key.

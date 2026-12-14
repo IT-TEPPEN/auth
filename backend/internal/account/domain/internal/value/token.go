@@ -49,7 +49,7 @@ func NewSixDigitCode(s string) (SixDigitCode, error) {
 	return SixDigitCode{value: s}, nil
 }
 
-// Codes migrated from the Python version are not validated. Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
+// Stored codes are not validated again. Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
 func RestoreSixDigitCode(s string) SixDigitCode { return SixDigitCode{value: s} }
 
 func (c SixDigitCode) Reveal() string { return c.value }

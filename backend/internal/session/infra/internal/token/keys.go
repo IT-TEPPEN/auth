@@ -1,6 +1,6 @@
 // Package token manages RS256 signing keys and signs and verifies JWTs.
 //
-// As in the Python version, private keys live only in memory and public keys are stored in signing_keys.
+// Private keys live only in memory and public keys are stored in signing_keys.
 // Tokens are verified with the stored public keys, so they stay valid across servers and restarts.
 package token
 
