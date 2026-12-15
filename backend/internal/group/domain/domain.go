@@ -73,12 +73,20 @@ type (
 	GroupCreated = model.GroupCreated
 	GroupChanged = model.GroupChanged
 	GroupDeleted = model.GroupDeleted
+
+	MemberAdded    = model.MemberAdded
+	MemberRemoved  = model.MemberRemoved
+	ManagerAdded   = model.ManagerAdded
+	ManagerRemoved = model.ManagerRemoved
 )
 
 var (
 	ErrGroupNotFound    = model.ErrGroupNotFound
 	ErrDuplicateGroupID = model.ErrDuplicateGroupID
 	ErrVersionConflict  = model.ErrVersionConflict
+	ErrNotMember        = model.ErrNotMember
+	ErrNotManager       = model.ErrNotManager
+	ErrLastManager      = model.ErrLastManager
 )
 
 func NewGroup(id GroupID, values GroupValues, by AccountID, now time.Time) (*Group, error) {

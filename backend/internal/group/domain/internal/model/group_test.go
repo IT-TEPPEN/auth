@@ -2,6 +2,8 @@ package model
 
 import (
 	"errors"
+	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -62,5 +64,71 @@ func TestDelete(t *testing.T) {
 	}
 	if err := g.Delete(account(7), now.Add(time.Hour)); err != nil || !g.DeletedAt().Equal(now) || len(g.Events()) != 1 {
 		t.Errorf("deleting again: err = %v, group = %+v", err, g)
+	}
+}
+
+func TestMembers(t *testing.T) {
+	g := newTestGroup(t, 7)
+	if err := g.AddMember(account(7), account(9), now); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.AddMember(account(7), account(3), now); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.AddMember(account(7), account(3), now); err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(g.Members()) != "[{3} {7} {9}]" || fmt.Sprint(g.Managers()) != "[{7}]" || g.IsManager(account(3)) {
+		t.Errorf("members = %v, managers = %v", g.Members(), g.Managers())
+	}
+	if err := g.RemoveMember(account(7), account(4), now); !errors.Is(err, ErrNotMember) {
+		t.Errorf("not a member: err = %v", err)
+	}
+	if err := g.RemoveMember(account(7), account(9), now); err != nil || g.HasMember(account(9)) {
+		t.Errorf("err = %v, members = %v", err, g.Members())
+	}
+	want := []Event{
+		GroupCreated{By: account(7), Group: g.ID(), Name: g.Name()},
+		MemberAdded{By: account(7), Group: g.ID(), Account: account(9)},
+		MemberAdded{By: account(7), Group: g.ID(), Account: account(3)},
+		MemberRemoved{By: account(7), Group: g.ID(), Account: account(9)},
+	}
+	if !slices.Equal(g.Events(), want) {
+		t.Errorf("events = %+v", g.Events())
+	}
+}
+
+func TestManagers(t *testing.T) {
+	g := newTestGroup(t, 7)
+	if err := g.RemoveManager(account(7), account(7), now); !errors.Is(err, ErrLastManager) {
+		t.Errorf("last manager: err = %v", err)
+	}
+	if err := g.RemoveMember(account(7), account(7), now); !errors.Is(err, ErrLastManager) || !g.HasMember(account(7)) {
+		t.Errorf("last manager leaving: err = %v", err)
+	}
+	// A manager who is not a member yet becomes one.
+	if err := g.AddManager(account(7), account(9), now); err != nil || !g.HasMember(account(9)) || !g.IsManager(account(9)) {
+		t.Fatalf("err = %v, group = %+v", err, g)
+	}
+	if err := g.RemoveManager(account(9), account(4), now); !errors.Is(err, ErrNotManager) {
+		t.Errorf("not a manager: err = %v", err)
+	}
+	if err := g.RemoveManager(account(9), account(7), now); err != nil || g.IsManager(account(7)) || !g.HasMember(account(7)) {
+		t.Errorf("err = %v, group = %+v", err, g)
+	}
+	// Taking a manager out of the group takes them off the managers too.
+	if err := g.AddManager(account(9), account(7), now); err != nil {
+		t.Fatal(err)
+	}
+	g = RestoreGroup(GroupSnapshot{ID: g.ID(), Members: g.Members(), Managers: g.Managers()})
+	if err := g.RemoveMember(account(9), account(7), now); err != nil || g.HasMember(account(7)) || g.IsManager(account(7)) {
+		t.Errorf("err = %v, group = %+v", err, g)
+	}
+	want := []Event{
+		ManagerRemoved{By: account(9), Group: g.ID(), Account: account(7)},
+		MemberRemoved{By: account(9), Group: g.ID(), Account: account(7)},
+	}
+	if !slices.Equal(g.Events(), want) {
+		t.Errorf("events = %+v", g.Events())
 	}
 }

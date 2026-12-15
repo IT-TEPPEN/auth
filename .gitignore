@@ -9,6 +9,7 @@ tmp/
 # Binary from go build ./cmd/server (not the cmd/server directory)
 /server
 /backend/server
+/backend/cmd/server/server
 
 # Test binary, built with `go test -c`
 *.test

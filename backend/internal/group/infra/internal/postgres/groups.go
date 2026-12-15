@@ -45,7 +45,9 @@ func (r *PostgresGroupRepository) NextID(_ context.Context) (_ domain.GroupID, e
 
 const selectGroups = `
 	SELECT id, name, description, version, created_at, updated_at,
-	       COALESCE((SELECT array_agg(m.member_id ORDER BY m.member_id) FROM group_members m
+	       COALESCE((SELECT array_agg(m.member_id) FROM group_members m
+	                  WHERE m.group_id = groups.id AND m.member_type = 'account'), '{}'),
+	       COALESCE((SELECT array_agg(m.member_id) FROM group_members m
 	                  WHERE m.group_id = groups.id AND m.member_type = 'account' AND m.manager), '{}')
 	  FROM groups`
 
@@ -117,17 +119,18 @@ func (r *PostgresGroupRepository) Update(ctx context.Context, id domain.GroupID,
 	})
 }
 
-// write stores who is in the group (no one once it is deleted) and the audit records of the events.
+// write stores who is in the group and who manages it (no one once it is deleted), and the audit
+// records of the events.
 func (r *PostgresGroupRepository) write(ctx context.Context, group *domain.Group) error {
 	querier := r.db.Q(ctx)
 	if _, err := querier.Exec(ctx, `DELETE FROM group_members WHERE group_id = $1`, group.ID().String()); err != nil {
 		return err
 	}
 	if !group.IsDeleted() {
-		for _, manager := range group.Managers() {
+		for _, member := range group.Members() {
 			if _, err := querier.Exec(ctx, `
-				INSERT INTO group_members (group_id, member_type, member_id, manager) VALUES ($1, $2, $3, true)`,
-				group.ID().String(), memberTypeAccount, memberID(manager)); err != nil {
+				INSERT INTO group_members (group_id, member_type, member_id, manager) VALUES ($1, $2, $3, $4)`,
+				group.ID().String(), memberTypeAccount, memberID(member), group.IsManager(member)); err != nil {
 				return err
 			}
 		}
@@ -156,25 +159,37 @@ func (r *PostgresGroupRepository) query(ctx context.Context, sql string, args ..
 			id, name, description string
 			version               int64
 			created, updated      time.Time
-			managerIDs            []string
+			memberIDs, managerIDs []string
 		)
-		if err := row.Scan(&id, &name, &description, &version, &created, &updated, &managerIDs); err != nil {
+		if err := row.Scan(&id, &name, &description, &version, &created, &updated, &memberIDs, &managerIDs); err != nil {
 			return nil, err
 		}
-		managers := make([]domain.AccountID, len(managerIDs))
-		for i, managerID := range managerIDs {
-			v, err := strconv.ParseInt(managerID, 10, 64)
-			if err != nil {
-				return nil, err
-			}
-			managers[i] = domain.RestoreAccountID(v)
+		members, err := accounts(memberIDs)
+		if err != nil {
+			return nil, err
+		}
+		managers, err := accounts(managerIDs)
+		if err != nil {
+			return nil, err
 		}
 		return domain.RestoreGroup(domain.GroupSnapshot{
 			ID: domain.RestoreGroupID(id), Name: domain.RestoreGroupName(name),
-			Description: domain.RestoreDescription(description), Managers: managers, Version: version,
+			Description: domain.RestoreDescription(description), Members: members, Managers: managers, Version: version,
 			CreatedAt: created, UpdatedAt: updated,
 		}), nil
 	})
+}
+
+func accounts(ids []string) ([]domain.AccountID, error) {
+	out := make([]domain.AccountID, len(ids))
+	for i, id := range ids {
+		v, err := strconv.ParseInt(id, 10, 64)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = domain.RestoreAccountID(v)
+	}
+	return out, nil
 }
 
 func first(groups []*domain.Group, err error) (*domain.Group, error) {

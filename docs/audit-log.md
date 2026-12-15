@@ -93,6 +93,8 @@
 | `groups:create` | グループを作った（ADR-022 の 2） | 作った人（最初の管理者になる） | | `name` |
 | `groups:update` | 名前・説明を変えた（何も変わらなければ残さない） | 管理者かグループの管理者 | `not_allowed` | `before`・`after`（変わった項目だけ。`name`・`description`） |
 | `groups:delete` | グループを消した | 管理者かグループの管理者 | `not_allowed` | `name` |
+| `groups:add_member`・`groups:remove_member` | メンバーを足した・外した（変わったときだけ） | 管理者かグループの管理者 | `not_allowed` | `account_id`（足した・外した人） |
+| `groups:add_manager`・`groups:remove_manager` | 管理者を足した・管理者から外した（変わったときだけ）。管理者を足すとき、メンバーでなければ `groups:add_member` も残す。管理者をメンバーから外すと、`groups:remove_manager` も残す | 管理者かグループの管理者 | `not_allowed` | `account_id`（足した・外した人） |
 | `groups:read` | グループに入っていない人が、グループを見ようとした（断ったときだけ残す。見たことは残さない） | 本人 | `not_allowed` | |
 
 - グループの操作では、権限がグループの管理者・メンバーで決まるので、グループがあるかを先に確かめる（ないグループは、権限がなくても 404 で、記録しない）。
@@ -109,7 +111,7 @@
 権限がなく 403 で断った操作は、上の操作の名前で、`result` を `denied`、`reason` を `not_allowed` にして残す。
 
 - 記録するのは、エラーを HTTP に変換する共通の処理（`platform/httpx` の `WriteError`）。ユースケースは、権限がないエラーを `audit.Deny` で包んで返すだけで、自分では記録しない。
-- `target` は、断った時点で分かっているもの（リクエストの ID）。まだない対象（作成、アクセスキーの発行）は空。アクセスキーの発行では、`details` に `system_user_id` を入れる。組織への割り当てでは、`details` に `organization_id` を入れる。
+- `target` は、断った時点で分かっているもの（リクエストの ID）。まだない対象（作成、アクセスキーの発行）は空。アクセスキーの発行では、`details` に `system_user_id` を入れる。組織への割り当てでは、`details` に `organization_id` を入れる。グループのメンバー・管理者の出し入れでは、`details` に `account_id` を入れる。
 - 断った時点で、対象があるかどうかは確かめていない（存在しない ID でも、権限がなければ断って残す）。
 - 上の一覧にない操作で、断ったときだけ残すもの：
 

@@ -2,6 +2,7 @@
 package app
 
 import (
+	"github.com/IT-TEPPEN/auth/internal/group/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/group/app/internal/usecase"
 	"github.com/IT-TEPPEN/auth/internal/group/domain"
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
@@ -31,12 +32,23 @@ type (
 	DeleteGroupUsecase = usecase.DeleteGroupUsecase
 	DeleteGroupDeps    = usecase.DeleteGroupDeps
 	DeleteGroupInput   = usecase.DeleteGroupInput
+
+	MembershipDeps       = usecase.MembershipDeps
+	MembershipInput      = usecase.MembershipInput
+	MembershipOutput     = usecase.MembershipOutput
+	AddMemberUsecase     = usecase.AddMemberUsecase
+	RemoveMemberUsecase  = usecase.RemoveMemberUsecase
+	AddManagerUsecase    = usecase.AddManagerUsecase
+	RemoveManagerUsecase = usecase.RemoveManagerUsecase
+	AccountStatusPort    = port.AccountStatusPort
 )
 
 var (
 	ErrNotAllowedReadGroup   = usecase.ErrNotAllowedReadGroup
 	ErrNotAllowedChangeGroup = usecase.ErrNotAllowedChangeGroup
 	ErrNotAllowedDeleteGroup = usecase.ErrNotAllowedDeleteGroup
+	ErrAccountNotFound       = usecase.ErrAccountNotFound
+	ErrNoActiveManagerLeft   = usecase.ErrNoActiveManagerLeft
 )
 
 func NewCreateGroupUsecase(deps CreateGroupDeps) *CreateGroupUsecase {
@@ -55,6 +67,22 @@ func NewChangeGroupUsecase(deps ChangeGroupDeps) *ChangeGroupUsecase {
 
 func NewDeleteGroupUsecase(deps DeleteGroupDeps) *DeleteGroupUsecase {
 	return usecase.NewDeleteGroupUsecase(deps)
+}
+
+func NewAddMemberUsecase(deps MembershipDeps) *AddMemberUsecase {
+	return usecase.NewAddMemberUsecase(deps)
+}
+
+func NewRemoveMemberUsecase(deps MembershipDeps) *RemoveMemberUsecase {
+	return usecase.NewRemoveMemberUsecase(deps)
+}
+
+func NewAddManagerUsecase(deps MembershipDeps) *AddManagerUsecase {
+	return usecase.NewAddManagerUsecase(deps)
+}
+
+func NewRemoveManagerUsecase(deps MembershipDeps) *RemoveManagerUsecase {
+	return usecase.NewRemoveManagerUsecase(deps)
 }
 
 // AuditEventOf turns a group event into its audit log record; the repository writes it in the

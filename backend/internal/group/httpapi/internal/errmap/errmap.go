@@ -20,6 +20,11 @@ var errorCodes = []httpx.ErrorCode{
 	{Err: app.ErrNotAllowedChangeGroup, Status: http.StatusForbidden, Code: "UGR003", Message: "このグループを変える権限がありません。"},
 	{Err: app.ErrNotAllowedDeleteGroup, Status: http.StatusForbidden, Code: "UGR004", Message: "このグループを消す権限がありません。"},
 	{Err: domain.ErrVersionConflict, Status: http.StatusConflict, Code: "UGR005", Message: "グループがほかの操作で先に変わりました。読み直してから変えてください。"},
+	{Err: app.ErrAccountNotFound, Status: http.StatusNotFound, Code: "UGR006", Message: "足すユーザーがいないか、無効です。"},
+	{Err: domain.ErrNotMember, Status: http.StatusNotFound, Code: "UGR007", Message: "指定されたユーザーは、グループのメンバーではありません。"},
+	{Err: domain.ErrNotManager, Status: http.StatusNotFound, Code: "UGR008", Message: "指定されたユーザーは、グループの管理者ではありません。"},
+	{Err: domain.ErrLastManager, Status: http.StatusConflict, Code: "UGR009", Message: "最後の管理者は外せません。先にほかの人を管理者にしてください。"},
+	{Err: app.ErrNoActiveManagerLeft, Status: http.StatusConflict, Code: "UGR010", Message: "有効な管理者がいなくなるため外せません。先にほかの人を管理者にしてください。"},
 }
 
 // Write responds 400 for input errors and 500 for unmapped errors.
