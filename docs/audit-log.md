@@ -11,7 +11,7 @@
 | 項目 | 内容 |
 | --- | --- |
 | `actor_type`・`actor_id` | `user`（サインインしたユーザー）・`anonymous`（サインインしていない人）・`system`（サーバー自身）・`system_user` |
-| `target_type`・`target_id` | `users/<ユーザー ID>`・`sessions/<セッションのキー>`・`organizations/<組織 ID>`・`sites/<サイト ID>`・`system_users/<sysuser-…>`・`access_keys/<キーの ID>`・`signing_keys/<kid>`・`apis/<api-…>` |
+| `target_type`・`target_id` | `users/<ユーザー ID>`・`sessions/<セッションのキー>`・`organizations/<組織 ID>`・`sites/<サイト ID>`・`system_users/<sysuser-…>`・`access_keys/<キーの ID>`・`signing_keys/<kid>`・`apis/<api-…>`・`groups/<group-…>` |
 | `result` | `success`・`failure`・`denied`（権限がなく断った。下の「権限がなく断った操作」） |
 | `details` の `before`・`after` | 変わった項目だけ。アカウントの項目は `email`・`email_verified`・`is_admin`・`is_locked`・`status`・`employee_num`・`last_name`・`first_name`・`phs_number`・`organization_id`。パスワードは残さない |
 
@@ -85,6 +85,17 @@
 | --- | --- | --- | --- | --- |
 | `apis:create` | API（トークンの受け手）を登録した（ADR-025）。起動のときに認証アプリ自身の API を登録したときも（actor は `system`。ADR-025 の 4） | 管理者か `system` | `not_allowed` | `identifier`・`scopes`（スコープの名前） |
 | `apis:update` | 管理者が API を変えた（何も変わらなければ残さない）。`target_id` は変えた API。起動のときに認証アプリ自身の API を `ISSUER_URL` とコードに合わせたときも（actor は `system`） | 管理者か `system` | `not_allowed` | `before`・`after`（変わった項目だけ）。管理者：`name`・`description`・`scopes`（スコープの名前。説明だけの変更は残さない）。`system`：`identifier`・`scopes` |
+
+## グループ（`groups:`）
+
+| 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
+| --- | --- | --- | --- | --- |
+| `groups:create` | グループを作った（ADR-022 の 2） | 作った人（最初の管理者になる） | | `name` |
+| `groups:update` | 名前・説明を変えた（何も変わらなければ残さない） | 管理者かグループの管理者 | `not_allowed` | `before`・`after`（変わった項目だけ。`name`・`description`） |
+| `groups:delete` | グループを消した | 管理者かグループの管理者 | `not_allowed` | `name` |
+| `groups:read` | グループに入っていない人が、グループを見ようとした（断ったときだけ残す。見たことは残さない） | 本人 | `not_allowed` | |
+
+- グループの操作では、権限がグループの管理者・メンバーで決まるので、グループがあるかを先に確かめる（ないグループは、権限がなくても 404 で、記録しない）。
 
 ## 監査ログ（`audit_events:`）
 

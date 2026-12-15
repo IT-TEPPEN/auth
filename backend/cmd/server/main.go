@@ -34,6 +34,7 @@ import (
 	clientapp "github.com/IT-TEPPEN/auth/internal/client/app"
 	clienthttp "github.com/IT-TEPPEN/auth/internal/client/httpapi"
 	clientinfra "github.com/IT-TEPPEN/auth/internal/client/infra"
+	grouphttp "github.com/IT-TEPPEN/auth/internal/group/httpapi"
 	orghttp "github.com/IT-TEPPEN/auth/internal/organization/httpapi"
 	sessionapp "github.com/IT-TEPPEN/auth/internal/session/app"
 	sessionhttp "github.com/IT-TEPPEN/auth/internal/session/httpapi"
@@ -218,6 +219,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		accountHTTPUsecases: accountUsecases.httpUsecases, sessionHTTPUsecases: sessionHTTPUsecases, organizationHTTPUsecases: organizationUsecases.httpUsecases, siteHTTPUsecases: newSiteUsecases(db, auditLog), systemUserHTTPUsecases: systemUserUsecases.httpUsecases,
 		auditHTTPUsecases: auditHTTPUsecases, auditLog: auditLog,
 		signingKeysHTTPUsecases: signingKeysHTTPUsecases, apisHTTPUsecases: apisHTTPUsecases,
+		groupsHTTPUsecases: newGroupsUsecases(db, auditLog),
 	}), nil
 }
 
@@ -232,6 +234,7 @@ type services struct {
 	systemUserHTTPUsecases   systemuserhttp.Usecases
 	signingKeysHTTPUsecases  sessionhttp.SigningKeysUsecases
 	apisHTTPUsecases         clienthttp.APIsUsecases
+	groupsHTTPUsecases       grouphttp.GroupsUsecases
 }
 
 func newRouter(cfg config.Config, s services) http.Handler {
@@ -254,6 +257,9 @@ func newRouter(cfg config.Config, s services) http.Handler {
 	auditHandler.RegisterV3(v3)
 	sessionhttp.NewSigningKeysHandler(s.signingKeysHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
 	clienthttp.NewAPIsHandler(s.apisHTTPUsecases, sessionHandler.RequireSignIn(), identifierSchemes(cfg)).RegisterV3(v3)
+	if cfg.Secrets.Enabled {
+		grouphttp.NewGroupsHandler(s.groupsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
+	}
 	return router
 }
 

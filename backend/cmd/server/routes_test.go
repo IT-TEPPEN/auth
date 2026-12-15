@@ -16,13 +16,19 @@ func TestPublishedRoutesAreServed(t *testing.T) {
 	}
 }
 
-// The API document of /api/v3 is written by hand (ADR-018 §6); it must list exactly the routes served.
+// everySwitchOn serves every route, those behind a switch too.
+var everySwitchOn = config.Config{Secrets: config.SecretsConfig{Enabled: true}}
+
+// The API document of /api/v3 is written by hand (ADR-018 §6); it must list exactly the routes
+// served, with the switches off (the default) and on.
 func TestV3RoutesAreDocumented(t *testing.T) {
-	undocumented, unserved := httpx.V3RouteDifferences(newRouter(config.Config{}, services{}))
-	for _, r := range undocumented {
-		t.Errorf("route missing from v3/openapi.json: %s", r)
-	}
-	for _, r := range unserved {
-		t.Errorf("v3/openapi.json lists a route that is not served: %s", r)
+	for name, cfg := range map[string]config.Config{"off": {}, "on": everySwitchOn} {
+		undocumented, unserved := httpx.V3RouteDifferences(newRouter(cfg, services{}))
+		for _, r := range undocumented {
+			t.Errorf("switches %s: route missing from v3/openapi.json: %s", name, r)
+		}
+		for _, r := range unserved {
+			t.Errorf("switches %s: v3/openapi.json lists a route that is not served: %s", name, r)
+		}
 	}
 }

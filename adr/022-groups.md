@@ -27,10 +27,9 @@ Accepted（2026-12。関門 G5 で決めた）
 
 ### 2. 作る・消す
 
-- **サインインした人なら誰でも作れる。** 作った人が最初の管理者になる（システムユーザーと同じ）。
 - 連携アプリが、人の代わりにグループを作り、メンバーを変えることもできる（ADR-016 の 11「人の代わりの操作」。列 B と C1 のあと）。
 - **外のシステムが自分の人のまとまりをグループで表すときは、人の一覧をグループで持ち、外のシステムはそれを読む。** 一覧を 2 か所に持つと、「外したのに秘密は使える」というずれが起きるため。
-- 消せるのは、グループの管理者と、管理者権限を持つユーザー。秘密の項目が残っているグループは消せない（先に項目を消す）。
+- 秘密の項目が残っているグループは消せない（先に項目を消す）。
 
 ### 3. 管理者とメンバー（人）
 
@@ -54,8 +53,7 @@ Accepted（2026-12。関門 G5 で決めた）
 
 ### 5. API と記録
 
-- API は ADR-018 の形（`/api/v3/groups`、RFC 9457 のエラー、`openapi.json`）で置く。
-- 監査ログ（ADR-012）に、`groups:create`・`groups:update`・`groups:delete`・`groups:add_member`・`groups:remove_member`・`groups:add_manager`・`groups:remove_manager`・`groups:add_system_user`・`groups:remove_system_user` を残す。強制の無効化・削除で項目を停止したときは、ADR-016 の側で記録する。
+- 監査ログ（ADR-012）に、`groups:add_member`・`groups:remove_member`・`groups:add_manager`・`groups:remove_manager`・`groups:add_system_user`・`groups:remove_system_user` を残す。強制の無効化・削除で項目を停止したときは、ADR-016 の側で記録する。
 - 最初は、グループを使う機能（秘密の保管）と一緒に、`SECRETS_ENABLED` で止めて入れる。ほかの機能が使い始めたら、グループだけのスイッチにするかを決める。
 
 ### 6. これから広げること
