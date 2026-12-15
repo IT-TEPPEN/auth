@@ -45,19 +45,33 @@ type Config struct {
 
 	Token TokenConfig
 	Mail  MailConfig
-	KMS   KMSConfig
+	// KMS seals the standard-format signing keys (KMS_KEY_ID, ADR-021).
+	KMS     KMSConfig
+	Secrets SecretsConfig
 }
 
 // KMSConfig chooses the master key of envelope encryption (ADR-021 §5). With none set, nothing
-// that needs it (standard-format signing keys, the secrets service) can start.
+// that needs it can start.
 type KMSConfig struct {
-	// KeyID (KMS_KEY_ID) is the AWS KMS key: key ID, key ARN, alias name or alias ARN. The region
-	// and credentials come from the AWS defaults (on ECS, AWS_REGION and the task role).
+	// KeyID is the AWS KMS key: key ID, key ARN, alias name or alias ARN. The region and
+	// credentials come from the AWS defaults (on ECS, AWS_REGION and the task role).
 	KeyID string
 	// LocalKey (LOCAL_KMS_KEY) is a master key in base64 for development and tests: 32 bytes,
 	// e.g. `openssl rand -base64 32`. Check refuses it outside development, because the key sits
-	// next to the data it protects.
+	// next to the data it protects. Both master keys use it in development.
 	LocalKey string
+}
+
+func (k KMSConfig) isSet() bool { return k.KeyID != "" || k.LocalKey != "" }
+
+// SecretsConfig is the secrets service (ADR-016) and the groups (ADR-022).
+type SecretsConfig struct {
+	// Enabled (SECRETS_ENABLED=true) serves them. Off by default: while they are being built, no
+	// route or screen of theirs is served.
+	Enabled bool
+	// KMS seals the secrets: SECRETS_KMS_KEY_ID, a key apart from the signing keys' KMS_KEY_ID, so
+	// that disabling it stops only the secrets (ADR-016 §3).
+	KMS KMSConfig
 }
 
 type TokenConfig struct {
@@ -126,6 +140,13 @@ func Load() Config {
 			KeyID:    os.Getenv("KMS_KEY_ID"),
 			LocalKey: os.Getenv("LOCAL_KMS_KEY"),
 		},
+		Secrets: SecretsConfig{
+			Enabled: os.Getenv("SECRETS_ENABLED") == "true",
+			KMS: KMSConfig{
+				KeyID:    os.Getenv("SECRETS_KMS_KEY_ID"),
+				LocalKey: os.Getenv("LOCAL_KMS_KEY"),
+			},
+		},
 	}
 }
 
@@ -163,6 +184,20 @@ func (c Config) Check() error {
 		if _, err := local.ParseKey(c.KMS.LocalKey); err != nil {
 			return fmt.Errorf("LOCAL_KMS_KEY が正しくありません: %w", err)
 		}
+	}
+	return c.checkSecrets()
+}
+
+func (c Config) checkSecrets() error {
+	s := c.Secrets
+	if s.KMS.KeyID != "" && s.KMS.LocalKey != "" {
+		return errors.New("SECRETS_KMS_KEY_ID と LOCAL_KMS_KEY は、どちらか 1 つだけを設定してください")
+	}
+	if s.KMS.KeyID != "" && s.KMS.KeyID == c.KMS.KeyID {
+		return errors.New("SECRETS_KMS_KEY_ID には、KMS_KEY_ID（署名の鍵）とは別の鍵を設定してください")
+	}
+	if s.Enabled && !s.KMS.isSet() {
+		return errors.New("SECRETS_ENABLED=true のときは、SECRETS_KMS_KEY_ID を設定してください（APP_ENV=development では LOCAL_KMS_KEY でもよい）")
 	}
 	return nil
 }

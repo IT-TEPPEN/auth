@@ -129,3 +129,43 @@ func TestKMSKeyID(t *testing.T) {
 		t.Error("both keys accepted")
 	}
 }
+
+func TestSecretsAreOffByDefault(t *testing.T) {
+	t.Setenv("SECRETS_ENABLED", "")
+	if Load().Secrets.Enabled {
+		t.Error("enabled without SECRETS_ENABLED")
+	}
+}
+
+func TestSecretsKey(t *testing.T) {
+	const local = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+	for _, tc := range []struct {
+		name                          string
+		env, enabled                  string
+		signingKey, secretsKey, local string
+		ok                            bool
+	}{
+		{"off needs no key", Production, "", "", "", "", true},
+		{"on in production", Production, "true", "alias/auth", "alias/auth-secrets", "", true},
+		{"on without a key", Production, "true", "alias/auth", "", "", false},
+		// The signing key alone would mean both are disabled together (ADR-016 §3).
+		{"the signing key", Production, "true", "alias/auth", "alias/auth", "", false},
+		{"the local key in development", Development, "true", "", "", local, true},
+		{"two master keys", Development, "true", "", "alias/auth-secrets", local, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("APP_ENV", tc.env)
+			t.Setenv("SECRETS_ENABLED", tc.enabled)
+			t.Setenv("KMS_KEY_ID", tc.signingKey)
+			t.Setenv("SECRETS_KMS_KEY_ID", tc.secretsKey)
+			t.Setenv("LOCAL_KMS_KEY", tc.local)
+			c := Load()
+			if err := c.Check(); (err == nil) != tc.ok {
+				t.Errorf("Check = %v", err)
+			}
+			if c.Secrets.KMS.KeyID != tc.secretsKey || c.Secrets.KMS.LocalKey != tc.local {
+				t.Errorf("Secrets.KMS = %+v", c.Secrets.KMS)
+			}
+		})
+	}
+}
