@@ -1,4 +1,4 @@
-// Package postgres stores APIs in apis and their scopes in api_scopes.
+// Package postgres stores the client context: APIs (apis, api_scopes) and apps (apps, app_owners).
 package postgres
 
 import (

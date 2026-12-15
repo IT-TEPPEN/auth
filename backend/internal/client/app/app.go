@@ -2,6 +2,7 @@
 package app
 
 import (
+	"github.com/IT-TEPPEN/auth/internal/client/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/client/app/internal/usecase"
 	"github.com/IT-TEPPEN/auth/internal/client/domain"
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
@@ -34,10 +35,57 @@ type (
 	ChangeAPIOutput  = usecase.ChangeAPIOutput
 )
 
+type (
+	CreateAppUsecase = usecase.CreateAppUsecase
+	CreateAppDeps    = usecase.CreateAppDeps
+	CreateAppInput   = usecase.CreateAppInput
+	CreateAppOutput  = usecase.CreateAppOutput
+
+	ListAppsUsecase = usecase.ListAppsUsecase
+	ListAppsDeps    = usecase.ListAppsDeps
+	ListAppsInput   = usecase.ListAppsInput
+	ListAppsOutput  = usecase.ListAppsOutput
+
+	GetAppUsecase = usecase.GetAppUsecase
+	GetAppDeps    = usecase.GetAppDeps
+	GetAppInput   = usecase.GetAppInput
+	GetAppOutput  = usecase.GetAppOutput
+
+	ChangeAppUsecase = usecase.ChangeAppUsecase
+	ChangeAppDeps    = usecase.ChangeAppDeps
+	ChangeAppInput   = usecase.ChangeAppInput
+	ChangeAppOutput  = usecase.ChangeAppOutput
+
+	OwnershipDeps      = usecase.OwnershipDeps
+	OwnershipInput     = usecase.OwnershipInput
+	OwnershipOutput    = usecase.OwnershipOutput
+	AddOwnerUsecase    = usecase.AddOwnerUsecase
+	RemoveOwnerUsecase = usecase.RemoveOwnerUsecase
+	AccountStatusPort  = port.AccountStatusPort
+)
+
 var (
 	ErrNotAllowedRegisterAPI = usecase.ErrNotAllowedRegisterAPI
 	ErrNotAllowedChangeAPI   = usecase.ErrNotAllowedChangeAPI
+	ErrNotAllowedReadApp     = usecase.ErrNotAllowedReadApp
+	ErrNotAllowedChangeApp   = usecase.ErrNotAllowedChangeApp
+	ErrAccountNotFound       = usecase.ErrAccountNotFound
+	ErrNoActiveOwnerLeft     = usecase.ErrNoActiveOwnerLeft
 )
+
+func NewCreateAppUsecase(d CreateAppDeps) *CreateAppUsecase { return usecase.NewCreateAppUsecase(d) }
+
+func NewListAppsUsecase(d ListAppsDeps) *ListAppsUsecase { return usecase.NewListAppsUsecase(d) }
+
+func NewGetAppUsecase(d GetAppDeps) *GetAppUsecase { return usecase.NewGetAppUsecase(d) }
+
+func NewChangeAppUsecase(d ChangeAppDeps) *ChangeAppUsecase { return usecase.NewChangeAppUsecase(d) }
+
+func NewAddOwnerUsecase(d OwnershipDeps) *AddOwnerUsecase { return usecase.NewAddOwnerUsecase(d) }
+
+func NewRemoveOwnerUsecase(d OwnershipDeps) *RemoveOwnerUsecase {
+	return usecase.NewRemoveOwnerUsecase(d)
+}
 
 func NewChangeAPIUsecase(d ChangeAPIDeps) *ChangeAPIUsecase { return usecase.NewChangeAPIUsecase(d) }
 
@@ -53,5 +101,5 @@ func NewKeepSelfAPIUsecase(d KeepSelfAPIDeps) *KeepSelfAPIUsecase {
 	return usecase.NewKeepSelfAPIUsecase(d)
 }
 
-// AuditEventOf turns an API's event into its audit record; the repository writes it with the change.
+// AuditEventOf turns an API's or an app's event into its audit record; the repository writes it with the change.
 func AuditEventOf(event domain.Event) (audit.Event, error) { return usecase.AuditEventOf(event) }

@@ -11,9 +11,15 @@ import (
 type (
 	APIsHandler  = handler.APIsHandler
 	APIsUsecases = handler.APIsUsecases
+	AppsHandler  = handler.AppsHandler
+	AppsUsecases = handler.AppsUsecases
 )
 
 // schemes is domain.HTTPOrHTTPS in development, else domain.HTTPSOnly.
 func NewAPIsHandler(usecases APIsUsecases, requireSignIn gin.HandlerFunc, schemes domain.Schemes) *APIsHandler {
 	return handler.NewAPIsHandler(usecases, requireSignIn, schemes)
+}
+
+func NewAppsHandler(usecases AppsUsecases, requireSignIn gin.HandlerFunc) *AppsHandler {
+	return handler.NewAppsHandler(usecases, requireSignIn)
 }

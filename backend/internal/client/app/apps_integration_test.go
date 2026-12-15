@@ -1,0 +1,337 @@
+//go:build integration
+
+package app_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/IT-TEPPEN/auth/internal/client/app"
+	"github.com/IT-TEPPEN/auth/internal/client/domain"
+	"github.com/IT-TEPPEN/auth/internal/client/infra"
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
+	"github.com/IT-TEPPEN/auth/internal/platform/database"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal/principaltest"
+)
+
+// accounts are active unless listed as deactivated; IDs above 100 do not exist.
+type accounts struct{ deactivated map[int64]bool }
+
+func (a accounts) IsActive(_ context.Context, id int64) (bool, error) {
+	return id <= 100 && !a.deactivated[id], nil
+}
+
+type appsFixture struct {
+	events   *auditEvents
+	now      time.Time
+	apps     *infra.PostgresAppRepository
+	accounts accounts
+}
+
+func newApps(t *testing.T) *appsFixture {
+	t.Helper()
+	pool := pg.Connect(t, pg.NewDatabase(t))
+	if _, err := database.Migrate(context.Background(), pool); err != nil {
+		t.Fatal(err)
+	}
+	f := &appsFixture{events: &auditEvents{}, now: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), accounts: accounts{deactivated: map[int64]bool{}}}
+	f.apps = infra.NewPostgresAppRepository(database.NewDB(pool), f.events)
+	return f
+}
+
+func (f *appsFixture) clock() time.Time { return f.now }
+
+func (f *appsFixture) create(t *testing.T, actor principal.Principal, name string) *domain.App {
+	t.Helper()
+	out, err := app.NewCreateAppUsecase(app.CreateAppDeps{AppRepository: f.apps, Now: f.clock}).
+		Run(context.Background(), app.CreateAppInput{Actor: actor, App: domain.AppInput{Name: name, Description: name + "の説明"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out.App
+}
+
+func (f *appsFixture) list(t *testing.T, actor principal.Principal) string {
+	t.Helper()
+	out, err := app.NewListAppsUsecase(app.ListAppsDeps{AppRepository: f.apps}).
+		Run(context.Background(), app.ListAppsInput{Actor: actor})
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := []string{}
+	for _, a := range out.Apps {
+		names = append(names, a.Name().String())
+	}
+	return fmt.Sprint(names)
+}
+
+func (f *appsFixture) get(actor principal.Principal, id string) (*domain.App, error) {
+	out, err := app.NewGetAppUsecase(app.GetAppDeps{AppRepository: f.apps}).
+		Run(context.Background(), app.GetAppInput{Actor: actor, AppID: id})
+	return out.App, err
+}
+
+func (f *appsFixture) change(actor principal.Principal, id string, version int64, change domain.AppChangeInput) (*domain.App, error) {
+	out, err := app.NewChangeAppUsecase(app.ChangeAppDeps{AppRepository: f.apps, Now: f.clock}).
+		Run(context.Background(), app.ChangeAppInput{Actor: actor, AppID: id, Version: version, Change: change})
+	return out.App, err
+}
+
+func (f *appsFixture) ownershipDeps() app.OwnershipDeps {
+	return app.OwnershipDeps{AppRepository: f.apps, AccountStatusPort: f.accounts, Now: f.clock}
+}
+
+type ownershipRun func(context.Context, app.OwnershipInput) (app.OwnershipOutput, error)
+
+// owners runs a change of the owners and shows them, ordered by ID.
+func (f *appsFixture) owners(run ownershipRun, actor principal.Principal, a *domain.App, account int64) (string, error) {
+	out, err := run(context.Background(), app.OwnershipInput{Actor: actor, AppID: a.ID().String(), AccountID: account})
+	if err != nil {
+		return "", err
+	}
+	return ownerIDs(out.App), nil
+}
+
+func ownerIDs(a *domain.App) string {
+	ids := []int64{}
+	for _, owner := range a.Owners() {
+		ids = append(ids, owner.Int64())
+	}
+	return fmt.Sprint(ids)
+}
+
+func (f *appsFixture) actions() []string {
+	out := []string{}
+	for _, e := range f.events.events {
+		out = append(out, fmt.Sprintf("%s:%v", e.Action, e.Details["account_id"]))
+	}
+	return out
+}
+
+var (
+	appCreator = principaltest.User(7, false)
+	appOther   = principaltest.User(8, false)
+	appAdmin   = principaltest.User(1, true)
+)
+
+func deniedAs(err error, action string) bool {
+	var denial *audit.Denial
+	return errors.As(err, &denial) && denial.Action == action
+}
+
+func TestCreateAppMakesTheCreatorItsOwner(t *testing.T) {
+	f := newApps(t)
+	created := f.create(t, appCreator, "経費")
+	got, err := f.get(appCreator, created.ID().String())
+	if err != nil || got.Name().String() != "経費" || got.Description().String() != "経費の説明" || ownerIDs(got) != "[7]" ||
+		got.Version() != 1 || !got.CreatedAt().Equal(f.now) || !got.UpdatedAt().Equal(f.now) {
+		t.Fatalf("app = %+v, err = %v", got, err)
+	}
+	if len(f.events.events) != 1 {
+		t.Fatalf("events = %+v", f.events.events)
+	}
+	e := f.events.events[0]
+	if e.Actor != audit.UserActor(7) || e.Action != "apps:create" || *e.Target != (audit.Target{Type: "apps", ID: created.ID().String()}) ||
+		e.Details["name"] != "経費" || e.Result != audit.Success {
+		t.Errorf("event = %+v", e)
+	}
+}
+
+func TestCreateAppRefusals(t *testing.T) {
+	f := newApps(t)
+	_, err := app.NewCreateAppUsecase(app.CreateAppDeps{AppRepository: f.apps}).
+		Run(context.Background(), app.CreateAppInput{Actor: appCreator, App: domain.AppInput{Name: ""}})
+	var invalid *domain.ValidationError
+	if !errors.As(err, &invalid) || len(invalid.Fields) != 1 || invalid.Fields[0].Field != "name" {
+		t.Errorf("no name: err = %v", err)
+	}
+	// The ID of an app is not given to another one.
+	a := f.create(t, appCreator, "経費")
+	values, _ := domain.ValidateApp(domain.AppInput{Name: "後から"})
+	by, _ := domain.NewAccountID(8)
+	again, _ := domain.NewApp(a.ID(), values, by, f.now)
+	if err := f.apps.Create(context.Background(), again); !errors.Is(err, domain.ErrDuplicateAppID) {
+		t.Errorf("reusing the ID: err = %v", err)
+	}
+	if got := f.list(t, appOther); got != "[]" {
+		t.Errorf("other lists %s", got)
+	}
+}
+
+func TestOnlyOwnersAndAdministratorsSeeAnApp(t *testing.T) {
+	f := newApps(t)
+	mine := f.create(t, appCreator, "経費")
+	f.now = f.now.Add(time.Minute)
+	f.create(t, appOther, "在庫")
+
+	if got := f.list(t, appCreator); got != "[経費]" {
+		t.Errorf("creator sees %s", got)
+	}
+	if got := f.list(t, appAdmin); got != "[経費 在庫]" {
+		t.Errorf("admin sees %s", got)
+	}
+	if _, err := f.get(appOther, mine.ID().String()); !errors.Is(err, app.ErrNotAllowedReadApp) || !deniedAs(err, "apps:read") {
+		t.Errorf("other: err = %v", err)
+	}
+	if _, err := f.get(appAdmin, mine.ID().String()); err != nil {
+		t.Errorf("admin: err = %v", err)
+	}
+	for _, id := range []string{"app-nothere1", "api-selfauth", ""} {
+		if _, err := f.get(appCreator, id); !errors.Is(err, domain.ErrAppNotFound) {
+			t.Errorf("%q: err = %v", id, err)
+		}
+	}
+}
+
+func TestChangeApp(t *testing.T) {
+	f := newApps(t)
+	a := f.create(t, appCreator, "経費")
+	f.events.events = nil
+	id := a.ID().String()
+	name := func(s string) domain.AppChangeInput { return domain.AppChangeInput{Name: &s} }
+
+	if _, err := f.change(appOther, id, 1, name("x")); !errors.Is(err, app.ErrNotAllowedChangeApp) || !deniedAs(err, "apps:update") {
+		t.Errorf("other: err = %v", err)
+	}
+	if _, err := f.change(appOther, id, 1, name("")); !errors.As(err, new(*domain.ValidationError)) {
+		t.Errorf("input errors come before the permission: err = %v", err)
+	}
+	if _, err := f.change(appCreator, "app-nothere1", 1, name("x")); !errors.Is(err, domain.ErrAppNotFound) {
+		t.Errorf("unknown: err = %v", err)
+	}
+	f.now = f.now.Add(time.Hour)
+	changed, err := f.change(appCreator, id, 1, name("経費精算"))
+	if err != nil || changed.Version() != 2 || !changed.UpdatedAt().Equal(f.now) || changed.Description().String() != "経費の説明" {
+		t.Fatalf("app = %+v, err = %v", changed, err)
+	}
+	if _, err := f.change(appAdmin, id, 1, name("古い版から")); !errors.Is(err, domain.ErrAppVersionConflict) {
+		t.Errorf("old version: err = %v", err)
+	}
+	if _, err := f.change(appCreator, id, 2, name("経費精算")); err != nil {
+		t.Errorf("no change: err = %v", err)
+	}
+	description := ""
+	if _, err := f.change(appAdmin, id, 2, domain.AppChangeInput{Description: &description}); err != nil {
+		t.Errorf("admin: err = %v", err)
+	}
+	if got, _ := f.get(appCreator, id); got.Name().String() != "経費精算" || got.Description().String() != "" || got.Version() != 3 {
+		t.Errorf("app = %+v", got)
+	}
+	if len(f.events.events) != 2 {
+		t.Fatalf("events = %+v", f.events.events)
+	}
+	if e := f.events.events[0]; e.Action != "apps:update" || e.Actor != audit.UserActor(7) ||
+		fmt.Sprint(e.Details) != "map[after:map[name:経費精算] before:map[name:経費]]" {
+		t.Errorf("event = %+v", e)
+	}
+	if e := f.events.events[1]; e.Actor != audit.UserActor(1) ||
+		fmt.Sprint(e.Details) != "map[after:map[description:] before:map[description:経費の説明]]" {
+		t.Errorf("event = %+v", e)
+	}
+}
+
+func TestOwnersChangeWhoOwnsAnApp(t *testing.T) {
+	f := newApps(t)
+	a := f.create(t, appCreator, "経費")
+	f.events.events = nil
+	addOwner := app.NewAddOwnerUsecase(f.ownershipDeps()).Run
+	removeOwner := app.NewRemoveOwnerUsecase(f.ownershipDeps()).Run
+
+	steps := []struct {
+		run   ownershipRun
+		actor principal.Principal
+		id    int64
+		want  string
+	}{
+		{addOwner, appCreator, 9, "[7 9]"},
+		{addOwner, appCreator, 9, "[7 9]"},
+		{addOwner, appAdmin, 8, "[7 8 9]"},
+		{removeOwner, appCreator, 7, "[8 9]"},
+		{removeOwner, appOther, 9, "[8]"},
+	}
+	for i, step := range steps {
+		got, err := f.owners(step.run, step.actor, a, step.id)
+		if err != nil || got != step.want {
+			t.Fatalf("step %d: %s, err = %v", i, got, err)
+		}
+	}
+	got, _ := f.get(appOther, a.ID().String())
+	if ownerIDs(got) != "[8]" || got.Version() != 1 {
+		t.Errorf("stored: %s, version %d", ownerIDs(got), got.Version())
+	}
+	want := "[apps:add_owner:9 apps:add_owner:8 apps:remove_owner:7 apps:remove_owner:9]"
+	if got := fmt.Sprint(f.actions()); got != want {
+		t.Errorf("events = %s", got)
+	}
+	if got := f.list(t, appCreator); got != "[]" {
+		t.Errorf("former owner lists %s", got)
+	}
+	// The former owner may not change the app any more.
+	if _, err := f.owners(addOwner, appCreator, a, 10); !errors.Is(err, app.ErrNotAllowedChangeApp) || !deniedAs(err, "apps:add_owner") {
+		t.Errorf("former owner: err = %v", err)
+	}
+	var denial *audit.Denial
+	if _, err := f.owners(removeOwner, appCreator, a, 8); !errors.As(err, &denial) || denial.Action != "apps:remove_owner" ||
+		fmt.Sprint(denial.Details) != "map[account_id:8]" {
+		t.Errorf("former owner removing: err = %v", err)
+	}
+	if _, err := f.owners(addOwner, appCreator, &domain.App{}, 10); !errors.Is(err, domain.ErrAppNotFound) {
+		t.Errorf("no app: err = %v", err)
+	}
+}
+
+func TestOnlyActiveAccountsBecomeOwners(t *testing.T) {
+	f := newApps(t)
+	a := f.create(t, appCreator, "経費")
+	f.events.events = nil
+	f.accounts.deactivated[8] = true
+	addOwner := app.NewAddOwnerUsecase(f.ownershipDeps()).Run
+	for _, id := range []int64{8, 101, 0} {
+		if _, err := f.owners(addOwner, appCreator, a, id); !errors.Is(err, app.ErrAccountNotFound) {
+			t.Errorf("account %d: err = %v", id, err)
+		}
+	}
+	// Someone who may not change the app is refused before the account is looked up.
+	if _, err := f.owners(addOwner, appOther, a, 101); !errors.Is(err, app.ErrNotAllowedChangeApp) {
+		t.Errorf("other: err = %v", err)
+	}
+	if len(f.events.events) != 0 {
+		t.Errorf("events = %v", f.actions())
+	}
+}
+
+func TestAnActiveOwnerIsLeft(t *testing.T) {
+	f := newApps(t)
+	a := f.create(t, appCreator, "経費")
+	removeOwner := app.NewRemoveOwnerUsecase(f.ownershipDeps()).Run
+	if _, err := f.owners(removeOwner, appCreator, a, 7); !errors.Is(err, domain.ErrLastOwner) {
+		t.Errorf("last owner: err = %v", err)
+	}
+	if _, err := f.owners(app.NewAddOwnerUsecase(f.ownershipDeps()).Run, appCreator, a, 8); err != nil {
+		t.Fatal(err)
+	}
+	f.events.events = nil
+	// A deactivated owner stays an owner but does not count.
+	f.accounts.deactivated[8] = true
+	if _, err := f.owners(removeOwner, appCreator, a, 7); !errors.Is(err, app.ErrNoActiveOwnerLeft) {
+		t.Errorf("err = %v", err)
+	}
+	if got, _ := f.get(appCreator, a.ID().String()); ownerIDs(got) != "[7 8]" {
+		t.Errorf("stored: %s", ownerIDs(got))
+	}
+	if len(f.events.events) != 0 {
+		t.Errorf("events = %v", f.actions())
+	}
+	if got, err := f.owners(removeOwner, appAdmin, a, 8); err != nil || got != "[7]" {
+		t.Errorf("removing the deactivated owner: %s, err = %v", got, err)
+	}
+	for _, id := range []int64{9, 0, -1} {
+		if _, err := f.owners(removeOwner, appCreator, a, id); !errors.Is(err, domain.ErrNotOwner) {
+			t.Errorf("account %d: err = %v", id, err)
+		}
+	}
+}
