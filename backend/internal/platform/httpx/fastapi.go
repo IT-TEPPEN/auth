@@ -183,6 +183,8 @@ func recoverPanic(c *gin.Context, err any) {
 type app struct {
 	engine *gin.Engine
 	cors   corsPolicy
+	// v3Document is the v3/openapi.json served, without the paths of the switches that are off.
+	v3Document []byte
 }
 
 // corsPolicy is Starlette's CORSMiddleware configured with the origins of
