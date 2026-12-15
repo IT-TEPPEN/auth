@@ -72,6 +72,7 @@ ADR を足したら、この表にも足す。後の ADR で決め直したと�
 | --- | --- | --- |
 | [`clients/react-auth`](./clients/react-auth/) | `@teppen/react-auth`（npm） | React の画面。サインインとトークンの取り直し |
 | [`clients/fastauth`](./clients/fastauth/) | `teppen-fastauth`（PyPI） | FastAPI の API。トークンの確かめ、システムユーザーのトークンの取得、ユーザーと組織の参照 |
+| [`clients/secrets-client`](./clients/secrets-client/) | `@teppen/secrets-client`（npm。まだ公開していない） | 秘密の保管サービスから秘密を取り出す（作っている途中） |
 
 サーバーの変更と同じ PR で直す（ADR-017 の 5）。公開の手順は [docs/release.md](./docs/release.md)。
 
