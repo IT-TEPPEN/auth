@@ -189,6 +189,124 @@
         }
       }
     },
+    "/apps": {
+      "get": {
+        "summary": "アプリの一覧",
+        "description": "自分が持ち主のアプリを返す。管理者権限を持つユーザーには、すべてのアプリを返す（持ち主のいなくなったアプリを立て直すため。ADR-026 の 1）。作った順に、ページに分けずに返す。",
+        "operationId": "listApps",
+        "tags": ["apps"],
+        "responses": {
+          "200": {
+            "description": "アプリの一覧",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AppList"}}}
+          },
+          "401": {"$ref": "#/components/responses/Problem"}
+        }
+      },
+      "post": {
+        "summary": "アプリを作る",
+        "description": "サインインしている人なら誰でも作れる。作った人が最初の持ち主になる（ADR-026 の 1）。入力の誤りは、まとめて 400（UCM001）。監査ログに apps:create を残す。",
+        "operationId": "createApp",
+        "tags": ["apps"],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/NewApp"}}}
+        },
+        "responses": {
+          "201": {
+            "description": "作ったアプリ。Location ヘッダーに、そのアプリのパス",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/App"}}}
+          },
+          "400": {"$ref": "#/components/responses/Problem"},
+          "401": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/apps/{id}": {
+      "get": {
+        "summary": "アプリの詳細",
+        "description": "アプリの持ち主と、管理者権限を持つユーザーが見られる。ほかの人は 403（UCA002。監査ログに apps:read の拒否を残す）。知らない ID は 404（UCA001）。",
+        "operationId": "getApp",
+        "tags": ["apps"],
+        "parameters": [{"name": "id", "in": "path", "required": true, "description": "アプリの ID（app- で始まる）", "schema": {"type": "string"}}],
+        "responses": {
+          "200": {
+            "description": "アプリ",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/App"}}}
+          },
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"}
+        }
+      },
+      "patch": {
+        "summary": "アプリの名前と説明を変える",
+        "description": "アプリの持ち主と、管理者権限を持つユーザーが変えられる。送った項目だけを変える。version は読んだときの値で、そのあとほかの操作で変わっていれば 409（UCA004）。入力の誤りは、権限より先に、まとめて 400（UCM001）。権限がなければ 403（UCA003）、知らない ID は 404（UCA001）。何も変わらなければ、版は上がらず、監査ログにも残さない。変わったら監査ログに apps:update を残す。",
+        "operationId": "changeApp",
+        "tags": ["apps"],
+        "parameters": [{"name": "id", "in": "path", "required": true, "description": "アプリの ID", "schema": {"type": "string"}}],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AppChange"}}}
+        },
+        "responses": {
+          "200": {
+            "description": "変えたあとのアプリ",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/App"}}}
+          },
+          "400": {"$ref": "#/components/responses/Problem"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/apps/{id}/owners": {
+      "post": {
+        "summary": "持ち主を足す",
+        "description": "アプリの持ち主と、管理者権限を持つユーザーができる。権限がなければ 403（UCA003）、知らないアプリは 404（UCA001）。足す人は、有効なアカウント（ロック中を含む）だけ。いないか無効なら 404（UCA005）。すでに持ち主なら何もしない。監査ログに apps:add_owner を残す。",
+        "operationId": "addAppOwner",
+        "tags": ["apps"],
+        "parameters": [{"name": "id", "in": "path", "required": true, "description": "アプリの ID", "schema": {"type": "string"}}],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AppAccount"}}}
+        },
+        "responses": {
+          "200": {
+            "description": "変えたあとのアプリ",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/App"}}}
+          },
+          "400": {"$ref": "#/components/responses/Problem"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/apps/{id}/owners/{account_id}": {
+      "delete": {
+        "summary": "持ち主から外す",
+        "description": "アプリの持ち主と、管理者権限を持つユーザーができる。権限がなければ 403（UCA003）、知らないアプリは 404（UCA001）。自分も外せる。持ち主でなければ 404（UCA006）。最後の持ち主は 409（UCA007）。残る持ち主がみな無効なアカウントになるときも 409（UCA008）。監査ログに apps:remove_owner を残す。",
+        "operationId": "removeAppOwner",
+        "tags": ["apps"],
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "description": "アプリの ID", "schema": {"type": "string"}},
+          {"name": "account_id", "in": "path", "required": true, "description": "外す人のアカウントの ID", "schema": {"type": "integer"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "変えたあとのアプリ",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/App"}}}
+          },
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
     "/groups": {
       "x-switch": "SECRETS_ENABLED",
       "get": {
@@ -575,6 +693,48 @@
         "properties": {
           "name": {"type": "string", "description": "例：orders:read"},
           "description": {"type": "string", "description": "なければ空の文字列"}
+        }
+      },
+      "AppList": {
+        "type": "object",
+        "required": ["items"],
+        "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/App"}}}
+      },
+      "App": {
+        "type": "object",
+        "description": "項目の決まりは ADR-026 の 1",
+        "required": ["id", "name", "description", "owners", "version", "created_at", "updated_at"],
+        "properties": {
+          "id": {"type": "string"},
+          "name": {"type": "string", "description": "アプリどうしで重なってもよい"},
+          "description": {"type": "string", "description": "なければ空の文字列"},
+          "owners": {"type": "array", "description": "持ち主のアカウントの ID。小さい順。無効にしたユーザーも残る", "items": {"type": "integer"}},
+          "version": {"type": "integer", "description": "名前か説明を変えるたびに 1 増える"},
+          "created_at": {"type": "string", "format": "date-time"},
+          "updated_at": {"type": "string", "format": "date-time"}
+        }
+      },
+      "NewApp": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": {"type": "string", "minLength": 1, "maxLength": 64},
+          "description": {"type": ["string", "null"], "maxLength": 200}
+        }
+      },
+      "AppAccount": {
+        "type": "object",
+        "required": ["account_id"],
+        "properties": {"account_id": {"type": "integer", "description": "足す人のアカウントの ID"}}
+      },
+      "AppChange": {
+        "type": "object",
+        "required": ["version"],
+        "description": "null の項目と、送らなかった項目は変えない",
+        "properties": {
+          "version": {"type": "integer", "description": "読んだときの版"},
+          "name": {"type": ["string", "null"], "minLength": 1, "maxLength": 64},
+          "description": {"type": ["string", "null"], "maxLength": 200, "description": "空の文字列で消す"}
         }
       },
       "GroupList": {

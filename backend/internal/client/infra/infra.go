@@ -8,9 +8,14 @@ import (
 
 type (
 	PostgresAPIRepository = postgres.PostgresAPIRepository
+	PostgresAppRepository = postgres.PostgresAppRepository
 	AuditLogWriter        = postgres.AuditLogWriter
 )
 
 func NewPostgresAPIRepository(db *database.DB, auditLog AuditLogWriter) *PostgresAPIRepository {
 	return postgres.NewPostgresAPIRepository(db, auditLog)
+}
+
+func NewPostgresAppRepository(db *database.DB, auditLog AuditLogWriter) *PostgresAppRepository {
+	return postgres.NewPostgresAppRepository(db, auditLog)
 }

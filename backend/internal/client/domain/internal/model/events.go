@@ -2,8 +2,8 @@ package model
 
 import "github.com/IT-TEPPEN/auth/internal/client/domain/internal/value"
 
-// Event is a change to an API. A change that leaves everything as it was makes no event.
-type Event interface{ apiEvent() }
+// Event is a change to an API or an app. A change that leaves everything as it was makes no event.
+type Event interface{ clientEvent() }
 
 // APIRegistered: an administrator registered an API.
 type APIRegistered struct {
@@ -36,7 +36,38 @@ type SelfAPIChanged struct {
 	ScopesBefore, ScopesAfter         []value.Scope
 }
 
-func (APIRegistered) apiEvent()  {}
-func (APIChanged) apiEvent()     {}
-func (SelfAPICreated) apiEvent() {}
-func (SelfAPIChanged) apiEvent() {}
+// AppCreated: a person made an app and became its owner.
+type AppCreated struct {
+	By   value.AccountID
+	App  value.AppID
+	Name value.AppName
+}
+
+// AppChanged: an owner or an administrator changed the name or the description. Fields that did
+// not change are the same before and after.
+type AppChanged struct {
+	By                                  value.AccountID
+	App                                 value.AppID
+	NameBefore, NameAfter               value.AppName
+	DescriptionBefore, DescriptionAfter value.Description
+}
+
+// OwnerAdded and OwnerRemoved: an owner or an administrator changed who owns the app.
+type OwnerAdded struct {
+	By, Account value.AccountID
+	App         value.AppID
+}
+
+type OwnerRemoved struct {
+	By, Account value.AccountID
+	App         value.AppID
+}
+
+func (APIRegistered) clientEvent()  {}
+func (APIChanged) clientEvent()     {}
+func (SelfAPICreated) clientEvent() {}
+func (SelfAPIChanged) clientEvent() {}
+func (AppCreated) clientEvent()     {}
+func (AppChanged) clientEvent()     {}
+func (OwnerAdded) clientEvent()     {}
+func (OwnerRemoved) clientEvent()   {}

@@ -11,7 +11,7 @@
 | 項目 | 内容 |
 | --- | --- |
 | `actor_type`・`actor_id` | `user`（サインインしたユーザー）・`anonymous`（サインインしていない人）・`system`（サーバー自身）・`system_user` |
-| `target_type`・`target_id` | `users/<ユーザー ID>`・`sessions/<セッションのキー>`・`organizations/<組織 ID>`・`sites/<サイト ID>`・`system_users/<sysuser-…>`・`access_keys/<キーの ID>`・`signing_keys/<kid>`・`apis/<api-…>`・`groups/<group-…>` |
+| `target_type`・`target_id` | `users/<ユーザー ID>`・`sessions/<セッションのキー>`・`organizations/<組織 ID>`・`sites/<サイト ID>`・`system_users/<sysuser-…>`・`access_keys/<キーの ID>`・`signing_keys/<kid>`・`apis/<api-…>`・`apps/<app-…>`・`groups/<group-…>` |
 | `result` | `success`・`failure`・`denied`（権限がなく断った。下の「権限がなく断った操作」） |
 | `details` の `before`・`after` | 変わった項目だけ。アカウントの項目は `email`・`email_verified`・`is_admin`・`is_locked`・`status`・`employee_num`・`last_name`・`first_name`・`phs_number`・`organization_id`。パスワードは残さない |
 
@@ -86,6 +86,17 @@
 | `apis:create` | API（トークンの受け手）を登録した（ADR-025）。起動のときに認証アプリ自身の API を登録したときも（actor は `system`。ADR-025 の 4） | 管理者か `system` | `not_allowed` | `identifier`・`scopes`（スコープの名前） |
 | `apis:update` | 管理者が API を変えた（何も変わらなければ残さない）。`target_id` は変えた API。起動のときに認証アプリ自身の API を `ISSUER_URL` とコードに合わせたときも（actor は `system`） | 管理者か `system` | `not_allowed` | `before`・`after`（変わった項目だけ）。管理者：`name`・`description`・`scopes`（スコープの名前。説明だけの変更は残さない）。`system`：`identifier`・`scopes` |
 
+## アプリ（`apps:`）
+
+| 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
+| --- | --- | --- | --- | --- |
+| `apps:create` | アプリを作った（ADR-026 の 1） | 作った人（最初の持ち主になる） | | `name` |
+| `apps:update` | 名前・説明を変えた（何も変わらなければ残さない） | 管理者かアプリの持ち主 | `not_allowed` | `before`・`after`（変わった項目だけ。`name`・`description`） |
+| `apps:add_owner`・`apps:remove_owner` | 持ち主を足した・外した（変わったときだけ） | 管理者かアプリの持ち主 | `not_allowed` | `account_id`（足した・外した人） |
+| `apps:read` | 持ち主でない人が、アプリを見ようとした（断ったときだけ残す。見たことは残さない） | 本人 | `not_allowed` | |
+
+- アプリの操作では、権限がアプリの持ち主で決まるので、アプリがあるかを先に確かめる（ないアプリは、権限がなくても 404 で、記録しない）。
+
 ## グループ（`groups:`）
 
 | 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
@@ -112,7 +123,7 @@
 権限がなく 403 で断った操作は、上の操作の名前で、`result` を `denied`、`reason` を `not_allowed` にして残す。
 
 - 記録するのは、エラーを HTTP に変換する共通の処理（`platform/httpx` の `WriteError`）。ユースケースは、権限がないエラーを `audit.Deny` で包んで返すだけで、自分では記録しない。
-- `target` は、断った時点で分かっているもの（リクエストの ID）。まだない対象（作成、アクセスキーの発行）は空。アクセスキーの発行では、`details` に `system_user_id` を入れる。組織への割り当てでは、`details` に `organization_id` を入れる。グループのメンバー・管理者の出し入れでは、`details` に `account_id` を、システムユーザーの出し入れでは `system_user_id` を入れる。
+- `target` は、断った時点で分かっているもの（リクエストの ID）。まだない対象（作成、アクセスキーの発行）は空。アクセスキーの発行では、`details` に `system_user_id` を入れる。組織への割り当てでは、`details` に `organization_id` を入れる。グループのメンバー・管理者の出し入れと、アプリの持ち主の出し入れでは、`details` に `account_id` を、グループのシステムユーザーの出し入れでは `system_user_id` を入れる。
 - 断った時点で、対象があるかどうかは確かめていない（存在しない ID でも、権限がなければ断って残す）。
 - 上の一覧にない操作で、断ったときだけ残すもの：
 

@@ -12,10 +12,21 @@ import (
 const (
 	actionCreateAPI = "apis:create"
 	actionUpdateAPI = "apis:update"
+
+	actionCreateApp   = "apps:create"
+	actionUpdateApp   = "apps:update"
+	actionAddOwner    = "apps:add_owner"
+	actionRemoveOwner = "apps:remove_owner"
+	// actionReadApp is recorded only when refused.
+	actionReadApp = "apps:read"
 )
 
 func apiTarget(id domain.APIID) *audit.Target {
 	return &audit.Target{Type: "apis", ID: id.String()}
+}
+
+func appTarget(id domain.AppID) *audit.Target {
+	return &audit.Target{Type: "apps", ID: id.String()}
 }
 
 func AuditEventOf(event domain.Event) (audit.Event, error) {
@@ -59,6 +70,35 @@ func AuditEventOf(event domain.Event) (audit.Event, error) {
 			Actor: audit.SystemActor, Action: actionUpdateAPI, Target: apiTarget(e.API), Result: audit.Success,
 			Details: map[string]any{"before": before, "after": after},
 		}, nil
+	case domain.AppCreated:
+		return audit.Event{
+			Actor: audit.UserActor(e.By.Int64()), Action: actionCreateApp, Target: appTarget(e.App), Result: audit.Success,
+			Details: map[string]any{"name": e.Name.String()},
+		}, nil
+	case domain.AppChanged:
+		// Only what changed.
+		before, after := map[string]any{}, map[string]any{}
+		if e.NameBefore != e.NameAfter {
+			before["name"], after["name"] = e.NameBefore.String(), e.NameAfter.String()
+		}
+		if e.DescriptionBefore != e.DescriptionAfter {
+			before["description"], after["description"] = e.DescriptionBefore.String(), e.DescriptionAfter.String()
+		}
+		return audit.Event{
+			Actor: audit.UserActor(e.By.Int64()), Action: actionUpdateApp, Target: appTarget(e.App), Result: audit.Success,
+			Details: map[string]any{"before": before, "after": after},
+		}, nil
+	case domain.OwnerAdded:
+		return ownership(e.By, actionAddOwner, e.App, e.Account), nil
+	case domain.OwnerRemoved:
+		return ownership(e.By, actionRemoveOwner, e.App, e.Account), nil
 	}
 	return audit.Event{}, fmt.Errorf("監査ログに変換できない client のイベントです: %T", event)
+}
+
+func ownership(by domain.AccountID, action string, app domain.AppID, account domain.AccountID) audit.Event {
+	return audit.Event{
+		Actor: audit.UserActor(by.Int64()), Action: action, Target: appTarget(app), Result: audit.Success,
+		Details: map[string]any{"account_id": account.Int64()},
+	}
 }

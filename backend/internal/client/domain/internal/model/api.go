@@ -1,4 +1,4 @@
-// Package model holds the API aggregate. It may import only value.
+// Package model holds the API and app aggregates. It may import only value.
 package model
 
 import (
