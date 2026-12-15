@@ -1,4 +1,4 @@
--- rollback-to: 0010_apis
+-- rollback-to: 0009_standard_signing_keys
 -- ADR-016: the items of the secrets service. group_id refers to a group of the group context
 -- (ADR-022), which the vault context does not read.
 CREATE TABLE secret_items (
