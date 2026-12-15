@@ -1,6 +1,6 @@
 // Turns an error from the API into text for the screen, so that a rejected input says why.
 //
-// The API answers in three shapes (the same as the Python version):
+// The API answers in three shapes:
 //   {"detail": "[UAU002] 指定されたメールアドレスは既に登録されています。"}            a single message
 //   {"detail": [{"name": "last_name", "msg": "1文字以上で入力してください。", ...}]} an invalid value (Japanese)
 //   {"detail": [{"loc": ["body", "email"], "type": "missing", "msg": "Field required"}]}
@@ -29,6 +29,9 @@ const fieldLabels: Record<string, string> = {
   parent: "親組織",
   url: "URL",
   usecase: "連携アプリ",
+  identifier: "識別子",
+  description: "説明",
+  scopes: "スコープ",
 };
 
 // Japanese for the messages FastAPI writes in English.

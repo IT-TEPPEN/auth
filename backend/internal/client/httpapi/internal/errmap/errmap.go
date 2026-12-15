@@ -51,7 +51,7 @@ func inputErrors(invalid *domain.ValidationError) []httpx.InputError {
 		default: // only the identifier and the scope names have a format (ADR-025 §2-3)
 			e.Code, e.Message = httpx.InputInvalidFormat, "英小文字で始め、英小文字・数字・_ . - : だけにしてください。"
 			if field.Field == "identifier" {
-				e.Message = "https の URL（ホスト名を含み、クエリ・フラグメント・末尾の / なし）にしてください。"
+				e.Message = "https の URL（ホスト名を含み、クエリ・フラグメント・末尾の / なし）にしてください。http は、設定で許したときだけ使えます。"
 			}
 		}
 		errs = append(errs, e)

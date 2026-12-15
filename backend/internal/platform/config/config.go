@@ -24,8 +24,11 @@ type Config struct {
 	// Env (APP_ENV) is Production (default) or Development. Development allows what must never run
 	// in production, such as an http issuer (ADR-020) or a local key in place of KMS. Check rejects
 	// other values, so that a typo does not loosen production.
-	Env  string
-	Port string
+	Env string
+	// AllowHTTPURLs (ALLOW_HTTP_URLS=true) allows http for ISSUER_URL and the API identifiers
+	// (ADR-020, ADR-025) outside development too, for a network that serves them over http.
+	AllowHTTPURLs bool
+	Port          string
 	// LogFormat (LOG_FORMAT) is "json" (default) or "text".
 	LogFormat string
 	// FrontendDir holds the built frontend. Empty disables static files.
@@ -75,7 +78,7 @@ type TokenConfig struct {
 	// JWT_ISS: the iss of the legacy tokens, which stay as they are (ADR-020).
 	Issuer string
 	// IssuerURL (ISSUER_URL) is the iss of the standard tokens and the OIDC issuer: an https URL
-	// without query, fragment or trailing slash; http only in development (Check). Empty disables
+	// without query, fragment or trailing slash; http only where HTTPAllowed (Check). Empty disables
 	// the standard format.
 	IssuerURL string
 	// ACCESS_TOKEN_LIMIT, in minutes
@@ -108,6 +111,7 @@ type MailConfig struct {
 func Load() Config {
 	return Config{
 		Env:                env(),
+		AllowHTTPURLs:      os.Getenv("ALLOW_HTTP_URLS") == "true",
 		LogFormat:          os.Getenv("LOG_FORMAT"),
 		Port:               getenv("PORT", "8080"),
 		FrontendDir:        getenv("FRONTEND_DIR", "./frontend/dist"),
@@ -156,13 +160,16 @@ func env() string {
 
 func (c Config) IsDevelopment() bool { return c.Env == Development }
 
+// HTTPAllowed reports whether ISSUER_URL and the API identifiers may be http URLs.
+func (c Config) HTTPAllowed() bool { return c.IsDevelopment() || c.AllowHTTPURLs }
+
 // Check reports a setting the server must not start with.
 func (c Config) Check() error {
 	if c.Env != Production && c.Env != Development {
 		return fmt.Errorf("APP_ENV は %s か %s にしてください（%q）", Production, Development, c.Env)
 	}
 	if c.Token.IssuerURL != "" {
-		if err := checkIssuerURL(c.Token.IssuerURL, c.IsDevelopment()); err != nil {
+		if err := checkIssuerURL(c.Token.IssuerURL, c.HTTPAllowed()); err != nil {
 			return fmt.Errorf("ISSUER_URL が正しくありません（%q）: %w", c.Token.IssuerURL, err)
 		}
 	}
@@ -197,14 +204,14 @@ func (c Config) checkSecrets() error {
 
 // checkIssuerURL follows OIDC Discovery 1.0 §3: https, no query or fragment. A trailing slash is
 // refused because iss is compared as a string and "https://a/" is not "https://a".
-func checkIssuerURL(raw string, development bool) error {
+func checkIssuerURL(raw string, httpAllowed bool) error {
 	u, err := url.Parse(raw)
 	if err != nil {
 		return err
 	}
 	switch {
-	case u.Scheme != "https" && !(development && u.Scheme == "http"):
-		return errors.New("https の URL にしてください（http は APP_ENV=development のときだけ）")
+	case u.Scheme != "https" && !(httpAllowed && u.Scheme == "http"):
+		return errors.New("https の URL にしてください（http は APP_ENV=development か ALLOW_HTTP_URLS=true のときだけ）")
 	case u.Host == "" || u.User != nil:
 		return errors.New("ホスト名だけを書いてください（ユーザー名などは付けない）")
 	case u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.Contains(raw, "#"):
