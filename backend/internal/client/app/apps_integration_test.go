@@ -81,15 +81,21 @@ func (f *appsFixture) change(actor principal.Principal, id string, version int64
 	return out.App, err
 }
 
-func (f *appsFixture) ownershipDeps() app.OwnershipDeps {
-	return app.OwnershipDeps{AppRepository: f.apps, AccountStatusPort: f.accounts, Now: f.clock}
+// ownersChange adds or removes an owner and shows the owners after it, ordered by ID.
+type ownersChange func(actor principal.Principal, appID string, account int64) (string, error)
+
+func (f *appsFixture) addOwner(actor principal.Principal, appID string, account int64) (string, error) {
+	out, err := app.NewAddOwnerUsecase(app.AddOwnerDeps{AppRepository: f.apps, AccountStatusPort: f.accounts, Now: f.clock}).
+		Run(context.Background(), app.AddOwnerInput{Actor: actor, AppID: appID, AccountID: account})
+	if err != nil {
+		return "", err
+	}
+	return ownerIDs(out.App), nil
 }
 
-type ownershipRun func(context.Context, app.OwnershipInput) (app.OwnershipOutput, error)
-
-// owners runs a change of the owners and shows them, ordered by ID.
-func (f *appsFixture) owners(run ownershipRun, actor principal.Principal, a *domain.App, account int64) (string, error) {
-	out, err := run(context.Background(), app.OwnershipInput{Actor: actor, AppID: a.ID().String(), AccountID: account})
+func (f *appsFixture) removeOwner(actor principal.Principal, appID string, account int64) (string, error) {
+	out, err := app.NewRemoveOwnerUsecase(app.RemoveOwnerDeps{AppRepository: f.apps, AccountStatusPort: f.accounts, Now: f.clock}).
+		Run(context.Background(), app.RemoveOwnerInput{Actor: actor, AppID: appID, AccountID: account})
 	if err != nil {
 		return "", err
 	}
@@ -238,28 +244,27 @@ func TestOwnersChangeWhoOwnsAnApp(t *testing.T) {
 	f := newApps(t)
 	a := f.create(t, appCreator, "経費")
 	f.events.events = nil
-	addOwner := app.NewAddOwnerUsecase(f.ownershipDeps()).Run
-	removeOwner := app.NewRemoveOwnerUsecase(f.ownershipDeps()).Run
+	id := a.ID().String()
 
 	steps := []struct {
-		run   ownershipRun
+		run   ownersChange
 		actor principal.Principal
 		id    int64
 		want  string
 	}{
-		{addOwner, appCreator, 9, "[7 9]"},
-		{addOwner, appCreator, 9, "[7 9]"},
-		{addOwner, appAdmin, 8, "[7 8 9]"},
-		{removeOwner, appCreator, 7, "[8 9]"},
-		{removeOwner, appOther, 9, "[8]"},
+		{f.addOwner, appCreator, 9, "[7 9]"},
+		{f.addOwner, appCreator, 9, "[7 9]"},
+		{f.addOwner, appAdmin, 8, "[7 8 9]"},
+		{f.removeOwner, appCreator, 7, "[8 9]"},
+		{f.removeOwner, appOther, 9, "[8]"},
 	}
 	for i, step := range steps {
-		got, err := f.owners(step.run, step.actor, a, step.id)
+		got, err := step.run(step.actor, id, step.id)
 		if err != nil || got != step.want {
 			t.Fatalf("step %d: %s, err = %v", i, got, err)
 		}
 	}
-	got, _ := f.get(appOther, a.ID().String())
+	got, _ := f.get(appOther, id)
 	if ownerIDs(got) != "[8]" || got.Version() != 1 {
 		t.Errorf("stored: %s, version %d", ownerIDs(got), got.Version())
 	}
@@ -271,16 +276,21 @@ func TestOwnersChangeWhoOwnsAnApp(t *testing.T) {
 		t.Errorf("former owner lists %s", got)
 	}
 	// The former owner may not change the app any more.
-	if _, err := f.owners(addOwner, appCreator, a, 10); !errors.Is(err, app.ErrNotAllowedChangeApp) || !deniedAs(err, "apps:add_owner") {
+	if _, err := f.addOwner(appCreator, id, 10); !errors.Is(err, app.ErrNotAllowedChangeApp) || !deniedAs(err, "apps:add_owner") {
 		t.Errorf("former owner: err = %v", err)
 	}
 	var denial *audit.Denial
-	if _, err := f.owners(removeOwner, appCreator, a, 8); !errors.As(err, &denial) || denial.Action != "apps:remove_owner" ||
+	if _, err := f.removeOwner(appCreator, id, 8); !errors.As(err, &denial) || denial.Action != "apps:remove_owner" ||
 		fmt.Sprint(denial.Details) != "map[account_id:8]" {
 		t.Errorf("former owner removing: err = %v", err)
 	}
-	if _, err := f.owners(addOwner, appCreator, &domain.App{}, 10); !errors.Is(err, domain.ErrAppNotFound) {
-		t.Errorf("no app: err = %v", err)
+	for _, unknown := range []string{"app-nothere1", ""} {
+		if _, err := f.addOwner(appCreator, unknown, 10); !errors.Is(err, domain.ErrAppNotFound) {
+			t.Errorf("%q: err = %v", unknown, err)
+		}
+		if _, err := f.removeOwner(appCreator, unknown, 7); !errors.Is(err, domain.ErrAppNotFound) {
+			t.Errorf("%q: err = %v", unknown, err)
+		}
 	}
 }
 
@@ -289,14 +299,13 @@ func TestOnlyActiveAccountsBecomeOwners(t *testing.T) {
 	a := f.create(t, appCreator, "経費")
 	f.events.events = nil
 	f.accounts.deactivated[8] = true
-	addOwner := app.NewAddOwnerUsecase(f.ownershipDeps()).Run
 	for _, id := range []int64{8, 101, 0} {
-		if _, err := f.owners(addOwner, appCreator, a, id); !errors.Is(err, app.ErrAccountNotFound) {
+		if _, err := f.addOwner(appCreator, a.ID().String(), id); !errors.Is(err, app.ErrAccountNotFound) {
 			t.Errorf("account %d: err = %v", id, err)
 		}
 	}
 	// Someone who may not change the app is refused before the account is looked up.
-	if _, err := f.owners(addOwner, appOther, a, 101); !errors.Is(err, app.ErrNotAllowedChangeApp) {
+	if _, err := f.addOwner(appOther, a.ID().String(), 101); !errors.Is(err, app.ErrNotAllowedChangeApp) {
 		t.Errorf("other: err = %v", err)
 	}
 	if len(f.events.events) != 0 {
@@ -306,32 +315,31 @@ func TestOnlyActiveAccountsBecomeOwners(t *testing.T) {
 
 func TestAnActiveOwnerIsLeft(t *testing.T) {
 	f := newApps(t)
-	a := f.create(t, appCreator, "経費")
-	removeOwner := app.NewRemoveOwnerUsecase(f.ownershipDeps()).Run
-	if _, err := f.owners(removeOwner, appCreator, a, 7); !errors.Is(err, domain.ErrLastOwner) {
+	id := f.create(t, appCreator, "経費").ID().String()
+	if _, err := f.removeOwner(appCreator, id, 7); !errors.Is(err, domain.ErrLastOwner) {
 		t.Errorf("last owner: err = %v", err)
 	}
-	if _, err := f.owners(app.NewAddOwnerUsecase(f.ownershipDeps()).Run, appCreator, a, 8); err != nil {
+	if _, err := f.addOwner(appCreator, id, 8); err != nil {
 		t.Fatal(err)
 	}
 	f.events.events = nil
 	// A deactivated owner stays an owner but does not count.
 	f.accounts.deactivated[8] = true
-	if _, err := f.owners(removeOwner, appCreator, a, 7); !errors.Is(err, app.ErrNoActiveOwnerLeft) {
+	if _, err := f.removeOwner(appCreator, id, 7); !errors.Is(err, app.ErrNoActiveOwnerLeft) {
 		t.Errorf("err = %v", err)
 	}
-	if got, _ := f.get(appCreator, a.ID().String()); ownerIDs(got) != "[7 8]" {
+	if got, _ := f.get(appCreator, id); ownerIDs(got) != "[7 8]" {
 		t.Errorf("stored: %s", ownerIDs(got))
 	}
 	if len(f.events.events) != 0 {
 		t.Errorf("events = %v", f.actions())
 	}
-	if got, err := f.owners(removeOwner, appAdmin, a, 8); err != nil || got != "[7]" {
+	if got, err := f.removeOwner(appAdmin, id, 8); err != nil || got != "[7]" {
 		t.Errorf("removing the deactivated owner: %s, err = %v", got, err)
 	}
-	for _, id := range []int64{9, 0, -1} {
-		if _, err := f.owners(removeOwner, appCreator, a, id); !errors.Is(err, domain.ErrNotOwner) {
-			t.Errorf("account %d: err = %v", id, err)
+	for _, account := range []int64{9, 0, -1} {
+		if _, err := f.removeOwner(appCreator, id, account); !errors.Is(err, domain.ErrNotOwner) {
+			t.Errorf("account %d: err = %v", account, err)
 		}
 	}
 }

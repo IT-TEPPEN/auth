@@ -9,13 +9,12 @@ import (
 
 func newAppsUsecases(db *database.DB, auditLog clientinfra.AuditLogWriter, accounts clientapp.AccountStatusPort) clienthttp.AppsUsecases {
 	apps := clientinfra.NewPostgresAppRepository(db, auditLog)
-	ownership := clientapp.OwnershipDeps{AppRepository: apps, AccountStatusPort: accounts}
 	return clienthttp.AppsUsecases{
 		ListAppsUsecase:    clientapp.NewListAppsUsecase(clientapp.ListAppsDeps{AppRepository: apps}),
 		GetAppUsecase:      clientapp.NewGetAppUsecase(clientapp.GetAppDeps{AppRepository: apps}),
 		CreateAppUsecase:   clientapp.NewCreateAppUsecase(clientapp.CreateAppDeps{AppRepository: apps}),
 		ChangeAppUsecase:   clientapp.NewChangeAppUsecase(clientapp.ChangeAppDeps{AppRepository: apps}),
-		AddOwnerUsecase:    clientapp.NewAddOwnerUsecase(ownership),
-		RemoveOwnerUsecase: clientapp.NewRemoveOwnerUsecase(ownership),
+		AddOwnerUsecase:    clientapp.NewAddOwnerUsecase(clientapp.AddOwnerDeps{AppRepository: apps, AccountStatusPort: accounts}),
+		RemoveOwnerUsecase: clientapp.NewRemoveOwnerUsecase(clientapp.RemoveOwnerDeps{AppRepository: apps, AccountStatusPort: accounts}),
 	}
 }

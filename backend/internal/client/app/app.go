@@ -56,12 +56,17 @@ type (
 	ChangeAppInput   = usecase.ChangeAppInput
 	ChangeAppOutput  = usecase.ChangeAppOutput
 
-	OwnershipDeps      = usecase.OwnershipDeps
-	OwnershipInput     = usecase.OwnershipInput
-	OwnershipOutput    = usecase.OwnershipOutput
-	AddOwnerUsecase    = usecase.AddOwnerUsecase
+	AddOwnerUsecase = usecase.AddOwnerUsecase
+	AddOwnerDeps    = usecase.AddOwnerDeps
+	AddOwnerInput   = usecase.AddOwnerInput
+	AddOwnerOutput  = usecase.AddOwnerOutput
+
 	RemoveOwnerUsecase = usecase.RemoveOwnerUsecase
-	AccountStatusPort  = port.AccountStatusPort
+	RemoveOwnerDeps    = usecase.RemoveOwnerDeps
+	RemoveOwnerInput   = usecase.RemoveOwnerInput
+	RemoveOwnerOutput  = usecase.RemoveOwnerOutput
+
+	AccountStatusPort = port.AccountStatusPort
 )
 
 var (
@@ -81,9 +86,9 @@ func NewGetAppUsecase(d GetAppDeps) *GetAppUsecase { return usecase.NewGetAppUse
 
 func NewChangeAppUsecase(d ChangeAppDeps) *ChangeAppUsecase { return usecase.NewChangeAppUsecase(d) }
 
-func NewAddOwnerUsecase(d OwnershipDeps) *AddOwnerUsecase { return usecase.NewAddOwnerUsecase(d) }
+func NewAddOwnerUsecase(d AddOwnerDeps) *AddOwnerUsecase { return usecase.NewAddOwnerUsecase(d) }
 
-func NewRemoveOwnerUsecase(d OwnershipDeps) *RemoveOwnerUsecase {
+func NewRemoveOwnerUsecase(d RemoveOwnerDeps) *RemoveOwnerUsecase {
 	return usecase.NewRemoveOwnerUsecase(d)
 }
 

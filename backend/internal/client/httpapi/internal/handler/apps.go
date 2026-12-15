@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"context"
 	"net/http"
 	"strconv"
 
@@ -109,8 +108,6 @@ func (h *AppsHandler) changeApp(c *gin.Context) {
 	c.JSON(http.StatusOK, appBody(output.App))
 }
 
-type ownershipRun func(context.Context, app.OwnershipInput) (app.OwnershipOutput, error)
-
 func (h *AppsHandler) addOwner(c *gin.Context) {
 	body, ok := httpx.ReadBody(c)
 	if !ok {
@@ -120,7 +117,12 @@ func (h *AppsHandler) addOwner(c *gin.Context) {
 	if body.Answered(c) {
 		return
 	}
-	h.changeOwnership(c, h.usecases.AddOwnerUsecase.Run, accountID)
+	output, err := h.usecases.AddOwnerUsecase.Run(c, app.AddOwnerInput{Actor: httpx.PrincipalOf(c), AppID: c.Param("id"), AccountID: accountID})
+	if err != nil {
+		errmap.Write(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, appBody(output.App))
 }
 
 func (h *AppsHandler) removeOwner(c *gin.Context) {
@@ -128,11 +130,7 @@ func (h *AppsHandler) removeOwner(c *gin.Context) {
 	if err != nil {
 		accountID = 0 // no account: the use case answers that the person is not an owner
 	}
-	h.changeOwnership(c, h.usecases.RemoveOwnerUsecase.Run, accountID)
-}
-
-func (h *AppsHandler) changeOwnership(c *gin.Context, run ownershipRun, accountID int64) {
-	output, err := run(c, app.OwnershipInput{Actor: httpx.PrincipalOf(c), AppID: c.Param("id"), AccountID: accountID})
+	output, err := h.usecases.RemoveOwnerUsecase.Run(c, app.RemoveOwnerInput{Actor: httpx.PrincipalOf(c), AppID: c.Param("id"), AccountID: accountID})
 	if err != nil {
 		errmap.Write(c, err)
 		return
