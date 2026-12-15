@@ -54,7 +54,7 @@ Accepted（2026-12）
 | `iss` | 認証アプリの https の URL。Discovery の `issuer` と同じ値（OIDC Discovery 1.0）。設定は `ISSUER_URL`（旧形式の `JWT_ISS` とは別）。クエリ・フラグメント・末尾の `/` は付けない。http は `APP_ENV=development` か `ALLOW_HTTP_URLS=true` のときだけ許す（ADR-025 の 2 と同じ設定） |
 | `sub` | ユーザーなら、ユーザー ID の 10 進の文字列（ADR-010 の ID トークンと同じ値）。client_credentials なら、クライアント（システムユーザー）の ID |
 | `aud` | 登録した API の識別子（A1）。自由には書けない |
-| `client_id` | トークンを取ったクライアント（連携アプリかシステムユーザー） |
+| `client_id` | トークンを取ったクライアント（SSO の設定かシステムユーザー） |
 | `scope` | 空白区切りのスコープ |
 | `iat`・`exp`・`jti` | 発行時刻・期限・ID |
 | `act` | 代わりに呼んでいる者（C・E。RFC 8693） |

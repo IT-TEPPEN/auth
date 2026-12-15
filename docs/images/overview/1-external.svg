@@ -20,7 +20,7 @@
 <rect x="20" y="90" width="300" height="80" rx="10" fill="#fafafa" stroke="#999"/>
 <text x="36" y="118" font-weight="bold">人（ブラウザ）</text><text x="36" y="142" font-size="12" fill="#555">管理と承認：グループ、秘密の登録、</text><text x="36" y="160" font-size="12" fill="#555">システムユーザーの登録の承認</text>
 <rect x="20" y="210" width="300" height="100" rx="10" fill="#eef4ff" stroke="#4a78c2"/>
-<text x="36" y="238" font-weight="bold">連携アプリ</text><text x="36" y="260" font-size="12" fill="#555">人がサインインし、人の代わりに操作する</text><text x="36" y="280" font-size="12" fill="#555">（例）AI 基盤、運用管理アプリ</text>
+<text x="36" y="238" font-weight="bold">アプリ（SSO）</text><text x="36" y="260" font-size="12" fill="#555">人がサインインし、人の代わりに操作する</text><text x="36" y="280" font-size="12" fill="#555">（例）AI 基盤、運用管理アプリ</text>
 <rect x="20" y="350" width="300" height="110" rx="10" fill="#eef4ff" stroke="#4a78c2"/>
 <text x="36" y="378" font-weight="bold">システム（システムユーザー）</text><text x="36" y="400" font-size="12" fill="#555">自分の秘密を取り出す。一時トークンを取って渡す</text><text x="36" y="420" font-size="12" fill="#555">（例）オンプレのアプリ、AI 基盤の space、</text><text x="36" y="438" font-size="12" fill="#555">　　　運用管理アプリ（秘密の発行）</text>
 <rect x="20" y="560" width="300" height="80" rx="10" fill="#f4f4f4" stroke="#999" stroke-dasharray="5 3"/>
