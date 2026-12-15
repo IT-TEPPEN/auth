@@ -1,0 +1,177 @@
+// Package postgres stores items in secret_items and their sealed secrets in secret_item_versions.
+package postgres
+
+import (
+	"context"
+	"errors"
+	"strconv"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/IT-TEPPEN/auth/internal/platform/database"
+	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
+	"github.com/IT-TEPPEN/auth/internal/platform/kms"
+	"github.com/IT-TEPPEN/auth/internal/platform/secret"
+	"github.com/IT-TEPPEN/auth/internal/vault/domain"
+)
+
+type PostgresItemRepository struct {
+	db       *database.DB
+	envelope *kms.Envelope
+}
+
+var _ domain.ItemRepository = (*PostgresItemRepository)(nil)
+
+// NewPostgresItemRepository seals with the secrets' own master key (SECRETS_KMS_KEY_ID), never the
+// signing keys' one.
+func NewPostgresItemRepository(db *database.DB, envelope *kms.Envelope) *PostgresItemRepository {
+	return &PostgresItemRepository{db: db, envelope: envelope}
+}
+
+// NextID makes a random ID. A collision fails the insert (primary key).
+func (r *PostgresItemRepository) NextID(_ context.Context) (_ domain.ItemID, err error) {
+	defer derrors.Wrap(&err, "vault.PostgresItemRepository.NextID")
+	random, err := secret.RandomString(domain.ItemIDRandomLength)
+	if err != nil {
+		return domain.ItemID{}, err
+	}
+	return domain.NewItemID(domain.ItemIDPrefix + random)
+}
+
+var errNothingToSeal = errors.New("預ける秘密がありません")
+
+func (r *PostgresItemRepository) Create(ctx context.Context, item *domain.Item) (err error) {
+	defer derrors.Wrap(&err, "vault.PostgresItemRepository.Create")
+	secretFields, ok := item.SecretToSeal()
+	if !ok {
+		return errNothingToSeal
+	}
+	// Sealed before the transaction: KMS is not called while rows are locked.
+	sealed, err := r.envelope.Seal(ctx, secretFields.Plaintext(), sealingContext(item, item.Version()))
+	if err != nil {
+		return err
+	}
+	return r.db.WithinTx(ctx, func(ctx context.Context) error {
+		querier := r.db.Q(ctx)
+		_, err := querier.Exec(ctx, `
+			INSERT INTO secret_items (id, group_id, kind, name, tags, usage, attributes, status, version, created_at, updated_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+			item.ID().String(), item.GroupID().String(), item.Kind().String(), item.Name().String(),
+			domain.Tags(item.Tags()), item.Usage().String(), item.Attributes().JSON(), item.Status().String(),
+			item.Version(), item.CreatedAt(), item.UpdatedAt())
+		if err := duplicate(err); err != nil {
+			return err
+		}
+		_, err = querier.Exec(ctx, `
+			INSERT INTO secret_item_versions (item_id, version, expires_at, ciphertext, encrypted_key, created_at)
+			VALUES ($1, $2, $3, $4, $5, $6)`,
+			item.ID().String(), item.Version(), item.ExpiresAt(), sealed.Ciphertext, sealed.EncryptedKey, item.UpdatedAt())
+		return err
+	})
+}
+
+// duplicate turns a unique violation into the domain's error.
+func duplicate(err error) error {
+	switch constraint, _ := database.UniqueViolation(err); constraint {
+	case "secret_items_pkey":
+		return domain.ErrDuplicateItemID
+	case "secret_items_group_id_name_key":
+		return domain.ErrDuplicateItemName
+	}
+	return err
+}
+
+const selectItems = `
+	SELECT i.id, i.group_id, i.kind, i.name, i.tags, i.usage, i.attributes::text, i.status, i.version,
+	       v.expires_at, i.created_at, i.updated_at
+	  FROM secret_items i
+	  JOIN secret_item_versions v ON v.item_id = i.id AND v.version = i.version`
+
+func (r *PostgresItemRepository) Find(ctx context.Context, id domain.ItemID) (_ *domain.Item, err error) {
+	defer derrors.Wrap(&err, "vault.PostgresItemRepository.Find")
+	rows, err := r.db.Q(ctx).Query(ctx, selectItems+` WHERE i.id = $1`, id.String())
+	if err != nil {
+		return nil, err
+	}
+	items, err := pgx.CollectRows(rows, scanItem)
+	if err != nil || len(items) == 0 {
+		return nil, err
+	}
+	return items[0], nil
+}
+
+func (r *PostgresItemRepository) OpenSecret(ctx context.Context, id domain.ItemID, version int64) (_ domain.SecretFields, err error) {
+	defer derrors.Wrap(&err, "vault.PostgresItemRepository.OpenSecret")
+	item, err := r.Find(ctx, id)
+	if err != nil {
+		return domain.SecretFields{}, err
+	}
+	if item == nil {
+		return domain.SecretFields{}, domain.ErrItemNotFound
+	}
+	var sealed kms.Sealed
+	err = r.db.Q(ctx).QueryRow(ctx, `
+		SELECT ciphertext, encrypted_key FROM secret_item_versions WHERE item_id = $1 AND version = $2`,
+		id.String(), version).Scan(&sealed.Ciphertext, &sealed.EncryptedKey)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.SecretFields{}, domain.ErrItemNotFound
+	}
+	if err != nil {
+		return domain.SecretFields{}, err
+	}
+	plaintext, err := r.envelope.Open(ctx, sealed, sealingContext(item, version))
+	if err != nil {
+		return domain.SecretFields{}, err
+	}
+	defer clear(plaintext)
+	return domain.RestoreSecretFields(plaintext), nil
+}
+
+// sealingContext binds a sealed secret to its row (ADR-016 §3). KMS records it with every
+// decryption, so CloudTrail shows which item of which group was opened.
+func sealingContext(item *domain.Item, version int64) map[string]string {
+	return map[string]string{
+		"purpose": "secret_item",
+		"group":   item.GroupID().String(),
+		"item":    item.ID().String(),
+		"version": strconv.FormatInt(version, 10),
+		"kind":    item.Kind().String(),
+	}
+}
+
+func scanItem(row pgx.CollectableRow) (*domain.Item, error) {
+	var (
+		id, group, kind, name, usage, attributes, status string
+		tags                                             []string
+		version                                          int64
+		expiresAt                                        *time.Time
+		created, updated                                 time.Time
+	)
+	if err := row.Scan(&id, &group, &kind, &name, &tags, &usage, &attributes, &status, &version,
+		&expiresAt, &created, &updated); err != nil {
+		return nil, err
+	}
+	itemKind, err := domain.ParseItemKind(kind)
+	if err != nil {
+		return nil, err
+	}
+	itemUsage, err := domain.ParseUsage(usage)
+	if err != nil {
+		return nil, err
+	}
+	itemStatus, err := domain.ParseStatus(status)
+	if err != nil {
+		return nil, err
+	}
+	itemTags := make([]domain.Tag, len(tags))
+	for i, tag := range tags {
+		itemTags[i] = domain.RestoreTag(tag)
+	}
+	return domain.RestoreItem(domain.ItemSnapshot{
+		ID: domain.RestoreItemID(id), GroupID: domain.RestoreGroupID(group), Kind: itemKind,
+		Name: domain.RestoreItemName(name), Tags: itemTags, Usage: itemUsage,
+		Attributes: domain.RestoreAttributes(attributes), Status: itemStatus, Version: version,
+		ExpiresAt: expiresAt, CreatedAt: created, UpdatedAt: updated,
+	}), nil
+}

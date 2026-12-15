@@ -493,6 +493,7 @@ var bareTypeAllowed = map[string]string{
 	"organization/domain/internal/value.Kind":   "kind of a validation error inside ValidationError; never stored or passed around",
 	"client/domain/internal/value.Kind":         "kind of a validation error inside ValidationError; never stored or passed around",
 	"systemuser/domain/internal/value.Kind":     "kind of a validation error inside ValidationError; never stored or passed around",
+	"vault/domain/internal/value.Kind":          "kind of a validation error inside ValidationError; never stored or passed around",
 }
 
 var basicTypes = map[string]bool{
