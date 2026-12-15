@@ -14,6 +14,7 @@ import (
 
 type (
 	GroupID          = value.GroupID
+	SystemUserID     = value.SystemUserID
 	AccountID        = value.AccountID
 	GroupName        = value.GroupName
 	Description      = value.Description
@@ -37,13 +38,16 @@ const (
 )
 
 var (
-	ErrInvalidGroupID   = value.ErrInvalidGroupID
-	ErrInvalidAccountID = value.ErrInvalidAccountID
+	ErrInvalidGroupID      = value.ErrInvalidGroupID
+	ErrInvalidAccountID    = value.ErrInvalidAccountID
+	ErrInvalidSystemUserID = value.ErrInvalidSystemUserID
 )
 
 func NewGroupID(s string) (GroupID, error) { return value.NewGroupID(s) }
 
 func NewAccountID(v int64) (AccountID, error) { return value.NewAccountID(v) }
+
+func NewSystemUserID(s string) (SystemUserID, error) { return value.NewSystemUserID(s) }
 
 // ValidateGroup returns a *ValidationError with every violation.
 func ValidateGroup(in GroupInput) (GroupValues, error) { return value.ValidateGroup(in) }
@@ -58,6 +62,8 @@ func ValidateGroupChange(in GroupChangeInput) (GroupChange, error) {
 func RestoreGroupID(s string) GroupID { return value.RestoreGroupID(s) }
 
 func RestoreAccountID(v int64) AccountID { return value.RestoreAccountID(v) }
+
+func RestoreSystemUserID(s string) SystemUserID { return value.RestoreSystemUserID(s) }
 
 func RestoreGroupName(s string) GroupName { return value.RestoreGroupName(s) }
 
@@ -78,6 +84,9 @@ type (
 	MemberRemoved  = model.MemberRemoved
 	ManagerAdded   = model.ManagerAdded
 	ManagerRemoved = model.ManagerRemoved
+
+	SystemUserAdded   = model.SystemUserAdded
+	SystemUserRemoved = model.SystemUserRemoved
 )
 
 var (
@@ -87,6 +96,9 @@ var (
 	ErrNotMember        = model.ErrNotMember
 	ErrNotManager       = model.ErrNotManager
 	ErrLastManager      = model.ErrLastManager
+
+	ErrSystemUserInAnotherGroup = model.ErrSystemUserInAnotherGroup
+	ErrSystemUserNotInGroup     = model.ErrSystemUserNotInGroup
 )
 
 func NewGroup(id GroupID, values GroupValues, by AccountID, now time.Time) (*Group, error) {

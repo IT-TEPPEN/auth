@@ -364,6 +364,50 @@
           "409": {"$ref": "#/components/responses/Problem"}
         }
       }
+    },
+    "/groups/{id}/system-users": {
+      "x-switch": "SECRETS_ENABLED",
+      "post": {
+        "summary": "システムユーザーをグループに入れる",
+        "description": "グループの管理者で、かつそのシステムユーザーの管理者である人と、管理者権限を持つユーザーができる（ADR-022 の 4）。グループの管理者でなければ 403（UGR003）、システムユーザーの管理者でなければ 403（UGR011）。知らないグループは 404（UGR001）、システムユーザーがいないか削除されていれば 404（UGR012）。システムユーザーが入れるグループは 1 つだけで、ほかのグループに入っていれば 409（UGR013）。すでに入っていれば何もしない。入れたら監査ログに groups:add_system_user を残す。",
+        "operationId": "addGroupSystemUser",
+        "tags": ["groups"],
+        "parameters": [{"name": "id", "in": "path", "required": true, "description": "グループの ID", "schema": {"type": "string"}}],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GroupSystemUser"}}}
+        },
+        "responses": {
+          "200": {
+            "description": "変えたあとのグループ",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Group"}}}
+          },
+          "400": {"$ref": "#/components/responses/Problem"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/groups/{id}/system-users/{system_user_id}": {
+      "x-switch": "SECRETS_ENABLED",
+      "delete": {
+        "summary": "システムユーザーをグループから外す",
+        "description": "グループの管理者と、管理者権限を持つユーザーができる。権限がなければ 403（UGR003）、知らないグループは 404（UGR001）、グループに入っていなければ 404（UGR014）。監査ログに groups:remove_system_user を残す。",
+        "operationId": "removeGroupSystemUser",
+        "tags": ["groups"],
+        "parameters": [{"name": "id", "in": "path", "required": true, "description": "グループの ID", "schema": {"type": "string"}}, {"name": "system_user_id", "in": "path", "required": true, "description": "システムユーザーの ID（sysuser- で始まる）", "schema": {"type": "string"}}],
+        "responses": {
+          "200": {
+            "description": "変えたあとのグループ",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Group"}}}
+          },
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"}
+        }
+      }
     }
   },
   "components": {
@@ -541,13 +585,14 @@
       "Group": {
         "type": "object",
         "description": "項目の決まりは ADR-022",
-        "required": ["id", "name", "description", "members", "managers", "version", "created_at", "updated_at"],
+        "required": ["id", "name", "description", "members", "managers", "system_users", "version", "created_at", "updated_at"],
         "properties": {
           "id": {"type": "string"},
           "name": {"type": "string", "description": "グループどうしで重なってもよい"},
           "description": {"type": "string", "description": "なければ空の文字列"},
           "members": {"type": "array", "description": "メンバー（管理者を含む）のアカウントの ID。小さい順。無効にしたユーザーも残る", "items": {"type": "integer"}},
           "managers": {"type": "array", "description": "管理者のアカウントの ID。小さい順", "items": {"type": "integer"}},
+          "system_users": {"type": "array", "description": "グループに入っているシステムユーザーの ID。メンバーでも管理者でもない", "items": {"type": "string"}},
           "version": {"type": "integer", "description": "変えるたびに 1 増える"},
           "created_at": {"type": "string", "format": "date-time"},
           "updated_at": {"type": "string", "format": "date-time"}
@@ -565,6 +610,11 @@
         "type": "object",
         "required": ["account_id"],
         "properties": {"account_id": {"type": "integer", "description": "足す人のアカウントの ID"}}
+      },
+      "GroupSystemUser": {
+        "type": "object",
+        "required": ["system_user_id"],
+        "properties": {"system_user_id": {"type": "string", "description": "入れるシステムユーザーの ID"}}
       },
       "GroupChange": {
         "type": "object",

@@ -25,6 +25,9 @@ type GroupsUsecases struct {
 	RemoveMemberUsecase  *app.RemoveMemberUsecase
 	AddManagerUsecase    *app.AddManagerUsecase
 	RemoveManagerUsecase *app.RemoveManagerUsecase
+
+	AddSystemUserUsecase    *app.AddSystemUserUsecase
+	RemoveSystemUserUsecase *app.RemoveSystemUserUsecase
 }
 
 // GroupsHandler serves groups under /api/v3/groups (ADR-022 §5).
@@ -48,6 +51,34 @@ func (h *GroupsHandler) RegisterV3(v3 *gin.RouterGroup) {
 	groups.DELETE("/:id/members/:account_id", h.removed(h.usecases.RemoveMemberUsecase.Run))
 	groups.POST("/:id/managers", h.added(h.usecases.AddManagerUsecase.Run))
 	groups.DELETE("/:id/managers/:account_id", h.removed(h.usecases.RemoveManagerUsecase.Run))
+	groups.POST("/:id/system-users", h.addSystemUser)
+	groups.DELETE("/:id/system-users/:system_user_id", h.removeSystemUser)
+}
+
+func (h *GroupsHandler) addSystemUser(c *gin.Context) {
+	body, ok := httpx.ReadBody(c)
+	if !ok {
+		return
+	}
+	systemUserID := body.String("system_user_id", true)
+	if body.Answered(c) {
+		return
+	}
+	h.changeSystemUsers(c, h.usecases.AddSystemUserUsecase.Run, systemUserID)
+}
+
+func (h *GroupsHandler) removeSystemUser(c *gin.Context) {
+	h.changeSystemUsers(c, h.usecases.RemoveSystemUserUsecase.Run, c.Param("system_user_id"))
+}
+
+func (h *GroupsHandler) changeSystemUsers(c *gin.Context,
+	run func(context.Context, app.SystemUsersInput) (app.SystemUsersOutput, error), systemUserID string) {
+	output, err := run(c, app.SystemUsersInput{Actor: httpx.PrincipalOf(c), GroupID: c.Param("id"), SystemUserID: systemUserID})
+	if err != nil {
+		errmap.Write(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, groupBody(output.Group))
 }
 
 type membershipRun func(context.Context, app.MembershipInput) (app.MembershipOutput, error)
@@ -176,10 +207,19 @@ func groupBody(group *domain.Group) gin.H {
 		"name":        group.Name().String(),
 		"description": group.Description().String(),
 		// members (managers included) and managers: account IDs
-		"members":    ids(group.Members()),
-		"managers":   ids(group.Managers()),
-		"version":    group.Version(),
-		"created_at": httpx.Timestamp(group.CreatedAt()),
-		"updated_at": httpx.Timestamp(group.UpdatedAt()),
+		"members":      ids(group.Members()),
+		"managers":     ids(group.Managers()),
+		"system_users": systemUserIDs(group.SystemUsers()),
+		"version":      group.Version(),
+		"created_at":   httpx.Timestamp(group.CreatedAt()),
+		"updated_at":   httpx.Timestamp(group.UpdatedAt()),
 	}
+}
+
+func systemUserIDs(systemUsers []domain.SystemUserID) []string {
+	out := make([]string, len(systemUsers))
+	for i, id := range systemUsers {
+		out[i] = id.String()
+	}
+	return out
 }

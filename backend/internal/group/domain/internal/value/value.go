@@ -9,8 +9,9 @@ import (
 )
 
 var (
-	ErrInvalidGroupID   = errors.New("グループの ID が正しくありません")
-	ErrInvalidAccountID = errors.New("アカウントの ID が正しくありません")
+	ErrInvalidGroupID      = errors.New("グループの ID が正しくありません")
+	ErrInvalidAccountID    = errors.New("アカウントの ID が正しくありません")
+	ErrInvalidSystemUserID = errors.New("システムユーザーの ID が正しくありません")
 )
 
 // GroupIDPrefix and GroupIDRandomLength give IDs of "group-" and 8 letters or digits.
@@ -63,6 +64,24 @@ func RestoreAccountID(v int64) AccountID { return AccountID{value: v} }
 func (id AccountID) Int64() int64 { return id.value }
 
 func (id AccountID) IsZero() bool { return id.value <= 0 }
+
+// SystemUserID refers to a system user of the systemuser context (ADR-022 §4). The group context
+// does not know its format.
+type SystemUserID struct{ value string }
+
+const systemUserIDMaxLength = 64
+
+func NewSystemUserID(s string) (SystemUserID, error) {
+	if s == "" || len(s) > systemUserIDMaxLength || !alphanumeric(strings.ReplaceAll(s, "-", "")) {
+		return SystemUserID{}, ErrInvalidSystemUserID
+	}
+	return SystemUserID{value: s}, nil
+}
+
+// Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
+func RestoreSystemUserID(s string) SystemUserID { return SystemUserID{value: s} }
+
+func (id SystemUserID) String() string { return id.value }
 
 const GroupNameMaxLength = 100
 

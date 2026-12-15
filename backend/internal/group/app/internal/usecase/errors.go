@@ -11,4 +11,7 @@ var (
 	ErrAccountNotFound = errors.New("足すユーザーがいないか、無効です")
 	// ErrNoActiveManagerLeft: the change would leave only deactivated managers (ADR-022 §3).
 	ErrNoActiveManagerLeft = errors.New("有効な管理者がいなくなるため外せません")
+	// ErrNotAllowedAddSystemUser: a manager of the group who does not manage the system user.
+	ErrNotAllowedAddSystemUser = errors.New("システムユーザーの管理者でないため、グループに入れられません")
+	ErrSystemUserNotFound      = errors.New("システムユーザーがいないか、削除されています")
 )

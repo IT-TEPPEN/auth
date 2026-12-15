@@ -41,14 +41,23 @@ type (
 	AddManagerUsecase    = usecase.AddManagerUsecase
 	RemoveManagerUsecase = usecase.RemoveManagerUsecase
 	AccountStatusPort    = port.AccountStatusPort
+
+	SystemUsersDeps         = usecase.SystemUsersDeps
+	SystemUsersInput        = usecase.SystemUsersInput
+	SystemUsersOutput       = usecase.SystemUsersOutput
+	AddSystemUserUsecase    = usecase.AddSystemUserUsecase
+	RemoveSystemUserUsecase = usecase.RemoveSystemUserUsecase
+	SystemUserPort          = port.SystemUserPort
 )
 
 var (
-	ErrNotAllowedReadGroup   = usecase.ErrNotAllowedReadGroup
-	ErrNotAllowedChangeGroup = usecase.ErrNotAllowedChangeGroup
-	ErrNotAllowedDeleteGroup = usecase.ErrNotAllowedDeleteGroup
-	ErrAccountNotFound       = usecase.ErrAccountNotFound
-	ErrNoActiveManagerLeft   = usecase.ErrNoActiveManagerLeft
+	ErrNotAllowedReadGroup     = usecase.ErrNotAllowedReadGroup
+	ErrNotAllowedChangeGroup   = usecase.ErrNotAllowedChangeGroup
+	ErrNotAllowedDeleteGroup   = usecase.ErrNotAllowedDeleteGroup
+	ErrAccountNotFound         = usecase.ErrAccountNotFound
+	ErrNoActiveManagerLeft     = usecase.ErrNoActiveManagerLeft
+	ErrNotAllowedAddSystemUser = usecase.ErrNotAllowedAddSystemUser
+	ErrSystemUserNotFound      = usecase.ErrSystemUserNotFound
 )
 
 func NewCreateGroupUsecase(deps CreateGroupDeps) *CreateGroupUsecase {
@@ -83,6 +92,14 @@ func NewAddManagerUsecase(deps MembershipDeps) *AddManagerUsecase {
 
 func NewRemoveManagerUsecase(deps MembershipDeps) *RemoveManagerUsecase {
 	return usecase.NewRemoveManagerUsecase(deps)
+}
+
+func NewAddSystemUserUsecase(deps SystemUsersDeps) *AddSystemUserUsecase {
+	return usecase.NewAddSystemUserUsecase(deps)
+}
+
+func NewRemoveSystemUserUsecase(deps SystemUsersDeps) *RemoveSystemUserUsecase {
+	return usecase.NewRemoveSystemUserUsecase(deps)
 }
 
 // AuditEventOf turns a group event into its audit log record; the repository writes it in the

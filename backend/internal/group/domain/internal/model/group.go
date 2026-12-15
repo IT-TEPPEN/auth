@@ -19,6 +19,9 @@ var (
 	ErrNotMember       = errors.New("そのユーザーはグループのメンバーではありません")
 	ErrNotManager      = errors.New("そのユーザーはグループの管理者ではありません")
 	ErrLastManager     = errors.New("最後の管理者は外せません")
+	// ErrSystemUserInAnotherGroup: a system user is in one group at most (ADR-022 §4).
+	ErrSystemUserInAnotherGroup = errors.New("そのシステムユーザーは、ほかのグループに入っています")
+	ErrSystemUserNotInGroup     = errors.New("そのシステムユーザーはグループに入っていません")
 )
 
 // Group gathers people (and later system users) who use things together, such as secrets
@@ -26,12 +29,14 @@ var (
 //
 //   - The version goes up with every change of the name or the description.
 //   - Managers are members too, and a group keeps at least one manager.
+//   - System users are neither members nor managers (ADR-022 §4).
 type Group struct {
 	id          value.GroupID
 	name        value.GroupName
 	description value.Description
-	members     []value.AccountID // ordered by ID; managers included
-	managers    []value.AccountID // ordered by ID
+	members     []value.AccountID    // ordered by ID; managers included
+	managers    []value.AccountID    // ordered by ID
+	systemUsers []value.SystemUserID // ordered by ID
 	version     int64
 	createdAt   time.Time
 	updatedAt   time.Time
@@ -61,6 +66,7 @@ type GroupSnapshot struct {
 	Description value.Description
 	Members     []value.AccountID // managers included
 	Managers    []value.AccountID
+	SystemUsers []value.SystemUserID
 	Version     int64
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
@@ -71,13 +77,17 @@ func RestoreGroup(s GroupSnapshot) *Group {
 	members, managers := slices.Clone(s.Members), slices.Clone(s.Managers)
 	slices.SortFunc(members, compareAccounts)
 	slices.SortFunc(managers, compareAccounts)
+	systemUsers := slices.Clone(s.SystemUsers)
+	slices.SortFunc(systemUsers, compareSystemUsers)
 	return &Group{
-		id: s.ID, name: s.Name, description: s.Description, members: members, managers: managers,
+		id: s.ID, name: s.Name, description: s.Description, members: members, managers: managers, systemUsers: systemUsers,
 		version: s.Version, createdAt: s.CreatedAt, updatedAt: s.UpdatedAt,
 	}
 }
 
 func compareAccounts(a, b value.AccountID) int { return cmp.Compare(a.Int64(), b.Int64()) }
+
+func compareSystemUsers(a, b value.SystemUserID) int { return cmp.Compare(a.String(), b.String()) }
 
 // Change changes the name and the description, based on the version the person read.
 func (g *Group) Change(by value.AccountID, version int64, change value.GroupChange, now time.Time) error {
@@ -190,6 +200,37 @@ func (g *Group) RemoveManager(by, account value.AccountID, now time.Time) error 
 	g.managers = slices.DeleteFunc(g.managers, func(m value.AccountID) bool { return m == account })
 	g.updatedAt = now
 	g.events = append(g.events, ManagerRemoved{By: by, Group: g.id, Account: account})
+	return nil
+}
+
+// SystemUsers are ordered by ID.
+func (g *Group) SystemUsers() []value.SystemUserID { return slices.Clone(g.systemUsers) }
+
+func (g *Group) HasSystemUser(id value.SystemUserID) bool { return slices.Contains(g.systemUsers, id) }
+
+// AddSystemUser puts the system user in the group; one already in it stays as it is. The repository
+// refuses a system user in another group (ErrSystemUserInAnotherGroup).
+func (g *Group) AddSystemUser(by value.AccountID, id value.SystemUserID, now time.Time) error {
+	if id == (value.SystemUserID{}) {
+		return value.ErrInvalidSystemUserID
+	}
+	if g.HasSystemUser(id) {
+		return nil
+	}
+	i, _ := slices.BinarySearchFunc(g.systemUsers, id, compareSystemUsers)
+	g.systemUsers = slices.Insert(g.systemUsers, i, id)
+	g.updatedAt = now
+	g.events = append(g.events, SystemUserAdded{By: by, Group: g.id, SystemUser: id})
+	return nil
+}
+
+func (g *Group) RemoveSystemUser(by value.AccountID, id value.SystemUserID, now time.Time) error {
+	if !g.HasSystemUser(id) {
+		return ErrSystemUserNotInGroup
+	}
+	g.systemUsers = slices.DeleteFunc(g.systemUsers, func(s value.SystemUserID) bool { return s == id })
+	g.updatedAt = now
+	g.events = append(g.events, SystemUserRemoved{By: by, Group: g.id, SystemUser: id})
 	return nil
 }
 
