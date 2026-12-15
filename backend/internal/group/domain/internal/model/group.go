@@ -16,16 +16,21 @@ var (
 	ErrDuplicateGroupID = errors.New("同じ ID のグループがあります")
 	// ErrVersionConflict: the group changed after the version the change was based on.
 	ErrVersionConflict = errors.New("グループがほかの操作で先に変わりました")
+	ErrNotMember       = errors.New("そのユーザーはグループのメンバーではありません")
+	ErrNotManager      = errors.New("そのユーザーはグループの管理者ではありません")
+	ErrLastManager     = errors.New("最後の管理者は外せません")
 )
 
 // Group gathers people (and later system users) who use things together, such as secrets
 // (ADR-022). Its managers change it; the person who makes it is its first manager.
 //
-//   - The version goes up with every change.
+//   - The version goes up with every change of the name or the description.
+//   - Managers are members too, and a group keeps at least one manager.
 type Group struct {
 	id          value.GroupID
 	name        value.GroupName
 	description value.Description
+	members     []value.AccountID // ordered by ID; managers included
 	managers    []value.AccountID // ordered by ID
 	version     int64
 	createdAt   time.Time
@@ -42,7 +47,8 @@ func NewGroup(id value.GroupID, values value.GroupValues, by value.AccountID, no
 		return nil, value.ErrInvalidAccountID
 	}
 	g := &Group{
-		id: id, name: values.Name, description: values.Description, managers: []value.AccountID{by},
+		id: id, name: values.Name, description: values.Description,
+		members: []value.AccountID{by}, managers: []value.AccountID{by},
 		version: 1, createdAt: now, updatedAt: now,
 	}
 	g.events = []Event{GroupCreated{By: by, Group: id, Name: values.Name}}
@@ -53,6 +59,7 @@ type GroupSnapshot struct {
 	ID          value.GroupID
 	Name        value.GroupName
 	Description value.Description
+	Members     []value.AccountID // managers included
 	Managers    []value.AccountID
 	Version     int64
 	CreatedAt   time.Time
@@ -61,10 +68,11 @@ type GroupSnapshot struct {
 
 // Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
 func RestoreGroup(s GroupSnapshot) *Group {
-	managers := slices.Clone(s.Managers)
+	members, managers := slices.Clone(s.Members), slices.Clone(s.Managers)
+	slices.SortFunc(members, compareAccounts)
 	slices.SortFunc(managers, compareAccounts)
 	return &Group{
-		id: s.ID, name: s.Name, description: s.Description, managers: managers,
+		id: s.ID, name: s.Name, description: s.Description, members: members, managers: managers,
 		version: s.Version, createdAt: s.CreatedAt, updatedAt: s.UpdatedAt,
 	}
 }
@@ -126,8 +134,78 @@ func (g *Group) Managers() []value.AccountID { return slices.Clone(g.managers) }
 // account context's to tell.
 func (g *Group) IsManager(account value.AccountID) bool { return slices.Contains(g.managers, account) }
 
-// HasMember: managers are members too (ADR-022 §3).
-func (g *Group) HasMember(account value.AccountID) bool { return g.IsManager(account) }
+// Members are ordered by ID; managers are members too (ADR-022 §3).
+func (g *Group) Members() []value.AccountID { return slices.Clone(g.members) }
+
+func (g *Group) HasMember(account value.AccountID) bool { return slices.Contains(g.members, account) }
+
+// AddMember adds the account as a member; a member already stays as they are.
+func (g *Group) AddMember(by, account value.AccountID, now time.Time) error {
+	if account.IsZero() {
+		return value.ErrInvalidAccountID
+	}
+	g.addMember(by, account, now)
+	return nil
+}
+
+// RemoveMember takes the account out of the group, and off the managers if they are one.
+func (g *Group) RemoveMember(by, account value.AccountID, now time.Time) error {
+	if !g.HasMember(account) {
+		return ErrNotMember
+	}
+	if g.IsManager(account) {
+		if err := g.RemoveManager(by, account, now); err != nil {
+			return err
+		}
+	}
+	g.members = slices.DeleteFunc(g.members, func(m value.AccountID) bool { return m == account })
+	g.updatedAt = now
+	g.events = append(g.events, MemberRemoved{By: by, Group: g.id, Account: account})
+	return nil
+}
+
+// AddManager makes the account a manager, adding them as a member first if they are not one.
+func (g *Group) AddManager(by, account value.AccountID, now time.Time) error {
+	if account.IsZero() {
+		return value.ErrInvalidAccountID
+	}
+	if g.IsManager(account) {
+		return nil
+	}
+	g.addMember(by, account, now)
+	g.managers = insertSorted(g.managers, account)
+	g.updatedAt = now
+	g.events = append(g.events, ManagerAdded{By: by, Group: g.id, Account: account})
+	return nil
+}
+
+// RemoveManager leaves the account a member who does not manage the group.
+func (g *Group) RemoveManager(by, account value.AccountID, now time.Time) error {
+	if !g.IsManager(account) {
+		return ErrNotManager
+	}
+	if len(g.managers) == 1 {
+		return ErrLastManager
+	}
+	g.managers = slices.DeleteFunc(g.managers, func(m value.AccountID) bool { return m == account })
+	g.updatedAt = now
+	g.events = append(g.events, ManagerRemoved{By: by, Group: g.id, Account: account})
+	return nil
+}
+
+func (g *Group) addMember(by, account value.AccountID, now time.Time) {
+	if g.HasMember(account) {
+		return
+	}
+	g.members = insertSorted(g.members, account)
+	g.updatedAt = now
+	g.events = append(g.events, MemberAdded{By: by, Group: g.id, Account: account})
+}
+
+func insertSorted(accounts []value.AccountID, account value.AccountID) []value.AccountID {
+	i, _ := slices.BinarySearchFunc(accounts, account, compareAccounts)
+	return slices.Insert(accounts, i, account)
+}
 
 func (g *Group) Version() int64 { return g.version }
 
