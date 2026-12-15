@@ -219,8 +219,9 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		accountHTTPUsecases: accountUsecases.httpUsecases, sessionHTTPUsecases: sessionHTTPUsecases, organizationHTTPUsecases: organizationUsecases.httpUsecases, siteHTTPUsecases: newSiteUsecases(db, auditLog), systemUserHTTPUsecases: systemUserUsecases.httpUsecases,
 		auditHTTPUsecases: auditHTTPUsecases, auditLog: auditLog,
 		signingKeysHTTPUsecases: signingKeysHTTPUsecases, apisHTTPUsecases: apisHTTPUsecases,
-		groupsHTTPUsecases: newGroupsUsecases(db, auditLog, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase}),
-		appsHTTPUsecases:   newAppsUsecases(db, auditLog, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase}),
+		groupsHTTPUsecases: newGroupsUsecases(db, auditLog, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase},
+			systemUserManagers{getSystemUserUsecase: systemUserUsecases.httpUsecases.GetSystemUserUsecase}),
+		appsHTTPUsecases: newAppsUsecases(db, auditLog, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase}),
 	}), nil
 }
 

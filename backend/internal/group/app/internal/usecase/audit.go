@@ -9,13 +9,15 @@ import (
 
 // Audit log actions of the group context (ADR-012, ADR-022 §5).
 const (
-	actionCreateGroup   = "groups:create"
-	actionUpdateGroup   = "groups:update"
-	actionDeleteGroup   = "groups:delete"
-	actionAddMember     = "groups:add_member"
-	actionRemoveMember  = "groups:remove_member"
-	actionAddManager    = "groups:add_manager"
-	actionRemoveManager = "groups:remove_manager"
+	actionCreateGroup      = "groups:create"
+	actionUpdateGroup      = "groups:update"
+	actionDeleteGroup      = "groups:delete"
+	actionAddMember        = "groups:add_member"
+	actionRemoveMember     = "groups:remove_member"
+	actionAddManager       = "groups:add_manager"
+	actionRemoveManager    = "groups:remove_manager"
+	actionAddSystemUser    = "groups:add_system_user"
+	actionRemoveSystemUser = "groups:remove_system_user"
 	// actionReadGroup is recorded only when refused.
 	actionReadGroup = "groups:read"
 )
@@ -57,6 +59,10 @@ func AuditEventOf(event domain.Event) (audit.Event, error) {
 		return membership(e.By, actionAddManager, e.Group, e.Account), nil
 	case domain.ManagerRemoved:
 		return membership(e.By, actionRemoveManager, e.Group, e.Account), nil
+	case domain.SystemUserAdded:
+		return systemUserEvent(e.By, actionAddSystemUser, e.Group, e.SystemUser), nil
+	case domain.SystemUserRemoved:
+		return systemUserEvent(e.By, actionRemoveSystemUser, e.Group, e.SystemUser), nil
 	}
 	return audit.Event{}, fmt.Errorf("監査ログに変換できない group のイベントです: %T", event)
 }
@@ -65,5 +71,12 @@ func membership(by domain.AccountID, action string, group domain.GroupID, accoun
 	return audit.Event{
 		Actor: audit.UserActor(by.Int64()), Action: action, Target: groupTarget(group), Result: audit.Success,
 		Details: map[string]any{"account_id": account.Int64()},
+	}
+}
+
+func systemUserEvent(by domain.AccountID, action string, group domain.GroupID, systemUser domain.SystemUserID) audit.Event {
+	return audit.Event{
+		Actor: audit.UserActor(by.Int64()), Action: action, Target: groupTarget(group), Result: audit.Success,
+		Details: map[string]any{"system_user_id": systemUser.String()},
 	}
 }

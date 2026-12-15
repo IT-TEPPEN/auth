@@ -1,4 +1,5 @@
-// Package postgres stores groups in groups and the people in them in group_members.
+// Package postgres stores groups in groups, the people in them in group_members and their system
+// users in group_system_users.
 package postgres
 
 import (
@@ -48,7 +49,8 @@ const selectGroups = `
 	       COALESCE((SELECT array_agg(m.member_id) FROM group_members m
 	                  WHERE m.group_id = groups.id AND m.member_type = 'account'), '{}'),
 	       COALESCE((SELECT array_agg(m.member_id) FROM group_members m
-	                  WHERE m.group_id = groups.id AND m.member_type = 'account' AND m.manager), '{}')
+	                  WHERE m.group_id = groups.id AND m.member_type = 'account' AND m.manager), '{}'),
+	       COALESCE((SELECT array_agg(s.system_user_id) FROM group_system_users s WHERE s.group_id = groups.id), '{}')
 	  FROM groups`
 
 func (r *PostgresGroupRepository) List(ctx context.Context) (_ []*domain.Group, err error) {
@@ -119,18 +121,30 @@ func (r *PostgresGroupRepository) Update(ctx context.Context, id domain.GroupID,
 	})
 }
 
-// write stores who is in the group and who manages it (no one once it is deleted), and the audit
+// write stores who and which system users are in the group (none once it is deleted), and the audit
 // records of the events.
 func (r *PostgresGroupRepository) write(ctx context.Context, group *domain.Group) error {
 	querier := r.db.Q(ctx)
-	if _, err := querier.Exec(ctx, `DELETE FROM group_members WHERE group_id = $1`, group.ID().String()); err != nil {
-		return err
+	for _, table := range []string{"group_members", "group_system_users"} {
+		if _, err := querier.Exec(ctx, `DELETE FROM `+table+` WHERE group_id = $1`, group.ID().String()); err != nil {
+			return err
+		}
 	}
 	if !group.IsDeleted() {
 		for _, member := range group.Members() {
 			if _, err := querier.Exec(ctx, `
 				INSERT INTO group_members (group_id, member_type, member_id, manager) VALUES ($1, $2, $3, $4)`,
 				group.ID().String(), memberTypeAccount, memberID(member), group.IsManager(member)); err != nil {
+				return err
+			}
+		}
+		for _, systemUser := range group.SystemUsers() {
+			_, err := querier.Exec(ctx, `INSERT INTO group_system_users (group_id, system_user_id) VALUES ($1, $2)`,
+				group.ID().String(), systemUser.String())
+			if constraint, _ := database.UniqueViolation(err); constraint == "group_system_users_system_user_id_key" {
+				return domain.ErrSystemUserInAnotherGroup
+			}
+			if err != nil {
 				return err
 			}
 		}
@@ -160,8 +174,9 @@ func (r *PostgresGroupRepository) query(ctx context.Context, sql string, args ..
 			version               int64
 			created, updated      time.Time
 			memberIDs, managerIDs []string
+			systemUserIDs         []string
 		)
-		if err := row.Scan(&id, &name, &description, &version, &created, &updated, &memberIDs, &managerIDs); err != nil {
+		if err := row.Scan(&id, &name, &description, &version, &created, &updated, &memberIDs, &managerIDs, &systemUserIDs); err != nil {
 			return nil, err
 		}
 		members, err := accounts(memberIDs)
@@ -174,7 +189,8 @@ func (r *PostgresGroupRepository) query(ctx context.Context, sql string, args ..
 		}
 		return domain.RestoreGroup(domain.GroupSnapshot{
 			ID: domain.RestoreGroupID(id), Name: domain.RestoreGroupName(name),
-			Description: domain.RestoreDescription(description), Members: members, Managers: managers, Version: version,
+			Description: domain.RestoreDescription(description), Members: members, Managers: managers,
+			SystemUsers: systemUsers(systemUserIDs), Version: version,
 			CreatedAt: created, UpdatedAt: updated,
 		}), nil
 	})
@@ -190,6 +206,14 @@ func accounts(ids []string) ([]domain.AccountID, error) {
 		out[i] = domain.RestoreAccountID(v)
 	}
 	return out, nil
+}
+
+func systemUsers(ids []string) []domain.SystemUserID {
+	out := make([]domain.SystemUserID, len(ids))
+	for i, id := range ids {
+		out[i] = domain.RestoreSystemUserID(id)
+	}
+	return out
 }
 
 func first(groups []*domain.Group, err error) (*domain.Group, error) {

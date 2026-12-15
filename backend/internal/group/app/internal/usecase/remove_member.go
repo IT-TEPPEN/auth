@@ -4,26 +4,66 @@ import (
 	"context"
 	"time"
 
+	"github.com/IT-TEPPEN/auth/internal/group/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/group/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 )
 
 // RemoveMemberUsecase: a manager or an administrator takes a person out of a group, and off its
-// managers (DELETE /api/v3/groups/{id}/members/{account_id}). Managers may take themselves out, as
-// long as an active manager is left.
-type RemoveMemberUsecase struct{ deps MembershipDeps }
+// managers (DELETE /api/v3/groups/{id}/members/{account_id}). Anyone in the group may take
+// themselves out, as long as an active manager is left.
+type RemoveMemberUsecase struct{ deps RemoveMemberDeps }
 
-func NewRemoveMemberUsecase(deps MembershipDeps) *RemoveMemberUsecase {
-	return &RemoveMemberUsecase{deps: withNow(deps)}
+type RemoveMemberDeps struct {
+	GroupRepository   domain.GroupRepository
+	AccountStatusPort port.AccountStatusPort
+	// Now defaults to time.Now; tests replace it.
+	Now func() time.Time
 }
 
-func (u *RemoveMemberUsecase) Run(ctx context.Context, in MembershipInput) (_ MembershipOutput, err error) {
+type RemoveMemberInput struct {
+	Actor     principal.Principal
+	GroupID   string // from the path
+	AccountID int64  // of the person added or taken off
+}
+
+type RemoveMemberOutput struct {
+	Group *domain.Group // after the change
+}
+
+func NewRemoveMemberUsecase(deps RemoveMemberDeps) *RemoveMemberUsecase {
+	if deps.Now == nil {
+		deps.Now = time.Now
+	}
+	return &RemoveMemberUsecase{deps: deps}
+}
+
+func (u *RemoveMemberUsecase) Run(ctx context.Context, in RemoveMemberInput) (_ RemoveMemberOutput, err error) {
 	defer derrors.Wrap(&err, "group.RemoveMemberUsecase.Run")
-	return changeMembership(ctx, u.deps, in, actionRemoveMember, domain.ErrNotMember,
-		func(group *domain.Group, by, account domain.AccountID, now time.Time) error {
-			if err := group.RemoveMember(by, account, now); err != nil {
-				return err
-			}
-			return mustKeepActiveManager(ctx, u.deps.AccountStatusPort, group)
-		})
+	id, by, err := changeTarget(in.Actor, in.GroupID)
+	if err != nil {
+		return RemoveMemberOutput{}, err
+	}
+	details := map[string]any{"account_id": in.AccountID}
+	var changed *domain.Group
+	err = u.deps.GroupRepository.Update(ctx, id, func(group *domain.Group) error {
+		if !canManage(in.Actor, group) && !isSelf(in.Actor, in.AccountID) {
+			return audit.DenyWith(ErrNotAllowedChangeGroup, actionRemoveMember, groupTarget(id), details)
+		}
+		changed = group
+		account, err := domain.NewAccountID(in.AccountID)
+		if err != nil {
+			return domain.ErrNotMember
+		}
+		if err := group.RemoveMember(by, account, u.deps.Now()); err != nil {
+			return err
+		}
+		return mustKeepActiveManager(ctx, u.deps.AccountStatusPort, group)
+	})
+	if err != nil {
+		return RemoveMemberOutput{}, err
+	}
+	return RemoveMemberOutput{Group: changed}, nil
 }
