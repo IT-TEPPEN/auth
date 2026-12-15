@@ -33,21 +33,39 @@ type (
 	DeleteGroupDeps    = usecase.DeleteGroupDeps
 	DeleteGroupInput   = usecase.DeleteGroupInput
 
-	MembershipDeps       = usecase.MembershipDeps
-	MembershipInput      = usecase.MembershipInput
-	MembershipOutput     = usecase.MembershipOutput
-	AddMemberUsecase     = usecase.AddMemberUsecase
-	RemoveMemberUsecase  = usecase.RemoveMemberUsecase
-	AddManagerUsecase    = usecase.AddManagerUsecase
-	RemoveManagerUsecase = usecase.RemoveManagerUsecase
-	AccountStatusPort    = port.AccountStatusPort
+	AddMemberUsecase = usecase.AddMemberUsecase
+	AddMemberDeps    = usecase.AddMemberDeps
+	AddMemberInput   = usecase.AddMemberInput
+	AddMemberOutput  = usecase.AddMemberOutput
 
-	SystemUsersDeps         = usecase.SystemUsersDeps
-	SystemUsersInput        = usecase.SystemUsersInput
-	SystemUsersOutput       = usecase.SystemUsersOutput
-	AddSystemUserUsecase    = usecase.AddSystemUserUsecase
+	RemoveMemberUsecase = usecase.RemoveMemberUsecase
+	RemoveMemberDeps    = usecase.RemoveMemberDeps
+	RemoveMemberInput   = usecase.RemoveMemberInput
+	RemoveMemberOutput  = usecase.RemoveMemberOutput
+
+	AddManagerUsecase = usecase.AddManagerUsecase
+	AddManagerDeps    = usecase.AddManagerDeps
+	AddManagerInput   = usecase.AddManagerInput
+	AddManagerOutput  = usecase.AddManagerOutput
+
+	RemoveManagerUsecase = usecase.RemoveManagerUsecase
+	RemoveManagerDeps    = usecase.RemoveManagerDeps
+	RemoveManagerInput   = usecase.RemoveManagerInput
+	RemoveManagerOutput  = usecase.RemoveManagerOutput
+
+	AddSystemUserUsecase = usecase.AddSystemUserUsecase
+	AddSystemUserDeps    = usecase.AddSystemUserDeps
+	AddSystemUserInput   = usecase.AddSystemUserInput
+	AddSystemUserOutput  = usecase.AddSystemUserOutput
+
 	RemoveSystemUserUsecase = usecase.RemoveSystemUserUsecase
-	SystemUserPort          = port.SystemUserPort
+	RemoveSystemUserDeps    = usecase.RemoveSystemUserDeps
+	RemoveSystemUserInput   = usecase.RemoveSystemUserInput
+	RemoveSystemUserOutput  = usecase.RemoveSystemUserOutput
+
+	AccountStatusPort = port.AccountStatusPort
+
+	SystemUserPort = port.SystemUserPort
 )
 
 var (
@@ -78,27 +96,27 @@ func NewDeleteGroupUsecase(deps DeleteGroupDeps) *DeleteGroupUsecase {
 	return usecase.NewDeleteGroupUsecase(deps)
 }
 
-func NewAddMemberUsecase(deps MembershipDeps) *AddMemberUsecase {
+func NewAddMemberUsecase(deps AddMemberDeps) *AddMemberUsecase {
 	return usecase.NewAddMemberUsecase(deps)
 }
 
-func NewRemoveMemberUsecase(deps MembershipDeps) *RemoveMemberUsecase {
+func NewRemoveMemberUsecase(deps RemoveMemberDeps) *RemoveMemberUsecase {
 	return usecase.NewRemoveMemberUsecase(deps)
 }
 
-func NewAddManagerUsecase(deps MembershipDeps) *AddManagerUsecase {
+func NewAddManagerUsecase(deps AddManagerDeps) *AddManagerUsecase {
 	return usecase.NewAddManagerUsecase(deps)
 }
 
-func NewRemoveManagerUsecase(deps MembershipDeps) *RemoveManagerUsecase {
+func NewRemoveManagerUsecase(deps RemoveManagerDeps) *RemoveManagerUsecase {
 	return usecase.NewRemoveManagerUsecase(deps)
 }
 
-func NewAddSystemUserUsecase(deps SystemUsersDeps) *AddSystemUserUsecase {
+func NewAddSystemUserUsecase(deps AddSystemUserDeps) *AddSystemUserUsecase {
 	return usecase.NewAddSystemUserUsecase(deps)
 }
 
-func NewRemoveSystemUserUsecase(deps SystemUsersDeps) *RemoveSystemUserUsecase {
+func NewRemoveSystemUserUsecase(deps RemoveSystemUserDeps) *RemoveSystemUserUsecase {
 	return usecase.NewRemoveSystemUserUsecase(deps)
 }
 

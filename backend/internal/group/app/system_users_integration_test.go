@@ -21,14 +21,11 @@ func (s systemUsers) ManagersOf(_ context.Context, id string) ([]int64, bool, er
 	return managers, found, nil
 }
 
-func (f *groupsFixture) systemUserDeps() app.SystemUsersDeps {
-	return app.SystemUsersDeps{GroupRepository: f.groups, Now: f.clock,
-		SystemUserPort: systemUsers{"sysuser-mine0001": {7}, "sysuser-other001": {8}, "sysuser-shared01": {7, 8}}}
-}
+var testSystemUsers = systemUsers{"sysuser-mine0001": {7}, "sysuser-other001": {8}, "sysuser-shared01": {7, 8}}
 
 func (f *groupsFixture) addSystemUser(actor principal.Principal, g *domain.Group, id string) ([]domain.SystemUserID, error) {
-	out, err := app.NewAddSystemUserUsecase(f.systemUserDeps()).Run(context.Background(),
-		app.SystemUsersInput{Actor: actor, GroupID: g.ID().String(), SystemUserID: id})
+	out, err := app.NewAddSystemUserUsecase(app.AddSystemUserDeps{GroupRepository: f.groups, SystemUserPort: testSystemUsers, Now: f.clock}).
+		Run(context.Background(), app.AddSystemUserInput{Actor: actor, GroupID: g.ID().String(), SystemUserID: id})
 	if err != nil {
 		return nil, err
 	}
@@ -36,8 +33,8 @@ func (f *groupsFixture) addSystemUser(actor principal.Principal, g *domain.Group
 }
 
 func (f *groupsFixture) removeSystemUser(actor principal.Principal, g *domain.Group, id string) error {
-	_, err := app.NewRemoveSystemUserUsecase(f.systemUserDeps()).Run(context.Background(),
-		app.SystemUsersInput{Actor: actor, GroupID: g.ID().String(), SystemUserID: id})
+	_, err := app.NewRemoveSystemUserUsecase(app.RemoveSystemUserDeps{GroupRepository: f.groups, SystemUserPort: testSystemUsers, Now: f.clock}).
+		Run(context.Background(), app.RemoveSystemUserInput{Actor: actor, GroupID: g.ID().String(), SystemUserID: id})
 	return err
 }
 
@@ -73,8 +70,8 @@ func TestSystemUsersAreAddedByWhoManagesBoth(t *testing.T) {
 		t.Errorf("stored = %v, members = %v", stored.SystemUsers(), stored.Members())
 	}
 
-	if err := f.removeSystemUser(other, g, "sysuser-other001"); !errors.Is(err, app.ErrNotAllowedChangeGroup) || !denied(err, "groups:remove_system_user") {
-		t.Errorf("removing, not a manager of the group: err = %v", err)
+	if err := f.removeSystemUser(other, g, "sysuser-mine0001"); !errors.Is(err, app.ErrNotAllowedChangeGroup) || !denied(err, "groups:remove_system_user") {
+		t.Errorf("removing, managing neither: err = %v", err)
 	}
 	if err := f.removeSystemUser(creator, g, "sysuser-other001"); err != nil {
 		t.Errorf("removing: err = %v", err)
@@ -112,5 +109,31 @@ func TestASystemUserIsInOneGroup(t *testing.T) {
 	}
 	if _, err := f.addSystemUser(creator, second, "sysuser-shared01"); err != nil {
 		t.Errorf("after deleting the first group: err = %v", err)
+	}
+}
+
+// A manager of a system user may take it out of a group they do not manage: it only narrows what
+// the system user can use.
+func TestSystemUserManagersTakeItOut(t *testing.T) {
+	f := newGroups(t)
+	g := f.create(t, creator, "決済チーム")
+	if _, err := f.addSystemUser(admin, g, "sysuser-other001"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.addSystemUser(creator, g, "sysuser-mine0001"); err != nil {
+		t.Fatal(err)
+	}
+	f.events.events = nil
+	if err := f.removeSystemUser(other, g, "sysuser-mine0001"); !errors.Is(err, app.ErrNotAllowedChangeGroup) || !denied(err, "groups:remove_system_user") {
+		t.Errorf("not its manager: err = %v", err)
+	}
+	if err := f.removeSystemUser(other, g, "sysuser-other001"); err != nil {
+		t.Errorf("its manager: err = %v", err)
+	}
+	if got, _ := f.get(creator, g.ID().String()); fmt.Sprint(got.SystemUsers()) != "[sysuser-mine0001]" {
+		t.Errorf("system users = %v", got.SystemUsers())
+	}
+	if len(f.events.events) != 1 || f.events.events[0].Actor.ID != "8" || f.events.events[0].Action != "groups:remove_system_user" {
+		t.Errorf("events = %+v", f.events.events)
 	}
 }

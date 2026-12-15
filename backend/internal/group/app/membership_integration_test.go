@@ -29,18 +29,47 @@ func newMembership(t *testing.T) *membershipFixture {
 	return &membershipFixture{groupsFixture: newGroups(t), accounts: accounts{deactivated: map[int64]bool{}}}
 }
 
-func (f *membershipFixture) deps() app.MembershipDeps {
-	return app.MembershipDeps{GroupRepository: f.groups, AccountStatusPort: f.accounts, Now: f.clock}
+// membershipRun is one of the use cases that change who is in a group.
+type membershipRun func(ctx context.Context, actor principal.Principal, groupID string, account int64) (*domain.Group, error)
+
+func (f *membershipFixture) addMember() membershipRun {
+	u := app.NewAddMemberUsecase(app.AddMemberDeps{GroupRepository: f.groups, AccountStatusPort: f.accounts, Now: f.clock})
+	return func(ctx context.Context, actor principal.Principal, groupID string, account int64) (*domain.Group, error) {
+		out, err := u.Run(ctx, app.AddMemberInput{Actor: actor, GroupID: groupID, AccountID: account})
+		return out.Group, err
+	}
 }
 
-type membershipRun func(context.Context, app.MembershipInput) (app.MembershipOutput, error)
+func (f *membershipFixture) addManager() membershipRun {
+	u := app.NewAddManagerUsecase(app.AddManagerDeps{GroupRepository: f.groups, AccountStatusPort: f.accounts, Now: f.clock})
+	return func(ctx context.Context, actor principal.Principal, groupID string, account int64) (*domain.Group, error) {
+		out, err := u.Run(ctx, app.AddManagerInput{Actor: actor, GroupID: groupID, AccountID: account})
+		return out.Group, err
+	}
+}
+
+func (f *membershipFixture) removeMember() membershipRun {
+	u := app.NewRemoveMemberUsecase(app.RemoveMemberDeps{GroupRepository: f.groups, AccountStatusPort: f.accounts, Now: f.clock})
+	return func(ctx context.Context, actor principal.Principal, groupID string, account int64) (*domain.Group, error) {
+		out, err := u.Run(ctx, app.RemoveMemberInput{Actor: actor, GroupID: groupID, AccountID: account})
+		return out.Group, err
+	}
+}
+
+func (f *membershipFixture) removeManager() membershipRun {
+	u := app.NewRemoveManagerUsecase(app.RemoveManagerDeps{GroupRepository: f.groups, AccountStatusPort: f.accounts, Now: f.clock})
+	return func(ctx context.Context, actor principal.Principal, groupID string, account int64) (*domain.Group, error) {
+		out, err := u.Run(ctx, app.RemoveManagerInput{Actor: actor, GroupID: groupID, AccountID: account})
+		return out.Group, err
+	}
+}
 
 func (f *membershipFixture) run(run membershipRun, actor principal.Principal, group *domain.Group, account int64) (string, error) {
-	out, err := run(context.Background(), app.MembershipInput{Actor: actor, GroupID: group.ID().String(), AccountID: account})
+	out, err := run(context.Background(), actor, group.ID().String(), account)
 	if err != nil {
 		return "", err
 	}
-	return describe(out.Group), nil
+	return describe(out), nil
 }
 
 // describe shows who is in a group as "members=[...] managers=[...]".
@@ -67,10 +96,10 @@ func TestManagersChangeWhoIsInAGroup(t *testing.T) {
 	f := newMembership(t)
 	g := f.create(t, creator, "決済チーム")
 	f.events.events = nil
-	addMember := app.NewAddMemberUsecase(f.deps()).Run
-	addManager := app.NewAddManagerUsecase(f.deps()).Run
-	removeMember := app.NewRemoveMemberUsecase(f.deps()).Run
-	removeManager := app.NewRemoveManagerUsecase(f.deps()).Run
+	addMember := f.addMember()
+	addManager := f.addManager()
+	removeMember := f.removeMember()
+	removeManager := f.removeManager()
 
 	steps := []struct {
 		run   membershipRun
@@ -108,7 +137,7 @@ func TestOnlyActiveAccountsAreAdded(t *testing.T) {
 	f := newMembership(t)
 	g := f.create(t, creator, "決済チーム")
 	f.accounts.deactivated[8] = true
-	for _, run := range []membershipRun{app.NewAddMemberUsecase(f.deps()).Run, app.NewAddManagerUsecase(f.deps()).Run} {
+	for _, run := range []membershipRun{f.addMember(), f.addManager()} {
 		for _, id := range []int64{8, 101, 0} {
 			if _, err := f.run(run, creator, g, id); !errors.Is(err, app.ErrAccountNotFound) {
 				t.Errorf("account %d: err = %v", id, err)
@@ -116,7 +145,7 @@ func TestOnlyActiveAccountsAreAdded(t *testing.T) {
 		}
 	}
 	// Someone who may not change the group is refused before the account is looked up.
-	if _, err := f.run(app.NewAddMemberUsecase(f.deps()).Run, other, g, 101); !errors.Is(err, app.ErrNotAllowedChangeGroup) {
+	if _, err := f.run(f.addMember(), other, g, 101); !errors.Is(err, app.ErrNotAllowedChangeGroup) {
 		t.Errorf("other: err = %v", err)
 	}
 }
@@ -124,12 +153,12 @@ func TestOnlyActiveAccountsAreAdded(t *testing.T) {
 func TestAnActiveManagerIsLeft(t *testing.T) {
 	f := newMembership(t)
 	g := f.create(t, creator, "決済チーム")
-	removeManager := app.NewRemoveManagerUsecase(f.deps()).Run
-	removeMember := app.NewRemoveMemberUsecase(f.deps()).Run
+	removeManager := f.removeManager()
+	removeMember := f.removeMember()
 	if _, err := f.run(removeMember, creator, g, 7); !errors.Is(err, domain.ErrLastManager) {
 		t.Errorf("last manager: err = %v", err)
 	}
-	if _, err := f.run(app.NewAddManagerUsecase(f.deps()).Run, creator, g, 8); err != nil {
+	if _, err := f.run(f.addManager(), creator, g, 8); err != nil {
 		t.Fatal(err)
 	}
 	f.events.events = nil
@@ -165,7 +194,7 @@ func TestAnActiveManagerIsLeft(t *testing.T) {
 func TestMembersSeeTheGroup(t *testing.T) {
 	f := newMembership(t)
 	g := f.create(t, creator, "決済チーム")
-	if _, err := f.run(app.NewAddMemberUsecase(f.deps()).Run, creator, g, 8); err != nil {
+	if _, err := f.run(f.addMember(), creator, g, 8); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.get(other, g.ID().String()); err != nil {
@@ -176,5 +205,35 @@ func TestMembersSeeTheGroup(t *testing.T) {
 	}
 	if _, err := f.rename(other, g.ID().String(), 1, "x"); !errors.Is(err, app.ErrNotAllowedChangeGroup) {
 		t.Errorf("member renaming: err = %v", err)
+	}
+}
+
+// Anyone in a group may take themselves out (it only narrows what they can use), unless they are its
+// last active manager.
+func TestMembersLeaveByThemselves(t *testing.T) {
+	f := newMembership(t)
+	g := f.create(t, creator, "決済チーム")
+	if _, err := f.run(f.addMember(), creator, g, 8); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.run(f.addMember(), creator, g, 9); err != nil {
+		t.Fatal(err)
+	}
+	f.events.events = nil
+	// A member takes out only themselves.
+	if _, err := f.run(f.removeMember(), other, g, 9); !errors.Is(err, app.ErrNotAllowedChangeGroup) || !denied(err, "groups:remove_member") {
+		t.Errorf("another member: err = %v", err)
+	}
+	if got, err := f.run(f.removeMember(), other, g, 8); err != nil || got != "members=[7 9] managers=[7]" {
+		t.Errorf("leaving: %s, err = %v", got, err)
+	}
+	if _, err := f.get(other, g.ID().String()); !errors.Is(err, app.ErrNotAllowedReadGroup) {
+		t.Errorf("after leaving: err = %v", err)
+	}
+	if _, err := f.run(f.removeMember(), creator, g, 7); !errors.Is(err, domain.ErrLastManager) {
+		t.Errorf("the last manager leaving: err = %v", err)
+	}
+	if got := fmt.Sprint(f.actions()); got != "[groups:remove_member:8]" || f.events.events[0].Actor.ID != "8" {
+		t.Errorf("events = %s, actor = %+v", got, f.events.events)
 	}
 }

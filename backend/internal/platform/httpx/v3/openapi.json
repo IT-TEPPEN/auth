@@ -305,7 +305,7 @@
       "x-switch": "SECRETS_ENABLED",
       "delete": {
         "summary": "メンバーを外す",
-        "description": "グループの管理者と、管理者権限を持つユーザーができる。権限がなければ 403（UGR003）、知らないグループは 404（UGR001）。管理者なら、管理者からも外す。自分も外せる。メンバーでなければ 404（UGR007）。最後の管理者は 409（UGR009）、有効な管理者がいなくなるときも 409（UGR010）。監査ログに groups:remove_member を残す（管理者だったら groups:remove_manager も）。",
+        "description": "グループの管理者と、管理者権限を持つユーザーができる。メンバーは、自分だけは外せる（抜ける）。権限がなければ 403（UGR003）、知らないグループは 404（UGR001）。管理者なら、管理者からも外す。メンバーでなければ 404（UGR007）。最後の管理者は 409（UGR009）、有効な管理者がいなくなるときも 409（UGR010）。監査ログに groups:remove_member を残す（管理者だったら groups:remove_manager も）。",
         "operationId": "removeGroupMember",
         "tags": ["groups"],
         "parameters": [{"name": "id", "in": "path", "required": true, "description": "グループの ID", "schema": {"type": "string"}}, {"name": "account_id", "in": "path", "required": true, "description": "外す人のアカウントの ID", "schema": {"type": "integer"}}],
@@ -394,7 +394,7 @@
       "x-switch": "SECRETS_ENABLED",
       "delete": {
         "summary": "システムユーザーをグループから外す",
-        "description": "グループの管理者と、管理者権限を持つユーザーができる。権限がなければ 403（UGR003）、知らないグループは 404（UGR001）、グループに入っていなければ 404（UGR014）。監査ログに groups:remove_system_user を残す。",
+        "description": "グループの管理者、そのシステムユーザーの管理者、管理者権限を持つユーザーができる（外すのは、使える範囲を狭めるだけのため）。権限がなければ 403（UGR003）、知らないグループは 404（UGR001）、グループに入っていなければ 404（UGR014）。監査ログに groups:remove_system_user を残す。",
         "operationId": "removeGroupSystemUser",
         "tags": ["groups"],
         "parameters": [{"name": "id", "in": "path", "required": true, "description": "グループの ID", "schema": {"type": "string"}}, {"name": "system_user_id", "in": "path", "required": true, "description": "システムユーザーの ID（sysuser- で始まる）", "schema": {"type": "string"}}],

@@ -93,9 +93,9 @@
 | `groups:create` | グループを作った（ADR-022 の 2） | 作った人（最初の管理者になる） | | `name` |
 | `groups:update` | 名前・説明を変えた（何も変わらなければ残さない） | 管理者かグループの管理者 | `not_allowed` | `before`・`after`（変わった項目だけ。`name`・`description`） |
 | `groups:delete` | グループを消した | 管理者かグループの管理者 | `not_allowed` | `name` |
-| `groups:add_member`・`groups:remove_member` | メンバーを足した・外した（変わったときだけ） | 管理者かグループの管理者 | `not_allowed` | `account_id`（足した・外した人） |
+| `groups:add_member`・`groups:remove_member` | メンバーを足した・外した（変わったときだけ）。本人が抜けたときも `groups:remove_member` | 管理者かグループの管理者（抜けたときは本人） | `not_allowed` | `account_id`（足した・外した人） |
 | `groups:add_manager`・`groups:remove_manager` | 管理者を足した・管理者から外した（変わったときだけ）。管理者を足すとき、メンバーでなければ `groups:add_member` も残す。管理者をメンバーから外すと、`groups:remove_manager` も残す | 管理者かグループの管理者 | `not_allowed` | `account_id`（足した・外した人） |
-| `groups:add_system_user`・`groups:remove_system_user` | システムユーザーをグループに入れた・外した（変わったときだけ。ADR-022 の 4） | 管理者か、グループの管理者（入れるときは、そのシステムユーザーの管理者でもある人） | `not_allowed` | `system_user_id` |
+| `groups:add_system_user`・`groups:remove_system_user` | システムユーザーをグループに入れた・外した（変わったときだけ。ADR-022 の 4） | 管理者か、グループの管理者（入れるときは、そのシステムユーザーの管理者でもある人）。外すときは、そのシステムユーザーの管理者も | `not_allowed` | `system_user_id` |
 | `groups:read` | グループに入っていない人が、グループを見ようとした（断ったときだけ残す。見たことは残さない） | 本人 | `not_allowed` | |
 
 - グループの操作では、権限がグループの管理者・メンバーで決まるので、グループがあるかを先に確かめる（ないグループは、権限がなくても 404 で、記録しない）。
