@@ -63,6 +63,7 @@ make dev
 | [023](./adr/023-consistency-boundaries.md) | 強い整合性と弱い整合性の境目 | Accepted |
 | [024](./adr/024-system-user-keys.md) | システムユーザーの鍵と、呼び出し元の確かめ方 | Accepted |
 | [025](./adr/025-api-registration.md) | API の登録（宛先の識別子とスコープ） | Accepted |
+| [026](./adr/026-apps-and-approvals.md) | アプリの登録と持ち主、管理者の承認が要る範囲 | Proposed |
 
 ADR を足したら、この表にも足す。後の ADR で決め直したときは、前の ADR の Status と該当箇所に、置き換えた ADR を書く。
 
