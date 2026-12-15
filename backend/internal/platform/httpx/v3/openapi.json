@@ -188,6 +188,94 @@
           "409": {"$ref": "#/components/responses/Problem"}
         }
       }
+    },
+    "/groups": {
+      "x-switch": "SECRETS_ENABLED",
+      "get": {
+        "summary": "グループの一覧",
+        "description": "自分が入っているグループを返す。管理者権限を持つユーザーには、すべてのグループを返す（管理者のいなくなったグループを立て直すため。ADR-022 の 3）。作った順に、ページに分けずに返す。",
+        "operationId": "listGroups",
+        "tags": ["groups"],
+        "responses": {
+          "200": {
+            "description": "グループの一覧",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GroupList"}}}
+          },
+          "401": {"$ref": "#/components/responses/Problem"}
+        }
+      },
+      "post": {
+        "summary": "グループを作る",
+        "description": "サインインしている人なら誰でも作れる。作った人が最初の管理者になる（ADR-022 の 2）。入力の誤りは、まとめて 400（UCM001）。監査ログに groups:create を残す。",
+        "operationId": "createGroup",
+        "tags": ["groups"],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/NewGroup"}}}
+        },
+        "responses": {
+          "201": {
+            "description": "作ったグループ。Location ヘッダーに、そのグループのパス",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Group"}}}
+          },
+          "400": {"$ref": "#/components/responses/Problem"},
+          "401": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/groups/{id}": {
+      "x-switch": "SECRETS_ENABLED",
+      "get": {
+        "summary": "グループの詳細",
+        "description": "グループに入っている人と、管理者権限を持つユーザーが見られる。ほかの人は 403（UGR002。監査ログに groups:read の拒否を残す）。知らない ID と消したグループは 404（UGR001）。",
+        "operationId": "getGroup",
+        "tags": ["groups"],
+        "parameters": [{"name": "id", "in": "path", "required": true, "description": "グループの ID（group- で始まる）", "schema": {"type": "string"}}],
+        "responses": {
+          "200": {
+            "description": "グループ",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Group"}}}
+          },
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"}
+        }
+      },
+      "patch": {
+        "summary": "グループの名前と説明を変える",
+        "description": "グループの管理者と、管理者権限を持つユーザーが変えられる。送った項目だけを変える。version は読んだときの値で、そのあとほかの操作で変わっていれば 409（UGR005）。入力の誤りは、権限より先に、まとめて 400（UCM001）。権限がなければ 403（UGR003）、知らない ID は 404（UGR001）。何も変わらなければ、版は上がらず、監査ログにも残さない。変わったら監査ログに groups:update を残す。",
+        "operationId": "changeGroup",
+        "tags": ["groups"],
+        "parameters": [{"name": "id", "in": "path", "required": true, "description": "グループの ID", "schema": {"type": "string"}}],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GroupChange"}}}
+        },
+        "responses": {
+          "200": {
+            "description": "変えたあとのグループ",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Group"}}}
+          },
+          "400": {"$ref": "#/components/responses/Problem"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"}
+        }
+      },
+      "delete": {
+        "summary": "グループを消す",
+        "description": "グループの管理者と、管理者権限を持つユーザーが消せる。消したグループは戻せず、ID も使い回さない。権限がなければ 403（UGR004）、知らない ID は 404（UGR001）。監査ログに groups:delete を残す。",
+        "operationId": "deleteGroup",
+        "tags": ["groups"],
+        "parameters": [{"name": "id", "in": "path", "required": true, "description": "グループの ID", "schema": {"type": "string"}}],
+        "responses": {
+          "204": {"description": "消した"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"}
+        }
+      }
     }
   },
   "components": {
@@ -355,6 +443,43 @@
         "properties": {
           "name": {"type": "string", "description": "例：orders:read"},
           "description": {"type": "string", "description": "なければ空の文字列"}
+        }
+      },
+      "GroupList": {
+        "type": "object",
+        "required": ["items"],
+        "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/Group"}}}
+      },
+      "Group": {
+        "type": "object",
+        "description": "項目の決まりは ADR-022",
+        "required": ["id", "name", "description", "managers", "version", "created_at", "updated_at"],
+        "properties": {
+          "id": {"type": "string"},
+          "name": {"type": "string", "description": "グループどうしで重なってもよい"},
+          "description": {"type": "string", "description": "なければ空の文字列"},
+          "managers": {"type": "array", "description": "管理者のアカウントの ID。小さい順", "items": {"type": "integer"}},
+          "version": {"type": "integer", "description": "変えるたびに 1 増える"},
+          "created_at": {"type": "string", "format": "date-time"},
+          "updated_at": {"type": "string", "format": "date-time"}
+        }
+      },
+      "NewGroup": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": {"type": "string", "minLength": 1, "maxLength": 100},
+          "description": {"type": ["string", "null"], "maxLength": 500}
+        }
+      },
+      "GroupChange": {
+        "type": "object",
+        "required": ["version"],
+        "description": "null の項目と、送らなかった項目は変えない",
+        "properties": {
+          "version": {"type": "integer", "description": "読んだときの版"},
+          "name": {"type": ["string", "null"], "minLength": 1, "maxLength": 100},
+          "description": {"type": ["string", "null"], "maxLength": 500, "description": "空の文字列で消す"}
         }
       }
     }

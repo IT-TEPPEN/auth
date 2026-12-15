@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/IT-TEPPEN/auth/internal/platform/config"
 )
 
 // v3/openapi.json is written by hand (ADR-018 §6). V3RouteDifferences keeps its paths in step with
@@ -18,13 +20,50 @@ var v3Document []byte
 
 const v3DocumentPath = V3Prefix + "/openapi.json"
 
-func registerV3Document(router *gin.Engine) {
-	router.GET(v3DocumentPath, func(c *gin.Context) { c.Data(http.StatusOK, "application/json", v3Document) })
+// switchKey marks a path of v3/openapi.json that is served only while a switch is on (its value is
+// the switch's environment variable). While the switch is off, neither the routes nor the document
+// show the path.
+const switchKey = "x-switch"
+
+// switchesOf are the switches a path may name, and whether each is on.
+func switchesOf(cfg config.Config) map[string]bool {
+	return map[string]bool{"SECRETS_ENABLED": cfg.Secrets.Enabled}
+}
+
+// v3DocumentFor is v3/openapi.json without the paths of the switches that are off (or unknown).
+func v3DocumentFor(cfg config.Config) []byte {
+	var doc map[string]json.RawMessage
+	var paths map[string]map[string]json.RawMessage
+	if json.Unmarshal(v3Document, &doc) != nil || json.Unmarshal(doc["paths"], &paths) != nil {
+		return v3Document // the tests read the document and fail on it
+	}
+	switches := switchesOf(cfg)
+	removed := false
+	for p, item := range paths {
+		var name string
+		if raw, ok := item[switchKey]; ok && (json.Unmarshal(raw, &name) != nil || !switches[name]) {
+			delete(paths, p)
+			removed = true
+		}
+	}
+	if !removed {
+		return v3Document
+	}
+	doc["paths"], _ = json.Marshal(paths)
+	out, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return v3Document
+	}
+	return out
+}
+
+func registerV3Document(router *gin.Engine, document []byte) {
+	router.GET(v3DocumentPath, func(c *gin.Context) { c.Data(http.StatusOK, "application/json", document) })
 }
 
 // V3RouteDifferences compares the routes under /api/v3 of a handler made by New with the paths of
-// v3/openapi.json, as "METHOD /api/v3/path" with {} for parameters: routes the document lacks and
-// operations no route serves.
+// the v3/openapi.json it serves, as "METHOD /api/v3/path" with {} for parameters: routes the
+// document lacks and operations no route serves.
 func V3RouteDifferences(h http.Handler) (undocumented, unserved []string) {
 	a, ok := h.(*app)
 	if !ok {
@@ -33,7 +72,7 @@ func V3RouteDifferences(h http.Handler) (undocumented, unserved []string) {
 	var doc struct {
 		Paths map[string]map[string]json.RawMessage `json:"paths"`
 	}
-	if err := json.Unmarshal(v3Document, &doc); err != nil {
+	if err := json.Unmarshal(a.v3Document, &doc); err != nil {
 		return []string{"(v3/openapi.json: " + err.Error() + ")"}, nil
 	}
 	key := func(method, path string) string {
@@ -48,7 +87,7 @@ func V3RouteDifferences(h http.Handler) (undocumented, unserved []string) {
 	documented := map[string]bool{}
 	for p, ops := range doc.Paths {
 		for m := range ops {
-			if m == "parameters" || m == "summary" || m == "description" || m == "servers" {
+			if m == "parameters" || m == "summary" || m == "description" || m == "servers" || m == switchKey {
 				continue
 			}
 			documented[key(m, V3Prefix+p)] = true

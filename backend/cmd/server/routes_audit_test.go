@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/IT-TEPPEN/auth/internal/platform/config"
 	"github.com/IT-TEPPEN/auth/internal/platform/httpx"
 )
 
@@ -91,6 +90,11 @@ var routeAudit = map[string]auditing{
 	"GET /api/v3/apis/:id":                             readOnly,
 	"POST /api/v3/apis":                                records("apis:create"),
 	"PATCH /api/v3/apis/:id":                           records("apis:update"),
+	"GET /api/v3/groups":                               readOnly,
+	"GET /api/v3/groups/:id":                           records("groups:read"),
+	"POST /api/v3/groups":                              records("groups:create"),
+	"PATCH /api/v3/groups/:id":                         records("groups:update"),
+	"DELETE /api/v3/groups/:id":                        records("groups:delete"),
 	"GET /api/v3/openapi.json":                         readOnly,
 	"GET /api/tokens/jwks":                             readOnly,
 	"GET /api/tokens/my":                               readOnly,
@@ -116,7 +120,7 @@ func exempt(reason string) auditing      { return auditing{exempt: reason} }
 func planned(in string) auditing         { return auditing{planned: in} }
 
 func TestEveryRouteDecidesItsAuditRecord(t *testing.T) {
-	routes := httpx.Routes(newRouter(config.Config{}, services{}))
+	routes := httpx.Routes(newRouter(everySwitchOn, services{}))
 	if len(routes) == 0 {
 		t.Fatal("no routes")
 	}
