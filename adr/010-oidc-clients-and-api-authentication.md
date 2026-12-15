@@ -82,7 +82,7 @@ SSO の設定・システムユーザー・API を誰が登録・承認するか
 | 範囲 | API ごとのスコープ。社内なので、選んだ API のスコープは既定で全部（ADR-026 で置き換え：スコープごとに申し込み、API の持ち主が許す） |
 
 - 作れるのは、今と同じくサインインしているユーザー（所有者になる）。（ADR-026 で置き換え：鍵を持つには管理者の承認が要る）
-- トークンの取り方は、OAuth 2.0 の標準の `client_credentials`（`POST /oauth2/token`）にする。今の `/api/v2/tokens`（アクセスキー）は、client_credentials ができたら「やめる予定」にする（ADR-020 の 5。トークンの形式も ADR-020）。
+- トークンの取り方は、OAuth 2.0 の標準の `client_credentials`（`POST /oauth2/token`）にする（ADR-026 の 8 で置き換え：アプリの鍵で署名した JWT で、システムユーザーを `sub` に書いて頼む。RFC 7523 の JWT Bearer）。今の `/api/v2/tokens`（アクセスキー）は、client_credentials ができたら「やめる予定」にする（ADR-020 の 5。トークンの形式も ADR-020）。
 
 #### 1.3 API（受け手）
 
