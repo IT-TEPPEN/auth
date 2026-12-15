@@ -2,7 +2,9 @@
 package handler
 
 import (
+	"context"
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 
@@ -18,6 +20,11 @@ type GroupsUsecases struct {
 	CreateGroupUsecase *app.CreateGroupUsecase
 	ChangeGroupUsecase *app.ChangeGroupUsecase
 	DeleteGroupUsecase *app.DeleteGroupUsecase
+
+	AddMemberUsecase     *app.AddMemberUsecase
+	RemoveMemberUsecase  *app.RemoveMemberUsecase
+	AddManagerUsecase    *app.AddManagerUsecase
+	RemoveManagerUsecase *app.RemoveManagerUsecase
 }
 
 // GroupsHandler serves groups under /api/v3/groups (ADR-022 §5).
@@ -37,6 +44,47 @@ func (h *GroupsHandler) RegisterV3(v3 *gin.RouterGroup) {
 	groups.POST("", h.createGroup)
 	groups.PATCH("/:id", h.changeGroup)
 	groups.DELETE("/:id", h.deleteGroup)
+	groups.POST("/:id/members", h.added(h.usecases.AddMemberUsecase.Run))
+	groups.DELETE("/:id/members/:account_id", h.removed(h.usecases.RemoveMemberUsecase.Run))
+	groups.POST("/:id/managers", h.added(h.usecases.AddManagerUsecase.Run))
+	groups.DELETE("/:id/managers/:account_id", h.removed(h.usecases.RemoveManagerUsecase.Run))
+}
+
+type membershipRun func(context.Context, app.MembershipInput) (app.MembershipOutput, error)
+
+// added serves a POST whose body names the account to add.
+func (h *GroupsHandler) added(run membershipRun) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		body, ok := httpx.ReadBody(c)
+		if !ok {
+			return
+		}
+		accountID := body.Int("account_id", true)
+		if body.Answered(c) {
+			return
+		}
+		h.changeMembership(c, run, accountID)
+	}
+}
+
+// removed serves a DELETE whose path names the account to take off.
+func (h *GroupsHandler) removed(run membershipRun) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		accountID, err := strconv.ParseInt(c.Param("account_id"), 10, 64)
+		if err != nil {
+			accountID = 0 // no account: the use case answers that the person is not in the group
+		}
+		h.changeMembership(c, run, accountID)
+	}
+}
+
+func (h *GroupsHandler) changeMembership(c *gin.Context, run membershipRun, accountID int64) {
+	output, err := run(c, app.MembershipInput{Actor: httpx.PrincipalOf(c), GroupID: c.Param("id"), AccountID: accountID})
+	if err != nil {
+		errmap.Write(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, groupBody(output.Group))
 }
 
 func (h *GroupsHandler) listGroups(c *gin.Context) {
@@ -116,16 +164,20 @@ func (h *GroupsHandler) deleteGroup(c *gin.Context) {
 }
 
 func groupBody(group *domain.Group) gin.H {
-	managers := make([]int64, 0)
-	for _, manager := range group.Managers() {
-		managers = append(managers, manager.Int64())
+	ids := func(accounts []domain.AccountID) []int64 {
+		out := make([]int64, len(accounts))
+		for i, account := range accounts {
+			out[i] = account.Int64()
+		}
+		return out
 	}
 	return gin.H{
 		"id":          group.ID().String(),
 		"name":        group.Name().String(),
 		"description": group.Description().String(),
-		// managers: account IDs
-		"managers":   managers,
+		// members (managers included) and managers: account IDs
+		"members":    ids(group.Members()),
+		"managers":   ids(group.Managers()),
 		"version":    group.Version(),
 		"created_at": httpx.Timestamp(group.CreatedAt()),
 		"updated_at": httpx.Timestamp(group.UpdatedAt()),

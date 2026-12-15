@@ -27,6 +27,32 @@ type GroupDeleted struct {
 	Name  value.GroupName
 }
 
-func (GroupCreated) groupEvent() {}
-func (GroupChanged) groupEvent() {}
-func (GroupDeleted) groupEvent() {}
+// MemberAdded, MemberRemoved, ManagerAdded and ManagerRemoved: a manager or an administrator
+// changed who is in the group or who manages it.
+type MemberAdded struct {
+	By, Account value.AccountID
+	Group       value.GroupID
+}
+
+type MemberRemoved struct {
+	By, Account value.AccountID
+	Group       value.GroupID
+}
+
+type ManagerAdded struct {
+	By, Account value.AccountID
+	Group       value.GroupID
+}
+
+type ManagerRemoved struct {
+	By, Account value.AccountID
+	Group       value.GroupID
+}
+
+func (GroupCreated) groupEvent()   {}
+func (GroupChanged) groupEvent()   {}
+func (GroupDeleted) groupEvent()   {}
+func (MemberAdded) groupEvent()    {}
+func (MemberRemoved) groupEvent()  {}
+func (ManagerAdded) groupEvent()   {}
+func (ManagerRemoved) groupEvent() {}

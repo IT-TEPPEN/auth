@@ -19,7 +19,7 @@ func (r sessionRevoker) RevokeAll(ctx context.Context, accountID int64) (int64, 
 	return output.Revoked, err
 }
 
-// accountReader implements systemuser's Accounts port with the account use cases.
+// accountReader implements the AccountStatusPort of systemuser and group with the account use cases.
 type accountReader struct {
 	getAccountUsecase *accountapp.GetAccountUsecase
 }

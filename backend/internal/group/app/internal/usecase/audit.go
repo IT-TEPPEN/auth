@@ -9,9 +9,13 @@ import (
 
 // Audit log actions of the group context (ADR-012, ADR-022 §5).
 const (
-	actionCreateGroup = "groups:create"
-	actionUpdateGroup = "groups:update"
-	actionDeleteGroup = "groups:delete"
+	actionCreateGroup   = "groups:create"
+	actionUpdateGroup   = "groups:update"
+	actionDeleteGroup   = "groups:delete"
+	actionAddMember     = "groups:add_member"
+	actionRemoveMember  = "groups:remove_member"
+	actionAddManager    = "groups:add_manager"
+	actionRemoveManager = "groups:remove_manager"
 	// actionReadGroup is recorded only when refused.
 	actionReadGroup = "groups:read"
 )
@@ -45,6 +49,21 @@ func AuditEventOf(event domain.Event) (audit.Event, error) {
 			Actor: audit.UserActor(e.By.Int64()), Action: actionDeleteGroup, Target: groupTarget(e.Group), Result: audit.Success,
 			Details: map[string]any{"name": e.Name.String()},
 		}, nil
+	case domain.MemberAdded:
+		return membership(e.By, actionAddMember, e.Group, e.Account), nil
+	case domain.MemberRemoved:
+		return membership(e.By, actionRemoveMember, e.Group, e.Account), nil
+	case domain.ManagerAdded:
+		return membership(e.By, actionAddManager, e.Group, e.Account), nil
+	case domain.ManagerRemoved:
+		return membership(e.By, actionRemoveManager, e.Group, e.Account), nil
 	}
 	return audit.Event{}, fmt.Errorf("監査ログに変換できない group のイベントです: %T", event)
+}
+
+func membership(by domain.AccountID, action string, group domain.GroupID, account domain.AccountID) audit.Event {
+	return audit.Event{
+		Actor: audit.UserActor(by.Int64()), Action: action, Target: groupTarget(group), Result: audit.Success,
+		Details: map[string]any{"account_id": account.Int64()},
+	}
 }
