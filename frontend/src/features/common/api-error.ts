@@ -28,7 +28,7 @@ const fieldLabels: Record<string, string> = {
   name: "名前",
   parent: "親組織",
   url: "URL",
-  usecase: "連携アプリ",
+  usecase: "アプリ",
   identifier: "識別子",
   description: "説明",
   scopes: "スコープ",

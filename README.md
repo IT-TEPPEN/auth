@@ -47,7 +47,7 @@ make dev
 | [007](./adr/007-backend-package-structure.md) | バックエンドのパッケージ構成とドメインモデルの作り方 | Accepted |
 | [008](./adr/008-error-handling.md) | エラーの扱い | Accepted |
 | [009](./adr/009-organization-hierarchy-aggregate.md) | 組織体系を 1 つの集約にする | Accepted |
-| [010](./adr/010-oidc-clients-and-api-authentication.md) | OIDC、システムユーザー、API の認証必須化 | Accepted |
+| [010](./adr/010-oidc-clients-and-api-authentication.md) | OIDC、システムユーザー、API の認証必須化（誰が登録・承認するかは 026 で置き換え） | Accepted |
 | [011](./adr/011-central-authorization.md) | 認可を認証アプリにまとめる | Proposed |
 | [012](./adr/012-audit-log-logging-and-masking.md) | 監査ログ・アプリのログ・マスキング | Accepted |
 | [013](./adr/013-user-deactivation-and-deletion.md) | ユーザーの無効化と削除 | Accepted |
@@ -61,8 +61,9 @@ make dev
 | [021](./adr/021-signing-keys.md) | 署名の鍵の管理 | Accepted |
 | [022](./adr/022-groups.md) | グループ | Accepted |
 | [023](./adr/023-consistency-boundaries.md) | 強い整合性と弱い整合性の境目 | Accepted |
-| [024](./adr/024-system-user-keys.md) | システムユーザーの鍵と、呼び出し元の確かめ方 | Accepted |
-| [025](./adr/025-api-registration.md) | API の登録（宛先の識別子とスコープ） | Accepted |
+| [024](./adr/024-system-user-keys.md) | システムユーザーの鍵と、呼び出し元の確かめ方（承認する人は 026 で置き換え） | Accepted |
+| [025](./adr/025-api-registration.md) | API の登録（宛先の識別子とスコープ。識別子と登録する人は 026 で置き換え） | Accepted |
+| [026](./adr/026-apps-and-approvals.md) | アプリの登録と持ち主、管理者の承認が要る範囲 | Accepted |
 
 ADR を足したら、この表にも足す。後の ADR で決め直したときは、前の ADR の Status と該当箇所に、置き換えた ADR を書く。
 
