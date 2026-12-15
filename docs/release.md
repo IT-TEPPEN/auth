@@ -25,7 +25,7 @@ Actions の「Release」を `main` で実行し（「Run workflow」でバージ
 
 ## ライブラリ（`clients/`）
 
-- 公開は、ライブラリごとのワークフロー（例：「Publish react-auth」）を `main` で実行して行う。公開に成功したら、ワークフローがタグ `<ライブラリ名>-v<版>`（例：`react-auth-v0.3.1`）を付ける。サーバーのタグ `vX.Y.Z` とは別に出す
+- 公開は、ライブラリのワークフロー（react-auth は「Publish react-auth」、fastauth は「Publish fastauth」、ワークスペースの TypeScript のライブラリは「Publish a TypeScript library」でライブラリを選ぶ）を `main` で実行して行う。公開に成功したら、ワークフローがタグ `<ライブラリ名>-v<版>`（例：`react-auth-v0.3.1`）を付ける。サーバーのタグ `vX.Y.Z` とは別に出す
 - npm と PyPI には Trusted Publishing（GitHub Actions の OIDC）で公開し、トークンを置かない
 - 番号は semver。対応する認証アプリの版は、各ライブラリの README に書く
 - PR のたびに Actions の「Clients」で確かめる

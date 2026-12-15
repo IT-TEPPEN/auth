@@ -1,0 +1,138 @@
+name: Publish a TypeScript library
+
+# Builds one library of the npm workspaces in clients/ (ADR-017 §5), publishes it to npm and only
+# then tags the commit (<library>-vX.Y.Z), as release.yml does for the server: a tag always names a
+# published version. The version published is the "version" in clients/<library>/package.json.
+#
+# Run it from the Actions page: "Publish a TypeScript library" -> "Run workflow" on main.
+#
+# npm Trusted Publishing (OIDC) is used, so no npm token is stored. It must be registered once for
+# each package on npmjs.com, @teppen/<library> -> Settings -> Trusted Publisher:
+#   Publisher:          GitHub Actions
+#   Organization/user:  IT-TEPPEN
+#   Repository:         auth
+#   Workflow filename:  publish-typescript-library.yml
+
+on:
+  workflow_dispatch:
+    inputs:
+      library:
+        description: "公開するライブラリ（clients/ の下のディレクトリ）"
+        type: choice
+        options:
+          - secrets-client
+      dry-run:
+        description: "公開せずに確認だけ行う（npm publish --dry-run）"
+        type: boolean
+        default: false
+
+concurrency:
+  group: publish-typescript-library-${{ inputs.library }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write # the tag
+  id-token: write # npm Trusted Publishing (OIDC)
+
+defaults:
+  run:
+    working-directory: clients
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Node 24 ships npm 11, which Trusted Publishing needs (11.5.1 or later)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+          cache: npm
+          cache-dependency-path: clients/package-lock.json
+
+      - name: Decide version
+        id: version
+        env:
+          LIBRARY: ${{ inputs.library }}
+          INPUT_DRY_RUN: ${{ inputs.dry-run }}
+        run: |
+          name=$(node -p "require('./$LIBRARY/package.json').name")
+          version=$(node -p "require('./$LIBRARY/package.json').version")
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$LIBRARY-v$version" >> "$GITHUB_OUTPUT"
+          echo "dry_run=$INPUT_DRY_RUN" >> "$GITHUB_OUTPUT"
+          echo "公開するバージョン: $name@$version（dry-run: $INPUT_DRY_RUN）" >> "$GITHUB_STEP_SUMMARY"
+
+      # No reviewer approves a release, so only commits on main are published (as in release.yml).
+      - name: Require a commit on main
+        run: |
+          git fetch --quiet origin main
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::main に入っていないコミットは公開できません（$(git rev-parse --short HEAD)）"
+            exit 1
+          fi
+
+      - name: Refuse a tagged version
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            echo "::error::$TAG は公開済みです（タグがあります）。package.json の version を上げてください。"
+            exit 1
+          fi
+
+      - name: Refuse to overwrite a published version
+        env:
+          NAME: ${{ steps.version.outputs.name }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if output=$(npm view "$NAME@$VERSION" version 2>&1); then
+            if [ -n "$output" ]; then
+              echo "::error::$NAME@$VERSION は公開済みです。package.json の version を上げてください。"
+              exit 1
+            fi
+          # go on only when the version is known not to exist (not on a network error)
+          elif ! echo "$output" | grep -q "E404"; then
+            echo "::error::$NAME@$VERSION が公開済みか確認できませんでした: $output"
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      # All the libraries, as in clients.yml: a library is published only with the rules kept
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+      - name: Publish to npm
+        env:
+          LIBRARY: ${{ inputs.library }}
+          DRY_RUN: ${{ steps.version.outputs.dry_run }}
+          NAME: ${{ steps.version.outputs.name }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            npm publish --workspace "$LIBRARY" --dry-run
+            echo "dry-run のため公開していません。" >> "$GITHUB_STEP_SUMMARY"
+          else
+            npm publish --workspace "$LIBRARY"
+            echo "公開しました: $NAME@$VERSION" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # Only after the package is on npm. A tag made with GITHUB_TOKEN starts no other workflow.
+      - name: Tag the commit
+        if: steps.version.outputs.dry_run != 'true'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          git tag "$TAG" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"
+          echo "git タグ: $TAG → $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"

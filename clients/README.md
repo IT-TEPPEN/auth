@@ -1,0 +1,13 @@
+# clients：認証アプリのライブラリ
+
+この下の TypeScript のライブラリ（`react-auth` を除く）は、1 つの npm のワークスペースにまとめている。上のライブラリは、公開前の下のライブラリを、そのまま使ってテストできる。
+
+```bash
+cd clients
+npm ci
+npm run lint && npm run typecheck && npm test && npm run build
+```
+
+- ライブラリを足すときは、`package.json` の `workspaces` に足す。守る決まり（どのライブラリを使ってよいか、Node の版など）は `packages.test.ts` が確かめる。
+- 公開は、Actions の「Publish a TypeScript library」を `main` で実行する（`docs/release.md`）。
+- `react-auth`（npm）と `fastauth`（PyPI）は、それぞれのディレクトリで、今までどおりに扱う。
