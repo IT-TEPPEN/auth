@@ -1,5 +1,5 @@
-// Package domain is the public entry point of the client context's domain layer: the APIs that
-// receive tokens (ADR-010 §1.3, ADR-025).
+// Package domain is the public entry point of the client context's domain layer: the apps and their
+// owners (ADR-026 §1), and the APIs that receive tokens (ADR-010 §1.3, ADR-025).
 package domain
 
 import (
@@ -28,6 +28,13 @@ type (
 	APIChangeInput = value.APIChangeInput
 	APIChange      = value.APIChange
 
+	AppID          = value.AppID
+	AppName        = value.AppName
+	AppInput       = value.AppInput
+	AppValues      = value.AppValues
+	AppChangeInput = value.AppChangeInput
+	AppChange      = value.AppChange
+
 	Kind            = value.Kind
 	Violation       = value.Violation
 	FieldViolation  = value.FieldViolation
@@ -37,6 +44,8 @@ type (
 const (
 	APIIDPrefix       = value.APIIDPrefix
 	APIIDRandomLength = value.APIIDRandomLength
+	AppIDPrefix       = value.AppIDPrefix
+	AppIDRandomLength = value.AppIDRandomLength
 
 	KindTooShort      = value.KindTooShort
 	KindTooLong       = value.KindTooLong
@@ -50,6 +59,7 @@ var (
 	HTTPOrHTTPS = value.HTTPOrHTTPS
 
 	ErrInvalidAPIID     = value.ErrInvalidAPIID
+	ErrInvalidAppID     = value.ErrInvalidAppID
 	ErrInvalidAccountID = value.ErrInvalidAccountID
 )
 
@@ -60,6 +70,14 @@ func NewIdentifier(s string, schemes Schemes) (Identifier, error) {
 }
 
 func NewAccountID(v int64) (AccountID, error) { return value.NewAccountID(v) }
+
+func NewAppID(s string) (AppID, error) { return value.NewAppID(s) }
+
+// ValidateApp returns a *ValidationError with every violation.
+func ValidateApp(in AppInput) (AppValues, error) { return value.ValidateApp(in) }
+
+// ValidateAppChange returns a *ValidationError with every violation.
+func ValidateAppChange(in AppChangeInput) (AppChange, error) { return value.ValidateAppChange(in) }
 
 // ValidateAPI returns a *ValidationError with every violation.
 func ValidateAPI(in APIInput, schemes Schemes) (APIValues, error) {
@@ -87,6 +105,12 @@ func RestoreDescription(s string) Description { return value.RestoreDescription(
 
 func RestoreScopeName(s string) ScopeName { return value.RestoreScopeName(s) }
 
+func RestoreAppID(s string) AppID { return value.RestoreAppID(s) }
+
+func RestoreAppName(s string) AppName { return value.RestoreAppName(s) }
+
+func RestoreAccountID(v int64) AccountID { return value.RestoreAccountID(v) }
+
 // Entities (internal/model)
 
 type (
@@ -98,6 +122,13 @@ type (
 	APIChanged     = model.APIChanged
 	SelfAPICreated = model.SelfAPICreated
 	SelfAPIChanged = model.SelfAPIChanged
+
+	App          = model.App
+	AppSnapshot  = model.AppSnapshot
+	AppCreated   = model.AppCreated
+	AppChanged   = model.AppChanged
+	OwnerAdded   = model.OwnerAdded
+	OwnerRemoved = model.OwnerRemoved
 )
 
 var (
@@ -109,6 +140,12 @@ var (
 	ErrVersionConflict     = model.ErrVersionConflict
 	ErrIdentifierImmutable = model.ErrIdentifierImmutable
 	ErrSelfAPIImmutable    = model.ErrSelfAPIImmutable
+
+	ErrAppNotFound        = model.ErrAppNotFound
+	ErrDuplicateAppID     = model.ErrDuplicateAppID
+	ErrAppVersionConflict = model.ErrAppVersionConflict
+	ErrNotOwner           = model.ErrNotOwner
+	ErrLastOwner          = model.ErrLastOwner
 )
 
 func NewAPI(id APIID, values APIValues, by AccountID, now time.Time) (*API, error) {
@@ -121,6 +158,15 @@ func NewSelfAPI(identifier Identifier, now time.Time) (*API, error) {
 
 func RestoreAPI(s APISnapshot) *API { return model.RestoreAPI(s) }
 
+func NewApp(id AppID, values AppValues, by AccountID, now time.Time) (*App, error) {
+	return model.NewApp(id, values, by, now)
+}
+
+func RestoreApp(s AppSnapshot) *App { return model.RestoreApp(s) }
+
 // Repositories (internal/repository)
 
-type APIRepository = repository.APIRepository
+type (
+	APIRepository = repository.APIRepository
+	AppRepository = repository.AppRepository
+)

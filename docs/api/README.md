@@ -145,6 +145,12 @@ CSV では、`=`・`+`・`-`・`@` などで始まる値の先頭に `'` を付�
 | GET | `/api/v3/apis/{id}` | Cookie | API の詳細（一覧と同じ項目）。知らない ID は `UAP001`（404） |
 | POST | `/api/v3/apis` | Cookie（管理者） | API を登録する（ADR-025）。本文は `identifier`・`name`・`description`（任意）・`scopes`（任意。`name`・`description`）。答えは 201 と登録した API（GET と同じ形）、`Location` ヘッダー。入力の誤りは、権限より先にまとめて `UCM001`（400）。管理者でなければ `UAP002`（403）、同じ識別子の API があれば `UAP003`（409） |
 | PATCH | `/api/v3/apis/{id}` | Cookie（管理者） | API を変える（ADR-025）。本文の `version`（読んだときの版）は必須。`name`・`description`・`scopes` は送ったものだけ変え、`scopes` は丸ごと置き換える。`identifier` は送らなくてよく、送るなら今と同じ値。答えは変えたあとの API。入力の誤りは、権限より先にまとめて `UCM001`（400）。管理者でなければ `UAP004`（403）、知らない ID は `UAP001`（404）。版が古ければ `UAP005`、識別子が違えば `UAP006`、認証アプリ自身の API は `UAP007`（どれも 409） |
+| GET | `/api/v3/apps` | Cookie | アプリの一覧（ADR-026 の 1）。自分が持ち主のアプリを返す。管理者には、すべてのアプリを返す（持ち主のいなくなったアプリを立て直すため）。作った順に、ページに分けずに返す。項目は `id`・`name`・`description`・`owners`（持ち主のアカウントの ID。小さい順）・`version`・`created_at`・`updated_at` |
+| GET | `/api/v3/apps/{id}` | Cookie | アプリの詳細（一覧と同じ項目）。持ち主と管理者だけ。ほかの人は `UCA002`（403）、知らない ID は `UCA001`（404） |
+| POST | `/api/v3/apps` | Cookie | アプリを作る。サインインしている人なら誰でも作れ、作った人が持ち主になる。本文は `name`・`description`（任意）。答えは 201 と作ったアプリ、`Location` ヘッダー。入力の誤りは `UCM001`（400） |
+| PATCH | `/api/v3/apps/{id}` | Cookie（持ち主か管理者） | 名前・説明を変える。本文の `version` は必須で、送った項目だけ変える。入力の誤りは、権限より先にまとめて `UCM001`（400）。権限がなければ `UCA003`（403）、知らない ID は `UCA001`（404）、版が古ければ `UCA004`（409） |
+| POST | `/api/v3/apps/{id}/owners` | Cookie（持ち主か管理者） | 持ち主を足す。本文は `account_id`。答えは変えたあとのアプリ。権限がなければ `UCA003`（403）、足す人がいないか無効なら `UCA005`（404） |
+| DELETE | `/api/v3/apps/{id}/owners/{account_id}` | Cookie（持ち主か管理者） | 持ち主から外す（自分も外せる）。答えは変えたあとのアプリ。権限がなければ `UCA003`（403）、持ち主でなければ `UCA006`（404）、最後の持ち主は `UCA007`、残る持ち主がみな無効なアカウントになるときは `UCA008`（どちらも 409） |
 
 ## エラーの形
 

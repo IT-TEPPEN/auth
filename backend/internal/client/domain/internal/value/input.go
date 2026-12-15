@@ -7,7 +7,8 @@ import (
 
 var ErrInvalidAccountID = errors.New("アカウントの ID が正しくありません")
 
-// AccountID refers to an account of the account context: who changed an API.
+// AccountID refers to an account of the account context: who changed an API or an app, and the
+// owners of an app.
 type AccountID struct{ value int64 }
 
 func NewAccountID(v int64) (AccountID, error) {
@@ -16,6 +17,9 @@ func NewAccountID(v int64) (AccountID, error) {
 	}
 	return AccountID{value: v}, nil
 }
+
+// Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
+func RestoreAccountID(v int64) AccountID { return AccountID{value: v} }
 
 func (id AccountID) Int64() int64 { return id.value }
 

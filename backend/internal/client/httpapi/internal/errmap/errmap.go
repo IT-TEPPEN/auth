@@ -22,6 +22,15 @@ var errorCodes = []httpx.ErrorCode{
 	{Err: domain.ErrVersionConflict, Status: http.StatusConflict, Code: "UAP005", Message: "API がほかの操作で先に変わりました。読み直してから変えてください。"},
 	{Err: domain.ErrIdentifierImmutable, Status: http.StatusConflict, Code: "UAP006", Message: "API の識別子は変えられません。新しい API として登録してください。"},
 	{Err: domain.ErrSelfAPIImmutable, Status: http.StatusConflict, Code: "UAP007", Message: "認証アプリ自身の API は変えられません。"},
+
+	{Err: domain.ErrAppNotFound, Status: http.StatusNotFound, Code: "UCA001", Message: "指定されたアプリはありません。"},
+	{Err: app.ErrNotAllowedReadApp, Status: http.StatusForbidden, Code: "UCA002", Message: "このアプリを見る権限がありません。"},
+	{Err: app.ErrNotAllowedChangeApp, Status: http.StatusForbidden, Code: "UCA003", Message: "このアプリを変える権限がありません。"},
+	{Err: domain.ErrAppVersionConflict, Status: http.StatusConflict, Code: "UCA004", Message: "アプリがほかの操作で先に変わりました。読み直してから変えてください。"},
+	{Err: app.ErrAccountNotFound, Status: http.StatusNotFound, Code: "UCA005", Message: "足すユーザーがいないか、無効です。"},
+	{Err: domain.ErrNotOwner, Status: http.StatusNotFound, Code: "UCA006", Message: "指定されたユーザーは、アプリの持ち主ではありません。"},
+	{Err: domain.ErrLastOwner, Status: http.StatusConflict, Code: "UCA007", Message: "最後の持ち主は外せません。先にほかの人を持ち主にしてください。"},
+	{Err: app.ErrNoActiveOwnerLeft, Status: http.StatusConflict, Code: "UCA008", Message: "有効な持ち主がいなくなるため外せません。先にほかの人を持ち主にしてください。"},
 }
 
 // Write responds 400 for input errors and 500 for unmapped errors.

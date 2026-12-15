@@ -220,6 +220,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		auditHTTPUsecases: auditHTTPUsecases, auditLog: auditLog,
 		signingKeysHTTPUsecases: signingKeysHTTPUsecases, apisHTTPUsecases: apisHTTPUsecases,
 		groupsHTTPUsecases: newGroupsUsecases(db, auditLog, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase}),
+		appsHTTPUsecases:   newAppsUsecases(db, auditLog, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase}),
 	}), nil
 }
 
@@ -235,6 +236,7 @@ type services struct {
 	signingKeysHTTPUsecases  sessionhttp.SigningKeysUsecases
 	apisHTTPUsecases         clienthttp.APIsUsecases
 	groupsHTTPUsecases       grouphttp.GroupsUsecases
+	appsHTTPUsecases         clienthttp.AppsUsecases
 }
 
 func newRouter(cfg config.Config, s services) http.Handler {
@@ -257,6 +259,7 @@ func newRouter(cfg config.Config, s services) http.Handler {
 	auditHandler.RegisterV3(v3)
 	sessionhttp.NewSigningKeysHandler(s.signingKeysHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
 	clienthttp.NewAPIsHandler(s.apisHTTPUsecases, sessionHandler.RequireSignIn(), identifierSchemes(cfg)).RegisterV3(v3)
+	clienthttp.NewAppsHandler(s.appsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
 	if cfg.Secrets.Enabled {
 		grouphttp.NewGroupsHandler(s.groupsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
 	}

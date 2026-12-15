@@ -6,4 +6,10 @@ import "errors"
 var (
 	ErrNotAllowedRegisterAPI = errors.New("API を登録する権限がありません")
 	ErrNotAllowedChangeAPI   = errors.New("API を変える権限がありません")
+	ErrNotAllowedReadApp     = errors.New("アプリを見る権限がありません")
+	ErrNotAllowedChangeApp   = errors.New("アプリを変える権限がありません")
+	// ErrAccountNotFound: the account to make an owner does not exist or is deactivated.
+	ErrAccountNotFound = errors.New("足すユーザーがいないか、無効です")
+	// ErrNoActiveOwnerLeft: the change would leave only deactivated owners (ADR-026 §1, ADR-013).
+	ErrNoActiveOwnerLeft = errors.New("有効な持ち主がいなくなるため外せません")
 )
