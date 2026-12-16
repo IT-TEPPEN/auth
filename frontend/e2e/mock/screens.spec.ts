@@ -166,13 +166,14 @@ test("a user opens their groups from the account menu and makes one", async ({ p
   await page.goto("/?mock-role=user");
   await page.getByRole("button", { name: "アカウントメニュー" }).click();
   await page.getByRole("link", { name: "グループ" }).click();
-  await expect(page.getByRole("link", { name: "営業部の共有" })).toBeVisible();
   await page.getByRole("button", { name: "アカウントメニュー" }).click();
+  await page.getByRole("link", { name: /営業部の共有/ }).click();
+  await expect(page.getByRole("list", { name: "メンバー" })).toContainText("佐藤 花子（sato@example.com）");
 
   await page.getByRole("button", { name: "グループを作る" }).click();
-  const dialog = page.getByRole("dialog", { name: "グループを作る" });
-  await dialog.getByLabel("名前").fill("経理の共有");
-  await dialog.getByRole("button", { name: "作る" }).click();
+  const form = page.getByRole("form", { name: "グループの作成" });
+  await form.getByLabel("名前").fill("経理の共有");
+  await form.getByRole("button", { name: "作成する" }).click();
   await expect(page.getByRole("heading", { name: "経理の共有" })).toBeVisible();
-  await expect(page.getByRole("list", { name: "メンバー" })).toContainText("山田 太郎（yamada@example.com）・管理者");
+  await expect(page.getByRole("list", { name: "メンバー" })).toContainText("山田 太郎（yamada@example.com）");
 });

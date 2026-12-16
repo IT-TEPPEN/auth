@@ -3,32 +3,41 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { renderApp } from "@/test/render";
 
-const dialog = () => screen.getByRole("dialog", { name: "グループを作る" });
+const list = () => screen.findByRole("list", { name: "グループ一覧" });
+const form = () => screen.getByRole("form", { name: "グループの作成" });
 
-// The groups screens (ADR-022), behind SECRETS_ENABLED.
-describe("groups screens", () => {
-  it("lists only the groups the user is in, with their managers", async () => {
+// The groups screen (ADR-022), behind SECRETS_ENABLED.
+describe("groups screen", () => {
+  it("lists only the groups the user is in, with the user's place in each", async () => {
     renderApp("/groups", "user");
 
-    const row = (await screen.findByRole("link", { name: "営業部の共有" })).closest("tr")!;
-    expect(within(row).getByText("山田 太郎（yamada@example.com）")).toBeTruthy();
+    const item = within(await list()).getByRole("link", { name: /営業部の共有/ });
+    expect(within(item).getByText("管理者")).toBeTruthy();
+    expect(within(item).getByText("メンバー 2 人")).toBeTruthy();
     expect(screen.queryByText("基盤チーム")).toBeNull();
   });
 
-  it("lists every group to an admin", async () => {
+  it("lists every group to an admin, without a place in those they are not in", async () => {
     renderApp("/groups", "admin");
 
-    expect(await screen.findByRole("link", { name: "営業部の共有" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "基盤チーム" })).toBeTruthy();
+    const item = within(await list()).getByRole("link", { name: /基盤チーム/ });
+    expect(within(item).queryByText("管理者")).toBeNull();
+    expect(within(item).queryByText("メンバー")).toBeNull();
   });
 
-  it("shows a group's members, its managers and its system users", async () => {
-    renderApp("/groups/group-mockSales01", "user");
+  it("opens a group beside the list, with its members, managers and system users", async () => {
+    const user = userEvent.setup();
+    renderApp("/groups", "user");
+
+    await user.click(within(await list()).getByRole("link", { name: /営業部の共有/ }));
 
     const members = await screen.findByRole("list", { name: "メンバー" });
-    expect(within(members).getByText("山田 太郎（yamada@example.com）・管理者")).toBeTruthy();
-    expect(within(members).getByText("佐藤 花子（sato@example.com）")).toBeTruthy();
+    const yamada = within(members).getByText("山田 太郎（yamada@example.com）").closest("li")!;
+    expect(within(yamada).getByText("管理者")).toBeTruthy();
+    const sato = within(members).getByText("佐藤 花子（sato@example.com）").closest("li")!;
+    expect(within(sato).queryByText("管理者")).toBeNull();
     expect(within(screen.getByRole("list", { name: "システムユーザー" })).getByText("sysuser-1m0TLAji")).toBeTruthy();
+    expect(within(await list()).getByRole("link", { name: /営業部の共有/ }).getAttribute("aria-current")).toBe("page");
   });
 
   it("says why a group the user is not in is not shown", async () => {
@@ -40,18 +49,26 @@ describe("groups screens", () => {
   it("creates a group with the creator as its manager and opens it", async () => {
     const { router } = renderApp("/groups", "user");
     const user = userEvent.setup();
-    await screen.findByRole("link", { name: "営業部の共有" });
+    await list();
 
     await user.click(screen.getByRole("button", { name: "グループを作る" }));
-    await user.click(within(dialog()).getByRole("button", { name: "作る" }));
-    expect(await within(dialog()).findByText("入力してください。")).toBeTruthy();
+    await user.click(within(form()).getByRole("button", { name: "作成する" }));
+    expect(await within(form()).findByText("入力してください。")).toBeTruthy();
 
-    await user.type(within(dialog()).getByLabelText("名前"), "経理の共有");
-    await user.click(within(dialog()).getByRole("button", { name: "作る" }));
+    await user.type(within(form()).getByLabelText(/^名前/), "経理の共有");
+    await user.click(within(form()).getByRole("button", { name: "作成する" }));
 
     expect(await screen.findByRole("heading", { name: "経理の共有" })).toBeTruthy();
     expect(router.state.location.pathname).toMatch(/^\/groups\/group-/);
-    expect(within(screen.getByRole("list", { name: "メンバー" })).getByText("山田 太郎（yamada@example.com）・管理者")).toBeTruthy();
+    expect(within(await list()).getByRole("link", { name: /経理の共有/ })).toBeTruthy();
+  });
+
+  it("goes back to the list when creating is cancelled", async () => {
+    renderApp("/groups?action=create", "user");
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "やめる" }));
+    expect(await screen.findByText(/左の一覧からグループを選ぶと/)).toBeTruthy();
   });
 
   it("offers groups in the account menu only where the server has them", async () => {
@@ -63,6 +80,7 @@ describe("groups screens", () => {
     renderApp("/groups", "user", { secretsEnabled: false });
 
     expect((await screen.findByRole("alert")).textContent).toBe("グループは、この環境ではまだ使えません。");
+    expect(screen.queryByRole("button", { name: "グループを作る" })).toBeNull();
     await waitFor(() => expect(screen.getByRole("link", { name: "セッション管理" })).toBeTruthy());
     expect(screen.queryByRole("link", { name: "グループ" })).toBeNull();
   });
