@@ -74,7 +74,11 @@ export function P_Share_IsOpenWindow(props: { children: React.JSX.Element }) {
     const handleClickToCloseMenu = (e: MouseEvent) => {
       const element = ref.current;
       const ele = e.target;
-      if (!isOpen || (ele instanceof Node && element?.contains(ele))) return;
+      if (!isOpen) return;
+      // A click inside keeps it open, except on a link: that moves to another page.
+      const inside = ele instanceof Node && element?.contains(ele);
+      const onLink = ele instanceof Element && ele.closest("a") !== null;
+      if (inside && !onLink) return;
       close();
     };
 
