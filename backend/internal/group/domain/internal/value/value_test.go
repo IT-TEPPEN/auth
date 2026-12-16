@@ -42,3 +42,14 @@ func TestValidateGroupChangeChecksOnlyWhatIsSent(t *testing.T) {
 		t.Error("an empty name was accepted")
 	}
 }
+
+func TestSystemUserID(t *testing.T) {
+	if _, err := NewSystemUserID("sysuser-abcd1234"); err != nil {
+		t.Error(err)
+	}
+	for _, s := range []string{"", "sysuser-ab/cd", strings.Repeat("a", 65), "sysuser abc"} {
+		if _, err := NewSystemUserID(s); !errors.Is(err, ErrInvalidSystemUserID) {
+			t.Errorf("%q: err = %v", s, err)
+		}
+	}
+}

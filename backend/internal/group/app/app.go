@@ -33,22 +33,49 @@ type (
 	DeleteGroupDeps    = usecase.DeleteGroupDeps
 	DeleteGroupInput   = usecase.DeleteGroupInput
 
-	MembershipDeps       = usecase.MembershipDeps
-	MembershipInput      = usecase.MembershipInput
-	MembershipOutput     = usecase.MembershipOutput
-	AddMemberUsecase     = usecase.AddMemberUsecase
-	RemoveMemberUsecase  = usecase.RemoveMemberUsecase
-	AddManagerUsecase    = usecase.AddManagerUsecase
+	AddMemberUsecase = usecase.AddMemberUsecase
+	AddMemberDeps    = usecase.AddMemberDeps
+	AddMemberInput   = usecase.AddMemberInput
+	AddMemberOutput  = usecase.AddMemberOutput
+
+	RemoveMemberUsecase = usecase.RemoveMemberUsecase
+	RemoveMemberDeps    = usecase.RemoveMemberDeps
+	RemoveMemberInput   = usecase.RemoveMemberInput
+	RemoveMemberOutput  = usecase.RemoveMemberOutput
+
+	AddManagerUsecase = usecase.AddManagerUsecase
+	AddManagerDeps    = usecase.AddManagerDeps
+	AddManagerInput   = usecase.AddManagerInput
+	AddManagerOutput  = usecase.AddManagerOutput
+
 	RemoveManagerUsecase = usecase.RemoveManagerUsecase
-	AccountStatusPort    = port.AccountStatusPort
+	RemoveManagerDeps    = usecase.RemoveManagerDeps
+	RemoveManagerInput   = usecase.RemoveManagerInput
+	RemoveManagerOutput  = usecase.RemoveManagerOutput
+
+	AddSystemUserUsecase = usecase.AddSystemUserUsecase
+	AddSystemUserDeps    = usecase.AddSystemUserDeps
+	AddSystemUserInput   = usecase.AddSystemUserInput
+	AddSystemUserOutput  = usecase.AddSystemUserOutput
+
+	RemoveSystemUserUsecase = usecase.RemoveSystemUserUsecase
+	RemoveSystemUserDeps    = usecase.RemoveSystemUserDeps
+	RemoveSystemUserInput   = usecase.RemoveSystemUserInput
+	RemoveSystemUserOutput  = usecase.RemoveSystemUserOutput
+
+	AccountStatusPort = port.AccountStatusPort
+
+	SystemUserPort = port.SystemUserPort
 )
 
 var (
-	ErrNotAllowedReadGroup   = usecase.ErrNotAllowedReadGroup
-	ErrNotAllowedChangeGroup = usecase.ErrNotAllowedChangeGroup
-	ErrNotAllowedDeleteGroup = usecase.ErrNotAllowedDeleteGroup
-	ErrAccountNotFound       = usecase.ErrAccountNotFound
-	ErrNoActiveManagerLeft   = usecase.ErrNoActiveManagerLeft
+	ErrNotAllowedReadGroup     = usecase.ErrNotAllowedReadGroup
+	ErrNotAllowedChangeGroup   = usecase.ErrNotAllowedChangeGroup
+	ErrNotAllowedDeleteGroup   = usecase.ErrNotAllowedDeleteGroup
+	ErrAccountNotFound         = usecase.ErrAccountNotFound
+	ErrNoActiveManagerLeft     = usecase.ErrNoActiveManagerLeft
+	ErrNotAllowedAddSystemUser = usecase.ErrNotAllowedAddSystemUser
+	ErrSystemUserNotFound      = usecase.ErrSystemUserNotFound
 )
 
 func NewCreateGroupUsecase(deps CreateGroupDeps) *CreateGroupUsecase {
@@ -69,20 +96,28 @@ func NewDeleteGroupUsecase(deps DeleteGroupDeps) *DeleteGroupUsecase {
 	return usecase.NewDeleteGroupUsecase(deps)
 }
 
-func NewAddMemberUsecase(deps MembershipDeps) *AddMemberUsecase {
+func NewAddMemberUsecase(deps AddMemberDeps) *AddMemberUsecase {
 	return usecase.NewAddMemberUsecase(deps)
 }
 
-func NewRemoveMemberUsecase(deps MembershipDeps) *RemoveMemberUsecase {
+func NewRemoveMemberUsecase(deps RemoveMemberDeps) *RemoveMemberUsecase {
 	return usecase.NewRemoveMemberUsecase(deps)
 }
 
-func NewAddManagerUsecase(deps MembershipDeps) *AddManagerUsecase {
+func NewAddManagerUsecase(deps AddManagerDeps) *AddManagerUsecase {
 	return usecase.NewAddManagerUsecase(deps)
 }
 
-func NewRemoveManagerUsecase(deps MembershipDeps) *RemoveManagerUsecase {
+func NewRemoveManagerUsecase(deps RemoveManagerDeps) *RemoveManagerUsecase {
 	return usecase.NewRemoveManagerUsecase(deps)
+}
+
+func NewAddSystemUserUsecase(deps AddSystemUserDeps) *AddSystemUserUsecase {
+	return usecase.NewAddSystemUserUsecase(deps)
+}
+
+func NewRemoveSystemUserUsecase(deps RemoveSystemUserDeps) *RemoveSystemUserUsecase {
+	return usecase.NewRemoveSystemUserUsecase(deps)
 }
 
 // AuditEventOf turns a group event into its audit log record; the repository writes it in the

@@ -25,6 +25,10 @@ var errorCodes = []httpx.ErrorCode{
 	{Err: domain.ErrNotManager, Status: http.StatusNotFound, Code: "UGR008", Message: "指定されたユーザーは、グループの管理者ではありません。"},
 	{Err: domain.ErrLastManager, Status: http.StatusConflict, Code: "UGR009", Message: "最後の管理者は外せません。先にほかの人を管理者にしてください。"},
 	{Err: app.ErrNoActiveManagerLeft, Status: http.StatusConflict, Code: "UGR010", Message: "有効な管理者がいなくなるため外せません。先にほかの人を管理者にしてください。"},
+	{Err: app.ErrNotAllowedAddSystemUser, Status: http.StatusForbidden, Code: "UGR011", Message: "システムユーザーの管理者でないため、グループに入れられません。"},
+	{Err: app.ErrSystemUserNotFound, Status: http.StatusNotFound, Code: "UGR012", Message: "システムユーザーがいないか、削除されています。"},
+	{Err: domain.ErrSystemUserInAnotherGroup, Status: http.StatusConflict, Code: "UGR013", Message: "このシステムユーザーは、ほかのグループに入っています。システムユーザーが入れるグループは 1 つだけです。"},
+	{Err: domain.ErrSystemUserNotInGroup, Status: http.StatusNotFound, Code: "UGR014", Message: "このシステムユーザーは、グループに入っていません。"},
 }
 
 // Write responds 400 for input errors and 500 for unmapped errors.

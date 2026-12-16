@@ -49,10 +49,26 @@ type ManagerRemoved struct {
 	Group       value.GroupID
 }
 
-func (GroupCreated) groupEvent()   {}
-func (GroupChanged) groupEvent()   {}
-func (GroupDeleted) groupEvent()   {}
-func (MemberAdded) groupEvent()    {}
-func (MemberRemoved) groupEvent()  {}
-func (ManagerAdded) groupEvent()   {}
-func (ManagerRemoved) groupEvent() {}
+// SystemUserAdded and SystemUserRemoved: a manager or an administrator put a system user in the
+// group or took it out.
+type SystemUserAdded struct {
+	By         value.AccountID
+	Group      value.GroupID
+	SystemUser value.SystemUserID
+}
+
+type SystemUserRemoved struct {
+	By         value.AccountID
+	Group      value.GroupID
+	SystemUser value.SystemUserID
+}
+
+func (GroupCreated) groupEvent()      {}
+func (GroupChanged) groupEvent()      {}
+func (GroupDeleted) groupEvent()      {}
+func (MemberAdded) groupEvent()       {}
+func (MemberRemoved) groupEvent()     {}
+func (ManagerAdded) groupEvent()      {}
+func (ManagerRemoved) groupEvent()    {}
+func (SystemUserAdded) groupEvent()   {}
+func (SystemUserRemoved) groupEvent() {}

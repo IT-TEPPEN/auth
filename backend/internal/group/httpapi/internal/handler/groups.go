@@ -2,7 +2,6 @@
 package handler
 
 import (
-	"context"
 	"net/http"
 	"strconv"
 
@@ -25,6 +24,9 @@ type GroupsUsecases struct {
 	RemoveMemberUsecase  *app.RemoveMemberUsecase
 	AddManagerUsecase    *app.AddManagerUsecase
 	RemoveManagerUsecase *app.RemoveManagerUsecase
+
+	AddSystemUserUsecase    *app.AddSystemUserUsecase
+	RemoveSystemUserUsecase *app.RemoveSystemUserUsecase
 }
 
 // GroupsHandler serves groups under /api/v3/groups (ADR-022 §5).
@@ -44,47 +46,83 @@ func (h *GroupsHandler) RegisterV3(v3 *gin.RouterGroup) {
 	groups.POST("", h.createGroup)
 	groups.PATCH("/:id", h.changeGroup)
 	groups.DELETE("/:id", h.deleteGroup)
-	groups.POST("/:id/members", h.added(h.usecases.AddMemberUsecase.Run))
-	groups.DELETE("/:id/members/:account_id", h.removed(h.usecases.RemoveMemberUsecase.Run))
-	groups.POST("/:id/managers", h.added(h.usecases.AddManagerUsecase.Run))
-	groups.DELETE("/:id/managers/:account_id", h.removed(h.usecases.RemoveManagerUsecase.Run))
+	groups.POST("/:id/members", h.addMember)
+	groups.DELETE("/:id/members/:account_id", h.removeMember)
+	groups.POST("/:id/managers", h.addManager)
+	groups.DELETE("/:id/managers/:account_id", h.removeManager)
+	groups.POST("/:id/system-users", h.addSystemUser)
+	groups.DELETE("/:id/system-users/:system_user_id", h.removeSystemUser)
 }
 
-type membershipRun func(context.Context, app.MembershipInput) (app.MembershipOutput, error)
-
-// added serves a POST whose body names the account to add.
-func (h *GroupsHandler) added(run membershipRun) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		body, ok := httpx.ReadBody(c)
-		if !ok {
-			return
-		}
-		accountID := body.Int("account_id", true)
-		if body.Answered(c) {
-			return
-		}
-		h.changeMembership(c, run, accountID)
+func (h *GroupsHandler) addMember(c *gin.Context) {
+	if accountID, ok := accountInBody(c); ok {
+		output, err := h.usecases.AddMemberUsecase.Run(c, app.AddMemberInput{Actor: httpx.PrincipalOf(c), GroupID: c.Param("id"), AccountID: accountID})
+		respond(c, output.Group, err)
 	}
 }
 
-// removed serves a DELETE whose path names the account to take off.
-func (h *GroupsHandler) removed(run membershipRun) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		accountID, err := strconv.ParseInt(c.Param("account_id"), 10, 64)
-		if err != nil {
-			accountID = 0 // no account: the use case answers that the person is not in the group
-		}
-		h.changeMembership(c, run, accountID)
+func (h *GroupsHandler) removeMember(c *gin.Context) {
+	output, err := h.usecases.RemoveMemberUsecase.Run(c, app.RemoveMemberInput{Actor: httpx.PrincipalOf(c), GroupID: c.Param("id"), AccountID: accountInPath(c)})
+	respond(c, output.Group, err)
+}
+
+func (h *GroupsHandler) addManager(c *gin.Context) {
+	if accountID, ok := accountInBody(c); ok {
+		output, err := h.usecases.AddManagerUsecase.Run(c, app.AddManagerInput{Actor: httpx.PrincipalOf(c), GroupID: c.Param("id"), AccountID: accountID})
+		respond(c, output.Group, err)
 	}
 }
 
-func (h *GroupsHandler) changeMembership(c *gin.Context, run membershipRun, accountID int64) {
-	output, err := run(c, app.MembershipInput{Actor: httpx.PrincipalOf(c), GroupID: c.Param("id"), AccountID: accountID})
+func (h *GroupsHandler) removeManager(c *gin.Context) {
+	output, err := h.usecases.RemoveManagerUsecase.Run(c, app.RemoveManagerInput{Actor: httpx.PrincipalOf(c), GroupID: c.Param("id"), AccountID: accountInPath(c)})
+	respond(c, output.Group, err)
+}
+
+func (h *GroupsHandler) addSystemUser(c *gin.Context) {
+	body, ok := httpx.ReadBody(c)
+	if !ok {
+		return
+	}
+	systemUserID := body.String("system_user_id", true)
+	if body.Answered(c) {
+		return
+	}
+	output, err := h.usecases.AddSystemUserUsecase.Run(c, app.AddSystemUserInput{Actor: httpx.PrincipalOf(c), GroupID: c.Param("id"), SystemUserID: systemUserID})
+	respond(c, output.Group, err)
+}
+
+func (h *GroupsHandler) removeSystemUser(c *gin.Context) {
+	output, err := h.usecases.RemoveSystemUserUsecase.Run(c, app.RemoveSystemUserInput{Actor: httpx.PrincipalOf(c), GroupID: c.Param("id"), SystemUserID: c.Param("system_user_id")})
+	respond(c, output.Group, err)
+}
+
+// accountInBody reads the account to add; false means the response is written.
+func accountInBody(c *gin.Context) (int64, bool) {
+	body, ok := httpx.ReadBody(c)
+	if !ok {
+		return 0, false
+	}
+	accountID := body.Int("account_id", true)
+	return accountID, !body.Answered(c)
+}
+
+// accountInPath reads the account to take off; 0 (no account) when it is not a number, which the
+// use cases answer as someone not in the group.
+func accountInPath(c *gin.Context) int64 {
+	accountID, err := strconv.ParseInt(c.Param("account_id"), 10, 64)
+	if err != nil {
+		return 0
+	}
+	return accountID
+}
+
+// respond answers a change with the group after it.
+func respond(c *gin.Context, group *domain.Group, err error) {
 	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, groupBody(output.Group))
+	c.JSON(http.StatusOK, groupBody(group))
 }
 
 func (h *GroupsHandler) listGroups(c *gin.Context) {
@@ -176,10 +214,19 @@ func groupBody(group *domain.Group) gin.H {
 		"name":        group.Name().String(),
 		"description": group.Description().String(),
 		// members (managers included) and managers: account IDs
-		"members":    ids(group.Members()),
-		"managers":   ids(group.Managers()),
-		"version":    group.Version(),
-		"created_at": httpx.Timestamp(group.CreatedAt()),
-		"updated_at": httpx.Timestamp(group.UpdatedAt()),
+		"members":      ids(group.Members()),
+		"managers":     ids(group.Managers()),
+		"system_users": systemUserIDs(group.SystemUsers()),
+		"version":      group.Version(),
+		"created_at":   httpx.Timestamp(group.CreatedAt()),
+		"updated_at":   httpx.Timestamp(group.UpdatedAt()),
 	}
+}
+
+func systemUserIDs(systemUsers []domain.SystemUserID) []string {
+	out := make([]string, len(systemUsers))
+	for i, id := range systemUsers {
+		out[i] = id.String()
+	}
+	return out
 }

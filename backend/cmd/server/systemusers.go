@@ -188,3 +188,27 @@ func (m *managedSystemUsers) RemoveManager(ctx context.Context, actorID, account
 	}
 	return output.SystemUserIDs, nil
 }
+
+// systemUserManagers implements group's SystemUserPort with the systemuser use cases.
+type systemUserManagers struct {
+	getSystemUserUsecase *systemuserapp.GetSystemUserUsecase
+}
+
+func (r systemUserManagers) ManagersOf(ctx context.Context, systemUserID string) ([]int64, bool, error) {
+	output, err := r.getSystemUserUsecase.Run(ctx, systemuserapp.GetSystemUserInput{SystemUserID: systemUserID})
+	if errors.Is(err, systemuserapp.ErrNotFound) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	if output.SystemUser.IsDeleted() {
+		return nil, false, nil
+	}
+	managers := output.SystemUser.Managers()
+	ids := make([]int64, len(managers))
+	for i, manager := range managers {
+		ids[i] = manager.Int64()
+	}
+	return ids, true, nil
+}

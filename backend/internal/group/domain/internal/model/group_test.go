@@ -132,3 +132,31 @@ func TestManagers(t *testing.T) {
 		t.Errorf("events = %+v", g.Events())
 	}
 }
+
+func TestSystemUsers(t *testing.T) {
+	g := newTestGroup(t, 7)
+	a, b := value.RestoreSystemUserID("sysuser-b"), value.RestoreSystemUserID("sysuser-a")
+	for _, id := range []value.SystemUserID{a, b, a} {
+		if err := g.AddSystemUser(account(7), id, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if fmt.Sprint(g.SystemUsers()) != "[sysuser-a sysuser-b]" || g.HasMember(account(7)) != true || len(g.Members()) != 1 {
+		t.Errorf("system users = %v, members = %v", g.SystemUsers(), g.Members())
+	}
+	if err := g.RemoveSystemUser(account(7), value.RestoreSystemUserID("sysuser-c"), now); !errors.Is(err, ErrSystemUserNotInGroup) {
+		t.Errorf("not in the group: err = %v", err)
+	}
+	if err := g.RemoveSystemUser(account(7), a, now); err != nil || g.HasSystemUser(a) {
+		t.Errorf("err = %v, system users = %v", err, g.SystemUsers())
+	}
+	want := []Event{
+		GroupCreated{By: account(7), Group: g.ID(), Name: g.Name()},
+		SystemUserAdded{By: account(7), Group: g.ID(), SystemUser: a},
+		SystemUserAdded{By: account(7), Group: g.ID(), SystemUser: b},
+		SystemUserRemoved{By: account(7), Group: g.ID(), SystemUser: a},
+	}
+	if !slices.Equal(g.Events(), want) {
+		t.Errorf("events = %+v", g.Events())
+	}
+}

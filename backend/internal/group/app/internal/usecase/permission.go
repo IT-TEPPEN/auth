@@ -23,3 +23,8 @@ func canRead(actor principal.Principal, group *domain.Group) bool {
 	account, err := domain.NewAccountID(actor.AccountID())
 	return err == nil && actor.IsUser() && group.HasMember(account)
 }
+
+// isSelf: people may always take themselves out of a group; it only narrows what they can use.
+func isSelf(actor principal.Principal, accountID int64) bool {
+	return actor.IsUser() && actor.AccountID() == accountID
+}
