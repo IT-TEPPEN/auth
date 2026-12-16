@@ -1,16 +1,23 @@
-import useSWR from "swr";
-import { getRequest, postRequest } from "../common/requests";
+import useSWR, { useSWRConfig } from "swr";
+import { deleteRequest, getRequest, postRequest } from "../common/requests";
+import type { IResponseSystemUser, IResponseSystemUsers } from "@/infrastructure/system-user/interface";
 import { TGroup, TNewGroup } from "./types";
 
 const groupsUrl = "/api/v3/groups";
+const groupUrl = (id: string) => `${groupsUrl}/${encodeURIComponent(id)}`;
 
 // The groups the signed-in user is in; an admin gets every group.
 export function useSWRGroups() {
   return useSWR<TGroup[]>(groupsUrl, (url: string) => getRequest<{ items: TGroup[] }>(url).then((res) => res.data.items));
 }
 
+export function useRefreshGroups() {
+  const { mutate } = useSWRConfig();
+  return () => mutate(groupsUrl);
+}
+
 export function useSWRGroup(id: string) {
-  return useSWR<TGroup>(`${groupsUrl}/${encodeURIComponent(id)}`, (url: string) => getRequest<TGroup>(url).then((res) => res.data));
+  return useSWR<TGroup>(groupUrl(id), (url: string) => getRequest<TGroup>(url).then((res) => res.data));
 }
 
 export function createGroup(body: TNewGroup) {
@@ -22,4 +29,36 @@ export function createGroup(body: TNewGroup) {
 export function isGroupsSwitchedOff(err: unknown): boolean {
   const data = (err as { response?: { data?: { code?: unknown } } } | null)?.response?.data;
   return data?.code === "UCM002";
+}
+
+// Each change answers with the group after it.
+export function addMember(groupId: string, accountId: number) {
+  return postRequest<{ account_id: number }, TGroup>(`${groupUrl(groupId)}/members`, { account_id: accountId });
+}
+
+export function removeMember(groupId: string, accountId: number) {
+  return deleteRequest<TGroup>(`${groupUrl(groupId)}/members/${accountId}`);
+}
+
+export function addManager(groupId: string, accountId: number) {
+  return postRequest<{ account_id: number }, TGroup>(`${groupUrl(groupId)}/managers`, { account_id: accountId });
+}
+
+export function removeManager(groupId: string, accountId: number) {
+  return deleteRequest<TGroup>(`${groupUrl(groupId)}/managers/${accountId}`);
+}
+
+export function addSystemUser(groupId: string, systemUserId: string) {
+  return postRequest<{ system_user_id: string }, TGroup>(`${groupUrl(groupId)}/system-users`, { system_user_id: systemUserId });
+}
+
+export function removeSystemUser(groupId: string, systemUserId: string) {
+  return deleteRequest<TGroup>(`${groupUrl(groupId)}/system-users/${encodeURIComponent(systemUserId)}`);
+}
+
+// Every system user with its managers, for their names and for which of them the user may put in.
+export function useSWRSystemUsers() {
+  return useSWR<IResponseSystemUser[]>("/api/v2/system-users", (url: string) =>
+    getRequest<IResponseSystemUsers>(url).then((res) => res.data.system_users)
+  );
 }

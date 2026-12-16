@@ -153,6 +153,29 @@ export class MockApi {
       const listed = fx.systemUsers.system_users.find((x) => x.id === id);
       if (listed) listed.is_active = active;
     };
+    type Group = Fixtures["groups"]["items"][number];
+    // As the API: who may change a group, then the change itself; a change answers with the group.
+    // allowed names who else may make it: the account that leaves, or "anyone" (a system user's manager).
+    const changeGroup = (id: string, change: (g: Group) => MockResponse | null, allowed?: number | "anyone"): MockResponse => {
+      const g = fx.groups.items.find((x) => x.id === id);
+      if (!g) return problem(404, "UGR001", "指定されたグループはありません。");
+      const me = Number(this.claims().id);
+      if (this.role !== "admin" && !g.managers.includes(me) && allowed !== "anyone" && allowed !== me) {
+        return problem(403, "UGR003", "このグループを変える権限がありません。");
+      }
+      const draft = clone(g);
+      const refused = change(draft);
+      if (refused) return refused;
+      Object.assign(g, draft);
+      return ok(g);
+    };
+    const keepsAManager = (g: Group, managers: number[]): MockResponse | null => {
+      if (managers.length === 0) return problem(409, "UGR009", "最後の管理者は外せません。先にほかの人を管理者にしてください。");
+      if (g.managers.some(isActive) && !managers.some(isActive)) {
+        return problem(409, "UGR010", "有効な管理者がいなくなるため外せません。先にほかの人を管理者にしてください。");
+      }
+      return null;
+    };
     const mayChange = (s: Json) => this.role === "admin" || managers(s).includes(Number(this.claims().id));
     const notAllowedUpdate: MockResponse = { status: 403, body: { detail: "[USU309] システムユーザの更新は許可されていません。" } };
 
@@ -370,6 +393,67 @@ export class MockApi {
           members: [me], managers: [me], system_users: [], version: 1, created_at: now(), updated_at: now() };
         fx.groups.items.push(g);
         return { ...ok(g, 201), headers: { Location: `/api/v3/groups/${g.id}` } };
+      })],
+
+      ["POST", /^\/api\/v3\/groups\/([^/]+)\/members$/, secrets(({ params: [id], body }) =>
+        changeGroup(id, (g) => {
+          const account = Number(body.account_id);
+          if (!isActive(account)) return problem(404, "UGR006", "足すユーザーがいないか、無効です。");
+          if (!g.members.includes(account)) g.members = [...g.members, account].sort((a, b) => a - b);
+          return null;
+        }))],
+      ["DELETE", /^\/api\/v3\/groups\/([^/]+)\/members\/(\d+)$/, secrets(({ params: [id, accountId] }) =>
+        changeGroup(id, (g) => {
+          const account = Number(accountId);
+          if (!g.members.includes(account)) return problem(404, "UGR007", "指定されたユーザーは、グループのメンバーではありません。");
+          const managers = g.managers.filter((m) => m !== account);
+          const refused = keepsAManager(g, managers);
+          if (refused) return refused;
+          g.members = g.members.filter((m) => m !== account);
+          g.managers = managers;
+          return null;
+        }, Number(accountId)))],
+      ["POST", /^\/api\/v3\/groups\/([^/]+)\/managers$/, secrets(({ params: [id], body }) =>
+        changeGroup(id, (g) => {
+          const account = Number(body.account_id);
+          if (!isActive(account)) return problem(404, "UGR006", "足すユーザーがいないか、無効です。");
+          if (!g.members.includes(account)) g.members = [...g.members, account].sort((a, b) => a - b);
+          if (!g.managers.includes(account)) g.managers = [...g.managers, account].sort((a, b) => a - b);
+          return null;
+        }))],
+      ["DELETE", /^\/api\/v3\/groups\/([^/]+)\/managers\/(\d+)$/, secrets(({ params: [id, accountId] }) =>
+        changeGroup(id, (g) => {
+          const account = Number(accountId);
+          if (!g.managers.includes(account)) return problem(404, "UGR008", "指定されたユーザーは、グループの管理者ではありません。");
+          const managers = g.managers.filter((m) => m !== account);
+          const refused = keepsAManager(g, managers);
+          if (refused) return refused;
+          g.managers = managers;
+          return null;
+        }))],
+      ["POST", /^\/api\/v3\/groups\/([^/]+)\/system-users$/, secrets(({ params: [id], body }) =>
+        changeGroup(id, (g) => {
+          const systemUserId = String(body.system_user_id ?? "");
+          const s = systemUser(systemUserId);
+          if (!s || s.deleted_at) return problem(404, "UGR012", "システムユーザーがいないか、削除されています。");
+          if (this.role !== "admin" && !managers(s).includes(Number(this.claims().id))) {
+            return problem(403, "UGR011", "システムユーザーの管理者でないため、グループに入れられません。");
+          }
+          if (g.system_users.includes(systemUserId)) return null;
+          if (fx.groups.items.some((other) => other.system_users.includes(systemUserId))) {
+            return problem(409, "UGR013", "このシステムユーザーは、ほかのグループに入っています。システムユーザーが入れるグループは 1 つだけです。");
+          }
+          g.system_users = [...g.system_users, systemUserId].sort();
+          return null;
+        }))],
+      ["DELETE", /^\/api\/v3\/groups\/([^/]+)\/system-users\/([^/]+)$/, secrets(({ params: [id, systemUserId] }) => {
+        const s = systemUser(systemUserId);
+        const managesIt = !!s && managers(s).includes(Number(this.claims().id));
+        return changeGroup(id, (g) => {
+          if (!g.system_users.includes(systemUserId)) return problem(404, "UGR014", "このシステムユーザーは、グループに入っていません。");
+          g.system_users = g.system_users.filter((x) => x !== systemUserId);
+          return null;
+        }, managesIt ? "anyone" : undefined);
       })],
 
       // ---- system users ----
