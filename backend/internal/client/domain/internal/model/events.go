@@ -5,15 +5,16 @@ import "github.com/IT-TEPPEN/auth/internal/client/domain/internal/value"
 // Event is a change to an API or an app. A change that leaves everything as it was makes no event.
 type Event interface{ clientEvent() }
 
-// APIRegistered: an administrator registered an API.
+// APIRegistered: an owner of the app, or an administrator, made the app's API.
 type APIRegistered struct {
 	By         value.AccountID
 	API        value.APIID
+	App        value.AppID
 	Identifier value.Identifier
 	Scopes     []value.Scope
 }
 
-// APIChanged: an administrator changed an API. Fields that did not change are the same before and after.
+// APIChanged: an owner of the app, or an administrator, changed its API. Fields that did not change are the same before and after.
 type APIChanged struct {
 	By                                  value.AccountID
 	API                                 value.APIID

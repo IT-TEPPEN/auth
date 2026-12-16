@@ -81,3 +81,24 @@ func TestNewAPINameAndDescription(t *testing.T) {
 		}
 	}
 }
+
+func TestAPIIdentifier(t *testing.T) {
+	for _, tc := range []struct {
+		issuer  string
+		id      APIID
+		schemes Schemes
+		want    string
+	}{
+		{"https://auth.example", RestoreAPIID("api-orders01"), HTTPSOnly, "https://auth.example/apis/api-orders01"},
+		{"https://auth.example/tenant", RestoreAPIID("api-orders01"), HTTPSOnly, "https://auth.example/tenant/apis/api-orders01"},
+		{"https://auth.example", SelfAPIID, HTTPSOnly, "https://auth.example/api"},
+		{"http://localhost:8000", RestoreAPIID("api-orders01"), HTTPOrHTTPS, "http://localhost:8000/apis/api-orders01"},
+	} {
+		if got, err := APIIdentifier(tc.issuer, tc.id, tc.schemes); err != nil || got.String() != tc.want {
+			t.Errorf("APIIdentifier(%q, %s) = %q, %v", tc.issuer, tc.id, got, err)
+		}
+	}
+	if _, err := APIIdentifier("http://localhost:8000", RestoreAPIID("api-orders01"), HTTPSOnly); err == nil {
+		t.Error("http without HTTPOrHTTPS")
+	}
+}

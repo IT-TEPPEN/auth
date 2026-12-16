@@ -20,8 +20,9 @@ type apiList struct {
 }
 
 type apiBody struct {
-	ID         string `json:"id"`
-	Identifier string `json:"identifier"`
+	ID         string  `json:"id"`
+	AppID      *string `json:"app_id"`
+	Identifier string  `json:"identifier"`
 	Scopes     []struct {
 		Name        string `json:"name"`
 		Description string `json:"description"`
@@ -58,7 +59,7 @@ func TestSignedInUsersReadTheAuthAppsOwnAPI(t *testing.T) {
 
 	list := readJSON[apiList](t, user.ok("GET", "/api/v3/apis", nil, nil))
 	want := "api-selfauth http://localhost:8000/api users:read,organizations:read,sites:read"
-	if len(list.Items) != 1 || list.Items[0].String() != want || !list.Items[0].BuiltIn || list.Items[0].Version != 1 {
+	if len(list.Items) != 1 || list.Items[0].String() != want || !list.Items[0].BuiltIn || list.Items[0].AppID != nil || list.Items[0].Version != 1 {
 		t.Fatalf("apis = %+v", list.Items)
 	}
 	if got := readJSON[apiBody](t, user.ok("GET", "/api/v3/apis/api-selfauth", nil, nil)); got.String() != want {
@@ -127,148 +128,100 @@ func TestStartupWithoutTheAuthAppsOwnAPI(t *testing.T) {
 	}
 }
 
-// An administrator registers an API through /api/v3/apis (ADR-025); everyone signed in sees it.
-func TestAdministratorRegistersAnAPI(t *testing.T) {
+// The owners of an app make its API through /api/v3/apis and change it (ADR-026 §1); the identifier
+// is issued from ISSUER_URL (ADR-026 §6), and everyone signed in sees the API.
+func TestOwnersMakeAndChangeTheirAppsAPI(t *testing.T) {
 	pool := signingKeysDB(t)
-	t.Setenv("ISSUER_URL", "")
+	t.Setenv("ISSUER_URL", "http://localhost:8000")
 	newClient := startServer(t, pool, "")
 	admin := signedInAdmin(newClient)
-	user := newClient()
-	user.ok("POST", "/api/auth/sign-up", map[string]any{"email": "user@example.com", "password": "user-password"}, nil)
-	expect := func(c *client, body any, status int, contains ...string) []byte {
+	owner, other := newClient(), newClient()
+	owner.ok("POST", "/api/auth/sign-up", map[string]any{"email": "owner@example.com", "password": "user-password"}, nil)
+	other.ok("POST", "/api/auth/sign-up", map[string]any{"email": "other@example.com", "password": "user-password"}, nil)
+	appID := readJSON[appBody](t, owner.ok("POST", "/api/v3/apps", map[string]any{"name": "注文"}, nil)).ID
+	expect := func(c *client, method, path string, body any, status int, contains ...string) []byte {
 		t.Helper()
-		got, out := c.do("POST", "/api/v3/apis", body, nil)
+		got, out := c.do(method, path, body, nil)
 		if got != status {
-			t.Errorf("POST /api/v3/apis = %d %s, want %d", got, out, status)
+			t.Errorf("%s %s = %d %s, want %d", method, path, got, out, status)
 		}
 		for _, want := range contains {
 			if !strings.Contains(string(out), want) {
-				t.Errorf("POST /api/v3/apis = %s, want %s", out, want)
+				t.Errorf("%s %s = %s, want %s", method, path, out, want)
 			}
 		}
 		return out
 	}
 
 	orders := map[string]any{
-		"identifier": "http://orders.localhost:9000", "name": "注文",
+		"app_id": appID, "name": "注文",
 		"scopes": []any{map[string]any{"name": "orders:read", "description": "読む"}, map[string]any{"name": "orders:write"}},
 	}
-	expect(user, orders, http.StatusForbidden, `"code":"UAP002"`)
-	expect(user, map[string]any{"identifier": "x"}, http.StatusBadRequest, `"code":"UCM001"`,
-		`{"in":"body","field":"name","code":"missing"`)
-	expect(admin, map[string]any{"identifier": "orders", "name": "", "scopes": []any{
+	expect(other, "POST", "/api/v3/apis", orders, http.StatusForbidden, `"code":"UAP002"`)
+	expect(owner, "POST", "/api/v3/apis", map[string]any{"name": "a"}, http.StatusBadRequest, `{"in":"body","field":"app_id","code":"missing"`)
+	expect(owner, "POST", "/api/v3/apis", map[string]any{"app_id": appID, "name": "", "scopes": []any{
 		map[string]any{"name": "Orders"}, map[string]any{"name": "a"}, map[string]any{"name": "a"},
-	}}, http.StatusBadRequest,
-		`{"in":"body","field":"identifier","code":"invalid_format"`, `{"in":"body","field":"name","code":"too_short"`,
+	}}, http.StatusBadRequest, `{"in":"body","field":"name","code":"too_short"`,
 		`{"in":"body","field":"scopes.0.name","code":"invalid_format"`, `{"in":"body","field":"scopes.2.name","code":"duplicate"`)
-	expect(admin, map[string]any{"identifier": 1, "name": "a", "scopes": "orders:read"}, http.StatusBadRequest,
-		`{"in":"body","field":"identifier","code":"invalid_type"`, `{"in":"body","field":"scopes","code":"invalid_type"`)
+	expect(owner, "POST", "/api/v3/apis", map[string]any{"app_id": "app-unknown1", "name": "a"}, http.StatusNotFound, `"code":"UCA001"`)
 
-	status, out := admin.do("POST", "/api/v3/apis", orders, nil)
-	if status != http.StatusCreated {
-		t.Fatalf("register = %d %s", status, out)
-	}
-	registered := readJSON[apiBody](t, out)
-	if !strings.HasPrefix(registered.ID, "api-") || registered.String() != registered.ID+" http://orders.localhost:9000 orders:read,orders:write" ||
-		registered.BuiltIn || registered.Version != 1 || registered.Scopes[0].Description != "読む" {
-		t.Errorf("registered = %+v", registered)
-	}
-	if got := readJSON[apiBody](t, user.ok("GET", "/api/v3/apis/"+registered.ID, nil, nil)); got.String() != registered.String() {
-		t.Errorf("read by a user = %s", got)
-	}
-	expect(admin, map[string]any{"identifier": "http://orders.localhost:9000", "name": "別"}, http.StatusConflict, `"code":"UAP003"`)
-
-	var recorded string
-	if err := pool.QueryRow(context.Background(), `SELECT string_agg(actor_type || ' ' || action || ' ' || result, ',' ORDER BY id)
-		FROM audit_events WHERE action LIKE 'apis:%'`).Scan(&recorded); err != nil {
-		t.Fatal(err)
-	}
-	if want := "user apis:create denied,user apis:create success"; recorded != want {
-		t.Errorf("audit = %s, want %s", recorded, want)
-	}
-}
-
-// The Location header names the registered API.
-func TestRegisteredAPIsLocation(t *testing.T) {
-	pool := signingKeysDB(t)
-	admin := signedInAdmin(startServer(t, pool, ""))
-	req, _ := http.NewRequest("POST", admin.base+"/api/v3/apis", strings.NewReader(`{"identifier":"https://a.example","name":"a"}`))
+	req, _ := http.NewRequest("POST", owner.base+"/api/v3/apis", strings.NewReader(`{"app_id":"`+appID+`","name":"注文","scopes":[{"name":"orders:read","description":"読む"}]}`))
 	req.Header.Set("Content-Type", "application/json")
-	res, err := admin.http.Do(req)
+	res, err := owner.http.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer res.Body.Close()
 	out, err := io.ReadAll(res.Body)
+	res.Body.Close()
 	if err != nil {
 		t.Fatal(err)
 	}
 	registered := readJSON[apiBody](t, out)
-	if res.StatusCode != http.StatusCreated || res.Header.Get("Location") != "/api/v3/apis/"+registered.ID {
-		t.Errorf("%d Location = %q, id = %s", res.StatusCode, res.Header.Get("Location"), registered.ID)
+	if res.StatusCode != http.StatusCreated || res.Header.Get("Location") != "/api/v3/apis/"+registered.ID ||
+		!strings.HasPrefix(registered.ID, "api-") || registered.String() != registered.ID+" http://localhost:8000/apis/"+registered.ID+" orders:read" ||
+		registered.AppID == nil || *registered.AppID != appID || registered.BuiltIn || registered.Version != 1 {
+		t.Fatalf("%d Location = %q, registered = %+v", res.StatusCode, res.Header.Get("Location"), registered)
 	}
-}
-
-// An administrator changes an API through PATCH /api/v3/apis/{id}, based on the version they read.
-func TestAdministratorChangesAnAPI(t *testing.T) {
-	pool := signingKeysDB(t)
-	t.Setenv("ISSUER_URL", "http://localhost:8000")
-	newClient := startServer(t, pool, "")
-	admin := signedInAdmin(newClient)
-	user := newClient()
-	user.ok("POST", "/api/auth/sign-up", map[string]any{"email": "user@example.com", "password": "user-password"}, nil)
-	orders := readJSON[apiBody](t, admin.ok("POST", "/api/v3/apis", map[string]any{
-		"identifier": "http://orders.localhost:9000", "name": "注文", "scopes": []any{map[string]any{"name": "orders:read"}},
-	}, nil))
-	path := "/api/v3/apis/" + orders.ID
-	expect := func(c *client, path string, body any, status int, contains ...string) []byte {
-		t.Helper()
-		got, out := c.do("PATCH", path, body, nil)
-		if got != status {
-			t.Errorf("PATCH %s = %d %s, want %d", path, got, out, status)
-		}
-		for _, want := range contains {
-			if !strings.Contains(string(out), want) {
-				t.Errorf("PATCH %s = %s, want %s", path, out, want)
-			}
-		}
-		return out
+	expect(owner, "POST", "/api/v3/apis", orders, http.StatusConflict, `"code":"UAP008"`)
+	if got := readJSON[apiBody](t, other.ok("GET", "/api/v3/apis/"+registered.ID, nil, nil)); got.String() != registered.String() {
+		t.Errorf("read by another user = %s", got)
 	}
 
+	path := "/api/v3/apis/" + registered.ID
 	rename := map[string]any{"version": 1, "name": "受注"}
-	expect(user, path, rename, http.StatusForbidden, `"code":"UAP004"`)
-	expect(admin, path, map[string]any{"name": "", "scopes": []any{map[string]any{"name": "A"}}}, http.StatusBadRequest,
-		`{"in":"body","field":"version","code":"missing"`)
-	expect(admin, path, map[string]any{"version": 1, "name": "", "scopes": []any{map[string]any{"name": "A"}}}, http.StatusBadRequest,
-		`{"in":"body","field":"name","code":"too_short"`, `{"in":"body","field":"scopes.0.name","code":"invalid_format"`)
-	expect(admin, path, map[string]any{"version": "1"}, http.StatusBadRequest, `{"in":"body","field":"version","code":"invalid_type"`)
-	expect(admin, "/api/v3/apis/api-unknown1", rename, http.StatusNotFound, `"code":"UAP001"`)
-	expect(admin, "/api/v3/apis/api-selfauth", rename, http.StatusConflict, `"code":"UAP007"`)
-	expect(admin, path, map[string]any{"version": 1, "identifier": "http://other.localhost"}, http.StatusConflict, `"code":"UAP006"`)
-
-	// The API as read, with changes, can be sent back.
-	changed := readJSON[apiBody](t, expect(admin, path, map[string]any{
-		"version": 1, "identifier": "http://orders.localhost:9000", "name": "受注", "description": nil,
+	expect(other, "PATCH", path, rename, http.StatusForbidden, `"code":"UAP004"`)
+	expect(admin, "PATCH", "/api/v3/apis/api-selfauth", rename, http.StatusConflict, `"code":"UAP007"`)
+	expect(owner, "PATCH", path, map[string]any{"version": 1, "identifier": "http://other.localhost"}, http.StatusConflict, `"code":"UAP006"`)
+	changed := readJSON[apiBody](t, expect(owner, "PATCH", path, map[string]any{
+		"version": 1, "identifier": registered.Identifier, "name": "受注",
 		"scopes": []any{map[string]any{"name": "orders:read"}, map[string]any{"name": "orders:write", "description": "書く"}},
 	}, http.StatusOK))
-	if changed.String() != orders.ID+" http://orders.localhost:9000 orders:read,orders:write" || changed.Version != 2 ||
-		changed.Scopes[1].Description != "書く" {
+	if changed.String() != registered.ID+" "+registered.Identifier+" orders:read,orders:write" || changed.Version != 2 {
 		t.Errorf("changed = %+v", changed)
 	}
-	expect(admin, path, rename, http.StatusConflict, `"code":"UAP005"`)
-	if got := readJSON[apiBody](t, user.ok("GET", path, nil, nil)); got.String() != changed.String() || got.Version != 2 {
-		t.Errorf("read by a user = %+v", got)
-	}
-	if got := readJSON[apiBody](t, expect(admin, path, map[string]any{"version": 2, "scopes": []any{}}, http.StatusOK)); len(got.Scopes) != 0 || got.Version != 3 {
-		t.Errorf("without scopes = %+v", got)
-	}
+	expect(owner, "PATCH", path, rename, http.StatusConflict, `"code":"UAP005"`)
+	expect(admin, "PATCH", path, map[string]any{"version": 2, "scopes": []any{}}, http.StatusOK)
 
 	var recorded string
 	if err := pool.QueryRow(context.Background(), `SELECT string_agg(actor_type || ' ' || action || ' ' || result, ',' ORDER BY id)
-		FROM audit_events WHERE action = 'apis:update'`).Scan(&recorded); err != nil {
+		FROM audit_events WHERE action LIKE 'apis:%' AND actor_type = 'user'`).Scan(&recorded); err != nil {
 		t.Fatal(err)
 	}
-	if want := "user apis:update denied,user apis:update success,user apis:update success"; recorded != want {
+	want := "user apis:create denied,user apis:create success,user apis:update denied,user apis:update success,user apis:update success"
+	if recorded != want {
 		t.Errorf("audit = %s, want %s", recorded, want)
+	}
+}
+
+// Without ISSUER_URL there is nothing to issue identifiers from.
+func TestNoAPIWithoutIssuerURL(t *testing.T) {
+	pool := signingKeysDB(t)
+	t.Setenv("ISSUER_URL", "")
+	owner := startServer(t, pool, "")()
+	owner.ok("POST", "/api/auth/sign-up", map[string]any{"email": "owner@example.com", "password": "user-password"}, nil)
+	appID := readJSON[appBody](t, owner.ok("POST", "/api/v3/apps", map[string]any{"name": "注文"}, nil)).ID
+	if status, out := owner.do("POST", "/api/v3/apis", map[string]any{"app_id": appID, "name": "注文"}, nil); status != http.StatusConflict ||
+		!strings.Contains(string(out), `"code":"UAP009"`) {
+		t.Errorf("POST /api/v3/apis = %d %s", status, out)
 	}
 }

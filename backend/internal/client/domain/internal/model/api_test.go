@@ -24,39 +24,39 @@ func identifier(t *testing.T, s string) value.Identifier {
 }
 
 func TestNewAPI(t *testing.T) {
-	values, err := value.ValidateAPI(value.APIInput{
-		Identifier: "https://orders.example", Name: "注文", Scopes: []value.ScopeInput{{Name: "orders:read"}},
-	}, value.HTTPSOnly)
+	values, err := value.ValidateAPI(value.APIInput{Name: "注文", Scopes: []value.ScopeInput{{Name: "orders:read"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, by := value.RestoreAPIID("api-orders01"), mustAccount(t, 7)
-	api, err := NewAPI(id, values, by, t0)
+	id, app, ident, by := value.RestoreAPIID("api-orders01"), value.RestoreAppID("app-orders01"), identifier(t, "https://auth.example/apis/api-orders01"), mustAccount(t, 7)
+	api, err := NewAPI(id, app, ident, values, by, t0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if api.ID() != id || api.IsSelf() || api.Identifier() != values.Identifier || api.Name().String() != "注文" ||
+	if api.ID() != id || api.App() != app || api.IsSelf() || api.Identifier() != ident || api.Name().String() != "注文" ||
 		api.Version() != 1 || api.CreatedAt() != t0 || api.UpdatedAt() != t0 || len(api.Scopes()) != 1 {
 		t.Errorf("api = %+v", api)
 	}
 	registered, ok := api.Events()[0].(APIRegistered)
-	if len(api.Events()) != 1 || !ok || registered.By != by || registered.API != id || registered.Identifier != values.Identifier ||
+	if len(api.Events()) != 1 || !ok || registered.By != by || registered.API != id || registered.App != app || registered.Identifier != ident ||
 		!slices.Equal(registered.Scopes, values.Scopes) {
 		t.Errorf("events = %+v", api.Events())
 	}
 
 	for name, tc := range map[string]struct {
-		id     value.APIID
-		values value.APIValues
-		by     value.AccountID
-		want   error
+		id    value.APIID
+		app   value.AppID
+		ident value.Identifier
+		by    value.AccountID
+		want  error
 	}{
-		"no id":         {value.APIID{}, values, by, value.ErrInvalidAPIID},
-		"self id":       {value.SelfAPIID, values, by, ErrDuplicateAPIID},
-		"no identifier": {id, value.APIValues{}, by, ErrMissingIdentifier},
-		"no actor":      {id, values, value.AccountID{}, value.ErrInvalidAccountID},
+		"no id":         {value.APIID{}, app, ident, by, value.ErrInvalidAPIID},
+		"self id":       {value.SelfAPIID, app, ident, by, ErrDuplicateAPIID},
+		"no app":        {id, value.AppID{}, ident, by, value.ErrInvalidAppID},
+		"no identifier": {id, app, value.Identifier{}, by, ErrMissingIdentifier},
+		"no actor":      {id, app, ident, value.AccountID{}, value.ErrInvalidAccountID},
 	} {
-		if _, err := NewAPI(tc.id, tc.values, tc.by, t0); !errors.Is(err, tc.want) {
+		if _, err := NewAPI(tc.id, tc.app, tc.ident, values, tc.by, t0); !errors.Is(err, tc.want) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -176,18 +176,19 @@ func TestKeepSelfRefusals(t *testing.T) {
 func registered(t *testing.T) *API {
 	t.Helper()
 	values, err := value.ValidateAPI(value.APIInput{
-		Identifier: "https://orders.example", Name: "注文", Description: "説明",
+		Name: "注文", Description: "説明",
 		Scopes: []value.ScopeInput{{Name: "orders:read"}, {Name: "orders:write"}},
-	}, value.HTTPSOnly)
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	api, err := NewAPI(value.RestoreAPIID("api-orders01"), values, mustAccount(t, 7), t0)
+	api, err := NewAPI(value.RestoreAPIID("api-orders01"), value.RestoreAppID("app-orders01"),
+		identifier(t, "https://auth.example/apis/api-orders01"), values, mustAccount(t, 7), t0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return RestoreAPI(APISnapshot{
-		ID: api.ID(), Identifier: api.Identifier(), Name: api.Name(), Description: api.Description(),
+		ID: api.ID(), App: api.App(), Identifier: api.Identifier(), Name: api.Name(), Description: api.Description(),
 		Scopes: api.Scopes(), Version: api.Version(), CreatedAt: t0, UpdatedAt: t0,
 	})
 }
@@ -204,7 +205,7 @@ func changeOf(t *testing.T, in value.APIChangeInput) value.APIChange {
 func TestChange(t *testing.T) {
 	api := registered(t)
 	by := mustAccount(t, 9)
-	name, identifier := "受注", "https://orders.example"
+	name, identifier := "受注", "https://auth.example/apis/api-orders01"
 	scopes := []value.ScopeInput{{Name: "orders:read", Description: "読む"}, {Name: "orders:cancel"}}
 	if err := api.Change(by, 1, &identifier, changeOf(t, value.APIChangeInput{Name: &name, Scopes: &scopes}), t1); err != nil {
 		t.Fatal(err)

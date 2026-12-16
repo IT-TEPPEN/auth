@@ -23,27 +23,22 @@ test("an admin signs in, adds an organization and signs out", async ({ page }) =
   await expect(page).toHaveURL(/\/sign-in/);
 });
 
-test("an admin registers an API from the screen, fixing what the server rejects", async ({ page }) => {
+test("the API made for an app shows on the screen with the identifier the server issued", async ({ page }) => {
   await page.goto("/sign-in");
   await page.getByLabel(/メールアドレス|email/i).fill(adminEmail);
   await page.getByLabel(/パスワード|password/i).fill(adminPassword);
   await page.getByRole("button", { name: /サインイン|sign in/i }).click();
   await expect(page).toHaveURL("/");
 
-  const identifier = `https://e2e-${Date.now()}.example.com/api`;
-  await page.goto("/admin/apis");
-  await page.getByRole("button", { name: "API を登録" }).click();
-  const dialog = page.getByRole("dialog", { name: "API を登録" });
-  await dialog.getByLabel(/^識別子/).fill(identifier);
-  await dialog.getByLabel("名前", { exact: true }).fill("e2e");
-  await dialog.getByRole("button", { name: "スコープを足す" }).click();
-  await dialog.getByLabel("スコープ 1 の名前").fill("Read");
-  await dialog.getByRole("button", { name: "登録する" }).click();
-  await expect(dialog.getByRole("listitem").getByText(/^英小文字で始め/)).toBeVisible();
+  const app = await page.request.post("/api/v3/apps", { data: { name: `e2e-${Date.now()}` } });
+  expect(app.status()).toBe(201);
+  const appId = (await app.json()).id;
+  const api = await page.request.post("/api/v3/apis", { data: { app_id: appId, name: "e2e", scopes: [{ name: "read" }] } });
+  expect(api.status()).toBe(201);
+  const { id, identifier } = await api.json();
+  expect(identifier).toBe(`http://localhost:8000/apis/${id}`);
 
-  await dialog.getByLabel("スコープ 1 の名前").fill("read");
-  await dialog.getByRole("button", { name: "登録する" }).click();
-  await expect(dialog).toBeHidden();
+  await page.goto("/admin/apis");
   await expect(page.getByRole("row").filter({ hasText: identifier })).toContainText("read");
 });
 

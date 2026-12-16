@@ -36,26 +36,6 @@ test("an admin reads the audit log and downloads it as CSV", async ({ page }) =>
   expect((await download).suggestedFilename()).toBe("audit-events-mock.csv");
 });
 
-test("an admin registers an API with a scope", async ({ page }) => {
-  await page.goto("/admin?mock-role=admin");
-  await page.getByRole("navigation", { name: "管理者メニュー" }).getByRole("link", { name: "API" }).click();
-  await expect(page.getByText("https://wiki.example.com/api")).toBeVisible();
-
-  await page.getByRole("button", { name: "API を登録" }).click();
-  const dialog = page.getByRole("dialog", { name: "API を登録" });
-  await dialog.getByLabel(/^識別子/).fill("https://chat.example.com/api");
-  await dialog.getByLabel("名前", { exact: true }).fill("チャット");
-  await dialog.getByRole("button", { name: "スコープを足す" }).click();
-  await dialog.getByLabel("スコープ 1 の名前").fill("Messages");
-  await dialog.getByRole("button", { name: "登録する" }).click();
-  await expect(dialog.getByText(/^英小文字で始め/)).toBeVisible();
-
-  await dialog.getByLabel("スコープ 1 の名前").fill("messages:read");
-  await dialog.getByRole("button", { name: "登録する" }).click();
-  await expect(dialog).toBeHidden();
-  await expect(page.getByRole("row").filter({ hasText: "https://chat.example.com/api" })).toContainText("messages:read");
-});
-
 test("an admin deactivates a user and finds them in the deactivated list", async ({ page }) => {
   page.on("dialog", (dialog) => dialog.accept());
   await page.goto("/admin/users?mock-role=admin");

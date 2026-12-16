@@ -19,16 +19,18 @@ type APIsUsecases struct {
 	ChangeAPIUsecase   *app.ChangeAPIUsecase
 }
 
-// APIsHandler serves the registered APIs under /api/v3/apis (ADR-025 §6).
+// APIsHandler serves the APIs under /api/v3/apis (ADR-025 §6, ADR-026 §1).
 type APIsHandler struct {
 	usecases      APIsUsecases
 	requireSignIn gin.HandlerFunc
+	issuerURL     string
 	schemes       domain.Schemes
 }
 
-// schemes is domain.HTTPOrHTTPS in development, else domain.HTTPSOnly.
-func NewAPIsHandler(usecases APIsUsecases, requireSignIn gin.HandlerFunc, schemes domain.Schemes) *APIsHandler {
-	return &APIsHandler{usecases: usecases, requireSignIn: requireSignIn, schemes: schemes}
+// issuerURL is ISSUER_URL (empty when not set), which identifiers are issued from; schemes is
+// domain.HTTPOrHTTPS where http URLs are allowed, else domain.HTTPSOnly.
+func NewAPIsHandler(usecases APIsUsecases, requireSignIn gin.HandlerFunc, issuerURL string, schemes domain.Schemes) *APIsHandler {
+	return &APIsHandler{usecases: usecases, requireSignIn: requireSignIn, issuerURL: issuerURL, schemes: schemes}
 }
 
 func (h *APIsHandler) RegisterV3(v3 *gin.RouterGroup) {
@@ -66,8 +68,8 @@ func (h *APIsHandler) registerAPI(c *gin.Context) {
 	if !ok {
 		return
 	}
+	appID := body.String("app_id", true)
 	in := domain.APIInput{
-		Identifier:  body.String("identifier", true),
 		Name:        body.String("name", true),
 		Description: body.String("description", false),
 	}
@@ -77,7 +79,9 @@ func (h *APIsHandler) registerAPI(c *gin.Context) {
 	if body.Answered(c) {
 		return
 	}
-	output, err := h.usecases.RegisterAPIUsecase.Run(c, app.RegisterAPIInput{Actor: httpx.PrincipalOf(c), API: in, Schemes: h.schemes})
+	output, err := h.usecases.RegisterAPIUsecase.Run(c, app.RegisterAPIInput{
+		Actor: httpx.PrincipalOf(c), AppID: appID, API: in, IssuerURL: h.issuerURL, Schemes: h.schemes,
+	})
 	if err != nil {
 		errmap.Write(c, err)
 		return
@@ -126,8 +130,13 @@ func apiBody(api *domain.API) gin.H {
 	for _, scope := range api.Scopes() {
 		scopes = append(scopes, gin.H{"name": scope.Name().String(), "description": scope.Description().String()})
 	}
+	var appID any // null for the auth app's own API
+	if !api.IsSelf() {
+		appID = api.App().String()
+	}
 	return gin.H{
 		"id":          api.ID().String(),
+		"app_id":      appID,
 		"identifier":  api.Identifier().String(),
 		"name":        api.Name().String(),
 		"description": api.Description().String(),

@@ -18,7 +18,7 @@ type APIRepository interface {
 	Find(ctx context.Context, id value.APIID) (*model.API, error)
 	// Create and Update store the API's events with it, in the audit log. They return
 	// model.ErrDuplicateIdentifier if another API has the identifier; Create returns
-	// model.ErrDuplicateAPIID if another API has the ID.
+	// model.ErrDuplicateAPIID if another API has the ID, and model.ErrAppHasAPI if the app has one.
 	Create(ctx context.Context, api *model.API) error
 	// Update saves what change did, or nothing if change returns an error (Update returns it). It
 	// returns model.ErrAPINotFound without calling change if the API does not exist. Updates of one

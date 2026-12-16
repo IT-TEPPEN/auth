@@ -34,7 +34,7 @@ func AuditEventOf(event domain.Event) (audit.Event, error) {
 	case domain.APIRegistered:
 		return audit.Event{
 			Actor: audit.UserActor(e.By.Int64()), Action: actionCreateAPI, Target: apiTarget(e.API), Result: audit.Success,
-			Details: map[string]any{"identifier": e.Identifier.String(), "scopes": domain.ScopeNames(e.Scopes)},
+			Details: map[string]any{"app_id": e.App.String(), "identifier": e.Identifier.String(), "scopes": domain.ScopeNames(e.Scopes)},
 		}, nil
 	case domain.APIChanged:
 		// Only what changed; scopes by their names, as they appear in tokens.

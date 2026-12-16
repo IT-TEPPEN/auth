@@ -4,10 +4,12 @@ import "errors"
 
 // httpapi maps these errors to HTTP responses.
 var (
-	ErrNotAllowedRegisterAPI = errors.New("API を登録する権限がありません")
-	ErrNotAllowedChangeAPI   = errors.New("API を変える権限がありません")
-	ErrNotAllowedReadApp     = errors.New("アプリを見る権限がありません")
-	ErrNotAllowedChangeApp   = errors.New("アプリを変える権限がありません")
+	ErrNotAllowedRegisterAPI = errors.New("このアプリに API を作る権限がありません")
+	ErrNotAllowedChangeAPI   = errors.New("この API を変える権限がありません")
+	// ErrNoIssuerURL: identifiers are issued from ISSUER_URL (ADR-026 §6), which is not set.
+	ErrNoIssuerURL         = errors.New("ISSUER_URL がないため、API の識別子を払い出せません")
+	ErrNotAllowedReadApp   = errors.New("アプリを見る権限がありません")
+	ErrNotAllowedChangeApp = errors.New("アプリを変える権限がありません")
 	// ErrAccountNotFound: the account to make an owner does not exist or is deactivated.
 	ErrAccountNotFound = errors.New("足すユーザーがいないか、無効です")
 	// ErrNoActiveOwnerLeft: the change would leave only deactivated owners (ADR-026 §1, ADR-013).
