@@ -153,6 +153,12 @@ test("the user icon opens and closes the account menu", async ({ page }) => {
   await expect(menu).toBeVisible();
   await page.getByRole("button", { name: "アカウントメニュー" }).click();
   await expect(menu).toBeHidden();
+
+  // choosing a page closes it
+  await page.getByRole("button", { name: "アカウントメニュー" }).click();
+  await page.getByRole("link", { name: "セッション管理" }).click();
+  await expect(page).toHaveURL("/management-session");
+  await expect(menu).toBeHidden();
 });
 
 test("the header has no link to the developer menu yet", async ({ page }) => {
