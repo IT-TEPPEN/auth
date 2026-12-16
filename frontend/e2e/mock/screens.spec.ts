@@ -167,3 +167,18 @@ test("the header has no link to the developer menu yet", async ({ page }) => {
 
   await expect(page.getByText("Developer", { exact: true })).toHaveCount(0);
 });
+
+test("a user opens their groups from the account menu and makes one", async ({ page }) => {
+  await page.goto("/?mock-role=user");
+  await page.getByRole("button", { name: "アカウントメニュー" }).click();
+  await page.getByRole("link", { name: "グループ" }).click();
+  await page.getByRole("link", { name: /営業部の共有/ }).click();
+  await expect(page.getByRole("list", { name: "メンバー" })).toContainText("佐藤 花子（sato@example.com）");
+
+  await page.getByRole("button", { name: "グループを作る" }).click();
+  const form = page.getByRole("form", { name: "グループの作成" });
+  await form.getByLabel("名前").fill("経理の共有");
+  await form.getByRole("button", { name: "作成する" }).click();
+  await expect(page.getByRole("heading", { name: "経理の共有" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "メンバー" })).toContainText("山田 太郎（yamada@example.com）");
+});

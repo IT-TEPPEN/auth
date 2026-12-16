@@ -1,13 +1,11 @@
 import { useSystemUserUsecase } from "@/di/usecase-context";
 import { SystemUser } from "@/domain/system-user/entity";
+import { useAccountLabel, userLabel as label } from "@/features/users/account-label";
 import { useSWRUsers } from "@/features/users/requests";
-import { TResponseUserInfo } from "@/features/users/types/response-types";
 import { useState } from "react";
 
-const label = (u: TResponseUserInfo) => (u.name ? `${u.name}（${u.email}）` : u.email);
-
-// The users list has active users only, so a manager missing from it is deactivated or deleted
-// (ADR-013): such a manager is shown by ID and does not count as an active manager.
+// A manager missing from the users list is deactivated or deleted and does not count as an
+// active manager (ADR-013).
 export function P_SystemUser_ManagerList(props: {
   systemUser: SystemUser;
   mutate: () => void;
@@ -17,11 +15,8 @@ export function P_SystemUser_ManagerList(props: {
   const users = useSWRUsers();
   const [selected, setSelected] = useState("");
 
+  const managerLabel = useAccountLabel();
   const byId = new Map((users.data ?? []).map((u) => [u.id, u]));
-  const managerLabel = (id: number) => {
-    const u = byId.get(id);
-    return u ? label(u) : `ユーザー ID ${id}（無効か削除済み）`;
-  };
   const candidates = (users.data ?? []).filter(
     (u) => !systemUser.isManagedBy(u.id)
   );

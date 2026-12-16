@@ -9,6 +9,23 @@ import {
   P_Share_IsOpenWindow,
 } from "@/presentation/share/provider";
 import { P_Page_Link } from "@/presentation/page/component";
+import { useSWRGroups } from "@/features/groups/requests";
+
+// Groups are shown only where the server offers them (SECRETS_ENABLED): the list answers there.
+function AccountMenu() {
+  const groups = useSWRGroups();
+  return (
+    <UP_MenuCard
+      head={<P_Authentication_Greet />}
+      menus={[
+        { name: "ユーザ情報更新", pageId: "User/UpdateUserInfo" },
+        { name: "パスワード変更", pageId: "User/UpdatePassword" },
+        { name: "セッション管理", pageId: "User/ManagementSession" },
+        ...(groups.data ? [{ name: "グループ", pageId: "User/Groups" } as const] : []),
+      ]}
+    />
+  );
+}
 
 export default function F_Site_Header() {
   return (
@@ -34,14 +51,7 @@ export default function F_Site_Header() {
 
         <P_Share_IsOpenWindow>
           <div className="absolute right-0 z-30 pt-2 pr-4">
-            <UP_MenuCard
-              head={<P_Authentication_Greet />}
-              menus={[
-                { name: "ユーザ情報更新", pageId: "User/UpdateUserInfo" },
-                { name: "パスワード変更", pageId: "User/UpdatePassword" },
-                { name: "セッション管理", pageId: "User/ManagementSession" },
-              ]}
-            />
+            <AccountMenu />
           </div>
         </P_Share_IsOpenWindow>
       </div>

@@ -6,7 +6,8 @@ import { P_SystemUser_GenerateAccessKeyForm } from "./access-key-generate-form";
 import { P_SystemUser_ApplicationUrlList } from "./application-url-list";
 import { P_SystemUser_ManagerList } from "./manager-list";
 import { P_SystemUser_ActiveButton } from "./system-user-active-button";
-import { P_SystemUser_Section, P_SystemUser_StatusBadge } from "./badges";
+import { UI_Card_Section } from "@/ui/card";
+import { P_SystemUser_StatusBadge } from "./badges";
 
 // Everything about one system user is on one screen; issuing an access key opens in place.
 export function P_SystemUser_Detail(props: { systemUser: SystemUser; mutate: () => void }) {
@@ -57,7 +58,7 @@ export function P_SystemUser_Detail(props: { systemUser: SystemUser; mutate: () 
         </p>
       )}
 
-      <P_SystemUser_Section
+      <UI_Card_Section
         title="アクセスキー"
         description="アプリがトークンを取るときに使います。キーの値は発行したときに一度だけ表示します。"
         action={
@@ -85,22 +86,22 @@ export function P_SystemUser_Detail(props: { systemUser: SystemUser; mutate: () 
           </div>
         )}
         <P_AccessKey_List systemUser={systemUser} mutate={props.mutate} />
-      </P_SystemUser_Section>
+      </UI_Card_Section>
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <P_SystemUser_Section
+        <UI_Card_Section
           title="利用アプリケーションURL"
           description="このシステムユーザーがトークンを使うアプリです。"
         >
           <P_SystemUser_ApplicationUrlList systemUser={systemUser} mutate={props.mutate} />
-        </P_SystemUser_Section>
+        </UI_Card_Section>
 
-        <P_SystemUser_Section
+        <UI_Card_Section
           title="管理者"
           description="このシステムユーザーを変更できる人です。有効な管理者が 1 人もいなくなるようには外せません。"
         >
           <P_SystemUser_ManagerList systemUser={systemUser} mutate={props.mutate} />
-        </P_SystemUser_Section>
+        </UI_Card_Section>
       </div>
     </div>
   );
