@@ -15,9 +15,10 @@ type (
 	AppsUsecases = handler.AppsUsecases
 )
 
-// schemes is domain.HTTPOrHTTPS in development, else domain.HTTPSOnly.
-func NewAPIsHandler(usecases APIsUsecases, requireSignIn gin.HandlerFunc, schemes domain.Schemes) *APIsHandler {
-	return handler.NewAPIsHandler(usecases, requireSignIn, schemes)
+// issuerURL is ISSUER_URL (empty when not set); schemes is domain.HTTPOrHTTPS where http URLs are
+// allowed, else domain.HTTPSOnly.
+func NewAPIsHandler(usecases APIsUsecases, requireSignIn gin.HandlerFunc, issuerURL string, schemes domain.Schemes) *APIsHandler {
+	return handler.NewAPIsHandler(usecases, requireSignIn, issuerURL, schemes)
 }
 
 func NewAppsHandler(usecases AppsUsecases, requireSignIn gin.HandlerFunc) *AppsHandler {

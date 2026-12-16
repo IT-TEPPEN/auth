@@ -130,8 +130,8 @@
         }
       },
       "post": {
-        "summary": "API（トークンの受け手）を登録する（管理者だけ）",
-        "description": "識別子は登録したあと変えられない（ADR-025 の 2）。入力の誤りは、権限より先に、まとめて 400（UCM001）で返す。管理者でなければ 403（UAP002）、同じ識別子の API があれば 409（UAP003）。監査ログに apis:create を残す。",
+        "summary": "アプリの API（トークンの受け手）を作る",
+        "description": "アプリの持ち主と、管理者権限を持つユーザーが作れる（ADR-026 の 1）。1 つのアプリに API は 1 つ。識別子は ISSUER_URL から払い出す（<ISSUER_URL>/apis/<API の ID>。ADR-026 の 6）。入力の誤りは、まとめて 400（UCM001）で先に返す。知らないアプリは 404（UCA001）、権限がなければ 403（UAP002）、アプリにもう API があれば 409（UAP008）、ISSUER_URL が設定されていなければ 409（UAP009）。監査ログに apis:create を残す。",
         "operationId": "registerAPI",
         "tags": ["apis"],
         "requestBody": {
@@ -146,6 +146,7 @@
           "400": {"$ref": "#/components/responses/Problem"},
           "401": {"$ref": "#/components/responses/Problem"},
           "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
           "409": {"$ref": "#/components/responses/Problem"}
         }
       }
@@ -167,8 +168,8 @@
         }
       },
       "patch": {
-        "summary": "API（トークンの受け手）を変える（管理者だけ）",
-        "description": "送った項目だけを変える。scopes は丸ごと置き換える（足す・説明を変える・外す）。version は読んだときの値で、そのあとほかの操作で変わっていれば 409（UAP005）。identifier は送らなくてよく、送るなら今と同じ値（違えば 409（UAP006）。識別子は変えられない）。認証アプリ自身の API は 409（UAP007）。入力の誤りは、権限より先に、まとめて 400（UCM001）。管理者でなければ 403（UAP004）、知らない ID は 404（UAP001）。何も変わらなければ、版は上がらず、監査ログにも残さない。変わったら監査ログに apis:update を残す。",
+        "summary": "API（トークンの受け手）を変える",
+        "description": "API を持つアプリの持ち主と、管理者権限を持つユーザーが変えられる（ADR-026 の 1）。送った項目だけを変える。scopes は丸ごと置き換える（足す・説明を変える・外す）。version は読んだときの値で、そのあとほかの操作で変わっていれば 409（UAP005）。identifier は送らなくてよく、送るなら今と同じ値（違えば 409（UAP006）。識別子は変えられない）。認証アプリ自身の API は 409（UAP007）。入力の誤りは、権限より先に、まとめて 400（UCM001）。権限がなければ 403（UAP004）、知らない ID は 404（UAP001）。何も変わらなければ、版は上がらず、監査ログにも残さない。変わったら監査ログに apis:update を残す。",
         "operationId": "changeAPI",
         "tags": ["apis"],
         "parameters": [{"name": "id", "in": "path", "required": true, "description": "API の ID", "schema": {"type": "string"}}],
@@ -599,11 +600,12 @@
       },
       "API": {
         "type": "object",
-        "description": "項目の決まりは ADR-025",
-        "required": ["id", "identifier", "name", "description", "scopes", "built_in", "version", "created_at", "updated_at"],
+        "description": "項目の決まりは ADR-025・ADR-026",
+        "required": ["id", "app_id", "identifier", "name", "description", "scopes", "built_in", "version", "created_at", "updated_at"],
         "properties": {
           "id": {"type": "string", "description": "API の ID。トークンには入らない"},
-          "identifier": {"type": "string", "description": "トークンの aud に入る値。登録したあとは変わらない"},
+          "app_id": {"type": ["string", "null"], "description": "API を持つアプリの ID。認証アプリ自身の API は null"},
+          "identifier": {"type": "string", "description": "トークンの aud に入る値。ISSUER_URL から払い出す（ADR-026 の 6）。人は変えられない"},
           "name": {"type": "string"},
           "description": {"type": "string", "description": "なければ空の文字列"},
           "scopes": {"type": "array", "description": "登録した順", "items": {"$ref": "#/components/schemas/Scope"}},
@@ -615,9 +617,9 @@
       },
       "NewAPI": {
         "type": "object",
-        "required": ["identifier", "name"],
+        "required": ["app_id", "name"],
         "properties": {
-          "identifier": {"type": "string", "maxLength": 200, "description": "トークンの aud に入る値。https の URL（APP_ENV=development か ALLOW_HTTP_URLS=true なら http も可）。ホスト名を含み、クエリ・フラグメント・末尾の / は付けない"},
+          "app_id": {"type": "string", "description": "API を持たせるアプリの ID"},
           "name": {"type": "string", "minLength": 1, "maxLength": 64},
           "description": {"type": ["string", "null"], "maxLength": 200},
           "scopes": {"type": ["array", "null"], "maxItems": 100, "description": "名前は重ならないこと", "items": {"$ref": "#/components/schemas/NewScope"}}

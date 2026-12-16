@@ -4,11 +4,9 @@ import (
 	clientapp "github.com/IT-TEPPEN/auth/internal/client/app"
 	clienthttp "github.com/IT-TEPPEN/auth/internal/client/httpapi"
 	clientinfra "github.com/IT-TEPPEN/auth/internal/client/infra"
-	"github.com/IT-TEPPEN/auth/internal/platform/database"
 )
 
-func newAppsUsecases(db *database.DB, auditLog clientinfra.AuditLogWriter, accounts clientapp.AccountStatusPort) clienthttp.AppsUsecases {
-	apps := clientinfra.NewPostgresAppRepository(db, auditLog)
+func newAppsUsecases(apps *clientinfra.PostgresAppRepository, accounts clientapp.AccountStatusPort) clienthttp.AppsUsecases {
 	return clienthttp.AppsUsecases{
 		ListAppsUsecase:    clientapp.NewListAppsUsecase(clientapp.ListAppsDeps{AppRepository: apps}),
 		GetAppUsecase:      clientapp.NewGetAppUsecase(clientapp.GetAppDeps{AppRepository: apps}),

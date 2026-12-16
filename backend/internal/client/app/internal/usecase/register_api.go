@@ -10,20 +10,25 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 )
 
-// RegisterAPIUsecase: an administrator registers an API that receives tokens (POST /api/v3/apis,
-// ADR-025). Input errors are answered before the permission, like the other use cases.
+// RegisterAPIUsecase: an owner of an app, or an administrator, makes the app's API (POST
+// /api/v3/apis, ADR-026 §1). The identifier is issued from ISSUER_URL (ADR-026 §6). Input errors
+// are answered before the permission, like the other use cases.
 type RegisterAPIUsecase struct{ deps RegisterAPIDeps }
 
 type RegisterAPIDeps struct {
 	APIRepository domain.APIRepository
+	AppRepository domain.AppRepository
 	// Now defaults to time.Now; tests replace it.
 	Now func() time.Time
 }
 
 type RegisterAPIInput struct {
 	Actor principal.Principal
+	AppID string
 	API   domain.APIInput
-	// Schemes is domain.HTTPOrHTTPS in development, else domain.HTTPSOnly.
+	// IssuerURL is ISSUER_URL; empty when it is not set.
+	IssuerURL string
+	// Schemes is domain.HTTPOrHTTPS where http URLs are allowed, else domain.HTTPSOnly.
 	Schemes domain.Schemes
 }
 
@@ -40,12 +45,26 @@ func NewRegisterAPIUsecase(deps RegisterAPIDeps) *RegisterAPIUsecase {
 
 func (u *RegisterAPIUsecase) Run(ctx context.Context, in RegisterAPIInput) (_ RegisterAPIOutput, err error) {
 	defer derrors.Wrap(&err, "client.RegisterAPIUsecase.Run")
-	values, err := domain.ValidateAPI(in.API, in.Schemes)
+	values, err := domain.ValidateAPI(in.API)
 	if err != nil {
 		return RegisterAPIOutput{}, err
 	}
-	if !in.Actor.IsAdmin() {
-		return RegisterAPIOutput{}, audit.Deny(ErrNotAllowedRegisterAPI, actionCreateAPI, nil)
+	appID, err := domain.NewAppID(in.AppID)
+	if err != nil {
+		return RegisterAPIOutput{}, domain.ErrAppNotFound
+	}
+	app, err := u.deps.AppRepository.Find(ctx, appID)
+	if err != nil {
+		return RegisterAPIOutput{}, err
+	}
+	if app == nil {
+		return RegisterAPIOutput{}, domain.ErrAppNotFound
+	}
+	if !isOwnerOrAdmin(in.Actor, app) {
+		return RegisterAPIOutput{}, audit.DenyWith(ErrNotAllowedRegisterAPI, actionCreateAPI, nil, map[string]any{"app_id": appID.String()})
+	}
+	if in.IssuerURL == "" {
+		return RegisterAPIOutput{}, ErrNoIssuerURL
 	}
 	by, err := domain.NewAccountID(in.Actor.AccountID())
 	if err != nil {
@@ -55,7 +74,11 @@ func (u *RegisterAPIUsecase) Run(ctx context.Context, in RegisterAPIInput) (_ Re
 	if err != nil {
 		return RegisterAPIOutput{}, err
 	}
-	api, err := domain.NewAPI(id, values, by, u.deps.Now())
+	identifier, err := domain.APIIdentifier(in.IssuerURL, id, in.Schemes)
+	if err != nil {
+		return RegisterAPIOutput{}, err
+	}
+	api, err := domain.NewAPI(id, appID, identifier, values, by, u.deps.Now())
 	if err != nil {
 		return RegisterAPIOutput{}, err
 	}

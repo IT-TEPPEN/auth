@@ -59,8 +59,8 @@ var (
 	HTTPOrHTTPS = Schemes{http: true}
 )
 
-// Identifier is the aud of the tokens for the API (ADR-025 §2). Receivers compare it as a string,
-// so it is never changed once registered.
+// Identifier is the aud of the tokens for the API (ADR-025 §2). Receivers compare it as a string;
+// it changes only with ISSUER_URL (ADR-026 §6).
 type Identifier struct{ value string }
 
 // IdentifierMaxLength keeps the aud of a token short.
@@ -81,6 +81,15 @@ func NewIdentifier(s string, schemes Schemes) (Identifier, error) {
 		return Identifier{}, &Violation{Kind: KindInvalidFormat}
 	}
 	return Identifier{value: s}, nil
+}
+
+// APIIdentifier issues the identifier of an API from ISSUER_URL (ADR-026 §6): <ISSUER_URL>/apis/<ID>,
+// and <ISSUER_URL>/api for the auth app's own API. issuerURL has no trailing slash.
+func APIIdentifier(issuerURL string, id APIID, schemes Schemes) (Identifier, error) {
+	if id == SelfAPIID {
+		return NewIdentifier(issuerURL+"/api", schemes)
+	}
+	return NewIdentifier(issuerURL+"/apis/"+id.String(), schemes)
 }
 
 // Restore... skips validation; only this context's domain and infra may call it (checked by archtest).

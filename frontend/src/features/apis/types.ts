@@ -1,8 +1,10 @@
-// GET /api/v3/apis (ADR-025). The identifier is the aud of the tokens for the API.
+// GET /api/v3/apis (ADR-025, ADR-026). The identifier is the aud of the tokens for the API.
 export type TApiScope = { name: string; description: string };
 
 export type TApi = {
   id: string;
+  // The app the API belongs to; null for the auth app's own API.
+  app_id: string | null;
   identifier: string;
   name: string;
   description: string;
@@ -12,12 +14,4 @@ export type TApi = {
   version: number;
   created_at: string;
   updated_at: string;
-};
-
-// The body of POST /api/v3/apis.
-export type TRegisterApi = {
-  identifier: string;
-  name: string;
-  description: string;
-  scopes: TApiScope[];
 };

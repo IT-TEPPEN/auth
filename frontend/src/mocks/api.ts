@@ -22,36 +22,6 @@ const problem = (status: number, code: string, detail: string): MockResponse => 
   body: { type: "about:blank", title: "", status, code, detail, request_id: "mock-request" },
   headers: { "Content-Type": "application/problem+json" },
 });
-// Input errors of /api/v3: 400 UCM001 with one entry per invalid field.
-type InputError = { field: string; code: string; message: string };
-const inputProblem = (errors: InputError[]): MockResponse | null => {
-  if (!errors.length) return null;
-  const res = problem(400, "UCM001", "入力に誤りがあります。");
-  return { ...res, body: { ...(res.body as Json), errors: errors.map((e) => ({ in: "body", ...e })) } };
-};
-const required = (field: string): InputError => ({ field, code: "too_short", message: "入力してください。" });
-// The checks of POST /api/v3/apis that a person can get wrong from the form (ADR-025 §2-3).
-const apiInputErrors = (body: Json): MockResponse | null => {
-  const errors: InputError[] = [];
-  const identifier = String(body.identifier ?? "");
-  if (!identifier) errors.push(required("identifier"));
-  else if (!/^https:\/\/[^/?#@\s]+(\/[^?#\s]*[^/?#\s])?$/.test(identifier)) {
-    errors.push({ field: "identifier", code: "invalid_format",
-      message: "https の URL（ホスト名を含み、クエリ・フラグメント・末尾の / なし）にしてください。http は、設定で許したときだけ使えます。" });
-  }
-  if (!String(body.name ?? "").trim()) errors.push(required("name"));
-  const seen = new Set<string>();
-  ((body.scopes as Json[] | undefined) ?? []).forEach((scope, i) => {
-    const field = `scopes.${i}.name`;
-    const name = String(scope.name ?? "");
-    if (!name) errors.push(required(field));
-    else if (!/^[a-z][a-z0-9_.:-]*$/.test(name)) {
-      errors.push({ field, code: "invalid_format", message: "英小文字で始め、英小文字・数字・_ . - : だけにしてください。" });
-    } else if (seen.has(name)) errors.push({ field, code: "duplicate", message: "同じ名前のスコープがあります。" });
-    seen.add(name);
-  });
-  return inputProblem(errors);
-};
 // Validation errors in the API's shape (400, one entry per invalid field, Japanese message).
 type FieldError = { msg: string; name: string; type: string };
 const tooShort = (name: string, min: number): FieldError => ({ msg: `${min}文字以上で入力してください。`, name, type: "string_too_short" });
@@ -320,19 +290,8 @@ export class MockApi {
           headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="audit-events-mock.csv"' } };
       })],
 
-      // ---- APIs (ADR-025): anyone signed in reads them, only admins register ----
+      // ---- APIs (ADR-025, ADR-026): anyone signed in reads them ----
       ["GET", /^\/api\/v3\/apis$/, auth(() => ok(fx.apis))],
-      ["POST", /^\/api\/v3\/apis$/, auth(({ body }) => {
-        const bad = apiInputErrors(body);
-        if (bad) return bad;
-        if (this.role !== "admin") return problem(403, "UAP002", "API を登録する権限がありません。");
-        if (fx.apis.items.some((a) => a.identifier === body.identifier)) return problem(409, "UAP003", "同じ識別子の API がすでにあります。");
-        const api = { id: `api-mock${++this.nextId}`, identifier: String(body.identifier), name: String(body.name),
-          description: String(body.description ?? ""), built_in: false, version: 1, created_at: now(), updated_at: now(),
-          scopes: ((body.scopes as Json[] | undefined) ?? []).map((x) => ({ name: String(x.name), description: String(x.description ?? "") })) };
-        fx.apis.items.push(api);
-        return { ...ok(api, 201), headers: { Location: `/api/v3/apis/${api.id}` } };
-      })],
 
       // ---- system users ----
       ["GET", /^\/api\/v2\/system-users$/, auth(() => ok(fx.systemUsers))],

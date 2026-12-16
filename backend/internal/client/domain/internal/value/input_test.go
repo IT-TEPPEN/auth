@@ -21,30 +21,30 @@ func violations(err error) string {
 
 func TestValidateAPI(t *testing.T) {
 	values, err := ValidateAPI(APIInput{
-		Identifier: "https://orders.example", Name: "注文", Description: "注文の API",
+		Name: "注文", Description: "注文の API",
 		Scopes: []ScopeInput{{Name: "orders:read", Description: "読む"}, {Name: "orders:write"}},
-	}, HTTPSOnly)
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if values.Identifier.String() != "https://orders.example" || values.Name.String() != "注文" || values.Description.String() != "注文の API" ||
+	if values.Name.String() != "注文" || values.Description.String() != "注文の API" ||
 		strings.Join(ScopeNames(values.Scopes), ",") != "orders:read,orders:write" || values.Scopes[0].Description().String() != "読む" {
 		t.Errorf("values = %+v", values)
 	}
-	if values, err := ValidateAPI(APIInput{Identifier: "https://a.example", Name: "a"}, HTTPSOnly); err != nil || len(values.Scopes) != 0 {
+	if values, err := ValidateAPI(APIInput{Name: "a"}); err != nil || len(values.Scopes) != 0 {
 		t.Errorf("no scopes: %+v, %v", values, err)
 	}
 }
 
 func TestValidateAPIReportsEveryViolation(t *testing.T) {
 	_, err := ValidateAPI(APIInput{
-		Identifier: "http://orders.example", Name: "", Description: strings.Repeat("a", 201),
+		Name: "", Description: strings.Repeat("a", 201),
 		Scopes: []ScopeInput{
 			{Name: "orders:read"}, {Name: "Orders"}, {Name: "orders:read", Description: strings.Repeat("a", 201)},
 			{Name: strings.Repeat("a", 65)},
 		},
-	}, HTTPSOnly)
-	want := "identifier=invalid_format/0/0 name=too_short/1/0 description=too_long/0/200 scopes.1.name=invalid_format/0/0 " +
+	})
+	want := "name=too_short/1/0 description=too_long/0/200 scopes.1.name=invalid_format/0/0 " +
 		"scopes.2.name=duplicate/0/0 scopes.2.description=too_long/0/200 scopes.3.name=too_long/0/64"
 	if got := violations(err); got != want {
 		t.Errorf("violations = %s\nwant %s", got, want)
@@ -54,15 +54,12 @@ func TestValidateAPIReportsEveryViolation(t *testing.T) {
 	for i := range many {
 		many[i] = ScopeInput{Name: fmt.Sprintf("s%d", i)}
 	}
-	_, err = ValidateAPI(APIInput{Identifier: "https://a.example", Name: "a", Scopes: many}, HTTPSOnly)
+	_, err = ValidateAPI(APIInput{Name: "a", Scopes: many})
 	if got := violations(err); got != "scopes=too_long/0/100" {
 		t.Errorf("too many scopes: %s", got)
 	}
-	if _, err := ValidateAPI(APIInput{Identifier: "https://a.example", Name: "a", Scopes: many[:MaxScopes]}, HTTPSOnly); err != nil {
+	if _, err := ValidateAPI(APIInput{Name: "a", Scopes: many[:MaxScopes]}); err != nil {
 		t.Errorf("%d scopes: %v", MaxScopes, err)
-	}
-	if _, err := ValidateAPI(APIInput{Identifier: "http://a.example", Name: "a"}, HTTPOrHTTPS); err != nil {
-		t.Errorf("http in development: %v", err)
 	}
 }
 

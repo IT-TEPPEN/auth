@@ -207,12 +207,13 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	}
 
 	apis := clientinfra.NewPostgresAPIRepository(db, auditLog)
+	apps := clientinfra.NewPostgresAppRepository(db, auditLog)
 	keepSelfAPI(ctx, cfg, clientapp.NewKeepSelfAPIUsecase(clientapp.KeepSelfAPIDeps{APIRepository: apis}))
 	apisHTTPUsecases := clienthttp.APIsUsecases{
 		ListAPIsUsecase:    clientapp.NewListAPIsUsecase(clientapp.ListAPIsDeps{APIRepository: apis}),
 		GetAPIUsecase:      clientapp.NewGetAPIUsecase(clientapp.GetAPIDeps{APIRepository: apis}),
-		RegisterAPIUsecase: clientapp.NewRegisterAPIUsecase(clientapp.RegisterAPIDeps{APIRepository: apis}),
-		ChangeAPIUsecase:   clientapp.NewChangeAPIUsecase(clientapp.ChangeAPIDeps{APIRepository: apis}),
+		RegisterAPIUsecase: clientapp.NewRegisterAPIUsecase(clientapp.RegisterAPIDeps{APIRepository: apis, AppRepository: apps}),
+		ChangeAPIUsecase:   clientapp.NewChangeAPIUsecase(clientapp.ChangeAPIDeps{APIRepository: apis, AppRepository: apps}),
 	}
 
 	return newRouter(cfg, services{
@@ -220,7 +221,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		auditHTTPUsecases: auditHTTPUsecases, auditLog: auditLog,
 		signingKeysHTTPUsecases: signingKeysHTTPUsecases, apisHTTPUsecases: apisHTTPUsecases,
 		groupsHTTPUsecases: newGroupsUsecases(db, auditLog, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase}),
-		appsHTTPUsecases:   newAppsUsecases(db, auditLog, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase}),
+		appsHTTPUsecases:   newAppsUsecases(apps, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase}),
 	}), nil
 }
 
@@ -258,7 +259,7 @@ func newRouter(cfg config.Config, s services) http.Handler {
 	v3 := api.Group("/v3")
 	auditHandler.RegisterV3(v3)
 	sessionhttp.NewSigningKeysHandler(s.signingKeysHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
-	clienthttp.NewAPIsHandler(s.apisHTTPUsecases, sessionHandler.RequireSignIn(), identifierSchemes(cfg)).RegisterV3(v3)
+	clienthttp.NewAPIsHandler(s.apisHTTPUsecases, sessionHandler.RequireSignIn(), cfg.Token.IssuerURL, identifierSchemes(cfg)).RegisterV3(v3)
 	clienthttp.NewAppsHandler(s.appsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
 	if cfg.Secrets.Enabled {
 		grouphttp.NewGroupsHandler(s.groupsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)

@@ -30,6 +30,9 @@ services:
       APP_ADMIN_PASSWORD: admin-password
       JWT_ISS: http://localhost:8000
       AP_HOST: http://localhost:8000
+      # API identifiers are issued from ISSUER_URL (ADR-026).
+      ISSUER_URL: http://localhost:8000
+      ALLOW_HTTP_URLS: "true"
     ports:
       - "8000:8000"
     healthcheck:

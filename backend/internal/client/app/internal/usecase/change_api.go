@@ -10,13 +10,14 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 )
 
-// ChangeAPIUsecase: an administrator changes an API's name, description or scopes (PATCH
-// /api/v3/apis/{id}, ADR-025), based on the version they read. Input errors are answered before
-// the permission, as in RegisterAPIUsecase.
+// ChangeAPIUsecase: an owner of the app, or an administrator, changes its API's name, description
+// or scopes (PATCH /api/v3/apis/{id}, ADR-026 §1), based on the version they read. Input errors are
+// answered before the permission, as in RegisterAPIUsecase. No one changes the auth app's own API.
 type ChangeAPIUsecase struct{ deps ChangeAPIDeps }
 
 type ChangeAPIDeps struct {
 	APIRepository domain.APIRepository
+	AppRepository domain.AppRepository
 	// Now defaults to time.Now; tests replace it.
 	Now func() time.Time
 }
@@ -51,15 +52,21 @@ func (u *ChangeAPIUsecase) Run(ctx context.Context, in ChangeAPIInput) (_ Change
 	if err != nil {
 		return ChangeAPIOutput{}, domain.ErrAPINotFound
 	}
-	if !in.Actor.IsAdmin() {
-		return ChangeAPIOutput{}, audit.Deny(ErrNotAllowedChangeAPI, actionUpdateAPI, apiTarget(id))
-	}
 	by, err := domain.NewAccountID(in.Actor.AccountID())
 	if err != nil {
 		return ChangeAPIOutput{}, err
 	}
 	var changed *domain.API
 	err = u.deps.APIRepository.Update(ctx, id, func(api *domain.API) error {
+		if !api.IsSelf() {
+			app, err := u.deps.AppRepository.Find(ctx, api.App())
+			if err != nil {
+				return err
+			}
+			if app == nil || !isOwnerOrAdmin(in.Actor, app) {
+				return audit.Deny(ErrNotAllowedChangeAPI, actionUpdateAPI, apiTarget(id))
+			}
+		}
 		changed = api
 		return api.Change(by, in.Version, in.Identifier, change, u.deps.Now())
 	})
