@@ -172,7 +172,6 @@ test("a user opens their groups from the account menu and makes one", async ({ p
   await page.goto("/?mock-role=user");
   await page.getByRole("button", { name: "アカウントメニュー" }).click();
   await page.getByRole("link", { name: "グループ" }).click();
-  await page.getByRole("button", { name: "アカウントメニュー" }).click();
   await page.getByRole("link", { name: /営業部の共有/ }).click();
   await expect(page.getByRole("list", { name: "メンバー" })).toContainText("佐藤 花子（sato@example.com）");
 
