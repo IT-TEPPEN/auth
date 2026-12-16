@@ -601,5 +601,43 @@
         "updated_at": "2026-12-02T00:00:00Z"
       }
     ]
+  },
+  "groups": {
+    "items": [
+      {
+        "id": "group-mockSales01",
+        "name": "営業部の共有",
+        "description": "営業部で使う外部サービスの鍵",
+        "members": [
+          2,
+          3
+        ],
+        "managers": [
+          2
+        ],
+        "system_users": [
+          "sysuser-1m0TLAji"
+        ],
+        "version": 1,
+        "created_at": "2026-12-01T09:00:00Z",
+        "updated_at": "2026-12-01T09:00:00Z"
+      },
+      {
+        "id": "group-mockInfra01",
+        "name": "基盤チーム",
+        "description": "",
+        "members": [
+          3,
+          4
+        ],
+        "managers": [
+          4
+        ],
+        "system_users": [],
+        "version": 2,
+        "created_at": "2026-12-02T09:00:00Z",
+        "updated_at": "2026-12-03T09:00:00Z"
+      }
+    ]
   }
 }

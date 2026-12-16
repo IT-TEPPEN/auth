@@ -66,18 +66,34 @@ const userInfoErrors = (body: Record<string, unknown>): MockResponse | null =>
       .map((f) => tooShort(f, 1)),
     ...(body.phs_number == null || String(body.phs_number).length === 4 ? [] : [tooShort("phs_number", 4)]),
   ]);
+// The checks of POST /api/v3/groups (ADR-022).
+const groupInputErrors = (body: Json): MockResponse | null => {
+  const errors: InputError[] = [];
+  const name = String(body.name ?? "");
+  if (!name) errors.push(required("name"));
+  else if ([...name].length > 100) errors.push({ field: "name", code: "too_long", message: "100 文字までにしてください。" });
+  if ([...String(body.description ?? "")].length > 500) {
+    errors.push({ field: "description", code: "too_long", message: "500 文字までにしてください。" });
+  }
+  return inputProblem(errors);
+};
 const now = () => new Date().toISOString().replace(/\.\d+Z$/, "Z");
 // Smaller than the API's 100, so that the fixtures have a second page.
 export const mockAuditPageSize = 3;
 
+// The server's switches (config): off, their paths are not there.
+export type MockSwitches = { secretsEnabled: boolean };
+
 export class MockApi {
   role: MockRole;
   private fx: Fixtures;
+  private switches: MockSwitches;
   private nextId = 1000;
   private routes: [string, RegExp, Handler][];
 
-  constructor(role: MockRole = "admin") {
+  constructor(role: MockRole = "admin", switches: MockSwitches = { secretsEnabled: true }) {
     this.role = role;
+    this.switches = switches;
     this.fx = clone(fixtures);
     this.routes = this.buildRoutes();
   }
@@ -118,6 +134,9 @@ export class MockApi {
   private buildRoutes(): [string, RegExp, Handler][] {
     const fx = this.fx;
     const auth = (h: Handler): Handler => (req) => this.signedIn() ?? h(req);
+    // Off, /api/v3 answers as for any path it does not have.
+    const secrets = (h: Handler): Handler =>
+      this.switches.secretsEnabled ? auth(h) : () => problem(404, "UCM002", "API が見つかりません。");
     const systemUser = (id: string) => (fx.systemUserDetails as Record<string, Json>)[id];
     const keys = (id: string) => ((fx.accessKeys as Record<string, Json[]>)[id] ??= []);
     const managers = (s: Json) => s.manager_ids as number[];
@@ -332,6 +351,25 @@ export class MockApi {
           scopes: ((body.scopes as Json[] | undefined) ?? []).map((x) => ({ name: String(x.name), description: String(x.description ?? "") })) };
         fx.apis.items.push(api);
         return { ...ok(api, 201), headers: { Location: `/api/v3/apis/${api.id}` } };
+      })],
+
+      // ---- groups (ADR-022): members and admins see a group ----
+      ["GET", /^\/api\/v3\/groups$/, secrets(() =>
+        ok({ items: fx.groups.items.filter((g) => this.role === "admin" || g.members.includes(Number(this.claims().id))) }))],
+      ["GET", /^\/api\/v3\/groups\/([^/]+)$/, secrets(({ params: [id] }) => {
+        const g = fx.groups.items.find((x) => x.id === id);
+        if (!g) return problem(404, "UGR001", "指定されたグループはありません。");
+        if (this.role !== "admin" && !g.members.includes(Number(this.claims().id))) return problem(403, "UGR002", "このグループを見る権限がありません。");
+        return ok(g);
+      })],
+      ["POST", /^\/api\/v3\/groups$/, secrets(({ body }) => {
+        const bad = groupInputErrors(body);
+        if (bad) return bad;
+        const me = Number(this.claims().id);
+        const g = { id: `group-mock${++this.nextId}`, name: String(body.name), description: String(body.description ?? ""),
+          members: [me], managers: [me], system_users: [], version: 1, created_at: now(), updated_at: now() };
+        fx.groups.items.push(g);
+        return { ...ok(g, 201), headers: { Location: `/api/v3/groups/${g.id}` } };
       })],
 
       // ---- system users ----
