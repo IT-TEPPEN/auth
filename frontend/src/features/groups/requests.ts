@@ -1,7 +1,7 @@
 import useSWR, { useSWRConfig } from "swr";
-import { deleteRequest, getRequest, postRequest } from "../common/requests";
+import { deleteRequest, getRequest, patchRequest, postRequest } from "../common/requests";
 import type { IResponseSystemUser, IResponseSystemUsers } from "@/infrastructure/system-user/interface";
-import { TGroup, TNewGroup } from "./types";
+import { TGroup, TGroupChange, TNewGroup } from "./types";
 
 const groupsUrl = "/api/v3/groups";
 const groupUrl = (id: string) => `${groupsUrl}/${encodeURIComponent(id)}`;
@@ -29,6 +29,15 @@ export function createGroup(body: TNewGroup) {
 export function isGroupsSwitchedOff(err: unknown): boolean {
   const data = (err as { response?: { data?: { code?: unknown } } } | null)?.response?.data;
   return data?.code === "UCM002";
+}
+
+// version is the one the change was made on; the API refuses it if the group has changed since.
+export function changeGroup(groupId: string, body: TGroupChange) {
+  return patchRequest<TGroupChange, TGroup>(groupUrl(groupId), body);
+}
+
+export function deleteGroup(groupId: string) {
+  return deleteRequest(groupUrl(groupId));
 }
 
 // Each change answers with the group after it.

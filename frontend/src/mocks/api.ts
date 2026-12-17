@@ -362,6 +362,26 @@ export class MockApi {
         return { ...ok(g, 201), headers: { Location: `/api/v3/groups/${g.id}` } };
       })],
 
+      ["PATCH", /^\/api\/v3\/groups\/([^/]+)$/, secrets(({ params: [id], body }) => {
+        const g = fx.groups.items.find((x) => x.id === id);
+        const bad = groupInputErrors({ ...(g ?? {}), ...body });
+        if (bad) return bad;
+        return changeGroup(id, (draft) => {
+          if (Number(body.version) !== draft.version) return problem(409, "UGR005", "グループがほかの操作で先に変わりました。読み直してから変えてください。");
+          const name = String(body.name ?? draft.name);
+          const description = String(body.description ?? draft.description);
+          if (name === draft.name && description === draft.description) return null;
+          Object.assign(draft, { name, description, version: draft.version + 1, updated_at: now() });
+          return null;
+        });
+      })],
+      ["DELETE", /^\/api\/v3\/groups\/([^/]+)$/, secrets(({ params: [id] }) => {
+        const answer = changeGroup(id, () => null);
+        if (answer.status === 403) return problem(403, "UGR004", "このグループを消す権限がありません。");
+        if (answer.status !== 200) return answer;
+        fx.groups.items = fx.groups.items.filter((x) => x.id !== id);
+        return noContent;
+      })],
       ["POST", /^\/api\/v3\/groups\/([^/]+)\/members$/, secrets(({ params: [id], body }) =>
         changeGroup(id, (g) => {
           const account = Number(body.account_id);
