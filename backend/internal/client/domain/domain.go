@@ -80,8 +80,11 @@ func ValidateApp(in AppInput) (AppValues, error) { return value.ValidateApp(in) 
 func ValidateAppChange(in AppChangeInput) (AppChange, error) { return value.ValidateAppChange(in) }
 
 // ValidateAPI returns a *ValidationError with every violation.
-func ValidateAPI(in APIInput, schemes Schemes) (APIValues, error) {
-	return value.ValidateAPI(in, schemes)
+func ValidateAPI(in APIInput) (APIValues, error) { return value.ValidateAPI(in) }
+
+// APIIdentifier issues an API's identifier from ISSUER_URL (ADR-026 §6).
+func APIIdentifier(issuerURL string, id APIID, schemes Schemes) (Identifier, error) {
+	return value.APIIdentifier(issuerURL, id, schemes)
 }
 
 // ValidateAPIChange returns a *ValidationError with every violation.
@@ -140,6 +143,7 @@ var (
 	ErrVersionConflict     = model.ErrVersionConflict
 	ErrIdentifierImmutable = model.ErrIdentifierImmutable
 	ErrSelfAPIImmutable    = model.ErrSelfAPIImmutable
+	ErrAppHasAPI           = model.ErrAppHasAPI
 
 	ErrAppNotFound        = model.ErrAppNotFound
 	ErrDuplicateAppID     = model.ErrDuplicateAppID
@@ -148,8 +152,8 @@ var (
 	ErrLastOwner          = model.ErrLastOwner
 )
 
-func NewAPI(id APIID, values APIValues, by AccountID, now time.Time) (*API, error) {
-	return model.NewAPI(id, values, by, now)
+func NewAPI(id APIID, app AppID, identifier Identifier, values APIValues, by AccountID, now time.Time) (*API, error) {
+	return model.NewAPI(id, app, identifier, values, by, now)
 }
 
 func NewSelfAPI(identifier Identifier, now time.Time) (*API, error) {

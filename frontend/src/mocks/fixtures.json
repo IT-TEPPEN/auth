@@ -558,6 +558,7 @@
     "items": [
       {
         "id": "api-selfauth",
+        "app_id": null,
         "identifier": "https://auth.example.com/api",
         "name": "認証アプリ",
         "description": "ユーザー・組織・サイトの情報",
@@ -582,7 +583,8 @@
       },
       {
         "id": "api-a1b2c3d4",
-        "identifier": "https://wiki.example.com/api",
+        "app_id": "app-a1b2c3d4",
+        "identifier": "https://auth.example.com/apis/api-a1b2c3d4",
         "name": "社内 Wiki",
         "description": "",
         "scopes": [

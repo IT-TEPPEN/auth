@@ -35,7 +35,7 @@ func NewKeepSelfAPIUsecase(deps KeepSelfAPIDeps) *KeepSelfAPIUsecase {
 
 func (u *KeepSelfAPIUsecase) Run(ctx context.Context, in KeepSelfAPIInput) (err error) {
 	defer derrors.Wrap(&err, "client.KeepSelfAPIUsecase.Run")
-	identifier, err := domain.NewIdentifier(in.IssuerURL+"/api", in.Schemes)
+	identifier, err := domain.APIIdentifier(in.IssuerURL, domain.SelfAPIID, in.Schemes)
 	if err != nil {
 		return err
 	}

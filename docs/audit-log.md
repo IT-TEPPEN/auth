@@ -83,8 +83,8 @@
 
 | 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
 | --- | --- | --- | --- | --- |
-| `apis:create` | API（トークンの受け手）を登録した（ADR-025）。起動のときに認証アプリ自身の API を登録したときも（actor は `system`。ADR-025 の 4） | 管理者か `system` | `not_allowed` | `identifier`・`scopes`（スコープの名前） |
-| `apis:update` | 管理者が API を変えた（何も変わらなければ残さない）。`target_id` は変えた API。起動のときに認証アプリ自身の API を `ISSUER_URL` とコードに合わせたときも（actor は `system`） | 管理者か `system` | `not_allowed` | `before`・`after`（変わった項目だけ）。管理者：`name`・`description`・`scopes`（スコープの名前。説明だけの変更は残さない）。`system`：`identifier`・`scopes` |
+| `apis:create` | アプリの API（トークンの受け手）を作った（ADR-026 の 1）。起動のときに認証アプリ自身の API を登録したときも（actor は `system`。ADR-025 の 4） | 管理者かアプリの持ち主、`system` | `not_allowed` | `app_id`（認証アプリ自身の API にはない）・`identifier`・`scopes`（スコープの名前） |
+| `apis:update` | API を変えた（何も変わらなければ残さない）。`target_id` は変えた API。起動のときに認証アプリ自身の API を `ISSUER_URL` とコードに合わせたときも（actor は `system`） | 管理者かアプリの持ち主、`system` | `not_allowed` | `before`・`after`（変わった項目だけ）。人：`name`・`description`・`scopes`（スコープの名前。説明だけの変更は残さない）。`system`：`identifier`・`scopes` |
 
 ## アプリ（`apps:`）
 
@@ -123,7 +123,7 @@
 権限がなく 403 で断った操作は、上の操作の名前で、`result` を `denied`、`reason` を `not_allowed` にして残す。
 
 - 記録するのは、エラーを HTTP に変換する共通の処理（`platform/httpx` の `WriteError`）。ユースケースは、権限がないエラーを `audit.Deny` で包んで返すだけで、自分では記録しない。
-- `target` は、断った時点で分かっているもの（リクエストの ID）。まだない対象（作成、アクセスキーの発行）は空。アクセスキーの発行では、`details` に `system_user_id` を入れる。組織への割り当てでは、`details` に `organization_id` を入れる。グループのメンバー・管理者の出し入れと、アプリの持ち主の出し入れでは、`details` に `account_id` を、グループのシステムユーザーの出し入れでは `system_user_id` を入れる。
+- `target` は、断った時点で分かっているもの（リクエストの ID）。まだない対象（作成、アクセスキーの発行）は空。アクセスキーの発行では、`details` に `system_user_id` を入れる。組織への割り当てでは、`details` に `organization_id` を入れる。グループのメンバー・管理者の出し入れと、アプリの持ち主の出し入れでは、`details` に `account_id` を、グループのシステムユーザーの出し入れでは `system_user_id` を入れる。API の作成では、`details` に `app_id` を入れる。
 - 断った時点で、対象があるかどうかは確かめていない（存在しない ID でも、権限がなければ断って残す）。
 - 上の一覧にない操作で、断ったときだけ残すもの：
 

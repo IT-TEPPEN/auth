@@ -51,6 +51,7 @@ type apisFixture struct {
 	events *auditEvents
 	now    time.Time
 	apis   *infra.PostgresAPIRepository
+	apps   *infra.PostgresAppRepository
 }
 
 func newAPIs(t *testing.T) *apisFixture {
@@ -61,6 +62,7 @@ func newAPIs(t *testing.T) *apisFixture {
 	}
 	f := &apisFixture{db: database.NewDB(pool), events: &auditEvents{}, now: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)}
 	f.apis = infra.NewPostgresAPIRepository(f.db, f.events)
+	f.apps = infra.NewPostgresAppRepository(f.db, f.events)
 	return f
 }
 
@@ -231,24 +233,40 @@ func TestGetAPI(t *testing.T) {
 }
 
 var (
+	apiOwner    = principaltest.User(7, false)
+	apiNotOwner = principaltest.User(8, false)
 	apiAdmin    = principaltest.User(1, true)
-	apiNotAdmin = principaltest.User(2, false)
 )
 
-func (f *apisFixture) register(actor principal.Principal, in domain.APIInput) (*domain.API, error) {
-	u := app.NewRegisterAPIUsecase(app.RegisterAPIDeps{APIRepository: f.apis, Now: func() time.Time { return f.now }})
-	out, err := u.Run(context.Background(), app.RegisterAPIInput{Actor: actor, API: in, Schemes: domain.HTTPSOnly})
+const issuer = "https://auth.example"
+
+// newApp makes an app that apiOwner owns.
+func (f *apisFixture) newApp(t *testing.T, name string) string {
+	t.Helper()
+	out, err := app.NewCreateAppUsecase(app.CreateAppDeps{AppRepository: f.apps}).
+		Run(context.Background(), app.CreateAppInput{Actor: apiOwner, App: domain.AppInput{Name: name}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out.App.ID().String()
+}
+
+func (f *apisFixture) register(actor principal.Principal, appID string, in domain.APIInput) (*domain.API, error) {
+	u := app.NewRegisterAPIUsecase(app.RegisterAPIDeps{APIRepository: f.apis, AppRepository: f.apps, Now: func() time.Time { return f.now }})
+	out, err := u.Run(context.Background(), app.RegisterAPIInput{Actor: actor, AppID: appID, API: in, IssuerURL: issuer, Schemes: domain.HTTPSOnly})
 	return out.API, err
 }
 
 var ordersAPI = domain.APIInput{
-	Identifier: "https://orders.example", Name: "注文", Description: "注文の API",
+	Name: "注文", Description: "注文の API",
 	Scopes: []domain.ScopeInput{{Name: "orders:read", Description: "読む"}, {Name: "orders:write"}},
 }
 
-func TestRegisterAPI(t *testing.T) {
+func TestOwnersRegisterTheirAppsAPI(t *testing.T) {
 	f := newAPIs(t)
-	registered, err := f.register(apiAdmin, ordersAPI)
+	appID := f.newApp(t, "注文")
+	f.events.events = nil
+	registered, err := f.register(apiOwner, appID, ordersAPI)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,8 +274,9 @@ func TestRegisterAPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(stored.ID().String(), "api-") || stored.IsSelf() ||
-		describe(stored) != stored.ID().String()+" https://orders.example v1 orders:read=読む,orders:write=" ||
+	id := stored.ID().String()
+	if !strings.HasPrefix(id, "api-") || stored.IsSelf() || stored.App().String() != appID ||
+		describe(stored) != id+" https://auth.example/apis/"+id+" v1 orders:read=読む,orders:write=" ||
 		stored.Name().String() != "注文" || stored.Description().String() != "注文の API" || !stored.CreatedAt().Equal(f.now) {
 		t.Errorf("stored = %s", describe(stored))
 	}
@@ -265,36 +284,50 @@ func TestRegisterAPI(t *testing.T) {
 		t.Fatalf("events = %+v", f.events.events)
 	}
 	created := f.events.events[0]
-	if created.Actor != audit.UserActor(1) || created.Action != "apis:create" || created.Target.ID != stored.ID().String() ||
-		created.Details["identifier"] != "https://orders.example" ||
+	if created.Actor != audit.UserActor(7) || created.Action != "apis:create" || created.Target.ID != id ||
+		created.Details["app_id"] != appID || created.Details["identifier"] != "https://auth.example/apis/"+id ||
 		!slices.Equal(created.Details["scopes"].([]string), []string{"orders:read", "orders:write"}) {
 		t.Errorf("event = %+v", created)
+	}
+	// Administrators too, to restore apps left without an owner.
+	if _, err := f.register(apiAdmin, f.newApp(t, "在庫"), domain.APIInput{Name: "在庫"}); err != nil {
+		t.Errorf("admin: %v", err)
 	}
 }
 
 func TestRegisterAPIRefusals(t *testing.T) {
 	f := newAPIs(t)
-	if err := f.keep("https://auth.example", domain.HTTPSOnly); err != nil {
+	if err := f.keep(issuer, domain.HTTPSOnly); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.register(apiAdmin, ordersAPI); err != nil {
+	appID := f.newApp(t, "注文")
+	if _, err := f.register(apiOwner, appID, ordersAPI); err != nil {
 		t.Fatal(err)
 	}
 	f.events.events = nil
 
 	var denial *audit.Denial
-	if _, err := f.register(apiNotAdmin, domain.APIInput{Identifier: "https://other.example", Name: "other"}); !errors.Is(err, app.ErrNotAllowedRegisterAPI) ||
-		!errors.As(err, &denial) || denial.Action != "apis:create" {
-		t.Errorf("not an administrator: %v", err)
+	other := f.newApp(t, "在庫")
+	f.events.events = nil
+	if _, err := f.register(apiNotOwner, other, domain.APIInput{Name: "在庫"}); !errors.Is(err, app.ErrNotAllowedRegisterAPI) ||
+		!errors.As(err, &denial) || denial.Action != "apis:create" || denial.Target != nil || denial.Details["app_id"] != other {
+		t.Errorf("not an owner: %v", err)
 	}
 	var invalid *domain.ValidationError
-	if _, err := f.register(apiNotAdmin, domain.APIInput{Identifier: "https://other.example"}); !errors.As(err, &invalid) {
-		t.Errorf("an input error comes before the permission: %v", err)
+	if _, err := f.register(apiNotOwner, "app-unknown1", domain.APIInput{}); !errors.As(err, &invalid) {
+		t.Errorf("an input error comes before the rest: %v", err)
 	}
-	for _, identifier := range []string{"https://orders.example", "https://auth.example/api"} {
-		if _, err := f.register(apiAdmin, domain.APIInput{Identifier: identifier, Name: "dup"}); !errors.Is(err, domain.ErrDuplicateIdentifier) {
-			t.Errorf("%s: %v", identifier, err)
+	for _, unknown := range []string{"app-unknown1", "api-selfauth", ""} {
+		if _, err := f.register(apiOwner, unknown, domain.APIInput{Name: "a"}); !errors.Is(err, domain.ErrAppNotFound) {
+			t.Errorf("%q: %v", unknown, err)
 		}
+	}
+	if _, err := f.register(apiOwner, appID, domain.APIInput{Name: "二つ目"}); !errors.Is(err, domain.ErrAppHasAPI) {
+		t.Errorf("a second API: %v", err)
+	}
+	u := app.NewRegisterAPIUsecase(app.RegisterAPIDeps{APIRepository: f.apis, AppRepository: f.apps})
+	if _, err := u.Run(context.Background(), app.RegisterAPIInput{Actor: apiOwner, AppID: other, API: domain.APIInput{Name: "a"}, Schemes: domain.HTTPSOnly}); !errors.Is(err, app.ErrNoIssuerURL) {
+		t.Errorf("without ISSUER_URL: %v", err)
 	}
 	if apis := f.list(t); len(apis) != 2 || len(f.events.events) != 0 {
 		t.Errorf("apis = %d, events = %+v", len(apis), f.events.events)
@@ -302,7 +335,7 @@ func TestRegisterAPIRefusals(t *testing.T) {
 }
 
 func (f *apisFixture) change(actor principal.Principal, id string, version int64, identifier *string, change domain.APIChangeInput) (*domain.API, error) {
-	u := app.NewChangeAPIUsecase(app.ChangeAPIDeps{APIRepository: f.apis, Now: func() time.Time { return f.now }})
+	u := app.NewChangeAPIUsecase(app.ChangeAPIDeps{APIRepository: f.apis, AppRepository: f.apps, Now: func() time.Time { return f.now }})
 	out, err := u.Run(context.Background(), app.ChangeAPIInput{
 		Actor: actor, APIID: id, Version: version, Identifier: identifier, Change: change,
 	})
@@ -311,17 +344,18 @@ func (f *apisFixture) change(actor principal.Principal, id string, version int64
 
 func TestChangeAPI(t *testing.T) {
 	f := newAPIs(t)
-	orders, err := f.register(apiAdmin, ordersAPI)
+	orders, err := f.register(apiOwner, f.newApp(t, "注文"), ordersAPI)
 	if err != nil {
 		t.Fatal(err)
 	}
 	id := orders.ID().String()
+	identifier := orders.Identifier().String()
 	f.events.events = nil
 	f.now = f.now.Add(time.Hour)
 
 	name, description := "受注", ""
 	scopes := []domain.ScopeInput{{Name: "orders:write", Description: "書く"}, {Name: "orders:cancel"}}
-	changed, err := f.change(apiAdmin, id, 1, nil, domain.APIChangeInput{Name: &name, Description: &description, Scopes: &scopes})
+	changed, err := f.change(apiOwner, id, 1, nil, domain.APIChangeInput{Name: &name, Description: &description, Scopes: &scopes})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -329,7 +363,7 @@ func TestChangeAPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := id + " https://orders.example v2 orders:write=書く,orders:cancel="
+	want := id + " " + identifier + " v2 orders:write=書く,orders:cancel="
 	if describe(changed) != want || describe(stored) != want || stored.Name().String() != "受注" || stored.Description().String() != "" ||
 		!stored.UpdatedAt().Equal(f.now) {
 		t.Errorf("changed = %s, stored = %s", describe(changed), describe(stored))
@@ -339,7 +373,7 @@ func TestChangeAPI(t *testing.T) {
 	}
 	updated := f.events.events[0]
 	before, after := updated.Details["before"].(map[string]any), updated.Details["after"].(map[string]any)
-	if updated.Actor != audit.UserActor(1) || updated.Action != "apis:update" || updated.Target.ID != id ||
+	if updated.Actor != audit.UserActor(7) || updated.Action != "apis:update" || updated.Target.ID != id ||
 		before["name"] != "注文" || after["name"] != "受注" || before["description"] != "注文の API" || after["description"] != "" ||
 		!slices.Equal(before["scopes"].([]string), []string{"orders:read", "orders:write"}) ||
 		!slices.Equal(after["scopes"].([]string), []string{"orders:write", "orders:cancel"}) {
@@ -347,20 +381,20 @@ func TestChangeAPI(t *testing.T) {
 	}
 
 	// Sending back what was read changes nothing and records nothing.
-	identifier := "https://orders.example"
-	if _, err := f.change(apiAdmin, id, 2, &identifier, domain.APIChangeInput{Name: &name}); err != nil {
+	if _, err := f.change(apiOwner, id, 2, &identifier, domain.APIChangeInput{Name: &name}); err != nil {
 		t.Fatal(err)
 	}
 	if stored, _ := f.get(id); stored.Version() != 2 || len(f.events.events) != 1 {
 		t.Errorf("version = %d, events = %+v", stored.Version(), f.events.events)
 	}
 
-	// A description of a scope alone is a change; the audit record names no scope.
+	// A description of a scope alone is a change; the audit record names no scope. Administrators
+	// change it too.
 	scopes[1].Description = "取り消す"
 	if _, err := f.change(apiAdmin, id, 2, nil, domain.APIChangeInput{Scopes: &scopes}); err != nil {
 		t.Fatal(err)
 	}
-	if stored, _ := f.get(id); describe(stored) != id+" https://orders.example v3 orders:write=書く,orders:cancel=取り消す" ||
+	if stored, _ := f.get(id); describe(stored) != id+" "+identifier+" v3 orders:write=書く,orders:cancel=取り消す" ||
 		len(f.events.events) != 2 || len(f.events.events[1].Details["before"].(map[string]any)) != 0 {
 		t.Errorf("stored = %s, events = %+v", describe(stored), f.events.events)
 	}
@@ -368,10 +402,10 @@ func TestChangeAPI(t *testing.T) {
 
 func TestChangeAPIRefusals(t *testing.T) {
 	f := newAPIs(t)
-	if err := f.keep("https://auth.example", domain.HTTPSOnly); err != nil {
+	if err := f.keep(issuer, domain.HTTPSOnly); err != nil {
 		t.Fatal(err)
 	}
-	orders, err := f.register(apiAdmin, ordersAPI)
+	orders, err := f.register(apiOwner, f.newApp(t, "注文"), ordersAPI)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -381,27 +415,29 @@ func TestChangeAPIRefusals(t *testing.T) {
 	change := domain.APIChangeInput{Name: &name}
 
 	var denial *audit.Denial
-	if _, err := f.change(apiNotAdmin, id, 1, nil, change); !errors.Is(err, app.ErrNotAllowedChangeAPI) ||
+	if _, err := f.change(apiNotOwner, id, 1, nil, change); !errors.Is(err, app.ErrNotAllowedChangeAPI) ||
 		!errors.As(err, &denial) || denial.Action != "apis:update" || denial.Target.ID != id {
-		t.Errorf("not an administrator: %v", err)
+		t.Errorf("not an owner: %v", err)
 	}
 	var invalid *domain.ValidationError
-	if _, err := f.change(apiNotAdmin, id, 1, nil, domain.APIChangeInput{Name: &empty}); !errors.As(err, &invalid) {
+	if _, err := f.change(apiNotOwner, id, 1, nil, domain.APIChangeInput{Name: &empty}); !errors.As(err, &invalid) {
 		t.Errorf("an input error comes before the permission: %v", err)
 	}
 	for label, tc := range map[string]struct {
+		actor      principal.Principal
 		id         string
 		version    int64
 		identifier *string
 		want       error
 	}{
-		"old version":   {id, 0, nil, domain.ErrVersionConflict},
-		"identifier":    {id, 1, &other, domain.ErrIdentifierImmutable},
-		"self":          {"api-selfauth", 1, nil, domain.ErrSelfAPIImmutable},
-		"unknown":       {"api-unknown1", 1, nil, domain.ErrAPINotFound},
-		"not an api id": {"orders", 1, nil, domain.ErrAPINotFound},
+		"old version":   {apiOwner, id, 0, nil, domain.ErrVersionConflict},
+		"identifier":    {apiOwner, id, 1, &other, domain.ErrIdentifierImmutable},
+		"self, admin":   {apiAdmin, "api-selfauth", 1, nil, domain.ErrSelfAPIImmutable},
+		"self, user":    {apiNotOwner, "api-selfauth", 1, nil, domain.ErrSelfAPIImmutable},
+		"unknown":       {apiNotOwner, "api-unknown1", 1, nil, domain.ErrAPINotFound},
+		"not an api id": {apiOwner, "orders", 1, nil, domain.ErrAPINotFound},
 	} {
-		if _, err := f.change(apiAdmin, tc.id, tc.version, tc.identifier, change); !errors.Is(err, tc.want) {
+		if _, err := f.change(tc.actor, tc.id, tc.version, tc.identifier, change); !errors.Is(err, tc.want) {
 			t.Errorf("%s: %v", label, err)
 		}
 	}

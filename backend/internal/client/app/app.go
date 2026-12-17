@@ -76,6 +76,7 @@ var (
 	ErrNotAllowedChangeApp   = usecase.ErrNotAllowedChangeApp
 	ErrAccountNotFound       = usecase.ErrAccountNotFound
 	ErrNoActiveOwnerLeft     = usecase.ErrNoActiveOwnerLeft
+	ErrNoIssuerURL           = usecase.ErrNoIssuerURL
 )
 
 func NewCreateAppUsecase(d CreateAppDeps) *CreateAppUsecase { return usecase.NewCreateAppUsecase(d) }

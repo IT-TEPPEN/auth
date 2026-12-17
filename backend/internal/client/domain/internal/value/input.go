@@ -28,9 +28,9 @@ func (id AccountID) IsZero() bool { return id.value <= 0 }
 // MaxScopes per API keeps a token's scope short enough to read.
 const MaxScopes = 100
 
-// APIInput is an API as an administrator enters it.
+// APIInput is an API as an owner of its app enters it. The identifier is not entered: it is issued
+// (APIIdentifier).
 type APIInput struct {
-	Identifier  string
 	Name        string
 	Description string
 	Scopes      []ScopeInput
@@ -43,7 +43,6 @@ type ScopeInput struct {
 
 // APIValues are the checked values of an APIInput.
 type APIValues struct {
-	Identifier  Identifier
 	Name        APIName
 	Description Description
 	Scopes      []Scope
@@ -51,12 +50,10 @@ type APIValues struct {
 
 // ValidateAPI checks every field and returns all violations at once, named after the request's
 // fields. Scope names must not repeat.
-func ValidateAPI(in APIInput, schemes Schemes) (APIValues, error) {
+func ValidateAPI(in APIInput) (APIValues, error) {
 	var v Violations
 	var out APIValues
 	var err error
-	out.Identifier, err = NewIdentifier(in.Identifier, schemes)
-	v.Add("identifier", err)
 	out.Name, err = NewAPIName(in.Name)
 	v.Add("name", err)
 	out.Description, err = NewDescription(in.Description)
@@ -90,7 +87,7 @@ func validateScopes(v *Violations, in []ScopeInput) []Scope {
 	return scopes
 }
 
-// APIChangeInput is what an administrator changes in an API; nil fields stay as they are.
+// APIChangeInput is what an owner of its app changes in an API; nil fields stay as they are.
 // Scopes replace all the scopes.
 type APIChangeInput struct {
 	Name        *string
