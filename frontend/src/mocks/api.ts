@@ -22,6 +22,14 @@ const problem = (status: number, code: string, detail: string): MockResponse => 
   body: { type: "about:blank", title: "", status, code, detail, request_id: "mock-request" },
   headers: { "Content-Type": "application/problem+json" },
 });
+// Input errors of /api/v3: 400 UCM001 with one entry per invalid field.
+type InputError = { field: string; code: string; message: string };
+const inputProblem = (errors: InputError[]): MockResponse | null => {
+  if (!errors.length) return null;
+  const res = problem(400, "UCM001", "入力に誤りがあります。");
+  return { ...res, body: { ...(res.body as Json), errors: errors.map((e) => ({ in: "body", ...e })) } };
+};
+const required = (field: string): InputError => ({ field, code: "too_short", message: "入力してください。" });
 // Validation errors in the API's shape (400, one entry per invalid field, Japanese message).
 type FieldError = { msg: string; name: string; type: string };
 const tooShort = (name: string, min: number): FieldError => ({ msg: `${min}文字以上で入力してください。`, name, type: "string_too_short" });
