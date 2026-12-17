@@ -22,6 +22,10 @@ type (
 	KeepSelfAPIDeps    = usecase.KeepSelfAPIDeps
 	KeepSelfAPIInput   = usecase.KeepSelfAPIInput
 
+	ReissueIdentifiersUsecase = usecase.ReissueIdentifiersUsecase
+	ReissueIdentifiersDeps    = usecase.ReissueIdentifiersDeps
+	ReissueIdentifiersInput   = usecase.ReissueIdentifiersInput
+
 	RegisterAPIUsecase = usecase.RegisterAPIUsecase
 	RegisterAPIDeps    = usecase.RegisterAPIDeps
 	RegisterAPIInput   = usecase.RegisterAPIInput
@@ -105,6 +109,10 @@ func NewGetAPIUsecase(d GetAPIDeps) *GetAPIUsecase { return usecase.NewGetAPIUse
 
 func NewKeepSelfAPIUsecase(d KeepSelfAPIDeps) *KeepSelfAPIUsecase {
 	return usecase.NewKeepSelfAPIUsecase(d)
+}
+
+func NewReissueIdentifiersUsecase(d ReissueIdentifiersDeps) *ReissueIdentifiersUsecase {
+	return usecase.NewReissueIdentifiersUsecase(d)
 }
 
 // AuditEventOf turns an API's or an app's event into its audit record; the repository writes it with the change.

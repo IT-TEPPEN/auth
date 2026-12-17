@@ -261,3 +261,46 @@ func TestChangeRefusals(t *testing.T) {
 		}
 	}
 }
+
+func restoredAppAPI(t *testing.T) *API {
+	t.Helper()
+	return RestoreAPI(APISnapshot{
+		ID: value.RestoreAPIID("api-orders01"), App: value.RestoreAppID("app-orders01"),
+		Identifier: identifier(t, "https://auth.example/apis/api-orders01"), Name: value.RestoreAPIName("注文"),
+		Version: 3, CreatedAt: t0, UpdatedAt: t0,
+	})
+}
+
+func TestReissueFollowsTheIdentifier(t *testing.T) {
+	api := restoredAppAPI(t)
+	if err := api.Reissue(identifier(t, "https://new.example/apis/api-orders01"), t1); err != nil {
+		t.Fatal(err)
+	}
+	if api.Identifier().String() != "https://new.example/apis/api-orders01" || api.Version() != 4 || api.UpdatedAt() != t1 {
+		t.Errorf("api = %+v", api)
+	}
+	reissued, ok := api.Events()[0].(APIIdentifierReissued)
+	if !ok || reissued.API != api.ID() || reissued.IdentifierBefore.String() != "https://auth.example/apis/api-orders01" ||
+		reissued.IdentifierAfter.String() != "https://new.example/apis/api-orders01" {
+		t.Errorf("events = %+v", api.Events())
+	}
+}
+
+func TestReissueLeavesAnUnchangedAPI(t *testing.T) {
+	api := restoredAppAPI(t)
+	if err := api.Reissue(identifier(t, "https://auth.example/apis/api-orders01"), t1); err != nil {
+		t.Fatal(err)
+	}
+	if len(api.Events()) != 0 || api.Version() != 3 || api.UpdatedAt() != t0 {
+		t.Errorf("events = %v, version = %d, updated = %v", api.Events(), api.Version(), api.UpdatedAt())
+	}
+}
+
+func TestReissueRefusals(t *testing.T) {
+	if err := restoredSelf(t, APISnapshot{}).Reissue(identifier(t, "https://new.example/api"), t1); !errors.Is(err, ErrSelfAPIImmutable) {
+		t.Errorf("self: %v", err)
+	}
+	if err := restoredAppAPI(t).Reissue(value.Identifier{}, t1); !errors.Is(err, ErrMissingIdentifier) {
+		t.Errorf("no identifier: %v", err)
+	}
+}

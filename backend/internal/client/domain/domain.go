@@ -120,11 +120,12 @@ type (
 	API         = model.API
 	APISnapshot = model.APISnapshot
 
-	Event          = model.Event
-	APIRegistered  = model.APIRegistered
-	APIChanged     = model.APIChanged
-	SelfAPICreated = model.SelfAPICreated
-	SelfAPIChanged = model.SelfAPIChanged
+	Event                 = model.Event
+	APIRegistered         = model.APIRegistered
+	APIChanged            = model.APIChanged
+	SelfAPICreated        = model.SelfAPICreated
+	SelfAPIChanged        = model.SelfAPIChanged
+	APIIdentifierReissued = model.APIIdentifierReissued
 
 	App          = model.App
 	AppSnapshot  = model.AppSnapshot

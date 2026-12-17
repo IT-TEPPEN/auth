@@ -84,7 +84,7 @@
 | 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
 | --- | --- | --- | --- | --- |
 | `apis:create` | アプリの API（トークンの受け手）を作った（ADR-026 の 1）。起動のときに認証アプリ自身の API を登録したときも（actor は `system`。ADR-025 の 4） | 管理者かアプリの持ち主、`system` | `not_allowed` | `app_id`（認証アプリ自身の API にはない）・`identifier`・`scopes`（スコープの名前） |
-| `apis:update` | API を変えた（何も変わらなければ残さない）。`target_id` は変えた API。起動のときに認証アプリ自身の API を `ISSUER_URL` とコードに合わせたときも（actor は `system`） | 管理者かアプリの持ち主、`system` | `not_allowed` | `before`・`after`（変わった項目だけ）。人：`name`・`description`・`scopes`（スコープの名前。説明だけの変更は残さない）。`system`：`identifier`・`scopes` |
+| `apis:update` | API を変えた（何も変わらなければ残さない）。`target_id` は変えた API。起動のときに認証アプリ自身の API を `ISSUER_URL` とコードに合わせたときと、アプリの API の識別子を `ISSUER_URL` から払い出し直したときも（actor は `system`） | 管理者かアプリの持ち主、`system` | `not_allowed` | `before`・`after`（変わった項目だけ）。人：`name`・`description`・`scopes`（スコープの名前。説明だけの変更は残さない）。`system`：`identifier`・`scopes` |
 
 ## アプリ（`apps:`）
 

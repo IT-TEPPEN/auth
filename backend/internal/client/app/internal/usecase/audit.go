@@ -70,6 +70,14 @@ func AuditEventOf(event domain.Event) (audit.Event, error) {
 			Actor: audit.SystemActor, Action: actionUpdateAPI, Target: apiTarget(e.API), Result: audit.Success,
 			Details: map[string]any{"before": before, "after": after},
 		}, nil
+	case domain.APIIdentifierReissued:
+		return audit.Event{
+			Actor: audit.SystemActor, Action: actionUpdateAPI, Target: apiTarget(e.API), Result: audit.Success,
+			Details: map[string]any{
+				"before": map[string]any{"identifier": e.IdentifierBefore.String()},
+				"after":  map[string]any{"identifier": e.IdentifierAfter.String()},
+			},
+		}, nil
 	case domain.AppCreated:
 		return audit.Event{
 			Actor: audit.UserActor(e.By.Int64()), Action: actionCreateApp, Target: appTarget(e.App), Result: audit.Success,

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -443,5 +444,84 @@ func TestChangeAPIRefusals(t *testing.T) {
 	}
 	if stored, _ := f.get(id); describe(stored) != describe(orders) || stored.Name().String() != "注文" || len(f.events.events) != 0 {
 		t.Errorf("stored = %s, events = %+v", describe(stored), f.events.events)
+	}
+}
+
+func (f *apisFixture) reissue(issuerURL string, schemes domain.Schemes) error {
+	u := app.NewReissueIdentifiersUsecase(app.ReissueIdentifiersDeps{APIRepository: f.apis, Now: func() time.Time { return f.now }})
+	return u.Run(context.Background(), app.ReissueIdentifiersInput{IssuerURL: issuerURL, Schemes: schemes})
+}
+
+func TestReissueIdentifiersFollowsIssuerURL(t *testing.T) {
+	f := newAPIs(t)
+	if err := f.keep(issuer, domain.HTTPSOnly); err != nil {
+		t.Fatal(err)
+	}
+	orders, err := f.register(apiOwner, f.newApp(t, "注文"), ordersAPI)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stock, err := f.register(apiOwner, f.newApp(t, "在庫"), domain.APIInput{Name: "在庫"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.events.events = nil
+	f.now = f.now.Add(time.Hour)
+	if err := f.reissue("https://new.example/auth", domain.HTTPSOnly); err != nil {
+		t.Fatal(err)
+	}
+	for _, registered := range []*domain.API{orders, stock} {
+		id := registered.ID().String()
+		api, err := f.get(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if api.Identifier().String() != "https://new.example/auth/apis/"+id || api.Version() != 2 || !api.UpdatedAt().Equal(f.now) {
+			t.Errorf("api = %s, updated %v", describe(api), api.UpdatedAt())
+		}
+	}
+	// The auth app's own API is KeepSelfAPI's.
+	if self, err := f.get("api-selfauth"); err != nil || self.Identifier().String() != issuer+"/api" {
+		t.Errorf("self = %v, %v", self, err)
+	}
+	if len(f.events.events) != 2 {
+		t.Fatalf("events = %+v", f.events.events)
+	}
+	// List orders APIs made at the same time in no particular order.
+	slices.SortFunc(f.events.events, func(a, b audit.Event) int { return strings.Compare(a.Target.ID, b.Target.ID) })
+	if orders.ID().String() > stock.ID().String() {
+		orders, stock = stock, orders
+	}
+	for i, registered := range []*domain.API{orders, stock} {
+		id := registered.ID().String()
+		e := f.events.events[i]
+		if e.Actor != audit.SystemActor || e.Action != "apis:update" || e.Target.ID != id ||
+			!reflect.DeepEqual(e.Details, map[string]any{
+				"before": map[string]any{"identifier": issuer + "/apis/" + id},
+				"after":  map[string]any{"identifier": "https://new.example/auth/apis/" + id},
+			}) {
+			t.Errorf("event %d = %+v", i, e)
+		}
+	}
+
+	// Every start runs it again: nothing changes and nothing is recorded.
+	if err := f.reissue("https://new.example/auth", domain.HTTPSOnly); err != nil || len(f.events.events) != 2 {
+		t.Errorf("again: %v, events = %+v", err, f.events.events)
+	}
+}
+
+func TestReissueIdentifiersRefusesAnIdentifierTheSettingsDoNotAllow(t *testing.T) {
+	f := newAPIs(t)
+	registered, err := f.register(apiOwner, f.newApp(t, "注文"), ordersAPI)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.events.events = nil
+	var violation *domain.Violation
+	if err := f.reissue("http://auth.example", domain.HTTPSOnly); !errors.As(err, &violation) || violation.Kind != domain.KindInvalidFormat {
+		t.Errorf("err = %v", err)
+	}
+	if api, err := f.get(registered.ID().String()); err != nil || api.Identifier() != registered.Identifier() || len(f.events.events) != 0 {
+		t.Errorf("api = %v, %v, events = %+v", api, err, f.events.events)
 	}
 }

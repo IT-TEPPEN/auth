@@ -225,3 +225,26 @@ func TestNoAPIWithoutIssuerURL(t *testing.T) {
 		t.Errorf("POST /api/v3/apis = %d %s", status, out)
 	}
 }
+
+// The next start with another ISSUER_URL gives the apps' APIs identifiers of it (ADR-026 §6).
+func TestAppsAPIsFollowIssuerURL(t *testing.T) {
+	pool := signingKeysDB(t)
+	t.Setenv("ISSUER_URL", "http://localhost:8000")
+	admin := signedInAdmin(startServer(t, pool, ""))
+	appID := readJSON[appBody](t, admin.ok("POST", "/api/v3/apps", map[string]any{"name": "注文"}, nil)).ID
+	id := readJSON[apiBody](t, admin.ok("POST", "/api/v3/apis", map[string]any{"app_id": appID, "name": "注文"}, nil)).ID
+
+	t.Setenv("ISSUER_URL", "http://127.0.0.1:8000")
+	admin = signedInAdmin(startServer(t, pool, ""))
+	if got := readJSON[apiBody](t, admin.ok("GET", "/api/v3/apis/"+id, nil, nil)); got.Identifier != "http://127.0.0.1:8000/apis/"+id || got.Version != 2 {
+		t.Errorf("after ISSUER_URL changed: %+v", got)
+	}
+	var recorded string
+	if err := pool.QueryRow(context.Background(), `SELECT string_agg(actor_type || ' ' || action, ',' ORDER BY id)
+		FROM audit_events WHERE action LIKE 'apis:%' AND target_id = $1`, id).Scan(&recorded); err != nil {
+		t.Fatal(err)
+	}
+	if want := "user apis:create,system apis:update"; recorded != want {
+		t.Errorf("audit = %s, want %s", recorded, want)
+	}
+}

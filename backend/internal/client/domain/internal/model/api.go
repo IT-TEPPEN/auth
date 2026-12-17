@@ -159,6 +159,23 @@ func (a *API) KeepSelf(identifier value.Identifier, now time.Time) error {
 	return nil
 }
 
+// Reissue gives an app's API the identifier issued from the current ISSUER_URL (ADR-026 §6).
+func (a *API) Reissue(identifier value.Identifier, now time.Time) error {
+	switch {
+	case a.IsSelf():
+		return ErrSelfAPIImmutable
+	case identifier.IsZero():
+		return ErrMissingIdentifier
+	case identifier == a.identifier:
+		return nil
+	}
+	a.events = append(a.events, APIIdentifierReissued{API: a.id, IdentifierBefore: a.identifier, IdentifierAfter: identifier})
+	a.identifier = identifier
+	a.version++
+	a.updatedAt = now
+	return nil
+}
+
 type APISnapshot struct {
 	ID          value.APIID
 	App         value.AppID // zero for the auth app's own API

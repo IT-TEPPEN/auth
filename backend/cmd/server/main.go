@@ -208,7 +208,8 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 
 	apis := clientinfra.NewPostgresAPIRepository(db, auditLog)
 	apps := clientinfra.NewPostgresAppRepository(db, auditLog)
-	keepSelfAPI(ctx, cfg, clientapp.NewKeepSelfAPIUsecase(clientapp.KeepSelfAPIDeps{APIRepository: apis}))
+	keepAPIIdentifiers(ctx, cfg, clientapp.NewKeepSelfAPIUsecase(clientapp.KeepSelfAPIDeps{APIRepository: apis}),
+		clientapp.NewReissueIdentifiersUsecase(clientapp.ReissueIdentifiersDeps{APIRepository: apis}))
 	apisHTTPUsecases := clienthttp.APIsUsecases{
 		ListAPIsUsecase:    clientapp.NewListAPIsUsecase(clientapp.ListAPIsDeps{APIRepository: apis}),
 		GetAPIUsecase:      clientapp.NewGetAPIUsecase(clientapp.GetAPIDeps{APIRepository: apis}),
