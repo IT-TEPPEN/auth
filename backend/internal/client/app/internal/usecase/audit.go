@@ -34,7 +34,7 @@ func AuditEventOf(event domain.Event) (audit.Event, error) {
 	case domain.APIRegistered:
 		return audit.Event{
 			Actor: audit.UserActor(e.By.Int64()), Action: actionCreateAPI, Target: apiTarget(e.API), Result: audit.Success,
-			Details: map[string]any{"app_id": e.App.String(), "identifier": e.Identifier.String(), "scopes": domain.ScopeNames(e.Scopes)},
+			Details: map[string]any{"app_id": e.App.String(), "scopes": domain.ScopeNames(e.Scopes)},
 		}, nil
 	case domain.APIChanged:
 		// Only what changed; scopes by their names, as they appear in tokens.
@@ -55,14 +55,11 @@ func AuditEventOf(event domain.Event) (audit.Event, error) {
 	case domain.SelfAPICreated:
 		return audit.Event{
 			Actor: audit.SystemActor, Action: actionCreateAPI, Target: apiTarget(e.API), Result: audit.Success,
-			Details: map[string]any{"identifier": e.Identifier.String(), "scopes": domain.ScopeNames(e.Scopes)},
+			Details: map[string]any{"scopes": domain.ScopeNames(e.Scopes)},
 		}, nil
 	case domain.SelfAPIChanged:
 		// Only what changed. Names and descriptions are not recorded: they carry no permission.
 		before, after := map[string]any{}, map[string]any{}
-		if e.IdentifierBefore != e.IdentifierAfter {
-			before["identifier"], after["identifier"] = e.IdentifierBefore.String(), e.IdentifierAfter.String()
-		}
 		if scopesBefore, scopesAfter := domain.ScopeNames(e.ScopesBefore), domain.ScopeNames(e.ScopesAfter); !slices.Equal(scopesBefore, scopesAfter) {
 			before["scopes"], after["scopes"] = scopesBefore, scopesAfter
 		}

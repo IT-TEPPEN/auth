@@ -31,6 +31,8 @@ var pg *pgtest.Server
 
 func TestMain(m *testing.M) {
 	gin.SetMode(gin.TestMode)
+	// Required; tests that look at the identifiers set their own.
+	os.Setenv("ISSUER_URL", "https://auth.example")
 	ctx := context.Background()
 	var err error
 	if pg, err = pgtest.Start(ctx); err != nil {
@@ -281,8 +283,9 @@ func TestSecretsStayOutOfLogs(t *testing.T) {
 	}
 
 	out := logs.String()
-	if n := strings.Count(out, `"log_type":"audit"`); n != len(want) {
-		t.Errorf("audit log lines = %d, want %d", n, len(want))
+	// Plus the startup's own record of the auth app's own API.
+	if n := strings.Count(out, `"log_type":"audit"`); n != len(want)+1 || !strings.Contains(out, `"actor_type":"system","action":"apis:create"`) {
+		t.Errorf("audit log lines = %d, want %d", n, len(want)+1)
 	}
 	out += detailsText
 	if strings.Count(out, `"msg":"request"`) < 20 {

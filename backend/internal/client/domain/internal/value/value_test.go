@@ -82,7 +82,7 @@ func TestNewAPINameAndDescription(t *testing.T) {
 	}
 }
 
-func TestAPIIdentifier(t *testing.T) {
+func TestIssuerURLBuildsTheIdentifiers(t *testing.T) {
 	for _, tc := range []struct {
 		issuer  string
 		id      APIID
@@ -94,11 +94,36 @@ func TestAPIIdentifier(t *testing.T) {
 		{"https://auth.example", SelfAPIID, HTTPSOnly, "https://auth.example/api"},
 		{"http://localhost:8000", RestoreAPIID("api-orders01"), HTTPOrHTTPS, "http://localhost:8000/apis/api-orders01"},
 	} {
-		if got, err := APIIdentifier(tc.issuer, tc.id, tc.schemes); err != nil || got.String() != tc.want {
-			t.Errorf("APIIdentifier(%q, %s) = %q, %v", tc.issuer, tc.id, got, err)
+		issuer, err := NewIssuerURL(tc.issuer, tc.schemes)
+		if err != nil {
+			t.Fatalf("NewIssuerURL(%q) = %v", tc.issuer, err)
+		}
+		if got := issuer.APIIdentifier(tc.id); got.String() != tc.want {
+			t.Errorf("APIIdentifier(%s) = %q, want %q", tc.id, got, tc.want)
 		}
 	}
-	if _, err := APIIdentifier("http://localhost:8000", RestoreAPIID("api-orders01"), HTTPSOnly); err == nil {
-		t.Error("http without HTTPOrHTTPS")
+}
+
+func TestNewIssuerURLRefusals(t *testing.T) {
+	// The longest identifier must fit, so the issuer leaves room for /apis/ and the longest ID.
+	room := IdentifierMaxLength - len(longestAPIPath)
+	fits := "https://a.example/" + strings.Repeat("x", room-len("https://a.example/"))
+	if _, err := NewIssuerURL(fits, HTTPSOnly); err != nil {
+		t.Errorf("%d characters: %v", len(fits), err)
+	}
+	for _, tc := range []struct {
+		issuer  string
+		schemes Schemes
+		kind    Kind
+	}{
+		{"http://localhost:8000", HTTPSOnly, KindInvalidFormat},
+		{"https://auth.example/", HTTPSOnly, KindInvalidFormat},
+		{"https://auth.example?a=1", HTTPSOnly, KindInvalidFormat},
+		{fits + "x", HTTPSOnly, KindTooLong},
+	} {
+		var violation *Violation
+		if _, err := NewIssuerURL(tc.issuer, tc.schemes); !errors.As(err, &violation) || violation.Kind != tc.kind {
+			t.Errorf("NewIssuerURL(%q) = %v, want %v", tc.issuer, err, tc.kind)
+		}
 	}
 }

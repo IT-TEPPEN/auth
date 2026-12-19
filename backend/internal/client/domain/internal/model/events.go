@@ -7,11 +7,10 @@ type Event interface{ clientEvent() }
 
 // APIRegistered: an owner of the app, or an administrator, made the app's API.
 type APIRegistered struct {
-	By         value.AccountID
-	API        value.APIID
-	App        value.AppID
-	Identifier value.Identifier
-	Scopes     []value.Scope
+	By     value.AccountID
+	API    value.APIID
+	App    value.AppID
+	Scopes []value.Scope
 }
 
 // APIChanged: an owner of the app, or an administrator, changed its API. Fields that did not change are the same before and after.
@@ -25,16 +24,14 @@ type APIChanged struct {
 
 // SelfAPICreated: the server registered the auth app's own API, not a person.
 type SelfAPICreated struct {
-	API        value.APIID
-	Identifier value.Identifier
-	Scopes     []value.Scope
+	API    value.APIID
+	Scopes []value.Scope
 }
 
-// SelfAPIChanged: the server brought the auth app's own API in line with ISSUER_URL and the code.
+// SelfAPIChanged: the server brought the auth app's own API in line with the code.
 type SelfAPIChanged struct {
-	API                               value.APIID
-	IdentifierBefore, IdentifierAfter value.Identifier
-	ScopesBefore, ScopesAfter         []value.Scope
+	API                       value.APIID
+	ScopesBefore, ScopesAfter []value.Scope
 }
 
 // AppCreated: a person made an app and became its owner.
