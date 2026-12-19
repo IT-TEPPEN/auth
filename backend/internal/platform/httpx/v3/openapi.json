@@ -507,7 +507,7 @@
       },
       "delete": {
         "summary": "グループを消す",
-        "description": "グループの管理者と、管理者権限を持つユーザーが消せる。消したグループは戻せず、ID も使い回さない。秘密の項目が残っているグループは 409（UGR015。先に項目を削除する）。権限がなければ 403（UGR004）、知らない ID は 404（UGR001）。監査ログに groups:delete を残す。",
+        "description": "グループの管理者と、管理者権限を持つユーザーが消せる。消したグループは戻せず、ID も使い回さない。秘密の項目か、ほかのグループから共有された項目が残っているグループは 409（UGR015。先に項目を削除し、共有を外す）。権限がなければ 403（UGR004）、知らない ID は 404（UGR001）。監査ログに groups:delete を残す。",
         "operationId": "deleteGroup",
         "tags": ["groups"],
         "parameters": [{"name": "id", "in": "path", "required": true, "description": "グループの ID", "schema": {"type": "string"}}],
@@ -657,10 +657,10 @@
       "x-switch": "SECRETS_ENABLED",
       "get": {
         "summary": "秘密の項目の一覧",
-        "description": "自分が入っているグループの項目を返す。管理者権限を持つユーザーには、すべての項目を返す。秘密の値は返さない。作った順に、ページに分けずに返す。",
+        "description": "自分が入っているグループの項目と、そのグループに共有された項目（期限の過ぎた共有も）を返す。管理者権限を持つユーザーには、すべての項目を返す。秘密の値は返さない。作った順に、ページに分けずに返す。",
         "operationId": "listSecrets",
         "tags": ["secrets"],
-        "parameters": [{"name": "group_id", "in": "query", "required": false, "description": "このグループの項目だけを返す。入っていないグループなら空", "schema": {"type": "string"}}],
+        "parameters": [{"name": "group_id", "in": "query", "required": false, "description": "このグループの項目と、このグループに共有された項目だけを返す。グループのシステムユーザーが使える項目になる（ADR-016 の 7）。入っていないグループなら空", "schema": {"type": "string"}}],
         "responses": {
           "200": {
             "description": "秘密の項目の一覧",
@@ -696,7 +696,7 @@
       "x-switch": "SECRETS_ENABLED",
       "get": {
         "summary": "秘密の項目の詳細",
-        "description": "持ち主のグループのメンバーと、管理者権限を持つユーザーが見られる。秘密の値は返さない。ほかの人は 403（USE002。監査ログに secrets:read の拒否を残す）。知らない ID は 404（USE001）。",
+        "description": "持ち主のグループと共有されたグループ（期限の過ぎた共有も）のメンバーと、管理者権限を持つユーザーが見られる。秘密の値は返さない。ほかの人は 403（USE002。監査ログに secrets:read の拒否を残す）。知らない ID は 404（USE001）。",
         "operationId": "getSecret",
         "tags": ["secrets"],
         "parameters": [{"name": "id", "in": "path", "required": true, "description": "項目の ID（secret- で始まる）", "schema": {"type": "string"}}],
@@ -734,7 +734,7 @@
       },
       "delete": {
         "summary": "秘密の項目を削除する",
-        "description": "持ち主のグループの管理者と、管理者権限を持つユーザーが削除できる。秘密の版もすべて消え、戻せない。権限がなければ 403（USE009。監査ログに secrets:delete の拒否を残す）、知らない ID は 404（USE001）、ほかの操作で先に変わっていれば 409（USE007）。監査ログに secrets:delete を残す。",
+        "description": "持ち主のグループの管理者と、管理者権限を持つユーザーが削除できる。秘密の版もすべて消え、共有も外れ、戻せない。権限がなければ 403（USE009。監査ログに secrets:delete の拒否を残す）、知らない ID は 404（USE001）、ほかの操作で先に変わっていれば 409（USE007）。監査ログに secrets:delete を残す。",
         "operationId": "deleteSecret",
         "tags": ["secrets"],
         "parameters": [{"name": "id", "in": "path", "required": true, "description": "項目の ID", "schema": {"type": "string"}}],
@@ -801,6 +801,51 @@
         "operationId": "resumeSecret",
         "tags": ["secrets"],
         "parameters": [{"name": "id", "in": "path", "required": true, "description": "項目の ID", "schema": {"type": "string"}}],
+        "responses": {
+          "200": {
+            "description": "変えたあとの項目（秘密の値は含まない）",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Secret"}}}
+          },
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/secrets/{id}/shares/{group_id}": {
+      "x-switch": "SECRETS_ENABLED",
+      "parameters": [
+        {"name": "id", "in": "path", "required": true, "description": "項目の ID", "schema": {"type": "string"}},
+        {"name": "group_id", "in": "path", "required": true, "description": "共有するグループ", "schema": {"type": "string"}}
+      ],
+      "put": {
+        "summary": "秘密の項目をほかのグループに共有する",
+        "description": "共有されたグループのシステムユーザーは、その項目を自分のグループの項目と同じように使える（ADR-016 の 7）。持ち主のグループの管理者と、管理者権限を持つユーザーができる。もう共有していれば、期限だけを変える。権限がなければ 403（USE012。監査ログに secrets:share の拒否を残す）、知らない項目は 404（USE001）、ないグループは 404（USE003）、持ち主のグループには 422（USE010）、期限が過ぎていれば 422（USE011）、ほかの操作で先に変わっていれば 409（USE007）。変わらなければ何もせず、監査ログにも残さない。共有したら secrets:share を残す。",
+        "operationId": "shareSecret",
+        "tags": ["secrets"],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SecretShareChange"}}}
+        },
+        "responses": {
+          "200": {
+            "description": "変えたあとの項目（秘密の値は含まない）",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Secret"}}}
+          },
+          "400": {"$ref": "#/components/responses/Problem"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"},
+          "422": {"$ref": "#/components/responses/Problem"}
+        }
+      },
+      "delete": {
+        "summary": "秘密の項目の共有を外す",
+        "description": "持ち主のグループの管理者、共有されたグループの管理者（共有を断る）、管理者権限を持つユーザーができる。権限がなければ 403（USE014。監査ログに secrets:unshare の拒否を残す）、知らない項目は 404（USE001）、共有していなければ 404（USE013）、ほかの操作で先に変わっていれば 409（USE007）。外したら secrets:unshare を残す。",
+        "operationId": "unshareSecret",
+        "tags": ["secrets"],
         "responses": {
           "200": {
             "description": "変えたあとの項目（秘密の値は含まない）",
@@ -1123,7 +1168,7 @@
       "Secret": {
         "type": "object",
         "description": "項目の決まりは ADR-016 の 2。秘密の値と、秘密の欄の名前は含まない",
-        "required": ["id", "group_id", "kind", "name", "tags", "usage", "attributes", "status", "version", "expires_at", "created_at", "updated_at"],
+        "required": ["id", "group_id", "kind", "name", "tags", "usage", "attributes", "status", "version", "expires_at", "shares", "created_at", "updated_at"],
         "properties": {
           "id": {"type": "string"},
           "group_id": {"type": "string", "description": "持ち主のグループ"},
@@ -1135,6 +1180,7 @@
           "status": {"type": "string", "enum": ["active", "suspended"], "description": "suspended（停止）の項目は、取り出しをすべて断る"},
           "version": {"type": "integer", "description": "秘密の版。差し替えるたびに 1 増える"},
           "expires_at": {"type": ["string", "null"], "format": "date-time", "description": "今の版の秘密が使えなくなる日時。なければ null"},
+          "shares": {"type": "array", "items": {"$ref": "#/components/schemas/SecretShare"}, "description": "項目を共有したグループ。共有した順"},
           "created_at": {"type": "string", "format": "date-time"},
           "updated_at": {"type": "string", "format": "date-time"}
         }
@@ -1158,6 +1204,21 @@
             "additionalProperties": {"type": "string", "minLength": 1}
           },
           "expires_at": {"type": ["string", "null"], "format": "date-time", "description": "秘密が使えなくなる日時（トークンの期限など）。過ぎた日時は 422"}
+        }
+      },
+      "SecretShare": {
+        "type": "object",
+        "required": ["group_id", "expires_at", "created_at"],
+        "properties": {
+          "group_id": {"type": "string", "description": "共有されたグループ"},
+          "expires_at": {"type": ["string", "null"], "format": "date-time", "description": "共有が使えなくなる日時。なければ null。過ぎても、管理者が外すまで残る"},
+          "created_at": {"type": "string", "format": "date-time"}
+        }
+      },
+      "SecretShareChange": {
+        "type": "object",
+        "properties": {
+          "expires_at": {"type": ["string", "null"], "format": "date-time", "description": "共有が使えなくなる日時。送らなければ期限なし。過ぎた日時は 422"}
         }
       },
       "NewSecretVersion": {

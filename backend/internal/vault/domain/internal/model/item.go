@@ -20,6 +20,9 @@ var (
 	ErrMissingValues  = errors.New("秘密の項目の値がありません")
 	// ErrItemChanged: another request changed the item after it was read.
 	ErrItemChanged = errors.New("秘密の項目がほかの操作で先に変わりました")
+	// ErrShareWithOwner: an item is not shared with the group that owns it.
+	ErrShareWithOwner = errors.New("持ち主のグループには共有できません")
+	ErrShareNotFound  = errors.New("このグループには共有されていません")
 )
 
 // Item is a secret, with what is needed to connect with it (ADR-016 §2), owned by a group
@@ -39,8 +42,10 @@ type Item struct {
 	createdAt  time.Time
 	updatedAt  time.Time
 	deleted    bool
+	shares     []value.Share
 
-	events []Event
+	events        []Event
+	sharesChanged bool
 
 	// toSeal is the secret of the current version, until the repository seals and stores it.
 	toSeal value.SecretFields
@@ -80,6 +85,7 @@ type ItemSnapshot struct {
 	ExpiresAt  *time.Time
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
+	Shares     []value.Share
 }
 
 // Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
@@ -87,7 +93,7 @@ func RestoreItem(s ItemSnapshot) *Item {
 	return &Item{
 		id: s.ID, group: s.GroupID, kind: s.Kind, name: s.Name, tags: slices.Clone(s.Tags), usage: s.Usage,
 		attributes: s.Attributes, status: s.Status, version: s.Version, expiresAt: cloneTime(s.ExpiresAt),
-		createdAt: s.CreatedAt, updatedAt: s.UpdatedAt,
+		createdAt: s.CreatedAt, updatedAt: s.UpdatedAt, shares: slices.Clone(s.Shares),
 	}
 }
 
@@ -165,13 +171,65 @@ func (i *Item) SetActive(by value.AccountID, active bool, now time.Time) {
 	}
 }
 
-// Delete marks the item to be deleted with every version of its secret.
+// Delete marks the item to be deleted with every version of its secret and its shares.
 func (i *Item) Delete(by value.AccountID) {
 	i.deleted = true
 	i.events = append(i.events, ItemDeleted{By: by, Item: i.id, Group: i.group, Name: i.name})
 }
 
 func (i *Item) IsDeleted() bool { return i.deleted }
+
+// Shares are the item's shares, oldest first.
+func (i *Item) Shares() []value.Share { return slices.Clone(i.shares) }
+
+// SharedWith tells whether the item is shared with the group, whether the share has expired or not.
+func (i *Item) SharedWith(group value.GroupID) bool { return i.shareWith(group) >= 0 }
+
+// Share shares the item with another group until expiresAt, if not nil; sharing again changes the
+// expiry (ADR-016 §7).
+func (i *Item) Share(by value.AccountID, group value.GroupID, expiresAt *time.Time, now time.Time) error {
+	if group == i.group {
+		return ErrShareWithOwner
+	}
+	k := i.shareWith(group)
+	if k < 0 {
+		share, err := value.NewShare(group, expiresAt, now)
+		if err != nil {
+			return err
+		}
+		i.shares = append(i.shares, share)
+	} else {
+		share, err := i.shares[k].WithExpiresAt(expiresAt, now)
+		if err != nil || share.Equal(i.shares[k]) {
+			return err
+		}
+		i.shares[k] = share
+	}
+	i.sharesChanged = true
+	i.updatedAt = now
+	i.events = append(i.events, ItemShared{By: by, Item: i.id, Group: group, ExpiresAt: cloneTime(expiresAt)})
+	return nil
+}
+
+// Unshare removes the share with the group.
+func (i *Item) Unshare(by value.AccountID, group value.GroupID, now time.Time) error {
+	k := i.shareWith(group)
+	if k < 0 {
+		return ErrShareNotFound
+	}
+	i.shares = slices.Delete(i.shares, k, k+1)
+	i.sharesChanged = true
+	i.updatedAt = now
+	i.events = append(i.events, ItemUnshared{By: by, Item: i.id, Group: group})
+	return nil
+}
+
+// SharesChanged tells the repository to store the shares again.
+func (i *Item) SharesChanged() bool { return i.sharesChanged }
+
+func (i *Item) shareWith(group value.GroupID) int {
+	return slices.IndexFunc(i.shares, func(s value.Share) bool { return s.Group() == group })
+}
 
 // Events are the changes made since the item was created or restored.
 func (i *Item) Events() []Event { return slices.Clone(i.events) }

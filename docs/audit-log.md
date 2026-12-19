@@ -132,8 +132,10 @@
 | `secrets:replace` | 秘密を差し替えた（新しい版。ADR-016 の 6） | 管理者か、持ち主のグループのメンバー | `not_allowed` | `version`（新しい版） |
 | `secrets:update` | 使い方を変えた（変わったときだけ。ADR-016 の 5） | 管理者か、持ち主のグループの管理者 | `not_allowed` | `before`・`after`（`usage`） |
 | `secrets:suspend`・`secrets:resume` | 項目を停止した・再開した（変わったときだけ。ADR-016 の 2）。グループのただ 1 人の管理者を強制で無効・削除したときも、そのグループの項目をすべて `secrets:suspend` で止める（ADR-016 の 4） | 管理者か、持ち主のグループの管理者。強制で止めたときは、強制した管理者 | `not_allowed` | |
-| `secrets:delete` | 項目を、秘密のすべての版ごと削除した | 管理者か、持ち主のグループの管理者 | `not_allowed` | `group_id`・`name` |
-| `secrets:read` | 持ち主のグループに入っていない人が、項目を見ようとした（断ったときだけ残す。見たことは残さない） | 本人 | `not_allowed` | |
+| `secrets:delete` | 項目を、秘密のすべての版と共有ごと削除した | 管理者か、持ち主のグループの管理者 | `not_allowed` | `group_id`・`name` |
+| `secrets:share` | 項目をほかのグループに共有した、または共有の期限を変えた（変わったときだけ。ADR-016 の 7） | 管理者か、持ち主のグループの管理者 | `not_allowed` | `group_id`（共有したグループ）・`expires_at`（なければ null） |
+| `secrets:unshare` | 項目の共有を外した | 管理者か、持ち主のグループの管理者か、共有されたグループの管理者 | `not_allowed` | `group_id` |
+| `secrets:read` | 持ち主のグループにも、共有されたグループにも入っていない人が、項目を見ようとした（断ったときだけ残す。見たことは残さない） | 本人 | `not_allowed` | |
 
 ## 監査ログ（`audit_events:`）
 

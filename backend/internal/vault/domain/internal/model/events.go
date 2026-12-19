@@ -1,6 +1,10 @@
 package model
 
-import "github.com/IT-TEPPEN/auth/internal/vault/domain/internal/value"
+import (
+	"time"
+
+	"github.com/IT-TEPPEN/auth/internal/vault/domain/internal/value"
+)
 
 // Event is a change to an item. It never carries the secret.
 type Event interface{ itemEvent() }
@@ -49,9 +53,26 @@ type ItemDeleted struct {
 	Name  value.ItemName
 }
 
+// ItemShared: a manager let another group use the item, until ExpiresAt if not nil.
+type ItemShared struct {
+	By        value.AccountID
+	Item      value.ItemID
+	Group     value.GroupID
+	ExpiresAt *time.Time
+}
+
+// ItemUnshared: a manager of either group removed the share.
+type ItemUnshared struct {
+	By    value.AccountID
+	Item  value.ItemID
+	Group value.GroupID
+}
+
 func (ItemCreated) itemEvent()    {}
 func (SecretReplaced) itemEvent() {}
 func (ItemChanged) itemEvent()    {}
 func (ItemSuspended) itemEvent()  {}
 func (ItemResumed) itemEvent()    {}
 func (ItemDeleted) itemEvent()    {}
+func (ItemShared) itemEvent()     {}
+func (ItemUnshared) itemEvent()   {}

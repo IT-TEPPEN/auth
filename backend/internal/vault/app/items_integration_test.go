@@ -77,6 +77,8 @@ type itemsFixture struct {
 	delete     *app.DeleteItemUsecase
 	hasItems   *app.HasGroupItemsUsecase
 	suspendAll *app.SuspendGroupItemsUsecase
+	share      *app.ShareItemUsecase
+	unshare    *app.UnshareItemUsecase
 }
 
 func newItems(t *testing.T, g groups) *itemsFixture {
@@ -109,6 +111,8 @@ func newItems(t *testing.T, g groups) *itemsFixture {
 	f.delete = app.NewDeleteItemUsecase(app.DeleteItemDeps{ItemRepository: items, GroupPort: g})
 	f.hasItems = app.NewHasGroupItemsUsecase(app.HasGroupItemsDeps{ItemRepository: items})
 	f.suspendAll = app.NewSuspendGroupItemsUsecase(app.SuspendGroupItemsDeps{ItemRepository: items, Now: now})
+	f.share = app.NewShareItemUsecase(app.ShareItemDeps{ItemRepository: items, GroupPort: g, Now: now})
+	f.unshare = app.NewUnshareItemUsecase(app.UnshareItemDeps{ItemRepository: items, GroupPort: g, Now: now})
 	return f
 }
 
@@ -304,5 +308,91 @@ func TestItemsOfGroupsLeftWithoutAManagerAreSuspended(t *testing.T) {
 		if out, err := f.hasItems.Run(ctx, app.HasGroupItemsInput{GroupID: group}); err != nil || out.HasItems != want {
 			t.Errorf("%s has items: %v %v", group, out.HasItems, err)
 		}
+	}
+}
+
+// The owning group's managers share an item; the other group's members then list and read it, and
+// its managers, or the owner's, take it back (ADR-016 §7).
+func TestManagersShareItemsWithOtherGroups(t *testing.T) {
+	ctx := context.Background()
+	f := newItems(t, groups{
+		"group-a": {1: app.Manager, 2: app.Member},
+		"group-b": {3: app.Manager, 4: app.Member},
+		"group-c": {5: app.Manager},
+	})
+	ownerManager, ownerMember := principaltest.User(1, false), principaltest.User(2, false)
+	otherManager, otherMember, outsider := principaltest.User(3, false), principaltest.User(4, false), principaltest.User(5, false)
+	out, err := f.register.Run(ctx, app.RegisterItemInput{Actor: ownerMember, Item: input("group-a", "a1")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := out.Item.ID().String()
+	if _, err := f.register.Run(ctx, app.RegisterItemInput{Actor: otherManager, Item: input("group-b", "b1")}); err != nil {
+		t.Fatal(err)
+	}
+
+	var denial *audit.Denial
+	for _, actor := range []principal.Principal{ownerMember, otherManager} {
+		if _, err := f.share.Run(ctx, app.ShareItemInput{Actor: actor, ItemID: id, GroupID: "group-b"}); !errors.Is(err, app.ErrNotAllowedShareItem) || !errors.As(err, &denial) {
+			t.Errorf("%d shares: %v", actor.AccountID(), err)
+		}
+	}
+	if _, err := f.share.Run(ctx, app.ShareItemInput{Actor: ownerManager, ItemID: id, GroupID: "group-none"}); !errors.Is(err, app.ErrGroupNotFound) {
+		t.Errorf("no group: %v", err)
+	}
+	if _, err := f.share.Run(ctx, app.ShareItemInput{Actor: ownerManager, ItemID: id, GroupID: "group-a"}); !errors.Is(err, domain.ErrShareWithOwner) {
+		t.Errorf("owner: %v", err)
+	}
+	until := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+	shared, err := f.share.Run(ctx, app.ShareItemInput{Actor: ownerManager, ItemID: id, GroupID: "group-b", ExpiresAt: &until})
+	if err != nil || len(shared.Item.Shares()) != 1 || !shared.Item.Shares()[0].ExpiresAt().Equal(until) {
+		t.Fatalf("manager shares: %v", err)
+	}
+
+	if got := f.names(t, otherMember, "group-b"); got != "[a1 b1]" {
+		t.Errorf("the other group lists %s", got)
+	}
+	if got := f.names(t, otherMember, ""); got != "[a1 b1]" {
+		t.Errorf("the other member lists %s", got)
+	}
+	if _, err := f.get.Run(ctx, app.GetItemInput{Actor: otherMember, ItemID: id}); err != nil {
+		t.Errorf("the other member reads: %v", err)
+	}
+	if _, err := f.get.Run(ctx, app.GetItemInput{Actor: outsider, ItemID: id}); !errors.Is(err, app.ErrNotAllowedReadItem) {
+		t.Errorf("outsider reads: %v", err)
+	}
+	// Only the owner's managers change it: sharing gives the other group no say over the item.
+	if _, err := f.replace.Run(ctx, app.ReplaceSecretInput{Actor: otherManager, ItemID: id, Secrets: map[string]string{"token": "x"}}); !errors.Is(err, app.ErrNotAllowedReplaceSecret) {
+		t.Errorf("the other manager replaces: %v", err)
+	}
+	if has, err := f.hasItems.Run(ctx, app.HasGroupItemsInput{GroupID: "group-b"}); err != nil || !has.HasItems {
+		t.Errorf("group-b has items: %v %v", has, err)
+	}
+
+	for _, actor := range []principal.Principal{otherMember, outsider} {
+		if _, err := f.unshare.Run(ctx, app.UnshareItemInput{Actor: actor, ItemID: id, GroupID: "group-b"}); !errors.Is(err, app.ErrNotAllowedUnshareItem) {
+			t.Errorf("%d unshares: %v", actor.AccountID(), err)
+		}
+	}
+	// The other group's manager declines it.
+	if out, err := f.unshare.Run(ctx, app.UnshareItemInput{Actor: otherManager, ItemID: id, GroupID: "group-b"}); err != nil || len(out.Item.Shares()) != 0 {
+		t.Errorf("the other manager unshares: %v", err)
+	}
+	if _, err := f.unshare.Run(ctx, app.UnshareItemInput{Actor: ownerManager, ItemID: id, GroupID: "group-b"}); !errors.Is(err, domain.ErrShareNotFound) {
+		t.Errorf("unshare twice: %v", err)
+	}
+	if got := f.names(t, otherMember, "group-b"); got != "[b1]" {
+		t.Errorf("after unshare, the other group lists %s", got)
+	}
+
+	var actions []string
+	for _, e := range f.events.events {
+		actions = append(actions, e.Action)
+	}
+	if got := fmt.Sprint(actions); got != "[secrets:create secrets:create secrets:share secrets:unshare]" {
+		t.Errorf("audit = %s", got)
+	}
+	if e := f.events.events[2]; e.Details["group_id"] != "group-b" || e.Details["expires_at"] != "2030-01-01T00:00:00Z" {
+		t.Errorf("share event = %+v", e)
 	}
 }

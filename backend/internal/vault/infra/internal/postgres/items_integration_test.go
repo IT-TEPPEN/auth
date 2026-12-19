@@ -281,3 +281,57 @@ func TestUpdateRefusesAnItemChangedMeanwhile(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func TestSharesAreStoredWithTheItemAndGoWithIt(t *testing.T) {
+	ctx := context.Background()
+	db := newDB(t)
+	items := NewPostgresItemRepository(db, newEnvelope(t), &auditEvents{})
+	shared := newItem(t, items, "group-a", "shared", map[string]string{"token": "x"})
+	owned := newItem(t, items, "group-b", "owned", map[string]string{"token": "y"})
+	other := newItem(t, items, "group-c", "other", map[string]string{"token": "z"})
+	for _, item := range []*domain.Item{shared, owned, other} {
+		if err := items.Create(ctx, item); err != nil {
+			t.Fatal(err)
+		}
+	}
+	by, _ := domain.NewAccountID(7)
+	groupB, _ := domain.NewGroupID("group-b")
+	groupC, _ := domain.NewGroupID("group-c")
+	until := now.Add(24 * time.Hour)
+	share := func(group domain.GroupID, expiresAt *time.Time, at time.Time) {
+		t.Helper()
+		if err := items.Update(ctx, shared.ID(), func(item *domain.Item) error { return item.Share(by, group, expiresAt, at) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	share(groupB, &until, now.Add(time.Minute))
+	share(groupC, nil, now.Add(2*time.Minute))
+
+	found, _ := items.Find(ctx, shared.ID())
+	shares := found.Shares()
+	if len(shares) != 2 || shares[0].Group() != groupB || !shares[0].ExpiresAt().Equal(until) || shares[1].Group() != groupC || shares[1].ExpiresAt() != nil {
+		t.Fatalf("shares = %+v", shares)
+	}
+
+	usable, err := items.ListOwnedOrSharedWith(ctx, []domain.GroupID{groupB})
+	if err != nil || len(usable) != 2 || usable[0].ID() != shared.ID() || usable[1].ID() != owned.ID() {
+		t.Errorf("ListOwnedOrSharedWith = %v, %v", usable, err)
+	}
+	if owns, err := items.ListOf(ctx, []domain.GroupID{groupB}); err != nil || len(owns) != 1 {
+		t.Errorf("ListOf = %v, %v", owns, err)
+	}
+
+	if err := items.Update(ctx, shared.ID(), func(item *domain.Item) error { return item.Unshare(by, groupB, now.Add(3*time.Minute)) }); err != nil {
+		t.Fatal(err)
+	}
+	if found, _ := items.Find(ctx, shared.ID()); len(found.Shares()) != 1 || found.Shares()[0].Group() != groupC {
+		t.Errorf("after unshare: %+v", found.Shares())
+	}
+	if err := items.Update(ctx, shared.ID(), func(item *domain.Item) error { item.Delete(by); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	var left int
+	if err := db.Q(ctx).QueryRow(ctx, `SELECT count(*) FROM secret_item_shares`).Scan(&left); err != nil || left != 0 {
+		t.Errorf("shares left: %d %v", left, err)
+	}
+}

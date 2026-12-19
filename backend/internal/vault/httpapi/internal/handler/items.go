@@ -3,6 +3,7 @@ package handler
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -21,6 +22,9 @@ type ItemsUsecases struct {
 	ChangeItemUsecase    *app.ChangeItemUsecase
 	SetItemActiveUsecase *app.SetItemActiveUsecase
 	DeleteItemUsecase    *app.DeleteItemUsecase
+
+	ShareItemUsecase   *app.ShareItemUsecase
+	UnshareItemUsecase *app.UnshareItemUsecase
 }
 
 // ItemsHandler serves the items under /api/v3/secrets (ADR-016 §1). No answer carries a secret.
@@ -43,6 +47,26 @@ func (h *ItemsHandler) RegisterV3(v3 *gin.RouterGroup) {
 	secrets.POST("/:id/suspend", h.setItemActive(false))
 	secrets.POST("/:id/resume", h.setItemActive(true))
 	secrets.DELETE("/:id", h.deleteItem)
+	secrets.PUT("/:id/shares/:group_id", h.shareItem)
+	secrets.DELETE("/:id/shares/:group_id", h.unshareItem)
+}
+
+func (h *ItemsHandler) shareItem(c *gin.Context) {
+	body, ok := httpx.ReadBody(c)
+	if !ok {
+		return
+	}
+	in := app.ShareItemInput{Actor: httpx.PrincipalOf(c), ItemID: c.Param("id"), GroupID: c.Param("group_id"), ExpiresAt: body.Time("expires_at")}
+	if body.Answered(c) {
+		return
+	}
+	output, err := h.usecases.ShareItemUsecase.Run(c, in)
+	respond(c, output.Item, err)
+}
+
+func (h *ItemsHandler) unshareItem(c *gin.Context) {
+	output, err := h.usecases.UnshareItemUsecase.Run(c, app.UnshareItemInput{Actor: httpx.PrincipalOf(c), ItemID: c.Param("id"), GroupID: c.Param("group_id")})
+	respond(c, output.Item, err)
 }
 
 func (h *ItemsHandler) replaceSecret(c *gin.Context) {
@@ -141,11 +165,6 @@ func (h *ItemsHandler) registerItem(c *gin.Context) {
 
 // itemBody shows everything but the secret: the names of its fields are not shown either.
 func itemBody(item *domain.Item) gin.H {
-	var expiresAt *string
-	if at := item.ExpiresAt(); at != nil {
-		s := httpx.Timestamp(*at)
-		expiresAt = &s
-	}
 	return gin.H{
 		"id":         item.ID().String(),
 		"group_id":   item.GroupID().String(),
@@ -156,8 +175,25 @@ func itemBody(item *domain.Item) gin.H {
 		"attributes": item.Attributes().Map(),
 		"status":     item.Status().String(),
 		"version":    item.Version(),
-		"expires_at": expiresAt,
+		"expires_at": timestampOrNil(item.ExpiresAt()),
+		"shares":     sharesBody(item.Shares()),
 		"created_at": httpx.Timestamp(item.CreatedAt()),
 		"updated_at": httpx.Timestamp(item.UpdatedAt()),
 	}
+}
+
+func sharesBody(shares []domain.Share) []gin.H {
+	body := make([]gin.H, len(shares))
+	for i, share := range shares {
+		body[i] = gin.H{"group_id": share.Group().String(), "expires_at": timestampOrNil(share.ExpiresAt()), "created_at": httpx.Timestamp(share.CreatedAt())}
+	}
+	return body
+}
+
+func timestampOrNil(at *time.Time) *string {
+	if at == nil {
+		return nil
+	}
+	s := httpx.Timestamp(*at)
+	return &s
 }
