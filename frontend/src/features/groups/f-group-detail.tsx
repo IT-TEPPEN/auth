@@ -1,17 +1,24 @@
-import { useAccountLabel } from "@/features/users/account-label";
 import { UI_Card_Section } from "@/ui/card";
-import { F_Groups_ManagerBadge, F_Groups_MyRoleBadge } from "./badges";
+import { useGroupAbilities } from "./abilities";
+import { F_Groups_MyRoleBadge } from "./badges";
+import F_Groups_Members from "./f-group-members";
+import F_Groups_SystemUsers from "./f-group-system-users";
 import F_Groups_Error from "./f-groups-error";
 import { useSWRGroup } from "./requests";
+import { TGroup } from "./types";
 
 const displayTime = (at: string) => new Date(at).toLocaleString();
 
 export default function F_Groups_Detail(props: { id: string }) {
   const { data: group, error } = useSWRGroup(props.id);
-  const accountLabel = useAccountLabel();
 
   if (error) return <F_Groups_Error error={error} />;
   if (!group) return <></>;
+  return <Loaded group={group} />;
+}
+
+function Loaded({ group }: { group: TGroup }) {
+  const abilities = useGroupAbilities(group);
 
   return (
     <div className="flex flex-col gap-5">
@@ -38,29 +45,18 @@ export default function F_Groups_Detail(props: { id: string }) {
       </div>
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <UI_Card_Section title="メンバー" description="グループの秘密情報を使える人です。管理者は、グループを変えられます。">
-          <ul aria-label="メンバー" className="flex flex-col divide-y divide-slate-100">
-            {group.members.map((id) => (
-              <li key={id} className="flex items-center justify-between gap-2 py-1.5">
-                <span className="truncate text-sm">{accountLabel(id)}</span>
-                {group.managers.includes(id) && <F_Groups_ManagerBadge />}
-              </li>
-            ))}
-          </ul>
+        <UI_Card_Section
+          title="メンバー"
+          description="グループの秘密情報を使える人です。管理者は、グループを変えられます。有効な管理者がいなくなるようには外せません。"
+        >
+          <F_Groups_Members group={group} abilities={abilities} />
         </UI_Card_Section>
 
-        <UI_Card_Section title="システムユーザー" description="グループの秘密情報を使えるプログラムです。1 つのグループにだけ入れます。">
-          {group.system_users.length === 0 ? (
-            <p className="text-sm text-slate-500">入っているシステムユーザーはありません。</p>
-          ) : (
-            <ul aria-label="システムユーザー" className="flex flex-col divide-y divide-slate-100">
-              {group.system_users.map((id) => (
-                <li key={id} className="py-1.5 font-mono text-sm">
-                  {id}
-                </li>
-              ))}
-            </ul>
-          )}
+        <UI_Card_Section
+          title="システムユーザー"
+          description="グループの秘密情報を使えるプログラムです。1 つのグループにだけ入れます。入れられるのは、あなたが管理者のシステムユーザーです。"
+        >
+          <F_Groups_SystemUsers group={group} abilities={abilities} />
         </UI_Card_Section>
       </div>
     </div>

@@ -162,3 +162,12 @@ test("a user opens their groups from the account menu and makes one", async ({ p
   await expect(page.getByRole("heading", { name: "経理の共有" })).toBeVisible();
   await expect(page.getByRole("list", { name: "メンバー" })).toContainText("山田 太郎（yamada@example.com）");
 });
+
+test("a group's manager adds a member and makes them a manager", async ({ page }) => {
+  await page.goto("/groups/group-mockSales01?mock-role=user");
+  await page.getByLabel("メンバーに足すユーザー").selectOption("4");
+  await page.getByRole("button", { name: "メンバーに足す" }).click();
+  const suzuki = page.getByRole("list", { name: "メンバー" }).getByRole("listitem").filter({ hasText: "鈴木 一郎" });
+  await suzuki.getByRole("button", { name: "管理者にする" }).click();
+  await expect(suzuki.getByText("管理者", { exact: true })).toBeVisible();
+});
