@@ -53,6 +53,16 @@ type (
 	RemoveManagerInput   = usecase.RemoveManagerInput
 	RemoveManagerOutput  = usecase.RemoveManagerOutput
 
+	ListSolelyManagedGroupsUsecase = usecase.ListSolelyManagedGroupsUsecase
+	ListSolelyManagedGroupsDeps    = usecase.ListSolelyManagedGroupsDeps
+	ListSolelyManagedGroupsInput   = usecase.ListSolelyManagedGroupsInput
+	ListSolelyManagedGroupsOutput  = usecase.ListSolelyManagedGroupsOutput
+
+	RemoveAccountFromAllGroupsUsecase = usecase.RemoveAccountFromAllGroupsUsecase
+	RemoveAccountFromAllGroupsDeps    = usecase.RemoveAccountFromAllGroupsDeps
+	RemoveAccountFromAllGroupsInput   = usecase.RemoveAccountFromAllGroupsInput
+	RemoveAccountFromAllGroupsOutput  = usecase.RemoveAccountFromAllGroupsOutput
+
 	AddSystemUserUsecase = usecase.AddSystemUserUsecase
 	AddSystemUserDeps    = usecase.AddSystemUserDeps
 	AddSystemUserInput   = usecase.AddSystemUserInput
@@ -102,6 +112,14 @@ func NewAddMemberUsecase(deps AddMemberDeps) *AddMemberUsecase {
 
 func NewRemoveMemberUsecase(deps RemoveMemberDeps) *RemoveMemberUsecase {
 	return usecase.NewRemoveMemberUsecase(deps)
+}
+
+func NewListSolelyManagedGroupsUsecase(deps ListSolelyManagedGroupsDeps) *ListSolelyManagedGroupsUsecase {
+	return usecase.NewListSolelyManagedGroupsUsecase(deps)
+}
+
+func NewRemoveAccountFromAllGroupsUsecase(deps RemoveAccountFromAllGroupsDeps) *RemoveAccountFromAllGroupsUsecase {
+	return usecase.NewRemoveAccountFromAllGroupsUsecase(deps)
 }
 
 func NewAddManagerUsecase(deps AddManagerDeps) *AddManagerUsecase {

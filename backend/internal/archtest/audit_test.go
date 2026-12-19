@@ -37,7 +37,7 @@ var recordingDependencies = map[string]bool{
 	"SystemUserRepository": true, "SiteRepository": true, "OrganizationRepository": true,
 	"RefreshSessionRepository.Delete": true, "RefreshSessionRepository.DeleteByKey": true,
 	"SigningKeyRepository.Update": true, "APIRepository": true, "AppRepository": true, "GroupRepository": true, "AccountRepository.Update": true, "AccountRepository.Create": true,
-	"ManagedSystemUsersPort": true,
+	"ManagedSystemUsersPort": true, "ManagedGroupsPort": true,
 }
 
 // logWrites write records that are a log themselves, not data the audit log follows, with the reason.

@@ -41,6 +41,7 @@ var errorCodes = []httpx.ErrorCode{
 	{Err: app.ErrCantDeleteAdmin, Status: http.StatusBadRequest, Code: "UAU022", Message: "起動時の管理者は削除できません。"},
 	{Err: app.ErrUserDeleted, Status: http.StatusBadRequest, Code: "UAU023", Message: "削除されたユーザは変更できません。"},
 	{Err: app.ErrLeavesSystemUsersUnmanaged, Status: http.StatusConflict, Code: "UAU020", Message: "このユーザだけが管理するシステムユーザがあります。"},
+	{Err: app.ErrLeavesGroupsUnmanaged, Status: http.StatusConflict, Code: "UAU024", Message: "このユーザだけが管理するグループがあります。"},
 	{Err: domain.ErrProfileExists, Status: http.StatusConflict, Code: "UUI002", Message: "ユーザ情報は既に登録されています。"},
 	{Err: domain.ErrDuplicateEmployeeNum, Status: http.StatusConflict, Code: "UUI003", Message: "指定された社員番号は既に登録されています。"},
 }
@@ -59,7 +60,7 @@ func Write(c *gin.Context, err error) {
 		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"detail": validationDetail(ve)})
 		return
 	}
-	var unmanaged *app.UnmanagedSystemUsersError
+	var unmanaged *app.LeavesUnmanagedError
 	if errors.As(err, &unmanaged) {
 		writeUnmanaged(c, unmanaged)
 		return
@@ -98,15 +99,25 @@ func validationDetail(ve *domain.ValidationError) []fieldError {
 	return out
 }
 
-// writeUnmanaged adds the system users to the error, so that the admin can give them another manager first.
-func writeUnmanaged(c *gin.Context, e *app.UnmanagedSystemUsersError) {
+// writeUnmanaged adds what would be left without an active manager, so that the admin can give them
+// another manager first. groups is there only when there are some, so that the answer about system
+// users alone stays as it was.
+func writeUnmanaged(c *gin.Context, e *app.LeavesUnmanagedError) {
 	users := make([]gin.H, 0, len(e.SystemUsers))
 	for _, u := range e.SystemUsers {
 		users = append(users, gin.H{"id": u.ID, "username": u.Name})
 	}
 	for _, code := range errorCodes {
-		if code.Err == app.ErrLeavesSystemUsersUnmanaged {
-			c.AbortWithStatusJSON(code.Status, gin.H{"detail": fmt.Sprintf("[%s] %s", code.Code, code.Message), "system_users": users})
+		if errors.Is(e, code.Err) {
+			body := gin.H{"detail": fmt.Sprintf("[%s] %s", code.Code, code.Message), "system_users": users}
+			if len(e.Groups) > 0 {
+				groups := make([]gin.H, 0, len(e.Groups))
+				for _, g := range e.Groups {
+					groups = append(groups, gin.H{"id": g.ID, "name": g.Name})
+				}
+				body["groups"] = groups
+			}
+			c.AbortWithStatusJSON(code.Status, body)
 			return
 		}
 	}

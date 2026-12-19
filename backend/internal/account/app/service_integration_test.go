@@ -199,6 +199,28 @@ func (m *managedSystemUsers) Deactivate(_ context.Context, _ int64, id string) e
 	return nil
 }
 
+// managedGroups stands in for the group context: solely maps an account to the groups it alone
+// manages.
+type managedGroups struct {
+	mu     sync.Mutex
+	solely map[int64][]app.GroupRef
+	// removed lists the accounts taken out of every group.
+	removed []int64
+}
+
+func (m *managedGroups) SolelyManaged(_ context.Context, accountID int64) ([]app.GroupRef, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.solely[accountID], nil
+}
+
+func (m *managedGroups) RemoveAccount(_ context.Context, _, accountID int64) ([]string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.removed = append(m.removed, accountID)
+	return nil, nil
+}
+
 // noOrganizations stands in for the organization context, which has no organizations.
 type noOrganizations struct{}
 
@@ -216,6 +238,7 @@ type fixture struct {
 	audit    *auditEvents
 	sessions *revokedSessions
 	systems  *managedSystemUsers
+	groups   *managedGroups
 }
 
 func newFixture(t *testing.T) fixture {
@@ -233,17 +256,17 @@ func newFixtureWithAdmin(t *testing.T, adminEmail string) fixture {
 	db := database.NewDB(pool)
 	auditLog := &auditEvents{}
 	f := fixture{pool: pool, accounts: infra.NewPostgresAccountRepository(db, auditLog), mail: &sentMail{}, audit: auditLog, sessions: &revokedSessions{},
-		systems: &managedSystemUsers{solely: map[int64][]app.SystemUserRef{}}}
+		systems: &managedSystemUsers{solely: map[int64][]app.SystemUserRef{}}, groups: &managedGroups{solely: map[int64][]app.GroupRef{}}}
 	organizations := organizations{}
 	f.svc.ensureAdmin = app.NewEnsureAdminUsecase(app.EnsureAdminDeps{AccountRepository: f.accounts, PasswordHasherPort: infra.Argon2PasswordHasher{}})
 	f.svc.getAccount = app.NewGetAccountUsecase(app.GetAccountDeps{AccountRepository: f.accounts})
 	f.svc.setUserActive = app.NewSetUserActiveUsecase(app.SetUserActiveDeps{
 		AccountRepository: f.accounts, OrganizationDirectoryPort: organizations, SessionRevokerPort: f.sessions,
-		ManagedSystemUsersPort: f.systems, AdminEmail: adminEmail,
+		ManagedSystemUsersPort: f.systems, ManagedGroupsPort: f.groups, AdminEmail: adminEmail,
 	})
 	f.svc.deleteUser = app.NewDeleteUserUsecase(app.DeleteUserDeps{
 		AccountRepository: f.accounts, OrganizationDirectoryPort: organizations, SessionRevokerPort: f.sessions,
-		ManagedSystemUsersPort: f.systems, PasswordHasherPort: infra.Argon2PasswordHasher{}, AdminEmail: adminEmail,
+		ManagedSystemUsersPort: f.systems, ManagedGroupsPort: f.groups, PasswordHasherPort: infra.Argon2PasswordHasher{}, AdminEmail: adminEmail,
 	})
 	f.svc.listUsers = app.NewListUsersUsecase(app.ListUsersDeps{
 		AccountRepository: f.accounts, OrganizationDirectoryPort: organizations, AdminEmail: adminEmail,

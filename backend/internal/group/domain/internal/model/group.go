@@ -174,6 +174,22 @@ func (g *Group) RemoveMember(by, account value.AccountID, now time.Time) error {
 	return nil
 }
 
+// RemoveDeletedAccount takes a deleted account out of the group, off its managers too, even the last
+// one (ADR-022 §3): an administrator gives such a group a manager again. It does nothing if the
+// account is not in the group.
+func (g *Group) RemoveDeletedAccount(by, account value.AccountID, now time.Time) {
+	if !g.HasMember(account) {
+		return
+	}
+	if g.IsManager(account) {
+		g.managers = slices.DeleteFunc(g.managers, func(m value.AccountID) bool { return m == account })
+		g.events = append(g.events, ManagerRemoved{By: by, Group: g.id, Account: account})
+	}
+	g.members = slices.DeleteFunc(g.members, func(m value.AccountID) bool { return m == account })
+	g.updatedAt = now
+	g.events = append(g.events, MemberRemoved{By: by, Group: g.id, Account: account})
+}
+
 // AddManager makes the account a manager, adding them as a member first if they are not one.
 func (g *Group) AddManager(by, account value.AccountID, now time.Time) error {
 	if account.IsZero() {
