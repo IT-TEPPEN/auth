@@ -29,6 +29,7 @@ func TestDatabaseURLFallsBackToDATABASE_URL(t *testing.T) {
 }
 
 func TestEnvDefaultsToProduction(t *testing.T) {
+	t.Setenv("ISSUER_URL", "https://auth.example.internal") // required
 	t.Setenv("APP_ENV", "")
 	c := Load()
 	if c.Env != Production || c.IsDevelopment() || c.Check() != nil {
@@ -37,6 +38,7 @@ func TestEnvDefaultsToProduction(t *testing.T) {
 }
 
 func TestEnvDevelopment(t *testing.T) {
+	t.Setenv("ISSUER_URL", "https://auth.example.internal") // required
 	t.Setenv("APP_ENV", Development)
 	c := Load()
 	if !c.IsDevelopment() || c.Check() != nil {
@@ -60,7 +62,7 @@ func TestIssuerURL(t *testing.T) {
 		env, allowHTTP, url string
 		ok                  bool
 	}{
-		{Production, "", "", true}, // unset: the standard format is off
+		{Production, "", "", false}, // required
 		{Production, "", "https://auth.example.internal", true},
 		{Production, "", "https://auth.example.internal:8443/auth", true},
 		{Production, "", "http://auth.example.internal", false},
@@ -91,6 +93,7 @@ func TestIssuerURL(t *testing.T) {
 }
 
 func TestLocalKMSKey(t *testing.T) {
+	t.Setenv("ISSUER_URL", "https://auth.example.internal")    // required
 	const key = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=" // 32 bytes
 	for _, tc := range []struct {
 		env, key string
@@ -116,6 +119,7 @@ func TestLocalKMSKey(t *testing.T) {
 }
 
 func TestKMSKeyID(t *testing.T) {
+	t.Setenv("ISSUER_URL", "https://auth.example.internal") // required
 	t.Setenv("APP_ENV", Development)
 	t.Setenv("KMS_KEY_ID", "alias/auth")
 	t.Setenv("LOCAL_KMS_KEY", "")
@@ -138,6 +142,7 @@ func TestSecretsAreOffByDefault(t *testing.T) {
 }
 
 func TestSecretsKey(t *testing.T) {
+	t.Setenv("ISSUER_URL", "https://auth.example.internal") // required
 	const local = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
 	for _, tc := range []struct {
 		name                          string

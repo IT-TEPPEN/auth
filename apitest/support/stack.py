@@ -62,6 +62,7 @@ class StackSettings:
             "SECRET_KEY_LIFESPAN": "3600",
             "JWT_ALGORITHM": "RS256",
             "JWT_ISS": self.jwt_iss,
+            "ISSUER_URL": f"https://{self.ap_host}",
             "MAIL_FROM": "no-reply@example.com",
             "SMTP_HOST": "mail",
             "SMTP_PORT": "1025",

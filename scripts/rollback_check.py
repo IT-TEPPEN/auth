@@ -63,7 +63,8 @@ class App:
     def __enter__(self):
         docker("run", "-d", "--name", APP, "--network", NETWORK, "-p", "127.0.0.1::8000",
                "-e", f"DATABASE_URL=postgres://postgres:pw@{DB}:5432/auth?sslmode=disable",
-               "-e", "JWT_ISS=rollback-check", "-e", f"APP_ADMIN_EMAIL={ADMIN_EMAIL}",
+               "-e", "JWT_ISS=rollback-check", "-e", "ISSUER_URL=https://rollback-check.example",
+               "-e", f"APP_ADMIN_EMAIL={ADMIN_EMAIL}",
                "-e", f"APP_ADMIN_PASSWORD={ADMIN_PASSWORD}", "-e", "AP_HOST=http://localhost",
                "-e", "MAIL_FROM=auth@example.com", "-e", "SMTP_HOST=", self.image)
         self.base = None
