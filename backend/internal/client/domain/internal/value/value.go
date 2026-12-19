@@ -19,8 +19,8 @@ const (
 	apiIDMaxLength    = 64
 )
 
-// APIID is "api-" followed by letters or digits. IDs are issued by the repository. It is not the
-// identifier: tokens never carry it.
+// APIID is "api-" followed by letters or digits. IDs are issued by the repository. Tokens carry it
+// only as part of the identifier (IssuerURL).
 type APIID struct{ value string }
 
 // SelfAPIID is the auth app's own API (ADR-025 §4).
@@ -59,8 +59,8 @@ var (
 	HTTPOrHTTPS = Schemes{http: true}
 )
 
-// Identifier is the aud of the tokens for the API (ADR-025 §2). Receivers compare it as a string;
-// it changes only with ISSUER_URL (ADR-026 §6).
+// Identifier is the aud of the tokens for the API (ADR-025 §2). Receivers compare it as a string.
+// It is built from ISSUER_URL and the API's ID (IssuerURL), not stored: it changes with ISSUER_URL.
 type Identifier struct{ value string }
 
 // IdentifierMaxLength keeps the aud of a token short.
@@ -83,17 +83,30 @@ func NewIdentifier(s string, schemes Schemes) (Identifier, error) {
 	return Identifier{value: s}, nil
 }
 
-// APIIdentifier issues the identifier of an API from ISSUER_URL (ADR-026 §6): <ISSUER_URL>/apis/<ID>,
-// and <ISSUER_URL>/api for the auth app's own API. issuerURL has no trailing slash.
-func APIIdentifier(issuerURL string, id APIID, schemes Schemes) (Identifier, error) {
-	if id == SelfAPIID {
-		return NewIdentifier(issuerURL+"/api", schemes)
+// IssuerURL is ISSUER_URL as the base of the API identifiers (ADR-026 §6).
+type IssuerURL struct{ value string }
+
+// longestAPIPath is the longest path NewIssuerURL makes room for.
+var longestAPIPath = "/apis/" + strings.Repeat("a", apiIDMaxLength)
+
+// NewIssuerURL takes ISSUER_URL; every identifier built from it is valid.
+func NewIssuerURL(s string, schemes Schemes) (IssuerURL, error) {
+	if _, err := NewIdentifier(s, schemes); err != nil {
+		return IssuerURL{}, err
 	}
-	return NewIdentifier(issuerURL+"/apis/"+id.String(), schemes)
+	if _, err := NewIdentifier(s+longestAPIPath, schemes); err != nil {
+		return IssuerURL{}, err
+	}
+	return IssuerURL{value: s}, nil
 }
 
-// Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
-func RestoreIdentifier(s string) Identifier { return Identifier{value: s} }
+// APIIdentifier is <ISSUER_URL>/apis/<ID>, and <ISSUER_URL>/api for the auth app's own API.
+func (u IssuerURL) APIIdentifier(id APIID) Identifier {
+	if id == SelfAPIID {
+		return Identifier{value: u.value + "/api"}
+	}
+	return Identifier{value: u.value + "/apis/" + id.String()}
+}
 
 func (i Identifier) String() string { return i.value }
 

@@ -18,6 +18,8 @@ type ChangeAPIUsecase struct{ deps ChangeAPIDeps }
 type ChangeAPIDeps struct {
 	APIRepository domain.APIRepository
 	AppRepository domain.AppRepository
+	// IssuerURL is ISSUER_URL, which the identifier sent back is checked against.
+	IssuerURL domain.IssuerURL
 	// Now defaults to time.Now; tests replace it.
 	Now func() time.Time
 }
@@ -68,7 +70,7 @@ func (u *ChangeAPIUsecase) Run(ctx context.Context, in ChangeAPIInput) (_ Change
 			}
 		}
 		changed = api
-		return api.Change(by, in.Version, in.Identifier, change, u.deps.Now())
+		return api.Change(by, in.Version, in.Identifier, u.deps.IssuerURL, change, u.deps.Now())
 	})
 	if err != nil {
 		return ChangeAPIOutput{}, err

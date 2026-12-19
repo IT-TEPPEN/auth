@@ -15,6 +15,7 @@ import (
 type (
 	APIID       = value.APIID
 	Identifier  = value.Identifier
+	IssuerURL   = value.IssuerURL
 	Schemes     = value.Schemes
 	APIName     = value.APIName
 	Description = value.Description
@@ -82,9 +83,9 @@ func ValidateAppChange(in AppChangeInput) (AppChange, error) { return value.Vali
 // ValidateAPI returns a *ValidationError with every violation.
 func ValidateAPI(in APIInput) (APIValues, error) { return value.ValidateAPI(in) }
 
-// APIIdentifier issues an API's identifier from ISSUER_URL (ADR-026 §6).
-func APIIdentifier(issuerURL string, id APIID, schemes Schemes) (Identifier, error) {
-	return value.APIIdentifier(issuerURL, id, schemes)
+// NewIssuerURL takes ISSUER_URL, the base of the API identifiers (ADR-026 §6).
+func NewIssuerURL(s string, schemes Schemes) (IssuerURL, error) {
+	return value.NewIssuerURL(s, schemes)
 }
 
 // ValidateAPIChange returns a *ValidationError with every violation.
@@ -99,8 +100,6 @@ func ScopeNames(scopes []Scope) []string { return value.ScopeNames(scopes) }
 // Restore... skip validation; only this context's domain and infra may call them (checked by archtest).
 
 func RestoreAPIID(s string) APIID { return value.RestoreAPIID(s) }
-
-func RestoreIdentifier(s string) Identifier { return value.RestoreIdentifier(s) }
 
 func RestoreAPIName(s string) APIName { return value.RestoreAPIName(s) }
 
@@ -137,9 +136,7 @@ type (
 var (
 	ErrAPINotFound         = model.ErrAPINotFound
 	ErrDuplicateAPIID      = model.ErrDuplicateAPIID
-	ErrDuplicateIdentifier = model.ErrDuplicateIdentifier
 	ErrNotSelfAPI          = model.ErrNotSelfAPI
-	ErrMissingIdentifier   = model.ErrMissingIdentifier
 	ErrVersionConflict     = model.ErrVersionConflict
 	ErrIdentifierImmutable = model.ErrIdentifierImmutable
 	ErrSelfAPIImmutable    = model.ErrSelfAPIImmutable
@@ -152,13 +149,11 @@ var (
 	ErrLastOwner          = model.ErrLastOwner
 )
 
-func NewAPI(id APIID, app AppID, identifier Identifier, values APIValues, by AccountID, now time.Time) (*API, error) {
-	return model.NewAPI(id, app, identifier, values, by, now)
+func NewAPI(id APIID, app AppID, values APIValues, by AccountID, now time.Time) (*API, error) {
+	return model.NewAPI(id, app, values, by, now)
 }
 
-func NewSelfAPI(identifier Identifier, now time.Time) (*API, error) {
-	return model.NewSelfAPI(identifier, now)
-}
+func NewSelfAPI(now time.Time) *API { return model.NewSelfAPI(now) }
 
 func RestoreAPI(s APISnapshot) *API { return model.RestoreAPI(s) }
 

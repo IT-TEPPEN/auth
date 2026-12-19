@@ -131,7 +131,7 @@
       },
       "post": {
         "summary": "アプリの API（トークンの受け手）を作る",
-        "description": "アプリの持ち主と、管理者権限を持つユーザーが作れる（ADR-026 の 1）。1 つのアプリに API は 1 つ。識別子は ISSUER_URL から払い出す（<ISSUER_URL>/apis/<API の ID>。ADR-026 の 6）。入力の誤りは、まとめて 400（UCM001）で先に返す。知らないアプリは 404（UCA001）、権限がなければ 403（UAP002）、アプリにもう API があれば 409（UAP008）、ISSUER_URL が設定されていなければ 409（UAP009）。監査ログに apis:create を残す。",
+        "description": "アプリの持ち主と、管理者権限を持つユーザーが作れる（ADR-026 の 1）。1 つのアプリに API は 1 つ。識別子は <ISSUER_URL>/apis/<API の ID>（ADR-026 の 6）。入力の誤りは、まとめて 400（UCM001）で先に返す。知らないアプリは 404（UCA001）、権限がなければ 403（UAP002）、アプリにもう API があれば 409（UAP008）。監査ログに apis:create を残す。",
         "operationId": "registerAPI",
         "tags": ["apis"],
         "requestBody": {
@@ -707,11 +707,11 @@
         "properties": {
           "id": {"type": "string", "description": "API の ID。トークンには入らない"},
           "app_id": {"type": ["string", "null"], "description": "API を持つアプリの ID。認証アプリ自身の API は null"},
-          "identifier": {"type": "string", "description": "トークンの aud に入る値。ISSUER_URL から払い出す（ADR-026 の 6）。人は変えられない"},
+          "identifier": {"type": "string", "description": "トークンの aud に入る値。ISSUER_URL と ID から組み立てる（<ISSUER_URL>/apis/<API の ID>、認証アプリ自身の API は <ISSUER_URL>/api。ADR-026 の 6）。保存しないので、ISSUER_URL を変えると変わる。人は変えられない"},
           "name": {"type": "string"},
           "description": {"type": "string", "description": "なければ空の文字列"},
           "scopes": {"type": "array", "description": "登録した順", "items": {"$ref": "#/components/schemas/Scope"}},
-          "built_in": {"type": "boolean", "description": "認証アプリ自身の API。サーバーが ISSUER_URL とコードに合わせ、人は変えられない"},
+          "built_in": {"type": "boolean", "description": "認証アプリ自身の API。サーバーがコードに合わせ、人は変えられない"},
           "version": {"type": "integer", "description": "変えるたびに 1 増える"},
           "created_at": {"type": "string", "format": "date-time"},
           "updated_at": {"type": "string", "format": "date-time"}

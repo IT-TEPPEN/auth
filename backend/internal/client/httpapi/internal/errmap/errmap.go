@@ -17,13 +17,11 @@ import (
 var errorCodes = []httpx.ErrorCode{
 	{Err: domain.ErrAPINotFound, Status: http.StatusNotFound, Code: "UAP001", Message: "指定された API はありません。"},
 	{Err: app.ErrNotAllowedRegisterAPI, Status: http.StatusForbidden, Code: "UAP002", Message: "このアプリに API を作る権限がありません。"},
-	{Err: domain.ErrDuplicateIdentifier, Status: http.StatusConflict, Code: "UAP003", Message: "同じ識別子の API がすでにあります。"},
 	{Err: app.ErrNotAllowedChangeAPI, Status: http.StatusForbidden, Code: "UAP004", Message: "この API を変える権限がありません。"},
 	{Err: domain.ErrVersionConflict, Status: http.StatusConflict, Code: "UAP005", Message: "API がほかの操作で先に変わりました。読み直してから変えてください。"},
 	{Err: domain.ErrIdentifierImmutable, Status: http.StatusConflict, Code: "UAP006", Message: "API の識別子は変えられません。"},
 	{Err: domain.ErrSelfAPIImmutable, Status: http.StatusConflict, Code: "UAP007", Message: "認証アプリ自身の API は変えられません。"},
 	{Err: domain.ErrAppHasAPI, Status: http.StatusConflict, Code: "UAP008", Message: "このアプリには、もう API があります。"},
-	{Err: app.ErrNoIssuerURL, Status: http.StatusConflict, Code: "UAP009", Message: "ISSUER_URL が設定されていないため、API の識別子を払い出せません。管理者に設定を頼んでください。"},
 
 	{Err: domain.ErrAppNotFound, Status: http.StatusNotFound, Code: "UCA001", Message: "指定されたアプリはありません。"},
 	{Err: app.ErrNotAllowedReadApp, Status: http.StatusForbidden, Code: "UCA002", Message: "このアプリを見る権限がありません。"},

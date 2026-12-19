@@ -14,13 +14,13 @@ var (
 	t1 = t0.Add(time.Hour)
 )
 
-func identifier(t *testing.T, s string) value.Identifier {
+func issuerURL(t *testing.T, s string) value.IssuerURL {
 	t.Helper()
-	i, err := value.NewIdentifier(s, value.HTTPSOnly)
+	u, err := value.NewIssuerURL(s, value.HTTPSOnly)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return i
+	return u
 }
 
 func TestNewAPI(t *testing.T) {
@@ -28,35 +28,33 @@ func TestNewAPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, app, ident, by := value.RestoreAPIID("api-orders01"), value.RestoreAppID("app-orders01"), identifier(t, "https://auth.example/apis/api-orders01"), mustAccount(t, 7)
-	api, err := NewAPI(id, app, ident, values, by, t0)
+	id, app, by := value.RestoreAPIID("api-orders01"), value.RestoreAppID("app-orders01"), mustAccount(t, 7)
+	api, err := NewAPI(id, app, values, by, t0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if api.ID() != id || api.App() != app || api.IsSelf() || api.Identifier() != ident || api.Name().String() != "注文" ||
+	if api.ID() != id || api.App() != app || api.IsSelf() || api.Identifier(issuerURL(t, "https://auth.example")).String() != "https://auth.example/apis/api-orders01" || api.Name().String() != "注文" ||
 		api.Version() != 1 || api.CreatedAt() != t0 || api.UpdatedAt() != t0 || len(api.Scopes()) != 1 {
 		t.Errorf("api = %+v", api)
 	}
 	registered, ok := api.Events()[0].(APIRegistered)
-	if len(api.Events()) != 1 || !ok || registered.By != by || registered.API != id || registered.App != app || registered.Identifier != ident ||
+	if len(api.Events()) != 1 || !ok || registered.By != by || registered.API != id || registered.App != app ||
 		!slices.Equal(registered.Scopes, values.Scopes) {
 		t.Errorf("events = %+v", api.Events())
 	}
 
 	for name, tc := range map[string]struct {
-		id    value.APIID
-		app   value.AppID
-		ident value.Identifier
-		by    value.AccountID
-		want  error
+		id   value.APIID
+		app  value.AppID
+		by   value.AccountID
+		want error
 	}{
-		"no id":         {value.APIID{}, app, ident, by, value.ErrInvalidAPIID},
-		"self id":       {value.SelfAPIID, app, ident, by, ErrDuplicateAPIID},
-		"no app":        {id, value.AppID{}, ident, by, value.ErrInvalidAppID},
-		"no identifier": {id, app, value.Identifier{}, by, ErrMissingIdentifier},
-		"no actor":      {id, app, ident, value.AccountID{}, value.ErrInvalidAccountID},
+		"no id":    {value.APIID{}, app, by, value.ErrInvalidAPIID},
+		"self id":  {value.SelfAPIID, app, by, ErrDuplicateAPIID},
+		"no app":   {id, value.AppID{}, by, value.ErrInvalidAppID},
+		"no actor": {id, app, value.AccountID{}, value.ErrInvalidAccountID},
 	} {
-		if _, err := NewAPI(tc.id, tc.app, tc.ident, values, tc.by, t0); !errors.Is(err, tc.want) {
+		if _, err := NewAPI(tc.id, tc.app, values, tc.by, t0); !errors.Is(err, tc.want) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -72,11 +70,9 @@ func mustAccount(t *testing.T, v int64) value.AccountID {
 }
 
 func TestNewSelfAPI(t *testing.T) {
-	api, err := NewSelfAPI(identifier(t, "https://auth.example/api"), t0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !api.IsSelf() || api.ID() != value.SelfAPIID || api.Version() != 1 || api.CreatedAt() != t0 || api.UpdatedAt() != t0 {
+	api := NewSelfAPI(t0)
+	if !api.IsSelf() || api.ID() != value.SelfAPIID || api.Version() != 1 || api.CreatedAt() != t0 || api.UpdatedAt() != t0 ||
+		api.Identifier(issuerURL(t, "https://auth.example")).String() != "https://auth.example/api" {
 		t.Errorf("api = %+v", api)
 	}
 	if got := value.ScopeNames(api.Scopes()); !slices.Equal(got, []string{"users:read", "organizations:read", "sites:read"}) {
@@ -84,27 +80,17 @@ func TestNewSelfAPI(t *testing.T) {
 	}
 	events := api.Events()
 	created, ok := events[0].(SelfAPICreated)
-	if len(events) != 1 || !ok || created.API != value.SelfAPIID || created.Identifier.String() != "https://auth.example/api" ||
-		len(created.Scopes) != 3 {
+	if len(events) != 1 || !ok || created.API != value.SelfAPIID || len(created.Scopes) != 3 {
 		t.Errorf("events = %+v", events)
-	}
-	if _, err := NewSelfAPI(value.Identifier{}, t0); !errors.Is(err, ErrMissingIdentifier) {
-		t.Errorf("zero identifier: %v", err)
 	}
 }
 
 func restoredSelf(t *testing.T, s APISnapshot) *API {
 	t.Helper()
-	api, err := NewSelfAPI(identifier(t, "https://auth.example/api"), t0)
-	if err != nil {
-		t.Fatal(err)
-	}
+	api := NewSelfAPI(t0)
 	snapshot := APISnapshot{
-		ID: api.ID(), Identifier: api.Identifier(), Name: api.Name(), Description: api.Description(),
+		ID: api.ID(), Name: api.Name(), Description: api.Description(),
 		Scopes: api.Scopes(), Version: 3, CreatedAt: t0, UpdatedAt: t0,
-	}
-	if s.Identifier != (value.Identifier{}) {
-		snapshot.Identifier = s.Identifier
 	}
 	if s.Scopes != nil {
 		snapshot.Scopes = s.Scopes
@@ -117,7 +103,7 @@ func restoredSelf(t *testing.T, s APISnapshot) *API {
 
 func TestKeepSelfLeavesAnUnchangedAPI(t *testing.T) {
 	api := restoredSelf(t, APISnapshot{})
-	if err := api.KeepSelf(identifier(t, "https://auth.example/api"), t1); err != nil {
+	if err := api.KeepSelf(t1); err != nil {
 		t.Fatal(err)
 	}
 	if len(api.Events()) != 0 || api.Version() != 3 || api.UpdatedAt() != t0 {
@@ -125,32 +111,17 @@ func TestKeepSelfLeavesAnUnchangedAPI(t *testing.T) {
 	}
 }
 
-func TestKeepSelfFollowsTheIdentifier(t *testing.T) {
-	api := restoredSelf(t, APISnapshot{})
-	if err := api.KeepSelf(identifier(t, "https://new.example/api"), t1); err != nil {
-		t.Fatal(err)
-	}
-	if api.Identifier().String() != "https://new.example/api" || api.Version() != 4 || api.UpdatedAt() != t1 {
-		t.Errorf("api = %+v", api)
-	}
-	changed, ok := api.Events()[0].(SelfAPIChanged)
-	if !ok || changed.IdentifierBefore.String() != "https://auth.example/api" || changed.IdentifierAfter.String() != "https://new.example/api" ||
-		!slices.Equal(changed.ScopesBefore, changed.ScopesAfter) {
-		t.Errorf("events = %+v", api.Events())
-	}
-}
-
 func TestKeepSelfFollowsTheCode(t *testing.T) {
 	old := []value.Scope{value.NewScope(value.RestoreScopeName("users:read"), value.RestoreDescription("古い説明"))}
 	api := restoredSelf(t, APISnapshot{Scopes: old})
-	if err := api.KeepSelf(identifier(t, "https://auth.example/api"), t1); err != nil {
+	if err := api.KeepSelf(t1); err != nil {
 		t.Fatal(err)
 	}
 	if got := value.ScopeNames(api.Scopes()); !slices.Equal(got, []string{"users:read", "organizations:read", "sites:read"}) || api.Version() != 4 {
 		t.Errorf("scopes = %v, version = %d", got, api.Version())
 	}
 	changed, ok := api.Events()[0].(SelfAPIChanged)
-	if !ok || !slices.Equal(changed.ScopesBefore, old) || len(changed.ScopesAfter) != 3 || changed.IdentifierBefore != changed.IdentifierAfter {
+	if !ok || !slices.Equal(changed.ScopesBefore, old) || len(changed.ScopesAfter) != 3 {
 		t.Errorf("events = %+v", api.Events())
 	}
 
@@ -158,18 +129,15 @@ func TestKeepSelfFollowsTheCode(t *testing.T) {
 	described := []value.Scope{value.NewScope(value.RestoreScopeName("users:read"), value.RestoreDescription("古い説明"))}
 	described = append(described, api.Scopes()[1:]...)
 	api = restoredSelf(t, APISnapshot{Scopes: described})
-	if err := api.KeepSelf(identifier(t, "https://auth.example/api"), t1); err != nil || len(api.Events()) != 1 {
+	if err := api.KeepSelf(t1); err != nil || len(api.Events()) != 1 {
 		t.Errorf("err = %v, events = %v", err, api.Events())
 	}
 }
 
 func TestKeepSelfRefusals(t *testing.T) {
 	other := restoredSelf(t, APISnapshot{ID: value.RestoreAPIID("api-other001")})
-	if err := other.KeepSelf(identifier(t, "https://auth.example/api"), t1); !errors.Is(err, ErrNotSelfAPI) {
+	if err := other.KeepSelf(t1); !errors.Is(err, ErrNotSelfAPI) {
 		t.Errorf("other API: %v", err)
-	}
-	if err := restoredSelf(t, APISnapshot{}).KeepSelf(value.Identifier{}, t1); !errors.Is(err, ErrMissingIdentifier) {
-		t.Errorf("zero identifier: %v", err)
 	}
 }
 
@@ -182,13 +150,12 @@ func registered(t *testing.T) *API {
 	if err != nil {
 		t.Fatal(err)
 	}
-	api, err := NewAPI(value.RestoreAPIID("api-orders01"), value.RestoreAppID("app-orders01"),
-		identifier(t, "https://auth.example/apis/api-orders01"), values, mustAccount(t, 7), t0)
+	api, err := NewAPI(value.RestoreAPIID("api-orders01"), value.RestoreAppID("app-orders01"), values, mustAccount(t, 7), t0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return RestoreAPI(APISnapshot{
-		ID: api.ID(), App: api.App(), Identifier: api.Identifier(), Name: api.Name(), Description: api.Description(),
+		ID: api.ID(), App: api.App(), Name: api.Name(), Description: api.Description(),
 		Scopes: api.Scopes(), Version: api.Version(), CreatedAt: t0, UpdatedAt: t0,
 	})
 }
@@ -207,7 +174,7 @@ func TestChange(t *testing.T) {
 	by := mustAccount(t, 9)
 	name, identifier := "受注", "https://auth.example/apis/api-orders01"
 	scopes := []value.ScopeInput{{Name: "orders:read", Description: "読む"}, {Name: "orders:cancel"}}
-	if err := api.Change(by, 1, &identifier, changeOf(t, value.APIChangeInput{Name: &name, Scopes: &scopes}), t1); err != nil {
+	if err := api.Change(by, 1, &identifier, issuerURL(t, "https://auth.example"), changeOf(t, value.APIChangeInput{Name: &name, Scopes: &scopes}), t1); err != nil {
 		t.Fatal(err)
 	}
 	if api.Name().String() != "受注" || api.Description().String() != "説明" || api.Version() != 2 || api.UpdatedAt() != t1 ||
@@ -227,7 +194,7 @@ func TestChange(t *testing.T) {
 func TestChangeWithoutAChange(t *testing.T) {
 	api := registered(t)
 	same := "注文"
-	if err := api.Change(mustAccount(t, 9), 1, nil, changeOf(t, value.APIChangeInput{Name: &same}), t1); err != nil {
+	if err := api.Change(mustAccount(t, 9), 1, nil, issuerURL(t, "https://auth.example"), changeOf(t, value.APIChangeInput{Name: &same}), t1); err != nil {
 		t.Fatal(err)
 	}
 	if len(api.Events()) != 0 || api.Version() != 1 || api.UpdatedAt() != t0 {
@@ -236,7 +203,8 @@ func TestChangeWithoutAChange(t *testing.T) {
 }
 
 func TestChangeRefusals(t *testing.T) {
-	other := "https://other.example"
+	// What another ISSUER_URL would build: the identifier follows the deployment, not what was sent.
+	other := "https://other.example/apis/api-orders01"
 	name := "a"
 	change := value.APIChangeInput{Name: &name}
 	self := restoredSelf(t, APISnapshot{})
@@ -253,11 +221,29 @@ func TestChangeRefusals(t *testing.T) {
 		"identifier": {registered(t), mustAccount(t, 9), 1, &other, ErrIdentifierImmutable},
 		"no actor":   {registered(t), value.AccountID{}, 1, nil, value.ErrInvalidAccountID},
 	} {
-		if err := tc.api.Change(tc.by, tc.version, tc.identifier, changeOf(t, change), t1); !errors.Is(err, tc.want) {
+		if err := tc.api.Change(tc.by, tc.version, tc.identifier, issuerURL(t, "https://auth.example"), changeOf(t, change), t1); !errors.Is(err, tc.want) {
 			t.Errorf("%s: %v", label, err)
 		}
 		if len(tc.api.Events()) != 0 {
 			t.Errorf("%s: events = %v", label, tc.api.Events())
+		}
+	}
+}
+
+// The API's own name and description are kept too, not only its scopes.
+func TestKeepSelfFollowsTheNameAndDescription(t *testing.T) {
+	self := NewSelfAPI(t0)
+	for label, snapshot := range map[string]APISnapshot{
+		"name":        {Name: value.RestoreAPIName("古い名前"), Description: self.Description()},
+		"description": {Name: self.Name(), Description: value.RestoreDescription("古い説明")},
+	} {
+		snapshot.ID, snapshot.Scopes, snapshot.Version, snapshot.CreatedAt, snapshot.UpdatedAt = self.ID(), self.Scopes(), 3, t0, t0
+		api := RestoreAPI(snapshot)
+		if err := api.KeepSelf(t1); err != nil {
+			t.Fatal(err)
+		}
+		if api.Name() != self.Name() || api.Description() != self.Description() || api.Version() != 4 || len(api.Events()) != 1 {
+			t.Errorf("%s: api = %+v, events = %v", label, api, api.Events())
 		}
 	}
 }

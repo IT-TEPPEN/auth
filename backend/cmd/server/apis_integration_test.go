@@ -6,12 +6,16 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"strings"
 	"testing"
 
+	clientapp "github.com/IT-TEPPEN/auth/internal/client/app"
+	clientdomain "github.com/IT-TEPPEN/auth/internal/client/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/config"
 	"github.com/IT-TEPPEN/auth/internal/platform/logging"
 )
 
@@ -48,8 +52,8 @@ func readJSON[T any](t *testing.T, body []byte) T {
 	return v
 }
 
-// The server registers its own API from ISSUER_URL (ADR-025 §4), and any signed-in user reads the
-// APIs through /api/v3/apis.
+// The server registers its own API (ADR-025 §4), and any signed-in user reads the APIs through
+// /api/v3/apis.
 func TestSignedInUsersReadTheAuthAppsOwnAPI(t *testing.T) {
 	pool := signingKeysDB(t)
 	t.Setenv("ISSUER_URL", "http://localhost:8000")
@@ -80,10 +84,10 @@ func TestSignedInUsersReadTheAuthAppsOwnAPI(t *testing.T) {
 		t.Errorf("signed out: %d", status)
 	}
 
-	// The next start with another ISSUER_URL follows it.
+	// The next start with another ISSUER_URL shows identifiers built from it; nothing is stored.
 	t.Setenv("ISSUER_URL", "http://127.0.0.1:8000")
 	user = signedInAdmin(startServer(t, pool, ""))
-	if got := readJSON[apiBody](t, user.ok("GET", "/api/v3/apis/api-selfauth", nil, nil)); got.Identifier != "http://127.0.0.1:8000/api" || got.Version != 2 {
+	if got := readJSON[apiBody](t, user.ok("GET", "/api/v3/apis/api-selfauth", nil, nil)); got.Identifier != "http://127.0.0.1:8000/api" || got.Version != 1 {
 		t.Errorf("after ISSUER_URL changed: %+v", got)
 	}
 	var recorded string
@@ -91,40 +95,39 @@ func TestSignedInUsersReadTheAuthAppsOwnAPI(t *testing.T) {
 		FROM audit_events WHERE action LIKE 'apis:%'`).Scan(&recorded); err != nil {
 		t.Fatal(err)
 	}
-	if want := "system apis:create api-selfauth,system apis:update api-selfauth"; recorded != want {
+	if want := "system apis:create api-selfauth"; recorded != want {
 		t.Errorf("audit = %s, want %s", recorded, want)
 	}
 }
 
-// Without ISSUER_URL there is nothing to register, and nothing to log; a failure to register is
-// logged and does not stop the server.
-func TestStartupWithoutTheAuthAppsOwnAPI(t *testing.T) {
+// brokenAPIs fails every write.
+type brokenAPIs struct{ clientdomain.APIRepository }
+
+var errBroken = errors.New("broken")
+
+func (brokenAPIs) Update(context.Context, clientdomain.APIID, func(*clientdomain.API) error) error {
+	return errBroken
+}
+
+// A failure to register the auth app's own API is logged and does not stop the server.
+func TestAFailureToKeepTheAuthAppsOwnAPIIsLogged(t *testing.T) {
 	var logs bytes.Buffer
 	saved := slog.Default()
 	slog.SetDefault(logging.New(&logs, logging.JSON))
 	t.Cleanup(func() { slog.SetDefault(saved) })
-	const failure = "認証アプリ自身の API を登録できません"
 
-	pool := signingKeysDB(t)
-	t.Setenv("ISSUER_URL", "")
-	if list := readJSON[apiList](t, signedInAdmin(startServer(t, pool, "")).ok("GET", "/api/v3/apis", nil, nil)); len(list.Items) != 0 {
-		t.Errorf("without ISSUER_URL: %+v", list.Items)
+	keepSelfAPI(context.Background(), clientapp.NewKeepSelfAPIUsecase(clientapp.KeepSelfAPIDeps{APIRepository: brokenAPIs{}}))
+	if !strings.Contains(logs.String(), "認証アプリ自身の API を登録できません") || !strings.Contains(logs.String(), "broken") {
+		t.Errorf("logs = %s", logs.String())
 	}
-	if strings.Contains(logs.String(), failure) {
-		t.Errorf("without ISSUER_URL, logged: %s", logs.String())
-	}
+}
 
-	if _, err := pool.Exec(context.Background(), `INSERT INTO apis (id, identifier, name, description, version, created_at, updated_at)
-		VALUES ('api-other001', 'http://localhost:8000/api', 'other', '', 1, now(), now())`); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("ISSUER_URL", "http://localhost:8000")
-	list := readJSON[apiList](t, signedInAdmin(startServer(t, pool, "")).ok("GET", "/api/v3/apis", nil, nil))
-	if len(list.Items) != 1 || list.Items[0].ID != "api-other001" {
-		t.Errorf("identifier taken: %+v", list.Items)
-	}
-	if !strings.Contains(logs.String(), failure) {
-		t.Errorf("identifier taken, not logged: %s", logs.String())
+// The server does not start with an ISSUER_URL that leaves no room for the identifiers.
+func TestNoStartWithAnIssuerURLTooLongForTheIdentifiers(t *testing.T) {
+	cfg := config.Load()
+	cfg.Token.IssuerURL = "https://auth.example/" + strings.Repeat("a", 150)
+	if _, err := newApp(context.Background(), cfg, signingKeysDB(t), &mailbox{}); err == nil {
+		t.Error("started")
 	}
 }
 
@@ -213,15 +216,28 @@ func TestOwnersMakeAndChangeTheirAppsAPI(t *testing.T) {
 	}
 }
 
-// Without ISSUER_URL there is nothing to issue identifiers from.
-func TestNoAPIWithoutIssuerURL(t *testing.T) {
+// The next start with another ISSUER_URL gives the apps' APIs identifiers built from it (ADR-026 §6).
+func TestAppsAPIsFollowIssuerURL(t *testing.T) {
 	pool := signingKeysDB(t)
-	t.Setenv("ISSUER_URL", "")
-	owner := startServer(t, pool, "")()
-	owner.ok("POST", "/api/auth/sign-up", map[string]any{"email": "owner@example.com", "password": "user-password"}, nil)
-	appID := readJSON[appBody](t, owner.ok("POST", "/api/v3/apps", map[string]any{"name": "注文"}, nil)).ID
-	if status, out := owner.do("POST", "/api/v3/apis", map[string]any{"app_id": appID, "name": "注文"}, nil); status != http.StatusConflict ||
-		!strings.Contains(string(out), `"code":"UAP009"`) {
-		t.Errorf("POST /api/v3/apis = %d %s", status, out)
+	t.Setenv("ISSUER_URL", "http://localhost:8000")
+	admin := signedInAdmin(startServer(t, pool, ""))
+	appID := readJSON[appBody](t, admin.ok("POST", "/api/v3/apps", map[string]any{"name": "注文"}, nil)).ID
+	made := readJSON[apiBody](t, admin.ok("POST", "/api/v3/apis", map[string]any{"app_id": appID, "name": "注文"}, nil))
+	if made.Identifier != "http://localhost:8000/apis/"+made.ID {
+		t.Errorf("made: %+v", made)
 	}
+
+	t.Setenv("ISSUER_URL", "http://127.0.0.1:8000")
+	admin = signedInAdmin(startServer(t, pool, ""))
+	got := readJSON[apiBody](t, admin.ok("GET", "/api/v3/apis/"+made.ID, nil, nil))
+	if got.Identifier != "http://127.0.0.1:8000/apis/"+made.ID || got.Version != 1 {
+		t.Errorf("after ISSUER_URL changed: %+v", got)
+	}
+	// The identifier sent back is checked against the current ISSUER_URL.
+	rename := map[string]any{"version": 1, "identifier": made.Identifier, "name": "受注"}
+	if status, out := admin.do("PATCH", "/api/v3/apis/"+made.ID, rename, nil); status != http.StatusConflict || !strings.Contains(string(out), `"code":"UAP006"`) {
+		t.Errorf("old identifier: %d %s", status, out)
+	}
+	rename["identifier"] = got.Identifier
+	admin.ok("PATCH", "/api/v3/apis/"+made.ID, rename, nil)
 }
