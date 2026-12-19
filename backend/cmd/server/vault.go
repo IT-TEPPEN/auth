@@ -20,6 +20,11 @@ func newItemsUsecases(db *database.DB, envelope *kms.Envelope, auditLog vaultinf
 		ListItemsUsecase:    vaultapp.NewListItemsUsecase(vaultapp.ListItemsDeps{ItemRepository: items, GroupPort: groups}),
 		GetItemUsecase:      vaultapp.NewGetItemUsecase(vaultapp.GetItemDeps{ItemRepository: items, GroupPort: groups}),
 		RegisterItemUsecase: vaultapp.NewRegisterItemUsecase(vaultapp.RegisterItemDeps{ItemRepository: items, GroupPort: groups}),
+
+		ReplaceSecretUsecase: vaultapp.NewReplaceSecretUsecase(vaultapp.ReplaceSecretDeps{ItemRepository: items, GroupPort: groups}),
+		ChangeItemUsecase:    vaultapp.NewChangeItemUsecase(vaultapp.ChangeItemDeps{ItemRepository: items, GroupPort: groups}),
+		SetItemActiveUsecase: vaultapp.NewSetItemActiveUsecase(vaultapp.SetItemActiveDeps{ItemRepository: items, GroupPort: groups}),
+		DeleteItemUsecase:    vaultapp.NewDeleteItemUsecase(vaultapp.DeleteItemDeps{ItemRepository: items, GroupPort: groups}),
 	}
 }
 

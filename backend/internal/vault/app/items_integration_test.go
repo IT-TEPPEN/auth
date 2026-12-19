@@ -67,10 +67,14 @@ func (g groups) GroupsOf(_ context.Context, accountID int64) ([]string, error) {
 }
 
 type itemsFixture struct {
-	events   *auditEvents
-	register *app.RegisterItemUsecase
-	list     *app.ListItemsUsecase
-	get      *app.GetItemUsecase
+	events    *auditEvents
+	register  *app.RegisterItemUsecase
+	list      *app.ListItemsUsecase
+	get       *app.GetItemUsecase
+	replace   *app.ReplaceSecretUsecase
+	change    *app.ChangeItemUsecase
+	setActive *app.SetItemActiveUsecase
+	delete    *app.DeleteItemUsecase
 }
 
 func newItems(t *testing.T, g groups) *itemsFixture {
@@ -97,6 +101,10 @@ func newItems(t *testing.T, g groups) *itemsFixture {
 	f.register = app.NewRegisterItemUsecase(app.RegisterItemDeps{ItemRepository: items, GroupPort: g, Now: now})
 	f.list = app.NewListItemsUsecase(app.ListItemsDeps{ItemRepository: items, GroupPort: g})
 	f.get = app.NewGetItemUsecase(app.GetItemDeps{ItemRepository: items, GroupPort: g})
+	f.replace = app.NewReplaceSecretUsecase(app.ReplaceSecretDeps{ItemRepository: items, GroupPort: g, Now: now})
+	f.change = app.NewChangeItemUsecase(app.ChangeItemDeps{ItemRepository: items, GroupPort: g, Now: now})
+	f.setActive = app.NewSetItemActiveUsecase(app.SetItemActiveDeps{ItemRepository: items, GroupPort: g, Now: now})
+	f.delete = app.NewDeleteItemUsecase(app.DeleteItemDeps{ItemRepository: items, GroupPort: g})
 	return f
 }
 
@@ -175,5 +183,74 @@ func TestMembersRegisterAndSeeTheirGroupsItems(t *testing.T) {
 	}
 	if all := fmt.Sprintf("%+v", f.events.events); strings.Contains(all, "s3cret-value") {
 		t.Errorf("the secret is in %s", all)
+	}
+}
+
+// Members put new versions of the secret; only managers change, suspend, resume and delete items
+// (ADR-016 §4).
+func TestMembersReplaceAndManagersManageItems(t *testing.T) {
+	ctx := context.Background()
+	f := newItems(t, groups{"group-a": {1: app.Manager, 2: app.Member}, "group-b": {3: app.Manager}})
+	manager, member, other, admin := principaltest.User(1, false), principaltest.User(2, false), principaltest.User(3, false), principaltest.User(9, true)
+	out, err := f.register.Run(ctx, app.RegisterItemInput{Actor: member, Item: input("group-a", "a1")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := out.Item.ID().String()
+	newSecret := map[string]string{"token": "v2"}
+
+	replaced, err := f.replace.Run(ctx, app.ReplaceSecretInput{Actor: member, ItemID: id, Secrets: newSecret})
+	if err != nil || replaced.Item.Version() != 2 {
+		t.Fatalf("member replaces: %v", err)
+	}
+	if _, err := f.replace.Run(ctx, app.ReplaceSecretInput{Actor: other, ItemID: id, Secrets: newSecret}); !errors.Is(err, app.ErrNotAllowedReplaceSecret) {
+		t.Errorf("outsider replaces: %v", err)
+	}
+	var invalid *domain.ValidationError
+	if _, err := f.replace.Run(ctx, app.ReplaceSecretInput{Actor: member, ItemID: id, Secrets: map[string]string{}}); !errors.As(err, &invalid) {
+		t.Errorf("no secret: %v", err)
+	}
+
+	for _, actor := range []principal.Principal{member, other} {
+		if _, err := f.change.Run(ctx, app.ChangeItemInput{Actor: actor, ItemID: id, Usage: "shown"}); !errors.Is(err, app.ErrNotAllowedChangeItem) {
+			t.Errorf("%d changes: %v", actor.AccountID(), err)
+		}
+		if _, err := f.setActive.Run(ctx, app.SetItemActiveInput{Actor: actor, ItemID: id}); !errors.Is(err, app.ErrNotAllowedChangeItem) {
+			t.Errorf("%d suspends: %v", actor.AccountID(), err)
+		}
+		if err := f.delete.Run(ctx, app.DeleteItemInput{Actor: actor, ItemID: id}); !errors.Is(err, app.ErrNotAllowedChangeItem) {
+			t.Errorf("%d deletes: %v", actor.AccountID(), err)
+		}
+	}
+	if _, err := f.change.Run(ctx, app.ChangeItemInput{Actor: manager, ItemID: id, Usage: "every"}); !errors.As(err, &invalid) || invalid.Fields[0].Field != "usage" {
+		t.Errorf("unknown usage: %v", err)
+	}
+	if changed, err := f.change.Run(ctx, app.ChangeItemInput{Actor: manager, ItemID: id, Usage: "shown"}); err != nil || changed.Item.Usage() != domain.UsageShown {
+		t.Errorf("manager changes: %v", err)
+	}
+	if suspended, err := f.setActive.Run(ctx, app.SetItemActiveInput{Actor: manager, ItemID: id}); err != nil || suspended.Item.Status() != domain.StatusSuspended {
+		t.Errorf("manager suspends: %v", err)
+	}
+	// A suspended item still takes a new version: the new secret is ready when it is resumed.
+	if _, err := f.replace.Run(ctx, app.ReplaceSecretInput{Actor: member, ItemID: id, Secrets: newSecret}); err != nil {
+		t.Errorf("replace a suspended item: %v", err)
+	}
+	if resumed, err := f.setActive.Run(ctx, app.SetItemActiveInput{Actor: admin, ItemID: id, Active: true}); err != nil || resumed.Item.Status() != domain.StatusActive {
+		t.Errorf("admin resumes: %v", err)
+	}
+	if err := f.delete.Run(ctx, app.DeleteItemInput{Actor: manager, ItemID: id}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.get.Run(ctx, app.GetItemInput{Actor: admin, ItemID: id}); !errors.Is(err, domain.ErrItemNotFound) {
+		t.Errorf("deleted item: %v", err)
+	}
+
+	var actions []string
+	for _, e := range f.events.events {
+		actions = append(actions, e.Action)
+	}
+	want := "[secrets:create secrets:replace secrets:update secrets:suspend secrets:replace secrets:resume secrets:delete]"
+	if got := fmt.Sprint(actions); got != want {
+		t.Errorf("audit = %s, want %s", got, want)
 	}
 }

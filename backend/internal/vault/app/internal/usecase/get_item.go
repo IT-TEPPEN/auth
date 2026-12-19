@@ -43,7 +43,7 @@ func (u *GetItemUsecase) Run(ctx context.Context, in GetItemInput) (_ GetItemOut
 	if item == nil {
 		return GetItemOutput{}, domain.ErrItemNotFound
 	}
-	allowed, _, err := isMember(ctx, u.deps.GroupPort, in.Actor, item.GroupID())
+	allowed, _, err := can(ctx, u.deps.GroupPort, in.Actor, item.GroupID(), port.Member)
 	if err != nil {
 		return GetItemOutput{}, err
 	}

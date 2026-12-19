@@ -58,9 +58,8 @@ func ValidateItem(in ItemInput) (ItemValues, error) {
 		seen[s] = true
 		out.Tags = append(out.Tags, tag)
 	}
-	if out.Usage, err = ParseUsage(in.Usage); err != nil {
-		v.Add("usage", &Violation{Kind: KindNotOneOf})
-	}
+	out.Usage, err = ValidateUsage(in.Usage)
+	addAll(&v, err)
 	out.Attributes, err = NewAttributes(in.Attributes)
 	addAll(&v, err)
 	out.Secrets, err = NewSecretFields(in.Secrets)
@@ -80,4 +79,13 @@ func addAll(v *Violations, err error) {
 	if validation, ok := err.(*ValidationError); ok {
 		v.fields = append(v.fields, validation.Fields...)
 	}
+}
+
+// ValidateUsage reads a requested usage, naming the field usage.
+func ValidateUsage(s string) (Usage, error) {
+	usage, err := ParseUsage(s)
+	if err != nil {
+		return Usage{}, &ValidationError{Fields: []FieldViolation{{Field: "usage", Violation: Violation{Kind: KindNotOneOf}}}}
+	}
+	return usage, nil
 }

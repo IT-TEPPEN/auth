@@ -36,7 +36,7 @@ var auditExempt = map[string]string{
 var recordingDependencies = map[string]bool{
 	"SystemUserRepository": true, "SiteRepository": true, "OrganizationRepository": true,
 	"RefreshSessionRepository.Delete": true, "RefreshSessionRepository.DeleteByKey": true,
-	"SigningKeyRepository.Update": true, "APIRepository": true, "AppRepository": true, "GroupRepository": true, "ItemRepository.Create": true, "AccountRepository.Update": true, "AccountRepository.Create": true,
+	"SigningKeyRepository.Update": true, "APIRepository": true, "AppRepository": true, "GroupRepository": true, "ItemRepository": true, "AccountRepository.Update": true, "AccountRepository.Create": true,
 	"ManagedSystemUsersPort": true, "ManagedGroupsPort": true,
 }
 

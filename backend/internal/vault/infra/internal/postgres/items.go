@@ -82,6 +82,75 @@ func (r *PostgresItemRepository) Create(ctx context.Context, item *domain.Item) 
 	})
 }
 
+// Update compares updated_at, so that KMS is never called while the row is locked: the secret is
+// sealed before the transaction, and the change is refused if the row moved meanwhile.
+func (r *PostgresItemRepository) Update(ctx context.Context, id domain.ItemID, change func(*domain.Item) error) (err error) {
+	defer derrors.Wrap(&err, "vault.PostgresItemRepository.Update")
+	item, err := r.Find(ctx, id)
+	if err != nil {
+		return err
+	}
+	if item == nil {
+		return domain.ErrItemNotFound
+	}
+	read := item.UpdatedAt()
+	if err := change(item); err != nil {
+		return err
+	}
+	if len(item.Events()) == 0 {
+		return nil
+	}
+	var sealed *kms.Sealed
+	if secretFields, ok := item.SecretToSeal(); ok {
+		s, err := r.envelope.Seal(ctx, secretFields.Plaintext(), sealingContext(item, item.Version()))
+		if err != nil {
+			return err
+		}
+		sealed = &s
+	}
+	return r.db.WithinTx(ctx, func(ctx context.Context) error {
+		querier := r.db.Q(ctx)
+		var updated time.Time
+		err := querier.QueryRow(ctx, `SELECT updated_at FROM secret_items WHERE id = $1 FOR UPDATE`, id.String()).Scan(&updated)
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			return domain.ErrItemNotFound
+		case err != nil:
+			return err
+		case !updated.Equal(read):
+			return domain.ErrItemChanged
+		}
+		if item.IsDeleted() {
+			if _, err := querier.Exec(ctx, `DELETE FROM secret_item_versions WHERE item_id = $1`, id.String()); err != nil {
+				return err
+			}
+			if _, err := querier.Exec(ctx, `DELETE FROM secret_items WHERE id = $1`, id.String()); err != nil {
+				return err
+			}
+			return r.record(ctx, item)
+		}
+		if _, err := querier.Exec(ctx, `
+			UPDATE secret_items SET usage = $2, status = $3, version = $4, updated_at = $5 WHERE id = $1`,
+			id.String(), item.Usage().String(), item.Status().String(), item.Version(), item.UpdatedAt()); err != nil {
+			return err
+		}
+		if sealed != nil {
+			if _, err := querier.Exec(ctx, `
+				INSERT INTO secret_item_versions (item_id, version, expires_at, ciphertext, encrypted_key, created_at)
+				VALUES ($1, $2, $3, $4, $5, $6)`,
+				id.String(), item.Version(), item.ExpiresAt(), sealed.Ciphertext, sealed.EncryptedKey, item.UpdatedAt()); err != nil {
+				return err
+			}
+			// Only the version before is kept, to go back to if the new secret is wrong (ADR-016 §6).
+			if _, err := querier.Exec(ctx, `DELETE FROM secret_item_versions WHERE item_id = $1 AND version < $2`,
+				id.String(), item.Version()-1); err != nil {
+				return err
+			}
+		}
+		return r.record(ctx, item)
+	})
+}
+
 func (r *PostgresItemRepository) record(ctx context.Context, item *domain.Item) error {
 	for _, event := range item.Events() {
 		auditEvent, err := app.AuditEventOf(event)

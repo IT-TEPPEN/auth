@@ -44,7 +44,7 @@ func (u *RegisterItemUsecase) Run(ctx context.Context, in RegisterItemInput) (_ 
 	if err != nil {
 		return RegisterItemOutput{}, err
 	}
-	allowed, found, err := isMember(ctx, u.deps.GroupPort, in.Actor, values.GroupID)
+	allowed, found, err := can(ctx, u.deps.GroupPort, in.Actor, values.GroupID, port.Member)
 	switch {
 	case err != nil:
 		return RegisterItemOutput{}, err

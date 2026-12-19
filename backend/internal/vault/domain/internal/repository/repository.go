@@ -20,6 +20,12 @@ type ItemRepository interface {
 	List(ctx context.Context) ([]*model.Item, error)
 	// ListOf returns the items the groups own, oldest first. It never opens the secrets.
 	ListOf(ctx context.Context, groups []value.GroupID) ([]*model.Item, error)
+	// Update reads the item, applies change and stores the result with the audit records of its
+	// events: a new version of the secret is sealed, and only the version before it is kept; a
+	// deleted item goes with every version. It returns model.ErrItemNotFound, or
+	// model.ErrItemChanged if another request changed the item meanwhile. Nothing is stored if change
+	// fails or makes no event.
+	Update(ctx context.Context, id value.ItemID, change func(*model.Item) error) error
 	// Find returns nil if the item does not exist. It never opens the secret.
 	Find(ctx context.Context, id value.ItemID) (*model.Item, error)
 	// OpenSecret opens a version of the item's secret, asking the master key each time (ADR-016 §3).

@@ -16,6 +16,11 @@ type ItemsUsecases struct {
 	ListItemsUsecase    *app.ListItemsUsecase
 	GetItemUsecase      *app.GetItemUsecase
 	RegisterItemUsecase *app.RegisterItemUsecase
+
+	ReplaceSecretUsecase *app.ReplaceSecretUsecase
+	ChangeItemUsecase    *app.ChangeItemUsecase
+	SetItemActiveUsecase *app.SetItemActiveUsecase
+	DeleteItemUsecase    *app.DeleteItemUsecase
 }
 
 // ItemsHandler serves the items under /api/v3/secrets (ADR-016 §1). No answer carries a secret.
@@ -33,6 +38,61 @@ func (h *ItemsHandler) RegisterV3(v3 *gin.RouterGroup) {
 	secrets.GET("", h.listItems)
 	secrets.GET("/:id", h.getItem)
 	secrets.POST("", h.registerItem)
+	secrets.POST("/:id/versions", h.replaceSecret)
+	secrets.PATCH("/:id", h.changeItem)
+	secrets.POST("/:id/suspend", h.setItemActive(false))
+	secrets.POST("/:id/resume", h.setItemActive(true))
+	secrets.DELETE("/:id", h.deleteItem)
+}
+
+func (h *ItemsHandler) replaceSecret(c *gin.Context) {
+	body, ok := httpx.ReadBody(c)
+	if !ok {
+		return
+	}
+	in := app.ReplaceSecretInput{Actor: httpx.PrincipalOf(c), ItemID: c.Param("id"), Secrets: body.StringMap("secrets"), ExpiresAt: body.Time("expires_at")}
+	if body.Answered(c) {
+		return
+	}
+	output, err := h.usecases.ReplaceSecretUsecase.Run(c, in)
+	respond(c, output.Item, err)
+}
+
+func (h *ItemsHandler) changeItem(c *gin.Context) {
+	body, ok := httpx.ReadBody(c)
+	if !ok {
+		return
+	}
+	in := app.ChangeItemInput{Actor: httpx.PrincipalOf(c), ItemID: c.Param("id"), Usage: body.String("usage", true)}
+	if body.Answered(c) {
+		return
+	}
+	output, err := h.usecases.ChangeItemUsecase.Run(c, in)
+	respond(c, output.Item, err)
+}
+
+func (h *ItemsHandler) setItemActive(active bool) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		output, err := h.usecases.SetItemActiveUsecase.Run(c, app.SetItemActiveInput{Actor: httpx.PrincipalOf(c), ItemID: c.Param("id"), Active: active})
+		respond(c, output.Item, err)
+	}
+}
+
+func (h *ItemsHandler) deleteItem(c *gin.Context) {
+	if err := h.usecases.DeleteItemUsecase.Run(c, app.DeleteItemInput{Actor: httpx.PrincipalOf(c), ItemID: c.Param("id")}); err != nil {
+		errmap.Write(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// respond answers a change with the item after it.
+func respond(c *gin.Context, item *domain.Item, err error) {
+	if err != nil {
+		errmap.Write(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, itemBody(item))
 }
 
 func (h *ItemsHandler) listItems(c *gin.Context) {

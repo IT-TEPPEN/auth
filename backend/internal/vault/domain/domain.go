@@ -75,6 +75,12 @@ func ParseStatus(s string) (Status, error) { return value.ParseStatus(s) }
 
 func ParseItemKind(s string) (ItemKind, error) { return value.ParseItemKind(s) }
 
+func ValidateUsage(s string) (Usage, error) { return value.ValidateUsage(s) }
+
+func NewSecretFields(fields map[string]string) (SecretFields, error) {
+	return value.NewSecretFields(fields)
+}
+
 // ValidateItem returns a *ValidationError with every violation.
 func ValidateItem(in ItemInput) (ItemValues, error) { return value.ValidateItem(in) }
 
@@ -100,8 +106,13 @@ type (
 	Item         = model.Item
 	ItemSnapshot = model.ItemSnapshot
 
-	Event       = model.Event
-	ItemCreated = model.ItemCreated
+	Event          = model.Event
+	ItemCreated    = model.ItemCreated
+	SecretReplaced = model.SecretReplaced
+	ItemChanged    = model.ItemChanged
+	ItemSuspended  = model.ItemSuspended
+	ItemResumed    = model.ItemResumed
+	ItemDeleted    = model.ItemDeleted
 )
 
 var (
@@ -110,6 +121,7 @@ var (
 	ErrDuplicateItemName = model.ErrDuplicateItemName
 	ErrAlreadyExpired    = model.ErrAlreadyExpired
 	ErrMissingValues     = model.ErrMissingValues
+	ErrItemChanged       = model.ErrItemChanged
 )
 
 func NewItem(id ItemID, values ItemValues, by AccountID, now time.Time) (*Item, error) {

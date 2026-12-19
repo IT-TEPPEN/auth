@@ -2,6 +2,7 @@ package model
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -68,5 +69,66 @@ func TestNewItemNeedsItsValues(t *testing.T) {
 	}
 	if _, err := NewItem(id, values(t, nil), value.AccountID{}, now); !errors.Is(err, value.ErrInvalidAccountID) {
 		t.Errorf("no one: %v", err)
+	}
+}
+
+func newTestItem(t *testing.T) *Item {
+	t.Helper()
+	id, _ := value.NewItemID("secret-12345678")
+	item, err := NewItem(id, values(t, nil), by, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return RestoreItem(ItemSnapshot{ID: id, GroupID: item.GroupID(), Name: item.Name(), Usage: item.Usage(),
+		Status: item.Status(), Version: item.Version(), CreatedAt: now, UpdatedAt: now})
+}
+
+func TestReplacePutsANewVersion(t *testing.T) {
+	item := newTestItem(t)
+	secret, _ := value.NewSecretFields(map[string]string{"token": "y"})
+	later, at := now.Add(time.Hour), now.Add(48*time.Hour)
+	if err := item.Replace(by, secret, &at, later); err != nil {
+		t.Fatal(err)
+	}
+	if s, ok := item.SecretToSeal(); !ok || s.Reveal()["token"] != "y" || item.Version() != 2 || !item.ExpiresAt().Equal(at) || !item.UpdatedAt().Equal(later) {
+		t.Errorf("item = %+v", item)
+	}
+	if events := item.Events(); len(events) != 1 || events[0] != (SecretReplaced{By: by, Item: item.ID(), Version: 2}) {
+		t.Errorf("events = %+v", events)
+	}
+	if err := item.Replace(by, secret, &now, later); !errors.Is(err, ErrAlreadyExpired) {
+		t.Errorf("expired: %v", err)
+	}
+	if err := item.Replace(by, value.SecretFields{}, nil, later); !errors.Is(err, ErrMissingValues) {
+		t.Errorf("no secret: %v", err)
+	}
+}
+
+func TestChangesThatChangeNothingMakeNoEvent(t *testing.T) {
+	item := newTestItem(t)
+	item.ChangeUsage(by, item.Usage(), now)
+	item.SetActive(by, true, now)
+	if len(item.Events()) != 0 {
+		t.Errorf("events = %+v", item.Events())
+	}
+}
+
+func TestSuspendResumeAndChangeUsage(t *testing.T) {
+	item := newTestItem(t)
+	later := now.Add(time.Minute)
+	item.SetActive(by, false, later)
+	if item.Status() != value.StatusSuspended || !item.UpdatedAt().Equal(later) {
+		t.Errorf("suspended: %+v", item)
+	}
+	item.SetActive(by, true, later)
+	item.ChangeUsage(by, value.UsageShown, later)
+	item.Delete(by)
+	want := []Event{
+		ItemSuspended{By: by, Item: item.ID()}, ItemResumed{By: by, Item: item.ID()},
+		ItemChanged{By: by, Item: item.ID(), UsageBefore: value.UsageMediated, UsageAfter: value.UsageShown},
+		ItemDeleted{By: by, Item: item.ID(), Group: item.GroupID(), Name: item.Name()},
+	}
+	if got := item.Events(); fmt.Sprint(got) != fmt.Sprint(want) || item.Usage() != value.UsageShown || !item.IsDeleted() {
+		t.Errorf("events = %+v", got)
 	}
 }
