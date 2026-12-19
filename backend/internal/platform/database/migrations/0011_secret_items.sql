@@ -30,3 +30,15 @@ CREATE TABLE secret_item_versions (
     created_at    timestamptz NOT NULL,
     PRIMARY KEY (item_id, version)
 );
+
+-- ADR-016 §7: another group may use the item. group_id refers to a group of the group context. An
+-- expired share stays until a manager removes it.
+CREATE TABLE secret_item_shares (
+    item_id    text        NOT NULL REFERENCES secret_items (id),
+    group_id   text        NOT NULL,
+    expires_at timestamptz,
+    created_at timestamptz NOT NULL,
+    PRIMARY KEY (item_id, group_id)
+);
+
+CREATE INDEX secret_item_shares_group ON secret_item_shares (group_id);

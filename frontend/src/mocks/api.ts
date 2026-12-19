@@ -646,7 +646,7 @@ export class MockApi {
         if (answer.status === 403) return problem(403, "UGR004", "このグループを消す権限がありません。");
         if (answer.status !== 200) return answer;
         if (fx.secrets.items.some((x) => x.group_id === id)) {
-          return problem(409, "UGR015", "秘密の項目が残っているグループは消せません。先に項目を削除してください。");
+          return problem(409, "UGR015", "秘密の項目か、ほかのグループから共有された項目が残っているグループは消せません。先に項目を削除し、共有を外してください。");
         }
         fx.groups.items = fx.groups.items.filter((x) => x.id !== id);
         return noContent;

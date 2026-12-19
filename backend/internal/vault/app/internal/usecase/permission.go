@@ -35,3 +35,16 @@ func mayChange(ctx context.Context, groups port.GroupPort, actor principal.Princ
 	}
 	return domain.NewAccountID(actor.AccountID())
 }
+
+// mayRead: the members of the owning group and of the groups it is shared with (expired shares too,
+// so that they see them) read an item.
+func mayRead(ctx context.Context, groups port.GroupPort, actor principal.Principal, item *domain.Item) (bool, error) {
+	allowed, _, err := can(ctx, groups, actor, item.GroupID(), port.Member)
+	for _, share := range item.Shares() {
+		if allowed || err != nil {
+			break
+		}
+		allowed, _, err = can(ctx, groups, actor, share.Group, port.Member)
+	}
+	return allowed, err
+}

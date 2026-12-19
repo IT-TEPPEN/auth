@@ -42,6 +42,8 @@ func newItemsHTTPUsecases(items *vaultinfra.PostgresItemRepository, groups vault
 		ChangeItemUsecase:    vaultapp.NewChangeItemUsecase(vaultapp.ChangeItemDeps{ItemRepository: items, GroupPort: groups}),
 		SetItemActiveUsecase: vaultapp.NewSetItemActiveUsecase(vaultapp.SetItemActiveDeps{ItemRepository: items, GroupPort: groups}),
 		DeleteItemUsecase:    vaultapp.NewDeleteItemUsecase(vaultapp.DeleteItemDeps{ItemRepository: items, GroupPort: groups}),
+		ShareItemUsecase:     vaultapp.NewShareItemUsecase(vaultapp.ShareItemDeps{ItemRepository: items, GroupPort: groups}),
+		UnshareItemUsecase:   vaultapp.NewUnshareItemUsecase(vaultapp.UnshareItemDeps{ItemRepository: items, GroupPort: groups}),
 	}
 }
 

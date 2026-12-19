@@ -1,4 +1,5 @@
-// Package postgres stores items in secret_items and their sealed secrets in secret_item_versions.
+// Package postgres stores items in secret_items, their sealed secrets in secret_item_versions and
+// their shares in secret_item_shares.
 package postgres
 
 import (
@@ -120,6 +121,11 @@ func (r *PostgresItemRepository) Update(ctx context.Context, id domain.ItemID, c
 		case !updated.Equal(read):
 			return domain.ErrItemChanged
 		}
+		if item.IsDeleted() || item.SharesChanged() {
+			if _, err := querier.Exec(ctx, `DELETE FROM secret_item_shares WHERE item_id = $1`, id.String()); err != nil {
+				return err
+			}
+		}
 		if item.IsDeleted() {
 			if _, err := querier.Exec(ctx, `DELETE FROM secret_item_versions WHERE item_id = $1`, id.String()); err != nil {
 				return err
@@ -133,6 +139,15 @@ func (r *PostgresItemRepository) Update(ctx context.Context, id domain.ItemID, c
 			UPDATE secret_items SET usage = $2, status = $3, version = $4, updated_at = $5 WHERE id = $1`,
 			id.String(), item.Usage().String(), item.Status().String(), item.Version(), item.UpdatedAt()); err != nil {
 			return err
+		}
+		if item.SharesChanged() {
+			for _, share := range item.Shares() {
+				if _, err := querier.Exec(ctx, `
+					INSERT INTO secret_item_shares (item_id, group_id, expires_at, created_at) VALUES ($1, $2, $3, $4)`,
+					id.String(), share.Group.String(), share.ExpiresAt, share.CreatedAt); err != nil {
+					return err
+				}
+			}
 		}
 		if sealed != nil {
 			if _, err := querier.Exec(ctx, `
@@ -177,7 +192,10 @@ func duplicate(err error) error {
 
 const selectItems = `
 	SELECT i.id, i.group_id, i.kind, i.name, i.tags, i.usage, i.attributes::text, i.status, i.version,
-	       v.expires_at, i.created_at, i.updated_at
+	       v.expires_at, i.created_at, i.updated_at,
+	       ARRAY(SELECT s.group_id FROM secret_item_shares s WHERE s.item_id = i.id ORDER BY s.created_at, s.group_id),
+	       ARRAY(SELECT s.expires_at FROM secret_item_shares s WHERE s.item_id = i.id ORDER BY s.created_at, s.group_id),
+	       ARRAY(SELECT s.created_at FROM secret_item_shares s WHERE s.item_id = i.id ORDER BY s.created_at, s.group_id)
 	  FROM secret_items i
 	  JOIN secret_item_versions v ON v.item_id = i.id AND v.version = i.version`
 
@@ -190,11 +208,23 @@ func (r *PostgresItemRepository) List(ctx context.Context) (_ []*domain.Item, er
 
 func (r *PostgresItemRepository) ListOf(ctx context.Context, groups []domain.GroupID) (_ []*domain.Item, err error) {
 	defer derrors.Wrap(&err, "vault.PostgresItemRepository.ListOf")
+	return r.query(ctx, selectItems+` WHERE i.group_id = ANY($1)`+itemsInOrder, groupIDs(groups))
+}
+
+func (r *PostgresItemRepository) ListOwnedOrSharedWith(ctx context.Context, groups []domain.GroupID) (_ []*domain.Item, err error) {
+	defer derrors.Wrap(&err, "vault.PostgresItemRepository.ListOwnedOrSharedWith")
+	return r.query(ctx, selectItems+`
+		WHERE i.group_id = ANY($1)
+		   OR EXISTS (SELECT 1 FROM secret_item_shares s WHERE s.item_id = i.id AND s.group_id = ANY($1))`+itemsInOrder,
+		groupIDs(groups))
+}
+
+func groupIDs(groups []domain.GroupID) []string {
 	ids := make([]string, len(groups))
 	for i, group := range groups {
 		ids[i] = group.String()
 	}
-	return r.query(ctx, selectItems+` WHERE i.group_id = ANY($1)`+itemsInOrder, ids)
+	return ids
 }
 
 func (r *PostgresItemRepository) query(ctx context.Context, sql string, args ...any) ([]*domain.Item, error) {
@@ -260,10 +290,17 @@ func scanItem(row pgx.CollectableRow) (*domain.Item, error) {
 		version                                          int64
 		expiresAt                                        *time.Time
 		created, updated                                 time.Time
+		shareGroups                                      []string
+		shareExpiries                                    []*time.Time
+		shareCreated                                     []time.Time
 	)
 	if err := row.Scan(&id, &group, &kind, &name, &tags, &usage, &attributes, &status, &version,
-		&expiresAt, &created, &updated); err != nil {
+		&expiresAt, &created, &updated, &shareGroups, &shareExpiries, &shareCreated); err != nil {
 		return nil, err
+	}
+	shares := make([]domain.Share, len(shareGroups))
+	for i, g := range shareGroups {
+		shares[i] = domain.Share{Group: domain.RestoreGroupID(g), ExpiresAt: shareExpiries[i], CreatedAt: shareCreated[i]}
 	}
 	itemKind, err := domain.ParseItemKind(kind)
 	if err != nil {
@@ -285,6 +322,6 @@ func scanItem(row pgx.CollectableRow) (*domain.Item, error) {
 		ID: domain.RestoreItemID(id), GroupID: domain.RestoreGroupID(group), Kind: itemKind,
 		Name: domain.RestoreItemName(name), Tags: itemTags, Usage: itemUsage,
 		Attributes: domain.RestoreAttributes(attributes), Status: itemStatus, Version: version,
-		ExpiresAt: expiresAt, CreatedAt: created, UpdatedAt: updated,
+		ExpiresAt: expiresAt, CreatedAt: created, UpdatedAt: updated, Shares: shares,
 	}), nil
 }

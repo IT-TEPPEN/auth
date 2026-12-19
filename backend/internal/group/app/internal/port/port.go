@@ -19,6 +19,6 @@ type SystemUserPort interface {
 
 // SecretItemsPort reads the vault context.
 type SecretItemsPort interface {
-	// HasItems reports whether the group owns secret items (ADR-016 §4).
+	// HasItems reports whether the group owns secret items or is shared some (ADR-016 §4, §7).
 	HasItems(ctx context.Context, groupID string) (bool, error)
 }

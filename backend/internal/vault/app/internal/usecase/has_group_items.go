@@ -7,8 +7,8 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/vault/domain"
 )
 
-// HasGroupItemsUsecase tells the group context whether a group owns items: a group with items is
-// not deleted (ADR-016 §4).
+// HasGroupItemsUsecase tells the group context whether a group owns items or is shared some: such a
+// group is not deleted (ADR-016 §4, §7).
 type HasGroupItemsUsecase struct{ deps HasGroupItemsDeps }
 
 type HasGroupItemsDeps struct {
@@ -33,6 +33,6 @@ func (u *HasGroupItemsUsecase) Run(ctx context.Context, in HasGroupItemsInput) (
 	if err != nil {
 		return HasGroupItemsOutput{}, err
 	}
-	items, err := u.deps.ItemRepository.ListOf(ctx, []domain.GroupID{group})
+	items, err := u.deps.ItemRepository.ListOwnedOrSharedWith(ctx, []domain.GroupID{group})
 	return HasGroupItemsOutput{HasItems: len(items) > 0}, err
 }

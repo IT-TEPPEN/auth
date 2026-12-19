@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/vault/domain"
@@ -15,6 +16,8 @@ const (
 	actionSuspendItem   = "secrets:suspend"
 	actionResumeItem    = "secrets:resume"
 	actionDeleteItem    = "secrets:delete"
+	actionShareItem     = "secrets:share"
+	actionUnshareItem   = "secrets:unshare"
 	// actionReadItem is recorded only when refused.
 	actionReadItem = "secrets:read"
 )
@@ -47,6 +50,14 @@ func AuditEventOf(event domain.Event) (audit.Event, error) {
 		return itemEvent(e.By, actionResumeItem, e.Item, nil), nil
 	case domain.ItemDeleted:
 		return itemEvent(e.By, actionDeleteItem, e.Item, map[string]any{"group_id": e.Group.String(), "name": e.Name.String()}), nil
+	case domain.ItemShared:
+		var expiresAt any
+		if e.ExpiresAt != nil {
+			expiresAt = e.ExpiresAt.UTC().Format(time.RFC3339)
+		}
+		return itemEvent(e.By, actionShareItem, e.Item, map[string]any{"group_id": e.Group.String(), "expires_at": expiresAt}), nil
+	case domain.ItemUnshared:
+		return itemEvent(e.By, actionUnshareItem, e.Item, map[string]any{"group_id": e.Group.String()}), nil
 	}
 	return audit.Event{}, fmt.Errorf("監査ログに変換できない vault のイベントです: %T", event)
 }

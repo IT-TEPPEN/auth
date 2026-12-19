@@ -43,6 +43,16 @@ type (
 	DeleteItemDeps    = usecase.DeleteItemDeps
 	DeleteItemInput   = usecase.DeleteItemInput
 
+	ShareItemUsecase = usecase.ShareItemUsecase
+	ShareItemDeps    = usecase.ShareItemDeps
+	ShareItemInput   = usecase.ShareItemInput
+	ShareItemOutput  = usecase.ShareItemOutput
+
+	UnshareItemUsecase = usecase.UnshareItemUsecase
+	UnshareItemDeps    = usecase.UnshareItemDeps
+	UnshareItemInput   = usecase.UnshareItemInput
+	UnshareItemOutput  = usecase.UnshareItemOutput
+
 	HasGroupItemsUsecase = usecase.HasGroupItemsUsecase
 	HasGroupItemsDeps    = usecase.HasGroupItemsDeps
 	HasGroupItemsInput   = usecase.HasGroupItemsInput
@@ -69,6 +79,8 @@ var (
 	ErrNotAllowedReadItem      = usecase.ErrNotAllowedReadItem
 	ErrNotAllowedReplaceSecret = usecase.ErrNotAllowedReplaceSecret
 	ErrNotAllowedChangeItem    = usecase.ErrNotAllowedChangeItem
+	ErrNotAllowedShareItem     = usecase.ErrNotAllowedShareItem
+	ErrNotAllowedUnshareItem   = usecase.ErrNotAllowedUnshareItem
 )
 
 func NewRegisterItemUsecase(deps RegisterItemDeps) *RegisterItemUsecase {
@@ -108,3 +120,11 @@ func NewSuspendGroupItemsUsecase(deps SuspendGroupItemsDeps) *SuspendGroupItemsU
 // AuditEventOf turns an item event into its audit log record; the repository writes it in the
 // transaction that stores the change.
 func AuditEventOf(event domain.Event) (audit.Event, error) { return usecase.AuditEventOf(event) }
+
+func NewShareItemUsecase(deps ShareItemDeps) *ShareItemUsecase {
+	return usecase.NewShareItemUsecase(deps)
+}
+
+func NewUnshareItemUsecase(deps UnshareItemDeps) *UnshareItemUsecase {
+	return usecase.NewUnshareItemUsecase(deps)
+}

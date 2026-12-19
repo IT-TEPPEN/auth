@@ -190,3 +190,56 @@ func TestGroupsLeftWithoutAManagerKeepTheirItemsSuspended(t *testing.T) {
 	admin.ok("DELETE", "/api/v3/secrets/"+item.ID, nil, nil)
 	expect(admin, "DELETE", "/api/v3/groups/"+group.ID, nil, nil, http.StatusNoContent, "")
 }
+
+// A manager shares an item with another group, whose members then see it; the other group's manager
+// declines it, and a group with an item shared is not deleted (ADR-016 §7).
+func TestSharingSecretItemsWithAnotherGroup(t *testing.T) {
+	t.Setenv("SECRETS_ENABLED", "true")
+	t.Setenv("LOCAL_KMS_KEY", testLocalKey)
+	pool, newClient, expect := startApp(t)
+	owner, _ := signedUp(newClient, "owner@example.com", "A001")
+	other, _ := signedUp(newClient, "other@example.com", "A002")
+
+	var groupA, groupB, item struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal(owner.ok("POST", "/api/v3/groups", map[string]any{"name": "運用チーム"}, nil), &groupA)
+	_ = json.Unmarshal(other.ok("POST", "/api/v3/groups", map[string]any{"name": "決済チーム"}, nil), &groupB)
+	_ = json.Unmarshal(owner.ok("POST", "/api/v3/secrets", map[string]any{
+		"group_id": groupA.ID, "kind": "generic", "name": "監視の API キー", "usage": "system", "secrets": map[string]string{"token": "shared-token-0001"},
+	}, nil), &item)
+	path := "/api/v3/secrets/" + item.ID
+	share := path + "/shares/" + groupB.ID
+
+	expect(other, "PUT", share, map[string]any{}, nil, http.StatusForbidden, "USE012")
+	expect(owner, "PUT", path+"/shares/group-none0001", map[string]any{}, nil, http.StatusNotFound, "USE003")
+	expect(owner, "PUT", path+"/shares/"+groupA.ID, map[string]any{}, nil, http.StatusUnprocessableEntity, "USE010")
+	expect(owner, "PUT", share, map[string]any{"expires_at": "2000-01-01T00:00:00Z"}, nil, http.StatusUnprocessableEntity, "USE011")
+	expect(owner, "PUT", share, map[string]any{"expires_at": "2099-01-01T00:00:00Z"}, nil, http.StatusOK,
+		`"shares":[{"created_at":`)
+	expect(other, "GET", "/api/v3/secrets?group_id="+groupB.ID, nil, nil, http.StatusOK, item.ID)
+	expect(other, "GET", path, nil, nil, http.StatusOK, `"expires_at":"2099-01-01T00:00:00Z","group_id":"`+groupB.ID+`"`)
+	expect(other, "DELETE", "/api/v3/groups/"+groupB.ID, nil, nil, http.StatusConflict, "UGR015")
+
+	expect(other, "DELETE", share, nil, nil, http.StatusOK, `"shares":[]`)
+	expect(owner, "DELETE", share, nil, nil, http.StatusNotFound, "USE013")
+	expect(other, "GET", path, nil, nil, http.StatusForbidden, "USE002")
+	expect(other, "DELETE", "/api/v3/groups/"+groupB.ID, nil, nil, http.StatusNoContent, "")
+
+	var recorded []string
+	rows, err := pool.Query(context.Background(), `SELECT action || ' ' || result FROM audit_events
+		WHERE action IN ('secrets:share', 'secrets:unshare') ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var r string
+		if err := rows.Scan(&r); err != nil {
+			t.Fatal(err)
+		}
+		recorded = append(recorded, r)
+	}
+	if got, want := strings.Join(recorded, ", "), "secrets:share denied, secrets:share success, secrets:unshare success"; got != want {
+		t.Errorf("audit = %s, want %s", got, want)
+	}
+}

@@ -10,8 +10,8 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/vault/domain"
 )
 
-// GetItemUsecase: a member of the owning group, or an administrator, reads an item without its
-// secret (GET /api/v3/secrets/{id}, ADR-016 §6).
+// GetItemUsecase: a member of the owning group or of a group it is shared with, or an
+// administrator, reads an item without its secret (GET /api/v3/secrets/{id}, ADR-016 §6).
 type GetItemUsecase struct{ deps GetItemDeps }
 
 type GetItemDeps struct {
@@ -43,7 +43,7 @@ func (u *GetItemUsecase) Run(ctx context.Context, in GetItemInput) (_ GetItemOut
 	if item == nil {
 		return GetItemOutput{}, domain.ErrItemNotFound
 	}
-	allowed, _, err := can(ctx, u.deps.GroupPort, in.Actor, item.GroupID(), port.Member)
+	allowed, err := mayRead(ctx, u.deps.GroupPort, in.Actor, item)
 	if err != nil {
 		return GetItemOutput{}, err
 	}

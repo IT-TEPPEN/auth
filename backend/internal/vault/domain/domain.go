@@ -113,6 +113,10 @@ type (
 	ItemSuspended  = model.ItemSuspended
 	ItemResumed    = model.ItemResumed
 	ItemDeleted    = model.ItemDeleted
+	ItemShared     = model.ItemShared
+	ItemUnshared   = model.ItemUnshared
+
+	Share = model.Share
 )
 
 var (
@@ -122,6 +126,10 @@ var (
 	ErrAlreadyExpired    = model.ErrAlreadyExpired
 	ErrMissingValues     = model.ErrMissingValues
 	ErrItemChanged       = model.ErrItemChanged
+
+	ErrShareWithOwner      = model.ErrShareWithOwner
+	ErrShareAlreadyExpired = model.ErrShareAlreadyExpired
+	ErrShareNotFound       = model.ErrShareNotFound
 )
 
 func NewItem(id ItemID, values ItemValues, by AccountID, now time.Time) (*Item, error) {

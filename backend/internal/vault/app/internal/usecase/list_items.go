@@ -10,8 +10,8 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/vault/domain"
 )
 
-// ListItemsUsecase: a person lists the items of the groups they are in; an administrator lists every
-// item (GET /api/v3/secrets). No secret is in the list.
+// ListItemsUsecase: a person lists the items of the groups they are in, and the items shared with
+// those groups; an administrator lists every item (GET /api/v3/secrets). No secret is in the list.
 type ListItemsUsecase struct{ deps ListItemsDeps }
 
 type ListItemsDeps struct {
@@ -21,7 +21,8 @@ type ListItemsDeps struct {
 
 type ListItemsInput struct {
 	Actor principal.Principal
-	// GroupID, if not empty, keeps only that group's items.
+	// GroupID, if not empty, keeps only the items that group owns or is shared: those its system
+	// users may use (ADR-016 §7).
 	GroupID string
 }
 
@@ -55,6 +56,6 @@ func (u *ListItemsUsecase) Run(ctx context.Context, in ListItemsInput) (_ ListIt
 			ids = append(ids, id)
 		}
 	}
-	items, err := u.deps.ItemRepository.ListOf(ctx, ids)
+	items, err := u.deps.ItemRepository.ListOwnedOrSharedWith(ctx, ids)
 	return ListItemsOutput{Items: items}, err
 }

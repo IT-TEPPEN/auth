@@ -39,8 +39,10 @@ type Item struct {
 	createdAt  time.Time
 	updatedAt  time.Time
 	deleted    bool
+	shares     []Share
 
-	events []Event
+	events        []Event
+	sharesChanged bool
 
 	// toSeal is the secret of the current version, until the repository seals and stores it.
 	toSeal value.SecretFields
@@ -80,6 +82,7 @@ type ItemSnapshot struct {
 	ExpiresAt  *time.Time
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
+	Shares     []Share
 }
 
 // Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
@@ -87,7 +90,7 @@ func RestoreItem(s ItemSnapshot) *Item {
 	return &Item{
 		id: s.ID, group: s.GroupID, kind: s.Kind, name: s.Name, tags: slices.Clone(s.Tags), usage: s.Usage,
 		attributes: s.Attributes, status: s.Status, version: s.Version, expiresAt: cloneTime(s.ExpiresAt),
-		createdAt: s.CreatedAt, updatedAt: s.UpdatedAt,
+		createdAt: s.CreatedAt, updatedAt: s.UpdatedAt, shares: slices.Clone(s.Shares),
 	}
 }
 
@@ -165,7 +168,7 @@ func (i *Item) SetActive(by value.AccountID, active bool, now time.Time) {
 	}
 }
 
-// Delete marks the item to be deleted with every version of its secret.
+// Delete marks the item to be deleted with every version of its secret and its shares.
 func (i *Item) Delete(by value.AccountID) {
 	i.deleted = true
 	i.events = append(i.events, ItemDeleted{By: by, Item: i.id, Group: i.group, Name: i.name})

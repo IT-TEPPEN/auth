@@ -14,6 +14,6 @@ var (
 	// ErrNotAllowedAddSystemUser: a manager of the group who does not manage the system user.
 	ErrNotAllowedAddSystemUser = errors.New("システムユーザーの管理者でないため、グループに入れられません")
 	ErrSystemUserNotFound      = errors.New("システムユーザーがいないか、削除されています")
-	// ErrGroupHasItems: the group still owns secret items (ADR-016 §4).
-	ErrGroupHasItems = errors.New("秘密の項目が残っているグループは消せません")
+	// ErrGroupHasItems: the group still owns secret items, or is shared some (ADR-016 §4, §7).
+	ErrGroupHasItems = errors.New("秘密の項目か、共有された項目が残っているグループは消せません")
 )
