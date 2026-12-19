@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useSWRApis } from "@/features/apis/requests";
-import { TApi } from "@/features/apis/types";
+import { TApi, TApiScope } from "@/features/apis/types";
 import { describeApiError } from "@/features/common/api-error";
 import { useGrantAction } from "./action";
 import { modeLabel } from "./labels";
@@ -9,6 +9,11 @@ import { requestGrant, revokeGrant, useSWRAppGrants } from "./requests";
 import { TGrant, TGrantMode } from "./types";
 
 const smallButton = "whitespace-nowrap text-xs hover:underline disabled:opacity-50";
+// Who approves, as the API answers it (ADR-026 §3).
+const approver = (api: TApi, scope: TApiScope) =>
+  !scope.approval_required ? "申し込むと許される" : api.built_in ? "管理者が許す" : "持ち主が許す";
+const scopeLabel = (api: TApi, scope: TApiScope) =>
+  `${scope.description ? `${scope.name}：${scope.description}` : scope.name}（${approver(api, scope)}）`;
 const apiLabel = (api: TApi | undefined) => (api ? (api.built_in ? `${api.name}（認証アプリ自身）` : api.name) : "（消えた API）");
 
 // The scopes of other apps' APIs the app uses or asked for (ADR-026 §3). Owners ask and revoke.
@@ -142,7 +147,7 @@ function RequestForm(props: {
   return (
     <fieldset className="flex flex-col gap-3 rounded-md border border-slate-200 p-3">
       <legend className="px-1 text-sm font-medium text-slate-700">申し込む</legend>
-      <p className="text-xs text-slate-500">API を持つアプリの持ち主が許します。認証アプリ自身の API は管理者が許します。</p>
+      <p className="text-xs text-slate-500">誰が許すかは、スコープごとに書いてあります。</p>
       <div className="flex flex-wrap gap-2">
         <select
           aria-label="申し込む API"
@@ -170,7 +175,7 @@ function RequestForm(props: {
           <option value="">スコープを選ぶ</option>
           {api?.scopes.map((s) => (
             <option key={s.name} value={s.name}>
-              {s.description ? `${s.name}（${s.description}）` : s.name}
+              {scopeLabel(api, s)}
             </option>
           ))}
         </select>

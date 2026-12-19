@@ -103,7 +103,7 @@ var issuerURL = func() domain.IssuerURL {
 	return u
 }()
 
-const selfScopes = "users:read=ユーザーの一覧と詳細を読む,organizations:read=組織とメンバーを読む,sites:read=サイトを読む"
+const selfScopes = "users:read=ユーザーの一覧と詳細を読む,organizations:read=組織とメンバーを読む,sites:read=サイトを読む,own-organization:read=自分の所属組織と、そのメンバーを読む"
 
 func TestKeepSelfAPIRegistersTheAuthAppsOwnAPI(t *testing.T) {
 	f := newAPIs(t)
@@ -121,7 +121,7 @@ func TestKeepSelfAPIRegistersTheAuthAppsOwnAPI(t *testing.T) {
 	created := f.events.events[0]
 	if created.Actor != audit.SystemActor || created.Action != "apis:create" || created.Target.ID != "api-selfauth" ||
 		created.Details["identifier"] != nil ||
-		!slices.Equal(created.Details["scopes"].([]string), []string{"users:read", "organizations:read", "sites:read"}) {
+		!slices.Equal(created.Details["scopes"].([]string), []string{"users:read", "organizations:read", "sites:read", "own-organization:read"}) {
 		t.Errorf("event = %+v", created)
 	}
 
@@ -163,8 +163,8 @@ func TestKeepSelfAPIFollowsTheCode(t *testing.T) {
 		t.Errorf("api = %s", describe(api))
 	}
 	before, after := f.events.events[0].Details["before"].(map[string]any), f.events.events[0].Details["after"].(map[string]any)
-	if !slices.Equal(before["scopes"].([]string), []string{"users:read", "organizations:read", "old:scope"}) ||
-		!slices.Equal(after["scopes"].([]string), []string{"users:read", "organizations:read", "sites:read"}) || before["identifier"] != nil {
+	if !slices.Equal(before["scopes"].([]string), []string{"users:read", "organizations:read", "own-organization:read", "old:scope"}) ||
+		!slices.Equal(after["scopes"].([]string), []string{"users:read", "organizations:read", "sites:read", "own-organization:read"}) || before["identifier"] != nil {
 		t.Errorf("details = %+v", f.events.events[0].Details)
 	}
 }

@@ -1,5 +1,10 @@
 // GET /api/v3/apis (ADR-025, ADR-026). The identifier is the aud of the tokens for the API.
-export type TApiScope = { name: string; description: string };
+// What an owner enters for a scope.
+export type TApiScopeValues = { name: string; description: string };
+
+// approval_required: someone approves a grant of the scope to an app (ADR-026 §3): the owners of
+// the app for its API, administrators for the auth app's own. Otherwise an app gets it on request.
+export type TApiScope = TApiScopeValues & { approval_required: boolean };
 
 export type TApi = {
   id: string;
@@ -20,7 +25,7 @@ export type TApi = {
 export type TApiValues = {
   name: string;
   description: string;
-  scopes: TApiScope[];
+  scopes: TApiScopeValues[];
 };
 
 // The body of POST /api/v3/apis.

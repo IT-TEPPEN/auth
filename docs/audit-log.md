@@ -104,7 +104,7 @@
 | 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
 | --- | --- | --- | --- | --- |
 | `grants:request` | アプリの持ち主が、API のスコープを使いたいと申し込んだ。断られた申し込みを出し直したときも（申し込み中か許されたものは何も変わらないので残さない） | 管理者かアプリの持ち主 | `not_allowed` | `app_id`・`api_id`・`scope`・`mode`（`delegated`：人の代わりに使う、`system_user`：システムユーザーで使う） |
-| `grants:approve`・`grants:reject` | 申し込みを許した・断った（変わったときだけ） | 管理者か API のアプリの持ち主（認証アプリ自身の API は管理者だけ） | `not_allowed` | `app_id`・`api_id`・`scope`・`mode` |
+| `grants:approve`・`grants:reject` | 申し込みを許した・断った（変わったときだけ）。許す人の要らないスコープ（認証アプリ自身の API の `sites:read`・`own-organization:read`）は、申し込むとすぐ許し、`grants:request` に続けて `grants:approve` を残す（actor は `system`） | 管理者か API のアプリの持ち主（認証アプリ自身の API は管理者だけ）、`system` | `not_allowed` | `app_id`・`api_id`・`scope`・`mode` |
 | `grants:revoke` | 許可か申し込みを取り消した。許可はなくなり、ここが最後の記録になる | 許す・断るができる人か、使う側のアプリの持ち主 | `not_allowed` | `app_id`・`api_id`・`scope`・`mode`・`status`（取り消す前） |
 | `grants:read` | アプリか API の許可の一覧を見ようとした（断ったときだけ残す） | 本人 | `not_allowed` | |
 

@@ -75,12 +75,12 @@ func TestNewSelfAPI(t *testing.T) {
 		api.Identifier(issuerURL(t, "https://auth.example")).String() != "https://auth.example/api" {
 		t.Errorf("api = %+v", api)
 	}
-	if got := value.ScopeNames(api.Scopes()); !slices.Equal(got, []string{"users:read", "organizations:read", "sites:read"}) {
+	if got := value.ScopeNames(api.Scopes()); !slices.Equal(got, []string{"users:read", "organizations:read", "sites:read", "own-organization:read"}) {
 		t.Errorf("scopes = %v", got)
 	}
 	events := api.Events()
 	created, ok := events[0].(SelfAPICreated)
-	if len(events) != 1 || !ok || created.API != value.SelfAPIID || len(created.Scopes) != 3 {
+	if len(events) != 1 || !ok || created.API != value.SelfAPIID || len(created.Scopes) != 4 {
 		t.Errorf("events = %+v", events)
 	}
 }
@@ -117,11 +117,11 @@ func TestKeepSelfFollowsTheCode(t *testing.T) {
 	if err := api.KeepSelf(t1); err != nil {
 		t.Fatal(err)
 	}
-	if got := value.ScopeNames(api.Scopes()); !slices.Equal(got, []string{"users:read", "organizations:read", "sites:read"}) || api.Version() != 4 {
+	if got := value.ScopeNames(api.Scopes()); !slices.Equal(got, []string{"users:read", "organizations:read", "sites:read", "own-organization:read"}) || api.Version() != 4 {
 		t.Errorf("scopes = %v, version = %d", got, api.Version())
 	}
 	changed, ok := api.Events()[0].(SelfAPIChanged)
-	if !ok || !slices.Equal(changed.ScopesBefore, old) || len(changed.ScopesAfter) != 3 {
+	if !ok || !slices.Equal(changed.ScopesBefore, old) || len(changed.ScopesAfter) != 4 {
 		t.Errorf("events = %+v", api.Events())
 	}
 

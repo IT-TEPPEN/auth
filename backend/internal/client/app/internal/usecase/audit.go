@@ -113,6 +113,8 @@ func AuditEventOf(event domain.Event) (audit.Event, error) {
 		return grantEvent(e.By, actionRequestGrant, e.Grant, grantDetails(e.Grant)), nil
 	case domain.GrantApproved:
 		return grantEvent(e.By, actionApproveGrant, e.Grant, grantDetails(e.Grant)), nil
+	case domain.GrantApprovedOnRequest:
+		return audit.Event{Actor: audit.SystemActor, Action: actionApproveGrant, Target: grantTarget(e.Grant.ID), Result: audit.Success, Details: grantDetails(e.Grant)}, nil
 	case domain.GrantRejected:
 		return grantEvent(e.By, actionRejectGrant, e.Grant, grantDetails(e.Grant)), nil
 	case domain.GrantRevoked:

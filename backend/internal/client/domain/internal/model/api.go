@@ -42,11 +42,13 @@ type API struct {
 	events      []Event
 }
 
-// selfAPI is what the auth app's own API offers (ADR-010 §3).
+// selfAPI is what the auth app's own API offers (ADR-010 §3, ADR-026 §3). An app gets the scopes of
+// grantedOnRequest by asking: they read only the person's own range. An administrator approves the rest.
 var selfAPI = struct {
-	name        value.APIName
-	description value.Description
-	scopes      []value.Scope
+	name             value.APIName
+	description      value.Description
+	scopes           []value.Scope
+	grantedOnRequest []value.ScopeName
 }{
 	name:        value.RestoreAPIName("認証アプリ"),
 	description: value.RestoreDescription("ユーザー・組織・サイトの情報"),
@@ -54,7 +56,9 @@ var selfAPI = struct {
 		value.NewScope(value.RestoreScopeName("users:read"), value.RestoreDescription("ユーザーの一覧と詳細を読む")),
 		value.NewScope(value.RestoreScopeName("organizations:read"), value.RestoreDescription("組織とメンバーを読む")),
 		value.NewScope(value.RestoreScopeName("sites:read"), value.RestoreDescription("サイトを読む")),
+		value.NewScope(value.RestoreScopeName("own-organization:read"), value.RestoreDescription("自分の所属組織と、そのメンバーを読む")),
 	},
+	grantedOnRequest: []value.ScopeName{value.RestoreScopeName("sites:read"), value.RestoreScopeName("own-organization:read")},
 }
 
 // NewAPI is the API of an app.
@@ -186,6 +190,12 @@ func (a *API) UpdatedAt() time.Time { return a.updatedAt }
 
 // IsSelf reports whether this is the auth app's own API, which no one changes by hand.
 func (a *API) IsSelf() bool { return a.id == value.SelfAPIID }
+
+// ApprovalRequired: someone approves a grant of the scope. The owners of the app do for its API; for
+// the auth app's own API, administrators do, except for the scopes granted on request.
+func (a *API) ApprovalRequired(scope value.ScopeName) bool {
+	return !a.IsSelf() || !slices.Contains(selfAPI.grantedOnRequest, scope)
+}
 
 // Events are the changes made since the API was created or restored.
 func (a *API) Events() []Event { return slices.Clone(a.events) }

@@ -67,11 +67,15 @@ test("an app asks to use the auth app's API and the admin approves it on the adm
   await using.getByLabel("申し込むスコープ").selectOption("users:read");
   await using.getByRole("button", { name: "申し込む" }).click();
   await expect(using.getByRole("row", { name: /users:read/ })).toContainText("申し込み中");
+  // A scope in the person's own range needs no approval.
+  await using.getByLabel("申し込むスコープ").selectOption("own-organization:read");
+  await using.getByRole("button", { name: "申し込む" }).click();
+  await expect(using.getByRole("row", { name: /own-organization:read/ })).toContainText("許可");
 
   await page.goto("/admin/apps");
   const requests = page.getByRole("region", { name: "認証アプリ自身の API の申し込み" });
   await requests.getByRole("button", { name: `${name} の users:read（人の代わり）を許す` }).click();
-  await expect(requests.getByRole("row", { name: new RegExp(name) })).toContainText("許可");
+  await expect(requests.getByRole("row", { name: new RegExp(`${name} users:read`) })).toContainText("許可");
 });
 
 test("the server returns the app for a page path and JSON for the API", async ({ request }) => {

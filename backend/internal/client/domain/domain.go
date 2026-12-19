@@ -159,13 +159,14 @@ type (
 	OwnerAdded   = model.OwnerAdded
 	OwnerRemoved = model.OwnerRemoved
 
-	Grant          = model.Grant
-	GrantSnapshot  = model.GrantSnapshot
-	GrantFacts     = model.GrantFacts
-	GrantRequested = model.GrantRequested
-	GrantApproved  = model.GrantApproved
-	GrantRejected  = model.GrantRejected
-	GrantRevoked   = model.GrantRevoked
+	Grant                  = model.Grant
+	GrantSnapshot          = model.GrantSnapshot
+	GrantFacts             = model.GrantFacts
+	GrantRequested         = model.GrantRequested
+	GrantApproved          = model.GrantApproved
+	GrantApprovedOnRequest = model.GrantApprovedOnRequest
+	GrantRejected          = model.GrantRejected
+	GrantRevoked           = model.GrantRevoked
 )
 
 var (
