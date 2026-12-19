@@ -237,3 +237,17 @@ func TestMembersLeaveByThemselves(t *testing.T) {
 		t.Errorf("events = %s, actor = %+v", got, f.events.events)
 	}
 }
+
+// A member who does not manage the group leaves it even when it has no active manager: narrowing what
+// someone can use is always possible (ADR-022 §3).
+func TestAMemberLeavesAGroupWithoutAnActiveManager(t *testing.T) {
+	f := newMembership(t)
+	g := f.create(t, creator, "決済チーム")
+	if _, err := f.run(f.addMember(), creator, g, 8); err != nil {
+		t.Fatal(err)
+	}
+	f.accounts.deactivated[7] = true
+	if got, err := f.run(f.removeMember(), other, g, 8); err != nil || got != "members=[7] managers=[7]" {
+		t.Errorf("%s, err = %v", got, err)
+	}
+}

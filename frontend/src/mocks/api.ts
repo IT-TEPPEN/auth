@@ -154,6 +154,17 @@ export class MockApi {
       }
       return null;
     };
+    // The refusal of deactivating or deleting the only active manager (ADR-013, ADR-022): one answer
+    // names both; groups only when there are some.
+    const unmanaged = (systemUsers: Json[], userId: number, query: URLSearchParams): MockResponse | null => {
+      const groups = fx.groups.items.filter((g) => g.managers.includes(userId) && !g.managers.some((m) => m !== userId && isActive(m)));
+      if ((systemUsers.length === 0 && groups.length === 0) || query.get("force") === "1") return null;
+      return { status: 409, body: {
+        detail: systemUsers.length > 0 ? "[UAU020] このユーザだけが管理するシステムユーザがあります。" : "[UAU024] このユーザだけが管理するグループがあります。",
+        system_users: systemUsers.map((s) => ({ id: s.id, username: s.username })),
+        ...(groups.length > 0 ? { groups: groups.map((g) => ({ id: g.id, name: g.name })) } : {}),
+      } };
+    };
     const mayChange = (s: Json) => this.role === "admin" || managers(s).includes(Number(this.claims().id));
     const notAllowedUpdate: MockResponse = { status: 403, body: { detail: "[USU309] システムユーザの更新は許可されていません。" } };
 
@@ -224,13 +235,12 @@ export class MockApi {
         const u = fx.users.find((x) => String(x.id) === id);
         if (!u) return notFound("[UAU013] 指定されたユーザは存在しません。");
         if (flag === "0" && u.status === "active") {
-          // ADR-013: running system users with no other active manager are named, or stopped with force=1.
+          // ADR-013, ADR-022: running system users and groups with no other active manager are named,
+          // or, with force=1, the system users are stopped and the groups stay.
           const alone = fx.systemUsers.system_users.filter((s) => s.is_active && managers(s).includes(u.id) &&
             !managers(s).some((m) => m !== u.id && isActive(m)));
-          if (alone.length > 0 && query.get("force") !== "1") {
-            return { status: 409, body: { detail: "[UAU020] このユーザだけが管理するシステムユーザがあります。",
-              system_users: alone.map((s) => ({ id: s.id, username: s.username })) } };
-          }
+          const refused = unmanaged(alone, u.id, query);
+          if (refused) return refused;
           alone.forEach((s) => setActive(s.id, false));
         }
         u.status = flag === "1" ? "active" : "deactivated";
@@ -246,9 +256,12 @@ export class MockApi {
         // ADR-013: unlike deactivating, stopped system users count too; force=1 deletes them.
         const alone = fx.systemUsers.system_users.filter((s) => managers(s).includes(u.id) &&
           !managers(s).some((m) => m !== u.id && isActive(m)));
-        if (alone.length > 0 && query.get("force") !== "1") {
-          return { status: 409, body: { detail: "[UAU020] このユーザだけが管理するシステムユーザがあります。",
-            system_users: alone.map((s) => ({ id: s.id, username: s.username })) } };
+        const refused = unmanaged(alone, u.id, query);
+        if (refused) return refused;
+        // The user leaves every group, even as its last manager.
+        for (const g of fx.groups.items) {
+          g.members = g.members.filter((m) => m !== u.id);
+          g.managers = g.managers.filter((m) => m !== u.id);
         }
         for (const s of alone) {
           (fx.accessKeys as Record<string, Json[]>)[s.id] = [];

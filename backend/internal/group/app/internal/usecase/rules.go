@@ -41,14 +41,26 @@ func mustBeActive(ctx context.Context, accounts port.AccountStatusPort, accountI
 
 // mustKeepActiveManager: managers count only while their account is active (ADR-022 §3).
 func mustKeepActiveManager(ctx context.Context, accounts port.AccountStatusPort, group *domain.Group) error {
-	for _, manager := range group.Managers() {
-		active, err := accounts.IsActive(ctx, manager.Int64())
+	ok, err := anyActive(ctx, accounts, group.Managers())
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrNoActiveManagerLeft
+	}
+	return nil
+}
+
+// anyActive reports whether one of the accounts is active.
+func anyActive(ctx context.Context, accounts port.AccountStatusPort, ids []domain.AccountID) (bool, error) {
+	for _, id := range ids {
+		active, err := accounts.IsActive(ctx, id.Int64())
 		if err != nil {
-			return err
+			return false, err
 		}
 		if active {
-			return nil
+			return true, nil
 		}
 	}
-	return ErrNoActiveManagerLeft
+	return false, nil
 }

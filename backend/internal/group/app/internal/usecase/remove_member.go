@@ -13,7 +13,7 @@ import (
 
 // RemoveMemberUsecase: a manager or an administrator takes a person out of a group, and off its
 // managers (DELETE /api/v3/groups/{id}/members/{account_id}). Anyone in the group may take
-// themselves out, as long as an active manager is left.
+// themselves out, as long as an active manager is left when a manager leaves.
 type RemoveMemberUsecase struct{ deps RemoveMemberDeps }
 
 type RemoveMemberDeps struct {
@@ -57,8 +57,13 @@ func (u *RemoveMemberUsecase) Run(ctx context.Context, in RemoveMemberInput) (_ 
 		if err != nil {
 			return domain.ErrNotMember
 		}
+		wasManager := group.IsManager(account)
 		if err := group.RemoveMember(by, account, u.deps.Now()); err != nil {
 			return err
+		}
+		// Someone who does not manage the group leaves it as it is, even one without an active manager.
+		if !wasManager {
+			return nil
 		}
 		return mustKeepActiveManager(ctx, u.deps.AccountStatusPort, group)
 	})

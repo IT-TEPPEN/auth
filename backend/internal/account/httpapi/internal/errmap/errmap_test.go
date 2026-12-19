@@ -90,11 +90,38 @@ func TestUnmanagedSystemUsersAreListed(t *testing.T) {
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
 	c.Request = httptest.NewRequest("PATCH", "/", nil)
-	Write(c, fmt.Errorf("account.Service.SetActive: %w", &app.UnmanagedSystemUsersError{
+	Write(c, fmt.Errorf("account.Service.SetActive: %w", &app.LeavesUnmanagedError{
 		SystemUsers: []app.SystemUserRef{{ID: "sysuser-abcd1234", Name: "batch", Active: true}},
 	}))
 	want := `{"detail":"[UAU020] このユーザだけが管理するシステムユーザがあります。","system_users":[{"id":"sysuser-abcd1234","username":"batch"}]}`
 	if rec.Code != 409 || rec.Body.String() != want {
 		t.Errorf("%d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// Groups come with the system users in one answer, so that one confirmation covers both (ADR-022 §3).
+func TestUnmanagedGroupsAreListedWithTheSystemUsers(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  *app.LeavesUnmanagedError
+		want string
+	}{
+		{"groups only", &app.LeavesUnmanagedError{Groups: []app.GroupRef{{ID: "group-abcd", Name: "営業部"}}},
+			`{"detail":"[UAU024] このユーザだけが管理するグループがあります。","groups":[{"id":"group-abcd","name":"営業部"}],"system_users":[]}`},
+		{"both", &app.LeavesUnmanagedError{
+			SystemUsers: []app.SystemUserRef{{ID: "sysuser-abcd1234", Name: "batch", Active: true}},
+			Groups:      []app.GroupRef{{ID: "group-abcd", Name: "営業部"}},
+		}, `{"detail":"[UAU020] このユーザだけが管理するシステムユーザがあります。","groups":[{"id":"group-abcd","name":"営業部"}],"system_users":[{"id":"sysuser-abcd1234","username":"batch"}]}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			gin.SetMode(gin.TestMode)
+			rec := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(rec)
+			c.Request = httptest.NewRequest("DELETE", "/", nil)
+			Write(c, fmt.Errorf("account.DeleteUserUsecase.Run: %w", tc.err))
+			if rec.Code != 409 || rec.Body.String() != tc.want {
+				t.Errorf("%d %s", rec.Code, rec.Body.String())
+			}
+		})
 	}
 }

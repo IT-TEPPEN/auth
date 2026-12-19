@@ -233,7 +233,7 @@ func TestDeactivatingTheOnlyManagerOfSystemUsers(t *testing.T) {
 	f.audit.events = nil
 
 	_, err := f.svc.SetActive(ctx, admin, userID, false, false)
-	var unmanaged *app.UnmanagedSystemUsersError
+	var unmanaged *app.LeavesUnmanagedError
 	if !errors.As(err, &unmanaged) || !errors.Is(err, app.ErrLeavesSystemUsersUnmanaged) ||
 		!slices.Equal(unmanaged.SystemUsers, []app.SystemUserRef{running}) {
 		t.Fatalf("err = %v", err)
@@ -271,5 +271,44 @@ func TestForcedDeactivationRollsBackWhenASystemUserFails(t *testing.T) {
 	}
 	if u, _ := f.svc.User(ctx, userID); u.Account.Status() != domain.StatusActive {
 		t.Errorf("システムユーザーを止められなかったのに無効になりました")
+	}
+}
+
+// Groups the user alone manages are named in the same refusal as the system users (ADR-022 §3).
+// Forced, the groups stay as they are: the user stays their member and manager, not counted while
+// deactivated.
+func TestDeactivatingTheOnlyManagerOfGroups(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	adminID := signedUpUser(t, f, "admin@example.com", "A001")
+	admin := principaltest.User(adminID, true)
+	userID := signedUpUser(t, f, "user@example.com", "A002")
+	running := app.SystemUserRef{ID: "sysuser-running", Name: "batch", Active: true}
+	group := app.GroupRef{ID: "group-sales001", Name: "営業部"}
+	f.groups.solely[userID] = []app.GroupRef{group}
+
+	_, err := f.svc.SetActive(ctx, admin, userID, false, false)
+	var unmanaged *app.LeavesUnmanagedError
+	if !errors.As(err, &unmanaged) || !errors.Is(err, app.ErrLeavesGroupsUnmanaged) || errors.Is(err, app.ErrLeavesSystemUsersUnmanaged) ||
+		!slices.Equal(unmanaged.Groups, []app.GroupRef{group}) {
+		t.Fatalf("groups only: err = %v", err)
+	}
+
+	f.systems.solely[userID] = []app.SystemUserRef{running}
+	_, err = f.svc.SetActive(ctx, admin, userID, false, false)
+	if !errors.As(err, &unmanaged) || !errors.Is(err, app.ErrLeavesSystemUsersUnmanaged) ||
+		!slices.Equal(unmanaged.SystemUsers, []app.SystemUserRef{running}) || !slices.Equal(unmanaged.Groups, []app.GroupRef{group}) {
+		t.Fatalf("both: err = %v", err)
+	}
+	if u, _ := f.svc.User(ctx, userID); u.Account.Status() != domain.StatusActive {
+		t.Errorf("断ったのに無効になりました")
+	}
+
+	u, err := f.svc.SetActive(ctx, admin, userID, false, true)
+	if err != nil || u.Account.Status() != domain.StatusDeactivated {
+		t.Fatalf("強制: %v, %v", u.Account, err)
+	}
+	if !slices.Equal(f.systems.deactivated, []string{"sysuser-running"}) || len(f.groups.removed) != 0 {
+		t.Errorf("system users %v, groups left %v", f.systems.deactivated, f.groups.removed)
 	}
 }

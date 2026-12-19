@@ -37,8 +37,9 @@ func TestDeleteUser(t *testing.T) {
 	if u.Account.Status() != domain.StatusDeleted || u.Account.IsAdmin() || u.Account.Email().String() != "user@example.com" {
 		t.Errorf("deleted user = %+v", u.Account)
 	}
-	if !slices.Equal(f.sessions.accounts, []int64{userID}) || !slices.Equal(f.systems.unmanaged, []int64{userID}) {
-		t.Errorf("sessions %v, system user managers %v", f.sessions.accounts, f.systems.unmanaged)
+	if !slices.Equal(f.sessions.accounts, []int64{userID}) || !slices.Equal(f.systems.unmanaged, []int64{userID}) ||
+		!slices.Equal(f.groups.removed, []int64{userID}) {
+		t.Errorf("sessions %v, system user managers %v, groups %v", f.sessions.accounts, f.systems.unmanaged, f.groups.removed)
 	}
 	if n := f.count(t, "password_tokens"); n != 0 {
 		t.Errorf("password links left: %d", n)
@@ -123,7 +124,7 @@ func TestDeletingTheOnlyManagerOfSystemUsers(t *testing.T) {
 	f.audit.events = nil
 
 	_, err := f.svc.Delete(ctx, admin, userID, false)
-	var unmanaged *app.UnmanagedSystemUsersError
+	var unmanaged *app.LeavesUnmanagedError
 	if !errors.As(err, &unmanaged) || !slices.Equal(unmanaged.SystemUsers, refs) {
 		t.Fatalf("err = %v", err)
 	}
@@ -155,5 +156,33 @@ func TestDeleteRollsBackWhenASystemUserFails(t *testing.T) {
 	}
 	if u, _ := f.svc.User(ctx, userID); u.Account.Status() != domain.StatusActive {
 		t.Errorf("システムユーザーを消せなかったのに削除されました")
+	}
+}
+
+// Deleting the only manager of groups is refused with them named; forced, the user leaves every group
+// and the groups stay for an admin to give them a manager (ADR-022 §3).
+func TestDeletingTheOnlyManagerOfGroups(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	adminID := signedUpUser(t, f, "admin@example.com", "A001")
+	admin := principaltest.User(adminID, true)
+	userID := signedUpUser(t, f, "user@example.com", "A002")
+	group := app.GroupRef{ID: "group-sales001", Name: "営業部"}
+	f.groups.solely[userID] = []app.GroupRef{group}
+
+	_, err := f.svc.Delete(ctx, admin, userID, false)
+	var unmanaged *app.LeavesUnmanagedError
+	if !errors.As(err, &unmanaged) || !errors.Is(err, app.ErrLeavesGroupsUnmanaged) || !slices.Equal(unmanaged.Groups, []app.GroupRef{group}) {
+		t.Fatalf("err = %v", err)
+	}
+	if u, _ := f.svc.User(ctx, userID); u.Account.Status() != domain.StatusActive || len(f.groups.removed) != 0 {
+		t.Errorf("断ったのに変わりました: %s, groups left %v", u.Account.Status(), f.groups.removed)
+	}
+
+	if _, err := f.svc.Delete(ctx, admin, userID, true); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(f.groups.removed, []int64{userID}) {
+		t.Errorf("groups left = %v", f.groups.removed)
 	}
 }
