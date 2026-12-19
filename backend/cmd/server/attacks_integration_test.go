@@ -277,13 +277,14 @@ func TestAttackSystemUserManagerDoesNotReadTheGroup(t *testing.T) {
 	manager.ok("POST", "/api/v2/system-users/"+systemUser.ID+"/managers", map[string]any{"user_id": outsiderID}, nil)
 
 	expect(outsider, "GET", groupPath, nil, nil, http.StatusForbidden, "UGR002")
-	status, body := outsider.do("DELETE", groupPath+"/system-users/"+systemUser.ID, nil, nil)
-	if status != http.StatusOK {
-		t.Fatalf("remove = %d %s", status, body)
+	if status, body := outsider.do("DELETE", groupPath+"/system-users/"+systemUser.ID, nil, nil); status != http.StatusNoContent || len(body) != 0 {
+		t.Errorf("remove = %d %s, want 204 without the group", status, body)
 	}
-	if strings.Contains(string(body), `"members"`) || strings.Contains(string(body), `"managers"`) || strings.Contains(string(body), "決済チーム") {
-		t.Errorf("the system user's manager, outside the group, reads it: %s", body)
-	}
+	expect(manager, "GET", groupPath, nil, nil, http.StatusOK, `"system_users":[]`)
+
+	// Those who may read the group still get it back.
+	manager.ok("POST", groupPath+"/system-users", map[string]any{"system_user_id": systemUser.ID}, nil)
+	expect(manager, "DELETE", groupPath+"/system-users/"+systemUser.ID, nil, nil, http.StatusOK, `"system_users":[]`)
 }
 
 // Secret items: a person outside the group reaches nothing, a member does not do a manager's part,
