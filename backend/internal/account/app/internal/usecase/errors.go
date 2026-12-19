@@ -74,3 +74,11 @@ func refuseUnmanaged(systemUsers []port.SystemUserRef, groups []port.GroupRef, f
 	}
 	return &LeavesUnmanagedError{SystemUsers: systemUsers, Groups: groups}
 }
+
+func groupIDs(groups []port.GroupRef) []string {
+	ids := make([]string, len(groups))
+	for i, g := range groups {
+		ids[i] = g.ID
+	}
+	return ids
+}

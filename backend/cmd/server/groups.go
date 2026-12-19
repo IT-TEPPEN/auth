@@ -9,6 +9,7 @@ import (
 	groupinfra "github.com/IT-TEPPEN/auth/internal/group/infra"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal"
+	vaultapp "github.com/IT-TEPPEN/auth/internal/vault/app"
 )
 
 type groupsUsecases struct {
@@ -19,25 +20,25 @@ type groupsUsecases struct {
 }
 
 func newGroupsUsecases(db *database.DB, auditLog groupinfra.AuditLogWriter, accounts groupapp.AccountStatusPort,
-	systemUsers groupapp.SystemUserPort) groupsUsecases {
+	systemUsers groupapp.SystemUserPort, items groupapp.SecretItemsPort) groupsUsecases {
 	groups := groupinfra.NewPostgresGroupRepository(db, auditLog)
 	return groupsUsecases{
 		listSolelyManagedGroupsUsecase: groupapp.NewListSolelyManagedGroupsUsecase(groupapp.ListSolelyManagedGroupsDeps{
 			GroupRepository: groups, AccountStatusPort: accounts,
 		}),
 		removeAccountFromAllGroupsUsecase: groupapp.NewRemoveAccountFromAllGroupsUsecase(groupapp.RemoveAccountFromAllGroupsDeps{GroupRepository: groups}),
-		httpUsecases:                      newGroupsHTTPUsecases(groups, accounts, systemUsers),
+		httpUsecases:                      newGroupsHTTPUsecases(groups, accounts, systemUsers, items),
 	}
 }
 
 func newGroupsHTTPUsecases(groups *groupinfra.PostgresGroupRepository, accounts groupapp.AccountStatusPort,
-	systemUsers groupapp.SystemUserPort) grouphttp.GroupsUsecases {
+	systemUsers groupapp.SystemUserPort, items groupapp.SecretItemsPort) grouphttp.GroupsUsecases {
 	return grouphttp.GroupsUsecases{
 		ListGroupsUsecase:  groupapp.NewListGroupsUsecase(groupapp.ListGroupsDeps{GroupRepository: groups}),
 		GetGroupUsecase:    groupapp.NewGetGroupUsecase(groupapp.GetGroupDeps{GroupRepository: groups}),
 		CreateGroupUsecase: groupapp.NewCreateGroupUsecase(groupapp.CreateGroupDeps{GroupRepository: groups}),
 		ChangeGroupUsecase: groupapp.NewChangeGroupUsecase(groupapp.ChangeGroupDeps{GroupRepository: groups}),
-		DeleteGroupUsecase: groupapp.NewDeleteGroupUsecase(groupapp.DeleteGroupDeps{GroupRepository: groups}),
+		DeleteGroupUsecase: groupapp.NewDeleteGroupUsecase(groupapp.DeleteGroupDeps{GroupRepository: groups, SecretItemsPort: items}),
 
 		AddMemberUsecase:     groupapp.NewAddMemberUsecase(groupapp.AddMemberDeps{GroupRepository: groups, AccountStatusPort: accounts}),
 		RemoveMemberUsecase:  groupapp.NewRemoveMemberUsecase(groupapp.RemoveMemberDeps{GroupRepository: groups, AccountStatusPort: accounts}),
@@ -49,11 +50,13 @@ func newGroupsHTTPUsecases(groups *groupinfra.PostgresGroupRepository, accounts 
 	}
 }
 
-// managedGroups implements account's ManagedGroupsPort with the group use cases. The use cases are set
+// managedGroups implements account's ManagedGroupsPort with the group use cases, and the vault ones
+// for what the groups own (the flow crosses three contexts: docs/system-overview.md §2). The use cases are set
 // after both contexts' use cases exist, because each one uses the other.
 type managedGroups struct {
 	listSolelyManagedGroupsUsecase    *groupapp.ListSolelyManagedGroupsUsecase
 	removeAccountFromAllGroupsUsecase *groupapp.RemoveAccountFromAllGroupsUsecase
+	suspendGroupItemsUsecase          *vaultapp.SuspendGroupItemsUsecase
 }
 
 func (m *managedGroups) SolelyManaged(ctx context.Context, accountID int64) ([]accountapp.GroupRef, error) {
@@ -79,4 +82,15 @@ func (m *managedGroups) RemoveAccount(ctx context.Context, actorID, accountID in
 		return nil, err
 	}
 	return output.GroupIDs, nil
+}
+
+// LeftWithoutManager suspends the groups' secret items, as the admin who forced their manager out
+// (ADR-016 §4).
+func (m *managedGroups) LeftWithoutManager(ctx context.Context, actorID int64, groupIDs []string) error {
+	admin, err := principal.User(actorID, true)
+	if err != nil {
+		return err
+	}
+	_, err = m.suspendGroupItemsUsecase.Run(ctx, vaultapp.SuspendGroupItemsInput{Actor: admin, GroupIDs: groupIDs})
+	return err
 }

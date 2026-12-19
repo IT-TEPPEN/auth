@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/IT-TEPPEN/auth/internal/group/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/group/domain"
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
@@ -11,11 +12,13 @@ import (
 )
 
 // DeleteGroupUsecase: a manager or an administrator deletes a group for good (DELETE
-// /api/v3/groups/{id}, ADR-022 §2).
+// /api/v3/groups/{id}, ADR-022 §2). A group that still owns secret items is kept, so that no item is
+// left without its group.
 type DeleteGroupUsecase struct{ deps DeleteGroupDeps }
 
 type DeleteGroupDeps struct {
 	GroupRepository domain.GroupRepository
+	SecretItemsPort port.SecretItemsPort
 	// Now defaults to time.Now; tests replace it.
 	Now func() time.Time
 }
@@ -45,6 +48,13 @@ func (u *DeleteGroupUsecase) Run(ctx context.Context, in DeleteGroupInput) (err 
 	return u.deps.GroupRepository.Update(ctx, id, func(group *domain.Group) error {
 		if !canManage(in.Actor, group) {
 			return audit.Deny(ErrNotAllowedDeleteGroup, actionDeleteGroup, groupTarget(id))
+		}
+		hasItems, err := u.deps.SecretItemsPort.HasItems(ctx, id.String())
+		if err != nil {
+			return err
+		}
+		if hasItems {
+			return ErrGroupHasItems
 		}
 		return group.Delete(by, u.deps.Now())
 	})

@@ -110,7 +110,8 @@ func (u *SetUserActiveUsecase) Run(ctx context.Context, input SetUserActiveInput
 }
 
 // stopSolelyManaged deactivates the active system users that only the user manages, if allowed, and
-// returns their IDs. Inactive ones are already stopped and are left as they are.
+// returns their IDs. Inactive ones are already stopped and are left as they are. The groups that only
+// the user manages stay, without an active manager.
 func (u *SetUserActiveUsecase) stopSolelyManaged(ctx context.Context, by, user domain.ID, force bool) ([]string, error) {
 	refs, err := u.deps.ManagedSystemUsersPort.SolelyManaged(ctx, user.Int64())
 	if err != nil {
@@ -128,6 +129,11 @@ func (u *SetUserActiveUsecase) stopSolelyManaged(ctx context.Context, by, user d
 	}
 	if err := refuseUnmanaged(running, groups, force); err != nil {
 		return nil, err
+	}
+	if len(groups) > 0 {
+		if err := u.deps.ManagedGroupsPort.LeftWithoutManager(ctx, by.Int64(), groupIDs(groups)); err != nil {
+			return nil, err
+		}
 	}
 	ids := make([]string, 0, len(running))
 	for _, r := range running {

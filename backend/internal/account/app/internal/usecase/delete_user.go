@@ -122,6 +122,11 @@ func (u *DeleteUserUsecase) deleteSolelyManaged(ctx context.Context, by, user do
 	if err := refuseUnmanaged(refs, groups, force); err != nil {
 		return nil, err
 	}
+	if len(groups) > 0 {
+		if err := u.deps.ManagedGroupsPort.LeftWithoutManager(ctx, by.Int64(), groupIDs(groups)); err != nil {
+			return nil, err
+		}
+	}
 	deleted := make([]string, 0, len(refs))
 	for _, r := range refs {
 		if err := u.deps.ManagedSystemUsersPort.Delete(ctx, by.Int64(), r.ID); err != nil {
