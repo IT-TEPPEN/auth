@@ -9,7 +9,12 @@ export const mockRoles: MockRole[] = ["admin", "user", "anonymous", "unverified"
 // text is a body that is not JSON (the CSV file), sent with headers.
 export type MockResponse = { status: number; body?: unknown; text?: string; headers?: Record<string, string> };
 type Json = Record<string, unknown>;
-type Fixtures = typeof fixtures;
+// A secret item as the API answers it; the recorded ones are narrower than what can be registered.
+type Secret = Omit<(typeof fixtures)["secrets"]["items"][number], "attributes" | "expires_at"> & {
+  attributes: Record<string, string | undefined>;
+  expires_at: string | null;
+};
+type Fixtures = Omit<typeof fixtures, "secrets"> & { secrets: { items: Secret[] } };
 type Handler = (req: { query: URLSearchParams; params: string[]; body: Json }) => MockResponse;
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
@@ -129,7 +134,7 @@ export class MockApi {
   constructor(role: MockRole = "admin", switches: MockSwitches = { secretsEnabled: true }) {
     this.role = role;
     this.switches = switches;
-    this.fx = clone(fixtures);
+    this.fx = clone<Fixtures>(fixtures);
     this.routes = this.buildRoutes();
   }
 
@@ -221,7 +226,6 @@ export class MockApi {
       return ok(g);
     };
     // As the API (ADR-016 §4): admins, and the people of the item's group with at least the role.
-    type Secret = Fixtures["secrets"]["items"][number];
     const inGroup = (groupId: string, least: "members" | "managers") => {
       const g = fx.groups.items.find((x) => x.id === groupId);
       return this.role === "admin" || (!!g && g[least].includes(Number(this.claims().id)));
