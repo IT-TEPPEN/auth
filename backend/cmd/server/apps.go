@@ -16,3 +16,14 @@ func newAppsUsecases(apps *clientinfra.PostgresAppRepository, accounts clientapp
 		RemoveOwnerUsecase: clientapp.NewRemoveOwnerUsecase(clientapp.RemoveOwnerDeps{AppRepository: apps, AccountStatusPort: accounts}),
 	}
 }
+
+func newGrantsUsecases(grants *clientinfra.PostgresGrantRepository, apis *clientinfra.PostgresAPIRepository, apps *clientinfra.PostgresAppRepository) clienthttp.GrantsUsecases {
+	return clienthttp.GrantsUsecases{
+		ListGrantsOfAppUsecase: clientapp.NewListGrantsOfAppUsecase(clientapp.ListGrantsOfAppDeps{GrantRepository: grants, AppRepository: apps}),
+		ListGrantsOfAPIUsecase: clientapp.NewListGrantsOfAPIUsecase(clientapp.ListGrantsOfAPIDeps{GrantRepository: grants, APIRepository: apis, AppRepository: apps}),
+		RequestGrantUsecase:    clientapp.NewRequestGrantUsecase(clientapp.RequestGrantDeps{GrantRepository: grants, APIRepository: apis, AppRepository: apps}),
+		ApproveGrantUsecase:    clientapp.NewApproveGrantUsecase(clientapp.ApproveGrantDeps{GrantRepository: grants, APIRepository: apis, AppRepository: apps}),
+		RejectGrantUsecase:     clientapp.NewRejectGrantUsecase(clientapp.RejectGrantDeps{GrantRepository: grants, APIRepository: apis, AppRepository: apps}),
+		RevokeGrantUsecase:     clientapp.NewRevokeGrantUsecase(clientapp.RevokeGrantDeps{GrantRepository: grants, APIRepository: apis, AppRepository: apps}),
+	}
+}

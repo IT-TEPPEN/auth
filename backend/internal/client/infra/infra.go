@@ -7,9 +7,10 @@ import (
 )
 
 type (
-	PostgresAPIRepository = postgres.PostgresAPIRepository
-	PostgresAppRepository = postgres.PostgresAppRepository
-	AuditLogWriter        = postgres.AuditLogWriter
+	PostgresAPIRepository   = postgres.PostgresAPIRepository
+	PostgresAppRepository   = postgres.PostgresAppRepository
+	PostgresGrantRepository = postgres.PostgresGrantRepository
+	AuditLogWriter          = postgres.AuditLogWriter
 )
 
 func NewPostgresAPIRepository(db *database.DB, auditLog AuditLogWriter) *PostgresAPIRepository {
@@ -18,4 +19,8 @@ func NewPostgresAPIRepository(db *database.DB, auditLog AuditLogWriter) *Postgre
 
 func NewPostgresAppRepository(db *database.DB, auditLog AuditLogWriter) *PostgresAppRepository {
 	return postgres.NewPostgresAppRepository(db, auditLog)
+}
+
+func NewPostgresGrantRepository(db *database.DB, auditLog AuditLogWriter) *PostgresGrantRepository {
+	return postgres.NewPostgresGrantRepository(db, auditLog)
 }

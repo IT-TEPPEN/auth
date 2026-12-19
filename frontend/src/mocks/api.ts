@@ -171,6 +171,20 @@ export class MockApi {
       Object.assign(a, draft, { version: a.version + 1, updated_at: now() });
       return ok(a);
     };
+    type Grant = Fixtures["grants"]["items"][number];
+    // Admins decide on every API; the owners of the API's app on its API, but not on the auth app's own.
+    const decidesOn = (api: Api) => {
+      if (this.role === "admin") return true;
+      const a = fx.apps.items.find((x) => x.id === api.app_id);
+      return !!a && a.owners.includes(Number(this.claims().id));
+    };
+    const decideGrant = (id: string, decide: (g: Grant) => MockResponse | null): MockResponse => {
+      const g = fx.grants.items.find((x) => x.id === id);
+      if (!g) return problem(404, "UAG001", "指定された許可はありません。");
+      const api = fx.apis.items.find((x) => x.id === g.api_id);
+      if (!api || !decidesOn(api)) return problem(403, "UAG005", "この申し込みを許すか断る権限がありません。");
+      return decide(g) ?? ok(g);
+    };
     const scopesOf = (body: Json) =>
       ((body.scopes ?? []) as Json[]).map((x) => ({ name: String(x.name), description: String(x.description ?? "") }));
     type Group = Fixtures["groups"]["items"][number];
@@ -418,6 +432,10 @@ export class MockApi {
         const a = fx.apps.items.find((x) => x.id === api.app_id);
         if (!a || !ownsApp(a)) return problem(403, "UAP004", "この API を変える権限がありません。");
         if (Number(body.version) !== api.version) return problem(409, "UAP005", "API がほかの操作で先に変わりました。読み直してから変えてください。");
+        const kept = body.scopes ? scopesOf(body).map((x) => x.name) : api.scopes.map((x) => x.name);
+        if (fx.grants.items.some((g) => g.api_id === id && !kept.includes(g.scope))) {
+          return problem(409, "UAP009", "許可か申し込みのあるスコープは消せません。先に取り消してください。");
+        }
         Object.assign(api, {
           name: String(body.name ?? api.name),
           description: String(body.description ?? api.description),
@@ -470,6 +488,64 @@ export class MockApi {
           draft.owners = owners;
           return null;
         }))],
+
+      // ---- grants (ADR-026 §3): the app's owners ask, the API's owners decide ----
+      ["GET", /^\/api\/v3\/apps\/([^/]+)\/grants$/, auth(({ params: [id] }) => {
+        const a = fx.apps.items.find((x) => x.id === id);
+        if (!a) return problem(404, "UCA001", "指定されたアプリはありません。");
+        if (!ownsApp(a)) return problem(403, "UAG003", "この許可の一覧を見る権限がありません。");
+        return ok({ items: fx.grants.items.filter((g) => g.app.id === id) });
+      })],
+      ["POST", /^\/api\/v3\/apps\/([^/]+)\/grants$/, auth(({ params: [id], body }) => {
+        const modeError = ["delegated", "system_user"].includes(String(body.mode)) ? [] :
+          [{ field: "mode", code: "invalid_format", message: "delegated か system_user にしてください。" }];
+        const bad = inputProblem([...(body.api_id ? [] : [required("api_id")]), ...(body.scope ? [] : [required("scope")]), ...modeError]);
+        if (bad) return bad;
+        const a = fx.apps.items.find((x) => x.id === id);
+        if (!a) return problem(404, "UCA001", "指定されたアプリはありません。");
+        if (!ownsApp(a)) return problem(403, "UAG004", "このアプリで申し込む権限がありません。");
+        const api = fx.apis.items.find((x) => x.id === body.api_id);
+        if (!api) return problem(404, "UAP001", "指定された API はありません。");
+        if (!api.scopes.some((x) => x.name === body.scope)) return problem(404, "UAG002", "API に、指定されたスコープはありません。");
+        if (api.app_id === id) return problem(409, "UAG007", "アプリ自身の API には申し込めません。");
+        const same = fx.grants.items.find((g) => g.app.id === id && g.api_id === api.id && g.scope === body.scope && g.mode === body.mode);
+        if (same) {
+          if (same.status === "rejected") {
+            Object.assign(same, { status: "requested", requested_by: Number(this.claims().id), requested_at: now(), decided_by: null, decided_at: null });
+          }
+          return ok(same);
+        }
+        const g: Grant = { id: `grant-mock${++this.nextId}`, app: { id: a.id, name: a.name }, api_id: api.id, scope: String(body.scope),
+          mode: String(body.mode), status: "requested", requested_by: Number(this.claims().id), requested_at: now(), decided_by: null, decided_at: null };
+        fx.grants.items.push(g);
+        return ok(g, 201);
+      })],
+      ["GET", /^\/api\/v3\/apis\/([^/]+)\/grants$/, auth(({ params: [id] }) => {
+        const api = fx.apis.items.find((x) => x.id === id);
+        if (!api) return problem(404, "UAP001", "指定された API はありません。");
+        if (!decidesOn(api)) return problem(403, "UAG003", "この許可の一覧を見る権限がありません。");
+        return ok({ items: fx.grants.items.filter((g) => g.api_id === id) });
+      })],
+      ["POST", /^\/api\/v3\/grants\/([^/]+)\/approve$/, auth(({ params: [id] }) =>
+        decideGrant(id, (g) => {
+          if (g.status !== "approved") Object.assign(g, { status: "approved", decided_by: Number(this.claims().id), decided_at: now() });
+          return null;
+        }))],
+      ["POST", /^\/api\/v3\/grants\/([^/]+)\/reject$/, auth(({ params: [id] }) =>
+        decideGrant(id, (g) => {
+          if (g.status === "approved") return problem(409, "UAG008", "許した申し込みは断れません。取り消してください。");
+          if (g.status !== "rejected") Object.assign(g, { status: "rejected", decided_by: Number(this.claims().id), decided_at: now() });
+          return null;
+        }))],
+      ["DELETE", /^\/api\/v3\/grants\/([^/]+)$/, auth(({ params: [id] }) => {
+        const g = fx.grants.items.find((x) => x.id === id);
+        if (!g) return problem(404, "UAG001", "指定された許可はありません。");
+        const user = fx.apps.items.find((x) => x.id === g.app.id);
+        const api = fx.apis.items.find((x) => x.id === g.api_id);
+        if (!(user && ownsApp(user)) && !(api && decidesOn(api))) return problem(403, "UAG006", "この許可を取り消す権限がありません。");
+        fx.grants.items = fx.grants.items.filter((x) => x.id !== id);
+        return noContent;
+      })],
 
       // ---- groups (ADR-022): members and admins see a group ----
       ["GET", /^\/api\/v3\/groups$/, secrets(() =>

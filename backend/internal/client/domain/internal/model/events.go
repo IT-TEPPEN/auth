@@ -2,7 +2,7 @@ package model
 
 import "github.com/IT-TEPPEN/auth/internal/client/domain/internal/value"
 
-// Event is a change to an API or an app. A change that leaves everything as it was makes no event.
+// Event is a change to an API, an app or a grant. A change that leaves everything as it was makes no event.
 type Event interface{ clientEvent() }
 
 // APIRegistered: an owner of the app, or an administrator, made the app's API.
@@ -61,6 +61,39 @@ type OwnerRemoved struct {
 	App         value.AppID
 }
 
+// GrantFacts name a grant in its events: which app uses which scope of which API, and how.
+type GrantFacts struct {
+	ID    value.GrantID
+	App   value.AppID
+	API   value.APIID
+	Scope value.ScopeName
+	Mode  value.GrantMode
+}
+
+// GrantRequested: an owner of the app, or an administrator, asked for a scope (again, after a refusal).
+type GrantRequested struct {
+	By    value.AccountID
+	Grant GrantFacts
+}
+
+// GrantApproved and GrantRejected: an owner of the API's app, or an administrator, decided.
+type GrantApproved struct {
+	By    value.AccountID
+	Grant GrantFacts
+}
+
+type GrantRejected struct {
+	By    value.AccountID
+	Grant GrantFacts
+}
+
+// GrantRevoked: either side ended the grant; Status is what it was.
+type GrantRevoked struct {
+	By     value.AccountID
+	Grant  GrantFacts
+	Status value.GrantStatus
+}
+
 func (APIRegistered) clientEvent()  {}
 func (APIChanged) clientEvent()     {}
 func (SelfAPICreated) clientEvent() {}
@@ -69,3 +102,7 @@ func (AppCreated) clientEvent()     {}
 func (AppChanged) clientEvent()     {}
 func (OwnerAdded) clientEvent()     {}
 func (OwnerRemoved) clientEvent()   {}
+func (GrantRequested) clientEvent() {}
+func (GrantApproved) clientEvent()  {}
+func (GrantRejected) clientEvent()  {}
+func (GrantRevoked) clientEvent()   {}

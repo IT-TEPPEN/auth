@@ -169,7 +169,7 @@
       },
       "patch": {
         "summary": "API（トークンの受け手）を変える",
-        "description": "API を持つアプリの持ち主と、管理者権限を持つユーザーが変えられる（ADR-026 の 1）。送った項目だけを変える。scopes は丸ごと置き換える（足す・説明を変える・外す）。version は読んだときの値で、そのあとほかの操作で変わっていれば 409（UAP005）。identifier は送らなくてよく、送るなら今と同じ値（違えば 409（UAP006）。識別子は変えられない）。認証アプリ自身の API は 409（UAP007）。入力の誤りは、権限より先に、まとめて 400（UCM001）。権限がなければ 403（UAP004）、知らない ID は 404（UAP001）。何も変わらなければ、版は上がらず、監査ログにも残さない。変わったら監査ログに apis:update を残す。",
+        "description": "API を持つアプリの持ち主と、管理者権限を持つユーザーが変えられる（ADR-026 の 1）。送った項目だけを変える。scopes は丸ごと置き換える（足す・説明を変える・外す）。version は読んだときの値で、そのあとほかの操作で変わっていれば 409（UAP005）。identifier は送らなくてよく、送るなら今と同じ値（違えば 409（UAP006）。識別子は変えられない）。認証アプリ自身の API は 409（UAP007）。許可か申し込みのあるスコープを外すと 409（UAP009）。入力の誤りは、権限より先に、まとめて 400（UCM001）。権限がなければ 403（UAP004）、知らない ID は 404（UAP001）。何も変わらなければ、版は上がらず、監査ログにも残さない。変わったら監査ログに apis:update を残す。",
         "operationId": "changeAPI",
         "tags": ["apis"],
         "parameters": [{"name": "id", "in": "path", "required": true, "description": "API の ID", "schema": {"type": "string"}}],
@@ -305,6 +305,129 @@
           "403": {"$ref": "#/components/responses/Problem"},
           "404": {"$ref": "#/components/responses/Problem"},
           "409": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/apps/{id}/grants": {
+      "get": {
+        "summary": "アプリが使う API のスコープの一覧",
+        "description": "アプリの持ち主と、管理者権限を持つユーザーが見られる。申し込み中・断られたものも含む。古い申し込みから。権限がなければ 403（UAG003）、知らないアプリは 404（UCA001）。見たことは監査ログに残さない（断ったときは grants:read）。",
+        "operationId": "listAppGrants",
+        "tags": ["grants"],
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "description": "アプリの ID", "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "許可の一覧",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GrantList"}}}
+          },
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"}
+        }
+      },
+      "post": {
+        "summary": "API のスコープを使いたいと申し込む",
+        "description": "アプリの持ち主と、管理者権限を持つユーザーができる（ADR-026 の 3）。API のアプリの持ち主が許すか断る。認証アプリ自身の API は管理者が許すか断る。同じスコープと使い方の申し込みがあれば新しく作らず、断られたものは出し直し、申し込み中か許されたものはそのまま 200 で返す。新しく作ったら 201。入力の誤りは、権限より先に、まとめて 400（UCM001）。知らないアプリは 404（UCA001）、権限がなければ 403（UAG004）、知らない API は 404（UAP001）、API にないスコープは 404（UAG002）。アプリ自身の API は 409（UAG007）。監査ログに grants:request を残す。",
+        "operationId": "requestGrant",
+        "tags": ["grants"],
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "description": "スコープを使うアプリの ID", "schema": {"type": "string"}}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/NewGrant"}}}},
+        "responses": {
+          "200": {
+            "description": "前からあった申し込み（断られたものは出し直したあと）",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Grant"}}}
+          },
+          "201": {
+            "description": "新しい申し込み",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Grant"}}}
+          },
+          "400": {"$ref": "#/components/responses/Problem"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/apis/{id}/grants": {
+      "get": {
+        "summary": "API のスコープを使うアプリの一覧",
+        "description": "許すか断るができる人が見られる：API のアプリの持ち主と、管理者権限を持つユーザー（認証アプリ自身の API は管理者だけ）。申し込み中・断ったものも含む。古い申し込みから。知らない API は 404（UAP001）、権限がなければ 403（UAG003）。見たことは監査ログに残さない（断ったときは grants:read）。",
+        "operationId": "listAPIGrants",
+        "tags": ["grants"],
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "description": "API の ID", "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "許可の一覧",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/GrantList"}}}
+          },
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/grants/{id}/approve": {
+      "post": {
+        "summary": "申し込みを許す",
+        "description": "API のアプリの持ち主と、管理者権限を持つユーザーができる（認証アプリ自身の API は管理者だけ）。断ったものも許せる。許したものはそのまま。権限がなければ 403（UAG005）、知らない ID は 404（UAG001）。変わったら監査ログに grants:approve を残す。",
+        "operationId": "approveGrant",
+        "tags": ["grants"],
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "description": "許可の ID", "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "変えたあとの許可",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Grant"}}}
+          },
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/grants/{id}/reject": {
+      "post": {
+        "summary": "申し込みを断る",
+        "description": "許すことができる人ができる。断ったものはそのまま。許したものは断れず 409（UAG008）、取り消す。権限がなければ 403（UAG005）、知らない ID は 404（UAG001）。変わったら監査ログに grants:reject を残す。",
+        "operationId": "rejectGrant",
+        "tags": ["grants"],
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "description": "許可の ID", "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "変えたあとの許可",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Grant"}}}
+          },
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/grants/{id}": {
+      "delete": {
+        "summary": "許可か申し込みを取り消す",
+        "description": "許すことができる人と、スコープを使うアプリの持ち主ができる。どの状態でも消える。権限がなければ 403（UAG006）、知らない ID は 404（UAG001）。監査ログに grants:revoke を残す。",
+        "operationId": "revokeGrant",
+        "tags": ["grants"],
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "description": "許可の ID", "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "204": {"description": "取り消した"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"}
         }
       }
     },
@@ -899,6 +1022,43 @@
           "version": {"type": "integer", "description": "読んだときの版"},
           "name": {"type": ["string", "null"], "minLength": 1, "maxLength": 64},
           "description": {"type": ["string", "null"], "maxLength": 200, "description": "空の文字列で消す"}
+        }
+      },
+      "GrantList": {
+        "type": "object",
+        "required": ["items"],
+        "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/Grant"}}}
+      },
+      "Grant": {
+        "type": "object",
+        "description": "アプリが API のスコープを使う許可か、その申し込み（ADR-026 の 3）",
+        "required": ["id", "app", "api_id", "scope", "mode", "status", "requested_by", "requested_at", "decided_by", "decided_at"],
+        "properties": {
+          "id": {"type": "string"},
+          "app": {
+            "type": "object",
+            "description": "スコープを使うアプリ",
+            "required": ["id", "name"],
+            "properties": {"id": {"type": "string"}, "name": {"type": "string"}}
+          },
+          "api_id": {"type": "string"},
+          "scope": {"type": "string"},
+          "mode": {"$ref": "#/components/schemas/GrantMode"},
+          "status": {"type": "string", "enum": ["requested", "approved", "rejected"]},
+          "requested_by": {"type": "integer", "description": "申し込んだ人のアカウントの ID"},
+          "requested_at": {"type": "string", "format": "date-time"},
+          "decided_by": {"type": ["integer", "null"], "description": "許したか断った人のアカウントの ID。申し込み中は null"},
+          "decided_at": {"type": ["string", "null"], "format": "date-time"}
+        }
+      },
+      "GrantMode": {"type": "string", "enum": ["delegated", "system_user"], "description": "delegated：人の代わりに使う。system_user：アプリのシステムユーザーで使う"},
+      "NewGrant": {
+        "type": "object",
+        "required": ["api_id", "scope", "mode"],
+        "properties": {
+          "api_id": {"type": "string"},
+          "scope": {"type": "string"},
+          "mode": {"$ref": "#/components/schemas/GrantMode"}
         }
       },
       "GroupList": {
