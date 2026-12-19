@@ -9,7 +9,12 @@ export const mockRoles: MockRole[] = ["admin", "user", "anonymous", "unverified"
 // text is a body that is not JSON (the CSV file), sent with headers.
 export type MockResponse = { status: number; body?: unknown; text?: string; headers?: Record<string, string> };
 type Json = Record<string, unknown>;
-type Fixtures = typeof fixtures;
+// A secret item as the API answers it; the recorded ones are narrower than what can be registered.
+type Secret = Omit<(typeof fixtures)["secrets"]["items"][number], "attributes" | "expires_at"> & {
+  attributes: Record<string, string | undefined>;
+  expires_at: string | null;
+};
+type Fixtures = Omit<typeof fixtures, "secrets"> & { secrets: { items: Secret[] } };
 type Handler = (req: { query: URLSearchParams; params: string[]; body: Json }) => MockResponse;
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
@@ -81,6 +86,37 @@ const apiInputErrors = (body: Json): MockResponse | null => {
   });
   return inputProblem(errors);
 };
+// The checks of /api/v3/secrets (ADR-016); the values of the secrets never appear in an error.
+const fieldName = /^[a-z][a-z0-9_]{0,63}$/;
+const usages = ["mediated", "system", "shown"];
+const notOneOf = (field: string): InputError => ({ field, code: "not_one_of", message: "選べる値のどれかにしてください。" });
+const fieldsErrors = (field: string, fields: Json, needsOne: boolean): InputError[] => {
+  const names = Object.keys(fields).sort();
+  const errors: InputError[] = needsOne && names.length === 0 ? [required(field)] : [];
+  for (const name of names) {
+    if (!fieldName.test(name)) errors.push({ field: `${field}.${name}`, code: "invalid_format", message: "形式が正しくありません。" });
+    else if (needsOne && String(fields[name] ?? "") === "") errors.push(required(`${field}.${name}`));
+  }
+  return errors;
+};
+const secretInputErrors = (body: Json): MockResponse | null => {
+  const errors: InputError[] = [];
+  if (body.kind !== "generic") errors.push(notOneOf("kind"));
+  const name = String(body.name ?? "");
+  if (!name) errors.push(required("name"));
+  else if ([...name].length > 100) errors.push(tooLong("name", 100));
+  const tags = (body.tags ?? []) as string[];
+  if (tags.length > 10) errors.push({ field: "tags", code: "too_long", message: "10 個までにしてください。" });
+  tags.forEach((tag, i) => {
+    if (!tag) errors.push(required(`tags.${i}`));
+    else if ([...tag].length > 50) errors.push(tooLong(`tags.${i}`, 50));
+    else if (tags.indexOf(tag) < i) errors.push({ field: `tags.${i}`, code: "duplicate", message: "同じ値が 2 回あります。" });
+  });
+  if (!usages.includes(String(body.usage))) errors.push(notOneOf("usage"));
+  errors.push(...fieldsErrors("attributes", (body.attributes ?? {}) as Json, false));
+  errors.push(...fieldsErrors("secrets", (body.secrets ?? {}) as Json, true));
+  return inputProblem(errors);
+};
 const now = () => new Date().toISOString().replace(/\.\d+Z$/, "Z");
 // Smaller than the API's 100, so that the fixtures have a second page.
 export const mockAuditPageSize = 3;
@@ -98,7 +134,7 @@ export class MockApi {
   constructor(role: MockRole = "admin", switches: MockSwitches = { secretsEnabled: true }) {
     this.role = role;
     this.switches = switches;
-    this.fx = clone(fixtures);
+    this.fx = clone<Fixtures>(fixtures);
     this.routes = this.buildRoutes();
   }
 
@@ -203,6 +239,32 @@ export class MockApi {
       Object.assign(g, draft);
       return ok(g);
     };
+    // As the API (ADR-016 §4): admins, and the people of the item's group with at least the role.
+    const inGroup = (groupId: string, least: "members" | "managers") => {
+      const g = fx.groups.items.find((x) => x.id === groupId);
+      return this.role === "admin" || (!!g && g[least].includes(Number(this.claims().id)));
+    };
+    const expired = (at: unknown) => at != null && new Date(String(at)) <= new Date();
+    // A change answers with the item after it.
+    const changeSecret = (id: string, least: "members" | "managers", change: (s: Secret) => MockResponse | null): MockResponse => {
+      const s = fx.secrets.items.find((x) => x.id === id);
+      if (!s) return problem(404, "USE001", "指定された秘密の項目はありません。");
+      if (!inGroup(s.group_id, least)) {
+        return least === "members"
+          ? problem(403, "USE008", "この秘密を差し替える権限がありません。持ち主のグループのメンバーだけが差し替えられます。")
+          : problem(403, "USE009", "この秘密の項目を変える権限がありません。持ち主のグループの管理者だけが、使い方の変更・停止・再開・削除をできます。");
+      }
+      const draft = clone(s);
+      const refused = change(draft);
+      if (refused) return refused;
+      Object.assign(s, draft);
+      return ok(s);
+    };
+    const setSecretStatus = (id: string, status: "active" | "suspended") =>
+      changeSecret(id, "managers", (s) => {
+        if (s.status !== status) Object.assign(s, { status, updated_at: now() });
+        return null;
+      });
     const keepsAManager = (g: Group, managers: number[]): MockResponse | null => {
       if (managers.length === 0) return problem(409, "UGR009", "最後の管理者は外せません。先にほかの人を管理者にしてください。");
       if (g.managers.some(isActive) && !managers.some(isActive)) {
@@ -583,6 +645,9 @@ export class MockApi {
         const answer = changeGroup(id, () => null);
         if (answer.status === 403) return problem(403, "UGR004", "このグループを消す権限がありません。");
         if (answer.status !== 200) return answer;
+        if (fx.secrets.items.some((x) => x.group_id === id)) {
+          return problem(409, "UGR015", "秘密の項目が残っているグループは消せません。先に項目を削除してください。");
+        }
         fx.groups.items = fx.groups.items.filter((x) => x.id !== id);
         return noContent;
       })],
@@ -645,6 +710,57 @@ export class MockApi {
           g.system_users = g.system_users.filter((x) => x !== systemUserId);
           return null;
         }, managesIt ? "anyone" : undefined);
+      })],
+
+      // ---- secret items (ADR-016): no answer carries a secret ----
+      ["GET", /^\/api\/v3\/secrets$/, secrets(({ query }) => {
+        const groupId = query.get("group_id") ?? "";
+        return ok({ items: fx.secrets.items.filter((s) => (!groupId || s.group_id === groupId) && inGroup(s.group_id, "members")) });
+      })],
+      ["GET", /^\/api\/v3\/secrets\/([^/]+)$/, secrets(({ params: [id] }) => {
+        const s = fx.secrets.items.find((x) => x.id === id);
+        if (!s) return problem(404, "USE001", "指定された秘密の項目はありません。");
+        if (!inGroup(s.group_id, "members")) return problem(403, "USE002", "この秘密の項目を見る権限がありません。");
+        return ok(s);
+      })],
+      ["POST", /^\/api\/v3\/secrets$/, secrets(({ body }) => {
+        const bad = secretInputErrors(body);
+        if (bad) return bad;
+        const groupId = String(body.group_id ?? "");
+        if (!fx.groups.items.some((g) => g.id === groupId)) return problem(404, "USE003", "指定されたグループはありません。");
+        if (!inGroup(groupId, "members")) {
+          return problem(403, "USE004", "このグループに秘密の項目を登録する権限がありません。グループのメンバーだけが登録できます。");
+        }
+        if (fx.secrets.items.some((s) => s.group_id === groupId && s.name === body.name)) {
+          return problem(409, "USE005", "グループに同じ名前の秘密の項目があります。");
+        }
+        if (expired(body.expires_at)) return problem(422, "USE006", "期限の過ぎた秘密は預けられません。");
+        const s: Secret = { id: `secret-mock${++this.nextId}`, group_id: groupId, kind: "generic", name: String(body.name),
+          tags: (body.tags ?? []) as string[], usage: String(body.usage), attributes: (body.attributes ?? {}) as Record<string, string>,
+          status: "active", version: 1, expires_at: (body.expires_at ?? null) as string | null, created_at: now(), updated_at: now() };
+        fx.secrets.items.push(s);
+        return { ...ok(s, 201), headers: { Location: `/api/v3/secrets/${s.id}` } };
+      })],
+      ["POST", /^\/api\/v3\/secrets\/([^/]+)\/versions$/, secrets(({ params: [id], body }) =>
+        inputProblem(fieldsErrors("secrets", (body.secrets ?? {}) as Json, true)) ??
+        changeSecret(id, "members", (s) => {
+          if (expired(body.expires_at)) return problem(422, "USE006", "期限の過ぎた秘密は預けられません。");
+          Object.assign(s, { version: s.version + 1, expires_at: body.expires_at ?? null, updated_at: now() });
+          return null;
+        }))],
+      ["PATCH", /^\/api\/v3\/secrets\/([^/]+)$/, secrets(({ params: [id], body }) =>
+        inputProblem(usages.includes(String(body.usage)) ? [] : [notOneOf("usage")]) ??
+        changeSecret(id, "managers", (s) => {
+          if (s.usage !== body.usage) Object.assign(s, { usage: String(body.usage), updated_at: now() });
+          return null;
+        }))],
+      ["POST", /^\/api\/v3\/secrets\/([^/]+)\/suspend$/, secrets(({ params: [id] }) => setSecretStatus(id, "suspended"))],
+      ["POST", /^\/api\/v3\/secrets\/([^/]+)\/resume$/, secrets(({ params: [id] }) => setSecretStatus(id, "active"))],
+      ["DELETE", /^\/api\/v3\/secrets\/([^/]+)$/, secrets(({ params: [id] }) => {
+        const answer = changeSecret(id, "managers", () => null);
+        if (answer.status !== 200) return answer;
+        fx.secrets.items = fx.secrets.items.filter((x) => x.id !== id);
+        return noContent;
       })],
 
       // ---- system users ----

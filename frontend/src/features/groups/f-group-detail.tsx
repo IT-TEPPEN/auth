@@ -6,6 +6,7 @@ import F_Groups_DeleteButton from "./f-group-delete-button";
 import F_Groups_EditForm from "./f-group-edit-form";
 import F_Groups_Members from "./f-group-members";
 import F_Groups_SystemUsers from "./f-group-system-users";
+import F_Secrets_OfGroup from "@/features/secrets/f-secrets-of-group";
 import F_Groups_Error from "./f-groups-error";
 import { useSWRGroup } from "./requests";
 import { TGroup } from "./types";
@@ -87,6 +88,8 @@ function Loaded({ group }: { group: TGroup }) {
           <F_Groups_SystemUsers group={group} abilities={abilities} />
         </UI_Card_Section>
       </div>
+
+      <F_Secrets_OfGroup group={group} abilities={abilities} />
     </div>
   );
 }

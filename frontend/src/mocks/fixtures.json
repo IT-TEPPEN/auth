@@ -750,5 +750,79 @@
         "decided_at": "2026-12-07T00:00:00Z"
       }
     ]
+  },
+  "secrets": {
+    "items": [
+      {
+        "id": "secret-mockSlack01",
+        "group_id": "group-mockSales01",
+        "kind": "generic",
+        "name": "Slack のボットトークン",
+        "tags": [
+          "slack"
+        ],
+        "usage": "system",
+        "attributes": {
+          "workspace": "teppen-sales"
+        },
+        "status": "active",
+        "version": 2,
+        "expires_at": null,
+        "created_at": "2026-12-05T09:00:00Z",
+        "updated_at": "2026-12-10T09:00:00Z"
+      },
+      {
+        "id": "secret-mockCrm01",
+        "group_id": "group-mockSales01",
+        "kind": "generic",
+        "name": "CRM の管理者アカウント",
+        "tags": [
+          "crm",
+          "業者"
+        ],
+        "usage": "shown",
+        "attributes": {
+          "host": "crm.example.com",
+          "username": "admin"
+        },
+        "status": "suspended",
+        "version": 1,
+        "expires_at": "2027-06-30T00:00:00Z",
+        "created_at": "2026-12-06T09:00:00Z",
+        "updated_at": "2026-12-08T09:00:00Z"
+      },
+      {
+        "id": "secret-mockAws01",
+        "group_id": "group-mockInfra01",
+        "kind": "generic",
+        "name": "AWS のデプロイ用キー",
+        "tags": [
+          "aws"
+        ],
+        "usage": "system",
+        "attributes": {
+          "account": "123456789012"
+        },
+        "status": "active",
+        "version": 1,
+        "expires_at": "2027-03-31T00:00:00Z",
+        "created_at": "2026-12-07T09:00:00Z",
+        "updated_at": "2026-12-07T09:00:00Z"
+      },
+      {
+        "id": "secret-mockMail01",
+        "group_id": "group-mockGeneral01",
+        "kind": "generic",
+        "name": "メール配信の API キー",
+        "tags": [],
+        "usage": "mediated",
+        "attributes": {},
+        "status": "active",
+        "version": 1,
+        "expires_at": null,
+        "created_at": "2026-12-09T09:00:00Z",
+        "updated_at": "2026-12-09T09:00:00Z"
+      }
+    ]
   }
 }
