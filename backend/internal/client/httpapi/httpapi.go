@@ -9,10 +9,12 @@ import (
 )
 
 type (
-	APIsHandler  = handler.APIsHandler
-	APIsUsecases = handler.APIsUsecases
-	AppsHandler  = handler.AppsHandler
-	AppsUsecases = handler.AppsUsecases
+	APIsHandler    = handler.APIsHandler
+	APIsUsecases   = handler.APIsUsecases
+	AppsHandler    = handler.AppsHandler
+	AppsUsecases   = handler.AppsUsecases
+	GrantsHandler  = handler.GrantsHandler
+	GrantsUsecases = handler.GrantsUsecases
 )
 
 // issuerURL is ISSUER_URL, which the identifiers in the bodies are built from.
@@ -22,4 +24,8 @@ func NewAPIsHandler(usecases APIsUsecases, requireSignIn gin.HandlerFunc, issuer
 
 func NewAppsHandler(usecases AppsUsecases, requireSignIn gin.HandlerFunc) *AppsHandler {
 	return handler.NewAppsHandler(usecases, requireSignIn)
+}
+
+func NewGrantsHandler(usecases GrantsUsecases, requireSignIn gin.HandlerFunc) *GrantsHandler {
+	return handler.NewGrantsHandler(usecases, requireSignIn)
 }

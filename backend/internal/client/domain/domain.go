@@ -1,5 +1,6 @@
 // Package domain is the public entry point of the client context's domain layer: the apps and their
-// owners (ADR-026 §1), and the APIs that receive tokens (ADR-010 §1.3, ADR-025).
+// owners (ADR-026 §1), the APIs that receive tokens (ADR-010 §1.3, ADR-025), and the grants of
+// their scopes to apps (ADR-026 §4).
 package domain
 
 import (
@@ -36,6 +37,12 @@ type (
 	AppChangeInput = value.AppChangeInput
 	AppChange      = value.AppChange
 
+	GrantID      = value.GrantID
+	GrantMode    = value.GrantMode
+	GrantStatus  = value.GrantStatus
+	GrantInput   = value.GrantInput
+	GrantRequest = value.GrantRequest
+
 	Kind            = value.Kind
 	Violation       = value.Violation
 	FieldViolation  = value.FieldViolation
@@ -43,10 +50,12 @@ type (
 )
 
 const (
-	APIIDPrefix       = value.APIIDPrefix
-	APIIDRandomLength = value.APIIDRandomLength
-	AppIDPrefix       = value.AppIDPrefix
-	AppIDRandomLength = value.AppIDRandomLength
+	APIIDPrefix         = value.APIIDPrefix
+	APIIDRandomLength   = value.APIIDRandomLength
+	AppIDPrefix         = value.AppIDPrefix
+	AppIDRandomLength   = value.AppIDRandomLength
+	GrantIDPrefix       = value.GrantIDPrefix
+	GrantIDRandomLength = value.GrantIDRandomLength
 
 	KindTooShort      = value.KindTooShort
 	KindTooLong       = value.KindTooLong
@@ -62,7 +71,19 @@ var (
 	ErrInvalidAPIID     = value.ErrInvalidAPIID
 	ErrInvalidAppID     = value.ErrInvalidAppID
 	ErrInvalidAccountID = value.ErrInvalidAccountID
+	ErrInvalidGrantID   = value.ErrInvalidGrantID
+
+	Delegated  = value.Delegated
+	SystemUser = value.SystemUser
+	Requested  = value.Requested
+	Approved   = value.Approved
+	Rejected   = value.Rejected
 )
+
+func NewGrantID(s string) (GrantID, error) { return value.NewGrantID(s) }
+
+// ValidateGrant returns a *ValidationError with every violation.
+func ValidateGrant(in GrantInput) (GrantRequest, error) { return value.ValidateGrant(in) }
 
 func NewAPIID(s string) (APIID, error) { return value.NewAPIID(s) }
 
@@ -113,6 +134,12 @@ func RestoreAppName(s string) AppName { return value.RestoreAppName(s) }
 
 func RestoreAccountID(v int64) AccountID { return value.RestoreAccountID(v) }
 
+func RestoreGrantID(s string) GrantID { return value.RestoreGrantID(s) }
+
+func RestoreGrantMode(s string) GrantMode { return value.RestoreGrantMode(s) }
+
+func RestoreGrantStatus(s string) GrantStatus { return value.RestoreGrantStatus(s) }
+
 // Entities (internal/model)
 
 type (
@@ -131,6 +158,14 @@ type (
 	AppChanged   = model.AppChanged
 	OwnerAdded   = model.OwnerAdded
 	OwnerRemoved = model.OwnerRemoved
+
+	Grant          = model.Grant
+	GrantSnapshot  = model.GrantSnapshot
+	GrantFacts     = model.GrantFacts
+	GrantRequested = model.GrantRequested
+	GrantApproved  = model.GrantApproved
+	GrantRejected  = model.GrantRejected
+	GrantRevoked   = model.GrantRevoked
 )
 
 var (
@@ -147,6 +182,14 @@ var (
 	ErrAppVersionConflict = model.ErrAppVersionConflict
 	ErrNotOwner           = model.ErrNotOwner
 	ErrLastOwner          = model.ErrLastOwner
+
+	ErrGrantNotFound    = model.ErrGrantNotFound
+	ErrDuplicateGrantID = model.ErrDuplicateGrantID
+	ErrDuplicateGrant   = model.ErrDuplicateGrant
+	ErrNoSuchScope      = model.ErrNoSuchScope
+	ErrOwnAPI           = model.ErrOwnAPI
+	ErrNotRequested     = model.ErrNotRequested
+	ErrScopeInUse       = model.ErrScopeInUse
 )
 
 func NewAPI(id APIID, app AppID, values APIValues, by AccountID, now time.Time) (*API, error) {
@@ -163,9 +206,16 @@ func NewApp(id AppID, values AppValues, by AccountID, now time.Time) (*App, erro
 
 func RestoreApp(s AppSnapshot) *App { return model.RestoreApp(s) }
 
+func NewGrant(id GrantID, app AppID, api *API, request GrantRequest, by AccountID, now time.Time) (*Grant, error) {
+	return model.NewGrant(id, app, api, request, by, now)
+}
+
+func RestoreGrant(s GrantSnapshot) *Grant { return model.RestoreGrant(s) }
+
 // Repositories (internal/repository)
 
 type (
-	APIRepository = repository.APIRepository
-	AppRepository = repository.AppRepository
+	APIRepository   = repository.APIRepository
+	AppRepository   = repository.AppRepository
+	GrantRepository = repository.GrantRepository
 )

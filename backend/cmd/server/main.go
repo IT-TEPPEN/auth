@@ -247,7 +247,8 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		auditHTTPUsecases: auditHTTPUsecases, auditLog: auditLog,
 		signingKeysHTTPUsecases: signingKeysHTTPUsecases, apisHTTPUsecases: apisHTTPUsecases, issuerURL: issuerURL,
 		groupsHTTPUsecases: groupUsecases.httpUsecases, itemsHTTPUsecases: itemsHTTPUsecases,
-		appsHTTPUsecases: newAppsUsecases(apps, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase}),
+		appsHTTPUsecases:   newAppsUsecases(apps, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase}),
+		grantsHTTPUsecases: newGrantsUsecases(clientinfra.NewPostgresGrantRepository(db, auditLog), apis, apps),
 	}), nil
 }
 
@@ -266,6 +267,7 @@ type services struct {
 	groupsHTTPUsecases       grouphttp.GroupsUsecases
 	itemsHTTPUsecases        vaulthttp.ItemsUsecases
 	appsHTTPUsecases         clienthttp.AppsUsecases
+	grantsHTTPUsecases       clienthttp.GrantsUsecases
 }
 
 func newRouter(cfg config.Config, s services) http.Handler {
@@ -289,6 +291,7 @@ func newRouter(cfg config.Config, s services) http.Handler {
 	sessionhttp.NewSigningKeysHandler(s.signingKeysHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
 	clienthttp.NewAPIsHandler(s.apisHTTPUsecases, sessionHandler.RequireSignIn(), s.issuerURL).RegisterV3(v3)
 	clienthttp.NewAppsHandler(s.appsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
+	clienthttp.NewGrantsHandler(s.grantsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
 	if cfg.Secrets.Enabled {
 		grouphttp.NewGroupsHandler(s.groupsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
 		vaulthttp.NewItemsHandler(s.itemsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
