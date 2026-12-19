@@ -56,6 +56,10 @@ export const PagePattern = [
     path: "/update-user-info",
   },
   {
+    id: "User/Apps",
+    path: "/apps",
+  },
+  {
     id: "User/Groups",
     path: "/groups",
   },

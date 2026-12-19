@@ -55,6 +55,32 @@ const groupInputErrors = (body: Json): MockResponse | null => {
   }
   return inputProblem(errors);
 };
+// The checks of /api/v3/apps and /api/v3/apis (ADR-025, ADR-026); absent fields are not checked.
+const tooLong = (field: string, max: number): InputError => ({ field, code: "too_long", message: `${max} 文字までにしてください。` });
+const nameErrors = (body: Json, max: number): InputError[] => {
+  if (!("name" in body)) return [];
+  const name = String(body.name ?? "");
+  return !name ? [required("name")] : [...name].length > max ? [tooLong("name", max)] : [];
+};
+const descriptionErrors = (field: string, value: unknown): InputError[] =>
+  [...String(value ?? "")].length > 200 ? [tooLong(field, 200)] : [];
+const appInputErrors = (body: Json): MockResponse | null =>
+  inputProblem([...nameErrors(body, 64), ...descriptionErrors("description", body.description)]);
+const apiInputErrors = (body: Json): MockResponse | null => {
+  const errors = [...nameErrors(body, 64), ...descriptionErrors("description", body.description)];
+  const seen = new Set<string>();
+  ((body.scopes ?? []) as Json[]).forEach((scope, i) => {
+    const field = `scopes.${i}`;
+    const name = String(scope.name ?? "");
+    if (!name) errors.push(required(`${field}.name`));
+    else if (!/^[a-z][a-z0-9_.:-]*$/.test(name)) {
+      errors.push({ field: `${field}.name`, code: "invalid_format", message: "英小文字で始め、英小文字・数字・_ . - : だけにしてください。" });
+    } else if (seen.has(name)) errors.push({ field: `${field}.name`, code: "duplicate", message: "同じ名前のスコープがあります。" });
+    seen.add(name);
+    errors.push(...descriptionErrors(`${field}.description`, scope.description));
+  });
+  return inputProblem(errors);
+};
 const now = () => new Date().toISOString().replace(/\.\d+Z$/, "Z");
 // Smaller than the API's 100, so that the fixtures have a second page.
 export const mockAuditPageSize = 3;
@@ -131,6 +157,22 @@ export class MockApi {
       const listed = fx.systemUsers.system_users.find((x) => x.id === id);
       if (listed) listed.is_active = active;
     };
+    type App = Fixtures["apps"]["items"][number];
+    type Api = Fixtures["apis"]["items"][number];
+    // As the API: who may change an app, then the change itself; a change answers with the app.
+    const ownsApp = (a: App) => this.role === "admin" || a.owners.includes(Number(this.claims().id));
+    const changeApp = (id: string, change: (a: App) => MockResponse | null): MockResponse => {
+      const a = fx.apps.items.find((x) => x.id === id);
+      if (!a) return problem(404, "UCA001", "指定されたアプリはありません。");
+      if (!ownsApp(a)) return problem(403, "UCA003", "このアプリを変える権限がありません。");
+      const draft = clone(a);
+      const refused = change(draft);
+      if (refused) return refused;
+      Object.assign(a, draft, { version: a.version + 1, updated_at: now() });
+      return ok(a);
+    };
+    const scopesOf = (body: Json) =>
+      ((body.scopes ?? []) as Json[]).map((x) => ({ name: String(x.name), description: String(x.description ?? "") }));
     type Group = Fixtures["groups"]["items"][number];
     // As the API: who may change a group, then the change itself; a change answers with the group.
     // allowed names who else may make it: the account that leaves, or "anyone" (a system user's manager).
@@ -355,6 +397,79 @@ export class MockApi {
 
       // ---- APIs (ADR-025, ADR-026): anyone signed in reads them ----
       ["GET", /^\/api\/v3\/apis$/, auth(() => ok(fx.apis))],
+      ["POST", /^\/api\/v3\/apis$/, auth(({ body }) => {
+        const bad = apiInputErrors({ name: "", ...body });
+        if (bad) return bad;
+        const a = fx.apps.items.find((x) => x.id === body.app_id);
+        if (!a) return problem(404, "UCA001", "指定されたアプリはありません。");
+        if (!ownsApp(a)) return problem(403, "UAP002", "このアプリに API を作る権限がありません。");
+        if (fx.apis.items.some((x) => x.app_id === a.id)) return problem(409, "UAP008", "このアプリには、もう API があります。");
+        const id = `api-mock${++this.nextId}`;
+        const api: Api = { id, app_id: a.id, identifier: `https://auth.example.com/apis/${id}`, name: String(body.name),
+          description: String(body.description ?? ""), scopes: scopesOf(body), built_in: false, version: 1, created_at: now(), updated_at: now() };
+        fx.apis.items.push(api);
+        return { ...ok(api, 201), headers: { Location: `/api/v3/apis/${id}` } };
+      })],
+      ["PATCH", /^\/api\/v3\/apis\/([^/]+)$/, auth(({ params: [id], body }) => {
+        const bad = apiInputErrors(body);
+        if (bad) return bad;
+        const api = fx.apis.items.find((x) => x.id === id);
+        if (!api) return problem(404, "UAP001", "指定された API はありません。");
+        const a = fx.apps.items.find((x) => x.id === api.app_id);
+        if (!a || !ownsApp(a)) return problem(403, "UAP004", "この API を変える権限がありません。");
+        if (Number(body.version) !== api.version) return problem(409, "UAP005", "API がほかの操作で先に変わりました。読み直してから変えてください。");
+        Object.assign(api, {
+          name: String(body.name ?? api.name),
+          description: String(body.description ?? api.description),
+          scopes: body.scopes ? scopesOf(body) : api.scopes,
+          version: api.version + 1,
+          updated_at: now(),
+        });
+        return ok(api);
+      })],
+
+      // ---- apps (ADR-026): owners and admins see an app ----
+      ["GET", /^\/api\/v3\/apps$/, auth(() => ok({ items: fx.apps.items.filter(ownsApp) }))],
+      ["GET", /^\/api\/v3\/apps\/([^/]+)$/, auth(({ params: [id] }) => {
+        const a = fx.apps.items.find((x) => x.id === id);
+        if (!a) return problem(404, "UCA001", "指定されたアプリはありません。");
+        return ownsApp(a) ? ok(a) : problem(403, "UCA002", "このアプリを見る権限がありません。");
+      })],
+      ["POST", /^\/api\/v3\/apps$/, auth(({ body }) => {
+        const bad = appInputErrors({ name: "", ...body });
+        if (bad) return bad;
+        const a = { id: `app-mock${++this.nextId}`, name: String(body.name), description: String(body.description ?? ""),
+          owners: [Number(this.claims().id)], version: 1, created_at: now(), updated_at: now() };
+        fx.apps.items.push(a);
+        return { ...ok(a, 201), headers: { Location: `/api/v3/apps/${a.id}` } };
+      })],
+      ["PATCH", /^\/api\/v3\/apps\/([^/]+)$/, auth(({ params: [id], body }) =>
+        appInputErrors(body) ??
+        changeApp(id, (draft) => {
+          if (Number(body.version) !== draft.version) return problem(409, "UCA004", "アプリがほかの操作で先に変わりました。読み直してから変えてください。");
+          draft.name = String(body.name ?? draft.name);
+          draft.description = String(body.description ?? draft.description);
+          return null;
+        }))],
+      ["POST", /^\/api\/v3\/apps\/([^/]+)\/owners$/, auth(({ params: [id], body }) =>
+        changeApp(id, (draft) => {
+          const account = Number(body.account_id);
+          if (!isActive(account)) return problem(404, "UCA005", "足すユーザーがいないか、無効です。");
+          if (!draft.owners.includes(account)) draft.owners = [...draft.owners, account].sort((x, y) => x - y);
+          return null;
+        }))],
+      ["DELETE", /^\/api\/v3\/apps\/([^/]+)\/owners\/(\d+)$/, auth(({ params: [id, accountId] }) =>
+        changeApp(id, (draft) => {
+          const account = Number(accountId);
+          if (!draft.owners.includes(account)) return problem(404, "UCA006", "指定されたユーザーは、アプリの持ち主ではありません。");
+          const owners = draft.owners.filter((o) => o !== account);
+          if (owners.length === 0) return problem(409, "UCA007", "最後の持ち主は外せません。先にほかの人を持ち主にしてください。");
+          if (draft.owners.some(isActive) && !owners.some(isActive)) {
+            return problem(409, "UCA008", "有効な持ち主がいなくなるため外せません。先にほかの人を持ち主にしてください。");
+          }
+          draft.owners = owners;
+          return null;
+        }))],
 
       // ---- groups (ADR-022): members and admins see a group ----
       ["GET", /^\/api\/v3\/groups$/, secrets(() =>
