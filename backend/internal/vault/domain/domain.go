@@ -25,6 +25,7 @@ type (
 	SecretFields = value.SecretFields
 	ItemInput    = value.ItemInput
 	ItemValues   = value.ItemValues
+	Share        = value.Share
 
 	Kind            = value.Kind
 	Violation       = value.Violation
@@ -100,6 +101,10 @@ func RestoreAttributes(encoded string) Attributes { return value.RestoreAttribut
 
 func RestoreSecretFields(encoded []byte) SecretFields { return value.RestoreSecretFields(encoded) }
 
+func RestoreShare(group GroupID, expiresAt *time.Time, createdAt time.Time) Share {
+	return value.RestoreShare(group, expiresAt, createdAt)
+}
+
 // Entities (internal/model)
 
 type (
@@ -115,8 +120,6 @@ type (
 	ItemDeleted    = model.ItemDeleted
 	ItemShared     = model.ItemShared
 	ItemUnshared   = model.ItemUnshared
-
-	Share = model.Share
 )
 
 var (
@@ -128,7 +131,7 @@ var (
 	ErrItemChanged       = model.ErrItemChanged
 
 	ErrShareWithOwner      = model.ErrShareWithOwner
-	ErrShareAlreadyExpired = model.ErrShareAlreadyExpired
+	ErrShareAlreadyExpired = value.ErrShareAlreadyExpired
 	ErrShareNotFound       = model.ErrShareNotFound
 )
 

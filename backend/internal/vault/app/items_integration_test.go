@@ -345,7 +345,7 @@ func TestManagersShareItemsWithOtherGroups(t *testing.T) {
 	}
 	until := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
 	shared, err := f.share.Run(ctx, app.ShareItemInput{Actor: ownerManager, ItemID: id, GroupID: "group-b", ExpiresAt: &until})
-	if err != nil || len(shared.Item.Shares()) != 1 || !shared.Item.Shares()[0].ExpiresAt.Equal(until) {
+	if err != nil || len(shared.Item.Shares()) != 1 || !shared.Item.Shares()[0].ExpiresAt().Equal(until) {
 		t.Fatalf("manager shares: %v", err)
 	}
 

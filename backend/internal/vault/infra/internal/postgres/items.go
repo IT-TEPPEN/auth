@@ -144,7 +144,7 @@ func (r *PostgresItemRepository) Update(ctx context.Context, id domain.ItemID, c
 			for _, share := range item.Shares() {
 				if _, err := querier.Exec(ctx, `
 					INSERT INTO secret_item_shares (item_id, group_id, expires_at, created_at) VALUES ($1, $2, $3, $4)`,
-					id.String(), share.Group.String(), share.ExpiresAt, share.CreatedAt); err != nil {
+					id.String(), share.Group().String(), share.ExpiresAt(), share.CreatedAt()); err != nil {
 					return err
 				}
 			}
@@ -300,7 +300,7 @@ func scanItem(row pgx.CollectableRow) (*domain.Item, error) {
 	}
 	shares := make([]domain.Share, len(shareGroups))
 	for i, g := range shareGroups {
-		shares[i] = domain.Share{Group: domain.RestoreGroupID(g), ExpiresAt: shareExpiries[i], CreatedAt: shareCreated[i]}
+		shares[i] = domain.RestoreShare(domain.RestoreGroupID(g), shareExpiries[i], shareCreated[i])
 	}
 	itemKind, err := domain.ParseItemKind(kind)
 	if err != nil {

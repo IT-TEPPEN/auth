@@ -309,7 +309,7 @@ func TestSharesAreStoredWithTheItemAndGoWithIt(t *testing.T) {
 
 	found, _ := items.Find(ctx, shared.ID())
 	shares := found.Shares()
-	if len(shares) != 2 || shares[0].Group != groupB || !shares[0].ExpiresAt.Equal(until) || shares[1].Group != groupC || shares[1].ExpiresAt != nil {
+	if len(shares) != 2 || shares[0].Group() != groupB || !shares[0].ExpiresAt().Equal(until) || shares[1].Group() != groupC || shares[1].ExpiresAt() != nil {
 		t.Fatalf("shares = %+v", shares)
 	}
 
@@ -324,7 +324,7 @@ func TestSharesAreStoredWithTheItemAndGoWithIt(t *testing.T) {
 	if err := items.Update(ctx, shared.ID(), func(item *domain.Item) error { return item.Unshare(by, groupB, now.Add(3*time.Minute)) }); err != nil {
 		t.Fatal(err)
 	}
-	if found, _ := items.Find(ctx, shared.ID()); len(found.Shares()) != 1 || found.Shares()[0].Group != groupC {
+	if found, _ := items.Find(ctx, shared.ID()); len(found.Shares()) != 1 || found.Shares()[0].Group() != groupC {
 		t.Errorf("after unshare: %+v", found.Shares())
 	}
 	if err := items.Update(ctx, shared.ID(), func(item *domain.Item) error { item.Delete(by); return nil }); err != nil {

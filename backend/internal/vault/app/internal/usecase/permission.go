@@ -44,7 +44,7 @@ func mayRead(ctx context.Context, groups port.GroupPort, actor principal.Princip
 		if allowed || err != nil {
 			break
 		}
-		allowed, _, err = can(ctx, groups, actor, share.Group, port.Member)
+		allowed, _, err = can(ctx, groups, actor, share.Group(), port.Member)
 	}
 	return allowed, err
 }

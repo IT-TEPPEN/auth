@@ -185,7 +185,7 @@ func itemBody(item *domain.Item) gin.H {
 func sharesBody(shares []domain.Share) []gin.H {
 	body := make([]gin.H, len(shares))
 	for i, share := range shares {
-		body[i] = gin.H{"group_id": share.Group.String(), "expires_at": timestampOrNil(share.ExpiresAt), "created_at": httpx.Timestamp(share.CreatedAt)}
+		body[i] = gin.H{"group_id": share.Group().String(), "expires_at": timestampOrNil(share.ExpiresAt()), "created_at": httpx.Timestamp(share.CreatedAt())}
 	}
 	return body
 }
