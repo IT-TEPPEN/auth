@@ -68,6 +68,37 @@ type (
 	AccountStatusPort = port.AccountStatusPort
 )
 
+type (
+	RequestGrantUsecase = usecase.RequestGrantUsecase
+	RequestGrantDeps    = usecase.RequestGrantDeps
+	RequestGrantInput   = usecase.RequestGrantInput
+	RequestGrantOutput  = usecase.RequestGrantOutput
+
+	ApproveGrantUsecase = usecase.ApproveGrantUsecase
+	ApproveGrantDeps    = usecase.ApproveGrantDeps
+	ApproveGrantInput   = usecase.ApproveGrantInput
+	ApproveGrantOutput  = usecase.ApproveGrantOutput
+
+	RejectGrantUsecase = usecase.RejectGrantUsecase
+	RejectGrantDeps    = usecase.RejectGrantDeps
+	RejectGrantInput   = usecase.RejectGrantInput
+	RejectGrantOutput  = usecase.RejectGrantOutput
+
+	RevokeGrantUsecase = usecase.RevokeGrantUsecase
+	RevokeGrantDeps    = usecase.RevokeGrantDeps
+	RevokeGrantInput   = usecase.RevokeGrantInput
+
+	ListGrantsOfAppUsecase = usecase.ListGrantsOfAppUsecase
+	ListGrantsOfAppDeps    = usecase.ListGrantsOfAppDeps
+	ListGrantsOfAppInput   = usecase.ListGrantsOfAppInput
+	ListGrantsOfAppOutput  = usecase.ListGrantsOfAppOutput
+
+	ListGrantsOfAPIUsecase = usecase.ListGrantsOfAPIUsecase
+	ListGrantsOfAPIDeps    = usecase.ListGrantsOfAPIDeps
+	ListGrantsOfAPIInput   = usecase.ListGrantsOfAPIInput
+	ListGrantsOfAPIOutput  = usecase.ListGrantsOfAPIOutput
+)
+
 var (
 	ErrNotAllowedRegisterAPI = usecase.ErrNotAllowedRegisterAPI
 	ErrNotAllowedChangeAPI   = usecase.ErrNotAllowedChangeAPI
@@ -75,7 +106,36 @@ var (
 	ErrNotAllowedChangeApp   = usecase.ErrNotAllowedChangeApp
 	ErrAccountNotFound       = usecase.ErrAccountNotFound
 	ErrNoActiveOwnerLeft     = usecase.ErrNoActiveOwnerLeft
+
+	ErrNotAllowedRequestGrant = usecase.ErrNotAllowedRequestGrant
+	ErrNotAllowedDecideGrant  = usecase.ErrNotAllowedDecideGrant
+	ErrNotAllowedRevokeGrant  = usecase.ErrNotAllowedRevokeGrant
+	ErrNotAllowedReadGrants   = usecase.ErrNotAllowedReadGrants
 )
+
+func NewRequestGrantUsecase(d RequestGrantDeps) *RequestGrantUsecase {
+	return usecase.NewRequestGrantUsecase(d)
+}
+
+func NewApproveGrantUsecase(d ApproveGrantDeps) *ApproveGrantUsecase {
+	return usecase.NewApproveGrantUsecase(d)
+}
+
+func NewRejectGrantUsecase(d RejectGrantDeps) *RejectGrantUsecase {
+	return usecase.NewRejectGrantUsecase(d)
+}
+
+func NewRevokeGrantUsecase(d RevokeGrantDeps) *RevokeGrantUsecase {
+	return usecase.NewRevokeGrantUsecase(d)
+}
+
+func NewListGrantsOfAppUsecase(d ListGrantsOfAppDeps) *ListGrantsOfAppUsecase {
+	return usecase.NewListGrantsOfAppUsecase(d)
+}
+
+func NewListGrantsOfAPIUsecase(d ListGrantsOfAPIDeps) *ListGrantsOfAPIUsecase {
+	return usecase.NewListGrantsOfAPIUsecase(d)
+}
 
 func NewCreateAppUsecase(d CreateAppDeps) *CreateAppUsecase { return usecase.NewCreateAppUsecase(d) }
 
@@ -105,5 +165,5 @@ func NewKeepSelfAPIUsecase(d KeepSelfAPIDeps) *KeepSelfAPIUsecase {
 	return usecase.NewKeepSelfAPIUsecase(d)
 }
 
-// AuditEventOf turns an API's or an app's event into its audit record; the repository writes it with the change.
+// AuditEventOf turns an API's, an app's or a grant's event into its audit record; the repository writes it with the change.
 func AuditEventOf(event domain.Event) (audit.Event, error) { return usecase.AuditEventOf(event) }

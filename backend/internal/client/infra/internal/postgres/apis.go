@@ -1,4 +1,5 @@
-// Package postgres stores the client context: APIs (apis, api_scopes) and apps (apps, app_owners).
+// Package postgres stores the client context: APIs (apis, api_scopes), apps (apps, app_owners) and
+// grants (grants).
 package postgres
 
 import (
@@ -109,7 +110,7 @@ func duplicate(err error) error {
 }
 
 // write stores the scopes and the audit records of the events. Scopes keep their rows while they
-// are registered, so that what refers to them stays.
+// are registered, so that what refers to them stays; a scope with grants is not removed.
 func (r *PostgresAPIRepository) write(ctx context.Context, api *domain.API) error {
 	querier := r.db.Q(ctx)
 	scopes := api.Scopes()
@@ -121,8 +122,12 @@ func (r *PostgresAPIRepository) write(ctx context.Context, api *domain.API) erro
 			return err
 		}
 	}
-	if _, err := querier.Exec(ctx, `DELETE FROM api_scopes WHERE api_id = $1 AND NOT (name = ANY($2))`,
-		api.ID().String(), domain.ScopeNames(scopes)); err != nil {
+	_, err := querier.Exec(ctx, `DELETE FROM api_scopes WHERE api_id = $1 AND NOT (name = ANY($2))`,
+		api.ID().String(), domain.ScopeNames(scopes))
+	if constraint, ok := database.ForeignKeyViolation(err); ok && constraint == "grants_api_id_scope_fkey" {
+		return domain.ErrScopeInUse
+	}
+	if err != nil {
 		return err
 	}
 	for _, event := range api.Events() {

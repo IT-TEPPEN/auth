@@ -71,6 +71,15 @@ func (db *DB) Q(ctx context.Context) Querier {
 	return db.pool
 }
 
+// ForeignKeyViolation reports a row that a foreign key refers to, or one that refers to nothing.
+func ForeignKeyViolation(err error) (constraint string, ok bool) {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+		return pgErr.ConstraintName, true
+	}
+	return "", false
+}
+
 func UniqueViolation(err error) (constraint string, ok bool) {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {

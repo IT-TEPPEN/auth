@@ -37,3 +37,22 @@ CREATE TABLE api_scopes (
     position    integer NOT NULL,
     PRIMARY KEY (api_id, name)
 );
+
+-- ADR-026 §4: an app may use a scope of another app's API, in one mode. A revoked grant is removed.
+-- The foreign key keeps a scope while it has grants or requests.
+CREATE TABLE grants (
+    id           text PRIMARY KEY,
+    app_id       text        NOT NULL REFERENCES apps (id),
+    api_id       text        NOT NULL,
+    scope        text        NOT NULL,
+    mode         text        NOT NULL CHECK (mode IN ('delegated', 'system_user')),
+    status       text        NOT NULL CHECK (status IN ('requested', 'approved', 'rejected')),
+    requested_by bigint      NOT NULL,
+    requested_at timestamptz NOT NULL,
+    decided_by   bigint,
+    decided_at   timestamptz,
+    UNIQUE (app_id, api_id, scope, mode),
+    FOREIGN KEY (api_id, scope) REFERENCES api_scopes (api_id, name)
+);
+
+CREATE INDEX grants_api ON grants (api_id);

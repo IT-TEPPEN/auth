@@ -687,6 +687,70 @@
       }
     ]
   },
+  "grants": {
+    "items": [
+      {
+        "id": "grant-mockG001",
+        "app": {
+          "id": "app-mockMon01",
+          "name": "監視"
+        },
+        "api_id": "api-a1b2c3d4",
+        "scope": "pages:read",
+        "mode": "delegated",
+        "status": "requested",
+        "requested_by": 4,
+        "requested_at": "2026-12-04T00:00:00Z",
+        "decided_by": null,
+        "decided_at": null
+      },
+      {
+        "id": "grant-mockG002",
+        "app": {
+          "id": "app-mockMon01",
+          "name": "監視"
+        },
+        "api_id": "api-selfauth",
+        "scope": "users:read",
+        "mode": "delegated",
+        "status": "approved",
+        "requested_by": 4,
+        "requested_at": "2026-12-04T00:00:00Z",
+        "decided_by": 1,
+        "decided_at": "2026-12-05T00:00:00Z"
+      },
+      {
+        "id": "grant-mockG003",
+        "app": {
+          "id": "app-a1b2c3d4",
+          "name": "社内 Wiki"
+        },
+        "api_id": "api-selfauth",
+        "scope": "organizations:read",
+        "mode": "system_user",
+        "status": "requested",
+        "requested_by": 2,
+        "requested_at": "2026-12-06T00:00:00Z",
+        "decided_by": null,
+        "decided_at": null
+      },
+      {
+        "id": "grant-mockG004",
+        "app": {
+          "id": "app-a1b2c3d4",
+          "name": "社内 Wiki"
+        },
+        "api_id": "api-selfauth",
+        "scope": "sites:read",
+        "mode": "delegated",
+        "status": "rejected",
+        "requested_by": 2,
+        "requested_at": "2026-12-06T00:00:00Z",
+        "decided_by": 1,
+        "decided_at": "2026-12-07T00:00:00Z"
+      }
+    ]
+  },
   "secrets": {
     "items": [
       {

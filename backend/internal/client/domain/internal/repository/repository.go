@@ -43,3 +43,25 @@ type AppRepository interface {
 	// app run one after another.
 	Update(ctx context.Context, id value.AppID, change func(*model.App) error) error
 }
+
+type GrantRepository interface {
+	// NextID makes an ID for a new grant.
+	NextID(ctx context.Context) (value.GrantID, error)
+	// Find returns nil if the grant does not exist.
+	Find(ctx context.Context, id value.GrantID) (*model.Grant, error)
+	// FindFor returns the app's grant of the scope for the mode, or nil.
+	FindFor(ctx context.Context, app value.AppID, api value.APIID, scope value.ScopeName, mode value.GrantMode) (*model.Grant, error)
+	// ListByApp returns the grants the app asked for; ListByAPI those of the API's scopes. Oldest
+	// request first.
+	ListByApp(ctx context.Context, app value.AppID) ([]*model.Grant, error)
+	ListByAPI(ctx context.Context, api value.APIID) ([]*model.Grant, error)
+	// Create and Update store the grant's events with it, in the audit log. Create returns
+	// model.ErrDuplicateGrant if the app has a grant of the scope for the mode,
+	// model.ErrDuplicateGrantID if another grant has the ID, and model.ErrNoSuchScope if the API
+	// no longer has the scope.
+	Create(ctx context.Context, grant *model.Grant) error
+	// Update saves what change did, removing a revoked grant, or nothing if change returns an error
+	// (Update returns it). It returns model.ErrGrantNotFound without calling change if the grant
+	// does not exist. Updates of one grant run one after another.
+	Update(ctx context.Context, id value.GrantID, change func(*model.Grant) error) error
+}

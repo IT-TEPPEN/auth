@@ -144,13 +144,18 @@ CSV では、`=`・`+`・`-`・`@` などで始まる値の先頭に `'` を付�
 | GET | `/api/v3/apis` | Cookie | API（トークンの受け手）の一覧（ADR-025）。サインインしている人なら誰でも見られる。登録した順に、ページに分けずに返す。項目は `id`・`app_id`（API を持つアプリ。認証アプリ自身の API は `null`）・`identifier`（トークンの `aud`）・`name`・`description`・`scopes`（`name`・`description`）・`built_in`（認証アプリ自身の API。人は変えられない）・`version`・`created_at`・`updated_at` |
 | GET | `/api/v3/apis/{id}` | Cookie | API の詳細（一覧と同じ項目）。知らない ID は `UAP001`（404） |
 | POST | `/api/v3/apis` | Cookie（アプリの持ち主か管理者） | アプリの API を作る（ADR-026 の 1。1 つのアプリに 1 つ）。本文は `app_id`・`name`・`description`（任意）・`scopes`（任意。`name`・`description`）。識別子は `<ISSUER_URL>/apis/<API の ID>`（ADR-026 の 6）。答えは 201 と作った API（GET と同じ形）、`Location` ヘッダー。入力の誤りは、まとめて先に `UCM001`（400）。知らないアプリは `UCA001`（404）、権限がなければ `UAP002`（403）、アプリにもう API があれば `UAP008`（409） |
-| PATCH | `/api/v3/apis/{id}` | Cookie（アプリの持ち主か管理者） | API を変える（ADR-026 の 1）。本文の `version`（読んだときの版）は必須。`name`・`description`・`scopes` は送ったものだけ変え、`scopes` は丸ごと置き換える。`identifier` は送らなくてよく、送るなら今と同じ値。答えは変えたあとの API。入力の誤りは、権限より先にまとめて `UCM001`（400）。権限がなければ `UAP004`（403）、知らない ID は `UAP001`（404）。版が古ければ `UAP005`、識別子が違えば `UAP006`、認証アプリ自身の API は `UAP007`（どれも 409） |
+| PATCH | `/api/v3/apis/{id}` | Cookie（アプリの持ち主か管理者） | API を変える（ADR-026 の 1）。本文の `version`（読んだときの版）は必須。`name`・`description`・`scopes` は送ったものだけ変え、`scopes` は丸ごと置き換える。`identifier` は送らなくてよく、送るなら今と同じ値。答えは変えたあとの API。入力の誤りは、権限より先にまとめて `UCM001`（400）。権限がなければ `UAP004`（403）、知らない ID は `UAP001`（404）。版が古ければ `UAP005`、識別子が違えば `UAP006`、認証アプリ自身の API は `UAP007`、許可か申し込みのあるスコープを外すと `UAP009`（どれも 409） |
 | GET | `/api/v3/apps` | Cookie | アプリの一覧（ADR-026 の 1）。自分が持ち主のアプリを返す。管理者には、すべてのアプリを返す（持ち主のいなくなったアプリを立て直すため）。作った順に、ページに分けずに返す。項目は `id`・`name`・`description`・`owners`（持ち主のアカウントの ID。小さい順）・`version`・`created_at`・`updated_at` |
 | GET | `/api/v3/apps/{id}` | Cookie | アプリの詳細（一覧と同じ項目）。持ち主と管理者だけ。ほかの人は `UCA002`（403）、知らない ID は `UCA001`（404） |
 | POST | `/api/v3/apps` | Cookie | アプリを作る。サインインしている人なら誰でも作れ、作った人が持ち主になる。本文は `name`・`description`（任意）。答えは 201 と作ったアプリ、`Location` ヘッダー。入力の誤りは `UCM001`（400） |
 | PATCH | `/api/v3/apps/{id}` | Cookie（持ち主か管理者） | 名前・説明を変える。本文の `version` は必須で、送った項目だけ変える。入力の誤りは、権限より先にまとめて `UCM001`（400）。権限がなければ `UCA003`（403）、知らない ID は `UCA001`（404）、版が古ければ `UCA004`（409） |
 | POST | `/api/v3/apps/{id}/owners` | Cookie（持ち主か管理者） | 持ち主を足す。本文は `account_id`。答えは変えたあとのアプリ。権限がなければ `UCA003`（403）、足す人がいないか無効なら `UCA005`（404） |
 | DELETE | `/api/v3/apps/{id}/owners/{account_id}` | Cookie（持ち主か管理者） | 持ち主から外す（自分も外せる）。答えは変えたあとのアプリ。権限がなければ `UCA003`（403）、持ち主でなければ `UCA006`（404）、最後の持ち主は `UCA007`、残る持ち主がみな無効なアカウントになるときは `UCA008`（どちらも 409） |
+| GET | `/api/v3/apps/{id}/grants` | Cookie（持ち主か管理者） | アプリが使う API のスコープ（許可と申し込み。ADR-026 の 3）。古い申し込みから、ページに分けずに返す。項目は `id`・`app`（使うアプリの `id`・`name`）・`api_id`・`scope`・`mode`（`delegated`：人の代わり、`system_user`：システムユーザー）・`status`（`requested`・`approved`・`rejected`）・`requested_by`・`requested_at`・`decided_by`・`decided_at`（申し込み中は `null`）。権限がなければ `UAG003`（403）、知らないアプリは `UCA001`（404） |
+| POST | `/api/v3/apps/{id}/grants` | Cookie（持ち主か管理者） | API のスコープを使いたいと申し込む。本文は `api_id`・`scope`・`mode`。新しく作れば 201、同じ申し込みがあれば 200（断られたものは出し直す）。答えは許可（一覧と同じ形）。入力の誤りは、権限より先にまとめて `UCM001`（400）。知らないアプリは `UCA001`、知らない API は `UAP001`、API にないスコープは `UAG002`（どれも 404）。権限がなければ `UAG004`（403）。アプリ自身の API は `UAG007`（409） |
+| GET | `/api/v3/apis/{id}/grants` | Cookie（API のアプリの持ち主か管理者。認証アプリ自身の API は管理者だけ） | API のスコープを使うアプリの一覧（形はアプリの一覧と同じ）。権限がなければ `UAG003`（403）、知らない API は `UAP001`（404） |
+| POST | `/api/v3/grants/{id}/approve`・`/api/v3/grants/{id}/reject` | Cookie（API のアプリの持ち主か管理者。認証アプリ自身の API は管理者だけ） | 申し込みを許す・断る。断ったものも許せる。許したものは断れず `UAG008`（409）。答えは変えたあとの許可。権限がなければ `UAG005`（403）、知らない ID は `UAG001`（404） |
+| DELETE | `/api/v3/grants/{id}` | Cookie（許す人か、使うアプリの持ち主） | 許可か申し込みを取り消す（どの状態でも消える）。答えは 204。権限がなければ `UAG006`（403）、知らない ID は `UAG001`（404） |
 
 ## エラーの形
 

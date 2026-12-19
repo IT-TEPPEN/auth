@@ -31,7 +31,9 @@ type RemoveSystemUserInput struct {
 }
 
 type RemoveSystemUserOutput struct {
-	Group *domain.Group // after the change
+	// Group is the group after the change, or nil for a manager of the system user who may not read
+	// the group: taking the system user out does not show them who is in it.
+	Group *domain.Group
 }
 
 func NewRemoveSystemUserUsecase(deps RemoveSystemUserDeps) *RemoveSystemUserUsecase {
@@ -59,7 +61,9 @@ func (u *RemoveSystemUserUsecase) Run(ctx context.Context, in RemoveSystemUserIn
 				return audit.DenyWith(ErrNotAllowedChangeGroup, actionRemoveSystemUser, groupTarget(id), details)
 			}
 		}
-		changed = group
+		if canRead(in.Actor, group) {
+			changed = group
+		}
 		systemUser, err := domain.NewSystemUserID(in.SystemUserID)
 		if err != nil {
 			return domain.ErrSystemUserNotInGroup
