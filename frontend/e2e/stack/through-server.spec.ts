@@ -23,23 +23,32 @@ test("an admin signs in, adds an organization and signs out", async ({ page }) =
   await expect(page).toHaveURL(/\/sign-in/);
 });
 
-test("the API made for an app shows on the screen with the identifier the server issued", async ({ page }) => {
+test("an owner makes an app and its API on the screen, with the identifier the server issued", async ({ page }) => {
   await page.goto("/sign-in");
   await page.getByLabel(/メールアドレス|email/i).fill(adminEmail);
   await page.getByLabel(/パスワード|password/i).fill(adminPassword);
   await page.getByRole("button", { name: /サインイン|sign in/i }).click();
   await expect(page).toHaveURL("/");
 
-  const app = await page.request.post("/api/v3/apps", { data: { name: `e2e-${Date.now()}` } });
-  expect(app.status()).toBe(201);
-  const appId = (await app.json()).id;
-  const api = await page.request.post("/api/v3/apis", { data: { app_id: appId, name: "e2e", scopes: [{ name: "read" }] } });
-  expect(api.status()).toBe(201);
-  const { id, identifier } = await api.json();
-  expect(identifier).toBe(`http://localhost:8000/apis/${id}`);
+  const name = `e2e-${Date.now()}`;
+  await page.goto("/apps?action=create");
+  const appForm = page.getByRole("form", { name: "アプリの作成" });
+  await appForm.getByLabel("名前").fill(name);
+  await appForm.getByRole("button", { name: "作成する" }).click();
+  await expect(page.getByRole("heading", { name })).toBeVisible();
 
-  await page.goto("/admin/apis");
-  await expect(page.getByRole("row").filter({ hasText: identifier })).toContainText("read");
+  const api = page.getByRole("region", { name: "API" });
+  await api.getByRole("button", { name: "API を作る" }).click();
+  const apiForm = page.getByRole("form", { name: "API の作成" });
+  await apiForm.getByRole("button", { name: "スコープを足す" }).click();
+  await apiForm.getByLabel("スコープ 1 の名前").fill("read");
+  await apiForm.getByRole("button", { name: "作成する" }).click();
+
+  await expect(api.getByRole("table", { name: "スコープ" })).toContainText("read");
+  const listed = await page.request.get("/api/v3/apis");
+  const made = (await listed.json()).items.find((a: { name: string }) => a.name === name);
+  expect(made.identifier).toBe(`http://localhost:8000/apis/${made.id}`);
+  await expect(api.getByText(made.identifier)).toBeVisible();
 });
 
 test("the server returns the app for a page path and JSON for the API", async ({ request }) => {

@@ -10,9 +10,10 @@ import HomePage from "@/app/(authed)/page";
 import AdminOrganizationsPage from "@/app/(authed)/admin/(menus)/organizations/page";
 import AdminSitesPage from "@/app/(authed)/admin/(menus)/sites/page";
 import AdminUsersPage from "@/app/(authed)/admin/(menus)/users/page";
+import AdminAppsPage from "@/app/(authed)/admin/(menus)/apps/page";
 import AdminAuditEventsPage from "@/app/(authed)/admin/(menus)/audit-events/page";
-import AdminApisPage from "@/app/(authed)/admin/(menus)/apis/page";
 import DeveloperMenuPage from "@/app/(authed)/developer-menu/page";
+import AppsPage from "@/app/(authed)/apps/page";
 import GroupsPage from "@/app/(authed)/groups/page";
 import ManagementSessionPage from "@/app/(authed)/management-session/page";
 import UpdatePasswordPage from "@/app/(authed)/update-password/page";
@@ -46,6 +47,8 @@ export const routes: RouteObject[] = [
         element: withLayout(AuthedLayout),
         children: [
           { index: true, element: <HomePage /> },
+          { path: "apps", element: <AppsPage /> },
+          { path: "apps/:id", element: <AppsPage /> },
           { path: "developer-menu", element: <DeveloperMenuPage /> },
           { path: "groups", element: <GroupsPage /> },
           { path: "groups/:id", element: <GroupsPage /> },
@@ -64,7 +67,7 @@ export const routes: RouteObject[] = [
                   { path: "organizations", element: <AdminOrganizationsPage /> },
                   { path: "sites", element: <AdminSitesPage /> },
                   { path: "users", element: <AdminUsersPage /> },
-                  { path: "apis", element: <AdminApisPage /> },
+                  { path: "apps", element: <AdminAppsPage /> },
                   { path: "audit-events", element: <AdminAuditEventsPage /> },
                 ],
               },

@@ -21,6 +21,7 @@ function AccountMenu() {
         { name: "ユーザ情報更新", pageId: "User/UpdateUserInfo" },
         { name: "パスワード変更", pageId: "User/UpdatePassword" },
         { name: "セッション管理", pageId: "User/ManagementSession" },
+        { name: "アプリ", pageId: "User/Apps" },
         ...(groups.data ? [{ name: "グループ", pageId: "User/Groups" } as const] : []),
       ]}
     />
