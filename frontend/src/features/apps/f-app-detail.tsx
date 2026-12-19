@@ -1,4 +1,7 @@
 import { useState } from "react";
+import { useSWRApis } from "@/features/apis/requests";
+import F_Grants_OfApi from "@/features/grants/f-grants-of-api";
+import F_Grants_OfApp from "@/features/grants/f-grants-of-app";
 import { UI_Card_Section } from "@/ui/card";
 import { useAppAbilities } from "./abilities";
 import F_Apps_Api from "./f-app-api";
@@ -73,6 +76,30 @@ function Loaded({ app }: { app: TApp }) {
           <F_Apps_Api app={app} abilities={abilities} />
         </UI_Card_Section>
       </div>
+
+      <UI_Card_Section
+        title="使う API"
+        description="このアプリが呼ぶ、ほかのアプリの API のスコープです。申し込んで、許されたものだけを使えます。"
+      >
+        <F_Grants_OfApp appId={app.id} owns={abilities.owns} />
+      </UI_Card_Section>
+
+      {abilities.owns && <ApiRequests appId={app.id} />}
     </div>
+  );
+}
+
+// The requests for the app's API, which its owners decide on.
+function ApiRequests(props: { appId: string }) {
+  const { data: apis } = useSWRApis();
+  const api = apis?.find((a) => a.app_id === props.appId);
+  if (!api) return <></>;
+  return (
+    <UI_Card_Section
+      title="API を使うアプリ"
+      description="この API のスコープを使いたい、ほかのアプリの申し込みです。許すと、そのアプリはスコープを使えます。"
+    >
+      <F_Grants_OfApi apiId={api.id} />
+    </UI_Card_Section>
   );
 }

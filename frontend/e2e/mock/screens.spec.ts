@@ -15,6 +15,7 @@ test("an admin moves between the admin menus with the tabs", async ({ page }) =>
   await tabs.getByRole("link", { name: "アプリ" }).click();
   await expect(page.getByText("https://auth.example.com/api", { exact: true })).toBeVisible();
   await tabs.getByRole("link", { name: "ユーザー" }).click();
+  await expect(page.getByRole("heading", { name: "ユーザー" })).toBeVisible();
   await expect(page.getByText("yamada@example.com")).toBeVisible();
 });
 
@@ -170,20 +171,40 @@ test("a user opens their apps from the account menu and makes one with an API", 
   await page.getByRole("button", { name: "アカウントメニュー" }).click();
   await page.getByRole("link", { name: "アプリ", exact: true }).click();
   await page.getByRole("link", { name: /社内 Wiki/ }).click();
-  await expect(page.getByRole("region", { name: "API" })).toContainText("https://auth.example.com/apis/api-a1b2c3d4");
+  await expect(page.getByRole("region", { name: "API", exact: true })).toContainText("https://auth.example.com/apis/api-a1b2c3d4");
 
   await page.getByRole("button", { name: "アプリを作る" }).click();
   const form = page.getByRole("form", { name: "アプリの作成" });
   await form.getByLabel("名前").fill("経費");
   await form.getByRole("button", { name: "作成する" }).click();
   await expect(page.getByRole("heading", { name: "経費" })).toBeVisible();
-  const api = page.getByRole("region", { name: "API" });
+  const api = page.getByRole("region", { name: "API", exact: true });
   await api.getByRole("button", { name: "API を作る" }).click();
   const apiForm = page.getByRole("form", { name: "API の作成" });
   await apiForm.getByRole("button", { name: "スコープを足す" }).click();
   await apiForm.getByLabel("スコープ 1 の名前").fill("expenses:read");
   await apiForm.getByRole("button", { name: "作成する" }).click();
   await expect(api.getByRole("table", { name: "スコープ" })).toContainText("expenses:read");
+});
+
+test("an owner asks to use the auth app's API and approves a request for their own", async ({ page }) => {
+  await page.goto("/apps/app-a1b2c3d4?mock-role=user");
+  const using = page.getByRole("region", { name: "使う API" });
+  await using.getByLabel("申し込む API").selectOption({ label: "認証アプリ（認証アプリ自身）" });
+  await using.getByLabel("申し込むスコープ").selectOption("users:read");
+  await using.getByRole("button", { name: "申し込む" }).click();
+  await expect(using.getByRole("row", { name: /users:read/ })).toContainText("申し込み中");
+
+  const requests = page.getByRole("region", { name: "API を使うアプリ" });
+  await requests.getByRole("button", { name: "監視 の pages:read（人の代わり）を許す" }).click();
+  await expect(requests.getByRole("row", { name: /監視/ })).toContainText("許可");
+});
+
+test("an admin approves a request for the auth app's own API", async ({ page }) => {
+  await page.goto("/admin/apps?mock-role=admin");
+  const requests = page.getByRole("region", { name: "認証アプリ自身の API の申し込み" });
+  await requests.getByRole("button", { name: "社内 Wiki の organizations:read（システムユーザー）を許す" }).click();
+  await expect(requests.getByRole("row", { name: /organizations:read/ })).toContainText("許可");
 });
 
 test("a group's manager adds a member and makes them a manager", async ({ page }) => {

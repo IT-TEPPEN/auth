@@ -1,0 +1,198 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { renderApp } from "@/test/render";
+
+const region = (name: string) => screen.findByRole("region", { name });
+const row = async (tableName: string, text: RegExp) => {
+  const table = await screen.findByRole("table", { name: tableName });
+  return within(table)
+    .getAllByRole("row")
+    .find((r) => text.test(r.textContent ?? ""))!;
+};
+type Grant = {
+  app: { id: string };
+  api_id: string;
+  scope: string;
+  mode: string;
+  status: string;
+};
+// As the signed-in user sees them: path is /apps/{id} or /apis/{id}.
+const grantsOf = (api: { handle: (m: string, u: string) => { body?: unknown } }, path: string) =>
+  (api.handle("GET", `/api/v3${path}/grants`).body as { items: Grant[] }).items;
+
+// Apps ask to use the scopes of other apps' APIs; the API's owners, and admins for the auth app's
+// own API, decide (ADR-026 §3).
+describe("grants", () => {
+  beforeEach(() => vi.spyOn(window, "confirm").mockReturnValue(true));
+  afterEach(() => vi.restoreAllMocks());
+
+  it("asks for a scope in each mode checked, and not for the app's own API", async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp("/apps/app-a1b2c3d4", "user");
+
+    const using = await region("使う API");
+    const apis = within(using).getByLabelText("申し込む API");
+    expect(within(apis).queryByRole("option", { name: "社内 Wiki" })).toBeNull();
+    expect(within(using).getByRole("button", { name: "申し込む" })).toHaveProperty("disabled", true);
+    await user.selectOptions(apis, "認証アプリ（認証アプリ自身）");
+    const scopes = within(using).getByLabelText("申し込むスコープ") as HTMLSelectElement;
+    await user.selectOptions(within(using).getByLabelText("申し込むスコープ"), "users:read");
+    await user.click(within(using).getByRole("checkbox", { name: "人の代わり" }));
+    expect(within(using).getByRole("button", { name: "申し込む" })).toHaveProperty("disabled", true);
+    await user.click(within(using).getByRole("checkbox", { name: "人の代わり" }));
+    await user.click(within(using).getByRole("checkbox", { name: "システムユーザー" }));
+    await user.click(within(using).getByRole("button", { name: "申し込む" }));
+
+    await waitFor(async () => expect((await row("使う API", /users:read.*システムユーザー/)).textContent).toContain("申し込み中"));
+    expect((await row("使う API", /users:read.*人の代わり/)).textContent).toContain("申し込み中");
+    expect(scopes.value).toBe("");
+    expect(
+      grantsOf(api, "/apps/app-a1b2c3d4")
+        .filter((g) => g.scope === "users:read")
+        .map((g) => g.mode),
+    ).toEqual(["delegated", "system_user"]);
+  });
+
+  it("forgets the scope chosen when another API is chosen", async () => {
+    const user = userEvent.setup();
+    renderApp("/apps/app-mockMon01", "admin");
+
+    const using = await region("使う API");
+    await user.selectOptions(within(using).getByLabelText("申し込む API"), "認証アプリ（認証アプリ自身）");
+    await user.selectOptions(within(using).getByLabelText("申し込むスコープ"), "users:read");
+    await user.selectOptions(within(using).getByLabelText("申し込む API"), "社内 Wiki");
+    expect(within(using).getByRole("button", { name: "申し込む" })).toHaveProperty("disabled", true);
+  });
+
+  it("asks again for a rejected scope and revokes a request", async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp("/apps/app-a1b2c3d4", "user");
+
+    await user.click(
+      within(await row("使う API", /sites:read/)).getByRole("button", {
+        name: "sites:read（人の代わり）を申し込み直す",
+      }),
+    );
+    await waitFor(async () => expect((await row("使う API", /sites:read/)).textContent).toContain("申し込み中"));
+    expect(
+      within(await row("使う API", /sites:read/)).queryByRole("button", {
+        name: /申し込み直す/,
+      }),
+    ).toBeNull();
+
+    await user.click(
+      within(await row("使う API", /organizations:read/)).getByRole("button", {
+        name: /取り消す/,
+      }),
+    );
+    await waitFor(async () =>
+      expect(within(await screen.findByRole("table", { name: "使う API" })).queryByText("organizations:read")).toBeNull(),
+    );
+    expect(window.confirm).toHaveBeenCalledWith(
+      "認証アプリ（認証アプリ自身） の organizations:read（システムユーザー）の申し込みを取り消しますか。",
+    );
+    expect(grantsOf(api, "/apps/app-a1b2c3d4").map((g) => g.scope)).toEqual(["sites:read"]);
+  });
+
+  it("says a grant, not a request, is revoked once approved", async () => {
+    const user = userEvent.setup();
+    renderApp("/apps/app-mockMon01", "admin");
+
+    await user.click(within(await row("使う API", /users:read/)).getByRole("button", { name: /取り消す/ }));
+    expect(window.confirm).toHaveBeenCalledWith("認証アプリ（認証アプリ自身） の users:read（人の代わり）の許可を取り消しますか。");
+  });
+
+  it("lets the API's owners revoke a request, after asking", async () => {
+    const user = userEvent.setup();
+    renderApp("/apps/app-a1b2c3d4", "user");
+    vi.mocked(window.confirm).mockReturnValueOnce(false);
+
+    const requests = await region("API を使うアプリ");
+    await user.click(within(requests).getByRole("button", { name: /を取り消す$/ }));
+    expect(window.confirm).toHaveBeenCalledWith("アプリ「監視」の pages:read（人の代わり）を取り消しますか。");
+    expect(within(requests).getByRole("row", { name: /監視/ })).toBeTruthy();
+
+    await user.click(within(requests).getByRole("button", { name: /を取り消す$/ }));
+    expect(await within(requests).findByText("申し込みはまだありません。")).toBeTruthy();
+  });
+
+  it("lets the API's owners approve and reject the requests for it", async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp("/apps/app-a1b2c3d4", "user");
+
+    const requests = await region("API を使うアプリ");
+    const request = within(requests).getByRole("row", { name: /監視/ });
+    expect(
+      within(request).getByText("鈴木 一郎（suzuki@example.com）", {
+        exact: false,
+      }),
+    ).toBeTruthy();
+    await user.click(
+      within(request).getByRole("button", {
+        name: "監視 の pages:read（人の代わり）を許す",
+      }),
+    );
+
+    await waitFor(() => expect(within(requests).getByRole("row", { name: /監視/ }).textContent).toContain("許可"));
+    const approved = within(requests).getByRole("row", { name: /監視/ });
+    expect(within(approved).queryByRole("button", { name: /許す|断る/ })).toBeNull();
+    expect(grantsOf(api, "/apis/api-a1b2c3d4").find((g) => g.app.id === "app-mockMon01")?.status).toBe("approved");
+  });
+
+  it("rejects a request, which can then still be approved", async () => {
+    const user = userEvent.setup();
+    renderApp("/apps/app-a1b2c3d4", "user");
+
+    const requests = await region("API を使うアプリ");
+    await user.click(within(requests).getByRole("button", { name: /を断る$/ }));
+    await waitFor(() => expect(within(requests).getByRole("row", { name: /監視/ }).textContent).toContain("断られた"));
+    expect(within(requests).queryByRole("button", { name: /を断る$/ })).toBeNull();
+    expect(within(requests).getByRole("button", { name: /を許す$/ })).toBeTruthy();
+  });
+
+  it("shows why a scope in use is not removed from the API", async () => {
+    const user = userEvent.setup();
+    renderApp("/apps/app-a1b2c3d4", "user");
+
+    await user.click(
+      await within(await region("API")).findByRole("button", {
+        name: "API を変える",
+      }),
+    );
+    const form = screen.getByRole("form", { name: "API の変更" });
+    await user.click(within(form).getByRole("button", { name: "スコープ 1 を消す" }));
+    await user.click(within(form).getByRole("button", { name: "保存する" }));
+
+    expect((await within(form).findByRole("alert")).textContent).toBe(
+      "[UAP009] 許可か申し込みのあるスコープは消せません。先に取り消してください。",
+    );
+  });
+
+  it("lets admins decide on the auth app's own API from the admin screen", async () => {
+    const user = userEvent.setup();
+    renderApp("/admin/apps", "admin");
+
+    const requests = await region("認証アプリ自身の API の申し込み");
+    await user.click(
+      await within(requests).findByRole("button", {
+        name: "社内 Wiki の organizations:read（システムユーザー）を許す",
+      }),
+    );
+    await waitFor(() => expect(within(requests).getByRole("row", { name: /organizations:read/ }).textContent).toContain("許可"));
+  });
+
+  it("shows a refusal of a decision", async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp("/admin/apps", "admin");
+
+    const requests = await region("認証アプリ自身の API の申し込み");
+    const button = await within(requests).findByRole("button", {
+      name: "社内 Wiki の organizations:read（システムユーザー）を断る",
+    });
+    api.handle("POST", "/api/v3/grants/grant-mockG003/approve");
+    await user.click(button);
+    expect((await within(requests).findByRole("alert")).textContent).toBe("[UAG008] 許した申し込みは断れません。取り消してください。");
+    expect(within(requests).getByRole("row", { name: /organizations:read/ }).textContent).toContain("許可");
+  });
+});
