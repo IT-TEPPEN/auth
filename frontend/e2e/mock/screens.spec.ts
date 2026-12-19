@@ -12,6 +12,8 @@ test("an admin moves between the admin menus with the tabs", async ({ page }) =>
   await expect(page.getByText("大阪支社")).toBeVisible();
   await tabs.getByRole("link", { name: "連携サイト" }).click();
   await expect(page.getByText("https://wiki.example.com/")).toBeVisible();
+  await tabs.getByRole("link", { name: "アプリ" }).click();
+  await expect(page.getByText("https://auth.example.com/api", { exact: true })).toBeVisible();
   await tabs.getByRole("link", { name: "ユーザー" }).click();
   await expect(page.getByText("yamada@example.com")).toBeVisible();
 });

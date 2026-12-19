@@ -1,0 +1,76 @@
+import { Table } from "@teppen/react-ui";
+import { Link } from "react-router";
+import { useSWRApis } from "@/features/apis/requests";
+import { describeApiError } from "@/features/common/api-error";
+import { useAccountLabel } from "@/features/users/account-label";
+import { useSWRApps } from "./requests";
+
+const displayDate = (at: string) => new Date(at).toLocaleDateString();
+
+// Every app with its owners and its API, and the auth app's own API, which belongs to no app
+// (ADR-026 §1). Read-only: an app opens on the apps screen, where an admin changes it.
+export default function F_Apps_AdminTable() {
+  const apps = useSWRApps();
+  const apis = useSWRApis();
+  const accountLabel = useAccountLabel();
+
+  const error = apps.error ?? apis.error;
+  if (error) {
+    return (
+      <p role="alert" className="text-red-600">
+        {describeApiError(error).message}
+      </p>
+    );
+  }
+  if (!apps.data || !apis.data) return <></>;
+
+  const self = apis.data.find((a) => a.built_in);
+  const rows = [
+    ...apps.data.map((app) => {
+      const api = apis.data!.find((a) => a.app_id === app.id);
+      return {
+        id: app.id,
+        name: app.name,
+        owners: app.owners.map(accountLabel).join("\n"),
+        identifier: api?.identifier ?? "",
+        scopes: api?.scopes.map((s) => s.name).join(" ") ?? "",
+        created: displayDate(app.created_at),
+      };
+    }),
+    ...(self
+      ? [{ id: self.id, name: "（認証アプリ自身）", owners: "", identifier: self.identifier, scopes: self.scopes.map((s) => s.name).join(" "), created: "" }]
+      : []),
+  ];
+
+  return (
+    <Table
+      pagination="auto"
+      maxWidth="90vw"
+      rows={rows}
+      cols={[
+        {
+          key: "name",
+          label: "アプリ",
+          type: "string",
+          initialWidth: 160,
+          render: (v, row) =>
+            row.id === self?.id ? v : (
+              <Link to={`/apps/${row.id}`} className="text-sky-700 hover:underline">
+                {v}
+              </Link>
+            ),
+        },
+        { key: "owners", label: "持ち主", type: "string", initialWidth: 300, render: (v) => <span className="whitespace-pre-line">{v}</span> },
+        {
+          key: "identifier",
+          label: "API の識別子（aud）",
+          type: "string",
+          initialWidth: 300,
+          render: (v) => (v ? <span className="break-all font-mono">{v}</span> : <span className="text-slate-400">API なし</span>),
+        },
+        { key: "scopes", label: "スコープ", type: "string", initialWidth: 220, render: (v) => <span className="font-mono">{v}</span> },
+        { key: "created", label: "作成", type: "string", initialWidth: 110 },
+      ]}
+    />
+  );
+}
