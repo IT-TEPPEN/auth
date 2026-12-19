@@ -11,7 +11,7 @@ import {
 import { P_Page_Link } from "@/presentation/page/component";
 import { useSWRGroups } from "@/features/groups/requests";
 
-// Groups are shown only where the server offers them (SECRETS_ENABLED): the list answers there.
+// Groups and their secret items are shown only where the server offers them (SECRETS_ENABLED): the list answers there.
 function AccountMenu() {
   const groups = useSWRGroups();
   return (
@@ -22,7 +22,12 @@ function AccountMenu() {
         { name: "パスワード変更", pageId: "User/UpdatePassword" },
         { name: "セッション管理", pageId: "User/ManagementSession" },
         { name: "アプリ", pageId: "User/Apps" },
-        ...(groups.data ? [{ name: "グループ", pageId: "User/Groups" } as const] : []),
+        ...(groups.data
+          ? ([
+              { name: "グループ", pageId: "User/Groups" },
+              { name: "秘密", pageId: "User/Secrets" },
+            ] as const)
+          : []),
       ]}
     />
   );

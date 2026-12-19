@@ -4,6 +4,8 @@ import { TGroup } from "./types";
 
 export type TGroupAbilities = {
   me: number | null;
+  // Registers the group's secret items and replaces their secrets: a member, or an admin.
+  member: boolean;
   // Changes the group: puts people and system users in and takes them out.
   manages: boolean;
   // Takes a system user out of the group, which its managers may do too.
@@ -21,6 +23,7 @@ export function useGroupAbilities(group: TGroup): TGroupAbilities {
   const managesSystemUser = (s: IResponseSystemUser | undefined) => me !== null && !!s?.manager_ids.includes(me);
   return {
     me,
+    member: manages || (me !== null && group.members.includes(me)),
     manages,
     takesOut: (s) => manages || managesSystemUser(s),
     putsIn: (s) => manages && (admin || managesSystemUser(s)),

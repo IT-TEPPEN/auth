@@ -1,0 +1,193 @@
+import { useState } from "react";
+import { Link, Navigate, useNavigate } from "react-router";
+import { describeApiError } from "@/features/common/api-error";
+import { TGroupAbilities } from "@/features/groups/abilities";
+import { TGroup } from "@/features/groups/types";
+import { UI_Card_Section } from "@/ui/card";
+import { F_Secrets_StatusBadge, F_Secrets_Tags, F_Secrets_UsageBadge } from "./badges";
+import { displayTime, usageLabel, usages } from "./usages";
+import { useSecretChange } from "./change";
+import F_Secrets_ReplaceForm from "./f-secret-replace-form";
+import { secretPath } from "./paths";
+import { changeSecretUsage, deleteSecret, setSecretActive, useRefreshSecrets, useSWRSecret } from "./requests";
+import { TSecret, TSecretUsage } from "./types";
+
+const button = "rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-50";
+
+// An item beside its group. Members replace the secret; managers change the rest (ADR-016 §4).
+export default function F_Secrets_Detail(props: { id: string; group: TGroup; abilities: TGroupAbilities }) {
+  const { data: secret, error } = useSWRSecret(props.id);
+
+  if (error) {
+    return (
+      <p role="alert" className="text-red-600">
+        {describeApiError(error).message}
+      </p>
+    );
+  }
+  if (!secret) return <></>;
+  // An item opens under its own group, whichever the path named.
+  if (secret.group_id !== props.group.id) return <Navigate to={secretPath(secret)} replace />;
+  return <Loaded secret={secret} group={props.group} abilities={props.abilities} />;
+}
+
+function Loaded(props: { secret: TSecret; group: TGroup; abilities: TGroupAbilities }) {
+  const { secret, group, abilities } = props;
+  const [replacing, setReplacing] = useState(false);
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div>
+        <Link to={`/groups/${group.id}`} className="text-sm text-sky-700 hover:underline">
+          ← {group.name}
+        </Link>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <h1 className="text-2xl font-bold text-slate-900">{secret.name}</h1>
+          <F_Secrets_UsageBadge usage={secret.usage} />
+          <F_Secrets_StatusBadge secret={secret} />
+        </div>
+        <dl className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-500">
+          <div className="flex gap-1">
+            <dt>ID</dt>
+            <dd className="font-mono">{secret.id}</dd>
+          </div>
+          <div className="flex gap-1">
+            <dt>登録</dt>
+            <dd>{displayTime(secret.created_at)}</dd>
+          </div>
+          <div className="flex gap-1">
+            <dt>更新</dt>
+            <dd>{displayTime(secret.updated_at)}</dd>
+          </div>
+        </dl>
+        {secret.tags.length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-1">
+            <F_Secrets_Tags tags={secret.tags} />
+          </div>
+        )}
+        {secret.status === "suspended" && (
+          <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">停止中です。再開するまで、だれも使えません。</p>
+        )}
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-2">
+        <UI_Card_Section title="属性" description="秘密でない欄です。">
+          {Object.keys(secret.attributes).length === 0 ? (
+            <p className="text-sm text-slate-500">属性はありません。</p>
+          ) : (
+            <dl aria-label="属性" className="flex flex-col divide-y divide-slate-100 text-sm">
+              {Object.entries(secret.attributes).map(([k, v]) => (
+                <div key={k} className="flex gap-4 py-1.5">
+                  <dt className="w-1/3 shrink-0 font-mono text-slate-500">{k}</dt>
+                  <dd className="min-w-0 break-all">{v}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </UI_Card_Section>
+
+        <UI_Card_Section
+          title="秘密の値"
+          description="値は表示しません。"
+          action={
+            abilities.member &&
+            !replacing && (
+              <button type="button" className={`shrink-0 ${button}`} onClick={() => setReplacing(true)}>
+                差し替える
+              </button>
+            )
+          }
+        >
+          {replacing ? (
+            <F_Secrets_ReplaceForm secret={secret} onClose={() => setReplacing(false)} />
+          ) : (
+            <dl className="flex flex-col gap-1 text-sm">
+              <div className="flex gap-4">
+                <dt className="w-1/3 shrink-0 text-slate-500">版</dt>
+                <dd>{secret.version}</dd>
+              </div>
+              <div className="flex gap-4">
+                <dt className="w-1/3 shrink-0 text-slate-500">期限</dt>
+                <dd>{secret.expires_at ? displayTime(secret.expires_at) : "なし"}</dd>
+              </div>
+            </dl>
+          )}
+        </UI_Card_Section>
+      </div>
+
+      {abilities.manages && <ManagerActions secret={secret} group={group} />}
+    </div>
+  );
+}
+
+function ManagerActions(props: { secret: TSecret; group: TGroup }) {
+  const { secret, group } = props;
+  const navigate = useNavigate();
+  const refreshSecrets = useRefreshSecrets();
+  const { run, error, sending } = useSecretChange(secret.id);
+  const [usage, setUsage] = useState<TSecretUsage>(secret.usage);
+  const [deleteError, setDeleteError] = useState("");
+
+  const onChangeUsage = () => {
+    if (usage === "shown" && !confirm(`「${secret.name}」を ${usageLabel("shown")} に変えますか。グループのメンバーが値を見られるようになります。`)) return;
+    run(() => changeSecretUsage(secret.id, usage));
+  };
+  const onDelete = async () => {
+    if (!confirm(`「${secret.name}」を削除しますか。秘密の値も、すぐ前の版も消え、元に戻せません。`)) return;
+    setDeleteError("");
+    try {
+      await deleteSecret(secret.id);
+      await refreshSecrets();
+      navigate(`/groups/${group.id}`);
+    } catch (err) {
+      setDeleteError(describeApiError(err).message);
+    }
+  };
+
+  return (
+    <UI_Card_Section title="管理" description="グループの管理者だけができます。">
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label="使い方"
+            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm"
+            value={usage}
+            onChange={(e) => setUsage(e.target.value as TSecretUsage)}
+          >
+            {usages.map((u) => (
+              <option key={u.value} value={u.value}>
+                {u.label}
+              </option>
+            ))}
+          </select>
+          <button type="button" className={button} disabled={sending || usage === secret.usage} onClick={onChangeUsage}>
+            使い方を変える
+          </button>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {secret.status === "active" ? (
+            <button type="button" className={button} disabled={sending} onClick={() => run(() => setSecretActive(secret.id, false))}>
+              停止する
+            </button>
+          ) : (
+            <button type="button" className={button} disabled={sending} onClick={() => run(() => setSecretActive(secret.id, true))}>
+              再開する
+            </button>
+          )}
+          <button
+            type="button"
+            className="rounded-md border border-red-300 bg-white px-3 py-1.5 text-sm text-red-700 hover:bg-red-50"
+            onClick={onDelete}
+          >
+            削除する
+          </button>
+        </div>
+        {(error || deleteError) && (
+          <p role="alert" className="whitespace-pre-line text-sm text-red-600">
+            {error || deleteError}
+          </p>
+        )}
+      </div>
+    </UI_Card_Section>
+  );
+}

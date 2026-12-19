@@ -1,0 +1,12 @@
+import { TSecretUsage } from "./types";
+
+// The usages as ADR-016 §5 names and explains them.
+export const usages: { value: TSecretUsage; label: string; description: string }[] = [
+  { value: "mediated", label: "① 仲介", description: "人は値を見ません。アプリが裏で秘密を使って接続します。" },
+  { value: "system", label: "② システム", description: "許したシステムだけが取り出します。" },
+  { value: "shown", label: "③ 人に見せる", description: "メンバーに値の表示とダウンロードを許します。1 回ずつ記録します。" },
+];
+
+export const usageLabel = (usage: TSecretUsage) => usages.find((u) => u.value === usage)?.label ?? usage;
+
+export const displayTime = (at: string) => new Date(at).toLocaleString();

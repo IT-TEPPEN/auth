@@ -165,6 +165,25 @@ test("a user opens their groups from the account menu and makes one", async ({ p
   await expect(page.getByRole("list", { name: "メンバー" })).toContainText("山田 太郎（yamada@example.com）");
 });
 
+test("a user finds a secret item across their groups and registers one beside its group", async ({ page }) => {
+  await page.goto("/?mock-role=user");
+  await page.getByRole("button", { name: "アカウントメニュー" }).click();
+  await page.getByRole("link", { name: "秘密", exact: true }).click();
+  await page.getByRole("list", { name: "秘密の項目一覧" }).getByRole("link", { name: /Slack のボットトークン/ }).click();
+  await expect(page.getByRole("heading", { name: "Slack のボットトークン" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "属性" })).toContainText("teppen-sales");
+
+  await page.getByRole("link", { name: "← 営業部の共有" }).click();
+  await page.getByRole("link", { name: "登録する" }).click();
+  const form = page.getByRole("form", { name: "秘密の項目の登録" });
+  await form.getByLabel(/^名前/).fill("GitLab のトークン");
+  await form.getByLabel("秘密の欄 1 の名前").fill("token");
+  await form.getByLabel("秘密の欄 1 の値").fill("glpat-xxxx");
+  await form.getByRole("button", { name: "登録する" }).click();
+  await expect(page.getByRole("heading", { name: "GitLab のトークン" })).toBeVisible();
+  await expect(page.getByText("glpat-xxxx")).toHaveCount(0);
+});
+
 test("a user opens their apps from the account menu and makes one with an API", async ({ page }) => {
   await page.goto("/?mock-role=user");
   await page.getByRole("button", { name: "アカウントメニュー" }).click();

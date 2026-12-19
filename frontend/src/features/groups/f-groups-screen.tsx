@@ -3,11 +3,12 @@ import F_Groups_CreateForm from "./f-group-create-form";
 import F_Groups_Detail from "./f-group-detail";
 import F_Groups_Error from "./f-groups-error";
 import F_Groups_List from "./f-groups-list";
+import F_Secrets_Pane from "@/features/secrets/f-secret-pane";
 import { useSWRGroups } from "./requests";
 
 // The list and the chosen group sit side by side; creating one also opens on the right.
 export default function F_Groups_Screen() {
-  const { id = null } = useParams();
+  const { id = null, secretId = null } = useParams();
   const [search, setSearch] = useSearchParams();
   const navigate = useNavigate();
   const { data: groups, error, mutate } = useSWRGroups();
@@ -47,6 +48,8 @@ export default function F_Groups_Screen() {
                 }}
                 onCancel={() => setSearch({})}
               />
+            ) : id && secretId ? (
+              <F_Secrets_Pane groupId={id} secretId={secretId} />
             ) : id ? (
               <F_Groups_Detail id={id} />
             ) : (
