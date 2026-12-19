@@ -4,7 +4,7 @@ const TABS = [
   { path: "/admin/users", label: "ユーザー" },
   { path: "/admin/organizations", label: "組織" },
   { path: "/admin/sites", label: "連携サイト" },
-  { path: "/admin/apis", label: "API" },
+  { path: "/admin/apps", label: "アプリ" },
   { path: "/admin/audit-events", label: "監査ログ" },
 ];
 

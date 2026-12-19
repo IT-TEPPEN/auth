@@ -12,6 +12,8 @@ test("an admin moves between the admin menus with the tabs", async ({ page }) =>
   await expect(page.getByText("大阪支社")).toBeVisible();
   await tabs.getByRole("link", { name: "連携サイト" }).click();
   await expect(page.getByText("https://wiki.example.com/")).toBeVisible();
+  await tabs.getByRole("link", { name: "アプリ" }).click();
+  await expect(page.getByText("https://auth.example.com/api", { exact: true })).toBeVisible();
   await tabs.getByRole("link", { name: "ユーザー" }).click();
   await expect(page.getByText("yamada@example.com")).toBeVisible();
 });
@@ -161,6 +163,27 @@ test("a user opens their groups from the account menu and makes one", async ({ p
   await form.getByRole("button", { name: "作成する" }).click();
   await expect(page.getByRole("heading", { name: "経理の共有" })).toBeVisible();
   await expect(page.getByRole("list", { name: "メンバー" })).toContainText("山田 太郎（yamada@example.com）");
+});
+
+test("a user opens their apps from the account menu and makes one with an API", async ({ page }) => {
+  await page.goto("/?mock-role=user");
+  await page.getByRole("button", { name: "アカウントメニュー" }).click();
+  await page.getByRole("link", { name: "アプリ", exact: true }).click();
+  await page.getByRole("link", { name: /社内 Wiki/ }).click();
+  await expect(page.getByRole("region", { name: "API" })).toContainText("https://auth.example.com/apis/api-a1b2c3d4");
+
+  await page.getByRole("button", { name: "アプリを作る" }).click();
+  const form = page.getByRole("form", { name: "アプリの作成" });
+  await form.getByLabel("名前").fill("経費");
+  await form.getByRole("button", { name: "作成する" }).click();
+  await expect(page.getByRole("heading", { name: "経費" })).toBeVisible();
+  const api = page.getByRole("region", { name: "API" });
+  await api.getByRole("button", { name: "API を作る" }).click();
+  const apiForm = page.getByRole("form", { name: "API の作成" });
+  await apiForm.getByRole("button", { name: "スコープを足す" }).click();
+  await apiForm.getByLabel("スコープ 1 の名前").fill("expenses:read");
+  await apiForm.getByRole("button", { name: "作成する" }).click();
+  await expect(api.getByRole("table", { name: "スコープ" })).toContainText("expenses:read");
 });
 
 test("a group's manager adds a member and makes them a manager", async ({ page }) => {

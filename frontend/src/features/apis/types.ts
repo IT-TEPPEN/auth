@@ -15,3 +15,16 @@ export type TApi = {
   created_at: string;
   updated_at: string;
 };
+
+// What an owner enters for the API of their app.
+export type TApiValues = {
+  name: string;
+  description: string;
+  scopes: TApiScope[];
+};
+
+// The body of POST /api/v3/apis.
+export type TNewApi = TApiValues & { app_id: string };
+
+// The body of PATCH /api/v3/apis/{id}: scopes replace all the scopes.
+export type TApiChange = TApiValues & { version: number };
