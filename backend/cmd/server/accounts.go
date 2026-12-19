@@ -25,6 +25,7 @@ type accountPorts struct {
 	organizations accountapp.OrganizationDirectoryPort
 	sessions      accountapp.SessionRevokerPort
 	systemUsers   accountapp.ManagedSystemUsersPort
+	groups        accountapp.ManagedGroupsPort
 	adminEmail    string
 	// apHost is the host used in email links (AP_HOST).
 	apHost string
@@ -85,11 +86,11 @@ func newAccountUsecases(p accountPorts) accountUsecases {
 			}),
 			SetUserActiveUsecase: accountapp.NewSetUserActiveUsecase(accountapp.SetUserActiveDeps{
 				AccountRepository: accounts, OrganizationDirectoryPort: organizations, SessionRevokerPort: p.sessions,
-				ManagedSystemUsersPort: p.systemUsers, AdminEmail: adminEmail,
+				ManagedSystemUsersPort: p.systemUsers, ManagedGroupsPort: p.groups, AdminEmail: adminEmail,
 			}),
 			DeleteUserUsecase: accountapp.NewDeleteUserUsecase(accountapp.DeleteUserDeps{
 				AccountRepository: accounts, OrganizationDirectoryPort: organizations, SessionRevokerPort: p.sessions,
-				ManagedSystemUsersPort: p.systemUsers, PasswordHasherPort: p.hasher, AdminEmail: adminEmail,
+				ManagedSystemUsersPort: p.systemUsers, ManagedGroupsPort: p.groups, PasswordHasherPort: p.hasher, AdminEmail: adminEmail,
 			}),
 		},
 		listAccountsByIDUsecase: accountapp.NewListAccountsByIDUsecase(accountapp.ListAccountsByIDDeps{AccountRepository: accounts}),

@@ -18,6 +18,8 @@ type (
 	SessionRevokerPort        = port.SessionRevokerPort
 	ManagedSystemUsersPort    = port.ManagedSystemUsersPort
 	SystemUserRef             = port.SystemUserRef
+	ManagedGroupsPort         = port.ManagedGroupsPort
+	GroupRef                  = port.GroupRef
 )
 
 // Use cases
@@ -28,7 +30,7 @@ type (
 	User            = usecase.User
 	ProfileInput    = usecase.ProfileInput
 
-	UnmanagedSystemUsersError = usecase.UnmanagedSystemUsersError
+	LeavesUnmanagedError = usecase.LeavesUnmanagedError
 
 	ListUsersUsecase = usecase.ListUsersUsecase
 	ListUsersDeps    = usecase.ListUsersDeps
@@ -236,6 +238,7 @@ var (
 	ErrInvalidAccountStatus     = usecase.ErrInvalidAccountStatus
 
 	ErrLeavesSystemUsersUnmanaged = usecase.ErrLeavesSystemUsersUnmanaged
+	ErrLeavesGroupsUnmanaged      = usecase.ErrLeavesGroupsUnmanaged
 	ErrNotAllowedDelete           = usecase.ErrNotAllowedDelete
 	ErrCantDeleteSelf             = usecase.ErrCantDeleteSelf
 	ErrCantDeleteAdmin            = usecase.ErrCantDeleteAdmin

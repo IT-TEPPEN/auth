@@ -1,6 +1,6 @@
 import { memo, useState } from "react";
 import { useLogicDeleteUser } from "./logics";
-import { unmanagedSystemUsers } from "./requests";
+import { unmanagedLines, unmanagedOf } from "./requests";
 import { describeApiError } from "@/features/common/api-error";
 
 type TProps = {
@@ -27,14 +27,16 @@ const F_Users_DeleteButton = memo(function DeleteButton({ userId, name }: TProps
     setSending(true);
     deleteUser(userId)
       .catch((err) => {
-        const systemUsers = unmanagedSystemUsers(err);
-        if (!systemUsers) throw err;
-        const list = systemUsers.map((s) => `・${s.username}（${s.id}）`).join("\n");
+        const unmanaged = unmanagedOf(err);
+        if (!unmanaged) throw err;
         if (
           !confirm(
-            `${name}さんのほかに有効な管理者がいないシステムユーザーがあります。\n${list}\n\n` +
-              "これらのシステムユーザーも、アクセスキーごと削除しますか。元に戻せません。\n\n" +
-              "残したい場合は、キャンセルして、先にほかの人を管理者に追加してください。"
+            `${name}さんのほかに有効な管理者がいないものがあります。\n${unmanagedLines(unmanaged)}\n\n` +
+              (unmanaged.systemUsers.length > 0 ? "これらのシステムユーザーも、アクセスキーごと削除します。元に戻せません。\n" : "") +
+              (unmanaged.groups.length > 0
+                ? `${name}さんはグループから外れ、これらのグループには管理者がいなくなります。管理者権限を持つユーザーが、あとから管理者を入れられます。\n`
+                : "") +
+              `\n${name}さんを削除しますか。そうしたくない場合は、キャンセルして、先にほかの人を管理者に追加してください。`
           )
         )
           return;

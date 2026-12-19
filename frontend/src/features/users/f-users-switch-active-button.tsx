@@ -1,7 +1,7 @@
 import { memo, useState } from "react";
 import { useLogicSwitchActive } from "./logics";
 import { describeApiError } from "@/features/common/api-error";
-import { unmanagedSystemUsers } from "./requests";
+import { unmanagedLines, unmanagedOf } from "./requests";
 
 type TProps = {
   userId: number;
@@ -26,17 +26,21 @@ const F_Users_SwitchActiveButton = memo(function SwitchActiveButton({
     setSending(true);
     switchActive(userId, !currentIsActive)
       .catch((err) => {
-        // Only this user manages some system users: stop them too, or leave it to the admin to add
-        // another manager first (ADR-013).
-        const systemUsers = unmanagedSystemUsers(err);
-        if (!systemUsers) throw err;
-        const list = systemUsers.map((s) => `・${s.username}（${s.id}）`).join("\n");
+        // Only this user manages some system users or groups: go on anyway, or leave it to the admin
+        // to add another manager first (ADR-013, ADR-022).
+        const unmanaged = unmanagedOf(err);
+        if (!unmanaged) throw err;
         if (
           !confirm(
-            `${name}さんのほかに有効な管理者がいないシステムユーザーがあります。\n${list}\n\n` +
-              "これらのシステムユーザーも止めて、無効にしますか。止めたシステムユーザーは、アクセスキーでトークンを取れなくなります。" +
-              `${name}さんを有効に戻しても、止まったままです（管理者が確かめてから動かします）。\n\n` +
-              "止めたくない場合は、キャンセルして、先にほかの人を管理者に追加してください。"
+            `${name}さんのほかに有効な管理者がいないものがあります。\n${unmanagedLines(unmanaged)}\n\n` +
+              (unmanaged.systemUsers.length > 0
+                ? "これらのシステムユーザーも止めます。止めたシステムユーザーは、アクセスキーでトークンを取れなくなります。" +
+                  `${name}さんを有効に戻しても、止まったままです（管理者が確かめてから動かします）。\n`
+                : "") +
+              (unmanaged.groups.length > 0
+                ? "これらのグループは、有効な管理者がいないまま残ります。管理者権限を持つユーザーが、あとから管理者を入れられます。\n"
+                : "") +
+              `\n${name}さんを無効にしますか。そうしたくない場合は、キャンセルして、先にほかの人を管理者に追加してください。`
           )
         )
           return;

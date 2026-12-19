@@ -49,7 +49,11 @@ describe("deleting the only manager of system users", () => {
 
     expect(confirm).toHaveBeenCalledTimes(2);
     expect(confirm.mock.calls[1][0]).toContain("・report-job（sysuser-1m0TLAji）");
+    expect(confirm.mock.calls[1][0]).toContain("・営業部の共有");
     expect(systemUserIds(api)).not.toContain("sysuser-1m0TLAji");
+    const sales = api.handle("GET", "/api/v3/groups/group-mockSales01").body as { members: number[]; managers: number[] };
+    expect(sales.members).toEqual([3]);
+    expect(sales.managers).toEqual([]);
   });
 
   it("changes nothing when the admin declines to delete them", async () => {

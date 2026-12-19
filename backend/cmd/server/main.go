@@ -126,6 +126,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		RefreshSessionRepository: refreshSessions,
 	})}
 	managed := &managedSystemUsers{}
+	managedGroups := &managedGroups{}
 	accountRepository := accountinfra.NewPostgresAccountRepository(db, auditLog)
 	organizations := organizationDirectory{
 		checkOrganizationExistsUsecase: organizationUsecases.checkOrganizationExistsUsecase,
@@ -140,6 +141,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		organizations: organizations,
 		sessions:      revoker,
 		systemUsers:   managed,
+		groups:        managedGroups,
 		adminEmail:    cfg.AdminEmail,
 		apHost:        cfg.Mail.APHost,
 	}
@@ -150,6 +152,11 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	managed.setSystemUserActiveUsecase = systemUserUsecases.httpUsecases.SetSystemUserActiveUsecase
 	managed.deleteSystemUserWithAccessKeysUsecase = systemUserUsecases.deleteSystemUserWithAccessKeysUsecase
 	managed.removeManagerFromAllSystemUsersUsecase = systemUserUsecases.removeManagerFromAllSystemUsersUsecase
+	// Groups are asked whatever SECRETS_ENABLED says: groups made while it was on stay after it is off.
+	groupUsecases := newGroupsUsecases(db, auditLog, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase},
+		systemUserManagers{getSystemUserUsecase: systemUserUsecases.httpUsecases.GetSystemUserUsecase})
+	managedGroups.listSolelyManagedGroupsUsecase = groupUsecases.listSolelyManagedGroupsUsecase
+	managedGroups.removeAccountFromAllGroupsUsecase = groupUsecases.removeAccountFromAllGroupsUsecase
 
 	tc := cfg.Token
 	temporaryTokens := sessioninfra.NewTemporaryTokens(db)
@@ -220,9 +227,8 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		accountHTTPUsecases: accountUsecases.httpUsecases, sessionHTTPUsecases: sessionHTTPUsecases, organizationHTTPUsecases: organizationUsecases.httpUsecases, siteHTTPUsecases: newSiteUsecases(db, auditLog), systemUserHTTPUsecases: systemUserUsecases.httpUsecases,
 		auditHTTPUsecases: auditHTTPUsecases, auditLog: auditLog,
 		signingKeysHTTPUsecases: signingKeysHTTPUsecases, apisHTTPUsecases: apisHTTPUsecases,
-		groupsHTTPUsecases: newGroupsUsecases(db, auditLog, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase},
-			systemUserManagers{getSystemUserUsecase: systemUserUsecases.httpUsecases.GetSystemUserUsecase}),
-		appsHTTPUsecases: newAppsUsecases(apps, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase}),
+		groupsHTTPUsecases: groupUsecases.httpUsecases,
+		appsHTTPUsecases:   newAppsUsecases(apps, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase}),
 	}), nil
 }
 

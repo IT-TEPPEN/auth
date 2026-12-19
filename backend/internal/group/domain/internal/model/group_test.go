@@ -160,3 +160,25 @@ func TestSystemUsers(t *testing.T) {
 		t.Errorf("events = %+v", g.Events())
 	}
 }
+
+// A deleted account leaves the group even as its last manager (ADR-022 §3).
+func TestRemoveDeletedAccount(t *testing.T) {
+	g := newTestGroup(t, 7)
+	g = RestoreGroup(GroupSnapshot{ID: g.ID(), Members: g.Members(), Managers: g.Managers()})
+	g.RemoveDeletedAccount(account(1), account(7), now)
+	if g.HasMember(account(7)) || len(g.Managers()) != 0 {
+		t.Errorf("group = %+v", g)
+	}
+	want := []Event{
+		ManagerRemoved{By: account(1), Group: g.ID(), Account: account(7)},
+		MemberRemoved{By: account(1), Group: g.ID(), Account: account(7)},
+	}
+	if !slices.Equal(g.Events(), want) {
+		t.Errorf("events = %+v", g.Events())
+	}
+	// Someone not in the group changes nothing.
+	g.RemoveDeletedAccount(account(1), account(8), now)
+	if len(g.Events()) != 2 {
+		t.Errorf("events = %+v", g.Events())
+	}
+}

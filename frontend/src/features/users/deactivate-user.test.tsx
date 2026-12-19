@@ -53,6 +53,7 @@ describe("deactivating the only manager of system users", () => {
     expect(confirm).toHaveBeenCalledTimes(2);
     expect(confirm.mock.calls[1][0]).toContain("・report-job（sysuser-1m0TLAji）");
     expect(confirm.mock.calls[1][0]).toContain("・batch-server（sysuser-8J1YBpZn）");
+    expect(confirm.mock.calls[1][0]).toContain("・営業部の共有");
     expect(systemUser(api).is_active).toBe(false);
   });
 

@@ -16,9 +16,10 @@ import (
 // Deactivating also revokes every refresh session of the user, in the same transaction (ADR-023).
 // Access tokens already issued stay valid until they expire.
 //
-// Deactivating the only active manager of active system users is refused with
-// *UnmanagedSystemUsersError, unless Force: then those system users are deactivated too.
-// Reactivating the user does not reactivate them; their managers do that after checking them.
+// Deactivating the only active manager of active system users or of groups is refused with
+// *LeavesUnmanagedError, unless Force: then those system users are deactivated too, and the groups
+// stay as they are, without an active manager (ADR-022 §3). Reactivating the user does not reactivate
+// the system users; their managers do that after checking them.
 type SetUserActiveUsecase struct{ deps SetUserActiveDeps }
 
 type SetUserActiveDeps struct {
@@ -26,6 +27,7 @@ type SetUserActiveDeps struct {
 	OrganizationDirectoryPort port.OrganizationDirectoryPort
 	SessionRevokerPort        port.SessionRevokerPort
 	ManagedSystemUsersPort    port.ManagedSystemUsersPort
+	ManagedGroupsPort         port.ManagedGroupsPort
 	// AdminEmail (APP_ADMIN_EMAIL) is the startup admin, who stays active.
 	AdminEmail string
 	// Now defaults to time.Now; tests replace it.
@@ -107,7 +109,7 @@ func (u *SetUserActiveUsecase) Run(ctx context.Context, input SetUserActiveInput
 	return SetUserActiveOutput{User: user}, nil
 }
 
-// stopSolelyManaged deactivates the active system users that only the user manages, if force, and
+// stopSolelyManaged deactivates the active system users that only the user manages, if allowed, and
 // returns their IDs. Inactive ones are already stopped and are left as they are.
 func (u *SetUserActiveUsecase) stopSolelyManaged(ctx context.Context, by, user domain.ID, force bool) ([]string, error) {
 	refs, err := u.deps.ManagedSystemUsersPort.SolelyManaged(ctx, user.Int64())
@@ -120,8 +122,12 @@ func (u *SetUserActiveUsecase) stopSolelyManaged(ctx context.Context, by, user d
 			running = append(running, r)
 		}
 	}
-	if len(running) > 0 && !force {
-		return nil, &UnmanagedSystemUsersError{SystemUsers: running}
+	groups, err := u.deps.ManagedGroupsPort.SolelyManaged(ctx, user.Int64())
+	if err != nil {
+		return nil, err
+	}
+	if err := refuseUnmanaged(running, groups, force); err != nil {
+		return nil, err
 	}
 	ids := make([]string, 0, len(running))
 	for _, r := range running {

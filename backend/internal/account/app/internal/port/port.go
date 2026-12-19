@@ -50,6 +50,22 @@ type SystemUserRef struct {
 	Active bool
 }
 
+// ManagedGroupsPort reads and changes groups in the group context (ADR-022 §3). It works in the
+// transaction in ctx, so that the account and its groups change together.
+type ManagedGroupsPort interface {
+	// SolelyManaged returns the groups (not deleted) whose only active manager is the account, oldest
+	// first. The account's own state is not looked at.
+	SolelyManaged(ctx context.Context, accountID int64) ([]GroupRef, error)
+	// RemoveAccount takes the account out of every group, off its managers too, recorded as done by
+	// the actor, and returns the groups' IDs. The caller has asked SolelyManaged first.
+	RemoveAccount(ctx context.Context, actorID, accountID int64) ([]string, error)
+}
+
+type GroupRef struct {
+	ID   string
+	Name string
+}
+
 // OrganizationDirectoryPort reads organizations from the organization context.
 type OrganizationDirectoryPort interface {
 	// Exists reports whether a not deleted organization has the ID.

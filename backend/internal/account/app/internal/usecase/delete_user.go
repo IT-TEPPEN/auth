@@ -17,9 +17,10 @@ import (
 // deactivating, it revokes every session, in the same transaction (ADR-023). Deleting a deleted user
 // changes nothing.
 //
-// The user stops managing system users. Deleting the only active manager of system users is refused
-// with *UnmanagedSystemUsersError, unless Force: then those system users are deleted too, with their
-// access keys (ADR-013 6).
+// The user stops managing system users and leaves every group. Deleting the only active manager of
+// system users or of groups is refused with *LeavesUnmanagedError, unless Force: then those system
+// users are deleted too, with their access keys (ADR-013 6), and the groups stay without a manager for
+// an admin to give them one (ADR-022 §3).
 type DeleteUserUsecase struct{ deps DeleteUserDeps }
 
 type DeleteUserDeps struct {
@@ -27,6 +28,7 @@ type DeleteUserDeps struct {
 	OrganizationDirectoryPort port.OrganizationDirectoryPort
 	SessionRevokerPort        port.SessionRevokerPort
 	ManagedSystemUsersPort    port.ManagedSystemUsersPort
+	ManagedGroupsPort         port.ManagedGroupsPort
 	PasswordHasherPort        port.PasswordHasherPort
 	// AdminEmail (APP_ADMIN_EMAIL) is the startup admin, who stays.
 	AdminEmail string
@@ -106,15 +108,19 @@ func (u *DeleteUserUsecase) Run(ctx context.Context, input DeleteUserInput) (_ D
 	return DeleteUserOutput{User: user}, nil
 }
 
-// deleteSolelyManaged deletes the system users that only the user manages, if force, and returns
-// their IDs; then it removes the user from the managers of the others.
+// deleteSolelyManaged deletes the system users that only the user manages, if allowed, and returns
+// their IDs; then it removes the user from the managers of the others and from every group.
 func (u *DeleteUserUsecase) deleteSolelyManaged(ctx context.Context, by, user domain.ID, force bool) ([]string, error) {
 	refs, err := u.deps.ManagedSystemUsersPort.SolelyManaged(ctx, user.Int64())
 	if err != nil {
 		return nil, err
 	}
-	if len(refs) > 0 && !force {
-		return nil, &UnmanagedSystemUsersError{SystemUsers: refs}
+	groups, err := u.deps.ManagedGroupsPort.SolelyManaged(ctx, user.Int64())
+	if err != nil {
+		return nil, err
+	}
+	if err := refuseUnmanaged(refs, groups, force); err != nil {
+		return nil, err
 	}
 	deleted := make([]string, 0, len(refs))
 	for _, r := range refs {
@@ -124,6 +130,9 @@ func (u *DeleteUserUsecase) deleteSolelyManaged(ctx context.Context, by, user do
 		deleted = append(deleted, r.ID)
 	}
 	if _, err := u.deps.ManagedSystemUsersPort.RemoveManager(ctx, by.Int64(), user.Int64()); err != nil {
+		return nil, err
+	}
+	if _, err := u.deps.ManagedGroupsPort.RemoveAccount(ctx, by.Int64(), user.Int64()); err != nil {
 		return nil, err
 	}
 	return deleted, nil
