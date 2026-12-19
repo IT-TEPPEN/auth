@@ -93,6 +93,10 @@ func (h *GroupsHandler) addSystemUser(c *gin.Context) {
 
 func (h *GroupsHandler) removeSystemUser(c *gin.Context) {
 	output, err := h.usecases.RemoveSystemUserUsecase.Run(c, app.RemoveSystemUserInput{Actor: httpx.PrincipalOf(c), GroupID: c.Param("id"), SystemUserID: c.Param("system_user_id")})
+	if err == nil && output.Group == nil {
+		c.Status(http.StatusNoContent)
+		return
+	}
 	respond(c, output.Group, err)
 }
 
