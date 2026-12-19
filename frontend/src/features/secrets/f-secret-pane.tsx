@@ -29,7 +29,7 @@ function Loaded(props: { group: TGroup; secretId: string }) {
       group={group}
       onRegistered={(secret) => {
         refreshSecrets();
-        navigate(secretPath(secret));
+        navigate(secretPath(secret, group.id));
       }}
       onCancel={() => navigate(`/groups/${group.id}`)}
     />

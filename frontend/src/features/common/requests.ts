@@ -40,6 +40,10 @@ export function patchRequest<T, U>(url: string, data?: T) {
   return axios.patch<U>(url, data);
 }
 
+export function putRequest<T, U>(url: string, data?: T) {
+  return axios.put<U>(url, data);
+}
+
 export function deleteRequest<T = null>(url: string) {
   return axios.delete<T>(url);
 }

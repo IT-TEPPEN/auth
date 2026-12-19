@@ -10,9 +10,11 @@ export const mockRoles: MockRole[] = ["admin", "user", "anonymous", "unverified"
 export type MockResponse = { status: number; body?: unknown; text?: string; headers?: Record<string, string> };
 type Json = Record<string, unknown>;
 // A secret item as the API answers it; the recorded ones are narrower than what can be registered.
-type Secret = Omit<(typeof fixtures)["secrets"]["items"][number], "attributes" | "expires_at"> & {
+type Share = { group_id: string; expires_at: string | null; created_at: string };
+type Secret = Omit<(typeof fixtures)["secrets"]["items"][number], "attributes" | "expires_at" | "shares"> & {
   attributes: Record<string, string | undefined>;
   expires_at: string | null;
+  shares: Share[];
 };
 type Fixtures = Omit<typeof fixtures, "secrets"> & { secrets: { items: Secret[] } };
 type Handler = (req: { query: URLSearchParams; params: string[]; body: Json }) => MockResponse;
@@ -244,24 +246,26 @@ export class MockApi {
       const g = fx.groups.items.find((x) => x.id === groupId);
       return this.role === "admin" || (!!g && g[least].includes(Number(this.claims().id)));
     };
+    // The people of the groups it is shared with read it too, expired shares included (ADR-016 §7).
+    const readsSecret = (s: Secret) => inGroup(s.group_id, "members") || s.shares.some((x) => inGroup(x.group_id, "members"));
     const expired = (at: unknown) => at != null && new Date(String(at)) <= new Date();
-    // A change answers with the item after it.
-    const changeSecret = (id: string, least: "members" | "managers", change: (s: Secret) => MockResponse | null): MockResponse => {
+    const notAllowedToReplace = problem(403, "USE008", "この秘密を差し替える権限がありません。持ち主のグループのメンバーだけが差し替えられます。");
+    const notAllowedToChange = problem(403, "USE009", "この秘密の項目を変える権限がありません。持ち主のグループの管理者だけが、使い方の変更・停止・再開・削除をできます。");
+    // A change answers with the item after it; allowed tells who may make it.
+    const changeSecret = (id: string, allowed: (s: Secret) => boolean, notAllowed: MockResponse, change: (s: Secret) => MockResponse | null): MockResponse => {
       const s = fx.secrets.items.find((x) => x.id === id);
       if (!s) return problem(404, "USE001", "指定された秘密の項目はありません。");
-      if (!inGroup(s.group_id, least)) {
-        return least === "members"
-          ? problem(403, "USE008", "この秘密を差し替える権限がありません。持ち主のグループのメンバーだけが差し替えられます。")
-          : problem(403, "USE009", "この秘密の項目を変える権限がありません。持ち主のグループの管理者だけが、使い方の変更・停止・再開・削除をできます。");
-      }
+      if (!allowed(s)) return notAllowed;
       const draft = clone(s);
       const refused = change(draft);
       if (refused) return refused;
       Object.assign(s, draft);
       return ok(s);
     };
+    const byMembers = (s: Secret) => inGroup(s.group_id, "members");
+    const byManagers = (s: Secret) => inGroup(s.group_id, "managers");
     const setSecretStatus = (id: string, status: "active" | "suspended") =>
-      changeSecret(id, "managers", (s) => {
+      changeSecret(id, byManagers, notAllowedToChange, (s) => {
         if (s.status !== status) Object.assign(s, { status, updated_at: now() });
         return null;
       });
@@ -645,7 +649,7 @@ export class MockApi {
         const answer = changeGroup(id, () => null);
         if (answer.status === 403) return problem(403, "UGR004", "このグループを消す権限がありません。");
         if (answer.status !== 200) return answer;
-        if (fx.secrets.items.some((x) => x.group_id === id)) {
+        if (fx.secrets.items.some((x) => x.group_id === id || x.shares.some((y) => y.group_id === id))) {
           return problem(409, "UGR015", "秘密の項目か、ほかのグループから共有された項目が残っているグループは消せません。先に項目を削除し、共有を外してください。");
         }
         fx.groups.items = fx.groups.items.filter((x) => x.id !== id);
@@ -715,12 +719,13 @@ export class MockApi {
       // ---- secret items (ADR-016): no answer carries a secret ----
       ["GET", /^\/api\/v3\/secrets$/, secrets(({ query }) => {
         const groupId = query.get("group_id") ?? "";
-        return ok({ items: fx.secrets.items.filter((s) => (!groupId || s.group_id === groupId) && inGroup(s.group_id, "members")) });
+        const usableIn = (s: Secret, g: string) => s.group_id === g || s.shares.some((x) => x.group_id === g);
+        return ok({ items: fx.secrets.items.filter((s) => (groupId ? usableIn(s, groupId) && inGroup(groupId, "members") : readsSecret(s))) });
       })],
       ["GET", /^\/api\/v3\/secrets\/([^/]+)$/, secrets(({ params: [id] }) => {
         const s = fx.secrets.items.find((x) => x.id === id);
         if (!s) return problem(404, "USE001", "指定された秘密の項目はありません。");
-        if (!inGroup(s.group_id, "members")) return problem(403, "USE002", "この秘密の項目を見る権限がありません。");
+        if (!readsSecret(s)) return problem(403, "USE002", "この秘密の項目を見る権限がありません。");
         return ok(s);
       })],
       ["POST", /^\/api\/v3\/secrets$/, secrets(({ body }) => {
@@ -737,31 +742,56 @@ export class MockApi {
         if (expired(body.expires_at)) return problem(422, "USE006", "期限の過ぎた秘密は預けられません。");
         const s: Secret = { id: `secret-mock${++this.nextId}`, group_id: groupId, kind: "generic", name: String(body.name),
           tags: (body.tags ?? []) as string[], usage: String(body.usage), attributes: (body.attributes ?? {}) as Record<string, string>,
-          status: "active", version: 1, expires_at: (body.expires_at ?? null) as string | null, created_at: now(), updated_at: now() };
+          status: "active", version: 1, expires_at: (body.expires_at ?? null) as string | null, shares: [], created_at: now(), updated_at: now() };
         fx.secrets.items.push(s);
         return { ...ok(s, 201), headers: { Location: `/api/v3/secrets/${s.id}` } };
       })],
       ["POST", /^\/api\/v3\/secrets\/([^/]+)\/versions$/, secrets(({ params: [id], body }) =>
         inputProblem(fieldsErrors("secrets", (body.secrets ?? {}) as Json, true)) ??
-        changeSecret(id, "members", (s) => {
+        changeSecret(id, byMembers, notAllowedToReplace, (s) => {
           if (expired(body.expires_at)) return problem(422, "USE006", "期限の過ぎた秘密は預けられません。");
           Object.assign(s, { version: s.version + 1, expires_at: body.expires_at ?? null, updated_at: now() });
           return null;
         }))],
       ["PATCH", /^\/api\/v3\/secrets\/([^/]+)$/, secrets(({ params: [id], body }) =>
         inputProblem(usages.includes(String(body.usage)) ? [] : [notOneOf("usage")]) ??
-        changeSecret(id, "managers", (s) => {
+        changeSecret(id, byManagers, notAllowedToChange, (s) => {
           if (s.usage !== body.usage) Object.assign(s, { usage: String(body.usage), updated_at: now() });
           return null;
         }))],
       ["POST", /^\/api\/v3\/secrets\/([^/]+)\/suspend$/, secrets(({ params: [id] }) => setSecretStatus(id, "suspended"))],
       ["POST", /^\/api\/v3\/secrets\/([^/]+)\/resume$/, secrets(({ params: [id] }) => setSecretStatus(id, "active"))],
       ["DELETE", /^\/api\/v3\/secrets\/([^/]+)$/, secrets(({ params: [id] }) => {
-        const answer = changeSecret(id, "managers", () => null);
+        const answer = changeSecret(id, byManagers, notAllowedToChange, () => null);
         if (answer.status !== 200) return answer;
         fx.secrets.items = fx.secrets.items.filter((x) => x.id !== id);
         return noContent;
       })],
+      ["PUT", /^\/api\/v3\/secrets\/([^/]+)\/shares\/([^/]+)$/, secrets(({ params: [id, groupId], body }) =>
+        changeSecret(id, byManagers, problem(403, "USE012", "この秘密の項目を共有する権限がありません。持ち主のグループの管理者だけが共有できます。"), (s) => {
+          if (!fx.groups.items.some((g) => g.id === groupId)) return problem(404, "USE003", "指定されたグループはありません。");
+          if (groupId === s.group_id) return problem(422, "USE010", "持ち主のグループには共有できません。");
+          if (expired(body.expires_at)) return problem(422, "USE011", "期限の過ぎた共有はできません。");
+          const expiresAt = (body.expires_at ?? null) as string | null;
+          const share = s.shares.find((x) => x.group_id === groupId);
+          if (share?.expires_at === expiresAt) return null;
+          if (share) share.expires_at = expiresAt;
+          else s.shares.push({ group_id: groupId, expires_at: expiresAt, created_at: now() });
+          s.updated_at = now();
+          return null;
+        }))],
+      ["DELETE", /^\/api\/v3\/secrets\/([^/]+)\/shares\/([^/]+)$/, secrets(({ params: [id, groupId] }) =>
+        changeSecret(
+          id,
+          (s) => byManagers(s) || (s.shares.some((x) => x.group_id === groupId) && inGroup(groupId, "managers")),
+          problem(403, "USE014", "この共有を外す権限がありません。持ち主のグループか、共有されたグループの管理者だけが外せます。"),
+          (s) => {
+            if (!s.shares.some((x) => x.group_id === groupId)) return problem(404, "USE013", "この秘密の項目は、指定されたグループに共有されていません。");
+            s.shares = s.shares.filter((x) => x.group_id !== groupId);
+            s.updated_at = now();
+            return null;
+          }
+        ))],
 
       // ---- system users ----
       ["GET", /^\/api\/v2\/system-users$/, auth(() => ok(fx.systemUsers))],
