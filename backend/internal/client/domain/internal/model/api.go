@@ -12,10 +12,8 @@ import (
 var (
 	ErrAPINotFound = errors.New("API が見つかりません")
 	// ErrDuplicateAPIID: another API has the ID (two servers registered the auth app's own API at once).
-	ErrDuplicateAPIID      = errors.New("同じ ID の API があります")
-	ErrDuplicateIdentifier = errors.New("同じ識別子の API があります")
-	ErrNotSelfAPI          = errors.New("認証アプリ自身の API ではありません")
-	ErrMissingIdentifier   = errors.New("API の識別子がありません")
+	ErrDuplicateAPIID = errors.New("同じ ID の API があります")
+	ErrNotSelfAPI     = errors.New("認証アプリ自身の API ではありません")
 	// ErrAppHasAPI: an app has at most one API (ADR-026 §1).
 	ErrAppHasAPI = errors.New("このアプリには、もう API があります")
 	// ErrVersionConflict: the API changed after the version the change was based on.
@@ -27,15 +25,14 @@ var (
 
 // API is a receiver of tokens (ADR-010 §1.3): tokens for it carry its identifier as aud and some
 // of its scopes. It is a facet of an app, whose owners change it (ADR-026 §1); the auth app's own
-// API belongs to no app. Each API is its own aggregate; that an app has one API at most, and the
-// unique identifier, span APIs and are checked by the repository.
+// API belongs to no app. Each API is its own aggregate; that an app has one API at most spans APIs
+// and is checked by the repository.
 //
-//   - The identifier is issued from ISSUER_URL (ADR-026 §6). People do not change it.
+//   - The identifier is built from ISSUER_URL and the ID (ADR-026 §6). People do not change it.
 //   - The version goes up with every change.
 type API struct {
 	id          value.APIID
 	app         value.AppID // zero for the auth app's own API
-	identifier  value.Identifier
 	name        value.APIName
 	description value.Description
 	scopes      []value.Scope
@@ -45,8 +42,7 @@ type API struct {
 	events      []Event
 }
 
-// selfAPI is what the auth app's own API offers (ADR-010 §3); only its identifier depends on the
-// deployment.
+// selfAPI is what the auth app's own API offers (ADR-010 §3).
 var selfAPI = struct {
 	name        value.APIName
 	description value.Description
@@ -61,8 +57,8 @@ var selfAPI = struct {
 	},
 }
 
-// NewAPI is the API of an app, with its issued identifier.
-func NewAPI(id value.APIID, app value.AppID, identifier value.Identifier, values value.APIValues, by value.AccountID, now time.Time) (*API, error) {
+// NewAPI is the API of an app.
+func NewAPI(id value.APIID, app value.AppID, values value.APIValues, by value.AccountID, now time.Time) (*API, error) {
 	switch {
 	case id.IsZero():
 		return nil, value.ErrInvalidAPIID
@@ -70,35 +66,31 @@ func NewAPI(id value.APIID, app value.AppID, identifier value.Identifier, values
 		return nil, ErrDuplicateAPIID
 	case app.IsZero():
 		return nil, value.ErrInvalidAppID
-	case identifier.IsZero():
-		return nil, ErrMissingIdentifier
 	case by.IsZero():
 		return nil, value.ErrInvalidAccountID
 	}
 	a := &API{
-		id: id, app: app, identifier: identifier, name: values.Name, description: values.Description,
+		id: id, app: app, name: values.Name, description: values.Description,
 		scopes: slices.Clone(values.Scopes), version: 1, createdAt: now, updatedAt: now,
 	}
-	a.events = []Event{APIRegistered{By: by, API: id, App: app, Identifier: identifier, Scopes: slices.Clone(values.Scopes)}}
+	a.events = []Event{APIRegistered{By: by, API: id, App: app, Scopes: slices.Clone(values.Scopes)}}
 	return a, nil
 }
 
 // NewSelfAPI registers the auth app's own API.
-func NewSelfAPI(identifier value.Identifier, now time.Time) (*API, error) {
-	if identifier.IsZero() {
-		return nil, ErrMissingIdentifier
-	}
+func NewSelfAPI(now time.Time) *API {
 	a := &API{
-		id: value.SelfAPIID, identifier: identifier, name: selfAPI.name, description: selfAPI.description,
+		id: value.SelfAPIID, name: selfAPI.name, description: selfAPI.description,
 		scopes: slices.Clone(selfAPI.scopes), version: 1, createdAt: now, updatedAt: now,
 	}
-	a.events = []Event{SelfAPICreated{API: a.id, Identifier: identifier, Scopes: slices.Clone(a.scopes)}}
-	return a, nil
+	a.events = []Event{SelfAPICreated{API: a.id, Scopes: slices.Clone(a.scopes)}}
+	return a
 }
 
 // Change applies what an owner of the app changed, based on the version they read. identifier is the
-// one they sent, if any: it must be the current one, so that a whole API read before can be sent back.
-func (a *API) Change(by value.AccountID, version int64, identifier *string, change value.APIChange, now time.Time) error {
+// one they sent, if any: it must be the one built from issuer, so that a whole API read before can be
+// sent back.
+func (a *API) Change(by value.AccountID, version int64, identifier *string, issuer value.IssuerURL, change value.APIChange, now time.Time) error {
 	switch {
 	case by.IsZero():
 		return value.ErrInvalidAccountID
@@ -106,7 +98,7 @@ func (a *API) Change(by value.AccountID, version int64, identifier *string, chan
 		return ErrSelfAPIImmutable
 	case version != a.version:
 		return ErrVersionConflict
-	case identifier != nil && *identifier != a.identifier.String():
+	case identifier != nil && *identifier != a.Identifier(issuer).String():
 		return ErrIdentifierImmutable
 	}
 	changed := APIChanged{
@@ -134,25 +126,18 @@ func (a *API) Change(by value.AccountID, version int64, identifier *string, chan
 	return nil
 }
 
-// KeepSelf brings the auth app's own API in line with the deployment (identifier) and the code
-// (everything else).
-func (a *API) KeepSelf(identifier value.Identifier, now time.Time) error {
+// KeepSelf brings the auth app's own API in line with the code.
+func (a *API) KeepSelf(now time.Time) error {
 	if !a.IsSelf() {
 		return ErrNotSelfAPI
 	}
-	if identifier.IsZero() {
-		return ErrMissingIdentifier
-	}
-	if identifier == a.identifier && a.name == selfAPI.name && a.description == selfAPI.description &&
-		slices.Equal(a.scopes, selfAPI.scopes) {
+	if a.name == selfAPI.name && a.description == selfAPI.description && slices.Equal(a.scopes, selfAPI.scopes) {
 		return nil
 	}
 	a.events = append(a.events, SelfAPIChanged{
-		API:              a.id,
-		IdentifierBefore: a.identifier, IdentifierAfter: identifier,
-		ScopesBefore: slices.Clone(a.scopes), ScopesAfter: slices.Clone(selfAPI.scopes),
+		API: a.id, ScopesBefore: slices.Clone(a.scopes), ScopesAfter: slices.Clone(selfAPI.scopes),
 	})
-	a.identifier, a.name, a.description = identifier, selfAPI.name, selfAPI.description
+	a.name, a.description = selfAPI.name, selfAPI.description
 	a.scopes = slices.Clone(selfAPI.scopes)
 	a.version++
 	a.updatedAt = now
@@ -162,7 +147,6 @@ func (a *API) KeepSelf(identifier value.Identifier, now time.Time) error {
 type APISnapshot struct {
 	ID          value.APIID
 	App         value.AppID // zero for the auth app's own API
-	Identifier  value.Identifier
 	Name        value.APIName
 	Description value.Description
 	Scopes      []value.Scope
@@ -174,7 +158,7 @@ type APISnapshot struct {
 // Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
 func RestoreAPI(s APISnapshot) *API {
 	return &API{
-		id: s.ID, app: s.App, identifier: s.Identifier, name: s.Name, description: s.Description,
+		id: s.ID, app: s.App, name: s.Name, description: s.Description,
 		scopes: slices.Clone(s.Scopes), version: s.Version, createdAt: s.CreatedAt, updatedAt: s.UpdatedAt,
 	}
 }
@@ -184,7 +168,8 @@ func (a *API) ID() value.APIID { return a.id }
 // App is zero for the auth app's own API.
 func (a *API) App() value.AppID { return a.app }
 
-func (a *API) Identifier() value.Identifier { return a.identifier }
+// Identifier is the aud of the tokens for the API: issuer is ISSUER_URL.
+func (a *API) Identifier(issuer value.IssuerURL) value.Identifier { return issuer.APIIdentifier(a.id) }
 
 func (a *API) Name() value.APIName { return a.name }
 

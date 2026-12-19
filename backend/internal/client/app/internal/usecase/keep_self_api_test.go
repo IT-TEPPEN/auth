@@ -20,15 +20,7 @@ func (r *racingAPIs) Update(_ context.Context, _ domain.APIID, change func(*doma
 	if !r.created {
 		return domain.ErrAPINotFound
 	}
-	identifier, err := domain.NewIdentifier("https://auth.example/api", domain.HTTPSOnly)
-	if err != nil {
-		return err
-	}
-	api, err := domain.NewSelfAPI(identifier, time.Now())
-	if err != nil {
-		return err
-	}
-	return change(api)
+	return change(domain.NewSelfAPI(time.Now()))
 }
 
 func (r *racingAPIs) Create(context.Context, *domain.API) error {
@@ -38,8 +30,7 @@ func (r *racingAPIs) Create(context.Context, *domain.API) error {
 
 func TestKeepSelfAPIUpdatesWhatAnotherServerRegistered(t *testing.T) {
 	apis := &racingAPIs{}
-	err := NewKeepSelfAPIUsecase(KeepSelfAPIDeps{APIRepository: apis}).Run(context.Background(),
-		KeepSelfAPIInput{IssuerURL: "https://auth.example", Schemes: domain.HTTPSOnly})
+	err := NewKeepSelfAPIUsecase(KeepSelfAPIDeps{APIRepository: apis}).Run(context.Background())
 	if err != nil || apis.updates != 2 {
 		t.Errorf("err = %v, updates = %d", err, apis.updates)
 	}

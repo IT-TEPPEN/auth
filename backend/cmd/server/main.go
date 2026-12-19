@@ -32,6 +32,7 @@ import (
 	audithttp "github.com/IT-TEPPEN/auth/internal/audit/httpapi"
 	auditinfra "github.com/IT-TEPPEN/auth/internal/audit/infra"
 	clientapp "github.com/IT-TEPPEN/auth/internal/client/app"
+	clientdomain "github.com/IT-TEPPEN/auth/internal/client/domain"
 	clienthttp "github.com/IT-TEPPEN/auth/internal/client/httpapi"
 	clientinfra "github.com/IT-TEPPEN/auth/internal/client/infra"
 	grouphttp "github.com/IT-TEPPEN/auth/internal/group/httpapi"
@@ -206,20 +207,24 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		RotateSigningKeysUsecase: sessionapp.NewRotateSigningKeysUsecase(sessionapp.RotateSigningKeysDeps{SigningKeyRepository: signingKeys}),
 	}
 
+	issuerURL, err := clientdomain.NewIssuerURL(cfg.Token.IssuerURL, identifierSchemes(cfg))
+	if err != nil {
+		return nil, fmt.Errorf("ISSUER_URL から API の識別子を作れません: %w", err)
+	}
 	apis := clientinfra.NewPostgresAPIRepository(db, auditLog)
 	apps := clientinfra.NewPostgresAppRepository(db, auditLog)
-	keepSelfAPI(ctx, cfg, clientapp.NewKeepSelfAPIUsecase(clientapp.KeepSelfAPIDeps{APIRepository: apis}))
+	keepSelfAPI(ctx, clientapp.NewKeepSelfAPIUsecase(clientapp.KeepSelfAPIDeps{APIRepository: apis}))
 	apisHTTPUsecases := clienthttp.APIsUsecases{
 		ListAPIsUsecase:    clientapp.NewListAPIsUsecase(clientapp.ListAPIsDeps{APIRepository: apis}),
 		GetAPIUsecase:      clientapp.NewGetAPIUsecase(clientapp.GetAPIDeps{APIRepository: apis}),
 		RegisterAPIUsecase: clientapp.NewRegisterAPIUsecase(clientapp.RegisterAPIDeps{APIRepository: apis, AppRepository: apps}),
-		ChangeAPIUsecase:   clientapp.NewChangeAPIUsecase(clientapp.ChangeAPIDeps{APIRepository: apis, AppRepository: apps}),
+		ChangeAPIUsecase:   clientapp.NewChangeAPIUsecase(clientapp.ChangeAPIDeps{APIRepository: apis, AppRepository: apps, IssuerURL: issuerURL}),
 	}
 
 	return newRouter(cfg, services{
 		accountHTTPUsecases: accountUsecases.httpUsecases, sessionHTTPUsecases: sessionHTTPUsecases, organizationHTTPUsecases: organizationUsecases.httpUsecases, siteHTTPUsecases: newSiteUsecases(db, auditLog), systemUserHTTPUsecases: systemUserUsecases.httpUsecases,
 		auditHTTPUsecases: auditHTTPUsecases, auditLog: auditLog,
-		signingKeysHTTPUsecases: signingKeysHTTPUsecases, apisHTTPUsecases: apisHTTPUsecases,
+		signingKeysHTTPUsecases: signingKeysHTTPUsecases, apisHTTPUsecases: apisHTTPUsecases, issuerURL: issuerURL,
 		groupsHTTPUsecases: newGroupsUsecases(db, auditLog, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase},
 			systemUserManagers{getSystemUserUsecase: systemUserUsecases.httpUsecases.GetSystemUserUsecase}),
 		appsHTTPUsecases: newAppsUsecases(apps, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase}),
@@ -237,6 +242,7 @@ type services struct {
 	systemUserHTTPUsecases   systemuserhttp.Usecases
 	signingKeysHTTPUsecases  sessionhttp.SigningKeysUsecases
 	apisHTTPUsecases         clienthttp.APIsUsecases
+	issuerURL                clientdomain.IssuerURL
 	groupsHTTPUsecases       grouphttp.GroupsUsecases
 	appsHTTPUsecases         clienthttp.AppsUsecases
 }
@@ -260,7 +266,7 @@ func newRouter(cfg config.Config, s services) http.Handler {
 	v3 := api.Group("/v3")
 	auditHandler.RegisterV3(v3)
 	sessionhttp.NewSigningKeysHandler(s.signingKeysHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
-	clienthttp.NewAPIsHandler(s.apisHTTPUsecases, sessionHandler.RequireSignIn(), cfg.Token.IssuerURL, identifierSchemes(cfg)).RegisterV3(v3)
+	clienthttp.NewAPIsHandler(s.apisHTTPUsecases, sessionHandler.RequireSignIn(), s.issuerURL).RegisterV3(v3)
 	clienthttp.NewAppsHandler(s.appsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
 	if cfg.Secrets.Enabled {
 		grouphttp.NewGroupsHandler(s.groupsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)

@@ -23,14 +23,12 @@ type APIsUsecases struct {
 type APIsHandler struct {
 	usecases      APIsUsecases
 	requireSignIn gin.HandlerFunc
-	issuerURL     string
-	schemes       domain.Schemes
+	issuerURL     domain.IssuerURL
 }
 
-// issuerURL is ISSUER_URL (empty when not set), which identifiers are issued from; schemes is
-// domain.HTTPOrHTTPS where http URLs are allowed, else domain.HTTPSOnly.
-func NewAPIsHandler(usecases APIsUsecases, requireSignIn gin.HandlerFunc, issuerURL string, schemes domain.Schemes) *APIsHandler {
-	return &APIsHandler{usecases: usecases, requireSignIn: requireSignIn, issuerURL: issuerURL, schemes: schemes}
+// issuerURL is ISSUER_URL, which the identifiers in the bodies are built from.
+func NewAPIsHandler(usecases APIsUsecases, requireSignIn gin.HandlerFunc, issuerURL domain.IssuerURL) *APIsHandler {
+	return &APIsHandler{usecases: usecases, requireSignIn: requireSignIn, issuerURL: issuerURL}
 }
 
 func (h *APIsHandler) RegisterV3(v3 *gin.RouterGroup) {
@@ -49,7 +47,7 @@ func (h *APIsHandler) listAPIs(c *gin.Context) {
 	}
 	items := make([]gin.H, len(output.APIs))
 	for i, api := range output.APIs {
-		items[i] = apiBody(api)
+		items[i] = h.apiBody(api)
 	}
 	c.JSON(http.StatusOK, gin.H{"items": items})
 }
@@ -60,7 +58,7 @@ func (h *APIsHandler) getAPI(c *gin.Context) {
 		errmap.Write(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, apiBody(output.API))
+	c.JSON(http.StatusOK, h.apiBody(output.API))
 }
 
 func (h *APIsHandler) registerAPI(c *gin.Context) {
@@ -80,14 +78,14 @@ func (h *APIsHandler) registerAPI(c *gin.Context) {
 		return
 	}
 	output, err := h.usecases.RegisterAPIUsecase.Run(c, app.RegisterAPIInput{
-		Actor: httpx.PrincipalOf(c), AppID: appID, API: in, IssuerURL: h.issuerURL, Schemes: h.schemes,
+		Actor: httpx.PrincipalOf(c), AppID: appID, API: in,
 	})
 	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
 	c.Header("Location", httpx.V3Prefix+"/apis/"+output.API.ID().String())
-	c.JSON(http.StatusCreated, apiBody(output.API))
+	c.JSON(http.StatusCreated, h.apiBody(output.API))
 }
 
 // changeAPI changes only the fields sent; scopes replace all the scopes.
@@ -122,10 +120,10 @@ func (h *APIsHandler) changeAPI(c *gin.Context) {
 		errmap.Write(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, apiBody(output.API))
+	c.JSON(http.StatusOK, h.apiBody(output.API))
 }
 
-func apiBody(api *domain.API) gin.H {
+func (h *APIsHandler) apiBody(api *domain.API) gin.H {
 	scopes := make([]gin.H, 0)
 	for _, scope := range api.Scopes() {
 		scopes = append(scopes, gin.H{"name": scope.Name().String(), "description": scope.Description().String()})
@@ -137,7 +135,7 @@ func apiBody(api *domain.API) gin.H {
 	return gin.H{
 		"id":          api.ID().String(),
 		"app_id":      appID,
-		"identifier":  api.Identifier().String(),
+		"identifier":  api.Identifier(h.issuerURL).String(),
 		"name":        api.Name().String(),
 		"description": api.Description().String(),
 		"scopes":      scopes,

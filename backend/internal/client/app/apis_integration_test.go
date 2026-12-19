@@ -66,9 +66,9 @@ func newAPIs(t *testing.T) *apisFixture {
 	return f
 }
 
-func (f *apisFixture) keep(issuerURL string, schemes domain.Schemes) error {
+func (f *apisFixture) keep() error {
 	u := app.NewKeepSelfAPIUsecase(app.KeepSelfAPIDeps{APIRepository: f.apis, Now: func() time.Time { return f.now }})
-	return u.Run(context.Background(), app.KeepSelfAPIInput{IssuerURL: issuerURL, Schemes: schemes})
+	return u.Run(context.Background())
 }
 
 func (f *apisFixture) list(t *testing.T) []*domain.API {
@@ -91,14 +91,23 @@ func describe(api *domain.API) string {
 	for _, scope := range api.Scopes() {
 		scopes = append(scopes, scope.Name().String()+"="+scope.Description().String())
 	}
-	return fmt.Sprintf("%s %s v%d %s", api.ID(), api.Identifier(), api.Version(), strings.Join(scopes, ","))
+	return fmt.Sprintf("%s %s v%d %s", api.ID(), api.Identifier(issuerURL), api.Version(), strings.Join(scopes, ","))
 }
+
+// issuerURL is the ISSUER_URL of these tests.
+var issuerURL = func() domain.IssuerURL {
+	u, err := domain.NewIssuerURL(issuer, domain.HTTPSOnly)
+	if err != nil {
+		panic(err)
+	}
+	return u
+}()
 
 const selfScopes = "users:read=ユーザーの一覧と詳細を読む,organizations:read=組織とメンバーを読む,sites:read=サイトを読む"
 
 func TestKeepSelfAPIRegistersTheAuthAppsOwnAPI(t *testing.T) {
 	f := newAPIs(t)
-	if err := f.keep("https://auth.example", domain.HTTPSOnly); err != nil {
+	if err := f.keep(); err != nil {
 		t.Fatal(err)
 	}
 	apis := f.list(t)
@@ -111,14 +120,14 @@ func TestKeepSelfAPIRegistersTheAuthAppsOwnAPI(t *testing.T) {
 	}
 	created := f.events.events[0]
 	if created.Actor != audit.SystemActor || created.Action != "apis:create" || created.Target.ID != "api-selfauth" ||
-		created.Details["identifier"] != "https://auth.example/api" ||
+		created.Details["identifier"] != nil ||
 		!slices.Equal(created.Details["scopes"].([]string), []string{"users:read", "organizations:read", "sites:read"}) {
 		t.Errorf("event = %+v", created)
 	}
 
 	// Every start runs it again: nothing changes and nothing is recorded.
 	f.now = f.now.Add(time.Hour)
-	if err := f.keep("https://auth.example", domain.HTTPSOnly); err != nil {
+	if err := f.keep(); err != nil {
 		t.Fatal(err)
 	}
 	if apis := f.list(t); describe(apis[0]) != "api-selfauth https://auth.example/api v1 "+selfScopes || len(f.events.events) != 1 {
@@ -126,39 +135,10 @@ func TestKeepSelfAPIRegistersTheAuthAppsOwnAPI(t *testing.T) {
 	}
 }
 
-func TestKeepSelfAPIFollowsIssuerURL(t *testing.T) {
-	f := newAPIs(t)
-	if err := f.keep("https://auth.example", domain.HTTPSOnly); err != nil {
-		t.Fatal(err)
-	}
-	f.events.events = nil
-	f.now = f.now.Add(time.Hour)
-	if err := f.keep("https://new.example/auth", domain.HTTPSOnly); err != nil {
-		t.Fatal(err)
-	}
-	api, err := f.get("api-selfauth")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if describe(api) != "api-selfauth https://new.example/auth/api v2 "+selfScopes || !api.UpdatedAt().Equal(f.now) {
-		t.Errorf("api = %s, updated %v", describe(api), api.UpdatedAt())
-	}
-	if len(f.events.events) != 1 {
-		t.Fatalf("events = %+v", f.events.events)
-	}
-	updated := f.events.events[0]
-	before, after := updated.Details["before"].(map[string]any), updated.Details["after"].(map[string]any)
-	if updated.Actor != audit.SystemActor || updated.Action != "apis:update" || updated.Target.ID != "api-selfauth" ||
-		before["identifier"] != "https://auth.example/api" || after["identifier"] != "https://new.example/auth/api" ||
-		before["scopes"] != nil || after["scopes"] != nil {
-		t.Errorf("event = %+v", updated)
-	}
-}
-
 // A newer version may change the scopes in the code; the server that starts puts them in the table.
 func TestKeepSelfAPIFollowsTheCode(t *testing.T) {
 	f := newAPIs(t)
-	if err := f.keep("https://auth.example", domain.HTTPSOnly); err != nil {
+	if err := f.keep(); err != nil {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
@@ -172,7 +152,7 @@ func TestKeepSelfAPIFollowsTheCode(t *testing.T) {
 		}
 	}
 	f.events.events = nil
-	if err := f.keep("https://auth.example", domain.HTTPSOnly); err != nil {
+	if err := f.keep(); err != nil {
 		t.Fatal(err)
 	}
 	api, err := f.get("api-selfauth")
@@ -189,37 +169,12 @@ func TestKeepSelfAPIFollowsTheCode(t *testing.T) {
 	}
 }
 
-func TestKeepSelfAPIRefusals(t *testing.T) {
-	f := newAPIs(t)
-	var violation *domain.Violation
-	if err := f.keep("http://localhost:8000", domain.HTTPSOnly); !errors.As(err, &violation) || violation.Kind != domain.KindInvalidFormat {
-		t.Errorf("http outside development: %v", err)
-	}
-	if err := f.keep("http://localhost:8000", domain.HTTPOrHTTPS); err != nil {
-		t.Errorf("http in development: %v", err)
-	}
-
-	// Another API already has the identifier.
-	f = newAPIs(t)
-	ctx := context.Background()
-	if _, err := f.db.Q(ctx).Exec(ctx, `INSERT INTO apis (id, identifier, name, description, version, created_at, updated_at)
-		VALUES ('api-other001', 'https://auth.example/api', 'other', '', 1, now(), now())`); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.keep("https://auth.example", domain.HTTPSOnly); !errors.Is(err, domain.ErrDuplicateIdentifier) {
-		t.Errorf("duplicate identifier: %v", err)
-	}
-	if len(f.events.events) != 0 {
-		t.Errorf("events = %+v", f.events.events)
-	}
-}
-
 func TestGetAPI(t *testing.T) {
 	f := newAPIs(t)
 	if apis := f.list(t); len(apis) != 0 {
 		t.Errorf("before registering: %v", apis)
 	}
-	if err := f.keep("https://auth.example", domain.HTTPSOnly); err != nil {
+	if err := f.keep(); err != nil {
 		t.Fatal(err)
 	}
 	if api, err := f.get("api-selfauth"); err != nil || !api.IsSelf() {
@@ -253,7 +208,7 @@ func (f *apisFixture) newApp(t *testing.T, name string) string {
 
 func (f *apisFixture) register(actor principal.Principal, appID string, in domain.APIInput) (*domain.API, error) {
 	u := app.NewRegisterAPIUsecase(app.RegisterAPIDeps{APIRepository: f.apis, AppRepository: f.apps, Now: func() time.Time { return f.now }})
-	out, err := u.Run(context.Background(), app.RegisterAPIInput{Actor: actor, AppID: appID, API: in, IssuerURL: issuer, Schemes: domain.HTTPSOnly})
+	out, err := u.Run(context.Background(), app.RegisterAPIInput{Actor: actor, AppID: appID, API: in})
 	return out.API, err
 }
 
@@ -285,7 +240,7 @@ func TestOwnersRegisterTheirAppsAPI(t *testing.T) {
 	}
 	created := f.events.events[0]
 	if created.Actor != audit.UserActor(7) || created.Action != "apis:create" || created.Target.ID != id ||
-		created.Details["app_id"] != appID || created.Details["identifier"] != "https://auth.example/apis/"+id ||
+		created.Details["app_id"] != appID || created.Details["identifier"] != nil ||
 		!slices.Equal(created.Details["scopes"].([]string), []string{"orders:read", "orders:write"}) {
 		t.Errorf("event = %+v", created)
 	}
@@ -297,7 +252,7 @@ func TestOwnersRegisterTheirAppsAPI(t *testing.T) {
 
 func TestRegisterAPIRefusals(t *testing.T) {
 	f := newAPIs(t)
-	if err := f.keep(issuer, domain.HTTPSOnly); err != nil {
+	if err := f.keep(); err != nil {
 		t.Fatal(err)
 	}
 	appID := f.newApp(t, "注文")
@@ -325,17 +280,13 @@ func TestRegisterAPIRefusals(t *testing.T) {
 	if _, err := f.register(apiOwner, appID, domain.APIInput{Name: "二つ目"}); !errors.Is(err, domain.ErrAppHasAPI) {
 		t.Errorf("a second API: %v", err)
 	}
-	u := app.NewRegisterAPIUsecase(app.RegisterAPIDeps{APIRepository: f.apis, AppRepository: f.apps})
-	if _, err := u.Run(context.Background(), app.RegisterAPIInput{Actor: apiOwner, AppID: other, API: domain.APIInput{Name: "a"}, Schemes: domain.HTTPSOnly}); !errors.Is(err, app.ErrNoIssuerURL) {
-		t.Errorf("without ISSUER_URL: %v", err)
-	}
 	if apis := f.list(t); len(apis) != 2 || len(f.events.events) != 0 {
 		t.Errorf("apis = %d, events = %+v", len(apis), f.events.events)
 	}
 }
 
 func (f *apisFixture) change(actor principal.Principal, id string, version int64, identifier *string, change domain.APIChangeInput) (*domain.API, error) {
-	u := app.NewChangeAPIUsecase(app.ChangeAPIDeps{APIRepository: f.apis, AppRepository: f.apps, Now: func() time.Time { return f.now }})
+	u := app.NewChangeAPIUsecase(app.ChangeAPIDeps{APIRepository: f.apis, AppRepository: f.apps, IssuerURL: issuerURL, Now: func() time.Time { return f.now }})
 	out, err := u.Run(context.Background(), app.ChangeAPIInput{
 		Actor: actor, APIID: id, Version: version, Identifier: identifier, Change: change,
 	})
@@ -349,7 +300,7 @@ func TestChangeAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := orders.ID().String()
-	identifier := orders.Identifier().String()
+	identifier := orders.Identifier(issuerURL).String()
 	f.events.events = nil
 	f.now = f.now.Add(time.Hour)
 
@@ -402,7 +353,7 @@ func TestChangeAPI(t *testing.T) {
 
 func TestChangeAPIRefusals(t *testing.T) {
 	f := newAPIs(t)
-	if err := f.keep(issuer, domain.HTTPSOnly); err != nil {
+	if err := f.keep(); err != nil {
 		t.Fatal(err)
 	}
 	orders, err := f.register(apiOwner, f.newApp(t, "注文"), ordersAPI)

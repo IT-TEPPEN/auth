@@ -11,8 +11,8 @@ import (
 )
 
 // RegisterAPIUsecase: an owner of an app, or an administrator, makes the app's API (POST
-// /api/v3/apis, ADR-026 §1). The identifier is issued from ISSUER_URL (ADR-026 §6). Input errors
-// are answered before the permission, like the other use cases.
+// /api/v3/apis, ADR-026 §1). Input errors are answered before the permission, like the other use
+// cases.
 type RegisterAPIUsecase struct{ deps RegisterAPIDeps }
 
 type RegisterAPIDeps struct {
@@ -26,10 +26,6 @@ type RegisterAPIInput struct {
 	Actor principal.Principal
 	AppID string
 	API   domain.APIInput
-	// IssuerURL is ISSUER_URL; empty when it is not set.
-	IssuerURL string
-	// Schemes is domain.HTTPOrHTTPS where http URLs are allowed, else domain.HTTPSOnly.
-	Schemes domain.Schemes
 }
 
 type RegisterAPIOutput struct {
@@ -63,9 +59,6 @@ func (u *RegisterAPIUsecase) Run(ctx context.Context, in RegisterAPIInput) (_ Re
 	if !isOwnerOrAdmin(in.Actor, app) {
 		return RegisterAPIOutput{}, audit.DenyWith(ErrNotAllowedRegisterAPI, actionCreateAPI, nil, map[string]any{"app_id": appID.String()})
 	}
-	if in.IssuerURL == "" {
-		return RegisterAPIOutput{}, ErrNoIssuerURL
-	}
 	by, err := domain.NewAccountID(in.Actor.AccountID())
 	if err != nil {
 		return RegisterAPIOutput{}, err
@@ -74,11 +67,7 @@ func (u *RegisterAPIUsecase) Run(ctx context.Context, in RegisterAPIInput) (_ Re
 	if err != nil {
 		return RegisterAPIOutput{}, err
 	}
-	identifier, err := domain.APIIdentifier(in.IssuerURL, id, in.Schemes)
-	if err != nil {
-		return RegisterAPIOutput{}, err
-	}
-	api, err := domain.NewAPI(id, appID, identifier, values, by, u.deps.Now())
+	api, err := domain.NewAPI(id, appID, values, by, u.deps.Now())
 	if err != nil {
 		return RegisterAPIOutput{}, err
 	}

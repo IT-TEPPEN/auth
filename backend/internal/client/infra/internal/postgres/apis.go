@@ -41,7 +41,7 @@ func (r *PostgresAPIRepository) NextID(_ context.Context) (_ domain.APIID, err e
 }
 
 const selectAPIs = `
-	SELECT id, COALESCE(app_id, ''), identifier, name, description, version, created_at, updated_at,
+	SELECT id, COALESCE(app_id, ''), name, description, version, created_at, updated_at,
 	       COALESCE((SELECT json_agg(json_build_object('name', s.name, 'description', s.description) ORDER BY s.position)
 	                   FROM api_scopes s WHERE s.api_id = apis.id), '[]')
 	  FROM apis`
@@ -60,9 +60,9 @@ func (r *PostgresAPIRepository) Create(ctx context.Context, api *domain.API) (er
 	defer derrors.Wrap(&err, "client.PostgresAPIRepository.Create")
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
 		_, err := r.db.Q(ctx).Exec(ctx, `
-			INSERT INTO apis (id, app_id, identifier, name, description, version, created_at, updated_at)
-			VALUES ($1, NULLIF($2, ''), $3, $4, $5, $6, $7, $8)`,
-			api.ID().String(), api.App().String(), api.Identifier().String(), api.Name().String(), api.Description().String(),
+			INSERT INTO apis (id, app_id, name, description, version, created_at, updated_at)
+			VALUES ($1, NULLIF($2, ''), $3, $4, $5, $6, $7)`,
+			api.ID().String(), api.App().String(), api.Name().String(), api.Description().String(),
 			api.Version(), api.CreatedAt(), api.UpdatedAt())
 		if err := duplicate(err); err != nil {
 			return err
@@ -88,10 +88,9 @@ func (r *PostgresAPIRepository) Update(ctx context.Context, id domain.APIID, cha
 			return nil
 		}
 		_, err = r.db.Q(ctx).Exec(ctx, `
-			UPDATE apis SET identifier = $2, name = $3, description = $4, version = $5, updated_at = $6 WHERE id = $1`,
-			api.ID().String(), api.Identifier().String(), api.Name().String(), api.Description().String(),
-			api.Version(), api.UpdatedAt())
-		if err := duplicate(err); err != nil {
+			UPDATE apis SET name = $2, description = $3, version = $4, updated_at = $5 WHERE id = $1`,
+			api.ID().String(), api.Name().String(), api.Description().String(), api.Version(), api.UpdatedAt())
+		if err != nil {
 			return err
 		}
 		return r.write(ctx, api)
@@ -103,8 +102,6 @@ func duplicate(err error) error {
 	switch constraint, _ := database.UniqueViolation(err); constraint {
 	case "apis_pkey":
 		return domain.ErrDuplicateAPIID
-	case "apis_identifier_key":
-		return domain.ErrDuplicateIdentifier
 	case "apis_app_id_key":
 		return domain.ErrAppHasAPI
 	}
@@ -152,12 +149,12 @@ func (r *PostgresAPIRepository) query(ctx context.Context, sql string, args ...a
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (*domain.API, error) {
 		var (
-			id, app, identifier, name, description string
-			version                                int64
-			created, updated                       time.Time
-			scopeRows                              []scopeRow
+			id, app, name, description string
+			version                    int64
+			created, updated           time.Time
+			scopeRows                  []scopeRow
 		)
-		if err := row.Scan(&id, &app, &identifier, &name, &description, &version, &created, &updated, &scopeRows); err != nil {
+		if err := row.Scan(&id, &app, &name, &description, &version, &created, &updated, &scopeRows); err != nil {
 			return nil, err
 		}
 		scopes := make([]domain.Scope, len(scopeRows))
@@ -165,7 +162,7 @@ func (r *PostgresAPIRepository) query(ctx context.Context, sql string, args ...a
 			scopes[i] = domain.NewScope(domain.RestoreScopeName(scope.Name), domain.RestoreDescription(scope.Description))
 		}
 		return domain.RestoreAPI(domain.APISnapshot{
-			ID: domain.RestoreAPIID(id), App: domain.RestoreAppID(app), Identifier: domain.RestoreIdentifier(identifier), Name: domain.RestoreAPIName(name),
+			ID: domain.RestoreAPIID(id), App: domain.RestoreAppID(app), Name: domain.RestoreAPIName(name),
 			Description: domain.RestoreDescription(description), Scopes: scopes, Version: version,
 			CreatedAt: created, UpdatedAt: updated,
 		}), nil

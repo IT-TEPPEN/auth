@@ -15,10 +15,9 @@ type (
 	AppsUsecases = handler.AppsUsecases
 )
 
-// issuerURL is ISSUER_URL (empty when not set); schemes is domain.HTTPOrHTTPS where http URLs are
-// allowed, else domain.HTTPSOnly.
-func NewAPIsHandler(usecases APIsUsecases, requireSignIn gin.HandlerFunc, issuerURL string, schemes domain.Schemes) *APIsHandler {
-	return handler.NewAPIsHandler(usecases, requireSignIn, issuerURL, schemes)
+// issuerURL is ISSUER_URL, which the identifiers in the bodies are built from.
+func NewAPIsHandler(usecases APIsUsecases, requireSignIn gin.HandlerFunc, issuerURL domain.IssuerURL) *APIsHandler {
+	return handler.NewAPIsHandler(usecases, requireSignIn, issuerURL)
 }
 
 func NewAppsHandler(usecases AppsUsecases, requireSignIn gin.HandlerFunc) *AppsHandler {
