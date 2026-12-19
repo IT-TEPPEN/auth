@@ -9,8 +9,9 @@ import (
 )
 
 var (
-	ErrInvalidItemID  = errors.New("秘密の項目の ID が正しくありません")
-	ErrInvalidGroupID = errors.New("グループの ID が正しくありません")
+	ErrInvalidItemID    = errors.New("秘密の項目の ID が正しくありません")
+	ErrInvalidGroupID   = errors.New("グループの ID が正しくありません")
+	ErrInvalidAccountID = errors.New("アカウントの ID が正しくありません")
 )
 
 // ItemIDPrefix and ItemIDRandomLength give IDs of "secret-" and 8 letters or digits.
@@ -55,6 +56,20 @@ func RestoreGroupID(s string) GroupID { return GroupID{value: s} }
 func (id GroupID) String() string { return id.value }
 
 func (id GroupID) IsZero() bool { return id.value == "" }
+
+// AccountID refers to an account of the account context: the person who changes an item.
+type AccountID struct{ value int64 }
+
+func NewAccountID(v int64) (AccountID, error) {
+	if v <= 0 {
+		return AccountID{}, ErrInvalidAccountID
+	}
+	return AccountID{value: v}, nil
+}
+
+func (id AccountID) Int64() int64 { return id.value }
+
+func (id AccountID) IsZero() bool { return id.value <= 0 }
 
 func alphanumeric(s string) bool {
 	for _, r := range s {

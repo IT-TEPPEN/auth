@@ -1,0 +1,67 @@
+// Package errmap maps vault errors to their answers in the API: status, error code and message.
+// Error codes are written only here.
+package errmap
+
+import (
+	"errors"
+	"net/http"
+	"strconv"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/IT-TEPPEN/auth/internal/platform/httpx"
+	"github.com/IT-TEPPEN/auth/internal/vault/app"
+	"github.com/IT-TEPPEN/auth/internal/vault/domain"
+)
+
+var errorCodes = []httpx.ErrorCode{
+	{Err: domain.ErrItemNotFound, Status: http.StatusNotFound, Code: "USE001", Message: "指定された秘密の項目はありません。"},
+	{Err: app.ErrNotAllowedReadItem, Status: http.StatusForbidden, Code: "USE002", Message: "この秘密の項目を見る権限がありません。"},
+	{Err: app.ErrGroupNotFound, Status: http.StatusNotFound, Code: "USE003", Message: "指定されたグループはありません。"},
+	{Err: app.ErrNotAllowedRegisterItem, Status: http.StatusForbidden, Code: "USE004", Message: "このグループに秘密の項目を登録する権限がありません。グループのメンバーだけが登録できます。"},
+	{Err: domain.ErrDuplicateItemName, Status: http.StatusConflict, Code: "USE005", Message: "グループに同じ名前の秘密の項目があります。"},
+	{Err: domain.ErrAlreadyExpired, Status: http.StatusUnprocessableEntity, Code: "USE006", Message: "期限の過ぎた秘密は預けられません。"},
+}
+
+// Write responds 400 for input errors and 500 for unmapped errors.
+func Write(c *gin.Context, err error) {
+	var invalid *domain.ValidationError
+	if errors.As(err, &invalid) {
+		httpx.WriteInputErrors(c, inputErrors(invalid))
+		return
+	}
+	httpx.WriteError(c, err, errorCodes)
+}
+
+func inputErrors(invalid *domain.ValidationError) []httpx.InputError {
+	errs := make([]httpx.InputError, 0, len(invalid.Fields))
+	for _, field := range invalid.Fields {
+		e := httpx.InputError{In: "body", Field: field.Field}
+		switch field.Kind {
+		case domain.KindTooShort:
+			e.Code, e.Message = httpx.InputTooShort, "入力してください。"
+		case domain.KindTooLong:
+			e.Code, e.Message = httpx.InputTooLong, tooLong(field)
+		case domain.KindNotOneOf:
+			e.Code, e.Message = httpx.InputNotOneOf, "選べる値のどれかにしてください。"
+		case domain.KindDuplicate:
+			e.Code, e.Message = httpx.InputDuplicate, "同じ値が 2 回あります。"
+		default: // KindInvalidFormat
+			e.Code, e.Message = httpx.InputInvalidFormat, "形式が正しくありません。"
+		}
+		errs = append(errs, e)
+	}
+	return errs
+}
+
+// tooLong: the lists bound how many they hold; the secrets also bound their size.
+func tooLong(field domain.FieldViolation) string {
+	max := strconv.Itoa(field.Max)
+	switch {
+	case field.Field == "secrets" && field.Max == domain.SecretsMaxBytes:
+		return "秘密の値は、合わせて " + strconv.Itoa(field.Max>>10) + " KiB までにしてください。"
+	case field.Field == "tags", field.Field == "attributes", field.Field == "secrets":
+		return max + " 個までにしてください。"
+	}
+	return max + " 文字までにしてください。"
+}

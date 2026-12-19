@@ -1,0 +1,179 @@
+//go:build integration
+
+package app_test
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
+	"github.com/IT-TEPPEN/auth/internal/platform/database"
+	"github.com/IT-TEPPEN/auth/internal/platform/kms"
+	"github.com/IT-TEPPEN/auth/internal/platform/kms/local"
+	"github.com/IT-TEPPEN/auth/internal/platform/pgtest"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal/principaltest"
+	"github.com/IT-TEPPEN/auth/internal/vault/app"
+	"github.com/IT-TEPPEN/auth/internal/vault/domain"
+	"github.com/IT-TEPPEN/auth/internal/vault/infra"
+)
+
+var pg *pgtest.Server
+
+func TestMain(m *testing.M) {
+	ctx := context.Background()
+	var err error
+	if pg, err = pgtest.Start(ctx); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	code := m.Run()
+	pg.Stop(ctx)
+	os.Exit(code)
+}
+
+type auditEvents struct{ events []audit.Event }
+
+func (a *auditEvents) Record(_ context.Context, e audit.Event) error {
+	if err := e.Validate(); err != nil {
+		return err
+	}
+	a.events = append(a.events, e)
+	return nil
+}
+
+// groups is the group context as vault sees it: group → account → role.
+type groups map[string]map[int64]app.GroupRole
+
+func (g groups) RoleOf(_ context.Context, groupID string, accountID int64) (app.GroupRole, bool, error) {
+	people, found := g[groupID]
+	return people[accountID], found, nil
+}
+
+func (g groups) GroupsOf(_ context.Context, accountID int64) ([]string, error) {
+	var ids []string
+	for id, people := range g {
+		if people[accountID] != app.NotInGroup {
+			ids = append(ids, id)
+		}
+	}
+	return ids, nil
+}
+
+type itemsFixture struct {
+	events   *auditEvents
+	register *app.RegisterItemUsecase
+	list     *app.ListItemsUsecase
+	get      *app.GetItemUsecase
+}
+
+func newItems(t *testing.T, g groups) *itemsFixture {
+	t.Helper()
+	pool := pg.Connect(t, pg.NewDatabase(t))
+	if _, err := database.Migrate(context.Background(), pool); err != nil {
+		t.Fatal(err)
+	}
+	masterKey := make([]byte, kms.DataKeySize)
+	_, _ = rand.Read(masterKey)
+	keys, err := local.New(masterKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	envelope, err := kms.NewEnvelope(keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &itemsFixture{events: &auditEvents{}}
+	items := infra.NewPostgresItemRepository(database.NewDB(pool), envelope, f.events)
+	// Each registration a minute later: the lists are oldest first.
+	at := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	now := func() time.Time { at = at.Add(time.Minute); return at }
+	f.register = app.NewRegisterItemUsecase(app.RegisterItemDeps{ItemRepository: items, GroupPort: g, Now: now})
+	f.list = app.NewListItemsUsecase(app.ListItemsDeps{ItemRepository: items, GroupPort: g})
+	f.get = app.NewGetItemUsecase(app.GetItemDeps{ItemRepository: items, GroupPort: g})
+	return f
+}
+
+func input(group, name string) domain.ItemInput {
+	return domain.ItemInput{GroupID: group, Kind: "generic", Name: name, Usage: "system", Secrets: map[string]string{"token": "s3cret-value"}}
+}
+
+func (f *itemsFixture) names(t *testing.T, actor principal.Principal, group string) string {
+	t.Helper()
+	out, err := f.list.Run(context.Background(), app.ListItemsInput{Actor: actor, GroupID: group})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, item := range out.Items {
+		names = append(names, item.Name().String())
+	}
+	return fmt.Sprint(names)
+}
+
+func TestMembersRegisterAndSeeTheirGroupsItems(t *testing.T) {
+	ctx := context.Background()
+	f := newItems(t, groups{
+		"group-a": {1: app.Manager, 2: app.Member},
+		"group-b": {3: app.Manager},
+	})
+	member, other, admin := principaltest.User(2, false), principaltest.User(3, false), principaltest.User(9, true)
+
+	a, err := f.register.Run(ctx, app.RegisterItemInput{Actor: member, Item: input("group-a", "a1")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.register.Run(ctx, app.RegisterItemInput{Actor: other, Item: input("group-b", "b1")}); err != nil {
+		t.Fatal(err)
+	}
+	// Administrators register in any group that exists.
+	if _, err := f.register.Run(ctx, app.RegisterItemInput{Actor: admin, Item: input("group-b", "b2")}); err != nil {
+		t.Fatal(err)
+	}
+
+	var denial *audit.Denial
+	if _, err := f.register.Run(ctx, app.RegisterItemInput{Actor: other, Item: input("group-a", "x")}); !errors.Is(err, app.ErrNotAllowedRegisterItem) || !errors.As(err, &denial) || denial.Target.ID != "group-a" {
+		t.Errorf("outsider registers: %v", err)
+	}
+	if _, err := f.register.Run(ctx, app.RegisterItemInput{Actor: admin, Item: input("group-none", "x")}); !errors.Is(err, app.ErrGroupNotFound) {
+		t.Errorf("no group: %v", err)
+	}
+
+	for _, tc := range []struct {
+		actor principal.Principal
+		group string
+		want  string
+	}{
+		{member, "", "[a1]"}, {other, "", "[b1 b2]"}, {admin, "", "[a1 b1 b2]"},
+		{member, "group-b", "[]"}, {admin, "group-b", "[b1 b2]"},
+	} {
+		if got := f.names(t, tc.actor, tc.group); got != tc.want {
+			t.Errorf("%d lists %q: %s, want %s", tc.actor.AccountID(), tc.group, got, tc.want)
+		}
+	}
+
+	if out, err := f.get.Run(ctx, app.GetItemInput{Actor: member, ItemID: a.Item.ID().String()}); err != nil || out.Item.Name().String() != "a1" {
+		t.Errorf("member reads: %v", err)
+	}
+	if _, err := f.get.Run(ctx, app.GetItemInput{Actor: other, ItemID: a.Item.ID().String()}); !errors.Is(err, app.ErrNotAllowedReadItem) {
+		t.Errorf("outsider reads: %v", err)
+	}
+	if _, err := f.get.Run(ctx, app.GetItemInput{Actor: admin, ItemID: "secret-none0001"}); !errors.Is(err, domain.ErrItemNotFound) {
+		t.Errorf("missing item: %v", err)
+	}
+
+	created := f.events.events[0]
+	if created.Action != "secrets:create" || created.Actor != audit.UserActor(2) || created.Target.ID != a.Item.ID().String() ||
+		created.Details["group_id"] != "group-a" || len(f.events.events) != 3 {
+		t.Errorf("events = %+v", f.events.events)
+	}
+	if all := fmt.Sprintf("%+v", f.events.events); strings.Contains(all, "s3cret-value") {
+		t.Errorf("the secret is in %s", all)
+	}
+}

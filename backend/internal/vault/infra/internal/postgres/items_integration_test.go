@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/kms"
 	"github.com/IT-TEPPEN/auth/internal/platform/kms/local"
@@ -61,6 +62,16 @@ func newDB(t *testing.T) *database.DB {
 
 var now = time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)
 
+type auditEvents struct{ events []audit.Event }
+
+func (a *auditEvents) Record(_ context.Context, e audit.Event) error {
+	if err := e.Validate(); err != nil {
+		return err
+	}
+	a.events = append(a.events, e)
+	return nil
+}
+
 func newItem(t *testing.T, items *PostgresItemRepository, group, name string, secrets map[string]string) *domain.Item {
 	t.Helper()
 	expiresAt := now.Add(90 * 24 * time.Hour)
@@ -76,7 +87,11 @@ func newItem(t *testing.T, items *PostgresItemRepository, group, name string, se
 	if err != nil {
 		t.Fatal(err)
 	}
-	item, err := domain.NewItem(id, values, now)
+	by, err := domain.NewAccountID(7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	item, err := domain.NewItem(id, values, by, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +100,7 @@ func newItem(t *testing.T, items *PostgresItemRepository, group, name string, se
 
 func TestCreateFindAndOpen(t *testing.T) {
 	ctx := context.Background()
-	items := NewPostgresItemRepository(newDB(t), newEnvelope(t))
+	items := NewPostgresItemRepository(newDB(t), newEnvelope(t), &auditEvents{})
 	secrets := map[string]string{"password": "s3cret", "note": "<&>"}
 	item := newItem(t, items, "group-a", "本番 DB", secrets)
 	if err := items.Create(ctx, item); err != nil {
@@ -118,7 +133,7 @@ func TestCreateFindAndOpen(t *testing.T) {
 func TestTheSecretIsSealed(t *testing.T) {
 	ctx := context.Background()
 	db := newDB(t)
-	items := NewPostgresItemRepository(db, newEnvelope(t))
+	items := NewPostgresItemRepository(db, newEnvelope(t), &auditEvents{})
 	item := newItem(t, items, "group-a", "トークン", map[string]string{"token": "glpat-plain-value"})
 	if err := items.Create(ctx, item); err != nil {
 		t.Fatal(err)
@@ -132,7 +147,7 @@ func TestTheSecretIsSealed(t *testing.T) {
 	}
 
 	// Another master key (the signing keys' one) does not open it.
-	other := NewPostgresItemRepository(db, newEnvelope(t))
+	other := NewPostgresItemRepository(db, newEnvelope(t), &auditEvents{})
 	if _, err := other.OpenSecret(ctx, item.ID(), 1); !errors.Is(err, kms.ErrDecrypt) {
 		t.Errorf("opened with another master key: %v", err)
 	}
@@ -141,7 +156,7 @@ func TestTheSecretIsSealed(t *testing.T) {
 func TestASealedSecretMovedToAnotherItemDoesNotOpen(t *testing.T) {
 	ctx := context.Background()
 	db := newDB(t)
-	items := NewPostgresItemRepository(db, newEnvelope(t))
+	items := NewPostgresItemRepository(db, newEnvelope(t), &auditEvents{})
 	a := newItem(t, items, "group-a", "a", map[string]string{"token": "of a"})
 	b := newItem(t, items, "group-b", "b", map[string]string{"token": "of b"})
 	for _, item := range []*domain.Item{a, b} {
@@ -162,7 +177,7 @@ func TestASealedSecretMovedToAnotherItemDoesNotOpen(t *testing.T) {
 
 func TestDuplicateNameInAGroup(t *testing.T) {
 	ctx := context.Background()
-	items := NewPostgresItemRepository(newDB(t), newEnvelope(t))
+	items := NewPostgresItemRepository(newDB(t), newEnvelope(t), &auditEvents{})
 	secrets := map[string]string{"password": "x"}
 	if err := items.Create(ctx, newItem(t, items, "group-a", "同じ名前", secrets)); err != nil {
 		t.Fatal(err)
@@ -177,7 +192,7 @@ func TestDuplicateNameInAGroup(t *testing.T) {
 
 func TestNotFound(t *testing.T) {
 	ctx := context.Background()
-	items := NewPostgresItemRepository(newDB(t), newEnvelope(t))
+	items := NewPostgresItemRepository(newDB(t), newEnvelope(t), &auditEvents{})
 	missing := domain.RestoreItemID("secret-missing1")
 	if found, err := items.Find(ctx, missing); found != nil || err != nil {
 		t.Errorf("Find = %v, %v", found, err)
