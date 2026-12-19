@@ -28,6 +28,7 @@ var errorCodes = []httpx.ErrorCode{
 	{Err: app.ErrNotAllowedAddSystemUser, Status: http.StatusForbidden, Code: "UGR011", Message: "システムユーザーの管理者でないため、グループに入れられません。"},
 	{Err: app.ErrSystemUserNotFound, Status: http.StatusNotFound, Code: "UGR012", Message: "システムユーザーがいないか、削除されています。"},
 	{Err: domain.ErrSystemUserInAnotherGroup, Status: http.StatusConflict, Code: "UGR013", Message: "このシステムユーザーは、ほかのグループに入っています。システムユーザーが入れるグループは 1 つだけです。"},
+	{Err: app.ErrGroupHasItems, Status: http.StatusConflict, Code: "UGR015", Message: "秘密の項目が残っているグループは消せません。先に項目を削除してください。"},
 	{Err: domain.ErrSystemUserNotInGroup, Status: http.StatusNotFound, Code: "UGR014", Message: "このシステムユーザーは、グループに入っていません。"},
 }
 

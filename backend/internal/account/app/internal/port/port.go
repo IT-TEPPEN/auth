@@ -59,6 +59,9 @@ type ManagedGroupsPort interface {
 	// RemoveAccount takes the account out of every group, off its managers too, recorded as done by
 	// the actor, and returns the groups' IDs. The caller has asked SolelyManaged first.
 	RemoveAccount(ctx context.Context, actorID, accountID int64) ([]string, error)
+	// LeftWithoutManager tells that the actor forced the groups' only active manager out: what the
+	// groups own reacts (vault suspends their secret items, ADR-016 §4).
+	LeftWithoutManager(ctx context.Context, actorID int64, groupIDs []string) error
 }
 
 type GroupRef struct {

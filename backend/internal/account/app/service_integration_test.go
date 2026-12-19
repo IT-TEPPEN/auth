@@ -206,6 +206,8 @@ type managedGroups struct {
 	solely map[int64][]app.GroupRef
 	// removed lists the accounts taken out of every group.
 	removed []int64
+	// unmanaged lists the groups told they lost their only manager.
+	unmanaged []string
 }
 
 func (m *managedGroups) SolelyManaged(_ context.Context, accountID int64) ([]app.GroupRef, error) {
@@ -219,6 +221,13 @@ func (m *managedGroups) RemoveAccount(_ context.Context, _, accountID int64) ([]
 	defer m.mu.Unlock()
 	m.removed = append(m.removed, accountID)
 	return nil, nil
+}
+
+func (m *managedGroups) LeftWithoutManager(_ context.Context, _ int64, groupIDs []string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.unmanaged = append(m.unmanaged, groupIDs...)
+	return nil
 }
 
 // noOrganizations stands in for the organization context, which has no organizations.

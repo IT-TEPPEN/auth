@@ -22,6 +22,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/config"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/httpx"
+	"github.com/IT-TEPPEN/auth/internal/platform/kms"
 	"github.com/IT-TEPPEN/auth/internal/platform/logging"
 	"github.com/IT-TEPPEN/auth/internal/platform/mail"
 
@@ -154,11 +155,27 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	managed.setSystemUserActiveUsecase = systemUserUsecases.httpUsecases.SetSystemUserActiveUsecase
 	managed.deleteSystemUserWithAccessKeysUsecase = systemUserUsecases.deleteSystemUserWithAccessKeysUsecase
 	managed.removeManagerFromAllSystemUsersUsecase = systemUserUsecases.removeManagerFromAllSystemUsersUsecase
-	// Groups are asked whatever SECRETS_ENABLED says: groups made while it was on stay after it is off.
+	// Groups and their secret items are asked whatever SECRETS_ENABLED says: those made while it was on
+	// stay after it is off.
+	items := &secretItems{}
 	groupUsecases := newGroupsUsecases(db, auditLog, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase},
-		systemUserManagers{getSystemUserUsecase: systemUserUsecases.httpUsecases.GetSystemUserUsecase})
+		systemUserManagers{getSystemUserUsecase: systemUserUsecases.httpUsecases.GetSystemUserUsecase}, items)
 	managedGroups.listSolelyManagedGroupsUsecase = groupUsecases.listSolelyManagedGroupsUsecase
 	managedGroups.removeAccountFromAllGroupsUsecase = groupUsecases.removeAccountFromAllGroupsUsecase
+	// Without SECRETS_ENABLED, no secret is sealed or opened: the items are only read and suspended.
+	var secretsEnvelope *kms.Envelope
+	if cfg.Secrets.Enabled {
+		// config.Check makes sure the secrets have their own master key.
+		var err error
+		if secretsEnvelope, err = masterKeyEnvelope(ctx, cfg.Secrets.KMS); err != nil {
+			return nil, fmt.Errorf("秘密のマスター鍵（KMS）を用意できません: %w", err)
+		}
+	}
+	vaultUsecases := newVaultUsecases(db, secretsEnvelope, auditLog, groupRoles{
+		getGroupUsecase: groupUsecases.httpUsecases.GetGroupUsecase, listGroupsUsecase: groupUsecases.httpUsecases.ListGroupsUsecase,
+	})
+	items.hasGroupItemsUsecase = vaultUsecases.hasGroupItemsUsecase
+	managedGroups.suspendGroupItemsUsecase = vaultUsecases.suspendGroupItemsUsecase
 
 	tc := cfg.Token
 	temporaryTokens := sessioninfra.NewTemporaryTokens(db)
@@ -230,23 +247,11 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		ChangeAPIUsecase:   clientapp.NewChangeAPIUsecase(clientapp.ChangeAPIDeps{APIRepository: apis, AppRepository: apps, IssuerURL: issuerURL}),
 	}
 
-	var itemsHTTPUsecases vaulthttp.ItemsUsecases
-	if cfg.Secrets.Enabled {
-		// config.Check makes sure the secrets have their own master key.
-		secretsEnvelope, err := masterKeyEnvelope(ctx, cfg.Secrets.KMS)
-		if err != nil {
-			return nil, fmt.Errorf("秘密のマスター鍵（KMS）を用意できません: %w", err)
-		}
-		itemsHTTPUsecases = newItemsUsecases(db, secretsEnvelope, auditLog, groupRoles{
-			getGroupUsecase: groupUsecases.httpUsecases.GetGroupUsecase, listGroupsUsecase: groupUsecases.httpUsecases.ListGroupsUsecase,
-		})
-	}
-
 	return newRouter(cfg, services{
 		accountHTTPUsecases: accountUsecases.httpUsecases, sessionHTTPUsecases: sessionHTTPUsecases, organizationHTTPUsecases: organizationUsecases.httpUsecases, siteHTTPUsecases: newSiteUsecases(db, auditLog), systemUserHTTPUsecases: systemUserUsecases.httpUsecases,
 		auditHTTPUsecases: auditHTTPUsecases, auditLog: auditLog,
 		signingKeysHTTPUsecases: signingKeysHTTPUsecases, apisHTTPUsecases: apisHTTPUsecases, issuerURL: issuerURL,
-		groupsHTTPUsecases: groupUsecases.httpUsecases, itemsHTTPUsecases: itemsHTTPUsecases,
+		groupsHTTPUsecases: groupUsecases.httpUsecases, itemsHTTPUsecases: vaultUsecases.httpUsecases,
 		appsHTTPUsecases:   newAppsUsecases(apps, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase}),
 		grantsHTTPUsecases: newGrantsUsecases(clientinfra.NewPostgresGrantRepository(db, auditLog), apis, apps),
 	}), nil
