@@ -16,3 +16,6 @@ export type TNewGroup = {
   name: string;
   description: string;
 };
+
+// The body of PATCH /api/v3/groups/{id}.
+export type TGroupChange = TNewGroup & { version: number };
