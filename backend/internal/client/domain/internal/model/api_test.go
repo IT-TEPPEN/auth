@@ -112,7 +112,7 @@ func TestKeepSelfLeavesAnUnchangedAPI(t *testing.T) {
 }
 
 func TestKeepSelfFollowsTheCode(t *testing.T) {
-	old := []value.Scope{value.NewScope(value.RestoreScopeName("users:read"), value.RestoreDescription("古い説明"))}
+	old := []value.Scope{value.NewScope(value.RestoreScopeName("users:read"), value.RestoreDescription("古い説明"), value.AfterApproval)}
 	api := restoredSelf(t, APISnapshot{Scopes: old})
 	if err := api.KeepSelf(t1); err != nil {
 		t.Fatal(err)
@@ -126,7 +126,7 @@ func TestKeepSelfFollowsTheCode(t *testing.T) {
 	}
 
 	// A description alone is also kept.
-	described := []value.Scope{value.NewScope(value.RestoreScopeName("users:read"), value.RestoreDescription("古い説明"))}
+	described := []value.Scope{value.NewScope(value.RestoreScopeName("users:read"), value.RestoreDescription("古い説明"), value.AfterApproval)}
 	described = append(described, api.Scopes()[1:]...)
 	api = restoredSelf(t, APISnapshot{Scopes: described})
 	if err := api.KeepSelf(t1); err != nil || len(api.Events()) != 1 {

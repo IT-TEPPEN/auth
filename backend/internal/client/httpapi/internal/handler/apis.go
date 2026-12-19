@@ -72,7 +72,7 @@ func (h *APIsHandler) registerAPI(c *gin.Context) {
 		Description: body.String("description", false),
 	}
 	for _, scope := range body.Objects("scopes") {
-		in.Scopes = append(in.Scopes, domain.ScopeInput{Name: scope.String("name", true), Description: scope.String("description", false)})
+		in.Scopes = append(in.Scopes, domain.ScopeInput{Name: scope.String("name", true), Description: scope.String("description", false), GrantPolicy: scope.String("grant_policy", false)})
 	}
 	if body.Answered(c) {
 		return
@@ -108,7 +108,7 @@ func (h *APIsHandler) changeAPI(c *gin.Context) {
 	if body.Has("scopes") {
 		var scopes []domain.ScopeInput
 		for _, scope := range body.Objects("scopes") {
-			scopes = append(scopes, domain.ScopeInput{Name: scope.String("name", true), Description: scope.String("description", false)})
+			scopes = append(scopes, domain.ScopeInput{Name: scope.String("name", true), Description: scope.String("description", false), GrantPolicy: scope.String("grant_policy", false)})
 		}
 		in.Change.Scopes = &scopes
 	}
@@ -128,7 +128,7 @@ func (h *APIsHandler) apiBody(api *domain.API) gin.H {
 	for _, scope := range api.Scopes() {
 		scopes = append(scopes, gin.H{
 			"name": scope.Name().String(), "description": scope.Description().String(),
-			"approval_required": api.ApprovalRequired(scope.Name()),
+			"grant_policy": scope.GrantPolicy().String(),
 		})
 	}
 	var appID any // null for the auth app's own API

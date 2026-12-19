@@ -3,6 +3,7 @@ package value
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -22,10 +23,13 @@ func violations(err error) string {
 func TestValidateAPI(t *testing.T) {
 	values, err := ValidateAPI(APIInput{
 		Name: "注文", Description: "注文の API",
-		Scopes: []ScopeInput{{Name: "orders:read", Description: "読む"}, {Name: "orders:write"}},
+		Scopes: []ScopeInput{{Name: "orders:read", Description: "読む", GrantPolicy: "on_request"}, {Name: "orders:write"}},
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if got := OnRequestScopeNames(values.Scopes); !slices.Equal(got, []string{"orders:read"}) || values.Scopes[1].GrantPolicy() != AfterApproval {
+		t.Errorf("grant policies: on request %v, then %v", got, values.Scopes[1].GrantPolicy())
 	}
 	if values.Name.String() != "注文" || values.Description.String() != "注文の API" ||
 		strings.Join(ScopeNames(values.Scopes), ",") != "orders:read,orders:write" || values.Scopes[0].Description().String() != "読む" {
@@ -41,11 +45,11 @@ func TestValidateAPIReportsEveryViolation(t *testing.T) {
 		Name: "", Description: strings.Repeat("a", 201),
 		Scopes: []ScopeInput{
 			{Name: "orders:read"}, {Name: "Orders"}, {Name: "orders:read", Description: strings.Repeat("a", 201)},
-			{Name: strings.Repeat("a", 65)},
+			{Name: strings.Repeat("a", 65), GrantPolicy: "always"},
 		},
 	})
 	want := "name=too_short/1/0 description=too_long/0/200 scopes.1.name=invalid_format/0/0 " +
-		"scopes.2.name=duplicate/0/0 scopes.2.description=too_long/0/200 scopes.3.name=too_long/0/64"
+		"scopes.2.name=duplicate/0/0 scopes.2.description=too_long/0/200 scopes.3.name=too_long/0/64 scopes.3.grant_policy=invalid_format/0/0"
 	if got := violations(err); got != want {
 		t.Errorf("violations = %s\nwant %s", got, want)
 	}

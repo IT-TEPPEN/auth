@@ -329,7 +329,7 @@
       },
       "post": {
         "summary": "API のスコープを使いたいと申し込む",
-        "description": "アプリの持ち主と、管理者権限を持つユーザーができる（ADR-026 の 3）。API のアプリの持ち主が許すか断る。認証アプリ自身の API は管理者が許すか断る。ただし、許す人の要らないスコープ（approval_required が false。認証アプリ自身の API の sites:read・own-organization:read）は、申し込むと許される（監査ログに grants:approve、actor は system）。同じスコープと使い方の申し込みがあれば新しく作らず、断られたものは出し直し、申し込み中か許されたものはそのまま 200 で返す。新しく作ったら 201。入力の誤りは、権限より先に、まとめて 400（UCM001）。知らないアプリは 404（UCA001）、権限がなければ 403（UAG004）、知らない API は 404（UAP001）、API にないスコープは 404（UAG002）。アプリ自身の API は 409（UAG007）。監査ログに grants:request を残す。",
+        "description": "アプリの持ち主と、管理者権限を持つユーザーができる（ADR-026 の 3）。API のアプリの持ち主が許すか断る。認証アプリ自身の API は管理者が許すか断る。ただし、許し方（grant_policy）が on_request のスコープは、申し込むと許される（監査ログに grants:approve、actor は system）。同じスコープと使い方の申し込みがあれば新しく作らず、断られたものは出し直し、申し込み中か許されたものはそのまま 200 で返す。新しく作ったら 201。入力の誤りは、権限より先に、まとめて 400（UCM001）。知らないアプリは 404（UCA001）、権限がなければ 403（UAG004）、知らない API は 404（UAP001）、API にないスコープは 404（UAG002）。アプリ自身の API は 409（UAG007）。監査ログに grants:request を残す。",
         "operationId": "requestGrant",
         "tags": ["grants"],
         "parameters": [
@@ -971,16 +971,22 @@
         "required": ["name"],
         "properties": {
           "name": {"type": "string", "maxLength": 64, "pattern": "^[a-z][a-z0-9_.:-]*$", "description": "例：orders:read"},
-          "description": {"type": ["string", "null"], "maxLength": 200}
+          "description": {"type": ["string", "null"], "maxLength": 200},
+          "grant_policy": {"$ref": "#/components/schemas/GrantPolicy", "description": "なければ after_approval"}
         }
+      },
+      "GrantPolicy": {
+        "type": "string",
+        "enum": ["after_approval", "on_request"],
+        "description": "スコープの許し方（ADR-026 の 4）。after_approval は許してから使う（アプリの API は持ち主が、認証アプリ自身の API は管理者が許す）。on_request は申し込むと許す。変えても、今ある申し込みと許可は変わらない"
       },
       "Scope": {
         "type": "object",
-        "required": ["name", "description", "approval_required"],
+        "required": ["name", "description", "grant_policy"],
         "properties": {
           "name": {"type": "string", "description": "例：orders:read"},
           "description": {"type": "string", "description": "なければ空の文字列"},
-          "approval_required": {"type": "boolean", "description": "アプリに使わせるのに、誰かが許すか（ADR-026 の 3）。アプリの API は持ち主が、認証アプリ自身の API は管理者が許す。false のスコープは、申し込むと許される（送るときは要らない）"}
+          "grant_policy": {"$ref": "#/components/schemas/GrantPolicy"}
         }
       },
       "AppList": {

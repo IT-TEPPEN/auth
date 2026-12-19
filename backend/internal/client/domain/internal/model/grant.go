@@ -58,7 +58,9 @@ func NewGrant(id value.GrantID, app value.AppID, api *API, request value.GrantRe
 		return nil, value.ErrInvalidAccountID
 	case api.App() == app:
 		return nil, ErrOwnAPI
-	case !slices.ContainsFunc(api.Scopes(), func(s value.Scope) bool { return s.Name() == request.Scope }):
+	}
+	scope, ok := api.Scope(request.Scope)
+	if !ok {
 		return nil, ErrNoSuchScope
 	}
 	g := &Grant{
@@ -66,12 +68,12 @@ func NewGrant(id value.GrantID, app value.AppID, api *API, request value.GrantRe
 		status: value.Requested, requestedBy: by, requestedAt: now,
 	}
 	g.events = []Event{GrantRequested{By: by, Grant: g.facts()}}
-	g.approveOnRequest(api, now)
+	g.approveOnRequest(scope, now)
 	return g, nil
 }
 
-func (g *Grant) approveOnRequest(api *API, now time.Time) {
-	if api.ApprovalRequired(g.scope) {
+func (g *Grant) approveOnRequest(scope value.Scope, now time.Time) {
+	if scope.GrantPolicy() != value.OnRequest {
 		return
 	}
 	g.status, g.decidedBy, g.decidedAt = value.Approved, value.AccountID{}, now
@@ -110,10 +112,14 @@ func (g *Grant) RequestAgain(api *API, by value.AccountID, now time.Time) error 
 	case g.status != value.Rejected:
 		return nil
 	}
+	scope, ok := api.Scope(g.scope)
+	if !ok { // the scopes' foreign key keeps the scope while it has grants
+		return ErrNoSuchScope
+	}
 	g.status, g.requestedBy, g.requestedAt = value.Requested, by, now
 	g.decidedBy, g.decidedAt = value.AccountID{}, time.Time{}
 	g.events = append(g.events, GrantRequested{By: by, Grant: g.facts()})
-	g.approveOnRequest(api, now)
+	g.approveOnRequest(scope, now)
 	return nil
 }
 

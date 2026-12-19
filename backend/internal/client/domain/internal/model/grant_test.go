@@ -113,34 +113,47 @@ func TestRejectAndRequestAgain(t *testing.T) {
 	}
 }
 
-// The auth app's own API approves the scopes in a person's own range as they are asked for
-// (ADR-026 §3); an administrator approves the rest.
-func TestTheAuthAppsOwnAPIApprovesSomeScopesOnRequest(t *testing.T) {
-	self, by := NewSelfAPI(t0), mustAccount(t, 5)
-	for scope, approved := range map[string]bool{"sites:read": true, "own-organization:read": true, "users:read": false, "organizations:read": false} {
-		r, err := value.ValidateGrant(value.GrantInput{APIID: "api-selfauth", Scope: scope, Mode: "system_user"})
+// A scope whose grant policy is on_request is approved as it is asked for (ADR-026 §4),
+// whichever app's API it belongs to.
+func TestAnOnRequestScopeIsApprovedAsItIsAskedFor(t *testing.T) {
+	values, err := value.ValidateAPI(value.APIInput{
+		Name: "注文", Description: "説明",
+		Scopes: []value.ScopeInput{{Name: "orders:read", GrantPolicy: "on_request"}, {Name: "orders:write"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	orders, err := NewAPI(value.RestoreAPIID("api-orders01"), value.RestoreAppID("app-orders01"), values, mustAccount(t, 7), t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	by := mustAccount(t, 5)
+	for _, c := range []struct {
+		api      *API
+		scope    string
+		approved bool
+	}{
+		{orders, "orders:read", true}, {orders, "orders:write", false},
+		{NewSelfAPI(t0), "sites:read", true}, {NewSelfAPI(t0), "own-organization:read", true},
+		{NewSelfAPI(t0), "users:read", false}, {NewSelfAPI(t0), "organizations:read", false},
+	} {
+		r, err := value.ValidateGrant(value.GrantInput{APIID: c.api.ID().String(), Scope: c.scope, Mode: "system_user"})
 		if err != nil {
 			t.Fatal(err)
 		}
-		g, err := NewGrant(value.RestoreGrantID("grant-a1"), expenses, self, r, by, t0)
+		g, err := NewGrant(value.RestoreGrantID("grant-a1"), expenses, c.api, r, by, t0)
 		if err != nil {
 			t.Fatal(err)
 		}
-		facts := GrantFacts{ID: g.ID(), App: expenses, API: self.ID(), Scope: r.Scope, Mode: value.SystemUser}
+		facts := GrantFacts{ID: g.ID(), App: expenses, API: c.api.ID(), Scope: r.Scope, Mode: value.SystemUser}
 		want := []Event{GrantRequested{By: by, Grant: facts}}
 		wantStatus := value.Requested
-		if approved {
+		if c.approved {
 			want, wantStatus = append(want, GrantApprovedOnRequest{Grant: facts}), value.Approved
 		}
-		if g.Status() != wantStatus || !g.DecidedBy().IsZero() || (g.DecidedAt() == t0) != approved || !slices.Equal(g.Events(), want) {
-			t.Errorf("%s: %+v", scope, g)
+		if g.Status() != wantStatus || !g.DecidedBy().IsZero() || (g.DecidedAt() == t0) != c.approved || !slices.Equal(g.Events(), want) {
+			t.Errorf("%s: %+v", c.scope, g)
 		}
-		if self.ApprovalRequired(r.Scope) == approved {
-			t.Errorf("%s: approval required = %v", scope, !approved)
-		}
-	}
-	if !registered(t).ApprovalRequired(value.RestoreScopeName("sites:read")) {
-		t.Error("an app's API needs its owners")
 	}
 }
 

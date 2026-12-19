@@ -29,9 +29,9 @@ type apiBody struct {
 	AppID      *string `json:"app_id"`
 	Identifier string  `json:"identifier"`
 	Scopes     []struct {
-		Name             string `json:"name"`
-		Description      string `json:"description"`
-		ApprovalRequired bool   `json:"approval_required"`
+		Name        string `json:"name"`
+		Description string `json:"description"`
+		GrantPolicy string `json:"grant_policy"`
 	} `json:"scopes"`
 	BuiltIn bool  `json:"built_in"`
 	Version int64 `json:"version"`
@@ -72,12 +72,14 @@ func TestSignedInUsersReadTheAuthAppsOwnAPI(t *testing.T) {
 	if got.String() != want {
 		t.Errorf("api = %s", got)
 	}
-	approval := map[string]bool{}
+	policies := map[string]string{}
 	for _, scope := range got.Scopes {
-		approval[scope.Name] = scope.ApprovalRequired
+		policies[scope.Name] = scope.GrantPolicy
 	}
-	if want := map[string]bool{"users:read": true, "organizations:read": true, "sites:read": false, "own-organization:read": false}; !maps.Equal(approval, want) {
-		t.Errorf("approval required = %v", approval)
+	if want := map[string]string{
+		"users:read": "after_approval", "organizations:read": "after_approval", "sites:read": "on_request", "own-organization:read": "on_request",
+	}; !maps.Equal(policies, want) {
+		t.Errorf("grant policies = %v", policies)
 	}
 	for path, want := range map[string]struct {
 		status int
@@ -173,9 +175,10 @@ func TestOwnersMakeAndChangeTheirAppsAPI(t *testing.T) {
 	expect(other, "POST", "/api/v3/apis", orders, http.StatusForbidden, `"code":"UAP002"`)
 	expect(owner, "POST", "/api/v3/apis", map[string]any{"name": "a"}, http.StatusBadRequest, `{"in":"body","field":"app_id","code":"missing"`)
 	expect(owner, "POST", "/api/v3/apis", map[string]any{"app_id": appID, "name": "", "scopes": []any{
-		map[string]any{"name": "Orders"}, map[string]any{"name": "a"}, map[string]any{"name": "a"},
+		map[string]any{"name": "Orders"}, map[string]any{"name": "a"}, map[string]any{"name": "a"}, map[string]any{"name": "b", "grant_policy": "always"},
 	}}, http.StatusBadRequest, `{"in":"body","field":"name","code":"too_short"`,
-		`{"in":"body","field":"scopes.0.name","code":"invalid_format"`, `{"in":"body","field":"scopes.2.name","code":"duplicate"`)
+		`{"in":"body","field":"scopes.0.name","code":"invalid_format"`, `{"in":"body","field":"scopes.2.name","code":"duplicate"`,
+		`{"in":"body","field":"scopes.3.grant_policy","code":"invalid_format","message":"after_approval か on_request にしてください。"`)
 	expect(owner, "POST", "/api/v3/apis", map[string]any{"app_id": "app-unknown1", "name": "a"}, http.StatusNotFound, `"code":"UCA001"`)
 
 	req, _ := http.NewRequest("POST", owner.base+"/api/v3/apis", strings.NewReader(`{"app_id":"`+appID+`","name":"注文","scopes":[{"name":"orders:read","description":"読む"}]}`))
@@ -207,9 +210,10 @@ func TestOwnersMakeAndChangeTheirAppsAPI(t *testing.T) {
 	expect(owner, "PATCH", path, map[string]any{"version": 1, "identifier": "http://other.localhost"}, http.StatusConflict, `"code":"UAP006"`)
 	changed := readJSON[apiBody](t, expect(owner, "PATCH", path, map[string]any{
 		"version": 1, "identifier": registered.Identifier, "name": "受注",
-		"scopes": []any{map[string]any{"name": "orders:read"}, map[string]any{"name": "orders:write", "description": "書く"}},
+		"scopes": []any{map[string]any{"name": "orders:read"}, map[string]any{"name": "orders:write", "description": "書く", "grant_policy": "on_request"}},
 	}, http.StatusOK))
-	if changed.String() != registered.ID+" "+registered.Identifier+" orders:read,orders:write" || changed.Version != 2 {
+	if changed.String() != registered.ID+" "+registered.Identifier+" orders:read,orders:write" || changed.Version != 2 ||
+		changed.Scopes[0].GrantPolicy != "after_approval" || changed.Scopes[1].GrantPolicy != "on_request" {
 		t.Errorf("changed = %+v", changed)
 	}
 	expect(owner, "PATCH", path, rename, http.StatusConflict, `"code":"UAP005"`)

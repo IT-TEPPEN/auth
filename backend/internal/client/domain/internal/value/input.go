@@ -39,6 +39,7 @@ type APIInput struct {
 type ScopeInput struct {
 	Name        string
 	Description string
+	GrantPolicy string // after_approval if empty
 }
 
 // APIValues are the checked values of an APIInput.
@@ -82,7 +83,9 @@ func validateScopes(v *Violations, in []ScopeInput) []Scope {
 		seen[scope.Name] = true
 		description, descriptionErr := NewDescription(scope.Description)
 		v.Add(field+".description", descriptionErr)
-		scopes = append(scopes, NewScope(name, description))
+		policy, policyErr := NewGrantPolicy(scope.GrantPolicy)
+		v.Add(field+".grant_policy", policyErr)
+		scopes = append(scopes, NewScope(name, description, policy))
 	}
 	return scopes
 }

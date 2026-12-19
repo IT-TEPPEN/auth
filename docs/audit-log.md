@@ -83,8 +83,8 @@
 
 | 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
 | --- | --- | --- | --- | --- |
-| `apis:create` | アプリの API（トークンの受け手）を作った（ADR-026 の 1）。起動のときに認証アプリ自身の API を登録したときも（actor は `system`。ADR-025 の 4） | 管理者かアプリの持ち主、`system` | `not_allowed` | `app_id`（認証アプリ自身の API にはない）・`scopes`（スコープの名前）。識別子は ID と `ISSUER_URL` から決まるので残さない |
-| `apis:update` | API を変えた（何も変わらなければ残さない）。`target_id` は変えた API。起動のときに認証アプリ自身の API をコードに合わせたときも（actor は `system`） | 管理者かアプリの持ち主、`system` | `not_allowed` | `before`・`after`（変わった項目だけ）。人：`name`・`description`・`scopes`（スコープの名前。説明だけの変更は残さない）。`system`：`scopes` |
+| `apis:create` | アプリの API（トークンの受け手）を作った（ADR-026 の 1）。起動のときに認証アプリ自身の API を登録したときも（actor は `system`。ADR-025 の 4） | 管理者かアプリの持ち主、`system` | `not_allowed` | `app_id`（認証アプリ自身の API にはない）・`scopes`（スコープの名前）・`on_request_scopes`（許し方が `on_request` のスコープの名前）。識別子は ID と `ISSUER_URL` から決まるので残さない |
+| `apis:update` | API を変えた（何も変わらなければ残さない）。`target_id` は変えた API。起動のときに認証アプリ自身の API をコードに合わせたときも（actor は `system`） | 管理者かアプリの持ち主、`system` | `not_allowed` | `before`・`after`（変わった項目だけ）。人：`name`・`description`・`scopes`（スコープの名前。説明だけの変更は残さない）・`on_request_scopes`。`system`：`scopes`・`on_request_scopes` |
 
 ## アプリ（`apps:`）
 
@@ -104,7 +104,7 @@
 | 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
 | --- | --- | --- | --- | --- |
 | `grants:request` | アプリの持ち主が、API のスコープを使いたいと申し込んだ。断られた申し込みを出し直したときも（申し込み中か許されたものは何も変わらないので残さない） | 管理者かアプリの持ち主 | `not_allowed` | `app_id`・`api_id`・`scope`・`mode`（`delegated`：人の代わりに使う、`system_user`：システムユーザーで使う） |
-| `grants:approve`・`grants:reject` | 申し込みを許した・断った（変わったときだけ）。許す人の要らないスコープ（認証アプリ自身の API の `sites:read`・`own-organization:read`）は、申し込むとすぐ許し、`grants:request` に続けて `grants:approve` を残す（actor は `system`） | 管理者か API のアプリの持ち主（認証アプリ自身の API は管理者だけ）、`system` | `not_allowed` | `app_id`・`api_id`・`scope`・`mode` |
+| `grants:approve`・`grants:reject` | 申し込みを許した・断った（変わったときだけ）。許し方が `on_request` のスコープは、申し込むとすぐ許し、`grants:request` に続けて `grants:approve` を残す（actor は `system`） | 管理者か API のアプリの持ち主（認証アプリ自身の API は管理者だけ）、`system` | `not_allowed` | `app_id`・`api_id`・`scope`・`mode` |
 | `grants:revoke` | 許可か申し込みを取り消した。許可はなくなり、ここが最後の記録になる | 許す・断るができる人か、使う側のアプリの持ち主 | `not_allowed` | `app_id`・`api_id`・`scope`・`mode`・`status`（取り消す前） |
 | `grants:read` | アプリか API の許可の一覧を見ようとした（断ったときだけ残す） | 本人 | `not_allowed` | |
 
