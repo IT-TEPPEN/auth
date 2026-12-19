@@ -42,9 +42,10 @@ test("an owner makes an app and its API on the screen, with the identifier the s
   const apiForm = page.getByRole("form", { name: "API の作成" });
   await apiForm.getByRole("button", { name: "スコープを足す" }).click();
   await apiForm.getByLabel("スコープ 1 の名前").fill("read");
+  await apiForm.getByLabel("スコープ 1 の許し方").selectOption({ label: "申し込むと許す" });
   await apiForm.getByRole("button", { name: "作成する" }).click();
 
-  await expect(api.getByRole("table", { name: "スコープ" })).toContainText("read");
+  await expect(api.getByRole("table", { name: "スコープ" }).getByRole("row", { name: "read 申し込むと許す" })).toBeVisible();
   const listed = await page.request.get("/api/v3/apis");
   const made = (await listed.json()).items.find((a: { name: string }) => a.name === name);
   expect(made.identifier).toBe(`http://localhost:8000/apis/${made.id}`);
@@ -67,10 +68,10 @@ test("an app asks to use the auth app's API and the admin approves it on the adm
   await using.getByLabel("申し込むスコープ").selectOption("users:read");
   await using.getByRole("button", { name: "申し込む" }).click();
   await expect(using.getByRole("row", { name: /users:read/ })).toContainText("申し込み中");
-  // A scope in the person's own range needs no approval.
+  // The auth app approves a scope in the person's own range on request.
   await using.getByLabel("申し込むスコープ").selectOption("own-organization:read");
   await using.getByRole("button", { name: "申し込む" }).click();
-  await expect(using.getByRole("row", { name: /own-organization:read/ })).toContainText("許可");
+  await expect(using.getByRole("row", { name: /own-organization:read/ })).toContainText("許可（申し込むと許す）");
 
   await page.goto("/admin/apps");
   const requests = page.getByRole("region", { name: "認証アプリ自身の API の申し込み" });

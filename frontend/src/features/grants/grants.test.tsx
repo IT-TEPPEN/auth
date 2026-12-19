@@ -54,7 +54,7 @@ describe("grants", () => {
     ).toEqual(["delegated", "system_user"]);
   });
 
-  it("gets a scope that needs no approval as it asks, and says so before", async () => {
+  it("gets an on_request scope as it asks, and says so before", async () => {
     const user = userEvent.setup();
     const { api } = renderApp("/apps/app-a1b2c3d4", "user");
 
@@ -62,13 +62,13 @@ describe("grants", () => {
     await user.selectOptions(within(using).getByLabelText("申し込む API"), "認証アプリ（認証アプリ自身）");
     const scopes = within(using).getByLabelText("申し込むスコープ");
     expect(
-      within(scopes).getByRole("option", { name: "own-organization:read：自分の所属組織と、そのメンバーを読む（申し込むと許される）" }),
+      within(scopes).getByRole("option", { name: "own-organization:read：自分の所属組織と、そのメンバーを読む（申し込むと許す）" }),
     ).toBeTruthy();
     expect(within(scopes).getByRole("option", { name: "users:read：ユーザーの一覧と詳細を読む（管理者が許す）" })).toBeTruthy();
     await user.selectOptions(scopes, "own-organization:read");
     await user.click(within(using).getByRole("button", { name: "申し込む" }));
 
-    await waitFor(async () => expect((await row("使う API", /own-organization:read/)).textContent).toContain("許可"));
+    await waitFor(async () => expect((await row("使う API", /own-organization:read/)).textContent).toContain("許可（申し込むと許す）"));
     const made = grantsOf(api, "/apps/app-a1b2c3d4").find((g) => g.scope === "own-organization:read") as Grant & {
       decided_by: number | null;
     };
@@ -76,15 +76,28 @@ describe("grants", () => {
     expect(made.decided_by).toBeNull();
   });
 
-  it("names the owners as the approvers of another app's API", async () => {
+  it("names the owners as the approvers of another app's API, by the grant policy its owners chose", async () => {
     const user = userEvent.setup();
-    renderApp("/apps/app-mockMon01", "admin");
+    const { api } = renderApp("/apps/app-mockMon01", "admin");
 
     const using = await region("使う API");
     await user.selectOptions(within(using).getByLabelText("申し込む API"), "社内 Wiki");
-    expect(
-      within(within(using).getByLabelText("申し込むスコープ")).getByRole("option", { name: "pages:read：ページを読む（持ち主が許す）" }),
-    ).toBeTruthy();
+    const scopes = within(using).getByLabelText("申し込むスコープ");
+    expect(within(scopes).getByRole("option", { name: "pages:write：ページを書く（持ち主が許す）" })).toBeTruthy();
+    expect(within(scopes).getByRole("option", { name: "pages:read：ページを読む（申し込むと許す）" })).toBeTruthy();
+    await user.selectOptions(scopes, "pages:write");
+    await user.click(within(using).getByRole("button", { name: "申し込む" }));
+    await waitFor(async () => expect((await row("使う API", /pages:write/)).textContent).toContain("申し込み中"));
+    expect(grantsOf(api, "/apps/app-mockMon01").find((g) => g.scope === "pages:write")?.status).toBe("requested");
+  });
+
+  it("tells a grant approved on request from one somebody approved", async () => {
+    renderApp("/apps/app-mockMon01", "admin");
+
+    expect((await row("使う API", /sites:read/)).textContent).toContain("許可（申し込むと許す）");
+    const decided = (await row("使う API", /users:read/)).textContent;
+    expect(decided).toContain("許可");
+    expect(decided).not.toContain("申し込むと許す");
   });
 
   it("forgets the scope chosen when another API is chosen", async () => {

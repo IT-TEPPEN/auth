@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useSWRApis } from "@/features/apis/requests";
+import { grantPolicyLabel } from "@/features/apis/labels";
 import { TApi, TApiScope } from "@/features/apis/types";
 import { describeApiError } from "@/features/common/api-error";
 import { useGrantAction } from "./action";
@@ -9,9 +10,9 @@ import { requestGrant, revokeGrant, useSWRAppGrants } from "./requests";
 import { TGrant, TGrantMode } from "./types";
 
 const smallButton = "whitespace-nowrap text-xs hover:underline disabled:opacity-50";
-// Who approves, as the API answers it (ADR-026 §3).
+// Who approves, by the grant policy of the scope (ADR-026 §4).
 const approver = (api: TApi, scope: TApiScope) =>
-  !scope.approval_required ? "申し込むと許される" : api.built_in ? "管理者が許す" : "持ち主が許す";
+  scope.grant_policy === "on_request" ? grantPolicyLabel.on_request : api.built_in ? "管理者が許す" : "持ち主が許す";
 const scopeLabel = (api: TApi, scope: TApiScope) =>
   `${scope.description ? `${scope.name}：${scope.description}` : scope.name}（${approver(api, scope)}）`;
 const apiLabel = (api: TApi | undefined) => (api ? (api.built_in ? `${api.name}（認証アプリ自身）` : api.name) : "（消えた API）");
@@ -65,7 +66,7 @@ export default function F_Grants_OfApp(props: { appId: string; owns: boolean }) 
                 <td className="py-1.5 pr-3 font-mono">{g.scope}</td>
                 <td className="py-1.5 pr-3 whitespace-nowrap">{modeLabel[g.mode]}</td>
                 <td className="py-1.5 pr-3">
-                  <F_Grants_StatusBadge status={g.status} />
+                  <F_Grants_StatusBadge grant={g} />
                 </td>
                 <td className="py-1.5">
                   {owns && (

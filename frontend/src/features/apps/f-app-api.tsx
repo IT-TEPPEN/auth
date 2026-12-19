@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { grantPolicyLabel } from "@/features/apis/labels";
 import { changeApi, createApi, useSWRApis } from "@/features/apis/requests";
 import { TApi } from "@/features/apis/types";
 import { TAppAbilities } from "./abilities";
@@ -98,6 +99,7 @@ export default function F_Apps_Api(props: { app: TApp; abilities: TAppAbilities 
             <tr>
               <th className="py-1 font-normal">スコープ</th>
               <th className="py-1 font-normal">説明</th>
+              <th className="py-1 font-normal">許し方</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -105,6 +107,7 @@ export default function F_Apps_Api(props: { app: TApp; abilities: TAppAbilities 
               <tr key={s.name}>
                 <td className="py-1.5 pr-4 font-mono">{s.name}</td>
                 <td className="py-1.5">{s.description}</td>
+                <td className="whitespace-nowrap py-1.5">{grantPolicyLabel[s.grant_policy]}</td>
               </tr>
             ))}
           </tbody>

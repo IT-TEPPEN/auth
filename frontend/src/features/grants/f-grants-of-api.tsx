@@ -56,7 +56,7 @@ export default function F_Grants_OfApi(props: { apiId: string }) {
               <td className="py-1.5 pr-3 font-mono">{g.scope}</td>
               <td className="py-1.5 pr-3 whitespace-nowrap">{modeLabel[g.mode]}</td>
               <td className="py-1.5 pr-3">
-                <F_Grants_StatusBadge status={g.status} />
+                <F_Grants_StatusBadge grant={g} />
               </td>
               <td className="py-1.5 pr-3 text-xs text-slate-500">
                 {displayDate(g.requested_at)} {accountLabel(g.requested_by)}

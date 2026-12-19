@@ -593,22 +593,22 @@
           {
             "name": "users:read",
             "description": "ユーザーの一覧と詳細を読む",
-            "approval_required": true
+            "grant_policy": "after_approval"
           },
           {
             "name": "organizations:read",
             "description": "組織とメンバーを読む",
-            "approval_required": true
+            "grant_policy": "after_approval"
           },
           {
             "name": "sites:read",
             "description": "サイトを読む",
-            "approval_required": false
+            "grant_policy": "on_request"
           },
           {
             "name": "own-organization:read",
             "description": "自分の所属組織と、そのメンバーを読む",
-            "approval_required": false
+            "grant_policy": "on_request"
           }
         ],
         "built_in": true,
@@ -626,12 +626,12 @@
           {
             "name": "pages:read",
             "description": "ページを読む",
-            "approval_required": true
+            "grant_policy": "on_request"
           },
           {
             "name": "pages:write",
             "description": "ページを書く",
-            "approval_required": true
+            "grant_policy": "after_approval"
           }
         ],
         "built_in": false,
