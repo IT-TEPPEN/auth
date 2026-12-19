@@ -584,6 +584,108 @@
           "403": {"$ref": "#/components/responses/Problem"},
           "404": {"$ref": "#/components/responses/Problem"}
         }
+      },
+      "patch": {
+        "summary": "秘密の項目の使い方を変える",
+        "description": "持ち主のグループの管理者と、管理者権限を持つユーザーが変えられる（③ 人に見せる、に広げるのも。ADR-016 の 5）。入力の誤りは、権限より先に 400（UCM001）。権限がなければ 403（USE009。監査ログに secrets:update の拒否を残す）、知らない ID は 404（USE001）、ほかの操作で先に変わっていれば 409（USE007）。変わらなければ監査ログに残さない。変わったら secrets:update を残す。",
+        "operationId": "changeSecret",
+        "tags": ["secrets"],
+        "parameters": [{"name": "id", "in": "path", "required": true, "description": "項目の ID", "schema": {"type": "string"}}],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SecretChange"}}}
+        },
+        "responses": {
+          "200": {
+            "description": "変えたあとの項目（秘密の値は含まない）",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Secret"}}}
+          },
+          "400": {"$ref": "#/components/responses/Problem"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"}
+        }
+      },
+      "delete": {
+        "summary": "秘密の項目を削除する",
+        "description": "持ち主のグループの管理者と、管理者権限を持つユーザーが削除できる。秘密の版もすべて消え、戻せない。権限がなければ 403（USE009。監査ログに secrets:delete の拒否を残す）、知らない ID は 404（USE001）、ほかの操作で先に変わっていれば 409（USE007）。監査ログに secrets:delete を残す。",
+        "operationId": "deleteSecret",
+        "tags": ["secrets"],
+        "parameters": [{"name": "id", "in": "path", "required": true, "description": "項目の ID", "schema": {"type": "string"}}],
+        "responses": {
+          "204": {"description": "削除した"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/secrets/{id}/versions": {
+      "x-switch": "SECRETS_ENABLED",
+      "post": {
+        "summary": "秘密を差し替える",
+        "description": "持ち主のグループのメンバーと、管理者権限を持つユーザーが差し替えられる（ADR-016 の 6）。新しい版になり、すぐ前の 1 つの版だけを残す（新しい値が間違っていたときに戻すため）。それより古い版は消す。書き込みだけで、秘密の値はどの答えにも出さない。入力の誤りは、権限より先に 400（UCM001）。権限がなければ 403（USE008。監査ログに secrets:replace の拒否を残す）、知らない ID は 404（USE001）、ほかの操作で先に変わっていれば 409（USE007）、期限が過ぎていれば 422（USE006）。監査ログに secrets:replace を残す。",
+        "operationId": "replaceSecret",
+        "tags": ["secrets"],
+        "parameters": [{"name": "id", "in": "path", "required": true, "description": "項目の ID", "schema": {"type": "string"}}],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/NewSecretVersion"}}}
+        },
+        "responses": {
+          "200": {
+            "description": "変えたあとの項目（秘密の値は含まない）",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Secret"}}}
+          },
+          "400": {"$ref": "#/components/responses/Problem"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"},
+          "422": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/secrets/{id}/suspend": {
+      "x-switch": "SECRETS_ENABLED",
+      "post": {
+        "summary": "秘密の項目を停止する",
+        "description": "停止した項目は、取り出しをすべて断る。消さないので、再開できる（ADR-016 の 2）。持ち主のグループの管理者と、管理者権限を持つユーザーができる。権限がなければ 403（USE009。監査ログに secrets:suspend の拒否を残す）、知らない ID は 404（USE001）。停止していれば何もせず、監査ログにも残さない。停止したら secrets:suspend を残す。",
+        "operationId": "suspendSecret",
+        "tags": ["secrets"],
+        "parameters": [{"name": "id", "in": "path", "required": true, "description": "項目の ID", "schema": {"type": "string"}}],
+        "responses": {
+          "200": {
+            "description": "変えたあとの項目（秘密の値は含まない）",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Secret"}}}
+          },
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/secrets/{id}/resume": {
+      "x-switch": "SECRETS_ENABLED",
+      "post": {
+        "summary": "秘密の項目を再開する",
+        "description": "停止した項目を、また使えるようにする。持ち主のグループの管理者と、管理者権限を持つユーザーができる。権限がなければ 403（USE009。監査ログに secrets:resume の拒否を残す）、知らない ID は 404（USE001）。止まっていなければ何もせず、監査ログにも残さない。再開したら secrets:resume を残す。",
+        "operationId": "resumeSecret",
+        "tags": ["secrets"],
+        "parameters": [{"name": "id", "in": "path", "required": true, "description": "項目の ID", "schema": {"type": "string"}}],
+        "responses": {
+          "200": {
+            "description": "変えたあとの項目（秘密の値は含まない）",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Secret"}}}
+          },
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"}
+        }
       }
     }
   },
@@ -895,6 +997,23 @@
           },
           "expires_at": {"type": ["string", "null"], "format": "date-time", "description": "秘密が使えなくなる日時（トークンの期限など）。過ぎた日時は 422"}
         }
+      },
+      "NewSecretVersion": {
+        "type": "object",
+        "required": ["secrets"],
+        "properties": {
+          "secrets": {
+            "type": "object", "minProperties": 1, "maxProperties": 16,
+            "description": "新しい版の秘密の欄。丸ごと置き換える。決まりは NewSecret の secrets と同じ",
+            "additionalProperties": {"type": "string", "minLength": 1}
+          },
+          "expires_at": {"type": ["string", "null"], "format": "date-time", "description": "新しい秘密が使えなくなる日時。送らなければ期限なし。過ぎた日時は 422"}
+        }
+      },
+      "SecretChange": {
+        "type": "object",
+        "required": ["usage"],
+        "properties": {"usage": {"$ref": "#/components/schemas/SecretUsage"}}
       }
     }
   }

@@ -119,3 +119,41 @@ func TestMembersRegisterSecretItems(t *testing.T) {
 		t.Errorf("audit = %s, want %s", got, want)
 	}
 }
+
+// Through the API: a member replaces the secret, a manager changes, suspends, resumes and deletes
+// the item; no answer shows a secret.
+func TestManagingSecretItems(t *testing.T) {
+	t.Setenv("SECRETS_ENABLED", "true")
+	t.Setenv("LOCAL_KMS_KEY", testLocalKey)
+	_, newClient, expect := startApp(t)
+	manager, _ := signedUp(newClient, "manager@example.com", "A001")
+	member, memberID := signedUp(newClient, "member@example.com", "A002")
+
+	var group, item struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal(manager.ok("POST", "/api/v3/groups", map[string]any{"name": "決済チーム"}, nil), &group)
+	manager.ok("POST", "/api/v3/groups/"+group.ID+"/members", map[string]any{"account_id": memberID}, nil)
+	_ = json.Unmarshal(member.ok("POST", "/api/v3/secrets", map[string]any{
+		"group_id": group.ID, "kind": "generic", "name": "DB", "usage": "system", "secrets": map[string]string{"password": "first-password-0001"},
+	}, nil), &item)
+	path := "/api/v3/secrets/" + item.ID
+
+	const second = "second-password-0002"
+	status, body := member.do("POST", path+"/versions", map[string]any{"secrets": map[string]string{"password": second}, "expires_at": "2099-01-01T00:00:00Z"}, nil)
+	if status != http.StatusOK || !strings.Contains(string(body), `"version":2`) || strings.Contains(string(body), second) {
+		t.Errorf("replace = %d %s", status, body)
+	}
+	expect(member, "POST", path+"/versions", map[string]any{}, nil, http.StatusBadRequest, `"field":"secrets","code":"too_short"`)
+	expect(member, "PATCH", path, map[string]any{"usage": "shown"}, nil, http.StatusForbidden, "USE009")
+	expect(member, "POST", path+"/suspend", nil, nil, http.StatusForbidden, "USE009")
+	expect(member, "DELETE", path, nil, nil, http.StatusForbidden, "USE009")
+
+	expect(manager, "PATCH", path, map[string]any{"usage": "every"}, nil, http.StatusBadRequest, `"field":"usage","code":"not_one_of"`)
+	expect(manager, "PATCH", path, map[string]any{"usage": "shown"}, nil, http.StatusOK, `"usage":"shown"`)
+	expect(manager, "POST", path+"/suspend", nil, nil, http.StatusOK, `"status":"suspended"`)
+	expect(manager, "POST", path+"/resume", nil, nil, http.StatusOK, `"status":"active"`)
+	expect(manager, "DELETE", path, nil, nil, http.StatusNoContent, "")
+	expect(manager, "GET", path, nil, nil, http.StatusNotFound, "USE001")
+	expect(member, "POST", path+"/versions", map[string]any{"secrets": map[string]string{"password": "x"}}, nil, http.StatusNotFound, "USE001")
+}

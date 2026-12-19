@@ -18,6 +18,8 @@ var (
 	// ErrAlreadyExpired: the secret given has expired already.
 	ErrAlreadyExpired = errors.New("期限の過ぎた秘密は預けられません")
 	ErrMissingValues  = errors.New("秘密の項目の値がありません")
+	// ErrItemChanged: another request changed the item after it was read.
+	ErrItemChanged = errors.New("秘密の項目がほかの操作で先に変わりました")
 )
 
 // Item is a secret, with what is needed to connect with it (ADR-016 §2), owned by a group
@@ -36,6 +38,7 @@ type Item struct {
 	expiresAt  *time.Time
 	createdAt  time.Time
 	updatedAt  time.Time
+	deleted    bool
 
 	events []Event
 
@@ -117,6 +120,58 @@ func (i *Item) UpdatedAt() time.Time { return i.updatedAt }
 // SecretToSeal is the secret of the current version if it is not stored yet: only the repository
 // asks, to seal it.
 func (i *Item) SecretToSeal() (value.SecretFields, bool) { return i.toSeal, !i.toSeal.IsZero() }
+
+// Replace puts a new version of the secret in the item, to be sealed and stored.
+func (i *Item) Replace(by value.AccountID, secret value.SecretFields, expiresAt *time.Time, now time.Time) error {
+	switch {
+	case secret.IsZero():
+		return ErrMissingValues
+	case expiresAt != nil && !expiresAt.After(now):
+		return ErrAlreadyExpired
+	}
+	i.version++
+	i.toSeal = secret
+	i.expiresAt = cloneTime(expiresAt)
+	i.updatedAt = now
+	i.events = append(i.events, SecretReplaced{By: by, Item: i.id, Version: i.version})
+	return nil
+}
+
+// ChangeUsage changes how the item is used (ADR-016 §5); the same usage changes nothing.
+func (i *Item) ChangeUsage(by value.AccountID, usage value.Usage, now time.Time) {
+	if usage == i.usage {
+		return
+	}
+	i.events = append(i.events, ItemChanged{By: by, Item: i.id, UsageBefore: i.usage, UsageAfter: usage})
+	i.usage = usage
+	i.updatedAt = now
+}
+
+// SetActive suspends or resumes the item; the status it has already changes nothing.
+func (i *Item) SetActive(by value.AccountID, active bool, now time.Time) {
+	status := value.StatusSuspended
+	if active {
+		status = value.StatusActive
+	}
+	if status == i.status {
+		return
+	}
+	i.status = status
+	i.updatedAt = now
+	if active {
+		i.events = append(i.events, ItemResumed{By: by, Item: i.id})
+	} else {
+		i.events = append(i.events, ItemSuspended{By: by, Item: i.id})
+	}
+}
+
+// Delete marks the item to be deleted with every version of its secret.
+func (i *Item) Delete(by value.AccountID) {
+	i.deleted = true
+	i.events = append(i.events, ItemDeleted{By: by, Item: i.id, Group: i.group, Name: i.name})
+}
+
+func (i *Item) IsDeleted() bool { return i.deleted }
 
 // Events are the changes made since the item was created or restored.
 func (i *Item) Events() []Event { return slices.Clone(i.events) }

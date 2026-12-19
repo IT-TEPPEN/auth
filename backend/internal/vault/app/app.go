@@ -24,6 +24,25 @@ type (
 	GetItemInput   = usecase.GetItemInput
 	GetItemOutput  = usecase.GetItemOutput
 
+	ReplaceSecretUsecase = usecase.ReplaceSecretUsecase
+	ReplaceSecretDeps    = usecase.ReplaceSecretDeps
+	ReplaceSecretInput   = usecase.ReplaceSecretInput
+	ReplaceSecretOutput  = usecase.ReplaceSecretOutput
+
+	ChangeItemUsecase = usecase.ChangeItemUsecase
+	ChangeItemDeps    = usecase.ChangeItemDeps
+	ChangeItemInput   = usecase.ChangeItemInput
+	ChangeItemOutput  = usecase.ChangeItemOutput
+
+	SetItemActiveUsecase = usecase.SetItemActiveUsecase
+	SetItemActiveDeps    = usecase.SetItemActiveDeps
+	SetItemActiveInput   = usecase.SetItemActiveInput
+	SetItemActiveOutput  = usecase.SetItemActiveOutput
+
+	DeleteItemUsecase = usecase.DeleteItemUsecase
+	DeleteItemDeps    = usecase.DeleteItemDeps
+	DeleteItemInput   = usecase.DeleteItemInput
+
 	GroupPort = port.GroupPort
 	GroupRole = port.GroupRole
 )
@@ -35,9 +54,11 @@ const (
 )
 
 var (
-	ErrGroupNotFound          = usecase.ErrGroupNotFound
-	ErrNotAllowedRegisterItem = usecase.ErrNotAllowedRegisterItem
-	ErrNotAllowedReadItem     = usecase.ErrNotAllowedReadItem
+	ErrGroupNotFound           = usecase.ErrGroupNotFound
+	ErrNotAllowedRegisterItem  = usecase.ErrNotAllowedRegisterItem
+	ErrNotAllowedReadItem      = usecase.ErrNotAllowedReadItem
+	ErrNotAllowedReplaceSecret = usecase.ErrNotAllowedReplaceSecret
+	ErrNotAllowedChangeItem    = usecase.ErrNotAllowedChangeItem
 )
 
 func NewRegisterItemUsecase(deps RegisterItemDeps) *RegisterItemUsecase {
@@ -49,6 +70,22 @@ func NewListItemsUsecase(deps ListItemsDeps) *ListItemsUsecase {
 }
 
 func NewGetItemUsecase(deps GetItemDeps) *GetItemUsecase { return usecase.NewGetItemUsecase(deps) }
+
+func NewReplaceSecretUsecase(deps ReplaceSecretDeps) *ReplaceSecretUsecase {
+	return usecase.NewReplaceSecretUsecase(deps)
+}
+
+func NewChangeItemUsecase(deps ChangeItemDeps) *ChangeItemUsecase {
+	return usecase.NewChangeItemUsecase(deps)
+}
+
+func NewSetItemActiveUsecase(deps SetItemActiveDeps) *SetItemActiveUsecase {
+	return usecase.NewSetItemActiveUsecase(deps)
+}
+
+func NewDeleteItemUsecase(deps DeleteItemDeps) *DeleteItemUsecase {
+	return usecase.NewDeleteItemUsecase(deps)
+}
 
 // AuditEventOf turns an item event into its audit log record; the repository writes it in the
 // transaction that stores the change.

@@ -208,3 +208,76 @@ func TestNotFound(t *testing.T) {
 		t.Errorf("OpenSecret of a missing version: %v", err)
 	}
 }
+
+func TestUpdateKeepsOnlyThePreviousVersion(t *testing.T) {
+	ctx := context.Background()
+	events := &auditEvents{}
+	db := newDB(t)
+	items := NewPostgresItemRepository(db, newEnvelope(t), events)
+	item := newItem(t, items, "group-a", "a", map[string]string{"token": "v1"})
+	if err := items.Create(ctx, item); err != nil {
+		t.Fatal(err)
+	}
+	by, _ := domain.NewAccountID(7)
+	for i, token := range []string{"v2", "v3"} {
+		secret, _ := domain.NewSecretFields(map[string]string{"token": token})
+		at := now.Add(time.Duration(i+1) * time.Minute)
+		if err := items.Update(ctx, item.ID(), func(item *domain.Item) error { return item.Replace(by, secret, nil, at) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	found, _ := items.Find(ctx, item.ID())
+	if found.Version() != 3 || found.ExpiresAt() != nil {
+		t.Errorf("found %+v", found)
+	}
+	for version, want := range map[int64]string{2: "v2", 3: "v3"} {
+		if opened, err := items.OpenSecret(ctx, item.ID(), version); err != nil || opened.Reveal()["token"] != want {
+			t.Errorf("version %d: %v", version, err)
+		}
+	}
+	if _, err := items.OpenSecret(ctx, item.ID(), 1); !errors.Is(err, domain.ErrItemNotFound) {
+		t.Errorf("version 1 is kept: %v", err)
+	}
+
+	// A change that changes nothing stores nothing.
+	if err := items.Update(ctx, item.ID(), func(item *domain.Item) error { item.SetActive(by, true, now); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := items.Update(ctx, item.ID(), func(item *domain.Item) error { item.Delete(by); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	var left int
+	if err := db.Q(ctx).QueryRow(ctx, `SELECT count(*) FROM secret_item_versions WHERE item_id = $1`, item.ID().String()).Scan(&left); err != nil || left != 0 {
+		t.Errorf("versions left: %d %v", left, err)
+	}
+	if found, err := items.Find(ctx, item.ID()); found != nil || err != nil {
+		t.Errorf("deleted item: %v %v", found, err)
+	}
+	if err := items.Update(ctx, item.ID(), func(*domain.Item) error { return nil }); !errors.Is(err, domain.ErrItemNotFound) {
+		t.Errorf("update a deleted item: %v", err)
+	}
+	if len(events.events) != 4 {
+		t.Errorf("events = %+v", events.events)
+	}
+}
+
+func TestUpdateRefusesAnItemChangedMeanwhile(t *testing.T) {
+	ctx := context.Background()
+	items := NewPostgresItemRepository(newDB(t), newEnvelope(t), &auditEvents{})
+	item := newItem(t, items, "group-a", "a", map[string]string{"token": "v1"})
+	if err := items.Create(ctx, item); err != nil {
+		t.Fatal(err)
+	}
+	by, _ := domain.NewAccountID(7)
+	err := items.Update(ctx, item.ID(), func(item *domain.Item) error {
+		// Another request suspends it first.
+		if err := items.Update(ctx, item.ID(), func(other *domain.Item) error { other.SetActive(by, false, now.Add(time.Second)); return nil }); err != nil {
+			t.Fatal(err)
+		}
+		item.ChangeUsage(by, domain.UsageShown, now.Add(2*time.Second))
+		return nil
+	})
+	if !errors.Is(err, domain.ErrItemChanged) {
+		t.Errorf("err = %v", err)
+	}
+}
