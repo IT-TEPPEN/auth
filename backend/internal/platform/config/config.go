@@ -78,8 +78,7 @@ type TokenConfig struct {
 	// JWT_ISS: the iss of the legacy tokens, which stay as they are (ADR-020).
 	Issuer string
 	// IssuerURL (ISSUER_URL) is the iss of the standard tokens and the OIDC issuer: an https URL
-	// without query, fragment or trailing slash; http only where HTTPAllowed (Check). Empty disables
-	// the standard format.
+	// without query, fragment or trailing slash; http only where HTTPAllowed (Check). Required.
 	IssuerURL string
 	// ACCESS_TOKEN_LIMIT, in minutes
 	AccessTokenLifetime time.Duration
@@ -168,10 +167,11 @@ func (c Config) Check() error {
 	if c.Env != Production && c.Env != Development {
 		return fmt.Errorf("APP_ENV は %s か %s にしてください（%q）", Production, Development, c.Env)
 	}
-	if c.Token.IssuerURL != "" {
-		if err := checkIssuerURL(c.Token.IssuerURL, c.HTTPAllowed()); err != nil {
-			return fmt.Errorf("ISSUER_URL が正しくありません（%q）: %w", c.Token.IssuerURL, err)
-		}
+	if c.Token.IssuerURL == "" {
+		return errors.New("ISSUER_URL を設定してください（認証アプリの公開 URL。標準形式のトークンの iss と、API の識別子になる）")
+	}
+	if err := checkIssuerURL(c.Token.IssuerURL, c.HTTPAllowed()); err != nil {
+		return fmt.Errorf("ISSUER_URL が正しくありません（%q）: %w", c.Token.IssuerURL, err)
 	}
 	if c.KMS.KeyID != "" && c.KMS.LocalKey != "" {
 		return errors.New("KMS_KEY_ID と LOCAL_KMS_KEY は、どちらか 1 つだけを設定してください")
