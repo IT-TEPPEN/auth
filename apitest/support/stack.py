@@ -46,6 +46,8 @@ class StackSettings:
         "app3",
         "app9",
     )
+    # グループと秘密の保管（/api/v3/groups・/api/v3/secrets）を出す。開発用の鍵で動かすので APP_ENV=development になる
+    secrets_enabled: bool = False
 
     def api_env(self) -> dict[str, str]:
         # Environment variable names are the API's public settings (README "設定"); keep them stable.
@@ -68,6 +70,14 @@ class StackSettings:
             "SMTP_PORT": "1025",
             "AP_HOST": self.ap_host,
             "ALLOWED_APPLICATION_HOSTS": ",".join(self.allowed_application_hosts),
+        } | (self._secrets_env() if self.secrets_enabled else {})
+
+    def _secrets_env(self) -> dict[str, str]:
+        return {
+            "APP_ENV": "development",
+            "SECRETS_ENABLED": "true",
+            # A fixed test key (32 bytes, base64): the stack lives only as long as the tests.
+            "LOCAL_KMS_KEY": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
         }
 
 
