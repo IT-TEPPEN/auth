@@ -67,14 +67,16 @@ func (g groups) GroupsOf(_ context.Context, accountID int64) ([]string, error) {
 }
 
 type itemsFixture struct {
-	events    *auditEvents
-	register  *app.RegisterItemUsecase
-	list      *app.ListItemsUsecase
-	get       *app.GetItemUsecase
-	replace   *app.ReplaceSecretUsecase
-	change    *app.ChangeItemUsecase
-	setActive *app.SetItemActiveUsecase
-	delete    *app.DeleteItemUsecase
+	events     *auditEvents
+	register   *app.RegisterItemUsecase
+	list       *app.ListItemsUsecase
+	get        *app.GetItemUsecase
+	replace    *app.ReplaceSecretUsecase
+	change     *app.ChangeItemUsecase
+	setActive  *app.SetItemActiveUsecase
+	delete     *app.DeleteItemUsecase
+	hasItems   *app.HasGroupItemsUsecase
+	suspendAll *app.SuspendGroupItemsUsecase
 }
 
 func newItems(t *testing.T, g groups) *itemsFixture {
@@ -105,6 +107,8 @@ func newItems(t *testing.T, g groups) *itemsFixture {
 	f.change = app.NewChangeItemUsecase(app.ChangeItemDeps{ItemRepository: items, GroupPort: g, Now: now})
 	f.setActive = app.NewSetItemActiveUsecase(app.SetItemActiveDeps{ItemRepository: items, GroupPort: g, Now: now})
 	f.delete = app.NewDeleteItemUsecase(app.DeleteItemDeps{ItemRepository: items, GroupPort: g})
+	f.hasItems = app.NewHasGroupItemsUsecase(app.HasGroupItemsDeps{ItemRepository: items})
+	f.suspendAll = app.NewSuspendGroupItemsUsecase(app.SuspendGroupItemsDeps{ItemRepository: items, Now: now})
 	return f
 }
 
@@ -252,5 +256,53 @@ func TestMembersReplaceAndManagersManageItems(t *testing.T) {
 	want := "[secrets:create secrets:replace secrets:update secrets:suspend secrets:replace secrets:resume secrets:delete]"
 	if got := fmt.Sprint(actions); got != want {
 		t.Errorf("audit = %s, want %s", got, want)
+	}
+}
+
+// The items of groups whose only manager was forced out are suspended, by the administrator who did
+// it, and none is deleted (ADR-016 §4).
+func TestItemsOfGroupsLeftWithoutAManagerAreSuspended(t *testing.T) {
+	ctx := context.Background()
+	f := newItems(t, groups{"group-a": {1: app.Manager}, "group-b": {2: app.Manager}, "group-c": {3: app.Manager}})
+	admin := principaltest.User(9, true)
+	ids := map[string]string{}
+	for _, tc := range []struct {
+		actor       int64
+		group, name string
+	}{{1, "group-a", "a1"}, {1, "group-a", "a2"}, {2, "group-b", "b1"}, {3, "group-c", "c1"}} {
+		out, err := f.register.Run(ctx, app.RegisterItemInput{Actor: principaltest.User(tc.actor, false), Item: input(tc.group, tc.name)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids[tc.name] = out.Item.ID().String()
+	}
+	if _, err := f.setActive.Run(ctx, app.SetItemActiveInput{Actor: admin, ItemID: ids["a2"]}); err != nil {
+		t.Fatal(err)
+	}
+	f.events.events = nil
+
+	out, err := f.suspendAll.Run(ctx, app.SuspendGroupItemsInput{Actor: admin, GroupIDs: []string{"group-a", "group-b"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fmt.Sprint(out.ItemIDs); got != fmt.Sprint([]string{ids["a1"], ids["b1"]}) {
+		t.Errorf("suspended %s", got)
+	}
+	for name, want := range map[string]domain.Status{"a1": domain.StatusSuspended, "a2": domain.StatusSuspended, "b1": domain.StatusSuspended, "c1": domain.StatusActive} {
+		if got, err := f.get.Run(ctx, app.GetItemInput{Actor: admin, ItemID: ids[name]}); err != nil || got.Item.Status() != want {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if len(f.events.events) != 2 || f.events.events[0].Action != "secrets:suspend" || f.events.events[0].Actor != audit.UserActor(9) {
+		t.Errorf("events = %+v", f.events.events)
+	}
+	if _, err := f.suspendAll.Run(ctx, app.SuspendGroupItemsInput{Actor: principaltest.User(1, false), GroupIDs: []string{"group-c"}}); err == nil {
+		t.Error("a person who is not an administrator suspended them")
+	}
+
+	for group, want := range map[string]bool{"group-a": true, "group-d": false} {
+		if out, err := f.hasItems.Run(ctx, app.HasGroupItemsInput{GroupID: group}); err != nil || out.HasItems != want {
+			t.Errorf("%s has items: %v %v", group, out.HasItems, err)
+		}
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -156,4 +157,36 @@ func TestManagingSecretItems(t *testing.T) {
 	expect(manager, "DELETE", path, nil, nil, http.StatusNoContent, "")
 	expect(manager, "GET", path, nil, nil, http.StatusNotFound, "USE001")
 	expect(member, "POST", path+"/versions", map[string]any{"secrets": map[string]string{"password": "x"}}, nil, http.StatusNotFound, "USE001")
+}
+
+// Forcing out a group's only manager suspends its items, in the same request; a group that owns items
+// is not deleted (ADR-016 §4).
+func TestGroupsLeftWithoutAManagerKeepTheirItemsSuspended(t *testing.T) {
+	t.Setenv("SECRETS_ENABLED", "true")
+	t.Setenv("LOCAL_KMS_KEY", testLocalKey)
+	_, newClient, expect := startApp(t)
+	admin := signedInAdmin(newClient)
+	manager, managerID := signedUp(newClient, "manager@example.com", "A001")
+
+	var group, item struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal(manager.ok("POST", "/api/v3/groups", map[string]any{"name": "決済チーム"}, nil), &group)
+	_ = json.Unmarshal(manager.ok("POST", "/api/v3/secrets", map[string]any{
+		"group_id": group.ID, "kind": "generic", "name": "DB", "usage": "system", "secrets": map[string]string{"password": "a-password-0001"},
+	}, nil), &item)
+	expect(manager, "DELETE", "/api/v3/groups/"+group.ID, nil, nil, http.StatusConflict, "UGR015")
+
+	userPath := fmt.Sprintf("/api/users/%d", managerID)
+	expect(admin, "PATCH", userPath+"/active/0", nil, nil, http.StatusConflict, "UAU024")
+	expect(admin, "GET", "/api/v3/secrets/"+item.ID, nil, nil, http.StatusOK, `"status":"active"`)
+	admin.ok("PATCH", userPath+"/active/0?force=1", nil, nil)
+	expect(admin, "GET", "/api/v3/secrets/"+item.ID, nil, nil, http.StatusOK, `"status":"suspended"`)
+
+	// An administrator resumes the item once the group has a manager again, and can delete the group
+	// after its items.
+	admin.ok("PATCH", userPath+"/active/1", nil, nil)
+	expect(admin, "POST", "/api/v3/secrets/"+item.ID+"/resume", nil, nil, http.StatusOK, `"status":"active"`)
+	admin.ok("DELETE", "/api/v3/secrets/"+item.ID, nil, nil)
+	expect(admin, "DELETE", "/api/v3/groups/"+group.ID, nil, nil, http.StatusNoContent, "")
 }

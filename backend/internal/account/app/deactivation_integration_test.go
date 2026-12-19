@@ -300,7 +300,7 @@ func TestDeactivatingTheOnlyManagerOfGroups(t *testing.T) {
 		!slices.Equal(unmanaged.SystemUsers, []app.SystemUserRef{running}) || !slices.Equal(unmanaged.Groups, []app.GroupRef{group}) {
 		t.Fatalf("both: err = %v", err)
 	}
-	if u, _ := f.svc.User(ctx, userID); u.Account.Status() != domain.StatusActive {
+	if u, _ := f.svc.User(ctx, userID); u.Account.Status() != domain.StatusActive || len(f.groups.unmanaged) != 0 {
 		t.Errorf("断ったのに無効になりました")
 	}
 
@@ -308,7 +308,8 @@ func TestDeactivatingTheOnlyManagerOfGroups(t *testing.T) {
 	if err != nil || u.Account.Status() != domain.StatusDeactivated {
 		t.Fatalf("強制: %v, %v", u.Account, err)
 	}
-	if !slices.Equal(f.systems.deactivated, []string{"sysuser-running"}) || len(f.groups.removed) != 0 {
-		t.Errorf("system users %v, groups left %v", f.systems.deactivated, f.groups.removed)
+	if !slices.Equal(f.systems.deactivated, []string{"sysuser-running"}) || len(f.groups.removed) != 0 ||
+		!slices.Equal(f.groups.unmanaged, []string{group.ID}) {
+		t.Errorf("system users %v, groups left %v, groups without a manager %v", f.systems.deactivated, f.groups.removed, f.groups.unmanaged)
 	}
 }

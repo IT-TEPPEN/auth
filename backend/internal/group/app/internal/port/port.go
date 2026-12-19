@@ -1,5 +1,5 @@
 // Package port defines the ports of the group use cases (implemented through cmd/server by the
-// account and systemuser contexts).
+// account, systemuser and vault contexts).
 package port
 
 import "context"
@@ -15,4 +15,10 @@ type SystemUserPort interface {
 	// ManagersOf returns the accounts that manage the system user (ADR-013). found is false if the
 	// system user does not exist or is deleted.
 	ManagersOf(ctx context.Context, systemUserID string) (managers []int64, found bool, err error)
+}
+
+// SecretItemsPort reads the vault context.
+type SecretItemsPort interface {
+	// HasItems reports whether the group owns secret items (ADR-016 §4).
+	HasItems(ctx context.Context, groupID string) (bool, error)
 }

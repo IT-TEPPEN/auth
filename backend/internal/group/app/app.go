@@ -76,6 +76,8 @@ type (
 	AccountStatusPort = port.AccountStatusPort
 
 	SystemUserPort = port.SystemUserPort
+
+	SecretItemsPort = port.SecretItemsPort
 )
 
 var (
@@ -86,6 +88,7 @@ var (
 	ErrNoActiveManagerLeft     = usecase.ErrNoActiveManagerLeft
 	ErrNotAllowedAddSystemUser = usecase.ErrNotAllowedAddSystemUser
 	ErrSystemUserNotFound      = usecase.ErrSystemUserNotFound
+	ErrGroupHasItems           = usecase.ErrGroupHasItems
 )
 
 func NewCreateGroupUsecase(deps CreateGroupDeps) *CreateGroupUsecase {

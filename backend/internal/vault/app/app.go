@@ -43,6 +43,16 @@ type (
 	DeleteItemDeps    = usecase.DeleteItemDeps
 	DeleteItemInput   = usecase.DeleteItemInput
 
+	HasGroupItemsUsecase = usecase.HasGroupItemsUsecase
+	HasGroupItemsDeps    = usecase.HasGroupItemsDeps
+	HasGroupItemsInput   = usecase.HasGroupItemsInput
+	HasGroupItemsOutput  = usecase.HasGroupItemsOutput
+
+	SuspendGroupItemsUsecase = usecase.SuspendGroupItemsUsecase
+	SuspendGroupItemsDeps    = usecase.SuspendGroupItemsDeps
+	SuspendGroupItemsInput   = usecase.SuspendGroupItemsInput
+	SuspendGroupItemsOutput  = usecase.SuspendGroupItemsOutput
+
 	GroupPort = port.GroupPort
 	GroupRole = port.GroupRole
 )
@@ -85,6 +95,14 @@ func NewSetItemActiveUsecase(deps SetItemActiveDeps) *SetItemActiveUsecase {
 
 func NewDeleteItemUsecase(deps DeleteItemDeps) *DeleteItemUsecase {
 	return usecase.NewDeleteItemUsecase(deps)
+}
+
+func NewHasGroupItemsUsecase(deps HasGroupItemsDeps) *HasGroupItemsUsecase {
+	return usecase.NewHasGroupItemsUsecase(deps)
+}
+
+func NewSuspendGroupItemsUsecase(deps SuspendGroupItemsDeps) *SuspendGroupItemsUsecase {
+	return usecase.NewSuspendGroupItemsUsecase(deps)
 }
 
 // AuditEventOf turns an item event into its audit log record; the repository writes it in the

@@ -384,7 +384,7 @@
       },
       "delete": {
         "summary": "グループを消す",
-        "description": "グループの管理者と、管理者権限を持つユーザーが消せる。消したグループは戻せず、ID も使い回さない。権限がなければ 403（UGR004）、知らない ID は 404（UGR001）。監査ログに groups:delete を残す。",
+        "description": "グループの管理者と、管理者権限を持つユーザーが消せる。消したグループは戻せず、ID も使い回さない。秘密の項目が残っているグループは 409（UGR015。先に項目を削除する）。権限がなければ 403（UGR004）、知らない ID は 404（UGR001）。監査ログに groups:delete を残す。",
         "operationId": "deleteGroup",
         "tags": ["groups"],
         "parameters": [{"name": "id", "in": "path", "required": true, "description": "グループの ID", "schema": {"type": "string"}}],
@@ -392,7 +392,8 @@
           "204": {"description": "消した"},
           "401": {"$ref": "#/components/responses/Problem"},
           "403": {"$ref": "#/components/responses/Problem"},
-          "404": {"$ref": "#/components/responses/Problem"}
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"}
         }
       }
     },

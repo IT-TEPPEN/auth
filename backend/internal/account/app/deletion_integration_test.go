@@ -175,14 +175,14 @@ func TestDeletingTheOnlyManagerOfGroups(t *testing.T) {
 	if !errors.As(err, &unmanaged) || !errors.Is(err, app.ErrLeavesGroupsUnmanaged) || !slices.Equal(unmanaged.Groups, []app.GroupRef{group}) {
 		t.Fatalf("err = %v", err)
 	}
-	if u, _ := f.svc.User(ctx, userID); u.Account.Status() != domain.StatusActive || len(f.groups.removed) != 0 {
+	if u, _ := f.svc.User(ctx, userID); u.Account.Status() != domain.StatusActive || len(f.groups.removed) != 0 || len(f.groups.unmanaged) != 0 {
 		t.Errorf("断ったのに変わりました: %s, groups left %v", u.Account.Status(), f.groups.removed)
 	}
 
 	if _, err := f.svc.Delete(ctx, admin, userID, true); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(f.groups.removed, []int64{userID}) {
-		t.Errorf("groups left = %v", f.groups.removed)
+	if !slices.Equal(f.groups.removed, []int64{userID}) || !slices.Equal(f.groups.unmanaged, []string{group.ID}) {
+		t.Errorf("groups left = %v, groups without a manager %v", f.groups.removed, f.groups.unmanaged)
 	}
 }

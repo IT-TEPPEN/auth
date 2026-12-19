@@ -14,8 +14,25 @@ import (
 	vaultinfra "github.com/IT-TEPPEN/auth/internal/vault/infra"
 )
 
-func newItemsUsecases(db *database.DB, envelope *kms.Envelope, auditLog vaultinfra.AuditLogWriter, groups vaultapp.GroupPort) vaulthttp.ItemsUsecases {
+type vaultUsecases struct {
+	httpUsecases vaulthttp.ItemsUsecases
+	// for the group context (secretItems) and, through it, the account context (managedGroups)
+	hasGroupItemsUsecase     *vaultapp.HasGroupItemsUsecase
+	suspendGroupItemsUsecase *vaultapp.SuspendGroupItemsUsecase
+}
+
+// newVaultUsecases: envelope is nil while SECRETS_ENABLED is off; the HTTP use cases, which seal and
+// open, are then not served.
+func newVaultUsecases(db *database.DB, envelope *kms.Envelope, auditLog vaultinfra.AuditLogWriter, groups vaultapp.GroupPort) vaultUsecases {
 	items := vaultinfra.NewPostgresItemRepository(db, envelope, auditLog)
+	return vaultUsecases{
+		hasGroupItemsUsecase:     vaultapp.NewHasGroupItemsUsecase(vaultapp.HasGroupItemsDeps{ItemRepository: items}),
+		suspendGroupItemsUsecase: vaultapp.NewSuspendGroupItemsUsecase(vaultapp.SuspendGroupItemsDeps{ItemRepository: items}),
+		httpUsecases:             newItemsHTTPUsecases(items, groups),
+	}
+}
+
+func newItemsHTTPUsecases(items *vaultinfra.PostgresItemRepository, groups vaultapp.GroupPort) vaulthttp.ItemsUsecases {
 	return vaulthttp.ItemsUsecases{
 		ListItemsUsecase:    vaultapp.NewListItemsUsecase(vaultapp.ListItemsDeps{ItemRepository: items, GroupPort: groups}),
 		GetItemUsecase:      vaultapp.NewGetItemUsecase(vaultapp.GetItemDeps{ItemRepository: items, GroupPort: groups}),
@@ -74,4 +91,15 @@ func (g groupRoles) GroupsOf(ctx context.Context, accountID int64) ([]string, er
 		ids[i] = group.ID().String()
 	}
 	return ids, nil
+}
+
+// secretItems implements group's SecretItemsPort with the vault use cases. The use case is set after
+// both contexts' use cases exist, because each one uses the other.
+type secretItems struct {
+	hasGroupItemsUsecase *vaultapp.HasGroupItemsUsecase
+}
+
+func (s *secretItems) HasItems(ctx context.Context, groupID string) (bool, error) {
+	output, err := s.hasGroupItemsUsecase.Run(ctx, vaultapp.HasGroupItemsInput{GroupID: groupID})
+	return output.HasItems, err
 }
