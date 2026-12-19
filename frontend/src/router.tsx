@@ -15,6 +15,7 @@ import AdminAuditEventsPage from "@/app/(authed)/admin/(menus)/audit-events/page
 import DeveloperMenuPage from "@/app/(authed)/developer-menu/page";
 import AppsPage from "@/app/(authed)/apps/page";
 import GroupsPage from "@/app/(authed)/groups/page";
+import SecretsPage from "@/app/(authed)/secrets/page";
 import ManagementSessionPage from "@/app/(authed)/management-session/page";
 import UpdatePasswordPage from "@/app/(authed)/update-password/page";
 import UpdateUserInfoPage from "@/app/(authed)/update-user-info/page";
@@ -52,6 +53,8 @@ export const routes: RouteObject[] = [
           { path: "developer-menu", element: <DeveloperMenuPage /> },
           { path: "groups", element: <GroupsPage /> },
           { path: "groups/:id", element: <GroupsPage /> },
+          { path: "groups/:id/secrets/:secretId", element: <GroupsPage /> },
+          { path: "secrets", element: <SecretsPage /> },
           { path: "management-session", element: <ManagementSessionPage /> },
           { path: "update-password", element: <UpdatePasswordPage /> },
           { path: "update-user-info", element: <UpdateUserInfoPage /> },

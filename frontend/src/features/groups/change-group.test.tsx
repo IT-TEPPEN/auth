@@ -51,13 +51,23 @@ describe("changing and deleting a group", () => {
 
   it("deletes the group and goes back to the list", async () => {
     const user = userEvent.setup();
-    const { router } = renderApp("/groups/group-mockSales01", "user");
+    const { router, api } = renderApp("/groups/group-mockSales01", "user");
+    for (const id of ["secret-mockSlack01", "secret-mockCrm01"]) api.handle("DELETE", `/api/v3/secrets/${id}`);
 
     await user.click(await screen.findByRole("button", { name: "消す" }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe("/groups"));
     const list = await screen.findByRole("list", { name: "グループ一覧" });
     await waitFor(() => expect(within(list).queryByText("営業部の共有")).toBeNull());
+  });
+
+  it("says why a group with secret items left is not deleted", async () => {
+    const user = userEvent.setup();
+    renderApp("/groups/group-mockSales01", "user");
+
+    await user.click(await screen.findByRole("button", { name: "消す" }));
+
+    expect((await screen.findByRole("alert")).textContent).toMatch(/^\[UGR015\]/);
   });
 
   it("offers neither to a member who does not manage the group", async () => {

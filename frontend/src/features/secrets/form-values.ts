@@ -1,0 +1,16 @@
+export const field = "rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm";
+export const input = `w-full ${field}`;
+
+export type TFieldRow = { name: string; value: string };
+
+// The rows as the API takes them; a row left empty is not sent.
+export const toRecord = (rows: TFieldRow[]): Record<string, string> =>
+  Object.fromEntries(rows.filter((r) => r.name !== "" || r.value !== "").map((r) => [r.name, r.value]));
+
+// datetime-local is in the browser's time; the API takes RFC 3339.
+export const toExpiresAt = (local: string): string | null =>
+  local === "" ? null : new Date(local).toISOString().replace(/\.\d+Z$/, "Z");
+
+// The fields of an answer that the form shows under its inputs; the others go in the message.
+export const shownUnderInputs = (fields: Record<string, string>, placed: (field: string) => boolean) =>
+  Object.keys(fields).length > 0 && Object.keys(fields).every(placed);
