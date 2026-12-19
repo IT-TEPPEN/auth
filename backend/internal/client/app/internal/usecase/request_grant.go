@@ -106,7 +106,7 @@ func (u *RequestGrantUsecase) Run(ctx context.Context, in RequestGrantInput) (_ 
 	var asked *domain.Grant
 	err = u.deps.GrantRepository.Update(ctx, existing.ID(), func(grant *domain.Grant) error {
 		asked = grant
-		return grant.RequestAgain(by, u.deps.Now())
+		return grant.RequestAgain(api, by, u.deps.Now())
 	})
 	if err != nil {
 		return RequestGrantOutput{}, err

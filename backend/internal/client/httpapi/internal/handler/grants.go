@@ -132,8 +132,10 @@ func grantBody(g *domain.Grant, a *domain.App) gin.H {
 		"decided_by":   nil,
 		"decided_at":   nil,
 	}
-	if !g.DecidedBy().IsZero() {
+	if !g.DecidedBy().IsZero() { // nobody decides on a grant approved on request
 		body["decided_by"] = g.DecidedBy().Int64()
+	}
+	if !g.DecidedAt().IsZero() {
 		body["decided_at"] = httpx.Timestamp(g.DecidedAt())
 	}
 	return body

@@ -592,15 +592,23 @@
         "scopes": [
           {
             "name": "users:read",
-            "description": "ユーザーの一覧と詳細を読む"
+            "description": "ユーザーの一覧と詳細を読む",
+            "approval_required": true
           },
           {
             "name": "organizations:read",
-            "description": "組織とメンバーを読む"
+            "description": "組織とメンバーを読む",
+            "approval_required": true
           },
           {
             "name": "sites:read",
-            "description": "サイトを読む"
+            "description": "サイトを読む",
+            "approval_required": false
+          },
+          {
+            "name": "own-organization:read",
+            "description": "自分の所属組織と、そのメンバーを読む",
+            "approval_required": false
           }
         ],
         "built_in": true,
@@ -617,11 +625,13 @@
         "scopes": [
           {
             "name": "pages:read",
-            "description": "ページを読む"
+            "description": "ページを読む",
+            "approval_required": true
           },
           {
             "name": "pages:write",
-            "description": "ページを書く"
+            "description": "ページを書く",
+            "approval_required": true
           }
         ],
         "built_in": false,
@@ -720,6 +730,21 @@
         "decided_at": "2026-12-05T00:00:00Z"
       },
       {
+        "id": "grant-mockG005",
+        "app": {
+          "id": "app-mockMon01",
+          "name": "監視"
+        },
+        "api_id": "api-selfauth",
+        "scope": "sites:read",
+        "mode": "delegated",
+        "status": "approved",
+        "requested_by": 4,
+        "requested_at": "2026-12-05T00:00:00Z",
+        "decided_by": null,
+        "decided_at": "2026-12-05T00:00:00Z"
+      },
+      {
         "id": "grant-mockG003",
         "app": {
           "id": "app-a1b2c3d4",
@@ -741,7 +766,7 @@
           "name": "社内 Wiki"
         },
         "api_id": "api-selfauth",
-        "scope": "sites:read",
+        "scope": "users:read",
         "mode": "delegated",
         "status": "rejected",
         "requested_by": 2,

@@ -29,6 +29,7 @@ var (
 // mode, and that the scope exists while it has grants, span aggregates and are kept by the
 // repository.
 //
+//   - A scope that needs no approval is approved on request, by nobody (ADR-026 §3).
 //   - A rejected grant can be asked for again.
 //   - Revoking ends the grant; it is removed, and the audit log keeps it.
 type Grant struct {
@@ -40,7 +41,7 @@ type Grant struct {
 	status      value.GrantStatus
 	requestedBy value.AccountID
 	requestedAt time.Time
-	decidedBy   value.AccountID // zero while requested
+	decidedBy   value.AccountID // zero while requested, and when approved on request
 	decidedAt   time.Time       // zero while requested
 	revoked     bool
 	events      []Event
@@ -65,7 +66,16 @@ func NewGrant(id value.GrantID, app value.AppID, api *API, request value.GrantRe
 		status: value.Requested, requestedBy: by, requestedAt: now,
 	}
 	g.events = []Event{GrantRequested{By: by, Grant: g.facts()}}
+	g.approveOnRequest(api, now)
 	return g, nil
+}
+
+func (g *Grant) approveOnRequest(api *API, now time.Time) {
+	if api.ApprovalRequired(g.scope) {
+		return
+	}
+	g.status, g.decidedBy, g.decidedAt = value.Approved, value.AccountID{}, now
+	g.events = append(g.events, GrantApprovedOnRequest{Grant: g.facts()})
 }
 
 type GrantSnapshot struct {
@@ -89,17 +99,21 @@ func RestoreGrant(s GrantSnapshot) *Grant {
 	}
 }
 
-// RequestAgain asks again for a rejected grant. A grant requested or approved stays as it is.
-func (g *Grant) RequestAgain(by value.AccountID, now time.Time) error {
-	if by.IsZero() {
+// RequestAgain asks again for a rejected grant of a scope of api. A grant requested or approved stays
+// as it is.
+func (g *Grant) RequestAgain(api *API, by value.AccountID, now time.Time) error {
+	switch {
+	case by.IsZero():
 		return value.ErrInvalidAccountID
-	}
-	if g.status != value.Rejected {
+	case api.ID() != g.api:
+		return ErrNoSuchScope
+	case g.status != value.Rejected:
 		return nil
 	}
 	g.status, g.requestedBy, g.requestedAt = value.Requested, by, now
 	g.decidedBy, g.decidedAt = value.AccountID{}, time.Time{}
 	g.events = append(g.events, GrantRequested{By: by, Grant: g.facts()})
+	g.approveOnRequest(api, now)
 	return nil
 }
 

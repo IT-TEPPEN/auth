@@ -186,7 +186,7 @@ export class MockApi {
       return decide(g) ?? ok(g);
     };
     const scopesOf = (body: Json) =>
-      ((body.scopes ?? []) as Json[]).map((x) => ({ name: String(x.name), description: String(x.description ?? "") }));
+      ((body.scopes ?? []) as Json[]).map((x) => ({ name: String(x.name), description: String(x.description ?? ""), approval_required: true }));
     type Group = Fixtures["groups"]["items"][number];
     // As the API: who may change a group, then the change itself; a change answers with the group.
     // allowed names who else may make it: the account that leaves, or "anyone" (a system user's manager).
@@ -511,12 +511,17 @@ export class MockApi {
         const same = fx.grants.items.find((g) => g.app.id === id && g.api_id === api.id && g.scope === body.scope && g.mode === body.mode);
         if (same) {
           if (same.status === "rejected") {
-            Object.assign(same, { status: "requested", requested_by: Number(this.claims().id), requested_at: now(), decided_by: null, decided_at: null });
+            const onRequest = !api.scopes.find((x) => x.name === body.scope)!.approval_required;
+            Object.assign(same, { status: onRequest ? "approved" : "requested", requested_by: Number(this.claims().id), requested_at: now(),
+              decided_by: null, decided_at: onRequest ? now() : null });
           }
           return ok(same);
         }
+        // A scope that needs no approval is approved on request, by nobody.
+        const onRequest = !api.scopes.find((x) => x.name === body.scope)!.approval_required;
         const g: Grant = { id: `grant-mock${++this.nextId}`, app: { id: a.id, name: a.name }, api_id: api.id, scope: String(body.scope),
-          mode: String(body.mode), status: "requested", requested_by: Number(this.claims().id), requested_at: now(), decided_by: null, decided_at: null };
+          mode: String(body.mode), status: onRequest ? "approved" : "requested", requested_by: Number(this.claims().id), requested_at: now(),
+          decided_by: null, decided_at: onRequest ? now() : null };
         fx.grants.items.push(g);
         return ok(g, 201);
       })],

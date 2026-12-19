@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"strings"
 	"testing"
@@ -28,8 +29,9 @@ type apiBody struct {
 	AppID      *string `json:"app_id"`
 	Identifier string  `json:"identifier"`
 	Scopes     []struct {
-		Name        string `json:"name"`
-		Description string `json:"description"`
+		Name             string `json:"name"`
+		Description      string `json:"description"`
+		ApprovalRequired bool   `json:"approval_required"`
 	} `json:"scopes"`
 	BuiltIn bool  `json:"built_in"`
 	Version int64 `json:"version"`
@@ -62,12 +64,20 @@ func TestSignedInUsersReadTheAuthAppsOwnAPI(t *testing.T) {
 	user.ok("POST", "/api/auth/sign-up", map[string]any{"email": "user@example.com", "password": "user-password"}, nil)
 
 	list := readJSON[apiList](t, user.ok("GET", "/api/v3/apis", nil, nil))
-	want := "api-selfauth http://localhost:8000/api users:read,organizations:read,sites:read"
+	want := "api-selfauth http://localhost:8000/api users:read,organizations:read,sites:read,own-organization:read"
 	if len(list.Items) != 1 || list.Items[0].String() != want || !list.Items[0].BuiltIn || list.Items[0].AppID != nil || list.Items[0].Version != 1 {
 		t.Fatalf("apis = %+v", list.Items)
 	}
-	if got := readJSON[apiBody](t, user.ok("GET", "/api/v3/apis/api-selfauth", nil, nil)); got.String() != want {
+	got := readJSON[apiBody](t, user.ok("GET", "/api/v3/apis/api-selfauth", nil, nil))
+	if got.String() != want {
 		t.Errorf("api = %s", got)
+	}
+	approval := map[string]bool{}
+	for _, scope := range got.Scopes {
+		approval[scope.Name] = scope.ApprovalRequired
+	}
+	if want := map[string]bool{"users:read": true, "organizations:read": true, "sites:read": false, "own-organization:read": false}; !maps.Equal(approval, want) {
+		t.Errorf("approval required = %v", approval)
 	}
 	for path, want := range map[string]struct {
 		status int

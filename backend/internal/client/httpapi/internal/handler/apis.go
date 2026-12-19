@@ -126,7 +126,10 @@ func (h *APIsHandler) changeAPI(c *gin.Context) {
 func (h *APIsHandler) apiBody(api *domain.API) gin.H {
 	scopes := make([]gin.H, 0)
 	for _, scope := range api.Scopes() {
-		scopes = append(scopes, gin.H{"name": scope.Name().String(), "description": scope.Description().String()})
+		scopes = append(scopes, gin.H{
+			"name": scope.Name().String(), "description": scope.Description().String(),
+			"approval_required": api.ApprovalRequired(scope.Name()),
+		})
 	}
 	var appID any // null for the auth app's own API
 	if !api.IsSelf() {

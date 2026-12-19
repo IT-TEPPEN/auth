@@ -88,6 +88,12 @@ func TestOwnersAgreeOnGrantsThroughV3(t *testing.T) {
 	self := readJSON[grantBody](t, expect(asking, "POST", grants,
 		map[string]any{"api_id": "api-selfauth", "scope": "users:read", "mode": "delegated"}, http.StatusCreated))
 
+	sites := readJSON[grantBody](t, expect(asking, "POST", grants,
+		map[string]any{"api_id": "api-selfauth", "scope": "sites:read", "mode": "delegated"}, http.StatusCreated))
+	if sites.Status != "approved" || sites.DecidedBy != nil || sites.DecidedAt == nil {
+		t.Errorf("sites:read = %+v", sites)
+	}
+	asking.ok("DELETE", "/api/v3/grants/"+sites.ID, nil, nil)
 	expect(other, "GET", grants, nil, http.StatusForbidden, `"code":"UAG003"`)
 	expect(asking, "GET", "/api/v3/apis/"+orders+"/grants", nil, http.StatusForbidden, `"code":"UAG003"`)
 	if list := readJSON[struct{ Items []grantBody }](t, asking.ok("GET", grants, nil, nil)); len(list.Items) != 2 || list.Items[0].ID != asked.ID || list.Items[1].ID != self.ID {
@@ -121,6 +127,7 @@ func TestOwnersAgreeOnGrantsThroughV3(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "grants:request denied apps,grants:request success grants,grants:request success grants," +
+		"grants:request success grants,grants:approve success grants,grants:revoke success grants," +
 		"grants:read denied apps,grants:read denied apis," +
 		"grants:approve denied grants,grants:approve denied grants,grants:approve success grants," +
 		"grants:reject success grants,grants:revoke denied grants,grants:revoke success grants"
