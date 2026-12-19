@@ -11,7 +11,7 @@
 | 項目 | 内容 |
 | --- | --- |
 | `actor_type`・`actor_id` | `user`（サインインしたユーザー）・`anonymous`（サインインしていない人）・`system`（サーバー自身）・`system_user` |
-| `target_type`・`target_id` | `users/<ユーザー ID>`・`sessions/<セッションのキー>`・`organizations/<組織 ID>`・`sites/<サイト ID>`・`system_users/<sysuser-…>`・`access_keys/<キーの ID>`・`signing_keys/<kid>`・`apis/<api-…>`・`apps/<app-…>`・`groups/<group-…>` |
+| `target_type`・`target_id` | `users/<ユーザー ID>`・`sessions/<セッションのキー>`・`organizations/<組織 ID>`・`sites/<サイト ID>`・`system_users/<sysuser-…>`・`access_keys/<キーの ID>`・`signing_keys/<kid>`・`apis/<api-…>`・`apps/<app-…>`・`groups/<group-…>`・`secrets/<secret-…>` |
 | `result` | `success`・`failure`・`denied`（権限がなく断った。下の「権限がなく断った操作」） |
 | `details` の `before`・`after` | 変わった項目だけ。アカウントの項目は `email`・`email_verified`・`is_admin`・`is_locked`・`status`・`employee_num`・`last_name`・`first_name`・`phs_number`・`organization_id`。パスワードは残さない |
 
@@ -110,6 +110,15 @@
 | `groups:read` | グループに入っていない人が、グループを見ようとした（断ったときだけ残す。見たことは残さない） | 本人 | `not_allowed` | |
 
 - グループの操作では、権限がグループの管理者・メンバーで決まるので、グループがあるかを先に確かめる（ないグループは、権限がなくても 404 で、記録しない）。
+
+## 秘密の項目（`secrets:`）
+
+秘密の値は、どの記録にも残さない（ADR-016 の 10）。
+
+| 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
+| --- | --- | --- | --- | --- |
+| `secrets:create` | 秘密の項目を登録した（ADR-016 の 6）。断ったときは、対象が登録しようとしたグループ（`groups/<group-…>`）。ないグループは 404 で、記録しない | 管理者かグループのメンバー | `not_allowed` | `group_id`・`kind`・`name`・`usage` |
+| `secrets:read` | 持ち主のグループに入っていない人が、項目を見ようとした（断ったときだけ残す。見たことは残さない） | 本人 | `not_allowed` | |
 
 ## 監査ログ（`audit_events:`）
 

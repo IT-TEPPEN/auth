@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
@@ -102,5 +103,34 @@ func TestBodyAnswersEveryWrongField(t *testing.T) {
 	}
 	if status != http.StatusBadRequest || strings.Count(answer, `"in":"body"`) != 6 || !strings.Contains(answer, `"code":"UCM001"`) {
 		t.Errorf("%d %s", status, answer)
+	}
+}
+
+func TestBodyReadsStringsMapsAndTimes(t *testing.T) {
+	got, status, answer := readTestBody(t, `{"tags":["a","b"],"fields":{"x":"1"},"at":"2027-01-02T03:04:05+09:00","none":null}`, func(b *Body) string {
+		return fmt.Sprintln(b.Strings("tags"), b.Strings("none"), b.StringMap("fields"), len(b.StringMap("none")),
+			b.Time("at").UTC().Format(time.RFC3339), b.Time("none") == nil)
+	})
+	if got != "[a b] [] map[x:1] 0 2027-01-01T18:04:05Z true\n" || status != 0 {
+		t.Errorf("got %q, %d %s", got, status, answer)
+	}
+}
+
+func TestBodyRefusesStringsMapsAndTimesOfTheWrongShape(t *testing.T) {
+	_, status, answer := readTestBody(t, `{"tags":["a",1],"list":"a","fields":{"x":1},"map":[],"at":"tomorrow","when":1}`, func(b *Body) string {
+		b.Strings("tags")
+		b.Strings("list")
+		b.StringMap("fields")
+		b.StringMap("map")
+		b.Time("at")
+		b.Time("when")
+		return ""
+	})
+	for _, want := range []string{`"field":"tags.1","code":"invalid_type"`, `"field":"list","code":"invalid_type"`,
+		`"field":"fields.x","code":"invalid_type"`, `"field":"map","code":"invalid_type"`,
+		`"field":"at","code":"invalid_format"`, `"field":"when","code":"invalid_type"`} {
+		if status != http.StatusBadRequest || !strings.Contains(answer, want) {
+			t.Errorf("%s: %d %s", want, status, answer)
+		}
 	}
 }

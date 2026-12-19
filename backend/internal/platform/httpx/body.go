@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
@@ -90,6 +91,64 @@ func (b *Body) Int(name string, required bool) int64 {
 		b.wrong(name, InputInvalidType, "整数にしてください。")
 	}
 	return 0
+}
+
+// Strings are the elements of an array of strings; a missing or null field is none.
+func (b *Body) Strings(name string) []string {
+	switch v := b.fields[name].(type) {
+	case []any:
+		out := make([]string, 0, len(v))
+		for i, element := range v {
+			s, ok := element.(string)
+			if !ok {
+				*b.errs = append(*b.errs, InputError{In: "body", Field: b.field(name) + "." + strconv.Itoa(i), Code: InputInvalidType, Message: "文字列にしてください。"})
+				continue
+			}
+			out = append(out, s)
+		}
+		return out
+	case nil:
+	default:
+		b.wrong(name, InputInvalidType, "配列にしてください。")
+	}
+	return nil
+}
+
+// StringMap is an object whose values are all strings; a missing or null field is empty.
+func (b *Body) StringMap(name string) map[string]string {
+	switch v := b.fields[name].(type) {
+	case map[string]any:
+		out := make(map[string]string, len(v))
+		for key, element := range v {
+			s, ok := element.(string)
+			if !ok {
+				*b.errs = append(*b.errs, InputError{In: "body", Field: b.field(name) + "." + key, Code: InputInvalidType, Message: "文字列にしてください。"})
+				continue
+			}
+			out[key] = s
+		}
+		return out
+	case nil:
+	default:
+		b.wrong(name, InputInvalidType, "オブジェクトにしてください。")
+	}
+	return map[string]string{}
+}
+
+// Time is the field's RFC 3339 time; a missing or null field is nil.
+func (b *Body) Time(name string) *time.Time {
+	switch v := b.fields[name].(type) {
+	case string:
+		t, err := time.Parse(time.RFC3339, v)
+		if err == nil {
+			return &t
+		}
+		b.wrong(name, InputInvalidFormat, "日時（RFC 3339）にしてください。")
+	case nil:
+	default:
+		b.wrong(name, InputInvalidType, "日時（RFC 3339）の文字列にしてください。")
+	}
+	return nil
 }
 
 // Objects are the elements of an array of objects; a missing or null field is none.

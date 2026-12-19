@@ -41,6 +41,7 @@ import (
 	sessioninfra "github.com/IT-TEPPEN/auth/internal/session/infra"
 	sitehttp "github.com/IT-TEPPEN/auth/internal/site/httpapi"
 	systemuserhttp "github.com/IT-TEPPEN/auth/internal/systemuser/httpapi"
+	vaulthttp "github.com/IT-TEPPEN/auth/internal/vault/httpapi"
 )
 
 const dbConnectTimeout = 60 * time.Second
@@ -198,7 +199,8 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 			AuditEventRepository: auditEvents, UserDirectoryPort: users, AuditLogPort: auditLog,
 		}),
 	}
-	envelope, err := signingKeyEnvelope(ctx, cfg.KMS)
+	// Without it, the signing keys are only read.
+	envelope, err := masterKeyEnvelope(ctx, cfg.KMS)
 	if err != nil {
 		// The standard-format keys are not used yet: the server starts without them.
 		slog.ErrorContext(ctx, "署名の鍵のマスター鍵（KMS）を用意できません", errAttr(err))
@@ -223,12 +225,24 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		ChangeAPIUsecase:   clientapp.NewChangeAPIUsecase(clientapp.ChangeAPIDeps{APIRepository: apis, AppRepository: apps}),
 	}
 
+	var itemsHTTPUsecases vaulthttp.ItemsUsecases
+	if cfg.Secrets.Enabled {
+		// config.Check makes sure the secrets have their own master key.
+		secretsEnvelope, err := masterKeyEnvelope(ctx, cfg.Secrets.KMS)
+		if err != nil {
+			return nil, fmt.Errorf("秘密のマスター鍵（KMS）を用意できません: %w", err)
+		}
+		itemsHTTPUsecases = newItemsUsecases(db, secretsEnvelope, auditLog, groupRoles{
+			getGroupUsecase: groupUsecases.httpUsecases.GetGroupUsecase, listGroupsUsecase: groupUsecases.httpUsecases.ListGroupsUsecase,
+		})
+	}
+
 	return newRouter(cfg, services{
 		accountHTTPUsecases: accountUsecases.httpUsecases, sessionHTTPUsecases: sessionHTTPUsecases, organizationHTTPUsecases: organizationUsecases.httpUsecases, siteHTTPUsecases: newSiteUsecases(db, auditLog), systemUserHTTPUsecases: systemUserUsecases.httpUsecases,
 		auditHTTPUsecases: auditHTTPUsecases, auditLog: auditLog,
 		signingKeysHTTPUsecases: signingKeysHTTPUsecases, apisHTTPUsecases: apisHTTPUsecases,
-		groupsHTTPUsecases: groupUsecases.httpUsecases,
-		appsHTTPUsecases:   newAppsUsecases(apps, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase}),
+		groupsHTTPUsecases: groupUsecases.httpUsecases, itemsHTTPUsecases: itemsHTTPUsecases,
+		appsHTTPUsecases: newAppsUsecases(apps, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase}),
 	}), nil
 }
 
@@ -244,6 +258,7 @@ type services struct {
 	signingKeysHTTPUsecases  sessionhttp.SigningKeysUsecases
 	apisHTTPUsecases         clienthttp.APIsUsecases
 	groupsHTTPUsecases       grouphttp.GroupsUsecases
+	itemsHTTPUsecases        vaulthttp.ItemsUsecases
 	appsHTTPUsecases         clienthttp.AppsUsecases
 }
 
@@ -270,6 +285,7 @@ func newRouter(cfg config.Config, s services) http.Handler {
 	clienthttp.NewAppsHandler(s.appsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
 	if cfg.Secrets.Enabled {
 		grouphttp.NewGroupsHandler(s.groupsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
+		vaulthttp.NewItemsHandler(s.itemsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
 	}
 	return router
 }

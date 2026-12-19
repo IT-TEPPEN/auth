@@ -527,6 +527,64 @@
           "404": {"$ref": "#/components/responses/Problem"}
         }
       }
+    },
+    "/secrets": {
+      "x-switch": "SECRETS_ENABLED",
+      "get": {
+        "summary": "秘密の項目の一覧",
+        "description": "自分が入っているグループの項目を返す。管理者権限を持つユーザーには、すべての項目を返す。秘密の値は返さない。作った順に、ページに分けずに返す。",
+        "operationId": "listSecrets",
+        "tags": ["secrets"],
+        "parameters": [{"name": "group_id", "in": "query", "required": false, "description": "このグループの項目だけを返す。入っていないグループなら空", "schema": {"type": "string"}}],
+        "responses": {
+          "200": {
+            "description": "秘密の項目の一覧",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SecretList"}}}
+          },
+          "401": {"$ref": "#/components/responses/Problem"}
+        }
+      },
+      "post": {
+        "summary": "秘密の項目を登録する",
+        "description": "グループのメンバーと、管理者権限を持つユーザーが登録できる（ADR-016 の 4・6）。書き込みだけで、登録した秘密の値は、どの答えにも出さない。入力の誤りは、権限より先に、まとめて 400（UCM001）。グループに入っていなければ 403（USE004。監査ログに secrets:create の拒否を残す）、知らないグループは 404（USE003）、グループに同じ名前の項目があれば 409（USE005）、期限が過ぎていれば 422（USE006）。監査ログに secrets:create を残す。",
+        "operationId": "registerSecret",
+        "tags": ["secrets"],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/NewSecret"}}}
+        },
+        "responses": {
+          "201": {
+            "description": "登録した項目（秘密の値は含まない）。Location ヘッダーに、その項目のパス",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Secret"}}}
+          },
+          "400": {"$ref": "#/components/responses/Problem"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"},
+          "422": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/secrets/{id}": {
+      "x-switch": "SECRETS_ENABLED",
+      "get": {
+        "summary": "秘密の項目の詳細",
+        "description": "持ち主のグループのメンバーと、管理者権限を持つユーザーが見られる。秘密の値は返さない。ほかの人は 403（USE002。監査ログに secrets:read の拒否を残す）。知らない ID は 404（USE001）。",
+        "operationId": "getSecret",
+        "tags": ["secrets"],
+        "parameters": [{"name": "id", "in": "path", "required": true, "description": "項目の ID（secret- で始まる）", "schema": {"type": "string"}}],
+        "responses": {
+          "200": {
+            "description": "秘密の項目（秘密の値は含まない）",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Secret"}}}
+          },
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"}
+        }
+      }
     }
   },
   "components": {
@@ -786,6 +844,56 @@
           "version": {"type": "integer", "description": "読んだときの版"},
           "name": {"type": ["string", "null"], "minLength": 1, "maxLength": 100},
           "description": {"type": ["string", "null"], "maxLength": 500, "description": "空の文字列で消す"}
+        }
+      },
+      "SecretList": {
+        "type": "object",
+        "required": ["items"],
+        "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/Secret"}}}
+      },
+      "SecretUsage": {
+        "type": "string",
+        "enum": ["mediated", "system", "shown"],
+        "description": "使い方（ADR-016 の 5）。mediated：① 仲介（人は値を見ない）。system：② システムが取り出す。shown：③ メンバーに値を見せる"
+      },
+      "Secret": {
+        "type": "object",
+        "description": "項目の決まりは ADR-016 の 2。秘密の値と、秘密の欄の名前は含まない",
+        "required": ["id", "group_id", "kind", "name", "tags", "usage", "attributes", "status", "version", "expires_at", "created_at", "updated_at"],
+        "properties": {
+          "id": {"type": "string"},
+          "group_id": {"type": "string", "description": "持ち主のグループ"},
+          "kind": {"type": "string", "enum": ["generic"], "description": "種類。種類はあとで足す"},
+          "name": {"type": "string", "description": "グループの中で重ならない"},
+          "tags": {"type": "array", "items": {"type": "string"}},
+          "usage": {"$ref": "#/components/schemas/SecretUsage"},
+          "attributes": {"type": "object", "description": "秘密ではない欄（接続先・ユーザー名など）", "additionalProperties": {"type": "string"}},
+          "status": {"type": "string", "enum": ["active", "suspended"], "description": "suspended（停止）の項目は、取り出しをすべて断る"},
+          "version": {"type": "integer", "description": "秘密の版。差し替えるたびに 1 増える"},
+          "expires_at": {"type": ["string", "null"], "format": "date-time", "description": "今の版の秘密が使えなくなる日時。なければ null"},
+          "created_at": {"type": "string", "format": "date-time"},
+          "updated_at": {"type": "string", "format": "date-time"}
+        }
+      },
+      "NewSecret": {
+        "type": "object",
+        "required": ["group_id", "kind", "name", "usage", "secrets"],
+        "properties": {
+          "group_id": {"type": "string", "description": "持ち主のグループ。自分が入っているグループ"},
+          "kind": {"type": "string", "enum": ["generic"]},
+          "name": {"type": "string", "minLength": 1, "maxLength": 100},
+          "tags": {"type": ["array", "null"], "maxItems": 10, "uniqueItems": true, "items": {"type": "string", "minLength": 1, "maxLength": 50}},
+          "usage": {"$ref": "#/components/schemas/SecretUsage"},
+          "attributes": {
+            "type": ["object", "null"], "maxProperties": 32, "description": "欄の名前は英小文字で始まり、英小文字・数字・_ だけ（64 文字まで）",
+            "additionalProperties": {"type": "string", "maxLength": 1000}
+          },
+          "secrets": {
+            "type": "object", "minProperties": 1, "maxProperties": 16,
+            "description": "秘密の欄。名前の決まりは attributes と同じ。値は空にできず、合わせて 64 KiB まで。バイナリは base64 にする",
+            "additionalProperties": {"type": "string", "minLength": 1}
+          },
+          "expires_at": {"type": ["string", "null"], "format": "date-time", "description": "秘密が使えなくなる日時（トークンの期限など）。過ぎた日時は 422"}
         }
       }
     }

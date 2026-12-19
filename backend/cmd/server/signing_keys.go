@@ -17,10 +17,10 @@ import (
 // (ADR-021 §3).
 const keepSigningKeysInterval = time.Minute
 
-// signingKeyEnvelope seals the private halves of the standard-format signing keys with the master
-// key that cfg names: AWS KMS (KMS_KEY_ID) or the local key (LOCAL_KMS_KEY, development only). It is
-// nil when neither is set: the keys are then only read.
-func signingKeyEnvelope(ctx context.Context, cfg config.KMSConfig) (*kms.Envelope, error) {
+// masterKeyEnvelope seals with the master key that cfg names: AWS KMS (KMS_KEY_ID for the signing
+// keys, SECRETS_KMS_KEY_ID for the secrets) or the local key (LOCAL_KMS_KEY, development only). It is
+// nil when neither is set.
+func masterKeyEnvelope(ctx context.Context, cfg config.KMSConfig) (*kms.Envelope, error) {
 	var keys kms.KeyService
 	switch {
 	case cfg.KeyID != "":

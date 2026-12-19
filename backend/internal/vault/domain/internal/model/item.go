@@ -37,15 +37,19 @@ type Item struct {
 	createdAt  time.Time
 	updatedAt  time.Time
 
+	events []Event
+
 	// toSeal is the secret of the current version, until the repository seals and stores it.
 	toSeal value.SecretFields
 }
 
-// NewItem is an active item with its first version.
-func NewItem(id value.ItemID, values value.ItemValues, now time.Time) (*Item, error) {
+// NewItem is an active item with its first version, registered by a person.
+func NewItem(id value.ItemID, values value.ItemValues, by value.AccountID, now time.Time) (*Item, error) {
 	switch {
 	case id.IsZero():
 		return nil, value.ErrInvalidItemID
+	case by.IsZero():
+		return nil, value.ErrInvalidAccountID
 	case values.GroupID.IsZero() || values.Secrets.IsZero():
 		return nil, ErrMissingValues
 	case values.ExpiresAt != nil && !values.ExpiresAt.After(now):
@@ -56,6 +60,7 @@ func NewItem(id value.ItemID, values value.ItemValues, now time.Time) (*Item, er
 		usage: values.Usage, attributes: values.Attributes, status: value.StatusActive,
 		version: 1, expiresAt: cloneTime(values.ExpiresAt), createdAt: now, updatedAt: now,
 		toSeal: values.Secrets,
+		events: []Event{ItemCreated{By: by, Item: id, Group: values.GroupID, Kind: values.Kind, Name: values.Name, Usage: values.Usage}},
 	}, nil
 }
 
@@ -112,6 +117,9 @@ func (i *Item) UpdatedAt() time.Time { return i.updatedAt }
 // SecretToSeal is the secret of the current version if it is not stored yet: only the repository
 // asks, to seal it.
 func (i *Item) SecretToSeal() (value.SecretFields, bool) { return i.toSeal, !i.toSeal.IsZero() }
+
+// Events are the changes made since the item was created or restored.
+func (i *Item) Events() []Event { return slices.Clone(i.events) }
 
 func cloneTime(t *time.Time) *time.Time {
 	if t == nil {

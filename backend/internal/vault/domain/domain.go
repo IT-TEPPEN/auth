@@ -14,6 +14,7 @@ import (
 
 type (
 	ItemID       = value.ItemID
+	AccountID    = value.AccountID
 	GroupID      = value.GroupID
 	ItemName     = value.ItemName
 	Tag          = value.Tag
@@ -34,6 +35,10 @@ type (
 const (
 	ItemIDPrefix       = value.ItemIDPrefix
 	ItemIDRandomLength = value.ItemIDRandomLength
+	MaxTags            = value.MaxTags
+	MaxAttributes      = value.MaxAttributes
+	MaxSecretFields    = value.MaxSecretFields
+	SecretsMaxBytes    = value.SecretsMaxBytes
 
 	KindTooShort      = value.KindTooShort
 	KindTooLong       = value.KindTooLong
@@ -50,16 +55,19 @@ var (
 	StatusSuspended = value.StatusSuspended
 	ItemKindGeneric = value.ItemKindGeneric
 
-	ErrInvalidItemID   = value.ErrInvalidItemID
-	ErrInvalidGroupID  = value.ErrInvalidGroupID
-	ErrUnknownUsage    = value.ErrUnknownUsage
-	ErrUnknownStatus   = value.ErrUnknownStatus
-	ErrUnknownItemKind = value.ErrUnknownItemKind
+	ErrInvalidItemID    = value.ErrInvalidItemID
+	ErrInvalidGroupID   = value.ErrInvalidGroupID
+	ErrInvalidAccountID = value.ErrInvalidAccountID
+	ErrUnknownUsage     = value.ErrUnknownUsage
+	ErrUnknownStatus    = value.ErrUnknownStatus
+	ErrUnknownItemKind  = value.ErrUnknownItemKind
 )
 
 func NewItemID(s string) (ItemID, error) { return value.NewItemID(s) }
 
 func NewGroupID(s string) (GroupID, error) { return value.NewGroupID(s) }
+
+func NewAccountID(v int64) (AccountID, error) { return value.NewAccountID(v) }
 
 func ParseUsage(s string) (Usage, error) { return value.ParseUsage(s) }
 
@@ -91,6 +99,9 @@ func RestoreSecretFields(encoded []byte) SecretFields { return value.RestoreSecr
 type (
 	Item         = model.Item
 	ItemSnapshot = model.ItemSnapshot
+
+	Event       = model.Event
+	ItemCreated = model.ItemCreated
 )
 
 var (
@@ -101,8 +112,8 @@ var (
 	ErrMissingValues     = model.ErrMissingValues
 )
 
-func NewItem(id ItemID, values ItemValues, now time.Time) (*Item, error) {
-	return model.NewItem(id, values, now)
+func NewItem(id ItemID, values ItemValues, by AccountID, now time.Time) (*Item, error) {
+	return model.NewItem(id, values, by, now)
 }
 
 func RestoreItem(s ItemSnapshot) *Item { return model.RestoreItem(s) }

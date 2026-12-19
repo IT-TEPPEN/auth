@@ -9,24 +9,32 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 	"github.com/IT-TEPPEN/auth/internal/platform/kms"
 	"github.com/IT-TEPPEN/auth/internal/platform/secret"
+	"github.com/IT-TEPPEN/auth/internal/vault/app"
 	"github.com/IT-TEPPEN/auth/internal/vault/domain"
 )
 
 type PostgresItemRepository struct {
 	db       *database.DB
 	envelope *kms.Envelope
+	auditLog AuditLogWriter
+}
+
+// AuditLogWriter writes audit records in the transaction of ctx.
+type AuditLogWriter interface {
+	Record(ctx context.Context, event audit.Event) error
 }
 
 var _ domain.ItemRepository = (*PostgresItemRepository)(nil)
 
 // NewPostgresItemRepository seals with the secrets' own master key (SECRETS_KMS_KEY_ID), never the
 // signing keys' one.
-func NewPostgresItemRepository(db *database.DB, envelope *kms.Envelope) *PostgresItemRepository {
-	return &PostgresItemRepository{db: db, envelope: envelope}
+func NewPostgresItemRepository(db *database.DB, envelope *kms.Envelope, auditLog AuditLogWriter) *PostgresItemRepository {
+	return &PostgresItemRepository{db: db, envelope: envelope, auditLog: auditLog}
 }
 
 // NextID makes a random ID. A collision fails the insert (primary key).
@@ -67,8 +75,24 @@ func (r *PostgresItemRepository) Create(ctx context.Context, item *domain.Item) 
 			INSERT INTO secret_item_versions (item_id, version, expires_at, ciphertext, encrypted_key, created_at)
 			VALUES ($1, $2, $3, $4, $5, $6)`,
 			item.ID().String(), item.Version(), item.ExpiresAt(), sealed.Ciphertext, sealed.EncryptedKey, item.UpdatedAt())
-		return err
+		if err != nil {
+			return err
+		}
+		return r.record(ctx, item)
 	})
+}
+
+func (r *PostgresItemRepository) record(ctx context.Context, item *domain.Item) error {
+	for _, event := range item.Events() {
+		auditEvent, err := app.AuditEventOf(event)
+		if err != nil {
+			return err
+		}
+		if err := r.auditLog.Record(ctx, auditEvent); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // duplicate turns a unique violation into the domain's error.
@@ -88,13 +112,33 @@ const selectItems = `
 	  FROM secret_items i
 	  JOIN secret_item_versions v ON v.item_id = i.id AND v.version = i.version`
 
-func (r *PostgresItemRepository) Find(ctx context.Context, id domain.ItemID) (_ *domain.Item, err error) {
-	defer derrors.Wrap(&err, "vault.PostgresItemRepository.Find")
-	rows, err := r.db.Q(ctx).Query(ctx, selectItems+` WHERE i.id = $1`, id.String())
+const itemsInOrder = ` ORDER BY i.created_at, i.id`
+
+func (r *PostgresItemRepository) List(ctx context.Context) (_ []*domain.Item, err error) {
+	defer derrors.Wrap(&err, "vault.PostgresItemRepository.List")
+	return r.query(ctx, selectItems+itemsInOrder)
+}
+
+func (r *PostgresItemRepository) ListOf(ctx context.Context, groups []domain.GroupID) (_ []*domain.Item, err error) {
+	defer derrors.Wrap(&err, "vault.PostgresItemRepository.ListOf")
+	ids := make([]string, len(groups))
+	for i, group := range groups {
+		ids[i] = group.String()
+	}
+	return r.query(ctx, selectItems+` WHERE i.group_id = ANY($1)`+itemsInOrder, ids)
+}
+
+func (r *PostgresItemRepository) query(ctx context.Context, sql string, args ...any) ([]*domain.Item, error) {
+	rows, err := r.db.Q(ctx).Query(ctx, sql, args...)
 	if err != nil {
 		return nil, err
 	}
-	items, err := pgx.CollectRows(rows, scanItem)
+	return pgx.CollectRows(rows, scanItem)
+}
+
+func (r *PostgresItemRepository) Find(ctx context.Context, id domain.ItemID) (_ *domain.Item, err error) {
+	defer derrors.Wrap(&err, "vault.PostgresItemRepository.Find")
+	items, err := r.query(ctx, selectItems+` WHERE i.id = $1`, id.String())
 	if err != nil || len(items) == 0 {
 		return nil, err
 	}
