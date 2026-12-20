@@ -13,8 +13,9 @@ import (
 
 // RequestGrantUsecase: an owner of an app, or an administrator, asks to use a scope of another app's
 // API in one mode (POST /api/v3/apps/{id}/grants, ADR-026 §4). Input errors are answered before the
-// permission. Asking again after a refusal makes a new request; asking for a grant requested or
-// approved changes nothing.
+// permission. Asking again after a refusal makes a new request; asking again for a grant requested
+// approves it if the scope's policy now lets the app have it so; asking for one approved changes
+// nothing.
 type RequestGrantUsecase struct{ deps RequestGrantDeps }
 
 type RequestGrantDeps struct {
@@ -87,7 +88,7 @@ func (u *RequestGrantUsecase) Run(ctx context.Context, in RequestGrantInput) (_ 
 		if err != nil {
 			return RequestGrantOutput{}, err
 		}
-		grant, err := domain.NewGrant(id, appID, api, request, by, u.deps.Now())
+		grant, err := domain.NewGrant(id, app, api, request, by, u.deps.Now())
 		if err != nil {
 			return RequestGrantOutput{}, err
 		}
@@ -106,7 +107,7 @@ func (u *RequestGrantUsecase) Run(ctx context.Context, in RequestGrantInput) (_ 
 	var asked *domain.Grant
 	err = u.deps.GrantRepository.Update(ctx, existing.ID(), func(grant *domain.Grant) error {
 		asked = grant
-		return grant.RequestAgain(api, by, u.deps.Now())
+		return grant.RequestAgain(app, api, by, u.deps.Now())
 	})
 	if err != nil {
 		return RequestGrantOutput{}, err

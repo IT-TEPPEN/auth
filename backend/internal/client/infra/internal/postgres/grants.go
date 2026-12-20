@@ -37,7 +37,8 @@ func (r *PostgresGrantRepository) NextID(_ context.Context) (_ domain.GrantID, e
 
 const selectGrants = `
 	SELECT id, app_id, api_id, scope, mode, status, requested_by, requested_at,
-	       COALESCE(decided_by, 0), COALESCE(decided_at, 'epoch'::timestamptz), decided_at IS NOT NULL
+	       COALESCE(decided_by, 0), COALESCE(decided_at, 'epoch'::timestamptz), decided_at IS NOT NULL,
+	       COALESCE(approved_by_policy, '')
 	  FROM grants`
 
 func (r *PostgresGrantRepository) Find(ctx context.Context, id domain.GrantID) (_ *domain.Grant, err error) {
@@ -65,10 +66,11 @@ func (r *PostgresGrantRepository) Create(ctx context.Context, grant *domain.Gran
 	defer derrors.Wrap(&err, "client.PostgresGrantRepository.Create")
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
 		_, err := r.db.Q(ctx).Exec(ctx, `
-			INSERT INTO grants (id, app_id, api_id, scope, mode, status, requested_by, requested_at, decided_by, decided_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9, 0), $10)`,
+			INSERT INTO grants (id, app_id, api_id, scope, mode, status, requested_by, requested_at, decided_by, decided_at, approved_by_policy)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULLIF($9, 0), $10, NULLIF($11, ''))`,
 			grant.ID().String(), grant.App().String(), grant.API().String(), grant.Scope().String(), grant.Mode().String(),
-			grant.Status().String(), grant.RequestedBy().Int64(), grant.RequestedAt(), grant.DecidedBy().Int64(), decidedAt(grant))
+			grant.Status().String(), grant.RequestedBy().Int64(), grant.RequestedAt(), grant.DecidedBy().Int64(), decidedAt(grant),
+			grant.ApprovedBy().String())
 		switch constraint, _ := database.UniqueViolation(err); constraint {
 		case "grants_pkey":
 			return domain.ErrDuplicateGrantID
@@ -108,10 +110,11 @@ func (r *PostgresGrantRepository) Update(ctx context.Context, id domain.GrantID,
 			_, err = r.db.Q(ctx).Exec(ctx, `DELETE FROM grants WHERE id = $1`, id.String())
 		} else {
 			_, err = r.db.Q(ctx).Exec(ctx, `
-				UPDATE grants SET status = $2, requested_by = $3, requested_at = $4, decided_by = NULLIF($5, 0), decided_at = $6
+				UPDATE grants SET status = $2, requested_by = $3, requested_at = $4, decided_by = NULLIF($5, 0), decided_at = $6,
+				       approved_by_policy = NULLIF($7, '')
 				 WHERE id = $1`,
 				id.String(), grant.Status().String(), grant.RequestedBy().Int64(), grant.RequestedAt(),
-				grant.DecidedBy().Int64(), decidedAt(grant))
+				grant.DecidedBy().Int64(), decidedAt(grant), grant.ApprovedBy().String())
 		}
 		if err != nil {
 			return err
@@ -150,17 +153,18 @@ func (r *PostgresGrantRepository) query(ctx context.Context, sql string, args ..
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (*domain.Grant, error) {
 		var (
 			id, app, api, scope, mode, status string
+			approvedBy                        string
 			requestedBy, decidedBy            int64
 			requestedAt, decidedAt            time.Time
 			decided                           bool
 		)
-		if err := row.Scan(&id, &app, &api, &scope, &mode, &status, &requestedBy, &requestedAt, &decidedBy, &decidedAt, &decided); err != nil {
+		if err := row.Scan(&id, &app, &api, &scope, &mode, &status, &requestedBy, &requestedAt, &decidedBy, &decidedAt, &decided, &approvedBy); err != nil {
 			return nil, err
 		}
 		s := domain.GrantSnapshot{
 			ID: domain.RestoreGrantID(id), App: domain.RestoreAppID(app), API: domain.RestoreAPIID(api),
 			Scope: domain.RestoreScopeName(scope), Mode: domain.RestoreGrantMode(mode), Status: domain.RestoreGrantStatus(status),
-			RequestedBy: domain.RestoreAccountID(requestedBy), RequestedAt: requestedAt,
+			RequestedBy: domain.RestoreAccountID(requestedBy), RequestedAt: requestedAt, ApprovedBy: domain.RestoreGrantPolicy(approvedBy),
 		}
 		if decided {
 			s.DecidedBy, s.DecidedAt = domain.RestoreAccountID(decidedBy), decidedAt

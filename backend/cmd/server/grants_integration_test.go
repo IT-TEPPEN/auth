@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -24,6 +25,8 @@ type grantBody struct {
 	RequestedAt string  `json:"requested_at"`
 	DecidedBy   *int64  `json:"decided_by"`
 	DecidedAt   *string `json:"decided_at"`
+	ApprovedBy  *string `json:"approved_by_policy"`
+	InEffect    bool    `json:"in_effect"`
 }
 
 func (g grantBody) String() string {
@@ -79,7 +82,7 @@ func TestOwnersAgreeOnGrantsThroughV3(t *testing.T) {
 
 	asked := readJSON[grantBody](t, expect(asking, "POST", grants, read, http.StatusCreated))
 	if asked.String() != "経費("+clientApp+") "+orders+" orders:read delegated requested" || asked.RequestedBy != askingID ||
-		asked.RequestedAt == "" || asked.DecidedBy != nil || asked.DecidedAt != nil {
+		asked.RequestedAt == "" || asked.DecidedBy != nil || asked.DecidedAt != nil || asked.ApprovedBy != nil || asked.InEffect {
 		t.Errorf("asked = %+v", asked)
 	}
 	if again := readJSON[grantBody](t, expect(asking, "POST", grants, read, http.StatusOK)); again.ID != asked.ID {
@@ -90,7 +93,7 @@ func TestOwnersAgreeOnGrantsThroughV3(t *testing.T) {
 
 	sites := readJSON[grantBody](t, expect(asking, "POST", grants,
 		map[string]any{"api_id": "api-selfauth", "scope": "sites:read", "mode": "delegated"}, http.StatusCreated))
-	if sites.Status != "approved" || sites.DecidedBy != nil || sites.DecidedAt == nil {
+	if sites.Status != "approved" || sites.DecidedBy != nil || sites.DecidedAt == nil || sites.ApprovedBy == nil || *sites.ApprovedBy != "on_request" || !sites.InEffect {
 		t.Errorf("sites:read = %+v", sites)
 	}
 	asking.ok("DELETE", "/api/v3/grants/"+sites.ID, nil, nil)
@@ -131,6 +134,59 @@ func TestOwnersAgreeOnGrantsThroughV3(t *testing.T) {
 		"grants:read denied apps,grants:read denied apis," +
 		"grants:approve denied grants,grants:approve denied grants,grants:approve success grants," +
 		"grants:reject success grants,grants:revoke denied grants,grants:revoke success grants"
+	if recorded != want {
+		t.Errorf("audit = %s\nwant %s", recorded, want)
+	}
+}
+
+// An app approved by an administrator gets a scope whose policy is on_request_by_approved_app as it
+// asks; the grant is in effect only while the app stays approved (ADR-026 §4, §8).
+func TestApprovedAppsGetScopesOnRequestThroughV3(t *testing.T) {
+	pool := signingKeysDB(t)
+	newClient := startServer(t, pool, "")
+	admin := signedInAdmin(newClient)
+	clientApp := readJSON[appBody](t, admin.ok("POST", "/api/v3/apps", map[string]any{"name": "経費"}, nil)).ID
+	serverApp := readJSON[appBody](t, admin.ok("POST", "/api/v3/apps", map[string]any{"name": "注文"}, nil)).ID
+	orders := readJSON[apiBody](t, admin.ok("POST", "/api/v3/apis", map[string]any{
+		"app_id": serverApp, "name": "注文", "scopes": []any{map[string]any{"name": "orders:read", "grant_policy": "on_request_by_approved_app"}},
+	}, nil)).ID
+	grants := "/api/v3/apps/" + clientApp + "/grants"
+	ask := func(mode string) grantBody {
+		return readJSON[grantBody](t, admin.ok("POST", grants, map[string]any{"api_id": orders, "scope": "orders:read", "mode": mode}, nil))
+	}
+	if waiting := ask("delegated"); waiting.Status != "requested" || waiting.ApprovedBy != nil || waiting.InEffect {
+		t.Errorf("before the approval = %+v", waiting)
+	}
+
+	key := newAppKey(t)
+	status, _, body := newClient().form("/oauth2/device_authorization", url.Values{
+		"client_id": {clientApp}, "client_assertion": {key.assertion(clientApp)},
+		"client_assertion_type": {"urn:ietf:params:oauth:client-assertion-type:jwt-bearer"},
+	})
+	if status != http.StatusOK {
+		t.Fatalf("register = %d %s", status, body)
+	}
+	admin.ok("POST", "/api/v3/app-registrations/"+readJSON[deviceAuthorization](t, body).UserCode+"/approve", nil, nil)
+	for _, mode := range []string{"delegated", "system_user"} {
+		if got := ask(mode); got.Status != "approved" || got.DecidedBy != nil || got.ApprovedBy == nil || *got.ApprovedBy != "on_request_by_approved_app" || !got.InEffect {
+			t.Errorf("%s by the approved app = %+v", mode, got)
+		}
+	}
+
+	admin.ok("DELETE", "/api/v3/apps/"+clientApp+"/approval", nil, nil)
+	for _, path := range []string{grants, "/api/v3/apis/" + orders + "/grants"} {
+		list := readJSON[struct{ Items []grantBody }](t, admin.ok("GET", path, nil, nil))
+		if len(list.Items) != 2 || list.Items[0].Status != "approved" || list.Items[0].InEffect || list.Items[1].InEffect {
+			t.Errorf("%s after the approval is withdrawn = %+v", path, list.Items)
+		}
+	}
+	var recorded string
+	if err := pool.QueryRow(context.Background(), `SELECT string_agg(action || ' ' || actor_type || ' ' || coalesce(details->>'grant_policy', '-'), ',' ORDER BY id)
+		FROM audit_events WHERE action LIKE 'grants:%'`).Scan(&recorded); err != nil {
+		t.Fatal(err)
+	}
+	want := "grants:request user -,grants:request user -,grants:approve system on_request_by_approved_app," +
+		"grants:request user -,grants:approve system on_request_by_approved_app"
 	if recorded != want {
 		t.Errorf("audit = %s\nwant %s", recorded, want)
 	}

@@ -28,7 +28,7 @@ func TestValidateAPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := OnRequestScopeNames(values.Scopes); !slices.Equal(got, []string{"orders:read"}) || values.Scopes[1].GrantPolicy() != AfterApproval {
+	if got := ScopeNamesOf(values.Scopes, OnRequest); !slices.Equal(got, []string{"orders:read"}) || values.Scopes[1].GrantPolicy() != AfterApproval {
 		t.Errorf("grant policies: on request %v, then %v", got, values.Scopes[1].GrantPolicy())
 	}
 	if values.Name.String() != "注文" || values.Description.String() != "注文の API" ||
