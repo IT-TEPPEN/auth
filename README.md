@@ -65,6 +65,7 @@ make dev
 | [025](./adr/025-api-registration.md) | API の登録（宛先の識別子とスコープ。識別子と登録する人は 026 で置き換え） | Accepted |
 | [026](./adr/026-apps-and-approvals.md) | アプリの登録と持ち主、管理者の承認が要る範囲 | Accepted |
 | [027](./adr/027-sign-ins.md) | サインイン（認証アプリのサインイン状態）、リフレッシュトークンの入れ替え、`offline_access` | Accepted |
+| [028](./adr/028-user-claims.md) | ユーザーの属性とクレーム（ID トークン・userinfo） | Accepted |
 
 ADR を足したら、この表にも足す。後の ADR で決め直したときは、前の ADR の Status と該当箇所に、置き換えた ADR を書く。
 
