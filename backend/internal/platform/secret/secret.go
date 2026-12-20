@@ -12,15 +12,18 @@ import (
 const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 
 // RandomString uses crypto/rand.
-func RandomString(n int) (string, error) {
+func RandomString(n int) (string, error) { return RandomStringOf(alphabet, n) }
+
+// RandomStringOf picks n of the ASCII letters with crypto/rand.
+func RandomStringOf(letters string, n int) (string, error) {
 	b := make([]byte, n)
-	max := big.NewInt(int64(len(alphabet)))
+	max := big.NewInt(int64(len(letters)))
 	for i := range b {
 		r, err := rand.Int(rand.Reader, max)
 		if err != nil {
 			return "", err
 		}
-		b[i] = alphabet[r.Int64()]
+		b[i] = letters[r.Int64()]
 	}
 	return string(b), nil
 }

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useSWRApis } from "@/features/apis/requests";
+import F_AppApprovals_OfApp from "@/features/app-approvals/f-app-approval";
 import F_Grants_OfApi from "@/features/grants/f-grants-of-api";
 import F_Grants_OfApp from "@/features/grants/f-grants-of-app";
 import { UI_Card_Section } from "@/ui/card";
@@ -76,6 +77,13 @@ function Loaded({ app }: { app: TApp }) {
           <F_Apps_Api app={app} abilities={abilities} />
         </UI_Card_Section>
       </div>
+
+      <UI_Card_Section
+        title="承認"
+        description="管理者が、このアプリと、その鍵を認めたかどうかです。"
+      >
+        <F_AppApprovals_OfApp app={app} abilities={abilities} />
+      </UI_Card_Section>
 
       <UI_Card_Section
         title="使う API"

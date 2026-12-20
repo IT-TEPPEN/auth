@@ -2,31 +2,12 @@ package value
 
 import (
 	"encoding/json"
-	"errors"
 	"log/slog"
 	"maps"
 	"regexp"
 	"slices"
 	"unicode/utf8"
 )
-
-var ErrUnknownItemKind = errors.New("知らない種類です")
-
-// ItemKind decides which fields an item has and which of them are secret (ADR-016 §2). Kinds are
-// defined in code; generic takes any fields.
-type ItemKind struct{ value string }
-
-var ItemKindGeneric = ItemKind{value: "generic"}
-
-// ParseItemKind reads a stored or requested kind; it refuses an unknown one.
-func ParseItemKind(s string) (ItemKind, error) {
-	if s == ItemKindGeneric.value {
-		return ItemKindGeneric, nil
-	}
-	return ItemKind{}, ErrUnknownItemKind
-}
-
-func (k ItemKind) String() string { return k.value }
 
 const FieldNameMaxLength = 64
 

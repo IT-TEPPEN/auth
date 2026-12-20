@@ -99,6 +99,38 @@ type (
 	ListGrantsOfAPIOutput  = usecase.ListGrantsOfAPIOutput
 )
 
+type (
+	RegisterKeyUsecase = usecase.RegisterKeyUsecase
+	RegisterKeyDeps    = usecase.RegisterKeyDeps
+	RegisterKeyInput   = usecase.RegisterKeyInput
+	RegisterKeyOutput  = usecase.RegisterKeyOutput
+
+	PollRegistrationUsecase = usecase.PollRegistrationUsecase
+	PollRegistrationDeps    = usecase.PollRegistrationDeps
+	PollRegistrationInput   = usecase.PollRegistrationInput
+
+	GetRegistrationUsecase = usecase.GetRegistrationUsecase
+	GetRegistrationDeps    = usecase.GetRegistrationDeps
+	GetRegistrationInput   = usecase.GetRegistrationInput
+	GetRegistrationOutput  = usecase.GetRegistrationOutput
+
+	ApproveAppUsecase = usecase.ApproveAppUsecase
+	ApproveAppDeps    = usecase.ApproveAppDeps
+	ApproveAppInput   = usecase.ApproveAppInput
+	ApproveAppOutput  = usecase.ApproveAppOutput
+
+	RejectRegistrationUsecase = usecase.RejectRegistrationUsecase
+	RejectRegistrationDeps    = usecase.RejectRegistrationDeps
+	RejectRegistrationInput   = usecase.RejectRegistrationInput
+	RejectRegistrationOutput  = usecase.RejectRegistrationOutput
+
+	WithdrawApprovalUsecase = usecase.WithdrawApprovalUsecase
+	WithdrawApprovalDeps    = usecase.WithdrawApprovalDeps
+	WithdrawApprovalInput   = usecase.WithdrawApprovalInput
+
+	ClientAssertionPort = port.ClientAssertionPort
+)
+
 var (
 	ErrNotAllowedRegisterAPI = usecase.ErrNotAllowedRegisterAPI
 	ErrNotAllowedChangeAPI   = usecase.ErrNotAllowedChangeAPI
@@ -111,7 +143,36 @@ var (
 	ErrNotAllowedDecideGrant  = usecase.ErrNotAllowedDecideGrant
 	ErrNotAllowedRevokeGrant  = usecase.ErrNotAllowedRevokeGrant
 	ErrNotAllowedReadGrants   = usecase.ErrNotAllowedReadGrants
+
+	ErrNotAllowedApproveApp   = usecase.ErrNotAllowedApproveApp
+	ErrInvalidClientAssertion = usecase.ErrInvalidClientAssertion
+	ErrRegistrationPending    = usecase.ErrRegistrationPending
+	ErrRegistrationRejected   = usecase.ErrRegistrationRejected
 )
+
+func NewRegisterKeyUsecase(d RegisterKeyDeps) *RegisterKeyUsecase {
+	return usecase.NewRegisterKeyUsecase(d)
+}
+
+func NewPollRegistrationUsecase(d PollRegistrationDeps) *PollRegistrationUsecase {
+	return usecase.NewPollRegistrationUsecase(d)
+}
+
+func NewGetRegistrationUsecase(d GetRegistrationDeps) *GetRegistrationUsecase {
+	return usecase.NewGetRegistrationUsecase(d)
+}
+
+func NewApproveAppUsecase(d ApproveAppDeps) *ApproveAppUsecase {
+	return usecase.NewApproveAppUsecase(d)
+}
+
+func NewRejectRegistrationUsecase(d RejectRegistrationDeps) *RejectRegistrationUsecase {
+	return usecase.NewRejectRegistrationUsecase(d)
+}
+
+func NewWithdrawApprovalUsecase(d WithdrawApprovalDeps) *WithdrawApprovalUsecase {
+	return usecase.NewWithdrawApprovalUsecase(d)
+}
 
 func NewRequestGrantUsecase(d RequestGrantDeps) *RequestGrantUsecase {
 	return usecase.NewRequestGrantUsecase(d)

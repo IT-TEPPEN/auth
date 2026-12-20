@@ -252,8 +252,9 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		auditHTTPUsecases: auditHTTPUsecases, auditLog: auditLog,
 		signingKeysHTTPUsecases: signingKeysHTTPUsecases, apisHTTPUsecases: apisHTTPUsecases, issuerURL: issuerURL,
 		groupsHTTPUsecases: groupUsecases.httpUsecases, itemsHTTPUsecases: vaultUsecases.httpUsecases,
-		appsHTTPUsecases:   newAppsUsecases(apps, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase}),
-		grantsHTTPUsecases: newGrantsUsecases(clientinfra.NewPostgresGrantRepository(db, auditLog), apis, apps),
+		appsHTTPUsecases:          newAppsUsecases(apps, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase}),
+		grantsHTTPUsecases:        newGrantsUsecases(clientinfra.NewPostgresGrantRepository(db, auditLog), apis, apps),
+		registrationsHTTPUsecases: newRegistrationsUsecases(apps, clientinfra.NewJWTClientAssertions(issuerURL, nil)),
 	}), nil
 }
 
@@ -273,10 +274,12 @@ type services struct {
 	itemsHTTPUsecases        vaulthttp.ItemsUsecases
 	appsHTTPUsecases         clienthttp.AppsUsecases
 	grantsHTTPUsecases       clienthttp.GrantsUsecases
+	// registrationsHTTPUsecases are the app approval (ADR-026 §8).
+	registrationsHTTPUsecases clienthttp.RegistrationsUsecases
 }
 
 func newRouter(cfg config.Config, s services) http.Handler {
-	router, api := httpx.New(cfg, s.auditLog)
+	router, api, oauth2 := httpx.New(cfg, s.auditLog)
 	sessionHandler := sessionhttp.NewHandler(s.sessionHTTPUsecases)
 	sessionHandler.Register(api)
 	accounthttp.NewHandler(s.accountHTTPUsecases, sessionHandler, accounthttp.Guards{
@@ -297,6 +300,9 @@ func newRouter(cfg config.Config, s services) http.Handler {
 	clienthttp.NewAPIsHandler(s.apisHTTPUsecases, sessionHandler.RequireSignIn(), s.issuerURL).RegisterV3(v3)
 	clienthttp.NewAppsHandler(s.appsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
 	clienthttp.NewGrantsHandler(s.grantsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
+	registrations := clienthttp.NewRegistrationsHandler(s.registrationsHTTPUsecases, sessionHandler.RequireSignIn(), s.issuerURL.String()+"/admin/apps")
+	registrations.RegisterV3(v3)
+	registrations.RegisterOAuth2(oauth2)
 	if cfg.Secrets.Enabled {
 		grouphttp.NewGroupsHandler(s.groupsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
 		vaulthttp.NewItemsHandler(s.itemsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)

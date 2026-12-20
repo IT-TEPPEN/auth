@@ -127,3 +127,31 @@ func TestNewIssuerURLRefusals(t *testing.T) {
 		}
 	}
 }
+
+func TestNewUserCode(t *testing.T) {
+	for in, want := range map[string]string{"BCDF-GHJK": "BCDF-GHJK", "bcdfghjk": "BCDF-GHJK", " bcdf ghjk ": "BCDF-GHJK"} {
+		if got, err := NewUserCode(in); err != nil || got.String() != want {
+			t.Errorf("NewUserCode(%q) = %v, %v", in, got, err)
+		}
+	}
+	for _, in := range []string{"", "BCDF-GHJ", "BCDF-GHJKL", "ABCD-GHJK", "BCDF-GHJ1"} {
+		if _, err := NewUserCode(in); !errors.Is(err, ErrInvalidUserCode) {
+			t.Errorf("NewUserCode(%q) = %v", in, err)
+		}
+	}
+}
+
+func TestNewPublicKeyAndDeviceCodeHash(t *testing.T) {
+	if _, err := NewPublicKey("", "t"); !errors.Is(err, ErrInvalidPublicKey) {
+		t.Errorf("no jwk: %v", err)
+	}
+	if _, err := NewPublicKey("{}", ""); !errors.Is(err, ErrInvalidPublicKey) {
+		t.Errorf("no thumbprint: %v", err)
+	}
+	if k, err := NewPublicKey("{}", "t"); err != nil || k.JWK() != "{}" || k.Thumbprint() != "t" || k.IsZero() {
+		t.Errorf("key = %+v, %v", k, err)
+	}
+	if _, err := NewDeviceCodeHash(""); !errors.Is(err, ErrInvalidDeviceCode) {
+		t.Errorf("empty hash: %v", err)
+	}
+}

@@ -1,3 +1,4 @@
+import { KeyObject, generateKeyPairSync, sign } from "node:crypto";
 import { expect, test } from "@playwright/test";
 
 // The built app served by the Go server, with its database: the whole way through.
@@ -77,6 +78,50 @@ test("an app asks to use the auth app's API and the admin approves it on the adm
   const requests = page.getByRole("region", { name: "認証アプリ自身の API の申し込み" });
   await requests.getByRole("button", { name: `${name} の users:read（人の代わり）を許す` }).click();
   await expect(requests.getByRole("row", { name: new RegExp(`${name} users:read`) })).toContainText("許可");
+});
+
+// A client assertion (RFC 7523) signed with a new ES256 key, the public key in the header (ADR-026 §8).
+function clientAssertion(appId: string, key: { publicKey: KeyObject; privateKey: KeyObject }) {
+  const b64 = (v: object) => Buffer.from(JSON.stringify(v)).toString("base64url");
+  const now = Math.floor(Date.now() / 1000);
+  const { kty, crv, x, y } = key.publicKey.export({ format: "jwk" });
+  const input = `${b64({ alg: "ES256", typ: "JWT", jwk: { kty, crv, x, y } })}.${b64({ iss: appId, sub: appId, aud: "http://localhost:8000", iat: now, exp: now + 60 })}`;
+  const signature = sign("sha256", Buffer.from(input), { key: key.privateKey, dsaEncoding: "ieee-p1363" });
+  return `${input}.${signature.toString("base64url")}`;
+}
+
+test("an app asks for the approval with its key and the admin approves it by the code", async ({ page }) => {
+  await page.goto("/sign-in");
+  await page.getByLabel(/メールアドレス|email/i).fill(adminEmail);
+  await page.getByLabel(/パスワード|password/i).fill(adminPassword);
+  await page.getByRole("button", { name: /サインイン|sign in/i }).click();
+  await expect(page).toHaveURL("/");
+
+  const name = `e2e-approval-${Date.now()}`;
+  const app = await page.request.post("/api/v3/apps", { data: { name } });
+  const appId = (await app.json()).id;
+  const key = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const form = () => ({
+    client_id: appId,
+    client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+    client_assertion: clientAssertion(appId, key),
+  });
+  const asked = await page.request.post("/oauth2/device_authorization", { form: form() });
+  expect(asked.status()).toBe(200);
+  const { device_code, user_code, verification_uri_complete } = await asked.json();
+  expect(verification_uri_complete).toBe(`http://localhost:8000/admin/apps?user_code=${user_code}`);
+
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.goto(`/admin/apps?user_code=${user_code}`);
+  const request = page.getByRole("region", { name: `申し込み ${user_code}` });
+  await expect(request.getByRole("link", { name })).toBeVisible();
+  await request.getByRole("button", { name: "承認する" }).click();
+  await expect(request).toContainText("承認した");
+
+  const status = await page.request.post("/oauth2/device_authorization/status", { form: { ...form(), device_code } });
+  expect(await status.json()).toEqual({ client_id: appId });
+  await page.goto(`/apps/${appId}`);
+  await expect(page.getByRole("region", { name: "承認", exact: true })).toContainText("承認済み");
 });
 
 test("the server returns the app for a page path and JSON for the API", async ({ request }) => {

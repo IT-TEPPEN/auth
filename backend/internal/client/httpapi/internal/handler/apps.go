@@ -148,8 +148,21 @@ func appBody(a *domain.App) gin.H {
 		"name":        a.Name().String(),
 		"description": a.Description().String(),
 		"owners":      owners, // account IDs
+		"approval":    approvalBody(a.Approval()),
 		"version":     a.Version(),
 		"created_at":  httpx.Timestamp(a.CreatedAt()),
 		"updated_at":  httpx.Timestamp(a.UpdatedAt()),
+	}
+}
+
+// approvalBody is null for an app not approved (ADR-026 §8).
+func approvalBody(approval *domain.Approval) gin.H {
+	if approval == nil {
+		return nil
+	}
+	return gin.H{
+		"approved_by":    approval.ApprovedBy.Int64(),
+		"approved_at":    httpx.Timestamp(approval.ApprovedAt),
+		"key_thumbprint": approval.Key.Thumbprint(),
 	}
 }

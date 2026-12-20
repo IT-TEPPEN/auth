@@ -10,8 +10,8 @@ import (
 )
 
 // New is separate from Run so that tests can build the router. Around the routes, the handler
-// answers as fastapi.go describes; routes go on the returned group.
-func New(cfg config.Config, auditLog AuditLog) (http.Handler, *gin.RouterGroup) {
+// answers as fastapi.go describes; routes go on the returned groups, /api and /oauth2.
+func New(cfg config.Config, auditLog AuditLog) (http.Handler, *gin.RouterGroup, *gin.RouterGroup) {
 	router := gin.New()
 	// Handlers pass *gin.Context to use cases as their context.Context. Without this, it carries
 	// neither the request's cancellation nor its deadline, so queries keep running after the client is gone.
@@ -46,5 +46,5 @@ func New(cfg config.Config, auditLog AuditLog) (http.Handler, *gin.RouterGroup) 
 	router.NoRoute(noRoute(frontend, routes))
 	router.NoMethod(noMethod(frontend, routes))
 
-	return &app{engine: router, cors: newCORSPolicy(cfg.CORSAllowedOrigins), v3Document: document}, api
+	return &app{engine: router, cors: newCORSPolicy(cfg.CORSAllowedOrigins), v3Document: document}, api, router.Group("/oauth2")
 }

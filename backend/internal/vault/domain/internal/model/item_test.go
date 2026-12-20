@@ -183,3 +183,16 @@ func TestShareRefusesTheOwnerAndAnExpiredShare(t *testing.T) {
 		t.Errorf("item = %+v", item)
 	}
 }
+
+func TestReplaceKeepsTheFieldsOfTheKind(t *testing.T) {
+	item := RestoreItem(ItemSnapshot{Kind: value.ItemKindPostgres, Version: 1, CreatedAt: now, UpdatedAt: now})
+	token, _ := value.NewSecretFields(map[string]string{"token": "y"})
+	var invalid *value.ValidationError
+	if err := item.Replace(by, token, nil, now); !errors.As(err, &invalid) || item.Version() != 1 {
+		t.Fatalf("Replace = %v, version %d", err, item.Version())
+	}
+	password, _ := value.NewSecretFields(map[string]string{"password": "y"})
+	if err := item.Replace(by, password, nil, now); err != nil || item.Version() != 2 {
+		t.Fatalf("Replace = %v, version %d", err, item.Version())
+	}
+}

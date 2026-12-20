@@ -127,13 +127,17 @@ func (i *Item) UpdatedAt() time.Time { return i.updatedAt }
 // asks, to seal it.
 func (i *Item) SecretToSeal() (value.SecretFields, bool) { return i.toSeal, !i.toSeal.IsZero() }
 
-// Replace puts a new version of the secret in the item, to be sealed and stored.
+// Replace puts a new version of the secret in the item, to be sealed and stored. The secret has
+// the fields of the item's kind.
 func (i *Item) Replace(by value.AccountID, secret value.SecretFields, expiresAt *time.Time, now time.Time) error {
 	switch {
 	case secret.IsZero():
 		return ErrMissingValues
 	case expiresAt != nil && !expiresAt.After(now):
 		return ErrAlreadyExpired
+	}
+	if err := i.kind.CheckSecrets(secret); err != nil {
+		return err
 	}
 	i.version++
 	i.toSeal = secret

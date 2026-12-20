@@ -1,5 +1,5 @@
 -- rollback-to: 0009_standard_signing_keys
--- ADR-026 §1: apps and their owners. The facets (SSO, server authentication, API) refer to apps.
+-- ADR-026 §1: apps and their owners. The facets (SSO, the app approval, API) refer to apps.
 CREATE TABLE apps (
     id          text PRIMARY KEY,
     name        text        NOT NULL,
@@ -16,6 +16,35 @@ CREATE TABLE app_owners (
 );
 
 CREATE INDEX app_owners_account ON app_owners (account_id);
+
+-- ADR-026 §8: an administrator's approval of an app, with the key the app proves itself with (a JWK
+-- with its public members only).
+CREATE TABLE app_approvals (
+    app_id         text PRIMARY KEY REFERENCES apps (id),
+    public_key     text        NOT NULL,
+    key_thumbprint text        NOT NULL,
+    approved_by    bigint      NOT NULL,
+    approved_at    timestamptz NOT NULL
+);
+
+-- ADR-026 §8: an app's requests for the approval, kept until they expire and the app asks again.
+-- Only the hash of the device_code is stored; the code goes to the app alone.
+CREATE TABLE app_registrations (
+    user_code        text PRIMARY KEY,
+    device_code_hash text        NOT NULL UNIQUE,
+    app_id           text        NOT NULL REFERENCES apps (id),
+    public_key       text        NOT NULL,
+    key_thumbprint   text        NOT NULL,
+    from_ip          text        NOT NULL,
+    status           text        NOT NULL CHECK (status IN ('requested', 'approved', 'rejected')),
+    requested_at     timestamptz NOT NULL,
+    expires_at       timestamptz NOT NULL,
+    polled_at        timestamptz,
+    decided_by       bigint,
+    decided_at       timestamptz
+);
+
+CREATE INDEX app_registrations_app ON app_registrations (app_id);
 
 -- ADR-025, ADR-026 §6: the APIs that receive tokens, a facet of an app (one at most). The auth
 -- app's own API belongs to no app. The identifier is built from ISSUER_URL and the ID, not stored.

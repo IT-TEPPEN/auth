@@ -145,7 +145,7 @@ CSV では、`=`・`+`・`-`・`@` などで始まる値の先頭に `'` を付�
 | GET | `/api/v3/apis/{id}` | Cookie | API の詳細（一覧と同じ項目）。知らない ID は `UAP001`（404） |
 | POST | `/api/v3/apis` | Cookie（アプリの持ち主か管理者） | アプリの API を作る（ADR-026 の 1。1 つのアプリに 1 つ）。本文は `app_id`・`name`・`description`（任意）・`scopes`（任意。`name`・`description`・`grant_policy`。`grant_policy` はなければ `after_approval`）。識別子は `<ISSUER_URL>/apis/<API の ID>`（ADR-026 の 6）。答えは 201 と作った API（GET と同じ形）、`Location` ヘッダー。入力の誤りは、まとめて先に `UCM001`（400）。知らないアプリは `UCA001`（404）、権限がなければ `UAP002`（403）、アプリにもう API があれば `UAP008`（409） |
 | PATCH | `/api/v3/apis/{id}` | Cookie（アプリの持ち主か管理者） | API を変える（ADR-026 の 1）。本文の `version`（読んだときの版）は必須。`name`・`description`・`scopes` は送ったものだけ変え、`scopes` は丸ごと置き換える。`identifier` は送らなくてよく、送るなら今と同じ値。答えは変えたあとの API。入力の誤りは、権限より先にまとめて `UCM001`（400）。権限がなければ `UAP004`（403）、知らない ID は `UAP001`（404）。版が古ければ `UAP005`、識別子が違えば `UAP006`、認証アプリ自身の API は `UAP007`、許可か申し込みのあるスコープを外すと `UAP009`（どれも 409） |
-| GET | `/api/v3/apps` | Cookie | アプリの一覧（ADR-026 の 1）。自分が持ち主のアプリを返す。管理者には、すべてのアプリを返す（持ち主のいなくなったアプリを立て直すため）。作った順に、ページに分けずに返す。項目は `id`・`name`・`description`・`owners`（持ち主のアカウントの ID。小さい順）・`version`・`created_at`・`updated_at` |
+| GET | `/api/v3/apps` | Cookie | アプリの一覧（ADR-026 の 1）。自分が持ち主のアプリを返す。管理者には、すべてのアプリを返す（持ち主のいなくなったアプリを立て直すため）。作った順に、ページに分けずに返す。項目は `id`・`name`・`description`・`owners`（持ち主のアカウントの ID。小さい順）・`approval`（管理者の承認。`approved_by`・`approved_at`・`key_thumbprint`。承認されていなければ `null`。ADR-026 の 8）・`version`・`created_at`・`updated_at` |
 | GET | `/api/v3/apps/{id}` | Cookie | アプリの詳細（一覧と同じ項目）。持ち主と管理者だけ。ほかの人は `UCA002`（403）、知らない ID は `UCA001`（404） |
 | POST | `/api/v3/apps` | Cookie | アプリを作る。サインインしている人なら誰でも作れ、作った人が持ち主になる。本文は `name`・`description`（任意）。答えは 201 と作ったアプリ、`Location` ヘッダー。入力の誤りは `UCM001`（400） |
 | PATCH | `/api/v3/apps/{id}` | Cookie（持ち主か管理者） | 名前・説明を変える。本文の `version` は必須で、送った項目だけ変える。入力の誤りは、権限より先にまとめて `UCM001`（400）。権限がなければ `UCA003`（403）、知らない ID は `UCA001`（404）、版が古ければ `UCA004`（409） |
@@ -156,6 +156,18 @@ CSV では、`=`・`+`・`-`・`@` などで始まる値の先頭に `'` を付�
 | GET | `/api/v3/apis/{id}/grants` | Cookie（API のアプリの持ち主か管理者。認証アプリ自身の API は管理者だけ） | API のスコープを使うアプリの一覧（形はアプリの一覧と同じ）。権限がなければ `UAG003`（403）、知らない API は `UAP001`（404） |
 | POST | `/api/v3/grants/{id}/approve`・`/api/v3/grants/{id}/reject` | Cookie（API のアプリの持ち主か管理者。認証アプリ自身の API は管理者だけ） | 申し込みを許す・断る。断ったものも許せる。許したものは断れず `UAG008`（409）。答えは変えたあとの許可。権限がなければ `UAG005`（403）、知らない ID は `UAG001`（404） |
 | DELETE | `/api/v3/grants/{id}` | Cookie（許す人か、使うアプリの持ち主） | 許可か申し込みを取り消す（どの状態でも消える）。答えは 204。権限がなければ `UAG006`（403）、知らない ID は `UAG001`（404） |
+| GET | `/api/v3/app-registrations/{user_code}` | Cookie（管理者） | アプリの承認の申し込み（ADR-026 の 8）。確認コードは大文字・小文字とハイフンを問わない。項目は `user_code`・`app`（アプリの詳細と同じ形）・`from`（送り元の IP）・`key_thumbprint`（鍵の指紋。RFC 7638）・`status`（`requested`・`approved`・`rejected`）・`requested_at`・`expires_at`・`decided_by`・`decided_at`。知らないコードは `UAR001`（404）、管理者でなければ `UAR002`（403） |
+| POST | `/api/v3/app-registrations/{user_code}/approve`・`/api/v3/app-registrations/{user_code}/reject` | Cookie（管理者） | 申し込みの鍵でアプリを承認する（承認済みなら鍵を入れ替える）・断る。答えは変えたあとの申し込み。決まったものは `UAR003`、期限切れは `UAR004`（どれも 409） |
+| DELETE | `/api/v3/apps/{id}/approval` | Cookie（管理者） | アプリの承認を外す。鍵も消す。答えは 204。承認されていなければ `UAR005`（409） |
+
+### アプリの承認の申し込み（`/oauth2`）
+
+アプリが、サインインせずに呼ぶ（ADR-026 の 8。RFC 8628 の形）。本文は `application/x-www-form-urlencoded`。どちらも `client_id`（アプリの ID）・`client_assertion_type`（`urn:ietf:params:oauth:client-assertion-type:jwt-bearer`）・`client_assertion`（アプリの鍵で署名した JWT。RFC 7523）を送る。JWT は、`iss`・`sub` がアプリの ID、`aud` が `ISSUER_URL` か呼んだエンドポイントの URL、`exp` が 5 分以内。署名は `RS256`（2048 ビット以上）・`ES256`（P-256）・`EdDSA`（Ed25519）。エラーは RFC 6749 の 5.2 の形（`{"error": ..., "error_description": ...}`）で、Problem Details ではない。
+
+| メソッド | パス | 内容 |
+| --- | --- | --- |
+| POST | `/oauth2/device_authorization` | 承認を申し込む。`client_assertion` は新しい鍵で署名し、公開鍵（秘密の項目なし）を JWS のヘッダーの `jwk` に入れる。答えは `device_code`・`user_code`（確認コード）・`verification_uri`（`ISSUER_URL` の `/admin/apps`）・`verification_uri_complete`・`expires_in`（600）・`interval`（5）。1 つのアプリが待たせられる申し込みは 5 件まで。知らないアプリか、署名を確かめられなければ `invalid_client`（401）。多すぎれば `invalid_request`（400） |
+| POST | `/oauth2/device_authorization/status` | 結果を問い合わせる。`device_code` と、申し込んだ鍵で署名した `client_assertion` を送る。承認されたら 200 と `client_id`。まだなら `authorization_pending`、間隔が 5 秒より短ければ `slow_down`、断られたら `access_denied`、期限切れなら `expired_token`、知らない `device_code` なら `invalid_grant`（どれも 400）。署名を確かめられなければ `invalid_client`（401） |
 
 ## エラーの形
 

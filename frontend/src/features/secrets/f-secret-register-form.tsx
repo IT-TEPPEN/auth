@@ -2,7 +2,8 @@ import { useState } from "react";
 import { describeApiError } from "@/features/common/api-error";
 import { TGroup } from "@/features/groups/types";
 import { usages } from "./usages";
-import { F_Secrets_ExpiresAt, F_Secrets_FieldRows } from "./fields";
+import { F_Secrets_ExpiresAt, F_Secrets_FieldRows, F_Secrets_KindFields } from "./fields";
+import { initialValues, kindOf, secretKinds, TSecretKind } from "./kinds";
 import { input, shownUnderInputs, TFieldRow, toExpiresAt, toRecord } from "./form-values";
 import { registerSecret } from "./requests";
 import { TSecret, TSecretUsage } from "./types";
@@ -19,8 +20,22 @@ export default function F_Secrets_RegisterForm(props: { group: TGroup; onRegiste
   const [tags, setTags] = useState("");
   // ① is the default (ADR-016 §5): people need not touch the value.
   const [usage, setUsage] = useState<TSecretUsage>("mediated");
+  const [kind, setKind] = useState<TSecretKind>("generic");
+  const fixed = kindOf(kind)?.fields;
   const [attributes, setAttributes] = useState<TFieldRow[]>([]);
   const [secrets, setSecrets] = useState<TFieldRow[]>([{ name: "", value: "" }]);
+  // The values of a kind's fixed fields; choosing a kind starts them anew.
+  const [kindAttributes, setKindAttributes] = useState<Record<string, string>>({});
+  const [kindSecrets, setKindSecrets] = useState<Record<string, string>>({});
+  const chooseKind = (value: TSecretKind) => {
+    const fields = kindOf(value)?.fields;
+    setKind(value);
+    setKindAttributes(fields ? initialValues(fields.attributes) : {});
+    setKindSecrets(fields ? initialValues(fields.secrets) : {});
+    setErrors({});
+  };
+  const sentAttributes = fixed ? kindAttributes : toRecord(attributes);
+  const sentSecrets = fixed ? kindSecrets : toRecord(secrets);
   const [expiresAt, setExpiresAt] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState("");
@@ -34,12 +49,12 @@ export default function F_Secrets_RegisterForm(props: { group: TGroup; onRegiste
     try {
       const { data } = await registerSecret({
         group_id: props.group.id,
-        kind: "generic",
+        kind,
         name,
         tags: splitTags(tags),
         usage,
-        attributes: toRecord(attributes),
-        secrets: toRecord(secrets),
+        attributes: sentAttributes,
+        secrets: sentSecrets,
         expires_at: toExpiresAt(expiresAt),
       });
       props.onRegistered(data);
@@ -47,9 +62,10 @@ export default function F_Secrets_RegisterForm(props: { group: TGroup; onRegiste
       const { fields } = describeApiError(err);
       setErrors(fields);
       const placed = (f: string) =>
-        ["name", "tags", "usage", "attributes", "secrets"].includes(f) ||
+        ["kind", "name", "tags", "usage", "attributes", "secrets"].includes(f) ||
         f.startsWith("tags.") ||
-        [...attributes.map((r) => `attributes.${r.name}`), ...secrets.map((r) => `secrets.${r.name}`)].includes(f);
+        [...Object.keys(sentAttributes).map((n) => `attributes.${n}`), ...Object.keys(sentSecrets).map((n) => `secrets.${n}`)].includes(f) ||
+        [...(fixed?.attributes ?? []).map((k) => `attributes.${k.name}`), ...(fixed?.secrets ?? []).map((k) => `secrets.${k.name}`)].includes(f);
       if (!shownUnderInputs(fields, placed)) setMessage(describeApiError(err, { withFields: true }).message);
       setSending(false);
     }
@@ -95,22 +111,61 @@ export default function F_Secrets_RegisterForm(props: { group: TGroup; onRegiste
           {errors.usage && <span className="text-xs text-red-600">{errors.usage}</span>}
         </fieldset>
 
-        <F_Secrets_FieldRows
-          list="attributes"
-          legend="属性（任意）"
-          note="秘密でない欄です（接続先やユーザー名など）。一覧や詳細に表示します。名前は英小文字で始め、英小文字・数字・_ だけ。"
-          rows={attributes}
-          onChange={setAttributes}
-          errors={errors}
-        />
-        <F_Secrets_FieldRows
-          list="secrets"
-          legend="秘密の値"
-          note="トークンやパスワードなど、1 つ以上。名前は英小文字で始め、英小文字・数字・_ だけ。登録したら、欄の名前も値も表示しません。"
-          rows={secrets}
-          onChange={setSecrets}
-          errors={errors}
-        />
+        <fieldset className="flex flex-col gap-2 text-sm">
+          <legend className="mb-1 font-medium">種類</legend>
+          {secretKinds.map((k) => (
+            <label key={k.value} className="flex items-start gap-2">
+              <input type="radio" name="kind" className="mt-1" checked={kind === k.value} onChange={() => chooseKind(k.value)} />
+              <span>
+                <span className="font-medium">{k.label}</span>
+                <span className="block text-xs text-slate-500">{k.description}</span>
+              </span>
+            </label>
+          ))}
+          {errors.kind && <span className="text-xs text-red-600">{errors.kind}</span>}
+        </fieldset>
+
+        {fixed ? (
+          <>
+            <F_Secrets_KindFields
+              list="attributes"
+              legend="属性"
+              note="秘密でない欄です。一覧や詳細に表示します。"
+              fields={fixed.attributes}
+              values={kindAttributes}
+              onChange={setKindAttributes}
+              errors={errors}
+            />
+            <F_Secrets_KindFields
+              list="secrets"
+              legend="秘密の値"
+              note="登録したら、値は表示しません。"
+              fields={fixed.secrets}
+              values={kindSecrets}
+              onChange={setKindSecrets}
+              errors={errors}
+            />
+          </>
+        ) : (
+          <>
+            <F_Secrets_FieldRows
+              list="attributes"
+              legend="属性（任意）"
+              note="秘密でない欄です（接続先やユーザー名など）。一覧や詳細に表示します。名前は英小文字で始め、英小文字・数字・_ だけ。"
+              rows={attributes}
+              onChange={setAttributes}
+              errors={errors}
+            />
+            <F_Secrets_FieldRows
+              list="secrets"
+              legend="秘密の値"
+              note="トークンやパスワードなど、1 つ以上。名前は英小文字で始め、英小文字・数字・_ だけ。登録したら、欄の名前も値も表示しません。"
+              rows={secrets}
+              onChange={setSecrets}
+              errors={errors}
+            />
+          </>
+        )}
         <F_Secrets_ExpiresAt note="秘密が使えなくなる日時です（トークンの有効期限など）。" value={expiresAt} onChange={setExpiresAt} error={errors.expires_at} />
 
         {message && (

@@ -10,6 +10,7 @@ import { useSecretChange } from "./change";
 import F_Secrets_ReplaceForm from "./f-secret-replace-form";
 import F_Secrets_Shares from "./f-secret-shares";
 import { useGroupNames } from "./group-names";
+import { kindOf } from "./kinds";
 import { groupToOpenIn, secretPath } from "./paths";
 import { changeSecretUsage, deleteSecret, setSecretActive, useRefreshSecrets, useSWRSecret } from "./requests";
 import { TSecret, TSecretUsage } from "./types";
@@ -56,6 +57,10 @@ function Loaded(props: { secret: TSecret; group: TGroup; abilities: TGroupAbilit
           <F_Secrets_StatusBadge secret={secret} />
         </div>
         <dl className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-500">
+          <div className="flex gap-1">
+            <dt>種類</dt>
+            <dd>{kindOf(secret.kind)?.label ?? secret.kind}</dd>
+          </div>
           <div className="flex gap-1">
             <dt>ID</dt>
             <dd className="font-mono">{secret.id}</dd>

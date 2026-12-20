@@ -43,7 +43,7 @@ func TestRequestLogLeavesOutQueryString(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	out := captureLogs(t, logging.Text)
 
-	router, api := New(config.Config{Port: "0"}, nil)
+	router, api, _ := New(config.Config{Port: "0"}, nil)
 	api.GET("/users/:id", func(c *gin.Context) { c.Status(http.StatusOK) })
 
 	const secret = "s3cr3t-c0de"
@@ -75,7 +75,7 @@ func TestRequestLogFields(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	out := captureLogs(t, logging.JSON)
 
-	router, api := New(config.Config{Port: "0"}, nil)
+	router, api, _ := New(config.Config{Port: "0"}, nil)
 	api.GET("/me", func(c *gin.Context) {
 		SetPrincipal(c, principaltest.User(7, false))
 		slog.InfoContext(c, "inside the handler")

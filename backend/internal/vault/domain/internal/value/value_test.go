@@ -132,3 +132,61 @@ func TestExpiresAtIsUTC(t *testing.T) {
 		t.Errorf("ExpiresAt = %v, %v", values.ExpiresAt, err)
 	}
 }
+
+func postgresInput() ItemInput {
+	in := validInput()
+	in.Kind = "db:postgres"
+	in.Attributes = map[string]string{
+		"host": "db.internal", "port": "5432", "database": "app", "username": "app", "sslmode": "verify-full",
+	}
+	return in
+}
+
+func TestPostgresItemsHaveTheirFields(t *testing.T) {
+	values, err := ValidateItem(postgresInput())
+	if err != nil || values.Kind != ItemKindPostgres {
+		t.Fatalf("ValidateItem = %v, %v", values.Kind, err)
+	}
+	for _, sslmode := range []string{"disable", "allow", "prefer", "require", "verify-ca", "verify-full"} {
+		in := postgresInput()
+		in.Attributes["sslmode"] = sslmode
+		if _, err := ValidateItem(in); err != nil {
+			t.Errorf("sslmode %s: %v", sslmode, err)
+		}
+	}
+}
+
+func TestPostgresItemsRefuseOtherFields(t *testing.T) {
+	in := postgresInput()
+	delete(in.Attributes, "host")
+	in.Attributes["database"] = ""
+	in.Attributes["port"] = "65536"
+	in.Attributes["sslmode"] = "verify"
+	in.Attributes["schema"] = "public"
+	in.Secrets = map[string]string{"token": "s3cret"}
+	_, err := ValidateItem(in)
+	want := map[string]Kind{
+		"attributes.host": KindTooShort, "attributes.database": KindTooShort, "attributes.port": KindInvalidFormat,
+		"attributes.sslmode": KindNotOneOf, "attributes.schema": KindNotOneOf,
+		"secrets.password": KindTooShort, "secrets.token": KindNotOneOf,
+	}
+	if got := fields(err); fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("violations = %v, want %v", got, want)
+	}
+	for _, port := range []string{"0", "05432", "+5432", "54a", "65536"} {
+		in := postgresInput()
+		in.Attributes["port"] = port
+		if got := fields(mustFail(t, in)); got["attributes.port"] != KindInvalidFormat {
+			t.Errorf("port %q: %v", port, got)
+		}
+	}
+}
+
+func mustFail(t *testing.T, in ItemInput) error {
+	t.Helper()
+	_, err := ValidateItem(in)
+	if err == nil {
+		t.Fatal("ValidateItem accepted it")
+	}
+	return err
+}
