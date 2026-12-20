@@ -1,15 +1,15 @@
 import { Table } from "@teppen/react-ui";
 import { Link } from "react-router";
 import { useSWRApis } from "@/features/apis/requests";
-import { TApi } from "@/features/apis/types";
+import { TApi, TGrantPolicy } from "@/features/apis/types";
 import { describeApiError } from "@/features/common/api-error";
 import { useAccountLabel } from "@/features/users/account-label";
 import { useSWRApps } from "./requests";
 
 const displayDate = (at: string) => new Date(at).toLocaleDateString();
-const onRequestScopes = (api: TApi) =>
+const scopesOf = (api: TApi, policy: TGrantPolicy) =>
   api.scopes
-    .filter((s) => s.grant_policy === "on_request")
+    .filter((s) => s.grant_policy === policy)
     .map((s) => s.name)
     .join(" ");
 
@@ -41,12 +41,13 @@ export default function F_Apps_AdminTable() {
         owners: app.owners.map(accountLabel).join("\n"),
         identifier: api?.identifier ?? "",
         scopes: api?.scopes.map((s) => s.name).join(" ") ?? "",
-        onRequest: api ? onRequestScopes(api) : "",
+        onRequest: api ? scopesOf(api, "on_request") : "",
+        onRequestByApprovedApp: api ? scopesOf(api, "on_request_by_approved_app") : "",
         created: displayDate(app.created_at),
       };
     }),
     ...(self
-      ? [{ id: self.id, name: "（認証アプリ自身）", approval: "", owners: "", identifier: self.identifier, scopes: self.scopes.map((s) => s.name).join(" "), onRequest: onRequestScopes(self), created: "" }]
+      ? [{ id: self.id, name: "（認証アプリ自身）", approval: "", owners: "", identifier: self.identifier, scopes: self.scopes.map((s) => s.name).join(" "), onRequest: scopesOf(self, "on_request"), onRequestByApprovedApp: scopesOf(self, "on_request_by_approved_app"), created: "" }]
       : []),
   ];
 
@@ -85,6 +86,13 @@ export default function F_Apps_AdminTable() {
         },
         { key: "scopes", label: "スコープ", type: "string", initialWidth: 220, render: (v) => <span className="font-mono">{v}</span> },
         { key: "onRequest", label: "申し込むと許すスコープ", type: "string", initialWidth: 220, render: (v) => <span className="font-mono">{v}</span> },
+        {
+          key: "onRequestByApprovedApp",
+          label: "承認したアプリには申し込むと許すスコープ",
+          type: "string",
+          initialWidth: 220,
+          render: (v) => <span className="font-mono">{v}</span>,
+        },
         { key: "created", label: "作成", type: "string", initialWidth: 110 },
       ]}
     />

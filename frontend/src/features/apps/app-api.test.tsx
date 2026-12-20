@@ -47,7 +47,7 @@ describe("the API of an app", () => {
     const form = screen.getByRole("form", { name: "API の変更" });
     expect((within(form).getByLabelText("スコープ 1 の許し方") as HTMLSelectElement).value).toBe("on_request");
     await user.click(within(form).getByRole("button", { name: "スコープ 2 を消す" }));
-    await user.selectOptions(within(form).getByLabelText("スコープ 1 の許し方"), "許してから使う");
+    await user.selectOptions(within(form).getByLabelText("スコープ 1 の許し方"), "承認したアプリには申し込むと許す");
     await user.click(within(form).getByRole("button", { name: "保存する" }));
 
     const scopes = await within(await section()).findByRole("table", { name: "スコープ" });
@@ -56,7 +56,7 @@ describe("the API of an app", () => {
     const saved = (
       api.handle("GET", "/api/v3/apis").body as { items: { id: string; scopes: { name: string; grant_policy: string }[]; version: number }[] }
     ).items.find((a) => a.id === "api-a1b2c3d4")!;
-    expect(saved.scopes.map((s) => `${s.name} ${s.grant_policy}`)).toEqual(["pages:read after_approval"]);
+    expect(saved.scopes.map((s) => `${s.name} ${s.grant_policy}`)).toEqual(["pages:read on_request_by_approved_app"]);
     expect(saved.version).toBe(2);
   });
 });

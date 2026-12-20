@@ -59,7 +59,7 @@ export default function F_Apps_ApiForm(props: {
       <fieldset className="flex flex-col gap-2 text-sm">
         <legend className="mb-1 font-medium">スコープ</legend>
         <p className="text-xs text-slate-500">英小文字で始め、英小文字・数字・_ . - : だけ（例：expenses:read）。</p>
-        <p className="text-xs text-slate-500">許し方：「許してから使う」は、アプリが申し込んだあと持ち主が許す。「申し込むと許す」は、申し込んだアプリにすぐ許す。変えても、今ある申し込みと許可は変わらない。</p>
+        <p className="text-xs text-slate-500">許し方：「許してから使う」は、アプリが申し込んだあと持ち主が許す。「申し込むと許す」は、申し込んだアプリにすぐ許す。「承認したアプリには申し込むと許す」は、管理者が承認したアプリにはすぐ許し、ほかのアプリには持ち主が許す（承認が外れると、それで許した許可は止まる）。変えても、今ある申し込みと許可は変わらない。</p>
         {scopes.fields.map((field, i) => (
           <div key={field.id} className="flex flex-wrap items-start gap-2 border-b border-slate-100 pb-2">
             <div className="w-2/5">
@@ -83,7 +83,7 @@ export default function F_Apps_ApiForm(props: {
               {errors.scopes?.[i]?.description && <span className="text-xs text-red-600">{errors.scopes[i].description.message}</span>}
             </div>
             <div className="basis-full" />
-            <div className="w-40">
+            <div className="w-72">
               <select aria-label={`スコープ ${i + 1} の許し方`} className={input} {...register(`scopes.${i}.grant_policy`)}>
                 {(Object.keys(grantPolicyLabel) as TGrantPolicy[]).map((p) => (
                   <option key={p} value={p}>
