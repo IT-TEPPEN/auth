@@ -68,10 +68,6 @@ export const PagePattern = [
     path: "/secrets",
   },
   {
-    id: "User/DeveloperMenu",
-    path: "/developer-menu",
-  },
-  {
     id: "Admin/Home",
     path: "/admin",
   },

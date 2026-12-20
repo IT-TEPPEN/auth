@@ -171,6 +171,43 @@ test("an approved app gets a scope on request, which stops when the app's approv
   await expect(using.getByRole("row", { name: /comment/ })).toContainText("止まっている（アプリの承認がない）");
 });
 
+test("an owner of an approved app makes a system user on the app screen and stops it", async ({ page }) => {
+  await page.goto("/sign-in");
+  await page.getByLabel(/メールアドレス|email/i).fill(adminEmail);
+  await page.getByLabel(/パスワード|password/i).fill(adminPassword);
+  await page.getByRole("button", { name: /サインイン|sign in/i }).click();
+  await expect(page).toHaveURL("/");
+
+  const app = await page.request.post("/api/v3/apps", { data: { name: `e2e-batch-${Date.now()}` } });
+  const appId = (await app.json()).id;
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.goto(`/apps/${appId}`);
+  const section = page.getByRole("region", { name: "システムユーザー" });
+  await expect(section).toContainText("承認されていないアプリは、システムユーザーを持てません");
+
+  const key = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const asked = await page.request.post("/oauth2/device_authorization", {
+    form: {
+      client_id: appId,
+      client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+      client_assertion: clientAssertion(appId, key),
+    },
+  });
+  const { user_code } = await asked.json();
+  expect((await page.request.post(`/api/v3/app-registrations/${user_code}/approve`)).status()).toBe(200);
+
+  await page.goto(`/apps/${appId}`);
+  await section.getByLabel("新しいシステムユーザーの名前").fill("nightly");
+  await section.getByRole("button", { name: "作る" }).click();
+  const nightly = section.getByRole("listitem", { name: "nightly" });
+  await expect(nightly).toContainText("・作成者");
+
+  await nightly.getByRole("button", { name: "止める" }).click();
+  await expect(nightly).toContainText("止めている");
+  await page.reload();
+  await expect(section.getByRole("listitem", { name: "nightly" })).toContainText("止めている");
+});
+
 test("the server returns the app for a page path and JSON for the API", async ({ request }) => {
   const pageRes = await request.get("/admin/users");
   expect(pageRes.status()).toBe(200);

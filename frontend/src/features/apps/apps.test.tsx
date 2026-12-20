@@ -112,7 +112,8 @@ describe("apps screen", () => {
     await user.click(within(await ownerRow("山田 太郎")).getByRole("button", { name: "抜ける" }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe("/apps"));
-    expect(await screen.findByText("持ち主になっているアプリはまだありません。")).toBeTruthy();
+    expect(within(await list()).getByRole("link", { name: /経費精算/ })).toBeTruthy();
+    expect(within(await list()).queryByRole("link", { name: /社内 Wiki/ })).toBeNull();
   });
 
   it("keeps an admin on the app after leaving it, as admins see every app", async () => {

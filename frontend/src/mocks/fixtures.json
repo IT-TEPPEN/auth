@@ -356,115 +356,48 @@
     }
   ],
   "systemUsers": {
-    "system_users": [
+    "items": [
       {
-        "application_urls": [],
-        "applications": [],
-        "created_at": "2026-11-01T09:00:00Z",
-        "deleted_at": null,
         "id": "sysuser-1m0TLAji",
-        "is_active": true,
-        "owner_id": 2,
-        "updated_at": "2026-11-01T09:00:00Z",
-        "username": "report-job",
-        "manager_ids": [
+        "app_id": "app-mockExp01",
+        "name": "report-job",
+        "created_by": 2,
+        "managers": [
           2
-        ]
-      },
-      {
-        "application_urls": [
-          "https://app1.example.com",
-          "https://app2.example.com"
         ],
-        "applications": [],
-        "created_at": "2026-11-01T09:00:00Z",
-        "deleted_at": null,
-        "id": "sysuser-8J1YBpZn",
         "is_active": true,
-        "owner_id": 2,
-        "updated_at": "2026-11-01T09:00:00Z",
-        "username": "batch-server",
-        "manager_ids": [
-          2
-        ]
-      }
-    ],
-    "total_count": 2
-  },
-  "systemUserDetails": {
-    "sysuser-1m0TLAji": {
-      "access_keys": [],
-      "application_urls": [],
-      "applications": [],
-      "created_at": "2026-11-01T09:00:00Z",
-      "deleted_at": null,
-      "id": "sysuser-1m0TLAji",
-      "is_active": true,
-      "owner_id": 2,
-      "updated_at": "2026-11-01T09:00:00Z",
-      "username": "report-job",
-      "manager_ids": [
-        2
-      ]
-    },
-    "sysuser-8J1YBpZn": {
-      "access_keys": [
-        {
-          "created_at": "2026-11-01T09:00:00Z",
-          "created_by": 2,
-          "description": "夜間バッチで使う",
-          "expired_at": null,
-          "id": "180a31c4-5399-4fcf-8ca0-2b2609a46d14",
-          "is_active": true,
-          "name": "本番用"
-        },
-        {
-          "created_at": "2026-11-01T09:00:00Z",
-          "created_by": 2,
-          "description": null,
-          "expired_at": "2026-11-01T09:00:00Z",
-          "id": "70045e87-a19d-4648-b160-c9276322b78e",
-          "is_active": true,
-          "name": "検証用"
-        }
-      ],
-      "application_urls": [
-        "https://app1.example.com",
-        "https://app2.example.com"
-      ],
-      "applications": [],
-      "created_at": "2026-11-01T09:00:00Z",
-      "deleted_at": null,
-      "id": "sysuser-8J1YBpZn",
-      "is_active": true,
-      "owner_id": 2,
-      "updated_at": "2026-11-01T09:00:00Z",
-      "username": "batch-server",
-      "manager_ids": [
-        2
-      ]
-    }
-  },
-  "accessKeys": {
-    "sysuser-1m0TLAji": [],
-    "sysuser-8J1YBpZn": [
-      {
-        "created_at": "2026-11-01T09:00:00Z",
-        "created_by": 2,
-        "description": "夜間バッチで使う",
-        "expired_at": null,
-        "id": "180a31c4-5399-4fcf-8ca0-2b2609a46d14",
-        "is_active": true,
-        "name": "本番用"
+        "version": 1,
+        "created_at": "2026-12-05T09:00:00Z",
+        "updated_at": "2026-12-05T09:00:00Z",
+        "deleted_at": null
       },
       {
-        "created_at": "2026-11-01T09:00:00Z",
+        "id": "sysuser-8J1YBpZn",
+        "app_id": "app-mockExp01",
+        "name": "batch-server",
         "created_by": 2,
-        "description": null,
-        "expired_at": "2026-11-01T09:00:00Z",
-        "id": "70045e87-a19d-4648-b160-c9276322b78e",
+        "managers": [
+          2
+        ],
         "is_active": true,
-        "name": "検証用"
+        "version": 1,
+        "created_at": "2026-12-05T09:00:00Z",
+        "updated_at": "2026-12-05T09:00:00Z",
+        "deleted_at": null
+      },
+      {
+        "id": "sysuser-mockMon01",
+        "app_id": "app-mockMon01",
+        "name": "metrics-agent",
+        "created_by": 4,
+        "managers": [
+          4
+        ],
+        "is_active": true,
+        "version": 1,
+        "created_at": "2026-12-06T09:00:00Z",
+        "updated_at": "2026-12-06T09:00:00Z",
+        "deleted_at": null
       }
     ]
   },
@@ -584,6 +517,22 @@
         "version": 1,
         "created_at": "2026-12-03T00:00:00Z",
         "updated_at": "2026-12-03T00:00:00Z"
+      },
+      {
+        "id": "app-mockExp01",
+        "name": "経費精算",
+        "description": "夜間に経費を集計する",
+        "owners": [
+          2
+        ],
+        "approval": {
+          "approved_by": 1,
+          "approved_at": "2026-12-05T00:00:00Z",
+          "key_thumbprint": "q3Jm1hS0d6lYp1p3v0aTq0C1yEkRmvHn3cK5Pz8yQ2w"
+        },
+        "version": 1,
+        "created_at": "2026-12-05T00:00:00Z",
+        "updated_at": "2026-12-05T00:00:00Z"
       }
     ]
   },

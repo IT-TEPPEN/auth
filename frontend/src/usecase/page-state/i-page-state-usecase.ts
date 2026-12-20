@@ -2,8 +2,6 @@ export interface IPageStateUsecase {
   getAction(): string | null;
   setAction(subMenuKey: string): void;
   clearAction(): void;
-  getSystemUserId(): string | null;
-  setSystemUserId(systemUserId: string): void;
   getSessionId(): string | null;
   setSessionId(sessionId: string): void;
   getOrganizationId(): string | null;

@@ -3,6 +3,7 @@ import { useSWRApis } from "@/features/apis/requests";
 import F_AppApprovals_OfApp from "@/features/app-approvals/f-app-approval";
 import F_Grants_OfApi from "@/features/grants/f-grants-of-api";
 import F_Grants_OfApp from "@/features/grants/f-grants-of-app";
+import F_SystemUsers_OfApp from "@/features/system-users/f-system-users-of-app";
 import { UI_Card_Section } from "@/ui/card";
 import { useAppAbilities } from "./abilities";
 import F_Apps_Api from "./f-app-api";
@@ -83,6 +84,13 @@ function Loaded({ app }: { app: TApp }) {
         description="管理者が、このアプリと、その鍵を認めたかどうかです。"
       >
         <F_AppApprovals_OfApp app={app} abilities={abilities} />
+      </UI_Card_Section>
+
+      <UI_Card_Section
+        title="システムユーザー"
+        description="人がいないところで、このアプリとして動く利用者です。作れるのは、承認されたアプリの持ち主です。まだトークンは取れません。"
+      >
+        <F_SystemUsers_OfApp app={app} abilities={abilities} />
       </UI_Card_Section>
 
       <UI_Card_Section

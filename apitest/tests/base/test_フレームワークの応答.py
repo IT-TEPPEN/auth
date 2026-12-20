@@ -35,7 +35,7 @@ def test_APIの外のパスはJSONの404か画面(stack):
         # FastAPI はメソッドごとにルートを作るので、Allow はそのパスで最初に登録したルートのメソッドだけ
         ("PUT", "/auth/sign-in", "GET"),
         ("DELETE", "/organizations", "GET"),
-        ("PUT", "/v2/system-users/x/access-keys/y", "GET"),
+        ("PUT", "/users/1", "GET"),
         ("HEAD", "/health-check", "GET"),
     ],
 )
@@ -80,7 +80,7 @@ def test_ドキュメント(stack):
 
     openapi = requests.get(f"{stack.api_url}/openapi.json")
     assert openapi.status_code == 200
-    assert "/api/v2/system-users" in openapi.json()["paths"]
+    assert "/api/users/{id}" in openapi.json()["paths"]
 
 
 def test_CORSのプリフライトはどのパスでも答える(base_url):
@@ -187,13 +187,8 @@ def test_Bearerの値がなければNot_authenticated(base_url, header):
 DATETIME = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{6})?Z$")
 
 
-def test_日時の書き方(base_url, api, user1):
+def test_日時の書き方(base_url, user1):
     """pydantic の書き方: UTC は Z、マイクロ秒は 0 でなければ 6 桁。"""
-    su = api.create_system_user(user1)
-    key = api.create_access_key(user1, su["id"], expires_in=1, expires_in_unit="day")
-    for value in [su["created_at"], su["updated_at"], key["created_at"], key["expired_at"]]:
-        assert DATETIME.match(value), value
-
     assert user1.session.post(f"{base_url}/tokens", json={"usecase": "app1"}).status_code == 200
     [session] = user1.session.get(f"{base_url}/tokens/my").json()
     # リフレッシュセッションの期限は、トークンの exp と同じく秒まで

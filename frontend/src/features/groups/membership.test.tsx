@@ -78,6 +78,9 @@ describe("group membership", () => {
     await user.click(within(within(systemUsers).getByText("report-job").closest("li")!).getByRole("button", { name: "外す" }));
     await within(section("システムユーザー")).findByText("入っているシステムユーザーはありません。");
 
+    // Only the system users they manage too (ADR-022 §4).
+    const options = within(screen.getByLabelText("グループに入れるシステムユーザー")).getAllByRole("option").map((o) => o.textContent);
+    expect(options).toEqual(["システムユーザーを選ぶ", "report-job（sysuser-1m0TLAji）", "batch-server（sysuser-8J1YBpZn）"]);
     await user.selectOptions(screen.getByLabelText("グループに入れるシステムユーザー"), "sysuser-1m0TLAji");
     await user.click(screen.getByRole("button", { name: "グループに入れる" }));
     expect(await within(await screen.findByRole("list", { name: "システムユーザー" })).findByText("report-job")).toBeTruthy();

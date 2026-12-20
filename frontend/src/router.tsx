@@ -12,7 +12,6 @@ import AdminSitesPage from "@/app/(authed)/admin/(menus)/sites/page";
 import AdminUsersPage from "@/app/(authed)/admin/(menus)/users/page";
 import AdminAppsPage from "@/app/(authed)/admin/(menus)/apps/page";
 import AdminAuditEventsPage from "@/app/(authed)/admin/(menus)/audit-events/page";
-import DeveloperMenuPage from "@/app/(authed)/developer-menu/page";
 import AppsPage from "@/app/(authed)/apps/page";
 import GroupsPage from "@/app/(authed)/groups/page";
 import SecretsPage from "@/app/(authed)/secrets/page";
@@ -50,7 +49,6 @@ export const routes: RouteObject[] = [
           { index: true, element: <HomePage /> },
           { path: "apps", element: <AppsPage /> },
           { path: "apps/:id", element: <AppsPage /> },
-          { path: "developer-menu", element: <DeveloperMenuPage /> },
           { path: "groups", element: <GroupsPage /> },
           { path: "groups/:id", element: <GroupsPage /> },
           { path: "groups/:id/secrets/:secretId", element: <GroupsPage /> },
