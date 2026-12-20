@@ -14,9 +14,10 @@ import (
 )
 
 type ItemsUsecases struct {
-	ListItemsUsecase    *app.ListItemsUsecase
-	GetItemUsecase      *app.GetItemUsecase
-	RegisterItemUsecase *app.RegisterItemUsecase
+	ListItemsUsecase     *app.ListItemsUsecase
+	ListItemKindsUsecase *app.ListItemKindsUsecase
+	GetItemUsecase       *app.GetItemUsecase
+	RegisterItemUsecase  *app.RegisterItemUsecase
 
 	ReplaceSecretUsecase *app.ReplaceSecretUsecase
 	ChangeItemUsecase    *app.ChangeItemUsecase
@@ -27,7 +28,8 @@ type ItemsUsecases struct {
 	UnshareItemUsecase *app.UnshareItemUsecase
 }
 
-// ItemsHandler serves the items under /api/v3/secrets (ADR-016 §1). No answer carries a secret.
+// ItemsHandler serves the items under /api/v3/secrets and their kinds (ADR-016 §1). No answer
+// carries a secret.
 type ItemsHandler struct {
 	usecases      ItemsUsecases
 	requireSignIn gin.HandlerFunc
@@ -49,6 +51,33 @@ func (h *ItemsHandler) RegisterV3(v3 *gin.RouterGroup) {
 	secrets.DELETE("/:id", h.deleteItem)
 	secrets.PUT("/:id/shares/:group_id", h.shareItem)
 	secrets.DELETE("/:id/shares/:group_id", h.unshareItem)
+	v3.GET("/secret-kinds", h.requireSignIn, h.listItemKinds)
+}
+
+func (h *ItemsHandler) listItemKinds(c *gin.Context) {
+	output := h.usecases.ListItemKindsUsecase.Run()
+	kinds := make([]gin.H, len(output.Kinds))
+	for i, kind := range output.Kinds {
+		var fields gin.H
+		if !kind.TakesAnyFields() {
+			fields = gin.H{"attributes": kindFieldsBody(kind.AttributeFields()), "secrets": kindFieldsBody(kind.SecretFields())}
+		}
+		kinds[i] = gin.H{"kind": kind.String(), "label": kind.Label(), "description": kind.Description(), "fields": fields}
+	}
+	c.JSON(http.StatusOK, gin.H{"items": kinds})
+}
+
+func kindFieldsBody(fields []domain.KindField) []gin.H {
+	body := make([]gin.H, len(fields))
+	for i, f := range fields {
+		var initial *string
+		if f.Initial() != "" {
+			value := f.Initial()
+			initial = &value
+		}
+		body[i] = gin.H{"name": f.Name(), "label": f.Label(), "format": f.Format().String(), "initial": initial, "options": f.Options()}
+	}
+	return body
 }
 
 func (h *ItemsHandler) shareItem(c *gin.Context) {

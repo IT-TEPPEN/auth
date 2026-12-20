@@ -20,7 +20,8 @@ func TestSecretItemsAreBehindTheSecretsSwitch(t *testing.T) {
 	_, newClient, expect := startApp(t)
 	user, _ := signedUp(newClient, "user@example.com", "A001")
 	expect(user, "GET", "/api/v3/secrets", nil, nil, http.StatusNotFound, "UCM002")
-	if status, body := user.do("GET", "/api/v3/openapi.json", nil, nil); status != http.StatusOK || containsPath(body, "/secrets") {
+	expect(user, "GET", "/api/v3/secret-kinds", nil, nil, http.StatusNotFound, "UCM002")
+	if status, body := user.do("GET", "/api/v3/openapi.json", nil, nil); status != http.StatusOK || containsPath(body, "/secrets") || containsPath(body, "/secret-kinds") {
 		t.Errorf("openapi.json = %d %s", status, body)
 	}
 }
@@ -159,8 +160,8 @@ func TestManagingSecretItems(t *testing.T) {
 	expect(member, "POST", path+"/versions", map[string]any{"secrets": map[string]string{"password": "x"}}, nil, http.StatusNotFound, "USE001")
 }
 
-// A db:postgres item has the fields of its kind, when it is registered and when its secret is
-// replaced; it comes back as a db:postgres item.
+// The kinds say which fields a db:postgres item has; it has them when it is registered and when its
+// secret is replaced, and comes back as a db:postgres item.
 func TestPostgresItemsKeepTheirFields(t *testing.T) {
 	t.Setenv("SECRETS_ENABLED", "true")
 	t.Setenv("LOCAL_KMS_KEY", testLocalKey)
@@ -171,6 +172,8 @@ func TestPostgresItemsKeepTheirFields(t *testing.T) {
 		ID string `json:"id"`
 	}
 	_ = json.Unmarshal(manager.ok("POST", "/api/v3/groups", map[string]any{"name": "決済チーム"}, nil), &group)
+	expect(manager, "GET", "/api/v3/secret-kinds", nil, nil, http.StatusOK,
+		`{"format":"text","initial":"verify-full","label":"sslmode","name":"sslmode","options":["disable","allow","prefer","require","verify-ca","verify-full"]}`)
 	attributes := map[string]string{"host": "db.internal", "port": "5432", "database": "app", "username": "app", "sslmode": "verify-full"}
 	postgres := map[string]any{
 		"group_id": group.ID, "kind": "db:postgres", "name": "本番 DB", "usage": "system",

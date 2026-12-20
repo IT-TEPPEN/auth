@@ -1,6 +1,6 @@
 import useSWR, { useSWRConfig } from "swr";
 import { deleteRequest, getRequest, patchRequest, postRequest, putRequest } from "../common/requests";
-import { TNewSecret, TNewSecretVersion, TSecret, TSecretShareChange, TSecretUsage } from "./types";
+import { TNewSecret, TNewSecretVersion, TSecret, TSecretKindInfo, TSecretShareChange, TSecretUsage } from "./types";
 
 const secretsUrl = "/api/v3/secrets";
 const secretUrl = (id: string) => `${secretsUrl}/${encodeURIComponent(id)}`;
@@ -10,6 +10,13 @@ const secretUrl = (id: string) => `${secretsUrl}/${encodeURIComponent(id)}`;
 export function useSWRSecrets(groupId?: string) {
   const url = groupId ? `${secretsUrl}?group_id=${encodeURIComponent(groupId)}` : secretsUrl;
   return useSWR<TSecret[]>(url, (url: string) => getRequest<{ items: TSecret[] }>(url).then((res) => res.data.items));
+}
+
+// The kinds are defined in the server's code and change only with it.
+export function useSWRSecretKinds() {
+  return useSWR<TSecretKindInfo[]>("/api/v3/secret-kinds", (url: string) => getRequest<{ items: TSecretKindInfo[] }>(url).then((res) => res.data.items), {
+    revalidateOnFocus: false,
+  });
 }
 
 export function useSWRSecret(id: string) {

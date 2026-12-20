@@ -1,5 +1,3 @@
-import { TSecretKind } from "./kinds";
-
 // The usages of ADR-016 §5.
 export type TSecretUsage = "mediated" | "system" | "shown";
 
@@ -28,10 +26,29 @@ export type TSecretShare = {
   created_at: string;
 };
 
+// GET /api/v3/secret-kinds: a kind and the fields it requires (ADR-016 §2). The API checks them; a
+// form lays them out.
+export type TSecretKindInfo = {
+  kind: string;
+  label: string;
+  description: string;
+  // null for a kind that takes any fields (generic).
+  fields: { attributes: TSecretKindField[]; secrets: TSecretKindField[] } | null;
+};
+
+export type TSecretKindField = {
+  name: string;
+  label: string;
+  format: "text" | "port";
+  // The value to start with, the one recommended.
+  initial: string | null;
+  options: string[] | null;
+};
+
 // The body of POST /api/v3/secrets.
 export type TNewSecret = {
   group_id: string;
-  kind: TSecretKind;
+  kind: string;
   name: string;
   tags: string[];
   usage: TSecretUsage;

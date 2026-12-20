@@ -1,9 +1,8 @@
 import { useState } from "react";
 import { describeApiError } from "@/features/common/api-error";
 import { F_Secrets_ExpiresAt, F_Secrets_FieldRows, F_Secrets_KindFields } from "./fields";
-import { initialValues, kindOf } from "./kinds";
-import { shownUnderInputs, TFieldRow, toExpiresAt, toRecord } from "./form-values";
-import { replaceSecret, useRefreshSecrets, useSWRSecret } from "./requests";
+import { kindValues, shownUnderInputs, TFieldRow, toExpiresAt, toRecord } from "./form-values";
+import { replaceSecret, useRefreshSecrets, useSWRSecret, useSWRSecretKinds } from "./requests";
 import { TSecret } from "./types";
 
 // The new version takes every field anew: the old ones are not shown, not even their names, unless the
@@ -12,10 +11,11 @@ export default function F_Secrets_ReplaceForm(props: { secret: TSecret; onClose:
   const { secret } = props;
   const { mutate } = useSWRSecret(secret.id);
   const refreshSecrets = useRefreshSecrets();
-  const fixed = kindOf(secret.kind)?.fields?.secrets;
+  const { data: kinds } = useSWRSecretKinds();
+  const fixed = kinds?.find((k) => k.kind === secret.kind)?.fields?.secrets;
   const [secrets, setSecrets] = useState<TFieldRow[]>([{ name: "", value: "" }]);
-  const [kindSecrets, setKindSecrets] = useState<Record<string, string>>(fixed ? initialValues(fixed) : {});
-  const sent = fixed ? kindSecrets : toRecord(secrets);
+  const [kindSecrets, setKindSecrets] = useState<Record<string, string>>({});
+  const sent = fixed ? kindValues(fixed, kindSecrets) : toRecord(secrets);
   const [expiresAt, setExpiresAt] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState("");
@@ -40,6 +40,8 @@ export default function F_Secrets_ReplaceForm(props: { secret: TSecret; onClose:
     }
   };
 
+  // Until the kinds are read, the form does not know which fields to show.
+  if (!kinds) return <></>;
   return (
     <form aria-label="秘密の差し替え" className="flex flex-col gap-4" onSubmit={onSubmit}>
       {fixed ? (
@@ -48,7 +50,7 @@ export default function F_Secrets_ReplaceForm(props: { secret: TSecret; onClose:
           legend="新しい秘密の値"
           note={`差し替えると版 ${secret.version + 1} になり、すぐ前の版だけが残ります。`}
           fields={fixed}
-          values={kindSecrets}
+          typed={kindSecrets}
           onChange={setKindSecrets}
           errors={errors}
         />
