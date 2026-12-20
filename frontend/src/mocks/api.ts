@@ -126,17 +126,32 @@ export const mockAuditPageSize = 3;
 // The server's switches (config): off, their paths are not there.
 export type MockSwitches = { secretsEnabled: boolean };
 
+type MockRegistration = Omit<(typeof fixtures)["appRegistrations"]["items"][number], "decided_by" | "decided_at"> & {
+  requested_at: string;
+  expires_at: string;
+  decided_by: number | null;
+  decided_at: string | null;
+};
+
 export class MockApi {
   role: MockRole;
   private fx: Fixtures;
   private switches: MockSwitches;
   private nextId = 1000;
+  private registrations: MockRegistration[];
   private routes: [string, RegExp, Handler][];
 
   constructor(role: MockRole = "admin", switches: MockSwitches = { secretsEnabled: true }) {
     this.role = role;
     this.switches = switches;
     this.fx = clone<Fixtures>(fixtures);
+    // Two requests are waiting and the last has expired, whenever the mock starts.
+    const minutes = (n: number) => new Date(Date.now() + n * 60_000).toISOString().replace(/\.\d+Z$/, "Z");
+    this.registrations = this.fx.appRegistrations.items.map((r, i) => ({
+      ...r,
+      requested_at: minutes(i < 2 ? -1 : -20),
+      expires_at: minutes(i < 2 ? 9 : -10),
+    }));
     this.routes = this.buildRoutes();
   }
 
@@ -209,6 +224,16 @@ export class MockApi {
       Object.assign(a, draft, { version: a.version + 1, updated_at: now() });
       return ok(a);
     };
+    // As the API: the code in any case, with or without the hyphen; then only admins see it.
+    const registration = (code: string, answer: (r: MockRegistration, a: App) => MockResponse): MockResponse => {
+      const letters = decodeURIComponent(code).toUpperCase().replace(/[-\s]/g, "");
+      const r = this.registrations.find((x) => x.user_code === `${letters.slice(0, 4)}-${letters.slice(4)}`);
+      const a = r && fx.apps.items.find((x) => x.id === r.app_id);
+      if (!r || !a) return problem(404, "UAR001", "その確認コードの申し込みはありません。");
+      if (this.role !== "admin") return problem(403, "UAR002", "アプリを承認する権限がありません。");
+      return answer(r, a);
+    };
+    const registrationBody = ({ app_id: _, ...r }: MockRegistration, a: App) => ({ ...r, app: a });
     type Grant = Fixtures["grants"]["items"][number];
     // Admins decide on every API; the owners of the API's app on its API, but not on the auth app's own.
     const decidesOn = (api: Api) => {
@@ -523,7 +548,7 @@ export class MockApi {
         const bad = appInputErrors({ name: "", ...body });
         if (bad) return bad;
         const a = { id: `app-mock${++this.nextId}`, name: String(body.name), description: String(body.description ?? ""),
-          owners: [Number(this.claims().id)], version: 1, created_at: now(), updated_at: now() };
+          owners: [Number(this.claims().id)], approval: null, version: 1, created_at: now(), updated_at: now() };
         fx.apps.items.push(a);
         return { ...ok(a, 201), headers: { Location: `/api/v3/apps/${a.id}` } };
       })],
@@ -554,6 +579,27 @@ export class MockApi {
           draft.owners = owners;
           return null;
         }))],
+
+      // ---- the approval of apps (ADR-026 §8): admins decide by the code ----
+      ["GET", /^\/api\/v3\/app-registrations\/([^/]+)$/, auth(({ params: [code] }) =>
+        registration(code, (r, a) => ok(registrationBody(r, a))))],
+      ["POST", /^\/api\/v3\/app-registrations\/([^/]+)\/(approve|reject)$/, auth(({ params: [code, decision] }) =>
+        registration(code, (r, a) => {
+          if (r.status !== "requested") return problem(409, "UAR003", "この申し込みは、もう決まっています。");
+          if (new Date(r.expires_at) <= new Date()) return problem(409, "UAR004", "この申し込みは期限が切れました。アプリから申し込み直してください。");
+          const me = Number(this.claims().id);
+          Object.assign(r, { status: decision === "approve" ? "approved" : "rejected", decided_by: me, decided_at: now() });
+          if (decision === "approve") Object.assign(a, { approval: { approved_by: me, approved_at: now(), key_thumbprint: r.key_thumbprint }, updated_at: now() });
+          return ok(registrationBody(r, a));
+        }))],
+      ["DELETE", /^\/api\/v3\/apps\/([^/]+)\/approval$/, auth(({ params: [id] }) => {
+        const a = fx.apps.items.find((x) => x.id === id);
+        if (!a) return problem(404, "UCA001", "指定されたアプリはありません。");
+        if (this.role !== "admin") return problem(403, "UAR002", "アプリを承認する権限がありません。");
+        if (!a.approval) return problem(409, "UAR005", "このアプリは承認されていません。");
+        Object.assign(a, { approval: null, updated_at: now() });
+        return noContent;
+      })],
 
       // ---- grants (ADR-026 §3): the app's owners ask, the API's owners decide ----
       ["GET", /^\/api\/v3\/apps\/([^/]+)\/grants$/, auth(({ params: [id] }) => {
