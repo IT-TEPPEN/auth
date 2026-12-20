@@ -409,7 +409,7 @@
       },
       "post": {
         "summary": "API のスコープを使いたいと申し込む",
-        "description": "アプリの持ち主と、管理者権限を持つユーザーができる（ADR-026 の 3）。API のアプリの持ち主が許すか断る。認証アプリ自身の API は管理者が許すか断る。ただし、許し方（grant_policy）が on_request のスコープは、申し込むと許される（監査ログに grants:approve、actor は system）。同じスコープと使い方の申し込みがあれば新しく作らず、断られたものは出し直し、申し込み中か許されたものはそのまま 200 で返す。新しく作ったら 201。入力の誤りは、権限より先に、まとめて 400（UCM001）。知らないアプリは 404（UCA001）、権限がなければ 403（UAG004）、知らない API は 404（UAP001）、API にないスコープは 404（UAG002）。アプリ自身の API は 409（UAG007）。監査ログに grants:request を残す。",
+        "description": "アプリの持ち主と、管理者権限を持つユーザーができる（ADR-026 の 3）。API のアプリの持ち主が許すか断る。認証アプリ自身の API は管理者が許すか断る。ただし、許し方（grant_policy）が on_request のスコープは、申し込むと許される。on_request_by_approved_app のスコープは、アプリが承認されていれば申し込むと許される（どちらも監査ログに grants:approve、actor は system、details.grant_policy に許し方）。同じスコープと使い方の申し込みがあれば新しく作らず、断られたものは出し直し、申し込み中のものはその時の許し方で許せれば許し、それ以外はそのまま 200 で返す。新しく作ったら 201。入力の誤りは、権限より先に、まとめて 400（UCM001）。知らないアプリは 404（UCA001）、権限がなければ 403（UAG004）、知らない API は 404（UAP001）、API にないスコープは 404（UAG002）。アプリ自身の API は 409（UAG007）。監査ログに grants:request を残す。",
         "operationId": "requestGrant",
         "tags": ["grants"],
         "parameters": [
@@ -456,7 +456,7 @@
     "/grants/{id}/approve": {
       "post": {
         "summary": "申し込みを許す",
-        "description": "API のアプリの持ち主と、管理者権限を持つユーザーができる（認証アプリ自身の API は管理者だけ）。断ったものも許せる。許したものはそのまま。権限がなければ 403（UAG005）、知らない ID は 404（UAG001）。変わったら監査ログに grants:approve を残す。",
+        "description": "API のアプリの持ち主と、管理者権限を持つユーザーができる（認証アプリ自身の API は管理者だけ）。断ったものも許せる。on_request_by_approved_app で許したものを許すと、人が許したものに変わり、アプリの承認に関わらず使える。ほかの許したものはそのまま。権限がなければ 403（UAG005）、知らない ID は 404（UAG001）。変わったら監査ログに grants:approve を残す。",
         "operationId": "approveGrant",
         "tags": ["grants"],
         "parameters": [
@@ -1118,8 +1118,8 @@
       },
       "GrantPolicy": {
         "type": "string",
-        "enum": ["after_approval", "on_request"],
-        "description": "スコープの許し方（ADR-026 の 4）。after_approval は許してから使う（アプリの API は持ち主が、認証アプリ自身の API は管理者が許す）。on_request は申し込むと許す。変えても、今ある申し込みと許可は変わらない"
+        "enum": ["after_approval", "on_request", "on_request_by_approved_app"],
+        "description": "スコープの許し方（ADR-026 の 4）。after_approval は許してから使う（アプリの API は持ち主が、認証アプリ自身の API は管理者が許す）。on_request は申し込むと許す。on_request_by_approved_app は、管理者が承認したアプリ（ADR-026 の 8）なら申し込むと許し、ほかのアプリは許してから使う。変えても、今ある申し込みと許可は変わらない"
       },
       "Scope": {
         "type": "object",
@@ -1206,7 +1206,7 @@
       "Grant": {
         "type": "object",
         "description": "アプリが API のスコープを使う許可か、その申し込み（ADR-026 の 3）",
-        "required": ["id", "app", "api_id", "scope", "mode", "status", "requested_by", "requested_at", "decided_by", "decided_at"],
+        "required": ["id", "app", "api_id", "scope", "mode", "status", "requested_by", "requested_at", "decided_by", "decided_at", "approved_by_policy", "in_effect"],
         "properties": {
           "id": {"type": "string"},
           "app": {
@@ -1221,8 +1221,10 @@
           "status": {"type": "string", "enum": ["requested", "approved", "rejected"]},
           "requested_by": {"type": "integer", "description": "申し込んだ人のアカウントの ID"},
           "requested_at": {"type": "string", "format": "date-time"},
-          "decided_by": {"type": ["integer", "null"], "description": "許したか断った人のアカウントの ID。申し込み中と、申し込むと許されたときは null"},
-          "decided_at": {"type": ["string", "null"], "format": "date-time"}
+          "decided_by": {"type": ["integer", "null"], "description": "許したか断った人のアカウントの ID。申し込み中と、許し方で許されたときは null"},
+          "decided_at": {"type": ["string", "null"], "format": "date-time"},
+          "approved_by_policy": {"type": ["string", "null"], "enum": ["on_request", "on_request_by_approved_app", null], "description": "人が決めずに許した許し方。人が許したか、許されていなければ null"},
+          "in_effect": {"type": "boolean", "description": "アプリが今スコープを使えるか。許されていて、on_request_by_approved_app で許したものはアプリが承認されている間だけ true（ADR-026 の 8）"}
         }
       },
       "GrantMode": {"type": "string", "enum": ["delegated", "system_user"], "description": "delegated：人の代わりに使う。system_user：アプリのシステムユーザーで使う"},

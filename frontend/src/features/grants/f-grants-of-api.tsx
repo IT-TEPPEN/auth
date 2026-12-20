@@ -63,7 +63,8 @@ export default function F_Grants_OfApi(props: { apiId: string }) {
               </td>
               <td className="py-1.5">
                 <div className="flex justify-end gap-3">
-                  {g.status !== "approved" && (
+                  {/* Approving one approved because the app is approved makes it work without the app's approval. */}
+                  {(g.status !== "approved" || g.approved_by_policy === "on_request_by_approved_app") && (
                     <button
                       type="button"
                       className={`${smallButton} text-emerald-700`}

@@ -191,11 +191,11 @@ func (s Scope) Description() Description { return s.description }
 // GrantPolicy is how an app gets the scope (ADR-026 §4).
 func (s Scope) GrantPolicy() GrantPolicy { return s.grantPolicy }
 
-// OnRequestScopeNames are the names of the scopes granted on request, in order.
-func OnRequestScopeNames(scopes []Scope) []string {
+// ScopeNamesOf are the names of the scopes granted by policy, in order.
+func ScopeNamesOf(scopes []Scope, policy GrantPolicy) []string {
 	names := make([]string, 0)
 	for _, scope := range scopes {
-		if scope.grantPolicy == OnRequest {
+		if scope.grantPolicy == policy {
 			names = append(names, scope.name.String())
 		}
 	}

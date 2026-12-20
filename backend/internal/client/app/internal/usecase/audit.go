@@ -61,9 +61,17 @@ func scopesChanged(before, after map[string]any, scopesBefore, scopesAfter []dom
 	if b, a := domain.ScopeNames(scopesBefore), domain.ScopeNames(scopesAfter); !slices.Equal(b, a) {
 		before["scopes"], after["scopes"] = b, a
 	}
-	if b, a := domain.OnRequestScopeNames(scopesBefore), domain.OnRequestScopeNames(scopesAfter); !slices.Equal(b, a) {
-		before["on_request_scopes"], after["on_request_scopes"] = b, a
+	for key, policy := range policyKeys {
+		if b, a := domain.ScopeNamesOf(scopesBefore, policy), domain.ScopeNamesOf(scopesAfter, policy); !slices.Equal(b, a) {
+			before[key], after[key] = b, a
+		}
 	}
+}
+
+// policyKeys name, in the details, the scopes of each policy that approves without anyone.
+var policyKeys = map[string]domain.GrantPolicy{
+	"on_request_scopes":                 domain.OnRequest,
+	"on_request_by_approved_app_scopes": domain.OnRequestByApprovedApp,
 }
 
 func AuditEventOf(event domain.Event) (audit.Event, error) {
@@ -71,7 +79,11 @@ func AuditEventOf(event domain.Event) (audit.Event, error) {
 	case domain.APIRegistered:
 		return audit.Event{
 			Actor: audit.UserActor(e.By.Int64()), Action: actionCreateAPI, Target: apiTarget(e.API), Result: audit.Success,
-			Details: map[string]any{"app_id": e.App.String(), "scopes": domain.ScopeNames(e.Scopes), "on_request_scopes": domain.OnRequestScopeNames(e.Scopes)},
+			Details: map[string]any{
+				"app_id": e.App.String(), "scopes": domain.ScopeNames(e.Scopes),
+				"on_request_scopes":                 domain.ScopeNamesOf(e.Scopes, domain.OnRequest),
+				"on_request_by_approved_app_scopes": domain.ScopeNamesOf(e.Scopes, domain.OnRequestByApprovedApp),
+			},
 		}, nil
 	case domain.APIChanged:
 		// Only what changed.
@@ -90,7 +102,7 @@ func AuditEventOf(event domain.Event) (audit.Event, error) {
 	case domain.SelfAPICreated:
 		return audit.Event{
 			Actor: audit.SystemActor, Action: actionCreateAPI, Target: apiTarget(e.API), Result: audit.Success,
-			Details: map[string]any{"scopes": domain.ScopeNames(e.Scopes), "on_request_scopes": domain.OnRequestScopeNames(e.Scopes)},
+			Details: map[string]any{"scopes": domain.ScopeNames(e.Scopes), "on_request_scopes": domain.ScopeNamesOf(e.Scopes, domain.OnRequest)},
 		}, nil
 	case domain.SelfAPIChanged:
 		// Only what changed. Names and descriptions are not recorded: they carry no permission.
@@ -136,8 +148,10 @@ func AuditEventOf(event domain.Event) (audit.Event, error) {
 		return grantEvent(e.By, actionRequestGrant, e.Grant, grantDetails(e.Grant)), nil
 	case domain.GrantApproved:
 		return grantEvent(e.By, actionApproveGrant, e.Grant, grantDetails(e.Grant)), nil
-	case domain.GrantApprovedOnRequest:
-		return audit.Event{Actor: audit.SystemActor, Action: actionApproveGrant, Target: grantTarget(e.Grant.ID), Result: audit.Success, Details: grantDetails(e.Grant)}, nil
+	case domain.GrantApprovedByPolicy:
+		details := grantDetails(e.Grant)
+		details["grant_policy"] = e.Policy.String()
+		return audit.Event{Actor: audit.SystemActor, Action: actionApproveGrant, Target: grantTarget(e.Grant.ID), Result: audit.Success, Details: details}, nil
 	case domain.GrantRejected:
 		return grantEvent(e.By, actionRejectGrant, e.Grant, grantDetails(e.Grant)), nil
 	case domain.GrantRevoked:

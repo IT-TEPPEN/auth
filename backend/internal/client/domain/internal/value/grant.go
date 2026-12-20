@@ -56,13 +56,14 @@ func RestoreGrantMode(s string) GrantMode { return GrantMode{value: s} }
 
 func (m GrantMode) String() string { return m.value }
 
-// GrantPolicy is how an app gets a scope (ADR-026 §4): after someone approves the request, or as it
-// asks.
+// GrantPolicy is how an app gets a scope (ADR-026 §4): after someone approves the request, as it
+// asks, or as it asks once an administrator approved the app.
 type GrantPolicy struct{ value string }
 
 var (
-	AfterApproval = GrantPolicy{"after_approval"}
-	OnRequest     = GrantPolicy{"on_request"}
+	AfterApproval          = GrantPolicy{"after_approval"}
+	OnRequest              = GrantPolicy{"on_request"}
+	OnRequestByApprovedApp = GrantPolicy{"on_request_by_approved_app"}
 )
 
 // NewGrantPolicy takes an absent policy as AfterApproval, the safe one.
@@ -72,6 +73,8 @@ func NewGrantPolicy(s string) (GrantPolicy, error) {
 		return AfterApproval, nil
 	case OnRequest.value:
 		return OnRequest, nil
+	case OnRequestByApprovedApp.value:
+		return OnRequestByApprovedApp, nil
 	}
 	return GrantPolicy{}, &Violation{Kind: KindInvalidFormat}
 }
@@ -80,6 +83,8 @@ func NewGrantPolicy(s string) (GrantPolicy, error) {
 func RestoreGrantPolicy(s string) GrantPolicy { return GrantPolicy{s} }
 
 func (p GrantPolicy) String() string { return p.value }
+
+func (p GrantPolicy) IsZero() bool { return p.value == "" }
 
 // GrantStatus is where a grant stands. A revoked grant is gone, not a status.
 type GrantStatus struct{ value string }

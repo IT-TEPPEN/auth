@@ -64,7 +64,7 @@ CREATE TABLE api_scopes (
     name        text    NOT NULL,
     description text    NOT NULL,
     -- ADR-026 §4: how an app gets the scope
-    grant_policy text   NOT NULL CHECK (grant_policy IN ('after_approval', 'on_request')),
+    grant_policy text   NOT NULL CHECK (grant_policy IN ('after_approval', 'on_request', 'on_request_by_approved_app')),
     position    integer NOT NULL,
     PRIMARY KEY (api_id, name)
 );
@@ -82,6 +82,8 @@ CREATE TABLE grants (
     requested_at timestamptz NOT NULL,
     decided_by   bigint,
     decided_at   timestamptz,
+    -- the grant policy that approved the grant without anyone; NULL otherwise
+    approved_by_policy text CHECK (approved_by_policy IN ('on_request', 'on_request_by_approved_app')),
     UNIQUE (app_id, api_id, scope, mode),
     FOREIGN KEY (api_id, scope) REFERENCES api_scopes (api_id, name)
 );

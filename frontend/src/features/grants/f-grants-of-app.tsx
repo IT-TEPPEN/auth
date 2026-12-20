@@ -12,7 +12,7 @@ import { TGrant, TGrantMode } from "./types";
 const smallButton = "whitespace-nowrap text-xs hover:underline disabled:opacity-50";
 // Who approves, by the grant policy of the scope (ADR-026 §4).
 const approver = (api: TApi, scope: TApiScope) =>
-  scope.grant_policy === "on_request" ? grantPolicyLabel.on_request : api.built_in ? "管理者が許す" : "持ち主が許す";
+  scope.grant_policy !== "after_approval" ? grantPolicyLabel[scope.grant_policy] : api.built_in ? "管理者が許す" : "持ち主が許す";
 const scopeLabel = (api: TApi, scope: TApiScope) =>
   `${scope.description ? `${scope.name}：${scope.description}` : scope.name}（${approver(api, scope)}）`;
 const apiLabel = (api: TApi | undefined) => (api ? (api.built_in ? `${api.name}（認証アプリ自身）` : api.name) : "（消えた API）");

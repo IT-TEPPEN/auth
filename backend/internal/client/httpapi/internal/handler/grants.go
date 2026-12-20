@@ -118,7 +118,8 @@ func (h *GrantsHandler) revokeGrant(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-// grantBody takes the app that uses the scope, so the API's owners can tell who asked.
+// grantBody takes the app that uses the scope, so the API's owners can tell who asked, and whether
+// the grant is in effect.
 func grantBody(g *domain.Grant, a *domain.App) gin.H {
 	body := gin.H{
 		"id":           g.ID().String(),
@@ -131,8 +132,14 @@ func grantBody(g *domain.Grant, a *domain.App) gin.H {
 		"requested_at": httpx.Timestamp(g.RequestedAt()),
 		"decided_by":   nil,
 		"decided_at":   nil,
+		// The policy that approved the grant without anyone (ADR-026 §4).
+		"approved_by_policy": nil,
+		"in_effect":          g.InEffect(a),
 	}
-	if !g.DecidedBy().IsZero() { // nobody decides on a grant approved on request
+	if !g.ApprovedBy().IsZero() {
+		body["approved_by_policy"] = g.ApprovedBy().String()
+	}
+	if !g.DecidedBy().IsZero() { // nobody decides on a grant approved by the policy
 		body["decided_by"] = g.DecidedBy().Int64()
 	}
 	if !g.DecidedAt().IsZero() {
