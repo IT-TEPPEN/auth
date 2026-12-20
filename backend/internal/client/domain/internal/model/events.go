@@ -82,9 +82,11 @@ type GrantApproved struct {
 	Grant GrantFacts
 }
 
-// GrantApprovedOnRequest: the scope needs no approval, so the request was approved as it was made.
-type GrantApprovedOnRequest struct {
-	Grant GrantFacts
+// GrantApprovedByPolicy: the scope's grant policy let the app have it, so the request was approved
+// as it was made, by nobody (ADR-026 §4).
+type GrantApprovedByPolicy struct {
+	Grant  GrantFacts
+	Policy value.GrantPolicy
 }
 
 type GrantRejected struct {
@@ -99,19 +101,19 @@ type GrantRevoked struct {
 	Status value.GrantStatus
 }
 
-func (APIRegistered) clientEvent()          {}
-func (APIChanged) clientEvent()             {}
-func (SelfAPICreated) clientEvent()         {}
-func (SelfAPIChanged) clientEvent()         {}
-func (AppCreated) clientEvent()             {}
-func (AppChanged) clientEvent()             {}
-func (OwnerAdded) clientEvent()             {}
-func (OwnerRemoved) clientEvent()           {}
-func (GrantRequested) clientEvent()         {}
-func (GrantApproved) clientEvent()          {}
-func (GrantApprovedOnRequest) clientEvent() {}
-func (GrantRejected) clientEvent()          {}
-func (GrantRevoked) clientEvent()           {}
+func (APIRegistered) clientEvent()         {}
+func (APIChanged) clientEvent()            {}
+func (SelfAPICreated) clientEvent()        {}
+func (SelfAPIChanged) clientEvent()        {}
+func (AppCreated) clientEvent()            {}
+func (AppChanged) clientEvent()            {}
+func (OwnerAdded) clientEvent()            {}
+func (OwnerRemoved) clientEvent()          {}
+func (GrantRequested) clientEvent()        {}
+func (GrantApproved) clientEvent()         {}
+func (GrantApprovedByPolicy) clientEvent() {}
+func (GrantRejected) clientEvent()         {}
+func (GrantRevoked) clientEvent()          {}
 
 // AppApproved: an administrator approved the app with a request's key (ADR-026 §8). Replaced is
 // the key it had, zero if it had none.

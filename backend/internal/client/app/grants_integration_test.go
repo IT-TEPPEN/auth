@@ -382,3 +382,97 @@ func TestOwnersChooseAScopeThatIsApprovedOnRequest(t *testing.T) {
 		t.Errorf("apis:update = %+v", changed)
 	}
 }
+
+// approveClient has an administrator approve the client app with a new key (ADR-026 §8).
+func (f *grantsFixture) approveClient(t *testing.T) {
+	t.Helper()
+	asked, err := app.NewRegisterKeyUsecase(app.RegisterKeyDeps{AppRepository: f.apps, ClientAssertionPort: keyAssertions{}, Now: f.clock}).
+		Run(context.Background(), app.RegisterKeyInput{ClientID: f.client, Assertion: f.client + " key", From: "192.0.2.1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.NewApproveAppUsecase(app.ApproveAppDeps{AppRepository: f.apps, Now: f.clock}).
+		Run(context.Background(), app.ApproveAppInput{Actor: grantAdmin, UserCode: asked.UserCode.String()}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// inEffect lists the grants of the client app as its owner sees them, with whether each is in
+// effect, sorted.
+func (f *grantsFixture) inEffect(t *testing.T) string {
+	t.Helper()
+	out, err := app.NewListGrantsOfAppUsecase(app.ListGrantsOfAppDeps{GrantRepository: f.grants, AppRepository: f.apps}).
+		Run(context.Background(), app.ListGrantsOfAppInput{Actor: clientOwner, AppID: f.client})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := []string{}
+	for _, g := range out.Grants {
+		got = append(got, fmt.Sprintf("%s %s %s %v", g.Scope(), g.Status(), g.ApprovedBy(), g.InEffect(out.App)))
+	}
+	slices.Sort(got)
+	return strings.Join(got, ",")
+}
+
+// A scope granted on request by an approved app is approved as an approved app asks for it, and
+// stops working while the app's approval is withdrawn, without a change to the grant (ADR-026 §4,
+// §8). A request made before the app was approved is approved as it is asked again.
+func TestApprovedAppsGetAScopeOnRequest(t *testing.T) {
+	f := newGrants(t)
+	scopes := &[]domain.ScopeInput{{Name: "orders:read", GrantPolicy: "on_request_by_approved_app"}, {Name: "orders:write"}}
+	if _, err := f.change(serverOwner, f.orders, 1, nil, domain.APIChangeInput{Scopes: scopes}); err != nil {
+		t.Fatal(err)
+	}
+	changed := f.events.events[0].Details
+	if a := changed["after"].(map[string]any); !slices.Equal(a["on_request_by_approved_app_scopes"].([]string), []string{"orders:read"}) || a["on_request_scopes"] != nil {
+		t.Errorf("apis:update = %+v", changed)
+	}
+	waiting, err := f.request(clientOwner, f.client, f.orders, "orders:read", "delegated")
+	if err != nil || waiting.Grant.Status() != domain.Requested {
+		t.Fatalf("before the approval: %+v %v", waiting.Grant, err)
+	}
+	f.approveClient(t)
+	f.events.events = nil
+	f.now = f.now.Add(time.Minute)
+	if _, err := f.request(clientOwner, f.client, f.orders, "orders:read", "system_user"); err != nil {
+		t.Fatal(err)
+	}
+	if again, err := f.request(clientOwner, f.client, f.orders, "orders:read", "delegated"); err != nil || again.Created ||
+		again.Grant.ID() != waiting.Grant.ID() || !again.Grant.RequestedAt().Equal(f.now) {
+		t.Errorf("asked again: %+v %v", again.Grant, err)
+	}
+	if _, err := f.request(clientOwner, f.client, f.orders, "orders:write", "delegated"); err != nil {
+		t.Fatal(err)
+	}
+	want := "orders:read approved on_request_by_approved_app true,orders:read approved on_request_by_approved_app true,orders:write requested  false"
+	if got := f.inEffect(t); got != want {
+		t.Errorf("approved app:\n got %s\nwant %s", got, want)
+	}
+	recorded := []string{}
+	for _, e := range f.events.events {
+		recorded = append(recorded, fmt.Sprintf("%s %s %v %v", e.Action, e.Actor.Type, e.Details["scope"], e.Details["grant_policy"]))
+	}
+	wantAudit := "grants:request user orders:read <nil>,grants:approve system orders:read on_request_by_approved_app," +
+		"grants:request user orders:read <nil>,grants:approve system orders:read on_request_by_approved_app,grants:request user orders:write <nil>"
+	if got := strings.Join(recorded, ","); got != wantAudit {
+		t.Errorf("audit:\n got %s\nwant %s", got, wantAudit)
+	}
+
+	if err := app.NewWithdrawApprovalUsecase(app.WithdrawApprovalDeps{AppRepository: f.apps, Now: f.clock}).
+		Run(context.Background(), app.WithdrawApprovalInput{Actor: grantAdmin, AppID: f.client}); err != nil {
+		t.Fatal(err)
+	}
+	want = "orders:read approved on_request_by_approved_app false,orders:read approved on_request_by_approved_app false,orders:write requested  false"
+	if got := f.inEffect(t); got != want {
+		t.Errorf("approval withdrawn:\n got %s\nwant %s", got, want)
+	}
+	// The API's owner approving it makes it work without the app's approval.
+	if _, err := f.approve(serverOwner, waiting.Grant.ID().String()); err != nil {
+		t.Fatal(err)
+	}
+	f.approveClient(t)
+	want = "orders:read approved  true,orders:read approved on_request_by_approved_app true,orders:write requested  false"
+	if got := f.inEffect(t); got != want {
+		t.Errorf("approved again:\n got %s\nwant %s", got, want)
+	}
+}

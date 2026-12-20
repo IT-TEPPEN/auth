@@ -83,8 +83,8 @@
 
 | 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
 | --- | --- | --- | --- | --- |
-| `apis:create` | アプリの API（トークンの受け手）を作った（ADR-026 の 1）。起動のときに認証アプリ自身の API を登録したときも（actor は `system`。ADR-025 の 4） | 管理者かアプリの持ち主、`system` | `not_allowed` | `app_id`（認証アプリ自身の API にはない）・`scopes`（スコープの名前）・`on_request_scopes`（許し方が `on_request` のスコープの名前）。識別子は ID と `ISSUER_URL` から決まるので残さない |
-| `apis:update` | API を変えた（何も変わらなければ残さない）。`target_id` は変えた API。起動のときに認証アプリ自身の API をコードに合わせたときも（actor は `system`） | 管理者かアプリの持ち主、`system` | `not_allowed` | `before`・`after`（変わった項目だけ）。人：`name`・`description`・`scopes`（スコープの名前。説明だけの変更は残さない）・`on_request_scopes`。`system`：`scopes`・`on_request_scopes` |
+| `apis:create` | アプリの API（トークンの受け手）を作った（ADR-026 の 1）。起動のときに認証アプリ自身の API を登録したときも（actor は `system`。ADR-025 の 4） | 管理者かアプリの持ち主、`system` | `not_allowed` | `app_id`（認証アプリ自身の API にはない）・`scopes`（スコープの名前）・`on_request_scopes`・`on_request_by_approved_app_scopes`（許し方がそれぞれ `on_request`・`on_request_by_approved_app` のスコープの名前。認証アプリ自身の API には後者がない）。識別子は ID と `ISSUER_URL` から決まるので残さない |
+| `apis:update` | API を変えた（何も変わらなければ残さない）。`target_id` は変えた API。起動のときに認証アプリ自身の API をコードに合わせたときも（actor は `system`） | 管理者かアプリの持ち主、`system` | `not_allowed` | `before`・`after`（変わった項目だけ）。人：`name`・`description`・`scopes`（スコープの名前。説明だけの変更は残さない）・`on_request_scopes`・`on_request_by_approved_app_scopes`。`system`：`scopes`・`on_request_scopes` |
 
 ## アプリ（`apps:`）
 
@@ -95,7 +95,7 @@
 | `apps:add_owner`・`apps:remove_owner` | 持ち主を足した・外した（変わったときだけ） | 管理者かアプリの持ち主 | `not_allowed` | `account_id`（足した・外した人） |
 | `apps:approve` | 管理者がアプリを承認した（ADR-026 の 8）。アプリの申し込みの確認コードを入れて承認する。承認済みのアプリは鍵を入れ替える | 管理者 | `not_allowed` | `key_thumbprint`（承認した鍵の指紋。RFC 7638）・`from`（申し込みの送り元の IP）・`replaced_key_thumbprint`（入れ替える前の鍵。入れ替えたときだけ） |
 | `apps:reject_registration` | 管理者が、アプリの承認の申し込みを断った | 管理者 | `not_allowed` | `key_thumbprint`・`from` |
-| `apps:withdraw_approval` | 管理者がアプリの承認を外した。鍵も消す | 管理者 | `not_allowed` | `key_thumbprint`（消した鍵） |
+| `apps:withdraw_approval` | 管理者がアプリの承認を外した。鍵も消す。`on_request_by_approved_app` で許した許可は、許可を変えずに止まる（許可ごとには残さない。ADR-026 の 8） | 管理者 | `not_allowed` | `key_thumbprint`（消した鍵） |
 | `apps:read_registration` | 管理者でない人が、承認の申し込みを読もうとした（断ったときだけ残す） | 本人 | `not_allowed` | |
 | `apps:read` | 持ち主でない人が、アプリを見ようとした（断ったときだけ残す。見たことは残さない） | 本人 | `not_allowed` | |
 
@@ -108,7 +108,7 @@
 | 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
 | --- | --- | --- | --- | --- |
 | `grants:request` | アプリの持ち主が、API のスコープを使いたいと申し込んだ。断られた申し込みを出し直したときも（申し込み中か許されたものは何も変わらないので残さない） | 管理者かアプリの持ち主 | `not_allowed` | `app_id`・`api_id`・`scope`・`mode`（`delegated`：人の代わりに使う、`system_user`：システムユーザーで使う） |
-| `grants:approve`・`grants:reject` | 申し込みを許した・断った（変わったときだけ）。許し方が `on_request` のスコープは、申し込むとすぐ許し、`grants:request` に続けて `grants:approve` を残す（actor は `system`） | 管理者か API のアプリの持ち主（認証アプリ自身の API は管理者だけ）、`system` | `not_allowed` | `app_id`・`api_id`・`scope`・`mode` |
+| `grants:approve`・`grants:reject` | 申し込みを許した・断った（変わったときだけ）。許し方が `on_request` のスコープと、承認したアプリが申し込んだ `on_request_by_approved_app` のスコープは、申し込むとすぐ許し、`grants:request` に続けて `grants:approve` を残す（actor は `system`） | 管理者か API のアプリの持ち主（認証アプリ自身の API は管理者だけ）、`system` | `not_allowed` | `app_id`・`api_id`・`scope`・`mode`。`system` が許したときは `grant_policy`（許し方） |
 | `grants:revoke` | 許可か申し込みを取り消した。許可はなくなり、ここが最後の記録になる | 許す・断るができる人か、使う側のアプリの持ち主 | `not_allowed` | `app_id`・`api_id`・`scope`・`mode`・`status`（取り消す前） |
 | `grants:read` | アプリか API の許可の一覧を見ようとした（断ったときだけ残す） | 本人 | `not_allowed` | |
 

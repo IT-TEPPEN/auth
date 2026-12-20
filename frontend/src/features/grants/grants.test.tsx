@@ -241,4 +241,60 @@ describe("grants", () => {
     expect((await within(requests).findByRole("alert")).textContent).toBe("[UAG008] 許した申し込みは断れません。取り消してください。");
     expect(within(requests).getByRole("row", { name: /organizations:read/ }).textContent).toContain("許可");
   });
+
+  it("gets a scope as an approved app asks for it, which stops while the app's approval is withdrawn", async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp("/apps/app-mockMon01", "admin");
+    // The owners of 社内 Wiki let approved apps have pages:comment on request.
+    api.handle("PATCH", "/api/v3/apis/api-a1b2c3d4", {
+      version: 1,
+      scopes: [
+        { name: "pages:read", description: "ページを読む", grant_policy: "on_request" },
+        { name: "pages:write", description: "ページを書く" },
+        { name: "pages:comment", description: "コメントを書く", grant_policy: "on_request_by_approved_app" },
+      ],
+    });
+
+    const using = await region("使う API");
+    await user.selectOptions(within(using).getByLabelText("申し込む API"), "社内 Wiki");
+    const scopes = within(using).getByLabelText("申し込むスコープ");
+    expect(within(scopes).getByRole("option", { name: "pages:comment：コメントを書く（承認したアプリには申し込むと許す）" })).toBeTruthy();
+    await user.selectOptions(scopes, "pages:comment");
+    await user.click(within(using).getByRole("button", { name: "申し込む" }));
+    await waitFor(async () => expect((await row("使う API", /pages:comment/)).textContent).toContain("許可（承認したアプリ）"));
+
+    await user.click(within(await region("承認")).getByRole("button", { name: "承認を外す" }));
+    await waitFor(async () => expect((await row("使う API", /pages:comment/)).textContent).toContain("止まっている（アプリの承認がない）"));
+  });
+
+  it("lets the API's owners approve a grant of an approved app, so that it works without the app's approval", async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp("/apps/app-a1b2c3d4", "user");
+    api.handle("PATCH", "/api/v3/apis/api-a1b2c3d4", {
+      version: 1,
+      scopes: [
+        { name: "pages:read", description: "ページを読む", grant_policy: "on_request" },
+        { name: "pages:write", description: "ページを書く" },
+        { name: "pages:comment", description: "コメントを書く", grant_policy: "on_request_by_approved_app" },
+      ],
+    });
+    api.role = "admin";
+    api.handle("POST", "/api/v3/apps/app-mockMon01/grants", { api_id: "api-a1b2c3d4", scope: "pages:comment", mode: "delegated" });
+    api.handle("DELETE", "/api/v3/apps/app-mockMon01/approval");
+    api.role = "user";
+
+    const stopped = await row("申し込み", /pages:comment/);
+    expect(stopped.textContent).toContain("止まっている（アプリの承認がない）");
+    await user.click(within(stopped).getByRole("button", { name: "監視 の pages:comment（人の代わり）を許す" }));
+
+    await waitFor(async () => {
+      const approved = (await row("申し込み", /pages:comment/)).textContent;
+      expect(approved).toContain("許可");
+      expect(approved).not.toContain("止まっている");
+    });
+    expect(grantsOf(api, "/apis/api-a1b2c3d4").find((g) => g.scope === "pages:comment")).toMatchObject({
+      approved_by_policy: null,
+      in_effect: true,
+    });
+  });
 });

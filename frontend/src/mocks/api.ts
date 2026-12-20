@@ -16,7 +16,12 @@ type Secret = Omit<(typeof fixtures)["secrets"]["items"][number], "attributes" |
   expires_at: string | null;
   shares: Share[];
 };
-type Fixtures = Omit<typeof fixtures, "secrets"> & { secrets: { items: Secret[] } };
+type Grant = Omit<(typeof fixtures)["grants"]["items"][number], "decided_by" | "decided_at" | "approved_by_policy"> & {
+  decided_by: number | null;
+  decided_at: string | null;
+  approved_by_policy: string | null;
+};
+type Fixtures = Omit<typeof fixtures, "secrets" | "grants"> & { secrets: { items: Secret[] }; grants: { items: Grant[] } };
 type Handler = (req: { query: URLSearchParams; params: string[]; body: Json }) => MockResponse;
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
@@ -290,19 +295,29 @@ export class MockApi {
       return answer(r, a);
     };
     const registrationBody = ({ app_id: _, ...r }: MockRegistration, a: App) => ({ ...r, app: a });
-    type Grant = Fixtures["grants"]["items"][number];
     // Admins decide on every API; the owners of the API's app on its API, but not on the auth app's own.
     const decidesOn = (api: Api) => {
       if (this.role === "admin") return true;
       const a = fx.apps.items.find((x) => x.id === api.app_id);
       return !!a && a.owners.includes(Number(this.claims().id));
     };
+    // As the API: a grant approved because its app is approved is in effect while the app stays so.
+    const grantBody = (g: Grant) => ({
+      ...g,
+      in_effect: g.status === "approved" &&
+        (g.approved_by_policy !== "on_request_by_approved_app" || !!fx.apps.items.find((a) => a.id === g.app.id)?.approval),
+    });
+    // The policy that would approve app's request for scope as it is made; null if someone has to.
+    const approvingPolicy = (api: Api, scope: string, app: App) => {
+      const policy = api.scopes.find((x) => x.name === scope)!.grant_policy;
+      return policy === "on_request" || (policy === "on_request_by_approved_app" && app.approval) ? policy : null;
+    };
     const decideGrant = (id: string, decide: (g: Grant) => MockResponse | null): MockResponse => {
       const g = fx.grants.items.find((x) => x.id === id);
       if (!g) return problem(404, "UAG001", "指定された許可はありません。");
       const api = fx.apis.items.find((x) => x.id === g.api_id);
       if (!api || !decidesOn(api)) return problem(403, "UAG005", "この申し込みを許すか断る権限がありません。");
-      return decide(g) ?? ok(g);
+      return decide(g) ?? ok(grantBody(g));
     };
     const scopesOf = (body: Json) =>
       ((body.scopes ?? []) as Json[]).map((x) => ({ name: String(x.name), description: String(x.description ?? ""), grant_policy: String(x.grant_policy ?? "after_approval") }));
@@ -662,7 +677,7 @@ export class MockApi {
         const a = fx.apps.items.find((x) => x.id === id);
         if (!a) return problem(404, "UCA001", "指定されたアプリはありません。");
         if (!ownsApp(a)) return problem(403, "UAG003", "この許可の一覧を見る権限がありません。");
-        return ok({ items: fx.grants.items.filter((g) => g.app.id === id) });
+        return ok({ items: fx.grants.items.filter((g) => g.app.id === id).map(grantBody) });
       })],
       ["POST", /^\/api\/v3\/apps\/([^/]+)\/grants$/, auth(({ params: [id], body }) => {
         const modeError = ["delegated", "system_user"].includes(String(body.mode)) ? [] :
@@ -677,31 +692,32 @@ export class MockApi {
         if (!api.scopes.some((x) => x.name === body.scope)) return problem(404, "UAG002", "API に、指定されたスコープはありません。");
         if (api.app_id === id) return problem(409, "UAG007", "アプリ自身の API には申し込めません。");
         const same = fx.grants.items.find((g) => g.app.id === id && g.api_id === api.id && g.scope === body.scope && g.mode === body.mode);
+        // A scope whose grant policy lets the app have it is approved on request, by nobody.
+        const policy = approvingPolicy(api, String(body.scope), a);
+        const asked = { status: policy ? "approved" : "requested", requested_by: Number(this.claims().id), requested_at: now(),
+          decided_by: null, decided_at: policy ? now() : null, approved_by_policy: policy };
         if (same) {
-          if (same.status === "rejected") {
-            const onRequest = api.scopes.find((x) => x.name === body.scope)!.grant_policy === "on_request";
-            Object.assign(same, { status: onRequest ? "approved" : "requested", requested_by: Number(this.claims().id), requested_at: now(),
-              decided_by: null, decided_at: onRequest ? now() : null });
-          }
-          return ok(same);
+          // Asked again: a rejected one anew, one still requested if its policy now approves it.
+          if (same.status === "rejected" || (same.status === "requested" && policy)) Object.assign(same, asked);
+          return ok(grantBody(same));
         }
-        // A scope whose grant policy is on_request is approved on request, by nobody.
-        const onRequest = api.scopes.find((x) => x.name === body.scope)!.grant_policy === "on_request";
         const g: Grant = { id: `grant-mock${++this.nextId}`, app: { id: a.id, name: a.name }, api_id: api.id, scope: String(body.scope),
-          mode: String(body.mode), status: onRequest ? "approved" : "requested", requested_by: Number(this.claims().id), requested_at: now(),
-          decided_by: null, decided_at: onRequest ? now() : null };
+          mode: String(body.mode), ...asked };
         fx.grants.items.push(g);
-        return ok(g, 201);
+        return ok(grantBody(g), 201);
       })],
       ["GET", /^\/api\/v3\/apis\/([^/]+)\/grants$/, auth(({ params: [id] }) => {
         const api = fx.apis.items.find((x) => x.id === id);
         if (!api) return problem(404, "UAP001", "指定された API はありません。");
         if (!decidesOn(api)) return problem(403, "UAG003", "この許可の一覧を見る権限がありません。");
-        return ok({ items: fx.grants.items.filter((g) => g.api_id === id) });
+        return ok({ items: fx.grants.items.filter((g) => g.api_id === id).map(grantBody) });
       })],
       ["POST", /^\/api\/v3\/grants\/([^/]+)\/approve$/, auth(({ params: [id] }) =>
         decideGrant(id, (g) => {
-          if (g.status !== "approved") Object.assign(g, { status: "approved", decided_by: Number(this.claims().id), decided_at: now() });
+          // One approved because the app is approved becomes approved by someone.
+          if (g.status !== "approved" || g.approved_by_policy === "on_request_by_approved_app") {
+            Object.assign(g, { status: "approved", decided_by: Number(this.claims().id), decided_at: now(), approved_by_policy: null });
+          }
           return null;
         }))],
       ["POST", /^\/api\/v3\/grants\/([^/]+)\/reject$/, auth(({ params: [id] }) =>

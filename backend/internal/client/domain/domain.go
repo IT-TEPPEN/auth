@@ -93,10 +93,12 @@ var (
 	Delegated     = value.Delegated
 	AfterApproval = value.AfterApproval
 	OnRequest     = value.OnRequest
-	SystemUser    = value.SystemUser
-	Requested     = value.Requested
-	Approved      = value.Approved
-	Rejected      = value.Rejected
+
+	OnRequestByApprovedApp = value.OnRequestByApprovedApp
+	SystemUser             = value.SystemUser
+	Requested              = value.Requested
+	Approved               = value.Approved
+	Rejected               = value.Rejected
 
 	RegistrationRequested = value.RegistrationRequested
 	RegistrationApproved  = value.RegistrationApproved
@@ -149,7 +151,9 @@ func NewScope(name ScopeName, description Description, grantPolicy GrantPolicy) 
 
 func ScopeNames(scopes []Scope) []string { return value.ScopeNames(scopes) }
 
-func OnRequestScopeNames(scopes []Scope) []string { return value.OnRequestScopeNames(scopes) }
+func ScopeNamesOf(scopes []Scope, policy GrantPolicy) []string {
+	return value.ScopeNamesOf(scopes, policy)
+}
 
 // Restore... skip validation; only this context's domain and infra may call them (checked by archtest).
 
@@ -212,14 +216,14 @@ type (
 	AppRegistrationRejected = model.AppRegistrationRejected
 	AppApprovalWithdrawn    = model.AppApprovalWithdrawn
 
-	Grant                  = model.Grant
-	GrantSnapshot          = model.GrantSnapshot
-	GrantFacts             = model.GrantFacts
-	GrantRequested         = model.GrantRequested
-	GrantApproved          = model.GrantApproved
-	GrantApprovedOnRequest = model.GrantApprovedOnRequest
-	GrantRejected          = model.GrantRejected
-	GrantRevoked           = model.GrantRevoked
+	Grant                 = model.Grant
+	GrantSnapshot         = model.GrantSnapshot
+	GrantFacts            = model.GrantFacts
+	GrantRequested        = model.GrantRequested
+	GrantApproved         = model.GrantApproved
+	GrantApprovedByPolicy = model.GrantApprovedByPolicy
+	GrantRejected         = model.GrantRejected
+	GrantRevoked          = model.GrantRevoked
 )
 
 var (
@@ -268,7 +272,7 @@ func NewApp(id AppID, values AppValues, by AccountID, now time.Time) (*App, erro
 
 func RestoreApp(s AppSnapshot) *App { return model.RestoreApp(s) }
 
-func NewGrant(id GrantID, app AppID, api *API, request GrantRequest, by AccountID, now time.Time) (*Grant, error) {
+func NewGrant(id GrantID, app *App, api *API, request GrantRequest, by AccountID, now time.Time) (*Grant, error) {
 	return model.NewGrant(id, app, api, request, by, now)
 }
 

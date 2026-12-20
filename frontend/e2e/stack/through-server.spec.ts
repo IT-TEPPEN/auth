@@ -124,6 +124,53 @@ test("an app asks for the approval with its key and the admin approves it by the
   await expect(page.getByRole("region", { name: "承認", exact: true })).toContainText("承認済み");
 });
 
+test("an approved app gets a scope on request, which stops when the app's approval is withdrawn", async ({ page }) => {
+  await page.goto("/sign-in");
+  await page.getByLabel(/メールアドレス|email/i).fill(adminEmail);
+  await page.getByLabel(/パスワード|password/i).fill(adminPassword);
+  await page.getByRole("button", { name: /サインイン|sign in/i }).click();
+  await expect(page).toHaveURL("/");
+
+  const stamp = Date.now();
+  const owner = await page.request.post("/api/v3/apps", { data: { name: `e2e-wiki-${stamp}` } });
+  const made = await page.request.post("/api/v3/apis", {
+    data: {
+      app_id: (await owner.json()).id,
+      name: `e2e-wiki-${stamp}`,
+      scopes: [{ name: "comment", grant_policy: "on_request_by_approved_app" }],
+    },
+  });
+  expect(made.status()).toBe(201);
+  const name = `e2e-approved-${stamp}`;
+  const app = await page.request.post("/api/v3/apps", { data: { name } });
+  const appId = (await app.json()).id;
+  const key = generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const asked = await page.request.post("/oauth2/device_authorization", {
+    form: {
+      client_id: appId,
+      client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+      client_assertion: clientAssertion(appId, key),
+    },
+  });
+  const { user_code } = await asked.json();
+
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.goto(`/admin/apps?user_code=${user_code}`);
+  const request = page.getByRole("region", { name: `申し込み ${user_code}` });
+  await request.getByRole("button", { name: "承認する" }).click();
+  await expect(request).toContainText("承認した");
+
+  await page.goto(`/apps/${appId}`);
+  const using = page.getByRole("region", { name: "使う API" });
+  await using.getByLabel("申し込む API").selectOption({ label: `e2e-wiki-${stamp}` });
+  await using.getByLabel("申し込むスコープ").selectOption("comment");
+  await using.getByRole("button", { name: "申し込む" }).click();
+  await expect(using.getByRole("row", { name: /comment/ })).toContainText("許可（承認したアプリ）");
+
+  await page.getByRole("region", { name: "承認", exact: true }).getByRole("button", { name: "承認を外す" }).click();
+  await expect(using.getByRole("row", { name: /comment/ })).toContainText("止まっている（アプリの承認がない）");
+});
+
 test("the server returns the app for a page path and JSON for the API", async ({ request }) => {
   const pageRes = await request.get("/admin/users");
   expect(pageRes.status()).toBe(200);

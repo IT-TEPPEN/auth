@@ -17,6 +17,11 @@ export type TGrant = {
   // null while requested.
   decided_by: number | null;
   decided_at: string | null;
+  // The policy that approved the grant without anyone; null otherwise.
+  approved_by_policy: "on_request" | "on_request_by_approved_app" | null;
+  // Whether the app may use the scope now: one approved because the app is approved stops while the
+  // app's approval is withdrawn (ADR-026 §8).
+  in_effect: boolean;
 };
 
 // The body of POST /api/v3/apps/{id}/grants.

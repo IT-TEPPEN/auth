@@ -30,6 +30,8 @@ export default function F_AppApprovals_OfApp(props: { app: TApp; abilities: TApp
       setMessage(describeApiError(err).message);
     } finally {
       await mutate(`/api/v3/apps/${encodeURIComponent(app.id)}`);
+      // The grants approved because the app is approved stop with the approval.
+      await mutate(`/api/v3/apps/${encodeURIComponent(app.id)}/grants`);
       await mutate("/api/v3/apps");
       setSending(false);
     }

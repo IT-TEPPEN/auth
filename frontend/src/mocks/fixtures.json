@@ -749,7 +749,8 @@
         "requested_by": 4,
         "requested_at": "2026-12-04T00:00:00Z",
         "decided_by": null,
-        "decided_at": null
+        "decided_at": null,
+        "approved_by_policy": null
       },
       {
         "id": "grant-mockG002",
@@ -764,7 +765,8 @@
         "requested_by": 4,
         "requested_at": "2026-12-04T00:00:00Z",
         "decided_by": 1,
-        "decided_at": "2026-12-05T00:00:00Z"
+        "decided_at": "2026-12-05T00:00:00Z",
+        "approved_by_policy": null
       },
       {
         "id": "grant-mockG005",
@@ -779,7 +781,8 @@
         "requested_by": 4,
         "requested_at": "2026-12-05T00:00:00Z",
         "decided_by": null,
-        "decided_at": "2026-12-05T00:00:00Z"
+        "decided_at": "2026-12-05T00:00:00Z",
+        "approved_by_policy": "on_request"
       },
       {
         "id": "grant-mockG003",
@@ -794,7 +797,8 @@
         "requested_by": 2,
         "requested_at": "2026-12-06T00:00:00Z",
         "decided_by": null,
-        "decided_at": null
+        "decided_at": null,
+        "approved_by_policy": null
       },
       {
         "id": "grant-mockG004",
@@ -809,7 +813,8 @@
         "requested_by": 2,
         "requested_at": "2026-12-06T00:00:00Z",
         "decided_by": 1,
-        "decided_at": "2026-12-07T00:00:00Z"
+        "decided_at": "2026-12-07T00:00:00Z",
+        "approved_by_policy": null
       }
     ]
   },
