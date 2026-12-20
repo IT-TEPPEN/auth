@@ -1,3 +1,5 @@
+import { TSecretKind } from "./kinds";
+
 // The usages of ADR-016 §5.
 export type TSecretUsage = "mediated" | "system" | "shown";
 
@@ -29,7 +31,7 @@ export type TSecretShare = {
 // The body of POST /api/v3/secrets.
 export type TNewSecret = {
   group_id: string;
-  kind: "generic";
+  kind: TSecretKind;
   name: string;
   tags: string[];
   usage: TSecretUsage;

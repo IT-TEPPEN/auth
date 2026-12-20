@@ -31,15 +31,16 @@ type ItemValues struct {
 }
 
 // ValidateItem checks every field and returns all violations at once, named after the request's
-// fields. Tags must not repeat. The values of the secrets never appear in a violation.
+// fields. Tags must not repeat; the fields must be those of the kind. The values of the secrets never appear in a violation.
 func ValidateItem(in ItemInput) (ItemValues, error) {
 	var v Violations
 	var out ItemValues
-	var err error
+	var err, kindErr error
 	if out.GroupID, err = NewGroupID(in.GroupID); err != nil {
 		v.Add("group_id", &Violation{Kind: KindInvalidFormat})
 	}
-	if out.Kind, err = ParseItemKind(in.Kind); err != nil {
+	out.Kind, kindErr = ParseItemKind(in.Kind)
+	if kindErr != nil {
 		v.Add("kind", &Violation{Kind: KindNotOneOf})
 	}
 	out.Name, err = NewItemName(in.Name)
@@ -64,6 +65,10 @@ func ValidateItem(in ItemInput) (ItemValues, error) {
 	addAll(&v, err)
 	out.Secrets, err = NewSecretFields(in.Secrets)
 	addAll(&v, err)
+	if kindErr == nil {
+		addAll(&v, out.Kind.CheckAttributes(out.Attributes))
+		addAll(&v, out.Kind.CheckSecrets(out.Secrets))
+	}
 	if in.ExpiresAt != nil {
 		expiresAt := in.ExpiresAt.UTC()
 		out.ExpiresAt = &expiresAt
