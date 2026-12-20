@@ -733,6 +733,22 @@
         }
       }
     },
+    "/secret-kinds": {
+      "x-switch": "SECRETS_ENABLED",
+      "get": {
+        "summary": "秘密の項目の種類の一覧",
+        "description": "種類ごとに、項目が持つ欄と、その確かめ方を返す（ADR-016 の 2）。登録と差し替えは、ここにある欄でなければ 400 にする。サインインしていればだれでも読める。選んでもらう順に返す。",
+        "operationId": "listSecretKinds",
+        "tags": ["secrets"],
+        "responses": {
+          "200": {
+            "description": "種類の一覧",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SecretKindList"}}}
+          },
+          "401": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
     "/secrets": {
       "x-switch": "SECRETS_ENABLED",
       "get": {
@@ -1281,7 +1297,41 @@
       "SecretKind": {
         "type": "string",
         "enum": ["generic", "db:postgres"],
-        "description": "種類。種類が欄を決める。generic：欄は自由。db:postgres：attributes は host・port（1〜65535）・database・username・sslmode（disable・allow・prefer・require・verify-ca・verify-full）、secrets は password だけ。欠けた欄・ほかの欄は 400"
+        "description": "種類。種類が欄を決める。種類ごとの欄は GET /api/v3/secret-kinds が返す"
+      },
+      "SecretKindList": {
+        "type": "object",
+        "required": ["items"],
+        "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/SecretKindInfo"}}}
+      },
+      "SecretKindInfo": {
+        "type": "object",
+        "required": ["kind", "label", "description", "fields"],
+        "properties": {
+          "kind": {"$ref": "#/components/schemas/SecretKind"},
+          "label": {"type": "string", "description": "人に見せる名前"},
+          "description": {"type": "string"},
+          "fields": {
+            "type": ["object", "null"],
+            "description": "種類が持つ欄。この欄がすべて要り、ほかの欄は受け付けない。null なら欄は自由（generic）",
+            "required": ["attributes", "secrets"],
+            "properties": {
+              "attributes": {"type": "array", "items": {"$ref": "#/components/schemas/SecretKindField"}},
+              "secrets": {"type": "array", "items": {"$ref": "#/components/schemas/SecretKindField"}}
+            }
+          }
+        }
+      },
+      "SecretKindField": {
+        "type": "object",
+        "required": ["name", "label", "format", "initial", "options"],
+        "properties": {
+          "name": {"type": "string", "description": "欄の名前（attributes・secrets のキー）"},
+          "label": {"type": "string", "description": "人に見せる名前"},
+          "format": {"type": "string", "enum": ["text", "port"], "description": "値の書き方。text：空でない文字列。port：1〜65535 の 10 進数（符号と先頭の 0 なし）"},
+          "initial": {"type": ["string", "null"], "description": "入力の初めの値。勧める値。なければ null"},
+          "options": {"type": ["array", "null"], "items": {"type": "string"}, "description": "選べる値。この中のどれかでなければ 400。null なら選択肢なし"}
+        }
       },
       "Secret": {
         "type": "object",

@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { field, TFieldRow } from "./form-values";
-import { TKindField } from "./kinds";
+import { field, kindValues, TFieldRow } from "./form-values";
+import { TSecretKindField } from "./types";
 
 // The API names an error of a field after its name (secrets.token), and of the whole by the list's
 // name (secrets).
@@ -105,14 +105,16 @@ export function F_Secrets_KindFields(props: {
   list: "attributes" | "secrets";
   legend: string;
   note: string;
-  fields: TKindField[];
-  values: Record<string, string>;
-  onChange: (values: Record<string, string>) => void;
+  fields: TSecretKindField[];
+  // What was typed in; a field not typed in shows its initial value.
+  typed: Record<string, string>;
+  onChange: (typed: Record<string, string>) => void;
   errors: Record<string, string>;
 }) {
-  const { list, values, errors } = props;
+  const { list, errors } = props;
   const secret = list === "secrets";
-  const set = (name: string, value: string) => props.onChange({ ...values, [name]: value });
+  const values = kindValues(props.fields, props.typed);
+  const set = (name: string, value: string) => props.onChange({ ...props.typed, [name]: value });
 
   return (
     <fieldset className="flex flex-col gap-2 text-sm">
@@ -125,7 +127,7 @@ export function F_Secrets_KindFields(props: {
               {f.label}
             </span>
             {f.options ? (
-              <select aria-label={f.label} className={`${field} min-w-0 flex-1`} value={values[f.name] ?? ""} onChange={(e) => set(f.name, e.target.value)}>
+              <select aria-label={f.label} className={`${field} min-w-0 flex-1`} value={values[f.name]} onChange={(e) => set(f.name, e.target.value)}>
                 {f.options.map((o) => (
                   <option key={o} value={o}>
                     {o}
@@ -137,8 +139,9 @@ export function F_Secrets_KindFields(props: {
                 aria-label={f.label}
                 className={`${field} min-w-0 flex-1`}
                 type={secret ? "password" : "text"}
+                inputMode={f.format === "port" ? "numeric" : undefined}
                 autoComplete={secret ? "new-password" : "off"}
-                value={values[f.name] ?? ""}
+                value={values[f.name]}
                 onChange={(e) => set(f.name, e.target.value)}
               />
             )}

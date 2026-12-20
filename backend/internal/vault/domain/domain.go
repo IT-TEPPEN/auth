@@ -21,6 +21,8 @@ type (
 	Usage        = value.Usage
 	Status       = value.Status
 	ItemKind     = value.ItemKind
+	KindField    = value.KindField
+	FieldFormat  = value.FieldFormat
 	Attributes   = value.Attributes
 	SecretFields = value.SecretFields
 	ItemInput    = value.ItemInput
@@ -56,6 +58,8 @@ var (
 	StatusSuspended  = value.StatusSuspended
 	ItemKindGeneric  = value.ItemKindGeneric
 	ItemKindPostgres = value.ItemKindPostgres
+	FieldFormatText  = value.FieldFormatText
+	FieldFormatPort  = value.FieldFormatPort
 
 	ErrInvalidItemID    = value.ErrInvalidItemID
 	ErrInvalidGroupID   = value.ErrInvalidGroupID
@@ -76,6 +80,8 @@ func ParseUsage(s string) (Usage, error) { return value.ParseUsage(s) }
 func ParseStatus(s string) (Status, error) { return value.ParseStatus(s) }
 
 func ParseItemKind(s string) (ItemKind, error) { return value.ParseItemKind(s) }
+
+func ItemKinds() []ItemKind { return value.ItemKinds() }
 
 func ValidateUsage(s string) (Usage, error) { return value.ValidateUsage(s) }
 
