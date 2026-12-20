@@ -18,7 +18,7 @@ import (
 func newTestRouter(t *testing.T) http.Handler {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	router, _, _ := New(config.Config{Port: "0"}, nil)
+	router, _ := New(config.Config{Port: "0"}, nil)
 	return router
 }
 
@@ -67,7 +67,8 @@ func TestWrongMethodReturnsJSON405(t *testing.T) {
 }
 
 func TestRequestCancellationReachesHandlerContext(t *testing.T) {
-	router, api, _ := New(config.Config{Port: "0"}, nil)
+	router, groups := New(config.Config{Port: "0"}, nil)
+	api := groups.API
 	var got error
 	api.GET("/probe", func(c *gin.Context) {
 		var ctx context.Context = c // what handlers pass to use cases

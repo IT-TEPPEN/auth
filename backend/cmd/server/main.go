@@ -255,6 +255,9 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		appsHTTPUsecases:          newAppsUsecases(apps, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase}),
 		grantsHTTPUsecases:        newGrantsUsecases(clientinfra.NewPostgresGrantRepository(db, auditLog), apis, apps),
 		registrationsHTTPUsecases: newRegistrationsUsecases(apps, clientinfra.NewJWTClientAssertions(issuerURL, nil)),
+		oidcHTTPUsecases: sessionhttp.OIDCUsecases{
+			GetStandardJWKSUsecase: sessionapp.NewGetStandardJWKSUsecase(sessionapp.GetStandardJWKSDeps{SigningKeyRepository: signingKeys}),
+		},
 	}), nil
 }
 
@@ -276,10 +279,12 @@ type services struct {
 	grantsHTTPUsecases       clienthttp.GrantsUsecases
 	// registrationsHTTPUsecases are the app approval (ADR-026 §8).
 	registrationsHTTPUsecases clienthttp.RegistrationsUsecases
+	oidcHTTPUsecases          sessionhttp.OIDCUsecases
 }
 
 func newRouter(cfg config.Config, s services) http.Handler {
-	router, api, oauth2 := httpx.New(cfg, s.auditLog)
+	router, groups := httpx.New(cfg, s.auditLog)
+	api := groups.API
 	sessionHandler := sessionhttp.NewHandler(s.sessionHTTPUsecases)
 	sessionHandler.Register(api)
 	accounthttp.NewHandler(s.accountHTTPUsecases, sessionHandler, accounthttp.Guards{
@@ -302,7 +307,14 @@ func newRouter(cfg config.Config, s services) http.Handler {
 	clienthttp.NewGrantsHandler(s.grantsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
 	registrations := clienthttp.NewRegistrationsHandler(s.registrationsHTTPUsecases, sessionHandler.RequireSignIn(), s.issuerURL.String()+"/admin/apps")
 	registrations.RegisterV3(v3)
-	registrations.RegisterOAuth2(oauth2)
+	registrations.RegisterOAuth2(groups.OAuth2)
+	// The JWKS is served whatever OIDC_ENABLED: the standard-format tokens of A and E are verified
+	// with it too. The discovery document advertises the OIDC routes, so it follows the switch.
+	oidcServer := sessionhttp.NewOIDCServer(s.oidcHTTPUsecases, s.issuerURL.String())
+	oidcServer.RegisterJWKS(groups.WellKnown)
+	if cfg.OIDC.Enabled {
+		oidcServer.RegisterDiscovery(groups.WellKnown)
+	}
 	if cfg.Secrets.Enabled {
 		grouphttp.NewGroupsHandler(s.groupsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
 		vaulthttp.NewItemsHandler(s.itemsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)

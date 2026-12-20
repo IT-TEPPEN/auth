@@ -17,7 +17,7 @@ func TestPublishedRoutesAreServed(t *testing.T) {
 }
 
 // everySwitchOn serves every route, those behind a switch too.
-var everySwitchOn = config.Config{Secrets: config.SecretsConfig{Enabled: true}}
+var everySwitchOn = config.Config{Secrets: config.SecretsConfig{Enabled: true}, OIDC: config.OIDCConfig{Enabled: true}}
 
 // The API document of /api/v3 is written by hand (ADR-018 §6); it must list exactly the routes
 // served, with the switches off (the default) and on.
