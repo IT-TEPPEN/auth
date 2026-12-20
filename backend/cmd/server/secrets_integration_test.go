@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"regexp"
 	"strings"
@@ -78,14 +79,15 @@ func (s *secretSet) add(v string) {
 	}
 }
 
-// addFromJSON takes the string values of keys that name a token or a key.
+// addFromJSON takes the string values of keys that name a token or a key, except a key's
+// thumbprint, which is public (RFC 7638).
 func (s *secretSet) addFromJSON(body []byte) {
 	var walk func(any)
 	walk = func(v any) {
 		switch v := v.(type) {
 		case map[string]any:
 			for k, x := range v {
-				if str, ok := x.(string); ok && regexp.MustCompile(`token|key|secret`).MatchString(k) && len(str) >= 16 {
+				if str, ok := x.(string); ok && regexp.MustCompile(`token|key|secret`).MatchString(k) && !strings.HasSuffix(k, "_thumbprint") && len(str) >= 16 {
 					s.add(str)
 				}
 				walk(x)
@@ -249,6 +251,32 @@ func TestSecretsStayOutOfLogs(t *testing.T) {
 	anon.ok("POST", "/api/v2/tokens", map[string]any{"grant_type": "refresh_token"}, map[string]string{"Authorization": "Bearer " + sys.RefreshToken})
 	anon.ok("POST", "/api/v2/temporary-tokens", nil, map[string]string{"Authorization": "Basic " + key.AccessKey})
 
+	// An app asks for the approval, signed by its key, and polls with the device_code (ADR-026 §8).
+	var made struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal(admin.ok("POST", "/api/v3/apps", map[string]any{"name": "経費"}, nil), &made)
+	appKey := newAppKey(t)
+	asked := url.Values{
+		"client_id": {made.ID}, "client_assertion": {appKey.assertion(made.ID)},
+		"client_assertion_type": {"urn:ietf:params:oauth:client-assertion-type:jwt-bearer"},
+	}
+	secrets.add(asked.Get("client_assertion"))
+	_, _, body := anon.form("/oauth2/device_authorization", asked)
+	var device deviceAuthorization
+	_ = json.Unmarshal(body, &device)
+	if device.DeviceCode == "" {
+		t.Fatalf("no device_code: %s", body)
+	}
+	secrets.add(device.DeviceCode)
+	admin.ok("POST", "/api/v3/app-registrations/"+device.UserCode+"/approve", nil, nil)
+	asked.Set("device_code", device.DeviceCode)
+	if status, _, body := anon.form("/oauth2/device_authorization/status", asked); status != http.StatusOK {
+		t.Fatalf("status = %d %s", status, body)
+	}
+	asked.Set("device_code", device.DeviceCode+"x")
+	anon.form("/oauth2/device_authorization/status", asked)
+
 	admin.ok("DELETE", "/api/auth/sign-in", nil, nil)
 
 	// The audit log, in the database and as log lines, is also searched for secrets below.
@@ -272,6 +300,7 @@ func TestSecretsStayOutOfLogs(t *testing.T) {
 		"users:change_password failure incorrect_password", "users:change_password success",
 		"users:request_password_reset success", "users:open_password_link success", "users:set_password success",
 		"system_users:create success", "access_keys:create success",
+		"apps:create success", "apps:approve success",
 		"auth:sign_out success",
 	}
 	if strings.Join(recorded, ",") != strings.Join(want, ",") {

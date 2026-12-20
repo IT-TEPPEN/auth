@@ -308,6 +308,86 @@
         }
       }
     },
+    "/apps/{id}/approval": {
+      "delete": {
+        "summary": "アプリの承認を外す",
+        "description": "管理者権限を持つユーザーだけができる（ADR-026 の 8）。鍵も消す。承認し直すには、アプリが申し込み直す。権限がなければ 403（UAR002）、知らないアプリは 404（UCA001）、承認されていなければ 409（UAR005）。監査ログに apps:withdraw_approval を残す。",
+        "operationId": "withdrawAppApproval",
+        "tags": ["app-registrations"],
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "description": "アプリの ID", "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "204": {"description": "外した"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/app-registrations/{user_code}": {
+      "get": {
+        "summary": "承認の申し込みを読む",
+        "description": "管理者権限を持つユーザーだけができる（ADR-026 の 8）。アプリから伝えられた確認コードで、申し込んだアプリ・持ち主・送り元・鍵の指紋を見る。知らないコードは 404（UAR001）、権限がなければ 403（UAR002。監査ログに apps:read_registration を残す）。",
+        "operationId": "getAppRegistration",
+        "tags": ["app-registrations"],
+        "parameters": [
+          {"name": "user_code", "in": "path", "required": true, "description": "確認コード。大文字・小文字とハイフンは問わない", "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "申し込み",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AppRegistration"}}}
+          },
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/app-registrations/{user_code}/approve": {
+      "post": {
+        "summary": "アプリを承認する",
+        "description": "管理者権限を持つユーザーだけができる（ADR-026 の 8）。申し込みの鍵でアプリを承認する。承認済みのアプリは、鍵を入れ替える。知らないコードは 404（UAR001）、権限がなければ 403（UAR002）、決まったものは 409（UAR003）、期限切れは 409（UAR004）。監査ログに apps:approve を残す。",
+        "operationId": "approveApp",
+        "tags": ["app-registrations"],
+        "parameters": [
+          {"name": "user_code", "in": "path", "required": true, "description": "確認コード", "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "承認したあとの申し込み",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AppRegistration"}}}
+          },
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/app-registrations/{user_code}/reject": {
+      "post": {
+        "summary": "承認の申し込みを断る",
+        "description": "管理者権限を持つユーザーだけができる（ADR-026 の 8）。今の承認は変えない。誤りは承認と同じ。監査ログに apps:reject_registration を残す。",
+        "operationId": "rejectAppRegistration",
+        "tags": ["app-registrations"],
+        "parameters": [
+          {"name": "user_code", "in": "path", "required": true, "description": "確認コード", "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "断ったあとの申し込み",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AppRegistration"}}}
+          },
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
     "/apps/{id}/grants": {
       "get": {
         "summary": "アプリが使う API のスコープの一覧",
@@ -1034,6 +1114,31 @@
           "grant_policy": {"$ref": "#/components/schemas/GrantPolicy"}
         }
       },
+      "AppApproval": {
+        "type": "object",
+        "required": ["approved_by", "approved_at", "key_thumbprint"],
+        "properties": {
+          "approved_by": {"type": "integer", "description": "承認した管理者のアカウントの ID"},
+          "approved_at": {"type": "string", "format": "date-time"},
+          "key_thumbprint": {"type": "string", "description": "アプリの公開鍵の指紋（RFC 7638。SHA-256 の base64url）"}
+        }
+      },
+      "AppRegistration": {
+        "type": "object",
+        "description": "アプリの承認の申し込み（ADR-026 の 8）",
+        "required": ["user_code", "app", "from", "key_thumbprint", "status", "requested_at", "expires_at", "decided_by", "decided_at"],
+        "properties": {
+          "user_code": {"type": "string", "description": "確認コード。例：BCDF-GHJK"},
+          "app": {"$ref": "#/components/schemas/App"},
+          "from": {"type": "string", "description": "申し込みの送り元の IP アドレス"},
+          "key_thumbprint": {"type": "string", "description": "申し込みに付いた公開鍵の指紋（RFC 7638）。アプリを動かす人に聞いて確かめられる"},
+          "status": {"type": "string", "enum": ["requested", "approved", "rejected"]},
+          "requested_at": {"type": "string", "format": "date-time"},
+          "expires_at": {"type": "string", "format": "date-time", "description": "これを過ぎると承認できない"},
+          "decided_by": {"type": ["integer", "null"], "description": "決めた管理者。決まるまでは null"},
+          "decided_at": {"type": ["string", "null"], "format": "date-time"}
+        }
+      },
       "AppList": {
         "type": "object",
         "required": ["items"],
@@ -1042,12 +1147,13 @@
       "App": {
         "type": "object",
         "description": "項目の決まりは ADR-026 の 1",
-        "required": ["id", "name", "description", "owners", "version", "created_at", "updated_at"],
+        "required": ["id", "name", "description", "owners", "approval", "version", "created_at", "updated_at"],
         "properties": {
           "id": {"type": "string"},
           "name": {"type": "string", "description": "アプリどうしで重なってもよい"},
           "description": {"type": "string", "description": "なければ空の文字列"},
           "owners": {"type": "array", "description": "持ち主のアカウントの ID。小さい順。無効にしたユーザーも残る", "items": {"type": "integer"}},
+          "approval": {"oneOf": [{"$ref": "#/components/schemas/AppApproval"}, {"type": "null"}], "description": "管理者の承認（ADR-026 の 8）。承認されていなければ null"},
           "version": {"type": "integer", "description": "名前か説明を変えるたびに 1 増える"},
           "created_at": {"type": "string", "format": "date-time"},
           "updated_at": {"type": "string", "format": "date-time"}

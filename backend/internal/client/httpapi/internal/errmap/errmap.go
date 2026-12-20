@@ -43,6 +43,48 @@ var errorCodes = []httpx.ErrorCode{
 	{Err: domain.ErrNotOwner, Status: http.StatusNotFound, Code: "UCA006", Message: "指定されたユーザーは、アプリの持ち主ではありません。"},
 	{Err: domain.ErrLastOwner, Status: http.StatusConflict, Code: "UCA007", Message: "最後の持ち主は外せません。先にほかの人を持ち主にしてください。"},
 	{Err: app.ErrNoActiveOwnerLeft, Status: http.StatusConflict, Code: "UCA008", Message: "有効な持ち主がいなくなるため外せません。先にほかの人を持ち主にしてください。"},
+
+	{Err: domain.ErrRegistrationNotFound, Status: http.StatusNotFound, Code: "UAR001", Message: "その確認コードの申し込みはありません。"},
+	{Err: app.ErrNotAllowedApproveApp, Status: http.StatusForbidden, Code: "UAR002", Message: "アプリを承認する権限がありません。"},
+	{Err: domain.ErrRegistrationDecided, Status: http.StatusConflict, Code: "UAR003", Message: "この申し込みは、もう決まっています。"},
+	{Err: domain.ErrRegistrationExpired, Status: http.StatusConflict, Code: "UAR004", Message: "この申し込みは期限が切れました。アプリから申し込み直してください。"},
+	{Err: domain.ErrNotApproved, Status: http.StatusConflict, Code: "UAR005", Message: "このアプリは承認されていません。"},
+}
+
+// oauthErrors are the errors of the endpoints an app calls without signing in, in the form of
+// RFC 6749 §5.2 and RFC 8628 §3.5 instead of Problem Details.
+var oauthErrors = []struct {
+	err         error
+	status      int
+	code        string
+	description string
+}{
+	{domain.ErrAppNotFound, http.StatusUnauthorized, "invalid_client", "client_id のアプリはありません。"},
+	{app.ErrInvalidClientAssertion, http.StatusUnauthorized, "invalid_client", "client_assertion を確かめられません。"},
+	{domain.ErrTooManyRegistrations, http.StatusBadRequest, "invalid_request", "このアプリの申し込みが多すぎます。期限が切れるまで待つか、管理者に断ってもらってください。"},
+	{app.ErrRegistrationPending, http.StatusBadRequest, "authorization_pending", "管理者がまだ決めていません。"},
+	{domain.ErrSlowDown, http.StatusBadRequest, "slow_down", "問い合わせの間隔を空けてください。"},
+	{app.ErrRegistrationRejected, http.StatusBadRequest, "access_denied", "管理者が断りました。"},
+	{domain.ErrRegistrationExpired, http.StatusBadRequest, "expired_token", "申し込みの期限が切れました。"},
+	{domain.ErrRegistrationNotFound, http.StatusBadRequest, "invalid_grant", "device_code の申し込みはありません。"},
+}
+
+// WriteOAuth answers an error of the endpoints an app calls without signing in; 500 for unmapped errors.
+func WriteOAuth(c *gin.Context, err error) {
+	c.Header("Cache-Control", "no-store")
+	for _, e := range oauthErrors {
+		if errors.Is(err, e.err) {
+			c.JSON(e.status, gin.H{"error": e.code, "error_description": e.description})
+			return
+		}
+	}
+	httpx.WriteError(c, err, nil)
+}
+
+// WriteOAuthRequestError answers a request that misses or misnames a parameter (RFC 6749 §5.2).
+func WriteOAuthRequestError(c *gin.Context, description string) {
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request", "error_description": description})
 }
 
 // Write responds 400 for input errors and 500 for unmapped errors.

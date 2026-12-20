@@ -112,3 +112,32 @@ func (GrantApproved) clientEvent()          {}
 func (GrantApprovedOnRequest) clientEvent() {}
 func (GrantRejected) clientEvent()          {}
 func (GrantRevoked) clientEvent()           {}
+
+// AppApproved: an administrator approved the app with a request's key (ADR-026 §8). Replaced is
+// the key it had, zero if it had none.
+type AppApproved struct {
+	By       value.AccountID
+	App      value.AppID
+	Key      value.PublicKey
+	From     string
+	Replaced value.PublicKey
+}
+
+func (AppApproved) clientEvent() {}
+
+type AppRegistrationRejected struct {
+	By   value.AccountID
+	App  value.AppID
+	Key  value.PublicKey
+	From string
+}
+
+func (AppRegistrationRejected) clientEvent() {}
+
+type AppApprovalWithdrawn struct {
+	By  value.AccountID
+	App value.AppID
+	Key value.PublicKey
+}
+
+func (AppApprovalWithdrawn) clientEvent() {}

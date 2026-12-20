@@ -15,6 +15,9 @@ type (
 	AppsUsecases   = handler.AppsUsecases
 	GrantsHandler  = handler.GrantsHandler
 	GrantsUsecases = handler.GrantsUsecases
+
+	RegistrationsHandler  = handler.RegistrationsHandler
+	RegistrationsUsecases = handler.RegistrationsUsecases
 )
 
 // issuerURL is ISSUER_URL, which the identifiers in the bodies are built from.
@@ -28,4 +31,9 @@ func NewAppsHandler(usecases AppsUsecases, requireSignIn gin.HandlerFunc) *AppsH
 
 func NewGrantsHandler(usecases GrantsUsecases, requireSignIn gin.HandlerFunc) *GrantsHandler {
 	return handler.NewGrantsHandler(usecases, requireSignIn)
+}
+
+// verificationURI is the screen where an administrator enters the user code (RFC 8628 §3.2).
+func NewRegistrationsHandler(usecases RegistrationsUsecases, requireSignIn gin.HandlerFunc, verificationURI string) *RegistrationsHandler {
+	return handler.NewRegistrationsHandler(usecases, requireSignIn, verificationURI)
 }
