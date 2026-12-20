@@ -193,7 +193,7 @@ func mustFail(t *testing.T, in ItemInput) error {
 
 func TestKindsListTheirFields(t *testing.T) {
 	kinds := ItemKinds()
-	if len(kinds) != 2 || kinds[0] != ItemKindGeneric || !kinds[0].TakesAnyFields() || kinds[0].AttributeFields() != nil {
+	if len(kinds) != 3 || kinds[0] != ItemKindGeneric || !kinds[0].TakesAnyFields() || kinds[0].AttributeFields() != nil {
 		t.Fatalf("kinds = %v", kinds)
 	}
 	var names []string
@@ -209,9 +209,77 @@ func TestKindsListTheirFields(t *testing.T) {
 	// Every initial value passes the checks of its field.
 	for _, kind := range kinds {
 		for _, f := range append(kind.AttributeFields(), kind.SecretFields()...) {
-			if f.Initial() != "" && f.check(f.Initial()) != nil {
+			if _, err := f.canonical(f.Initial()); f.Initial() != "" && err != nil {
 				t.Errorf("%s.%s: initial %q is refused", kind, f.Name(), f.Initial())
 			}
 		}
+	}
+}
+
+func gitlabInput() ItemInput {
+	in := validInput()
+	in.Kind = "gitlab:project_token"
+	in.Attributes = map[string]string{
+		"url": "http://gitlab.internal:8080/gitlab", "project_id": "1234", "scopes": "self_rotate, read_api", "role": "Developer",
+	}
+	in.Secrets = map[string]string{"token": "glpat-x"}
+	return in
+}
+
+func TestGitLabTokensHaveTheirFields(t *testing.T) {
+	values, err := ValidateItem(gitlabInput())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The scopes are kept in the order GitLab lists them; the path may be left out.
+	if got := values.Attributes.Map(); got["scopes"] != "read_api,self_rotate" || len(got) != 4 {
+		t.Errorf("attributes = %v", got)
+	}
+	in := gitlabInput()
+	in.Attributes["project_path"] = "teppen/auth"
+	in.Attributes["url"] = "https://gitlab.example.com"
+	if _, err := ValidateItem(in); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestGitLabTokensRefuseOtherValues(t *testing.T) {
+	in := gitlabInput()
+	in.Attributes["url"] = "ftp://gitlab.internal"
+	in.Attributes["project_id"] = "teppen/auth"
+	in.Attributes["scopes"] = "api,sudo"
+	in.Attributes["role"] = "developer"
+	_, err := ValidateItem(in)
+	want := map[string]Kind{
+		"attributes.url": KindInvalidFormat, "attributes.project_id": KindInvalidFormat,
+		"attributes.scopes": KindNotOneOf, "attributes.role": KindNotOneOf,
+	}
+	if got := fields(err); fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("violations = %v, want %v", got, want)
+	}
+	for _, url := range []string{"https://", "https://user@gitlab.example.com", "https://gitlab.example.com/?a=b", "https://gitlab.example.com/#a", "gitlab.example.com"} {
+		in := gitlabInput()
+		in.Attributes["url"] = url
+		if got := fields(mustFail(t, in)); got["attributes.url"] != KindInvalidFormat {
+			t.Errorf("url %q: %v", url, got)
+		}
+	}
+	for scopes, kind := range map[string]Kind{"api,api": KindDuplicate, "api,": KindNotOneOf} {
+		in := gitlabInput()
+		in.Attributes["scopes"] = scopes
+		if got := fields(mustFail(t, in)); got["attributes.scopes"] != kind {
+			t.Errorf("scopes %q: %v", scopes, got)
+		}
+	}
+}
+
+func TestAKindChecksOnlyFields(t *testing.T) {
+	in := postgresInput()
+	in.Attributes["Host"] = "x"
+	in.Secrets = map[string]string{"password": ""}
+	_, err := ValidateItem(in)
+	want := map[string]Kind{"attributes.Host": KindInvalidFormat, "secrets.password": KindTooShort}
+	if got := fields(err); fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("violations = %v, want %v", got, want)
 	}
 }

@@ -115,11 +115,11 @@ SSO の設定・システムユーザー・API を誰が登録・承認するか
 アプリ ── POST /oauth2/token（code・code_verifier・クライアント認証）→ ID トークン・アクセストークン・リフレッシュトークン
 ```
 
-- **認可コード**：1 回だけ使え、期限は 1 分。値はハッシュで保存する。PKCE（S256）は、public クライアントで必須、confidential でも必須にする。
+- **認可コード**：1 回だけ使え、期限は 1 分。値はハッシュで保存する。PKCE（S256）は、public クライアントで必須、confidential でも必須にする。例外は、OpenID の適合性テスト（B6）のためのクライアントだけ：`APP_ENV=development` のときに限り、「PKCE を求めない」と設定できる（テストのほとんどの項目は PKCE を送らないため）。`ALLOW_HTTP_URLS=true`（http の本番）では設定できない。
 - **同意画面**：出さない。アプリは社内のものだけで、同意画面が要るアプリはない（優先度は低いので、要るアプリが出てから考える）。
 - **シングルサインオン**：認証アプリのサインイン状態（Cookie）は、どのアプリからの要求でも使う。一度サインインすれば、ほかのアプリではサインイン画面を出さずにコードを返す。
-- **ID トークン**：`sub` はユーザー ID（文字列。今のユーザー ID と同じ値）。そのほか `aud`（client_id）・`nonce`・`auth_time`・`email`・`email_verified`・`name`・`family_name`・`given_name`。社内の項目（社員番号・PHS 番号・所属・管理者かどうか）は、独自のスコープで要求されたときだけ入れる。
-- **リフレッシュトークン**：public クライアントでは、使うたびに入れ替える（rotation）。形と保存先（今の `refresh_sessions` を使うか、サインインをまとめる表を作るか）は、`docs/design-concerns.md` の 6 を決めたうえで B4 で決める（ADR-020 の 3）。
+- **ID トークン**：`sub` はユーザー ID（文字列。今のユーザー ID と同じ値）。ほかのクレームと userinfo の中身は ADR-028 で決めた。社内の属性は userinfo だけで返す。
+- **リフレッシュトークン**：すべてのクライアントで、使うたびに入れ替える（rotation）。サインインにぶら下げ、止まるきっかけと `offline_access` の扱いは ADR-027 で決めた。
 - **鍵**：標準形式の鍵と JWKS（`/.well-known/jwks.json`）を使う。旧形式の鍵（`/api/tokens/jwks`）とは分ける（ADR-020 の 1、ADR-021）。
 - **認証の方法**：パスワードだけ（多要素認証は入れる予定がない）。ID トークンの `amr` は `["pwd"]`、`acr` は出さない。あとで多要素認証などを足すときに、ここで表す。
 - **ログアウト**：RP-Initiated Logout（`end_session_endpoint`）。戻り先は `post_logout_redirect_uris` に登録したものだけ。
@@ -185,24 +185,30 @@ SSO の設定・システムユーザー・API を誰が登録・承認するか
 ### 5. 実装
 
 - システムユーザーは systemuser コンテキスト。SSO の設定と API は新しいコンテキスト（`client`）にする。認可コード・セッション・トークンは session コンテキスト。ADR-007 の層の決まりは変えない。
-- OIDC のプロトコルの部分（パラメータの検証、PKCE、トークンの形、Discovery）は、信頼できるライブラリがあれば使い、なければ自分で書く。ライブラリの保存先（クライアント・認可コード・セッション）は、各コンテキストの infra で実装する。
+- OIDC のプロトコルの部分は、`github.com/zitadel/oidc` v3 の `pkg/op` を使う（関門 G1 で決めた）。`op.Server` のインターフェースで組み込み、置き場所は session の `httpapi`（プロトコルの入口）。判断は今までどおり `app` と `domain` が持つ。
+
+| ライブラリに任せる | 自分で書く |
+| --- | --- |
+| リクエストの読み取りと確かめ（パラメータ、`redirect_uri` の完全一致、`prompt` と `max_age` の組み合わせ、`id_token_hint`）、クライアントの認証（`client_secret_basic`・`client_secret_post`）、エラーと応答の形、ルーティング | トークンを出すこと（アクセストークン・ID トークン・リフレッシュトークン。ADR-020 の形、ADR-021 の鍵）、サインイン状態（`auth_time`、`prompt`・`max_age` でサインイン画面を出すか）、PKCE の確かめ、トークンの応答の `Cache-Control: no-store`、ディスカバリーの中身 |
+
+右の列を自分で書くのは、ライブラリのままでは次のとおりになるため。
+
+- `op.Server` の経路では、confidential のクライアントが `code_verifier` を省くと、PKCE を確かめずにトークンを出す。認可のときに `code_challenge` を受けたら、交換のときに必ず確かめる。
+- アクセストークンの `typ` は `JWT` に決まっていて、`at+jwt`（ADR-020 の 3）にできない。ID トークンには標準にない `client_id` が入る。
+- トークンの応答に `Cache-Control: no-store`（RFC 6749 の 5.1）が付かない。
+- ディスカバリーに、出していない流れ（implicit・jwt-bearer・introspection）が載る。
+
+自分で書いたところは、それぞれテストで確かめる（`code_verifier` を省いた交換を断る、など）。
 
 **ライブラリの信頼性の確保**（採用の条件。保てなくなったら、そのライブラリはやめて自分で書く）
 
 | 条件 | 確かめ方 |
 | --- | --- |
-| OpenID Connect として正しく動く | OpenID Foundation の適合性テスト（conformance suite。Docker で動く）を、このサーバーに対して実行し、Basic OP と Config OP のプランに通る。リリースの前に毎回実行する |
+| OpenID Connect として正しく動く | OpenID Foundation の適合性テスト（conformance suite。Docker で動く）を、このサーバーに対して実行し、Basic OP と Config OP のプランに通る。リリースの前に毎回実行する。`op.Server` は v4 まで変わることがあるとされているので、ライブラリを上げたときも実行する |
 | 既知の脆弱性がない | CI の `govulncheck`（すでに必須）。修正版が出ないまま残る脆弱性があれば、やめる理由になる |
-| 保守されている | 安定版（タグ付き）で、半年以内にリリースがある。使っている Go の版に対応している |
+| 保守されている | 安定版（タグ付き）で、半年以内にリリースがある。使っている Go の版に対応している（README の対応表に今の Go の版がない間は、CI の組み立てとテストで確かめる） |
 | ライセンス | 商用で使える（Apache-2.0・MIT など） |
-
-候補（2026-12 時点）：
-
-| 候補 | 状況 |
-| --- | --- |
-| `github.com/zitadel/oidc` v3（`pkg/op`） | 第一候補。Apache-2.0、v3.53.2（2026-12-01）まで継続してリリース。認可コード・PKCE・client credentials・リフレッシュ・Discovery に対応。**ただし、OpenID の認証（certification）を受けているのはクライアント側（RP）だけで、OP 側は README で「目標」とされている**。また README の対応 Go は 1.25・1.26（こちらは 1.27）。そのため、上の適合性テストで確かめることを採用の条件にする |
-| `github.com/ory/fosite` | 代わりの候補。OpenID Certified の Ory Hydra の土台。API は低水準で、組み込みの手間は大きい |
-| 自分で書く | ライブラリが条件を満たさないとき。適合性テストは同じく必須 |
+| http でも動かせる | http で動かしている社内の環境のため、localhost に限らず、設定で http を許せる（`APP_ENV=development` か `ALLOW_HTTP_URLS=true` のとき。ADR-025 の 2）。`zitadel/oidc` は `WithAllowInsecure` で許す。public のアプリの http の戻り先は、同じ設定のときだけ許す（B2） |
 
 ### 6. 版の進め方
 

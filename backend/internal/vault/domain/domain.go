@@ -51,15 +51,18 @@ const (
 )
 
 var (
-	UsageMediated    = value.UsageMediated
-	UsageSystem      = value.UsageSystem
-	UsageShown       = value.UsageShown
-	StatusActive     = value.StatusActive
-	StatusSuspended  = value.StatusSuspended
-	ItemKindGeneric  = value.ItemKindGeneric
-	ItemKindPostgres = value.ItemKindPostgres
-	FieldFormatText  = value.FieldFormatText
-	FieldFormatPort  = value.FieldFormatPort
+	UsageMediated              = value.UsageMediated
+	UsageSystem                = value.UsageSystem
+	UsageShown                 = value.UsageShown
+	StatusActive               = value.StatusActive
+	StatusSuspended            = value.StatusSuspended
+	ItemKindGeneric            = value.ItemKindGeneric
+	ItemKindPostgres           = value.ItemKindPostgres
+	ItemKindGitLabToken        = value.ItemKindGitLabToken
+	FieldFormatText            = value.FieldFormatText
+	FieldFormatPort            = value.FieldFormatPort
+	FieldFormatPositiveInteger = value.FieldFormatPositiveInteger
+	FieldFormatURL             = value.FieldFormatURL
 
 	ErrInvalidItemID    = value.ErrInvalidItemID
 	ErrInvalidGroupID   = value.ErrInvalidGroupID

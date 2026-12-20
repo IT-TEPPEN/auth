@@ -61,12 +61,16 @@ func ValidateItem(in ItemInput) (ItemValues, error) {
 	}
 	out.Usage, err = ValidateUsage(in.Usage)
 	addAll(&v, err)
-	out.Attributes, err = NewAttributes(in.Attributes)
-	addAll(&v, err)
+	// The kind checks the fields only once they are fields at all, so that each violation is told once.
+	attributes, attributesErr := NewAttributes(in.Attributes)
+	addAll(&v, attributesErr)
+	if kindErr == nil && attributesErr == nil {
+		out.Attributes, err = out.Kind.ValidateAttributes(attributes)
+		addAll(&v, err)
+	}
 	out.Secrets, err = NewSecretFields(in.Secrets)
 	addAll(&v, err)
-	if kindErr == nil {
-		addAll(&v, out.Kind.CheckAttributes(out.Attributes))
+	if kindErr == nil && err == nil {
 		addAll(&v, out.Kind.CheckSecrets(out.Secrets))
 	}
 	if in.ExpiresAt != nil {

@@ -874,34 +874,43 @@
             {
               "name": "host",
               "label": "ホスト名",
+              "required": true,
               "format": "text",
               "initial": null,
-              "options": null
+              "options": null,
+              "multiple": false
             },
             {
               "name": "port",
               "label": "ポート",
+              "required": true,
               "format": "port",
               "initial": "5432",
-              "options": null
+              "options": null,
+              "multiple": false
             },
             {
               "name": "database",
               "label": "データベース",
+              "required": true,
               "format": "text",
               "initial": null,
-              "options": null
+              "options": null,
+              "multiple": false
             },
             {
               "name": "username",
               "label": "ユーザー名",
+              "required": true,
               "format": "text",
               "initial": null,
-              "options": null
+              "options": null,
+              "multiple": false
             },
             {
               "name": "sslmode",
               "label": "sslmode",
+              "required": true,
               "format": "text",
               "initial": "verify-full",
               "options": [
@@ -911,16 +920,103 @@
                 "require",
                 "verify-ca",
                 "verify-full"
-              ]
+              ],
+              "multiple": false
             }
           ],
           "secrets": [
             {
               "name": "password",
               "label": "パスワード",
+              "required": true,
               "format": "text",
               "initial": null,
-              "options": null
+              "options": null,
+              "multiple": false
+            }
+          ]
+        }
+      },
+      {
+        "kind": "gitlab:project_token",
+        "label": "GitLab のプロジェクトアクセストークン",
+        "description": "GitLab のプロジェクトに入るトークン。",
+        "fields": {
+          "attributes": [
+            {
+              "name": "url",
+              "label": "GitLab の URL",
+              "required": true,
+              "format": "url",
+              "initial": null,
+              "options": null,
+              "multiple": false
+            },
+            {
+              "name": "project_id",
+              "label": "プロジェクト ID",
+              "required": true,
+              "format": "positive_integer",
+              "initial": null,
+              "options": null,
+              "multiple": false
+            },
+            {
+              "name": "project_path",
+              "label": "プロジェクトのパス",
+              "required": false,
+              "format": "text",
+              "initial": null,
+              "options": null,
+              "multiple": false
+            },
+            {
+              "name": "scopes",
+              "label": "範囲",
+              "required": true,
+              "format": "text",
+              "initial": null,
+              "options": [
+                "api",
+                "read_api",
+                "read_registry",
+                "write_registry",
+                "read_repository",
+                "write_repository",
+                "create_runner",
+                "manage_runner",
+                "ai_features",
+                "k8s_proxy",
+                "self_rotate"
+              ],
+              "multiple": true
+            },
+            {
+              "name": "role",
+              "label": "役割",
+              "required": true,
+              "format": "text",
+              "initial": null,
+              "options": [
+                "Guest",
+                "Planner",
+                "Reporter",
+                "Developer",
+                "Maintainer",
+                "Owner"
+              ],
+              "multiple": false
+            }
+          ],
+          "secrets": [
+            {
+              "name": "token",
+              "label": "トークン",
+              "required": true,
+              "format": "text",
+              "initial": null,
+              "options": null,
+              "multiple": false
             }
           ]
         }

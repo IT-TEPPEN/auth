@@ -75,7 +75,10 @@ func kindFieldsBody(fields []domain.KindField) []gin.H {
 			value := f.Initial()
 			initial = &value
 		}
-		body[i] = gin.H{"name": f.Name(), "label": f.Label(), "format": f.Format().String(), "initial": initial, "options": f.Options()}
+		body[i] = gin.H{
+			"name": f.Name(), "label": f.Label(), "required": f.Required(), "format": f.Format().String(),
+			"initial": initial, "options": f.Options(), "multiple": f.Multiple(),
+		}
 	}
 	return body
 }
