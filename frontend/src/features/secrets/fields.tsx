@@ -88,11 +88,11 @@ export function F_Secrets_FieldRows(props: {
   );
 }
 
-export function F_Secrets_ExpiresAt(props: { value: string; onChange: (value: string) => void; error?: string }) {
+export function F_Secrets_ExpiresAt(props: { note: string; value: string; onChange: (value: string) => void; error?: string }) {
   return (
     <label className="text-sm">
       <span className="mb-1 block font-medium">期限（任意）</span>
-      <span className="mb-1 block text-xs text-slate-500">秘密が使えなくなる日時です（トークンの有効期限など）。空のままなら期限なしです。</span>
+      <span className="mb-1 block text-xs text-slate-500">{props.note}空のままなら期限なしです。</span>
       <input className={`${field} block`} type="datetime-local" value={props.value} onChange={(e) => props.onChange(e.target.value)} />
       {props.error && <span className="block text-xs text-red-600">{props.error}</span>}
     </label>

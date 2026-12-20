@@ -1,11 +1,12 @@
 import useSWR, { useSWRConfig } from "swr";
-import { deleteRequest, getRequest, patchRequest, postRequest } from "../common/requests";
-import { TNewSecret, TNewSecretVersion, TSecret, TSecretUsage } from "./types";
+import { deleteRequest, getRequest, patchRequest, postRequest, putRequest } from "../common/requests";
+import { TNewSecret, TNewSecretVersion, TSecret, TSecretShareChange, TSecretUsage } from "./types";
 
 const secretsUrl = "/api/v3/secrets";
 const secretUrl = (id: string) => `${secretsUrl}/${encodeURIComponent(id)}`;
 
-// The items of the groups the signed-in user is in (an admin gets every item), or of one group.
+// The items of the groups the signed-in user is in and those shared with them (an admin gets every
+// item), or those of one group: the items its system users may use.
 export function useSWRSecrets(groupId?: string) {
   const url = groupId ? `${secretsUrl}?group_id=${encodeURIComponent(groupId)}` : secretsUrl;
   return useSWR<TSecret[]>(url, (url: string) => getRequest<{ items: TSecret[] }>(url).then((res) => res.data.items));
@@ -40,4 +41,13 @@ export function setSecretActive(id: string, active: boolean) {
 
 export function deleteSecret(id: string) {
   return deleteRequest(secretUrl(id));
+}
+
+// Sharing again changes the expiry.
+export function shareSecret(id: string, groupId: string, body: TSecretShareChange) {
+  return putRequest<TSecretShareChange, TSecret>(`${secretUrl(id)}/shares/${encodeURIComponent(groupId)}`, body);
+}
+
+export function unshareSecret(id: string, groupId: string) {
+  return deleteRequest<TSecret>(`${secretUrl(id)}/shares/${encodeURIComponent(groupId)}`);
 }

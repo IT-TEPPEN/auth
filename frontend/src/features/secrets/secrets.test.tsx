@@ -15,11 +15,14 @@ describe("secret items", () => {
     const { router } = renderApp("/secrets", "user");
 
     const list = await screen.findByRole("list", { name: "秘密の項目一覧" });
-    expect(within(list).getAllByRole("link")).toHaveLength(3);
+    expect(within(list).getAllByRole("link")).toHaveLength(4);
     const crm = within(list).getByRole("link", { name: /CRM の管理者アカウント/ });
     expect(within(crm).getByText("営業部の共有")).toBeTruthy();
     expect(within(crm).getByText("停止中")).toBeTruthy();
-    expect(within(list).queryByText("AWS のデプロイ用キー")).toBeNull();
+    // Shared with a group of the user's by a group they are not in.
+    const aws = within(list).getByRole("link", { name: /AWS のデプロイ用キー/ });
+    expect(within(aws).getByText("ほかのグループから共有")).toBeTruthy();
+    expect(aws.getAttribute("href")).toBe("/groups/group-mockSales01/secrets/secret-mockAws01");
 
     await user.type(screen.getByRole("searchbox", { name: "秘密の項目を探す" }), "総務");
     await user.click(within(list).getByRole("link", { name: /メール配信の API キー/ }));
@@ -35,8 +38,10 @@ describe("secret items", () => {
     renderApp("/groups/group-mockSales01", "user");
 
     const items = await groupItems();
-    expect(within(items).getByRole("link", { name: /Slack のボットトークン/ })).toBeTruthy();
-    expect(within(items).getByText("② システム")).toBeTruthy();
+    const slack = within(items).getByRole("link", { name: /Slack のボットトークン/ });
+    expect(within(slack).getByText("② システム")).toBeTruthy();
+    expect(within(slack).getByText("1 グループに共有")).toBeTruthy();
+    expect(within(items).getByRole("link", { name: /AWS のデプロイ用キー/ })).toBeTruthy();
   });
 
   it("registers an item, showing each refused input under it", async () => {
@@ -120,7 +125,8 @@ describe("secret items", () => {
   });
 
   it("says why an item of a group the user is not in is not shown", async () => {
-    renderApp("/groups/group-mockGeneral01/secrets/secret-mockAws01", "user");
+    const { api } = renderApp("/groups/group-mockGeneral01/secrets/secret-mockAws01", "user");
+    api.handle("DELETE", "/api/v3/secrets/secret-mockAws01/shares/group-mockSales01");
 
     expect((await screen.findByRole("alert")).textContent).toMatch(/^\[USE002\]/);
   });

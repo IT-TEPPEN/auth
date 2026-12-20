@@ -14,7 +14,7 @@ export default function F_Secrets_OfGroup(props: { group: TGroup; abilities: TGr
   return (
     <UI_Card_Section
       title="秘密の項目"
-      description="グループで使う秘密です。秘密の値は、画面に表示しません。"
+      description="グループの項目と、ほかのグループから共有された項目です。グループのシステムユーザーは、これらを使えます。秘密の値は、画面に表示しません。"
       action={
         abilities.member && (
           <Link
@@ -35,7 +35,7 @@ export default function F_Secrets_OfGroup(props: { group: TGroup; abilities: TGr
       ) : secrets.length === 0 ? (
         <p className="text-sm text-slate-500">秘密の項目はまだありません。</p>
       ) : (
-        <F_Secrets_List label="グループの秘密の項目" secrets={secrets} />
+        <F_Secrets_List label="グループの秘密の項目" secrets={secrets} openIn={() => group.id} />
       )}
     </UI_Card_Section>
   );

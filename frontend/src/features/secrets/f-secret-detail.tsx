@@ -8,15 +8,19 @@ import { F_Secrets_StatusBadge, F_Secrets_Tags, F_Secrets_UsageBadge } from "./b
 import { displayTime, usageLabel, usages } from "./usages";
 import { useSecretChange } from "./change";
 import F_Secrets_ReplaceForm from "./f-secret-replace-form";
-import { secretPath } from "./paths";
+import F_Secrets_Shares from "./f-secret-shares";
+import { useGroupNames } from "./group-names";
+import { groupToOpenIn, secretPath } from "./paths";
 import { changeSecretUsage, deleteSecret, setSecretActive, useRefreshSecrets, useSWRSecret } from "./requests";
 import { TSecret, TSecretUsage } from "./types";
 
 const button = "rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-50";
 
-// An item beside its group. Members replace the secret; managers change the rest (ADR-016 §4).
+// An item beside its group. Members replace the secret; managers change the rest (ADR-016 §4). Beside a
+// group it is shared with, it is only read; that group's managers may remove the share (§7).
 export default function F_Secrets_Detail(props: { id: string; group: TGroup; abilities: TGroupAbilities }) {
   const { data: secret, error } = useSWRSecret(props.id);
+  const groups = useGroupNames();
 
   if (error) {
     return (
@@ -26,13 +30,18 @@ export default function F_Secrets_Detail(props: { id: string; group: TGroup; abi
     );
   }
   if (!secret) return <></>;
-  // An item opens under its own group, whichever the path named.
-  if (secret.group_id !== props.group.id) return <Navigate to={secretPath(secret)} replace />;
+  // An item opens beside its own group or a group it is shared with, whichever the path named.
+  const sharedHere = secret.shares.some((s) => s.group_id === props.group.id);
+  if (secret.group_id !== props.group.id && !sharedHere) return <Navigate to={secretPath(secret, groupToOpenIn(secret, groups.ids))} replace />;
   return <Loaded secret={secret} group={props.group} abilities={props.abilities} />;
 }
 
 function Loaded(props: { secret: TSecret; group: TGroup; abilities: TGroupAbilities }) {
-  const { secret, group, abilities } = props;
+  const { secret, group } = props;
+  const owns = secret.group_id === group.id;
+  // Beside a group it is shared with, the group's abilities say nothing about the item itself.
+  const abilities = owns ? props.abilities : { ...props.abilities, member: false, manages: false };
+  const owner = useGroupNames().name(secret.group_id);
   const [replacing, setReplacing] = useState(false);
 
   return (
@@ -64,6 +73,11 @@ function Loaded(props: { secret: TSecret; group: TGroup; abilities: TGroupAbilit
           <div className="mt-2 flex flex-wrap gap-1">
             <F_Secrets_Tags tags={secret.tags} />
           </div>
+        )}
+        {!owns && (
+          <p className="mt-3 rounded-md bg-violet-50 px-3 py-2 text-sm text-violet-900">
+            「{owner}」から共有された項目です。このグループのシステムユーザーが使えます。項目を変えられるのは、持ち主のグループだけです。
+          </p>
         )}
         {secret.status === "suspended" && (
           <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">停止中です。再開するまで、だれも使えません。</p>
@@ -114,6 +128,8 @@ function Loaded(props: { secret: TSecret; group: TGroup; abilities: TGroupAbilit
           )}
         </UI_Card_Section>
       </div>
+
+      <F_Secrets_Shares secret={secret} group={group} managesItem={abilities.manages} managesGroup={props.abilities.manages} />
 
       {abilities.manages && <ManagerActions secret={secret} group={group} />}
     </div>

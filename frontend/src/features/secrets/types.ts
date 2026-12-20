@@ -13,8 +13,17 @@ export type TSecret = {
   status: "active" | "suspended";
   version: number;
   expires_at: string | null;
+  // The groups it is shared with, oldest first (ADR-016 §7).
+  shares: TSecretShare[];
   created_at: string;
   updated_at: string;
+};
+
+// An expired share stays until a manager removes it.
+export type TSecretShare = {
+  group_id: string;
+  expires_at: string | null;
+  created_at: string;
 };
 
 // The body of POST /api/v3/secrets.
@@ -31,3 +40,6 @@ export type TNewSecret = {
 
 // The body of POST /api/v3/secrets/{id}/versions.
 export type TNewSecretVersion = Pick<TNewSecret, "secrets" | "expires_at">;
+
+// The body of PUT /api/v3/secrets/{id}/shares/{group_id}.
+export type TSecretShareChange = Pick<TSecretShare, "expires_at">;

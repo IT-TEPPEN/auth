@@ -53,6 +53,7 @@ describe("changing and deleting a group", () => {
     const user = userEvent.setup();
     const { router, api } = renderApp("/groups/group-mockSales01", "user");
     for (const id of ["secret-mockSlack01", "secret-mockCrm01"]) api.handle("DELETE", `/api/v3/secrets/${id}`);
+    api.handle("DELETE", "/api/v3/secrets/secret-mockAws01/shares/group-mockSales01");
 
     await user.click(await screen.findByRole("button", { name: "消す" }));
 

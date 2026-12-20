@@ -45,7 +45,7 @@ export default function F_Secrets_ReplaceForm(props: { secret: TSecret; onClose:
         onChange={setSecrets}
         errors={errors}
       />
-      <F_Secrets_ExpiresAt value={expiresAt} onChange={setExpiresAt} error={errors.expires_at} />
+      <F_Secrets_ExpiresAt note="秘密が使えなくなる日時です（トークンの有効期限など）。" value={expiresAt} onChange={setExpiresAt} error={errors.expires_at} />
       {message && (
         <p role="alert" className="whitespace-pre-line text-sm text-red-600">
           {message}
