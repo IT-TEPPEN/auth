@@ -49,12 +49,13 @@ const (
 )
 
 var (
-	UsageMediated   = value.UsageMediated
-	UsageSystem     = value.UsageSystem
-	UsageShown      = value.UsageShown
-	StatusActive    = value.StatusActive
-	StatusSuspended = value.StatusSuspended
-	ItemKindGeneric = value.ItemKindGeneric
+	UsageMediated    = value.UsageMediated
+	UsageSystem      = value.UsageSystem
+	UsageShown       = value.UsageShown
+	StatusActive     = value.StatusActive
+	StatusSuspended  = value.StatusSuspended
+	ItemKindGeneric  = value.ItemKindGeneric
+	ItemKindPostgres = value.ItemKindPostgres
 
 	ErrInvalidItemID    = value.ErrInvalidItemID
 	ErrInvalidGroupID   = value.ErrInvalidGroupID
