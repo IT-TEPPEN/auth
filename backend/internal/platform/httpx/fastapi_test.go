@@ -32,7 +32,8 @@ func serve(h http.Handler, method, path, body string, header map[string]string) 
 func testApp(t *testing.T, cfg config.Config) http.Handler {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	h, api, _ := New(cfg, nil)
+	h, groups := New(cfg, nil)
+	api := groups.API
 	api.POST("/auth/sign-in", func(c *gin.Context) {
 		body, ok := BindBody(c, Field{Name: "email", Required: true}, Field{Name: "password", Required: true})
 		if !ok {
@@ -220,7 +221,8 @@ func TestPathIntIsLax(t *testing.T) {
 
 func TestServerErrorIsPlainWithoutCORS(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h, api, _ := New(config.Config{}, nil)
+	h, groups := New(config.Config{}, nil)
+	api := groups.API
 	api.GET("/organizations", func(c *gin.Context) { panic("boom") })
 	rec := serve(h, "GET", "/api/organizations", "", map[string]string{"Origin": "http://a"})
 	if rec.Code != 500 || rec.Body.String() != "Internal Server Error" || rec.Header().Get("Content-Type") != "text/plain; charset=utf-8" ||

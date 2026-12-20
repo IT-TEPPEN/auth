@@ -20,7 +20,8 @@ func TestDeprecatedRouteSaysSoAndIsCounted(t *testing.T) {
 	defer slog.SetDefault(slog.Default())
 	slog.SetDefault(logging.New(&out, logging.JSON))
 	gin.SetMode(gin.TestMode)
-	router, api, _ := New(config.Config{Port: "0"}, nil)
+	router, groups := New(config.Config{Port: "0"}, nil)
+	api := groups.API
 	since := time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC)
 	api.GET("/old", Deprecated(since, "/api/v3/new"), func(c *gin.Context) { c.Status(http.StatusNoContent) })
 

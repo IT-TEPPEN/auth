@@ -17,7 +17,8 @@ var errForTest = errors.New("not allowed")
 func newV3TestRouter(t *testing.T) http.Handler {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	router, api, _ := New(config.Config{Port: "0"}, nil)
+	router, groups := New(config.Config{Port: "0"}, nil)
+	api := groups.API
 	codes := []ErrorCode{{Err: errForTest, Status: http.StatusConflict, Code: "UXX001", Message: "重複しています。"}}
 	for _, g := range []*gin.RouterGroup{api, api.Group("/v3")} {
 		g.GET("/things/:id", func(c *gin.Context) { WriteError(c, errForTest, codes) })
