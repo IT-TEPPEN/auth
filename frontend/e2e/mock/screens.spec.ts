@@ -226,6 +226,18 @@ test("an admin approves a request for the auth app's own API", async ({ page }) 
   await expect(requests.getByRole("row", { name: /organizations:read/ })).toContainText("許可");
 });
 
+test("an admin opens an app's request from the link the app shows and approves it", async ({ page }) => {
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.goto("/admin/apps?user_code=BCDF-GHJK&mock-role=admin");
+  const request = page.getByRole("region", { name: "申し込み BCDF-GHJK" });
+  await expect(request).toContainText("192.0.2.10");
+  await request.getByRole("button", { name: "承認する" }).click();
+  await expect(request).toContainText("承認した");
+
+  await request.getByRole("link", { name: "社内 Wiki" }).click();
+  await expect(page.getByRole("region", { name: "承認", exact: true })).toContainText("0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I");
+});
+
 test("a group's manager adds a member and makes them a manager", async ({ page }) => {
   await page.goto("/groups/group-mockSales01?mock-role=user");
   await page.getByLabel("メンバーに足すユーザー").selectOption("4");

@@ -44,6 +44,12 @@ type (
 	GrantInput   = value.GrantInput
 	GrantRequest = value.GrantRequest
 
+	UserCode            = value.UserCode
+	DeviceCodeHash      = value.DeviceCodeHash
+	PublicKey           = value.PublicKey
+	RegistrationStatus  = value.RegistrationStatus
+	RegistrationRequest = value.RegistrationRequest
+
 	Kind            = value.Kind
 	Violation       = value.Violation
 	FieldViolation  = value.FieldViolation
@@ -57,6 +63,12 @@ const (
 	AppIDRandomLength   = value.AppIDRandomLength
 	GrantIDPrefix       = value.GrantIDPrefix
 	GrantIDRandomLength = value.GrantIDRandomLength
+
+	RegistrationLifetime = value.RegistrationLifetime
+	RegistrationInterval = value.RegistrationInterval
+
+	MaxWaitingRegistrations = model.MaxWaitingRegistrations
+	UserCodeLetters         = value.UserCodeLetters
 
 	KindTooShort      = value.KindTooShort
 	KindTooLong       = value.KindTooLong
@@ -74,6 +86,10 @@ var (
 	ErrInvalidAccountID = value.ErrInvalidAccountID
 	ErrInvalidGrantID   = value.ErrInvalidGrantID
 
+	ErrInvalidUserCode   = value.ErrInvalidUserCode
+	ErrInvalidDeviceCode = value.ErrInvalidDeviceCode
+	ErrInvalidPublicKey  = value.ErrInvalidPublicKey
+
 	Delegated     = value.Delegated
 	AfterApproval = value.AfterApproval
 	OnRequest     = value.OnRequest
@@ -81,7 +97,19 @@ var (
 	Requested     = value.Requested
 	Approved      = value.Approved
 	Rejected      = value.Rejected
+
+	RegistrationRequested = value.RegistrationRequested
+	RegistrationApproved  = value.RegistrationApproved
+	RegistrationRejected  = value.RegistrationRejected
 )
+
+func NewUserCode(s string) (UserCode, error) { return value.NewUserCode(s) }
+
+func NewDeviceCodeHash(s string) (DeviceCodeHash, error) { return value.NewDeviceCodeHash(s) }
+
+func NewPublicKey(jwk, thumbprint string) (PublicKey, error) {
+	return value.NewPublicKey(jwk, thumbprint)
+}
 
 func NewGrantID(s string) (GrantID, error) { return value.NewGrantID(s) }
 
@@ -147,6 +175,18 @@ func RestoreGrantPolicy(s string) GrantPolicy { return value.RestoreGrantPolicy(
 
 func RestoreGrantStatus(s string) GrantStatus { return value.RestoreGrantStatus(s) }
 
+func RestoreUserCode(s string) UserCode { return value.RestoreUserCode(s) }
+
+func RestoreDeviceCodeHash(s string) DeviceCodeHash { return value.RestoreDeviceCodeHash(s) }
+
+func RestorePublicKey(jwk, thumbprint string) PublicKey {
+	return value.RestorePublicKey(jwk, thumbprint)
+}
+
+func RestoreRegistrationStatus(s string) RegistrationStatus {
+	return value.RestoreRegistrationStatus(s)
+}
+
 // Entities (internal/model)
 
 type (
@@ -165,6 +205,12 @@ type (
 	AppChanged   = model.AppChanged
 	OwnerAdded   = model.OwnerAdded
 	OwnerRemoved = model.OwnerRemoved
+
+	Approval                = model.Approval
+	Registration            = model.Registration
+	AppApproved             = model.AppApproved
+	AppRegistrationRejected = model.AppRegistrationRejected
+	AppApprovalWithdrawn    = model.AppApprovalWithdrawn
 
 	Grant                  = model.Grant
 	GrantSnapshot          = model.GrantSnapshot
@@ -190,6 +236,14 @@ var (
 	ErrAppVersionConflict = model.ErrAppVersionConflict
 	ErrNotOwner           = model.ErrNotOwner
 	ErrLastOwner          = model.ErrLastOwner
+
+	ErrRegistrationNotFound = model.ErrRegistrationNotFound
+	ErrTooManyRegistrations = model.ErrTooManyRegistrations
+	ErrRegistrationExpired  = model.ErrRegistrationExpired
+	ErrRegistrationDecided  = model.ErrRegistrationDecided
+	ErrNotApproved          = model.ErrNotApproved
+	ErrSlowDown             = model.ErrSlowDown
+	ErrDuplicateUserCode    = model.ErrDuplicateUserCode
 
 	ErrGrantNotFound    = model.ErrGrantNotFound
 	ErrDuplicateGrantID = model.ErrDuplicateGrantID

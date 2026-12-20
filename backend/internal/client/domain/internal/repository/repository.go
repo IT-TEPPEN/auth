@@ -35,8 +35,12 @@ type AppRepository interface {
 	ListOwnedBy(ctx context.Context, account value.AccountID) ([]*model.App, error)
 	// Find returns nil if the app does not exist.
 	Find(ctx context.Context, id value.AppID) (*model.App, error)
+	// FindByUserCode and FindByDeviceCode return the app with the request for the approval, or nil.
+	FindByUserCode(ctx context.Context, code value.UserCode) (*model.App, error)
+	FindByDeviceCode(ctx context.Context, deviceCode value.DeviceCodeHash) (*model.App, error)
 	// Create and Update store the app's events with it, in the audit log. Create returns
-	// model.ErrDuplicateAppID if another app has the ID.
+	// model.ErrDuplicateAppID if another app has the ID; Update returns model.ErrDuplicateUserCode
+	// if another app's request has the user code.
 	Create(ctx context.Context, app *model.App) error
 	// Update saves what change did, or nothing if change returns an error (Update returns it). It
 	// returns model.ErrAppNotFound without calling change if the app does not exist. Updates of one

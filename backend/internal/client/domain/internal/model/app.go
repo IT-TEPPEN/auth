@@ -20,19 +20,23 @@ var (
 )
 
 // App is one registration of an application (ADR-026 §1). Its owners manage it; the person who
-// makes it is its first owner. Each app is its own aggregate.
+// makes it is its first owner. An administrator approves it (ADR-026 §8). Each app is its own
+// aggregate, with its requests for the approval.
 //
 //   - The version goes up with every change of the name or the description.
 //   - An app keeps at least one owner.
+//   - An approved app has one key.
 type App struct {
-	id          value.AppID
-	name        value.AppName
-	description value.Description
-	owners      []value.AccountID // ordered by ID
-	version     int64
-	createdAt   time.Time
-	updatedAt   time.Time
-	events      []Event
+	id            value.AppID
+	name          value.AppName
+	description   value.Description
+	owners        []value.AccountID // ordered by ID
+	approval      *Approval         // nil if not approved
+	registrations []Registration    // oldest first
+	version       int64
+	createdAt     time.Time
+	updatedAt     time.Time
+	events        []Event
 }
 
 func NewApp(id value.AppID, values value.AppValues, by value.AccountID, now time.Time) (*App, error) {
@@ -51,23 +55,30 @@ func NewApp(id value.AppID, values value.AppValues, by value.AccountID, now time
 }
 
 type AppSnapshot struct {
-	ID          value.AppID
-	Name        value.AppName
-	Description value.Description
-	Owners      []value.AccountID
-	Version     int64
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	ID            value.AppID
+	Name          value.AppName
+	Description   value.Description
+	Owners        []value.AccountID
+	Approval      *Approval
+	Registrations []Registration
+	Version       int64
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 }
 
 // Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
 func RestoreApp(s AppSnapshot) *App {
 	owners := slices.Clone(s.Owners)
 	slices.SortFunc(owners, compareAccounts)
-	return &App{
+	a := &App{
 		id: s.ID, name: s.Name, description: s.Description, owners: owners,
-		version: s.Version, createdAt: s.CreatedAt, updatedAt: s.UpdatedAt,
+		registrations: slices.Clone(s.Registrations), version: s.Version, createdAt: s.CreatedAt, updatedAt: s.UpdatedAt,
 	}
+	if s.Approval != nil {
+		approval := *s.Approval
+		a.approval = &approval
+	}
+	return a
 }
 
 func compareAccounts(a, b value.AccountID) int { return cmp.Compare(a.Int64(), b.Int64()) }

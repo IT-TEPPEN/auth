@@ -20,6 +20,12 @@ const (
 	// actionReadApp is recorded only when refused.
 	actionReadApp = "apps:read"
 
+	actionApproveApp         = "apps:approve"
+	actionRejectRegistration = "apps:reject_registration"
+	actionWithdrawApproval   = "apps:withdraw_approval"
+	// actionReadRegistration is recorded only when refused.
+	actionReadRegistration = "apps:read_registration"
+
 	actionRequestGrant = "grants:request"
 	actionApproveGrant = "grants:approve"
 	actionRejectGrant  = "grants:reject"
@@ -116,6 +122,16 @@ func AuditEventOf(event domain.Event) (audit.Event, error) {
 		return ownership(e.By, actionAddOwner, e.App, e.Account), nil
 	case domain.OwnerRemoved:
 		return ownership(e.By, actionRemoveOwner, e.App, e.Account), nil
+	case domain.AppApproved:
+		details := map[string]any{"key_thumbprint": e.Key.Thumbprint(), "from": e.From}
+		if !e.Replaced.IsZero() {
+			details["replaced_key_thumbprint"] = e.Replaced.Thumbprint()
+		}
+		return appEvent(e.By, actionApproveApp, e.App, details), nil
+	case domain.AppRegistrationRejected:
+		return appEvent(e.By, actionRejectRegistration, e.App, map[string]any{"key_thumbprint": e.Key.Thumbprint(), "from": e.From}), nil
+	case domain.AppApprovalWithdrawn:
+		return appEvent(e.By, actionWithdrawApproval, e.App, map[string]any{"key_thumbprint": e.Key.Thumbprint()}), nil
 	case domain.GrantRequested:
 		return grantEvent(e.By, actionRequestGrant, e.Grant, grantDetails(e.Grant)), nil
 	case domain.GrantApproved:
@@ -137,4 +153,8 @@ func ownership(by domain.AccountID, action string, app domain.AppID, account dom
 		Actor: audit.UserActor(by.Int64()), Action: action, Target: appTarget(app), Result: audit.Success,
 		Details: map[string]any{"account_id": account.Int64()},
 	}
+}
+
+func appEvent(by domain.AccountID, action string, app domain.AppID, details map[string]any) audit.Event {
+	return audit.Event{Actor: audit.UserActor(by.Int64()), Action: action, Target: appTarget(app), Result: audit.Success, Details: details}
 }

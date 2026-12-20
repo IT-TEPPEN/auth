@@ -100,6 +100,8 @@ func NewIssuerURL(s string, schemes Schemes) (IssuerURL, error) {
 	return IssuerURL{value: s}, nil
 }
 
+func (u IssuerURL) String() string { return u.value }
+
 // APIIdentifier is <ISSUER_URL>/apis/<ID>, and <ISSUER_URL>/api for the auth app's own API.
 func (u IssuerURL) APIIdentifier(id APIID) Identifier {
 	if id == SelfAPIID {

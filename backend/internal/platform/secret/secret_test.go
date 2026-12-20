@@ -11,6 +11,9 @@ func TestRandom(t *testing.T) {
 	if len(a) != 32 || a == b || !regexp.MustCompile(`^[A-Za-z0-9]+$`).MatchString(a) {
 		t.Errorf("a=%q b=%q", a, b)
 	}
+	if c, _ := RandomStringOf("BC", 40); !regexp.MustCompile(`^[BC]{40}$`).MatchString(c) || !regexp.MustCompile(`B`).MatchString(c) || !regexp.MustCompile(`C`).MatchString(c) {
+		t.Errorf("of BC = %q", c)
+	}
 	d, _ := RandomDigits(6)
 	if !regexp.MustCompile(`^\d{6}$`).MatchString(d) {
 		t.Errorf("digits = %q", d)

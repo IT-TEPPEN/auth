@@ -44,7 +44,7 @@ var testCodes = []ErrorCode{
 func denialRouter(t *testing.T, log AuditLog, err error, who principal.Principal) http.Handler {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	router, api := New(config.Config{Port: "0"}, log)
+	router, api, _ := New(config.Config{Port: "0"}, log)
 	api.DELETE("/things/:id", func(c *gin.Context) {
 		if !who.IsAnonymous() {
 			SetPrincipal(c, who)

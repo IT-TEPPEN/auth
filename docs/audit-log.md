@@ -93,6 +93,10 @@
 | `apps:create` | アプリを作った（ADR-026 の 1） | 作った人（最初の持ち主になる） | | `name` |
 | `apps:update` | 名前・説明を変えた（何も変わらなければ残さない） | 管理者かアプリの持ち主 | `not_allowed` | `before`・`after`（変わった項目だけ。`name`・`description`） |
 | `apps:add_owner`・`apps:remove_owner` | 持ち主を足した・外した（変わったときだけ） | 管理者かアプリの持ち主 | `not_allowed` | `account_id`（足した・外した人） |
+| `apps:approve` | 管理者がアプリを承認した（ADR-026 の 8）。アプリの申し込みの確認コードを入れて承認する。承認済みのアプリは鍵を入れ替える | 管理者 | `not_allowed` | `key_thumbprint`（承認した鍵の指紋。RFC 7638）・`from`（申し込みの送り元の IP）・`replaced_key_thumbprint`（入れ替える前の鍵。入れ替えたときだけ） |
+| `apps:reject_registration` | 管理者が、アプリの承認の申し込みを断った | 管理者 | `not_allowed` | `key_thumbprint`・`from` |
+| `apps:withdraw_approval` | 管理者がアプリの承認を外した。鍵も消す | 管理者 | `not_allowed` | `key_thumbprint`（消した鍵） |
+| `apps:read_registration` | 管理者でない人が、承認の申し込みを読もうとした（断ったときだけ残す） | 本人 | `not_allowed` | |
 | `apps:read` | 持ち主でない人が、アプリを見ようとした（断ったときだけ残す。見たことは残さない） | 本人 | `not_allowed` | |
 
 - アプリの操作では、権限がアプリの持ち主で決まるので、アプリがあるかを先に確かめる（ないアプリは、権限がなくても 404 で、記録しない）。

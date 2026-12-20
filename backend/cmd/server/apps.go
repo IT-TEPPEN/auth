@@ -27,3 +27,14 @@ func newGrantsUsecases(grants *clientinfra.PostgresGrantRepository, apis *client
 		RevokeGrantUsecase:     clientapp.NewRevokeGrantUsecase(clientapp.RevokeGrantDeps{GrantRepository: grants, APIRepository: apis, AppRepository: apps}),
 	}
 }
+
+func newRegistrationsUsecases(apps *clientinfra.PostgresAppRepository, assertions clientapp.ClientAssertionPort) clienthttp.RegistrationsUsecases {
+	return clienthttp.RegistrationsUsecases{
+		RegisterKeyUsecase:        clientapp.NewRegisterKeyUsecase(clientapp.RegisterKeyDeps{AppRepository: apps, ClientAssertionPort: assertions}),
+		PollRegistrationUsecase:   clientapp.NewPollRegistrationUsecase(clientapp.PollRegistrationDeps{AppRepository: apps, ClientAssertionPort: assertions}),
+		GetRegistrationUsecase:    clientapp.NewGetRegistrationUsecase(clientapp.GetRegistrationDeps{AppRepository: apps}),
+		ApproveAppUsecase:         clientapp.NewApproveAppUsecase(clientapp.ApproveAppDeps{AppRepository: apps}),
+		RejectRegistrationUsecase: clientapp.NewRejectRegistrationUsecase(clientapp.RejectRegistrationDeps{AppRepository: apps}),
+		WithdrawApprovalUsecase:   clientapp.NewWithdrawApprovalUsecase(clientapp.WithdrawApprovalDeps{AppRepository: apps}),
+	}
+}
