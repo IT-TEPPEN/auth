@@ -208,6 +208,7 @@ SSO の設定・システムユーザー・API を誰が登録・承認するか
 | 既知の脆弱性がない | CI の `govulncheck`（すでに必須）。修正版が出ないまま残る脆弱性があれば、やめる理由になる |
 | 保守されている | 安定版（タグ付き）で、半年以内にリリースがある。使っている Go の版に対応している（README の対応表に今の Go の版がない間は、CI の組み立てとテストで確かめる） |
 | ライセンス | 商用で使える（Apache-2.0・MIT など） |
+| http でも動かせる | http で動かしている社内の環境のため、localhost に限らず、設定で http を許せる（`APP_ENV=development` か `ALLOW_HTTP_URLS=true` のとき。ADR-025 の 2）。`zitadel/oidc` は `WithAllowInsecure` で許す。public のアプリの http の戻り先は、同じ設定のときだけ許す（B2） |
 
 ### 6. 版の進め方
 
