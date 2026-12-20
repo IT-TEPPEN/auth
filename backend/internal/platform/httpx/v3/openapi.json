@@ -1298,7 +1298,7 @@
       },
       "SecretKind": {
         "type": "string",
-        "enum": ["generic", "db:postgres"],
+        "enum": ["generic", "db:postgres", "gitlab:project_token"],
         "description": "種類。種類が欄を決める。種類ごとの欄は GET /api/v3/secret-kinds が返す"
       },
       "SecretKindList": {
@@ -1315,7 +1315,7 @@
           "description": {"type": "string"},
           "fields": {
             "type": ["object", "null"],
-            "description": "種類が持つ欄。この欄がすべて要り、ほかの欄は受け付けない。null なら欄は自由（generic）",
+            "description": "種類が持つ欄。required の欄は空にできず、ほかの欄は受け付けない。null なら欄は自由（generic）",
             "required": ["attributes", "secrets"],
             "properties": {
               "attributes": {"type": "array", "items": {"$ref": "#/components/schemas/SecretKindField"}},
@@ -1326,13 +1326,15 @@
       },
       "SecretKindField": {
         "type": "object",
-        "required": ["name", "label", "format", "initial", "options"],
+        "required": ["name", "label", "required", "format", "initial", "options", "multiple"],
         "properties": {
           "name": {"type": "string", "description": "欄の名前（attributes・secrets のキー）"},
           "label": {"type": "string", "description": "人に見せる名前"},
-          "format": {"type": "string", "enum": ["text", "port"], "description": "値の書き方。text：空でない文字列。port：1〜65535 の 10 進数（符号と先頭の 0 なし）"},
+          "required": {"type": "boolean", "description": "false なら、送らなくてもよい"},
+          "format": {"type": "string", "enum": ["text", "port", "positive_integer", "url"], "description": "値の書き方。text：空でない文字列。port：1〜65535 の 10 進数。positive_integer：1 以上の 10 進数。10 進数は符号と先頭の 0 なし。url：http か https で、ホストがある URL。ポートとパスは付けてよく、ユーザー名・? 以下・# 以下は付けない"},
           "initial": {"type": ["string", "null"], "description": "入力の初めの値。勧める値。なければ null"},
-          "options": {"type": ["array", "null"], "items": {"type": "string"}, "description": "選べる値。この中のどれかでなければ 400。null なら選択肢なし"}
+          "options": {"type": ["array", "null"], "items": {"type": "string"}, "description": "選べる値。この中のどれかでなければ 400。null なら選択肢なし"},
+          "multiple": {"type": "boolean", "description": "true なら、options から 1 つ以上を , で区切って並べる（前後の空白は除く）。重なりは 400。options の順に並べ直して預かる"}
         }
       },
       "Secret": {

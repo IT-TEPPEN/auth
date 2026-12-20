@@ -122,12 +122,16 @@ export function F_Secrets_KindFields(props: {
       <p className="text-xs text-slate-500">{props.note}</p>
       {props.fields.map((f) => (
         <div key={f.name} className="flex flex-col gap-1">
-          <div className="flex items-center gap-3">
+          <div className={`flex gap-3 ${f.multiple ? "items-start" : "items-center"}`}>
             <span aria-hidden className="w-28 shrink-0">
               {f.label}
+              {!f.required && <span className="text-xs text-slate-500">（任意）</span>}
             </span>
-            {f.options ? (
+            {f.multiple && f.options ? (
+              <F_Secrets_Choices label={f.label} options={f.options} value={values[f.name]} onChange={(value) => set(f.name, value)} />
+            ) : f.options ? (
               <select aria-label={f.label} className={`${field} min-w-0 flex-1`} value={values[f.name]} onChange={(e) => set(f.name, e.target.value)}>
+                {values[f.name] === "" && <option value="">選んでください</option>}
                 {f.options.map((o) => (
                   <option key={o} value={o}>
                     {o}
@@ -138,18 +142,37 @@ export function F_Secrets_KindFields(props: {
               <input
                 aria-label={f.label}
                 className={`${field} min-w-0 flex-1`}
-                type={secret ? "password" : "text"}
-                inputMode={f.format === "port" ? "numeric" : undefined}
+                type={secret ? "password" : f.format === "url" ? "url" : "text"}
+                inputMode={f.format === "port" || f.format === "positive_integer" ? "numeric" : undefined}
                 autoComplete={secret ? "new-password" : "off"}
                 value={values[f.name]}
                 onChange={(e) => set(f.name, e.target.value)}
               />
             )}
           </div>
+          {f.format === "url" && values[f.name].startsWith("http://") && (
+            <span className="text-xs text-amber-700">暗号化されない接続です。トークンが通り道で読まれるおそれがあります。</span>
+          )}
           {errors[`${list}.${f.name}`] && <span className="text-xs text-red-600">{errors[`${list}.${f.name}`]}</span>}
         </div>
       ))}
       {errors[list] && <span className="text-xs text-red-600">{errors[list]}</span>}
     </fieldset>
+  );
+}
+
+// Some of the options, kept as the API takes them: separated by commas, in the order of the options.
+function F_Secrets_Choices(props: { label: string; options: string[]; value: string; onChange: (value: string) => void }) {
+  const chosen = props.value.split(",").filter((o) => o !== "");
+  const toggle = (option: string, on: boolean) => props.onChange(props.options.filter((o) => (o === option ? on : chosen.includes(o))).join(","));
+  return (
+    <div role="group" aria-label={props.label} className="flex min-w-0 flex-1 flex-wrap gap-x-4 gap-y-1">
+      {props.options.map((o) => (
+        <label key={o} className="flex items-center gap-1 font-mono text-xs">
+          <input type="checkbox" checked={chosen.includes(o)} onChange={(e) => toggle(o, e.target.checked)} />
+          {o}
+        </label>
+      ))}
+    </div>
   );
 }

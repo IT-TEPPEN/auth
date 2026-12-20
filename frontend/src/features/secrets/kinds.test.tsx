@@ -52,4 +52,29 @@ describe("kinds of secret items", () => {
     const value = await screen.findByRole("region", { name: "秘密の値" });
     await waitFor(() => expect(within(value).getByText("2")).toBeTruthy());
   });
+
+  it("registers a GitLab token with its scopes, and warns of an http URL", async () => {
+    const user = userEvent.setup();
+    renderApp("/groups/group-mockSales01/secrets/new", "user");
+
+    const form = await screen.findByRole("form", { name: "秘密の項目の登録" });
+    await user.click(within(form).getByLabelText(/^GitLab のプロジェクトアクセストークン/));
+    await user.type(within(form).getByLabelText(/^名前/), "CI のトークン");
+    await user.type(within(form).getByLabelText("GitLab の URL"), "http://gitlab.internal");
+    expect(within(form).getByText(/暗号化されない接続です/)).toBeTruthy();
+    await user.type(within(form).getByLabelText("プロジェクト ID"), "1234");
+    const scopes = within(form).getByRole("group", { name: "範囲" });
+    await user.click(within(scopes).getByLabelText("self_rotate"));
+    await user.click(within(scopes).getByLabelText("read_repository"));
+    await user.selectOptions(within(form).getByLabelText("役割"), "Developer");
+    await user.type(within(form).getByLabelText("トークン"), "glpat-xxxx");
+    await user.click(within(form).getByRole("button", { name: "登録する" }));
+
+    expect(await screen.findByRole("heading", { name: "CI のトークン" })).toBeTruthy();
+    const attributes = screen.getByRole("region", { name: "属性" });
+    expect(within(attributes).getByText("read_repository,self_rotate")).toBeTruthy();
+    // The path was left out.
+    expect(within(attributes).queryByText("project_path")).toBeNull();
+    expect(screen.queryByText("glpat-xxxx")).toBeNull();
+  });
 });

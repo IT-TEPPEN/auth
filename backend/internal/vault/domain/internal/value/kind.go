@@ -3,9 +3,11 @@ package value
 import (
 	"errors"
 	"maps"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 )
 
 var ErrUnknownItemKind = errors.New("知らない種類です")
@@ -15,8 +17,9 @@ var ErrUnknownItemKind = errors.New("知らない種類です")
 type ItemKind struct{ value string }
 
 var (
-	ItemKindGeneric  = ItemKind{value: "generic"}
-	ItemKindPostgres = ItemKind{value: "db:postgres"}
+	ItemKindGeneric     = ItemKind{value: "generic"}
+	ItemKindPostgres    = ItemKind{value: "db:postgres"}
+	ItemKindGitLabToken = ItemKind{value: "gitlab:project_token"}
 )
 
 // FieldFormat is how a value of a field is written, besides being one of its options.
@@ -26,41 +29,79 @@ var (
 	FieldFormatText = FieldFormat{value: "text"}
 	// FieldFormatPort: a TCP port, 1 to 65535, in decimal without a sign or leading zero.
 	FieldFormatPort = FieldFormat{value: "port"}
+	// FieldFormatPositiveInteger: in decimal without a sign or leading zero.
+	FieldFormatPositiveInteger = FieldFormat{value: "positive_integer"}
+	// FieldFormatURL: an http or https URL with a host, maybe a port and a path; no user, query or
+	// fragment.
+	FieldFormatURL = FieldFormat{value: "url"}
 )
 
 func (f FieldFormat) String() string { return f.value }
 
-// KindField is a field a kind requires. Its checks are its format and its options; the label, the
-// description and the initial value are for people entering it.
+// KindField is a field of a kind. Its checks are whether it is required, its format and its
+// options; the label and the initial value are for people entering it.
 type KindField struct {
-	name    string
-	label   string
-	initial string
-	options []string
-	format  FieldFormat
+	name     string
+	label    string
+	optional bool
+	initial  string
+	options  []string
+	// multiple: the value is some of the options, separated by commas.
+	multiple bool
+	format   FieldFormat
 }
 
 func (f KindField) Name() string        { return f.name }
 func (f KindField) Label() string       { return f.label }
+func (f KindField) Required() bool      { return !f.optional }
 func (f KindField) Initial() string     { return f.initial }
 func (f KindField) Options() []string   { return slices.Clone(f.options) }
+func (f KindField) Multiple() bool      { return f.multiple }
 func (f KindField) Format() FieldFormat { return f.format }
 
-var portNumber = regexp.MustCompile(`^[1-9][0-9]{0,4}$`)
+var decimal = regexp.MustCompile(`^[1-9][0-9]*$`)
 
-// check takes a value that is not empty.
-func (f KindField) check(s string) error {
+// canonical checks a value that is not empty. It returns the value to keep: for a multiple field,
+// the options chosen without spaces, in the order of the options.
+func (f KindField) canonical(s string) (string, error) {
+	if f.multiple {
+		return f.canonicalList(s)
+	}
 	switch {
 	case f.options != nil && !slices.Contains(f.options, s):
-		return &Violation{Kind: KindNotOneOf}
-	case f.format == FieldFormatPort && !portNumber.MatchString(s):
-		return &Violation{Kind: KindInvalidFormat}
-	case f.format == FieldFormatPort:
-		if n, _ := strconv.Atoi(s); n > 65535 {
-			return &Violation{Kind: KindInvalidFormat}
-		}
+		return "", &Violation{Kind: KindNotOneOf}
+	case f.format == FieldFormatPort && !isPort(s),
+		f.format == FieldFormatPositiveInteger && !decimal.MatchString(s),
+		f.format == FieldFormatURL && !isURL(s):
+		return "", &Violation{Kind: KindInvalidFormat}
 	}
-	return nil
+	return s, nil
+}
+
+func (f KindField) canonicalList(s string) (string, error) {
+	chosen := map[string]bool{}
+	for _, option := range strings.Split(s, ",") {
+		option = strings.TrimSpace(option)
+		switch {
+		case !slices.Contains(f.options, option):
+			return "", &Violation{Kind: KindNotOneOf}
+		case chosen[option]:
+			return "", &Violation{Kind: KindDuplicate}
+		}
+		chosen[option] = true
+	}
+	return strings.Join(slices.DeleteFunc(slices.Clone(f.options), func(o string) bool { return !chosen[o] }), ","), nil
+}
+
+func isPort(s string) bool {
+	n, err := strconv.Atoi(s)
+	return decimal.MatchString(s) && err == nil && n <= 65535
+}
+
+func isURL(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != "" && u.User == nil &&
+		!strings.ContainsAny(s, "?#")
 }
 
 func text(name, label string) KindField {
@@ -74,14 +115,14 @@ type kindDefinition struct {
 	fields *kindFields
 }
 
-// kindFields are the fields a kind requires, and the only ones it takes.
+// kindFields are the fields of a kind: those required must be there, and no other field is taken.
 type kindFields struct {
 	attributes []KindField
 	secrets    []KindField
 }
 
 // kindOrder is the order the kinds are offered in.
-var kindOrder = []ItemKind{ItemKindGeneric, ItemKindPostgres}
+var kindOrder = []ItemKind{ItemKindGeneric, ItemKindPostgres, ItemKindGitLabToken}
 
 var kinds = map[ItemKind]kindDefinition{
 	ItemKindGeneric: {label: "汎用", description: "欄を自由に決めます。ほかの種類に当てはまらないもの。"},
@@ -99,6 +140,26 @@ var kinds = map[ItemKind]kindDefinition{
 					options: []string{"disable", "allow", "prefer", "require", "verify-ca", "verify-full"}},
 			},
 			secrets: []KindField{text("password", "パスワード")},
+		},
+	},
+	ItemKindGitLabToken: {
+		label:       "GitLab のプロジェクトアクセストークン",
+		description: "GitLab のプロジェクトに入るトークン。",
+		fields: &kindFields{
+			attributes: []KindField{
+				{name: "url", label: "GitLab の URL", format: FieldFormatURL},
+				// The id stays when the project is renamed or moved; the path is for people to read.
+				{name: "project_id", label: "プロジェクト ID", format: FieldFormatPositiveInteger},
+				{name: "project_path", label: "プロジェクトのパス", optional: true, format: FieldFormatText},
+				// The scopes and roles of GitLab 17.11's project access tokens.
+				{name: "scopes", label: "範囲", multiple: true, format: FieldFormatText, options: []string{
+					"api", "read_api", "read_registry", "write_registry", "read_repository", "write_repository",
+					"create_runner", "manage_runner", "ai_features", "k8s_proxy", "self_rotate",
+				}},
+				{name: "role", label: "役割", format: FieldFormatText,
+					options: []string{"Guest", "Planner", "Reporter", "Developer", "Maintainer", "Owner"}},
+			},
+			secrets: []KindField{text("token", "トークン")},
 		},
 	},
 }
@@ -137,38 +198,51 @@ func (k ItemKind) SecretFields() []KindField {
 	return nil
 }
 
-// CheckAttributes refuses attributes the kind lacks (an empty one too) or does not take, naming
-// them (attributes.port).
-func (k ItemKind) CheckAttributes(attributes Attributes) error {
+// ValidateAttributes refuses attributes the kind lacks (an empty one too) or does not take, naming
+// them (attributes.port). It returns them as they are kept: see KindField.canonical.
+func (k ItemKind) ValidateAttributes(attributes Attributes) (Attributes, error) {
 	if k.TakesAnyFields() {
-		return nil
+		return attributes, nil
 	}
-	return checkFields("attributes", k.AttributeFields(), attributes.Map())
+	kept, err := validateFields("attributes", k.AttributeFields(), attributes.Map())
+	if err != nil {
+		return Attributes{}, err
+	}
+	return Attributes{encoded: encode(kept)}, nil
 }
 
 // CheckSecrets refuses secret fields the kind lacks or does not take, naming them
-// (secrets.password) but never carrying the values.
+// (secrets.password) but never carrying the values. Secret fields are kept as they are given.
 func (k ItemKind) CheckSecrets(secrets SecretFields) error {
 	if k.TakesAnyFields() {
 		return nil
 	}
-	return checkFields("secrets", k.SecretFields(), secrets.Reveal())
+	_, err := validateFields("secrets", k.SecretFields(), secrets.Reveal())
+	return err
 }
 
-func checkFields(list string, fields []KindField, given map[string]string) error {
+func validateFields(list string, fields []KindField, given map[string]string) (map[string]string, error) {
 	var v Violations
+	kept := map[string]string{}
 	for _, field := range fields {
 		value := given[field.name]
 		if value == "" {
-			v.Add(list+"."+field.name, &Violation{Kind: KindTooShort, Min: 1})
+			if field.Required() {
+				v.Add(list+"."+field.name, &Violation{Kind: KindTooShort, Min: 1})
+			}
 			continue
 		}
-		v.Add(list+"."+field.name, field.check(value))
+		canonical, err := field.canonical(value)
+		v.Add(list+"."+field.name, err)
+		kept[field.name] = canonical
 	}
 	for _, name := range slices.Sorted(maps.Keys(given)) {
 		if !slices.ContainsFunc(fields, func(f KindField) bool { return f.name == name }) {
 			v.Add(list+"."+name, &Violation{Kind: KindNotOneOf})
 		}
 	}
-	return v.Err()
+	if err := v.Err(); err != nil {
+		return nil, err
+	}
+	return kept, nil
 }

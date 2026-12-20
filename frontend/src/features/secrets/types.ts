@@ -39,10 +39,13 @@ export type TSecretKindInfo = {
 export type TSecretKindField = {
   name: string;
   label: string;
-  format: "text" | "port";
+  required: boolean;
+  format: "text" | "port" | "positive_integer" | "url";
   // The value to start with, the one recommended.
   initial: string | null;
   options: string[] | null;
+  // Some of the options, separated by commas.
+  multiple: boolean;
 };
 
 // The body of POST /api/v3/secrets.

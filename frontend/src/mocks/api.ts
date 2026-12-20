@@ -107,25 +107,50 @@ const fieldsErrors = (field: string, fields: Json, needsOne: boolean): InputErro
   return errors;
 };
 // The kinds as the API answers them; their fields are checked as the API checks them.
-type KindField = { name: string; format: string; options: string[] | null };
+type KindField = { name: string; required: boolean; format: string; options: string[] | null; multiple: boolean };
 const kindFields = (kind: string): { attributes: KindField[]; secrets: KindField[] } | null | undefined =>
   fixtures.secretKinds.items.find((k) => k.kind === kind)?.fields;
-const fieldValueError = (field: string, f: KindField, value: string): InputError | null => {
-  if (f.options && !f.options.includes(value)) return notOneOf(field);
-  if (f.format === "port" && !(/^[1-9][0-9]{0,4}$/.test(value) && Number(value) <= 65535)) {
-    return { field, code: "invalid_format", message: "形式が正しくありません。" };
-  }
-  return null;
+const decimal = /^[1-9][0-9]*$/;
+const formats: Record<string, (v: string) => boolean> = {
+  text: () => true,
+  port: (v) => decimal.test(v) && Number(v) <= 65535,
+  positive_integer: (v) => decimal.test(v),
+  url: (v) => /^https?:\/\/[^/?#@]+(\/[^?#]*)?$/.test(v),
 };
-const kindListErrors = (list: string, fields: KindField[], given: Json): InputError[] => {
+// The value to keep, or the error; the options of a multiple field are kept in their order.
+const fieldValue = (field: string, f: KindField, value: string): string | InputError => {
+  if (f.multiple && f.options) {
+    const chosen = value.split(",").map((o) => o.trim());
+    if (chosen.some((o) => !f.options!.includes(o))) return notOneOf(field);
+    if (new Set(chosen).size !== chosen.length) return { field, code: "duplicate", message: "同じ値が 2 回あります。" };
+    return f.options.filter((o) => chosen.includes(o)).join(",");
+  }
+  if (f.options && !f.options.includes(value)) return notOneOf(field);
+  if (!formats[f.format](value)) return { field, code: "invalid_format", message: "形式が正しくありません。" };
+  return value;
+};
+// The errors of a kind's fields, and the fields as they are kept.
+const kindList = (list: string, fields: KindField[], given: Json): { errors: InputError[]; kept: Record<string, string> } => {
   const errors: InputError[] = [];
+  const kept: Record<string, string> = {};
   for (const f of fields) {
     const value = String(given[f.name] ?? "");
-    const error = value === "" ? required(`${list}.${f.name}`) : fieldValueError(`${list}.${f.name}`, f, value);
-    if (error) errors.push(error);
+    if (value === "") {
+      if (f.required) errors.push(required(`${list}.${f.name}`));
+      continue;
+    }
+    const answer = fieldValue(`${list}.${f.name}`, f, value);
+    if (typeof answer === "string") kept[f.name] = answer;
+    else errors.push(answer);
   }
   errors.push(...Object.keys(given).filter((n) => !fields.some((f) => f.name === n)).map((n) => notOneOf(`${list}.${n}`)));
-  return errors;
+  return { errors, kept };
+};
+const kindListErrors = (list: string, fields: KindField[], given: Json): InputError[] => kindList(list, fields, given).errors;
+// The attributes as the API keeps them.
+const keptAttributes = (kind: string, attributes: Record<string, string>): Record<string, string> => {
+  const fields = kindFields(kind);
+  return fields ? kindList("attributes", fields.attributes, attributes).kept : attributes;
 };
 const kindSecretsErrors = (kind: string, secrets: Json): InputError[] => {
   const fields = kindFields(kind);
@@ -840,7 +865,7 @@ export class MockApi {
         }
         if (expired(body.expires_at)) return problem(422, "USE006", "期限の過ぎた秘密は預けられません。");
         const s: Secret = { id: `secret-mock${++this.nextId}`, group_id: groupId, kind: String(body.kind), name: String(body.name),
-          tags: (body.tags ?? []) as string[], usage: String(body.usage), attributes: (body.attributes ?? {}) as Record<string, string>,
+          tags: (body.tags ?? []) as string[], usage: String(body.usage), attributes: keptAttributes(String(body.kind), (body.attributes ?? {}) as Record<string, string>),
           status: "active", version: 1, expires_at: (body.expires_at ?? null) as string | null, shares: [], created_at: now(), updated_at: now() };
         fx.secrets.items.push(s);
         return { ...ok(s, 201), headers: { Location: `/api/v3/secrets/${s.id}` } };
