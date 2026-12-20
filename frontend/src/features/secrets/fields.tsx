@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { field, TFieldRow } from "./form-values";
+import { TKindField } from "./kinds";
 
 // The API names an error of a field after its name (secrets.token), and of the whole by the list's
 // name (secrets).
@@ -96,5 +97,56 @@ export function F_Secrets_ExpiresAt(props: { note: string; value: string; onChan
       <input className={`${field} block`} type="datetime-local" value={props.value} onChange={(e) => props.onChange(e.target.value)} />
       {props.error && <span className="block text-xs text-red-600">{props.error}</span>}
     </label>
+  );
+}
+
+// The fixed fields of a kind, each with its label; the API names an error after the field (attributes.port).
+export function F_Secrets_KindFields(props: {
+  list: "attributes" | "secrets";
+  legend: string;
+  note: string;
+  fields: TKindField[];
+  values: Record<string, string>;
+  onChange: (values: Record<string, string>) => void;
+  errors: Record<string, string>;
+}) {
+  const { list, values, errors } = props;
+  const secret = list === "secrets";
+  const set = (name: string, value: string) => props.onChange({ ...values, [name]: value });
+
+  return (
+    <fieldset className="flex flex-col gap-2 text-sm">
+      <legend className="mb-1 font-medium">{props.legend}</legend>
+      <p className="text-xs text-slate-500">{props.note}</p>
+      {props.fields.map((f) => (
+        <div key={f.name} className="flex flex-col gap-1">
+          <div className="flex items-center gap-3">
+            <span aria-hidden className="w-28 shrink-0">
+              {f.label}
+            </span>
+            {f.options ? (
+              <select aria-label={f.label} className={`${field} min-w-0 flex-1`} value={values[f.name] ?? ""} onChange={(e) => set(f.name, e.target.value)}>
+                {f.options.map((o) => (
+                  <option key={o} value={o}>
+                    {o}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                aria-label={f.label}
+                className={`${field} min-w-0 flex-1`}
+                type={secret ? "password" : "text"}
+                autoComplete={secret ? "new-password" : "off"}
+                value={values[f.name] ?? ""}
+                onChange={(e) => set(f.name, e.target.value)}
+              />
+            )}
+          </div>
+          {errors[`${list}.${f.name}`] && <span className="text-xs text-red-600">{errors[`${list}.${f.name}`]}</span>}
+        </div>
+      ))}
+      {errors[list] && <span className="text-xs text-red-600">{errors[list]}</span>}
+    </fieldset>
   );
 }

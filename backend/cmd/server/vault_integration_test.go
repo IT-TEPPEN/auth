@@ -159,6 +159,37 @@ func TestManagingSecretItems(t *testing.T) {
 	expect(member, "POST", path+"/versions", map[string]any{"secrets": map[string]string{"password": "x"}}, nil, http.StatusNotFound, "USE001")
 }
 
+// A db:postgres item has the fields of its kind, when it is registered and when its secret is
+// replaced; it comes back as a db:postgres item.
+func TestPostgresItemsKeepTheirFields(t *testing.T) {
+	t.Setenv("SECRETS_ENABLED", "true")
+	t.Setenv("LOCAL_KMS_KEY", testLocalKey)
+	_, newClient, expect := startApp(t)
+	manager, _ := signedUp(newClient, "manager@example.com", "A001")
+
+	var group, item struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal(manager.ok("POST", "/api/v3/groups", map[string]any{"name": "決済チーム"}, nil), &group)
+	attributes := map[string]string{"host": "db.internal", "port": "5432", "database": "app", "username": "app", "sslmode": "verify-full"}
+	postgres := map[string]any{
+		"group_id": group.ID, "kind": "db:postgres", "name": "本番 DB", "usage": "system",
+		"attributes": attributes, "secrets": map[string]string{"password": "first-password-0001"},
+	}
+	_ = json.Unmarshal(manager.ok("POST", "/api/v3/secrets", postgres, nil), &item)
+	path := "/api/v3/secrets/" + item.ID
+	expect(manager, "GET", path, nil, nil, http.StatusOK, `"kind":"db:postgres"`)
+
+	attributes["port"] = "65536"
+	postgres["name"], postgres["secrets"] = "別の DB", map[string]string{"token": "x"}
+	expect(manager, "POST", "/api/v3/secrets", postgres, nil, http.StatusBadRequest, `"field":"attributes.port","code":"invalid_format"`)
+	expect(manager, "POST", "/api/v3/secrets", postgres, nil, http.StatusBadRequest, `"field":"secrets.password","code":"too_short"`)
+	expect(manager, "POST", path+"/versions", map[string]any{"secrets": map[string]string{"token": "x"}}, nil,
+		http.StatusBadRequest, `"field":"secrets.token","code":"not_one_of"`)
+	expect(manager, "POST", path+"/versions", map[string]any{"secrets": map[string]string{"password": "second-password-0002"}}, nil,
+		http.StatusOK, `"version":2`)
+}
+
 // Forcing out a group's only manager suspends its items, in the same request; a group that owns items
 // is not deleted (ADR-016 §4).
 func TestGroupsLeftWithoutAManagerKeepTheirItemsSuspended(t *testing.T) {

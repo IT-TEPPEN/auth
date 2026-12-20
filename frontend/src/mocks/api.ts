@@ -101,9 +101,44 @@ const fieldsErrors = (field: string, fields: Json, needsOne: boolean): InputErro
   }
   return errors;
 };
+// The fixed fields of a kind, each with its check; generic has none and takes any.
+const postgresAttributes: Record<string, (v: string) => boolean> = {
+  host: (v) => v !== "",
+  port: (v) => /^[1-9][0-9]{0,4}$/.test(v) && Number(v) <= 65535,
+  database: (v) => v !== "",
+  username: (v) => v !== "",
+  sslmode: (v) => ["disable", "allow", "prefer", "require", "verify-ca", "verify-full"].includes(v),
+};
+const kinds: Record<string, { attributes: Record<string, (v: string) => boolean>; secrets: string[] } | null> = {
+  generic: null,
+  "db:postgres": { attributes: postgresAttributes, secrets: ["password"] },
+};
+const kindSecretsErrors = (kind: string, secrets: Json): InputError[] => {
+  const fixed = kinds[kind];
+  if (!fixed) return [];
+  return [
+    ...fixed.secrets.filter((n) => !(n in secrets)).map((n) => required(`secrets.${n}`)),
+    ...Object.keys(secrets).filter((n) => !fixed.secrets.includes(n)).map((n) => notOneOf(`secrets.${n}`)),
+  ];
+};
+const kindAttributesErrors = (kind: string, attributes: Json): InputError[] => {
+  const fixed = kinds[kind];
+  if (!fixed) return [];
+  const errors: InputError[] = [];
+  for (const [name, valid] of Object.entries(fixed.attributes)) {
+    const value = attributes[name];
+    if (value === undefined || value === "") errors.push(required(`attributes.${name}`));
+    else if (!valid(String(value))) {
+      errors.push(name === "sslmode" ? notOneOf(`attributes.${name}`) : { field: `attributes.${name}`, code: "invalid_format", message: "形式が正しくありません。" });
+    }
+  }
+  errors.push(...Object.keys(attributes).filter((n) => !(n in fixed.attributes)).map((n) => notOneOf(`attributes.${n}`)));
+  return errors;
+};
 const secretInputErrors = (body: Json): MockResponse | null => {
   const errors: InputError[] = [];
-  if (body.kind !== "generic") errors.push(notOneOf("kind"));
+  const kind = String(body.kind);
+  if (!(kind in kinds)) errors.push(notOneOf("kind"));
   const name = String(body.name ?? "");
   if (!name) errors.push(required("name"));
   else if ([...name].length > 100) errors.push(tooLong("name", 100));
@@ -117,6 +152,7 @@ const secretInputErrors = (body: Json): MockResponse | null => {
   if (!usages.includes(String(body.usage))) errors.push(notOneOf("usage"));
   errors.push(...fieldsErrors("attributes", (body.attributes ?? {}) as Json, false));
   errors.push(...fieldsErrors("secrets", (body.secrets ?? {}) as Json, true));
+  errors.push(...kindAttributesErrors(kind, (body.attributes ?? {}) as Json), ...kindSecretsErrors(kind, (body.secrets ?? {}) as Json));
   return inputProblem(errors);
 };
 const now = () => new Date().toISOString().replace(/\.\d+Z$/, "Z");
@@ -745,7 +781,7 @@ export class MockApi {
           return problem(409, "USE005", "グループに同じ名前の秘密の項目があります。");
         }
         if (expired(body.expires_at)) return problem(422, "USE006", "期限の過ぎた秘密は預けられません。");
-        const s: Secret = { id: `secret-mock${++this.nextId}`, group_id: groupId, kind: "generic", name: String(body.name),
+        const s: Secret = { id: `secret-mock${++this.nextId}`, group_id: groupId, kind: String(body.kind), name: String(body.name),
           tags: (body.tags ?? []) as string[], usage: String(body.usage), attributes: (body.attributes ?? {}) as Record<string, string>,
           status: "active", version: 1, expires_at: (body.expires_at ?? null) as string | null, shares: [], created_at: now(), updated_at: now() };
         fx.secrets.items.push(s);
@@ -754,6 +790,8 @@ export class MockApi {
       ["POST", /^\/api\/v3\/secrets\/([^/]+)\/versions$/, secrets(({ params: [id], body }) =>
         inputProblem(fieldsErrors("secrets", (body.secrets ?? {}) as Json, true)) ??
         changeSecret(id, byMembers, notAllowedToReplace, (s) => {
+          const bad = inputProblem(kindSecretsErrors(s.kind, (body.secrets ?? {}) as Json));
+          if (bad) return bad;
           if (expired(body.expires_at)) return problem(422, "USE006", "期限の過ぎた秘密は預けられません。");
           Object.assign(s, { version: s.version + 1, expires_at: body.expires_at ?? null, updated_at: now() });
           return null;

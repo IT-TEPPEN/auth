@@ -1172,6 +1172,11 @@
         "enum": ["mediated", "system", "shown"],
         "description": "使い方（ADR-016 の 5）。mediated：① 仲介（人は値を見ない）。system：② システムが取り出す。shown：③ メンバーに値を見せる"
       },
+      "SecretKind": {
+        "type": "string",
+        "enum": ["generic", "db:postgres"],
+        "description": "種類。種類が欄を決める。generic：欄は自由。db:postgres：attributes は host・port（1〜65535）・database・username・sslmode（disable・allow・prefer・require・verify-ca・verify-full）、secrets は password だけ。欠けた欄・ほかの欄は 400"
+      },
       "Secret": {
         "type": "object",
         "description": "項目の決まりは ADR-016 の 2。秘密の値と、秘密の欄の名前は含まない",
@@ -1179,7 +1184,7 @@
         "properties": {
           "id": {"type": "string"},
           "group_id": {"type": "string", "description": "持ち主のグループ"},
-          "kind": {"type": "string", "enum": ["generic"], "description": "種類。種類はあとで足す"},
+          "kind": {"$ref": "#/components/schemas/SecretKind"},
           "name": {"type": "string", "description": "グループの中で重ならない"},
           "tags": {"type": "array", "items": {"type": "string"}},
           "usage": {"$ref": "#/components/schemas/SecretUsage"},
@@ -1197,7 +1202,7 @@
         "required": ["group_id", "kind", "name", "usage", "secrets"],
         "properties": {
           "group_id": {"type": "string", "description": "持ち主のグループ。自分が入っているグループ"},
-          "kind": {"type": "string", "enum": ["generic"]},
+          "kind": {"$ref": "#/components/schemas/SecretKind"},
           "name": {"type": "string", "minLength": 1, "maxLength": 100},
           "tags": {"type": ["array", "null"], "maxItems": 10, "uniqueItems": true, "items": {"type": "string", "minLength": 1, "maxLength": 50}},
           "usage": {"$ref": "#/components/schemas/SecretUsage"},
@@ -1234,7 +1239,7 @@
         "properties": {
           "secrets": {
             "type": "object", "minProperties": 1, "maxProperties": 16,
-            "description": "新しい版の秘密の欄。丸ごと置き換える。決まりは NewSecret の secrets と同じ",
+            "description": "新しい版の秘密の欄。丸ごと置き換える。決まりは NewSecret の secrets と同じで、項目の種類の欄でなければ 400",
             "additionalProperties": {"type": "string", "minLength": 1}
           },
           "expires_at": {"type": ["string", "null"], "format": "date-time", "description": "新しい秘密が使えなくなる日時。送らなければ期限なし。過ぎた日時は 422"}

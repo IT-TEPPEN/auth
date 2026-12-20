@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -314,7 +315,9 @@ func TestSharesAreStoredWithTheItemAndGoWithIt(t *testing.T) {
 	}
 
 	usable, err := items.ListOwnedOrSharedWith(ctx, []domain.GroupID{groupB})
-	if err != nil || len(usable) != 2 || usable[0].ID() != shared.ID() || usable[1].ID() != owned.ID() {
+	// Both were created at the same time, so their order is that of their random ids.
+	if err != nil || len(usable) != 2 || !slices.ContainsFunc(usable, func(i *domain.Item) bool { return i.ID() == shared.ID() }) ||
+		!slices.ContainsFunc(usable, func(i *domain.Item) bool { return i.ID() == owned.ID() }) {
 		t.Errorf("ListOwnedOrSharedWith = %v, %v", usable, err)
 	}
 	if owns, err := items.ListOf(ctx, []domain.GroupID{groupB}); err != nil || len(owns) != 1 {
