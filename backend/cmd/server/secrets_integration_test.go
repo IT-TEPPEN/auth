@@ -113,6 +113,13 @@ type client struct {
 
 func (c *client) do(method, path string, body any, header map[string]string) (int, []byte) {
 	c.t.Helper()
+	status, _, out := c.send(method, path, body, header)
+	return status, out
+}
+
+// send is do that also answers the response's header.
+func (c *client) send(method, path string, body any, header map[string]string) (int, http.Header, []byte) {
+	c.t.Helper()
 	var r io.Reader
 	if body != nil {
 		b, _ := json.Marshal(body)
@@ -133,7 +140,7 @@ func (c *client) do(method, path string, body any, header map[string]string) (in
 		c.secrets.add(ck.Value)
 	}
 	c.secrets.addFromJSON(out)
-	return res.StatusCode, out
+	return res.StatusCode, res.Header, out
 }
 
 // ok fails the test unless the call succeeds, so that every flow really runs.
@@ -146,8 +153,8 @@ func (c *client) ok(method, path string, body any, header map[string]string) []b
 	return out
 }
 
-// TestSecretsStayOutOfLogs goes through every flow that handles a password, a code, a token or
-// an access key, including failures, and checks that none of them appears in the log (ADR-012).
+// TestSecretsStayOutOfLogs goes through every flow that handles a password, a code or a token,
+// including failures, and checks that none of them appears in the log (ADR-012).
 func TestSecretsStayOutOfLogs(t *testing.T) {
 	var logs bytes.Buffer
 	saved := slog.Default()
@@ -231,26 +238,6 @@ func TestSecretsStayOutOfLogs(t *testing.T) {
 	anon.do("POST", "/api/tokens/refresh", map[string]any{"usecase": "app1"}, map[string]string{"Authorization": "Bearer " + app.RefreshToken + "x"})
 	anon.ok("POST", "/api/tokens/refresh", map[string]any{"usecase": "app1"}, map[string]string{"Authorization": "Bearer " + app.RefreshToken})
 
-	// A system user's access key, its tokens and a temporary token.
-	var su struct {
-		ID any `json:"id"`
-	}
-	_ = json.Unmarshal(admin.ok("POST", "/api/v2/system-users", map[string]any{"username": "svc", "application_urls": []string{"https://app1.example.com"}}, nil), &su)
-	var key struct {
-		AccessKey string `json:"access_key"`
-	}
-	_ = json.Unmarshal(admin.ok("POST", fmt.Sprintf("/api/v2/system-users/%v/access-keys", su.ID), map[string]any{"name": "k"}, nil), &key)
-	if key.AccessKey == "" {
-		t.Fatal("no access key issued")
-	}
-	anon.do("POST", "/api/v2/tokens", map[string]any{"grant_type": "access_key"}, map[string]string{"Authorization": "Basic " + key.AccessKey + "x"})
-	var sys struct {
-		RefreshToken string `json:"refresh_token"`
-	}
-	_ = json.Unmarshal(anon.ok("POST", "/api/v2/tokens", map[string]any{"grant_type": "access_key"}, map[string]string{"Authorization": "Basic " + key.AccessKey}), &sys)
-	anon.ok("POST", "/api/v2/tokens", map[string]any{"grant_type": "refresh_token"}, map[string]string{"Authorization": "Bearer " + sys.RefreshToken})
-	anon.ok("POST", "/api/v2/temporary-tokens", nil, map[string]string{"Authorization": "Basic " + key.AccessKey})
-
 	// An app asks for the approval, signed by its key, and polls with the device_code (ADR-026 §8).
 	var made struct {
 		ID string `json:"id"`
@@ -299,7 +286,6 @@ func TestSecretsStayOutOfLogs(t *testing.T) {
 		"users:verify_email failure code_mismatch", "users:verify_email success",
 		"users:change_password failure incorrect_password", "users:change_password success",
 		"users:request_password_reset success", "users:open_password_link success", "users:set_password success",
-		"system_users:create success", "access_keys:create success",
 		"apps:create success", "apps:approve success",
 		"auth:sign_out success",
 	}

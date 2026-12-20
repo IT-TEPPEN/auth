@@ -19,7 +19,7 @@ import (
 //
 // The user stops managing system users and leaves every group. Deleting the only active manager of
 // system users or of groups is refused with *LeavesUnmanagedError, unless Force: then those system
-// users are deleted too, with their access keys (ADR-013 6), and the groups stay without a manager for
+// users are deleted too (ADR-013 6), and the groups stay without a manager for
 // an admin to give them one (ADR-022 §3).
 type DeleteUserUsecase struct{ deps DeleteUserDeps }
 

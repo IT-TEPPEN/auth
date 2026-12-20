@@ -14,7 +14,7 @@ import (
 // user off the managers of every system user (not deleted) it manages (ADR-013 6). Each removal is
 // recorded as system_users:remove_manager. It does not check that an active manager is left: the
 // caller has first deleted the system users the user alone managed
-// (ListSolelyManagedSystemUsersUsecase, DeleteSystemUserWithAccessKeysUsecase).
+// (ListSolelyManagedSystemUsersUsecase, DeleteSystemUserUsecase).
 type RemoveManagerFromAllSystemUsersUsecase struct {
 	deps RemoveManagerFromAllSystemUsersDeps
 }

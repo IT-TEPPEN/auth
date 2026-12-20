@@ -10,8 +10,8 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/systemuser/domain"
 )
 
-// DeleteSystemUserUsecase: an admin or a manager deletes a system user (DELETE /api/v2/system-users/{id}).
-// A system user that still has access keys is refused (domain.ErrHasAccessKeys).
+// DeleteSystemUserUsecase: an admin or a manager deletes a system user (DELETE /api/v3/system-users/{id}).
+// The account context deletes the system users that a user it deletes alone managed (ADR-013 6).
 type DeleteSystemUserUsecase struct{ deps DeleteSystemUserDeps }
 
 type DeleteSystemUserDeps struct {

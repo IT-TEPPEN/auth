@@ -8,13 +8,13 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/IT-TEPPEN/auth/internal/systemuser/app"
 	"github.com/IT-TEPPEN/auth/internal/systemuser/domain"
 )
 
-// A manager or an admin stops a system user and starts it again (ADR-013). Tokens are refused in the
-// session context, which reads the state.
+// The account context stops a system user and starts it again, whatever its version (ADR-013 6).
 func TestSetActive(t *testing.T) {
 	ctx := context.Background()
 	usecases, _, log := newUsecasesAndLog(t)
@@ -68,12 +68,16 @@ func names(users []*domain.SystemUser) []string {
 // SolelyManaged finds the system users that would have no active manager without the account (ADR-013 6).
 func TestSolelyManaged(t *testing.T) {
 	ctx := context.Background()
-	usecases, _, _, accountStatus := newUsecasesWithAccounts(t)
-	create(t, usecases, "alone")
-	shared := create(t, usecases, "shared")
-	withInactive := create(t, usecases, "with-inactive")
-	stopped := create(t, usecases, "stopped")
-	deleted := create(t, usecases, "deleted")
+	usecases, c, _, accountStatus := newUsecasesWithAccounts(t)
+	later := func(name string) *domain.SystemUser {
+		c.Add(time.Second)
+		return create(t, usecases, name)
+	}
+	later("alone")
+	shared := later("shared")
+	withInactive := later("with-inactive")
+	stopped := later("stopped")
+	deleted := later("deleted")
 	if _, err := usecases.AddManagerUsecase.Run(ctx, app.AddManagerInput{Actor: owner, SystemUserID: shared.ID().String(), AccountID: other.AccountID()}); err != nil {
 		t.Fatal(err)
 	}
@@ -93,10 +97,8 @@ func TestSolelyManaged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Ordered by ID, which is random; compare as sets.
 	solely := names(listed.SystemUsers)
-	slices.Sort(solely)
-	if !slices.Equal(solely, []string{"alone", "stopped", "with-inactive"}) {
+	if !slices.Equal(solely, []string{"alone", "with-inactive", "stopped"}) {
 		t.Errorf("solely managed by 7 = %v", solely)
 	}
 	if listed, err := usecases.ListSolelyManagedSystemUsersUsecase.Run(ctx, app.ListSolelyManagedSystemUsersInput{AccountID: other.AccountID()}); err != nil || len(listed.SystemUsers) != 0 {
@@ -106,40 +108,6 @@ func TestSolelyManaged(t *testing.T) {
 	accountStatus.deactivate(7)
 	if listed, err := usecases.ListSolelyManagedSystemUsersUsecase.Run(ctx, app.ListSolelyManagedSystemUsersInput{AccountID: owner.AccountID()}); err != nil || len(listed.SystemUsers) != 3 {
 		t.Errorf("after 7 is deactivated = %v, %v", names(listed.SystemUsers), err)
-	}
-}
-
-// Deleting a user who alone managed a system user deletes it with its keys (ADR-013 6).
-func TestDeleteWithAccessKeys(t *testing.T) {
-	ctx := context.Background()
-	usecases, _, log := newUsecasesAndLog(t)
-	id := create(t, usecases, "batch").ID().String()
-	issued, err := usecases.IssueAccessKeyUsecase.Run(ctx, app.IssueAccessKeyInput{Actor: owner, SystemUserID: id, Name: ptr("key")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := usecases.DeleteSystemUserUsecase.Run(ctx, app.DeleteSystemUserInput{Actor: owner, SystemUserID: id}); !errors.Is(err, domain.ErrHasAccessKeys) {
-		t.Fatalf("the API's delete still refuses: %v", err)
-	}
-	if err := usecases.DeleteSystemUserWithAccessKeysUsecase.Run(ctx, app.DeleteSystemUserWithAccessKeysInput{Actor: other, SystemUserID: id}); !errors.Is(err, app.ErrNotAllowedDelete) {
-		t.Errorf("not a manager: %v", err)
-	}
-	if err := usecases.DeleteSystemUserWithAccessKeysUsecase.Run(ctx, app.DeleteSystemUserWithAccessKeysInput{Actor: admin, SystemUserID: id}); err != nil {
-		t.Fatal(err)
-	}
-	if err := usecases.DeleteSystemUserWithAccessKeysUsecase.Run(ctx, app.DeleteSystemUserWithAccessKeysInput{Actor: admin, SystemUserID: id}); !errors.Is(err, app.ErrNotFound) {
-		t.Errorf("twice: %v", err)
-	}
-	got, err := usecases.GetSystemUserUsecase.Run(ctx, app.GetSystemUserInput{SystemUserID: id})
-	if err != nil || !got.SystemUser.IsDeleted() || len(got.AccessKeys) != 0 {
-		t.Errorf("after: %v %v", got, err)
-	}
-	if _, err := usecases.AuthenticateAccessKeyUsecase.Run(ctx, app.AuthenticateAccessKeyInput{AccessKey: issued.Secret.Reveal()}); !errors.Is(err, domain.ErrInvalidAccessKey) {
-		t.Errorf("the removed key: %v", err)
-	}
-	events := log.Events()
-	if last := events[len(events)-1]; last.Action != "system_users:delete" || fmt.Sprint(last.Details) != "map[name:batch removed_access_keys:1]" {
-		t.Errorf("audit = %s %v", last.Action, last.Details)
 	}
 }
 

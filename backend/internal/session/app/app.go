@@ -19,7 +19,6 @@ type (
 	SubjectReaderPort            = port.SubjectReaderPort
 	SessionRow                   = port.SessionRow
 	SessionListingPort           = port.SessionListingPort
-	SystemUserDirectoryPort      = port.SystemUserDirectoryPort
 )
 
 // Use cases of the tokens and refresh sessions
@@ -29,7 +28,6 @@ type (
 	Principal       = usecase.Principal
 	Tokens          = usecase.Tokens
 	SessionView     = usecase.SessionView
-	SystemTokens    = usecase.SystemTokens
 
 	IssueTokensUsecase = usecase.IssueTokensUsecase
 	IssueTokensDeps    = usecase.IssueTokensDeps
@@ -77,21 +75,6 @@ type (
 	RemoveMySessionUsecase = usecase.RemoveMySessionUsecase
 	RemoveMySessionDeps    = usecase.RemoveMySessionDeps
 	RemoveMySessionInput   = usecase.RemoveMySessionInput
-
-	IssueSystemUserTokensUsecase = usecase.IssueSystemUserTokensUsecase
-	IssueSystemUserTokensDeps    = usecase.IssueSystemUserTokensDeps
-	IssueSystemUserTokensInput   = usecase.IssueSystemUserTokensInput
-	IssueSystemUserTokensOutput  = usecase.IssueSystemUserTokensOutput
-
-	RefreshSystemUserTokensUsecase = usecase.RefreshSystemUserTokensUsecase
-	RefreshSystemUserTokensDeps    = usecase.RefreshSystemUserTokensDeps
-	RefreshSystemUserTokensInput   = usecase.RefreshSystemUserTokensInput
-	RefreshSystemUserTokensOutput  = usecase.RefreshSystemUserTokensOutput
-
-	IssueTemporaryTokenUsecase = usecase.IssueTemporaryTokenUsecase
-	IssueTemporaryTokenDeps    = usecase.IssueTemporaryTokenDeps
-	IssueTemporaryTokenInput   = usecase.IssueTemporaryTokenInput
-	IssueTemporaryTokenOutput  = usecase.IssueTemporaryTokenOutput
 )
 
 func NewIssueTokensUsecase(deps IssueTokensDeps) *IssueTokensUsecase {
@@ -132,18 +115,6 @@ func NewListApplicationSessionsUsecase(deps ListApplicationSessionsDeps) *ListAp
 
 func NewRemoveMySessionUsecase(deps RemoveMySessionDeps) *RemoveMySessionUsecase {
 	return usecase.NewRemoveMySessionUsecase(deps)
-}
-
-func NewIssueSystemUserTokensUsecase(deps IssueSystemUserTokensDeps) *IssueSystemUserTokensUsecase {
-	return usecase.NewIssueSystemUserTokensUsecase(deps)
-}
-
-func NewRefreshSystemUserTokensUsecase(deps RefreshSystemUserTokensDeps) *RefreshSystemUserTokensUsecase {
-	return usecase.NewRefreshSystemUserTokensUsecase(deps)
-}
-
-func NewIssueTemporaryTokenUsecase(deps IssueTemporaryTokenDeps) *IssueTemporaryTokenUsecase {
-	return usecase.NewIssueTemporaryTokenUsecase(deps)
 }
 
 // Use cases of the signing keys: one type each (ADR-007).
@@ -206,11 +177,6 @@ var (
 	ErrNotAllowedListSigningKeys   = usecase.ErrNotAllowedListSigningKeys
 	ErrNotAllowedRevokeSigningKey  = usecase.ErrNotAllowedRevokeSigningKey
 	ErrNotAllowedRotateSigningKeys = usecase.ErrNotAllowedRotateSigningKeys
-
-	ErrInvalidAccessKey          = usecase.ErrInvalidAccessKey
-	ErrSystemUserNotFound        = usecase.ErrSystemUserNotFound
-	ErrInvalidSystemRefreshToken = usecase.ErrInvalidSystemRefreshToken
-	ErrSystemRefreshTokenExpired = usecase.ErrSystemRefreshTokenExpired
 )
 
 func AuditEventOf(event domain.Event) (audit.Event, error) { return usecase.AuditEventOf(event) }

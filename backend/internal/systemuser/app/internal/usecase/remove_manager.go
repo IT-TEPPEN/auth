@@ -12,7 +12,7 @@ import (
 )
 
 // RemoveManagerUsecase: an admin or a manager takes an account off the managers of a system user that
-// is not deleted (DELETE /api/v2/system-users/{id}/managers/{user_id}). Managers may remove
+// is not deleted (DELETE /api/v3/system-users/{id}/managers/{user_id}). Managers may remove
 // themselves. It refuses to leave the system user without a manager whose account is active (ADR-013).
 type RemoveManagerUsecase struct{ deps RemoveManagerDeps }
 
@@ -31,7 +31,6 @@ type RemoveManagerInput struct {
 
 type RemoveManagerOutput struct {
 	SystemUser *domain.SystemUser
-	AccessKeys []*domain.AccessKey // not expired
 }
 
 func NewRemoveManagerUsecase(deps RemoveManagerDeps) *RemoveManagerUsecase {
@@ -82,5 +81,5 @@ func (u *RemoveManagerUsecase) Run(ctx context.Context, input RemoveManagerInput
 	if err != nil {
 		return RemoveManagerOutput{}, err
 	}
-	return RemoveManagerOutput{SystemUser: systemUser, AccessKeys: systemUser.AccessKeys(u.deps.Now())}, nil
+	return RemoveManagerOutput{SystemUser: systemUser}, nil
 }

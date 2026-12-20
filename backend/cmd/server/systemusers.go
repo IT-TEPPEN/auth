@@ -5,12 +5,10 @@ import (
 	"errors"
 
 	accountapp "github.com/IT-TEPPEN/auth/internal/account/app"
+	clientapp "github.com/IT-TEPPEN/auth/internal/client/app"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal"
-	sessionapp "github.com/IT-TEPPEN/auth/internal/session/app"
-	sessiondomain "github.com/IT-TEPPEN/auth/internal/session/domain"
 	systemuserapp "github.com/IT-TEPPEN/auth/internal/systemuser/app"
-	systemuserdomain "github.com/IT-TEPPEN/auth/internal/systemuser/domain"
 	systemuserhttp "github.com/IT-TEPPEN/auth/internal/systemuser/httpapi"
 	systemuserinfra "github.com/IT-TEPPEN/auth/internal/systemuser/infra"
 )
@@ -20,115 +18,64 @@ import (
 type systemUserUsecases struct {
 	httpUsecases                           systemuserhttp.Usecases
 	listSolelyManagedSystemUsersUsecase    *systemuserapp.ListSolelyManagedSystemUsersUsecase
-	deleteSystemUserWithAccessKeysUsecase  *systemuserapp.DeleteSystemUserWithAccessKeysUsecase
+	setSystemUserActiveUsecase             *systemuserapp.SetSystemUserActiveUsecase
 	removeManagerFromAllSystemUsersUsecase *systemuserapp.RemoveManagerFromAllSystemUsersUsecase
-	authenticateAccessKeyUsecase           *systemuserapp.AuthenticateAccessKeyUsecase
 }
 
 func newSystemUserUsecases(db *database.DB, auditLog systemuserinfra.AuditLogWriter,
-	accountStatus systemuserapp.AccountStatusPort) systemUserUsecases {
+	accountStatus systemuserapp.AccountStatusPort, apps systemuserapp.AppPort) systemUserUsecases {
 	repository := systemuserinfra.NewPostgresSystemUserRepository(db, auditLog)
-	httpUsecases := systemuserhttp.Usecases{
-		ListSystemUsersUsecase: systemuserapp.NewListSystemUsersUsecase(systemuserapp.ListSystemUsersDeps{
-			SystemUserRepository: repository,
-		}),
-		GetSystemUserUsecase: systemuserapp.NewGetSystemUserUsecase(systemuserapp.GetSystemUserDeps{
-			SystemUserRepository: repository,
-		}),
-		CreateSystemUserUsecase: systemuserapp.NewCreateSystemUserUsecase(systemuserapp.CreateSystemUserDeps{
-			SystemUserRepository: repository,
-		}),
-		RenameSystemUserUsecase: systemuserapp.NewRenameSystemUserUsecase(systemuserapp.RenameSystemUserDeps{
-			SystemUserRepository: repository,
-		}),
-		AddApplicationURLsUsecase: systemuserapp.NewAddApplicationURLsUsecase(systemuserapp.AddApplicationURLsDeps{
-			SystemUserRepository: repository,
-		}),
-		RemoveApplicationURLsUsecase: systemuserapp.NewRemoveApplicationURLsUsecase(systemuserapp.RemoveApplicationURLsDeps{
-			SystemUserRepository: repository,
-		}),
-		DeleteSystemUserUsecase: systemuserapp.NewDeleteSystemUserUsecase(systemuserapp.DeleteSystemUserDeps{
-			SystemUserRepository: repository,
-		}),
-		SetSystemUserActiveUsecase: systemuserapp.NewSetSystemUserActiveUsecase(systemuserapp.SetSystemUserActiveDeps{
-			SystemUserRepository: repository,
-		}),
-		AddManagerUsecase: systemuserapp.NewAddManagerUsecase(systemuserapp.AddManagerDeps{
-			SystemUserRepository: repository, AccountStatusPort: accountStatus,
-		}),
-		RemoveManagerUsecase: systemuserapp.NewRemoveManagerUsecase(systemuserapp.RemoveManagerDeps{
-			SystemUserRepository: repository, AccountStatusPort: accountStatus,
-		}),
-		ListAccessKeysUsecase: systemuserapp.NewListAccessKeysUsecase(systemuserapp.ListAccessKeysDeps{SystemUserRepository: repository}),
-		GetAccessKeyUsecase:   systemuserapp.NewGetAccessKeyUsecase(systemuserapp.GetAccessKeyDeps{SystemUserRepository: repository}),
-		IssueAccessKeyUsecase: systemuserapp.NewIssueAccessKeyUsecase(systemuserapp.IssueAccessKeyDeps{
-			SystemUserRepository: repository,
-		}),
-		SetAccessKeyActiveUsecase: systemuserapp.NewSetAccessKeyActiveUsecase(systemuserapp.SetAccessKeyActiveDeps{
-			SystemUserRepository: repository,
-		}),
-		RemoveAccessKeyUsecase: systemuserapp.NewRemoveAccessKeyUsecase(systemuserapp.RemoveAccessKeyDeps{
-			SystemUserRepository: repository,
-		}),
-	}
 	return systemUserUsecases{
-		httpUsecases: httpUsecases,
+		httpUsecases: systemuserhttp.Usecases{
+			ListSystemUsersUsecase: systemuserapp.NewListSystemUsersUsecase(systemuserapp.ListSystemUsersDeps{
+				SystemUserRepository: repository,
+			}),
+			GetSystemUserUsecase: systemuserapp.NewGetSystemUserUsecase(systemuserapp.GetSystemUserDeps{
+				SystemUserRepository: repository,
+			}),
+			CreateSystemUserUsecase: systemuserapp.NewCreateSystemUserUsecase(systemuserapp.CreateSystemUserDeps{
+				SystemUserRepository: repository, AppPort: apps,
+			}),
+			ChangeSystemUserUsecase: systemuserapp.NewChangeSystemUserUsecase(systemuserapp.ChangeSystemUserDeps{
+				SystemUserRepository: repository,
+			}),
+			DeleteSystemUserUsecase: systemuserapp.NewDeleteSystemUserUsecase(systemuserapp.DeleteSystemUserDeps{
+				SystemUserRepository: repository,
+			}),
+			AddManagerUsecase: systemuserapp.NewAddManagerUsecase(systemuserapp.AddManagerDeps{
+				SystemUserRepository: repository, AccountStatusPort: accountStatus,
+			}),
+			RemoveManagerUsecase: systemuserapp.NewRemoveManagerUsecase(systemuserapp.RemoveManagerDeps{
+				SystemUserRepository: repository, AccountStatusPort: accountStatus,
+			}),
+		},
 		listSolelyManagedSystemUsersUsecase: systemuserapp.NewListSolelyManagedSystemUsersUsecase(systemuserapp.ListSolelyManagedSystemUsersDeps{
 			SystemUserRepository: repository, AccountStatusPort: accountStatus,
 		}),
-		deleteSystemUserWithAccessKeysUsecase: systemuserapp.NewDeleteSystemUserWithAccessKeysUsecase(systemuserapp.DeleteSystemUserWithAccessKeysDeps{
+		setSystemUserActiveUsecase: systemuserapp.NewSetSystemUserActiveUsecase(systemuserapp.SetSystemUserActiveDeps{
 			SystemUserRepository: repository,
 		}),
 		removeManagerFromAllSystemUsersUsecase: systemuserapp.NewRemoveManagerFromAllSystemUsersUsecase(systemuserapp.RemoveManagerFromAllSystemUsersDeps{
 			SystemUserRepository: repository,
 		}),
-		authenticateAccessKeyUsecase: systemuserapp.NewAuthenticateAccessKeyUsecase(systemuserapp.AuthenticateAccessKeyDeps{
-			SystemUserRepository: repository,
-		}),
 	}
 }
 
-// systemUserDirectory implements session's SystemUserDirectory port with the system user use cases.
-type systemUserDirectory struct {
-	authenticateAccessKeyUsecase *systemuserapp.AuthenticateAccessKeyUsecase
-	getSystemUserUsecase         *systemuserapp.GetSystemUserUsecase
+// appReader implements systemuser's AppPort with the client use cases.
+type appReader struct {
+	findAppUsecase *clientapp.FindAppUsecase
 }
 
-func (d systemUserDirectory) ByAccessKey(ctx context.Context, accessKey string) (*sessiondomain.SystemSubject, error) {
-	output, err := d.authenticateAccessKeyUsecase.Run(ctx, systemuserapp.AuthenticateAccessKeyInput{AccessKey: accessKey})
-	if errors.Is(err, systemuserdomain.ErrInvalidAccessKey) {
-		return nil, sessionapp.ErrInvalidAccessKey
+func (r appReader) Find(ctx context.Context, appID string) (systemuserapp.App, bool, error) {
+	output, err := r.findAppUsecase.Run(ctx, clientapp.FindAppInput{AppID: appID})
+	if err != nil || output.App == nil {
+		return systemuserapp.App{}, false, err
 	}
-	if err != nil {
-		return nil, err
+	owners := make([]int64, 0)
+	for _, owner := range output.App.Owners() {
+		owners = append(owners, owner.Int64())
 	}
-	return systemSubject(output.SystemUser)
-}
-
-func (d systemUserDirectory) ByID(ctx context.Context, id sessiondomain.SystemUserID) (*sessiondomain.SystemSubject, error) {
-	output, err := d.getSystemUserUsecase.Run(ctx, systemuserapp.GetSystemUserInput{SystemUserID: id.String()})
-	if errors.Is(err, systemuserapp.ErrNotFound) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return systemSubject(output.SystemUser)
-}
-
-func systemSubject(systemUser *systemuserdomain.SystemUser) (*sessiondomain.SystemSubject, error) {
-	id, err := sessiondomain.NewSystemUserID(systemUser.ID().String())
-	if err != nil {
-		return nil, err
-	}
-	urls := make([]string, 0)
-	for _, url := range systemUser.ApplicationURLs() {
-		urls = append(urls, url.String())
-	}
-	return &sessiondomain.SystemSubject{
-		ID: id, Name: systemUser.Name().String(), OwnerID: systemUser.Owner().Int64(),
-		Active: systemUser.IsActive(), Deleted: systemUser.IsDeleted(), ApplicationURLs: urls,
-	}, nil
+	return systemuserapp.App{Owners: owners, Approved: output.App.Approval() != nil}, true, nil
 }
 
 // managedSystemUsers implements account's SystemUsers port with the system user use cases.
@@ -136,7 +83,7 @@ func systemSubject(systemUser *systemuserdomain.SystemUser) (*sessiondomain.Syst
 type managedSystemUsers struct {
 	listSolelyManagedSystemUsersUsecase    *systemuserapp.ListSolelyManagedSystemUsersUsecase
 	setSystemUserActiveUsecase             *systemuserapp.SetSystemUserActiveUsecase
-	deleteSystemUserWithAccessKeysUsecase  *systemuserapp.DeleteSystemUserWithAccessKeysUsecase
+	deleteSystemUserUsecase                *systemuserapp.DeleteSystemUserUsecase
 	removeManagerFromAllSystemUsersUsecase *systemuserapp.RemoveManagerFromAllSystemUsersUsecase
 }
 
@@ -147,7 +94,7 @@ func (m *managedSystemUsers) SolelyManaged(ctx context.Context, accountID int64)
 	}
 	refs := make([]accountapp.SystemUserRef, len(output.SystemUsers))
 	for i, systemUser := range output.SystemUsers {
-		refs[i] = accountapp.SystemUserRef{ID: systemUser.ID().String(), Name: systemUser.Name().String(), Active: systemUser.IsActive()}
+		refs[i] = accountapp.SystemUserRef{ID: systemUser.ID().String(), AppID: systemUser.App().String(), Name: systemUser.Name().String(), Active: systemUser.IsActive()}
 	}
 	return refs, nil
 }
@@ -170,7 +117,7 @@ func (m *managedSystemUsers) Delete(ctx context.Context, actorID int64, id strin
 	if err != nil {
 		return err
 	}
-	return m.deleteSystemUserWithAccessKeysUsecase.Run(ctx, systemuserapp.DeleteSystemUserWithAccessKeysInput{
+	return m.deleteSystemUserUsecase.Run(ctx, systemuserapp.DeleteSystemUserInput{
 		Actor: admin, SystemUserID: id,
 	})
 }
