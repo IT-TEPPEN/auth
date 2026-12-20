@@ -190,3 +190,28 @@ func mustFail(t *testing.T, in ItemInput) error {
 	}
 	return err
 }
+
+func TestKindsListTheirFields(t *testing.T) {
+	kinds := ItemKinds()
+	if len(kinds) != 2 || kinds[0] != ItemKindGeneric || !kinds[0].TakesAnyFields() || kinds[0].AttributeFields() != nil {
+		t.Fatalf("kinds = %v", kinds)
+	}
+	var names []string
+	for _, f := range ItemKindPostgres.AttributeFields() {
+		names = append(names, f.Name()+"="+f.Initial()+":"+f.Format().String())
+	}
+	if got := strings.Join(names, " "); got != "host=:text port=5432:port database=:text username=:text sslmode=verify-full:text" {
+		t.Errorf("attributes = %s", got)
+	}
+	if secrets := ItemKindPostgres.SecretFields(); len(secrets) != 1 || secrets[0].Name() != "password" || secrets[0].Options() != nil {
+		t.Errorf("secrets = %v", secrets)
+	}
+	// Every initial value passes the checks of its field.
+	for _, kind := range kinds {
+		for _, f := range append(kind.AttributeFields(), kind.SecretFields()...) {
+			if f.Initial() != "" && f.check(f.Initial()) != nil {
+				t.Errorf("%s.%s: initial %q is refused", kind, f.Name(), f.Initial())
+			}
+		}
+	}
+}

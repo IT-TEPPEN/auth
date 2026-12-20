@@ -10,9 +10,8 @@ import { useSecretChange } from "./change";
 import F_Secrets_ReplaceForm from "./f-secret-replace-form";
 import F_Secrets_Shares from "./f-secret-shares";
 import { useGroupNames } from "./group-names";
-import { kindOf } from "./kinds";
 import { groupToOpenIn, secretPath } from "./paths";
-import { changeSecretUsage, deleteSecret, setSecretActive, useRefreshSecrets, useSWRSecret } from "./requests";
+import { changeSecretUsage, deleteSecret, setSecretActive, useRefreshSecrets, useSWRSecret, useSWRSecretKinds } from "./requests";
 import { TSecret, TSecretUsage } from "./types";
 
 const button = "rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-50";
@@ -44,6 +43,7 @@ function Loaded(props: { secret: TSecret; group: TGroup; abilities: TGroupAbilit
   const abilities = owns ? props.abilities : { ...props.abilities, member: false, manages: false };
   const owner = useGroupNames().name(secret.group_id);
   const [replacing, setReplacing] = useState(false);
+  const { data: kinds } = useSWRSecretKinds();
 
   return (
     <div className="flex flex-col gap-5">
@@ -59,7 +59,7 @@ function Loaded(props: { secret: TSecret; group: TGroup; abilities: TGroupAbilit
         <dl className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-500">
           <div className="flex gap-1">
             <dt>種類</dt>
-            <dd>{kindOf(secret.kind)?.label ?? secret.kind}</dd>
+            <dd>{kinds?.find((k) => k.kind === secret.kind)?.label ?? secret.kind}</dd>
           </div>
           <div className="flex gap-1">
             <dt>ID</dt>

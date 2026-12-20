@@ -3,9 +3,8 @@ import { describeApiError } from "@/features/common/api-error";
 import { TGroup } from "@/features/groups/types";
 import { usages } from "./usages";
 import { F_Secrets_ExpiresAt, F_Secrets_FieldRows, F_Secrets_KindFields } from "./fields";
-import { initialValues, kindOf, secretKinds, TSecretKind } from "./kinds";
-import { input, shownUnderInputs, TFieldRow, toExpiresAt, toRecord } from "./form-values";
-import { registerSecret } from "./requests";
+import { input, kindValues, shownUnderInputs, TFieldRow, toExpiresAt, toRecord } from "./form-values";
+import { registerSecret, useSWRSecretKinds } from "./requests";
 import { TSecret, TSecretUsage } from "./types";
 
 const splitTags = (s: string) =>
@@ -20,22 +19,22 @@ export default function F_Secrets_RegisterForm(props: { group: TGroup; onRegiste
   const [tags, setTags] = useState("");
   // ① is the default (ADR-016 §5): people need not touch the value.
   const [usage, setUsage] = useState<TSecretUsage>("mediated");
-  const [kind, setKind] = useState<TSecretKind>("generic");
-  const fixed = kindOf(kind)?.fields;
+  const { data: kinds } = useSWRSecretKinds();
+  const [kind, setKind] = useState("generic");
+  const fixed = kinds?.find((k) => k.kind === kind)?.fields;
   const [attributes, setAttributes] = useState<TFieldRow[]>([]);
   const [secrets, setSecrets] = useState<TFieldRow[]>([{ name: "", value: "" }]);
-  // The values of a kind's fixed fields; choosing a kind starts them anew.
+  // What was typed in a kind's fields; choosing a kind starts them anew.
   const [kindAttributes, setKindAttributes] = useState<Record<string, string>>({});
   const [kindSecrets, setKindSecrets] = useState<Record<string, string>>({});
-  const chooseKind = (value: TSecretKind) => {
-    const fields = kindOf(value)?.fields;
+  const chooseKind = (value: string) => {
     setKind(value);
-    setKindAttributes(fields ? initialValues(fields.attributes) : {});
-    setKindSecrets(fields ? initialValues(fields.secrets) : {});
+    setKindAttributes({});
+    setKindSecrets({});
     setErrors({});
   };
-  const sentAttributes = fixed ? kindAttributes : toRecord(attributes);
-  const sentSecrets = fixed ? kindSecrets : toRecord(secrets);
+  const sentAttributes = fixed ? kindValues(fixed.attributes, kindAttributes) : toRecord(attributes);
+  const sentSecrets = fixed ? kindValues(fixed.secrets, kindSecrets) : toRecord(secrets);
   const [expiresAt, setExpiresAt] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState("");
@@ -113,9 +112,9 @@ export default function F_Secrets_RegisterForm(props: { group: TGroup; onRegiste
 
         <fieldset className="flex flex-col gap-2 text-sm">
           <legend className="mb-1 font-medium">種類</legend>
-          {secretKinds.map((k) => (
-            <label key={k.value} className="flex items-start gap-2">
-              <input type="radio" name="kind" className="mt-1" checked={kind === k.value} onChange={() => chooseKind(k.value)} />
+          {(kinds ?? []).map((k) => (
+            <label key={k.kind} className="flex items-start gap-2">
+              <input type="radio" name="kind" className="mt-1" checked={kind === k.kind} onChange={() => chooseKind(k.kind)} />
               <span>
                 <span className="font-medium">{k.label}</span>
                 <span className="block text-xs text-slate-500">{k.description}</span>
@@ -132,7 +131,7 @@ export default function F_Secrets_RegisterForm(props: { group: TGroup; onRegiste
               legend="属性"
               note="秘密でない欄です。一覧や詳細に表示します。"
               fields={fixed.attributes}
-              values={kindAttributes}
+              typed={kindAttributes}
               onChange={setKindAttributes}
               errors={errors}
             />
@@ -141,7 +140,7 @@ export default function F_Secrets_RegisterForm(props: { group: TGroup; onRegiste
               legend="秘密の値"
               note="登録したら、値は表示しません。"
               fields={fixed.secrets}
-              values={kindSecrets}
+              typed={kindSecrets}
               onChange={setKindSecrets}
               errors={errors}
             />

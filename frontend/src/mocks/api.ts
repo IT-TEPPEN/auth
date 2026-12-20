@@ -101,44 +101,39 @@ const fieldsErrors = (field: string, fields: Json, needsOne: boolean): InputErro
   }
   return errors;
 };
-// The fixed fields of a kind, each with its check; generic has none and takes any.
-const postgresAttributes: Record<string, (v: string) => boolean> = {
-  host: (v) => v !== "",
-  port: (v) => /^[1-9][0-9]{0,4}$/.test(v) && Number(v) <= 65535,
-  database: (v) => v !== "",
-  username: (v) => v !== "",
-  sslmode: (v) => ["disable", "allow", "prefer", "require", "verify-ca", "verify-full"].includes(v),
+// The kinds as the API answers them; their fields are checked as the API checks them.
+type KindField = { name: string; format: string; options: string[] | null };
+const kindFields = (kind: string): { attributes: KindField[]; secrets: KindField[] } | null | undefined =>
+  fixtures.secretKinds.items.find((k) => k.kind === kind)?.fields;
+const fieldValueError = (field: string, f: KindField, value: string): InputError | null => {
+  if (f.options && !f.options.includes(value)) return notOneOf(field);
+  if (f.format === "port" && !(/^[1-9][0-9]{0,4}$/.test(value) && Number(value) <= 65535)) {
+    return { field, code: "invalid_format", message: "形式が正しくありません。" };
+  }
+  return null;
 };
-const kinds: Record<string, { attributes: Record<string, (v: string) => boolean>; secrets: string[] } | null> = {
-  generic: null,
-  "db:postgres": { attributes: postgresAttributes, secrets: ["password"] },
+const kindListErrors = (list: string, fields: KindField[], given: Json): InputError[] => {
+  const errors: InputError[] = [];
+  for (const f of fields) {
+    const value = String(given[f.name] ?? "");
+    const error = value === "" ? required(`${list}.${f.name}`) : fieldValueError(`${list}.${f.name}`, f, value);
+    if (error) errors.push(error);
+  }
+  errors.push(...Object.keys(given).filter((n) => !fields.some((f) => f.name === n)).map((n) => notOneOf(`${list}.${n}`)));
+  return errors;
 };
 const kindSecretsErrors = (kind: string, secrets: Json): InputError[] => {
-  const fixed = kinds[kind];
-  if (!fixed) return [];
-  return [
-    ...fixed.secrets.filter((n) => !(n in secrets)).map((n) => required(`secrets.${n}`)),
-    ...Object.keys(secrets).filter((n) => !fixed.secrets.includes(n)).map((n) => notOneOf(`secrets.${n}`)),
-  ];
+  const fields = kindFields(kind);
+  return fields ? kindListErrors("secrets", fields.secrets, secrets) : [];
 };
 const kindAttributesErrors = (kind: string, attributes: Json): InputError[] => {
-  const fixed = kinds[kind];
-  if (!fixed) return [];
-  const errors: InputError[] = [];
-  for (const [name, valid] of Object.entries(fixed.attributes)) {
-    const value = attributes[name];
-    if (value === undefined || value === "") errors.push(required(`attributes.${name}`));
-    else if (!valid(String(value))) {
-      errors.push(name === "sslmode" ? notOneOf(`attributes.${name}`) : { field: `attributes.${name}`, code: "invalid_format", message: "形式が正しくありません。" });
-    }
-  }
-  errors.push(...Object.keys(attributes).filter((n) => !(n in fixed.attributes)).map((n) => notOneOf(`attributes.${n}`)));
-  return errors;
+  const fields = kindFields(kind);
+  return fields ? kindListErrors("attributes", fields.attributes, attributes) : [];
 };
 const secretInputErrors = (body: Json): MockResponse | null => {
   const errors: InputError[] = [];
   const kind = String(body.kind);
-  if (!(kind in kinds)) errors.push(notOneOf("kind"));
+  if (kindFields(kind) === undefined) errors.push(notOneOf("kind"));
   const name = String(body.name ?? "");
   if (!name) errors.push(required("name"));
   else if ([...name].length > 100) errors.push(tooLong("name", 100));
@@ -758,6 +753,7 @@ export class MockApi {
       })],
 
       // ---- secret items (ADR-016): no answer carries a secret ----
+      ["GET", /^\/api\/v3\/secret-kinds$/, secrets(() => ok(fx.secretKinds))],
       ["GET", /^\/api\/v3\/secrets$/, secrets(({ query }) => {
         const groupId = query.get("group_id") ?? "";
         const usableIn = (s: Secret, g: string) => s.group_id === g || s.shares.some((x) => x.group_id === g);

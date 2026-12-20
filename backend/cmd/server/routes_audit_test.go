@@ -114,6 +114,7 @@ var routeAudit = map[string]auditing{
 	"POST /api/v3/groups/:id/system-users":                   records("groups:add_system_user"),
 	"DELETE /api/v3/groups/:id/system-users/:system_user_id": records("groups:remove_system_user"),
 	"GET /api/v3/secrets":                                    readOnly,
+	"GET /api/v3/secret-kinds":                               readOnly,
 	"GET /api/v3/secrets/:id":                                records("secrets:read"),
 	"POST /api/v3/secrets":                                   records("secrets:create"),
 	"POST /api/v3/secrets/:id/versions":                      records("secrets:replace"),

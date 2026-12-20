@@ -19,6 +19,9 @@ type (
 	ListItemsInput   = usecase.ListItemsInput
 	ListItemsOutput  = usecase.ListItemsOutput
 
+	ListItemKindsUsecase = usecase.ListItemKindsUsecase
+	ListItemKindsOutput  = usecase.ListItemKindsOutput
+
 	GetItemUsecase = usecase.GetItemUsecase
 	GetItemDeps    = usecase.GetItemDeps
 	GetItemInput   = usecase.GetItemInput
@@ -90,6 +93,8 @@ func NewRegisterItemUsecase(deps RegisterItemDeps) *RegisterItemUsecase {
 func NewListItemsUsecase(deps ListItemsDeps) *ListItemsUsecase {
 	return usecase.NewListItemsUsecase(deps)
 }
+
+func NewListItemKindsUsecase() *ListItemKindsUsecase { return usecase.NewListItemKindsUsecase() }
 
 func NewGetItemUsecase(deps GetItemDeps) *GetItemUsecase { return usecase.NewGetItemUsecase(deps) }
 

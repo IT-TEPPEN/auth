@@ -865,5 +865,75 @@
         "updated_at": "2026-12-09T09:00:00Z"
       }
     ]
+  },
+  "secretKinds": {
+    "items": [
+      {
+        "kind": "generic",
+        "label": "汎用",
+        "description": "欄を自由に決めます。ほかの種類に当てはまらないもの。",
+        "fields": null
+      },
+      {
+        "kind": "db:postgres",
+        "label": "PostgreSQL",
+        "description": "データベースへの接続。",
+        "fields": {
+          "attributes": [
+            {
+              "name": "host",
+              "label": "ホスト名",
+              "format": "text",
+              "initial": null,
+              "options": null
+            },
+            {
+              "name": "port",
+              "label": "ポート",
+              "format": "port",
+              "initial": "5432",
+              "options": null
+            },
+            {
+              "name": "database",
+              "label": "データベース",
+              "format": "text",
+              "initial": null,
+              "options": null
+            },
+            {
+              "name": "username",
+              "label": "ユーザー名",
+              "format": "text",
+              "initial": null,
+              "options": null
+            },
+            {
+              "name": "sslmode",
+              "label": "sslmode",
+              "format": "text",
+              "initial": "verify-full",
+              "options": [
+                "disable",
+                "allow",
+                "prefer",
+                "require",
+                "verify-ca",
+                "verify-full"
+              ]
+            }
+          ],
+          "secrets": [
+            {
+              "name": "password",
+              "label": "パスワード",
+              "format": "text",
+              "initial": null,
+              "options": null
+            }
+          ]
+        }
+      }
+    ]
   }
 }
