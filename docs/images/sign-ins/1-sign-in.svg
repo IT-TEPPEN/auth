@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="640" viewBox="0 0 1100 640" font-family="'Noto Sans CJK JP','Hiragino Sans','Yu Gothic',sans-serif" font-size="14">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#333"/></marker></defs>
+<rect width="1100" height="640" fill="#fff"/>
+<text x="20" y="34" font-size="20" font-weight="bold">サインインと、ぶら下がるもの（ADR-027）</text>
+<text x="20" y="58" fill="#555">実線の枠は今あるもの、点線の枠はこれから作るもの。赤い字は、そのものが止まるきっかけ。</text>
+<rect x="20" y="90" width="230" height="110" rx="10" fill="#f4f4f4" stroke="#777" stroke-width="2"/>
+<text x="36" y="118" font-size="16" font-weight="bold">ブラウザ</text>
+<text x="36" y="144" font-size="13">サインインの Cookie（乱数）</text>
+<text x="36" y="164" font-size="13">旧形式の Cookie（2 つの JWT）</text>
+<rect x="360" y="90" width="380" height="140" rx="10" fill="#fff" stroke="#2e8b57" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="376" y="118" font-size="16" font-weight="bold">サインイン（1 回のサインインに 1 行）</text>
+<text x="376" y="144" font-size="13">ユーザー、サインインした時刻、方法、最後に使った時刻</text>
+<text x="376" y="168" font-size="12" fill="#c0392b">止まる：使わずに 7 日、サインインから 30 日、</text>
+<text x="376" y="186" font-size="12" fill="#c0392b">画面のサインアウト、/oauth2/logout、無効化・削除、</text>
+<text x="376" y="204" font-size="12" fill="#c0392b">リフレッシュトークンの使い回し</text>
+<line x1="250" y1="135" x2="358" y2="135" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="262" y="125" font-size="12">ハッシュで指す</text>
+<rect x="20" y="300" width="300" height="130" rx="10" fill="#fff" stroke="#2e8b57" stroke-width="2"/>
+<text x="36" y="328" font-size="16" font-weight="bold">認証アプリの画面のセッション</text>
+<text x="36" y="352" font-size="13">旧形式（refresh_sessions。変えない）</text>
+<text x="36" y="376" font-size="12" fill="#c0392b">OIDC_ENABLED のとき、リフレッシュで</text>
+<text x="36" y="394" font-size="12" fill="#c0392b">サインインを確かめる。サインインが</text>
+<text x="36" y="412" font-size="12" fill="#c0392b">止まれば使えない</text>
+<rect x="400" y="300" width="300" height="130" rx="10" fill="#fff" stroke="#2e8b57" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="416" y="328" font-size="16" font-weight="bold">OIDC のトークン</text>
+<text x="416" y="352" font-size="13">認可コード、リフレッシュトークン</text>
+<text x="416" y="370" font-size="13">（offline_access なし）</text>
+<text x="416" y="396" font-size="12" fill="#c0392b">サインインが止まれば止まる。</text>
+<text x="416" y="414" font-size="12" fill="#c0392b">アプリを止める・許可の取り消しでも</text>
+<rect x="780" y="300" width="300" height="150" rx="10" fill="#fff" stroke="#2e8b57" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="796" y="328" font-size="16" font-weight="bold">offline_access のトークン</text>
+<text x="796" y="352" font-size="13">本人がいないときも、本人の権限で</text>
+<text x="796" y="376" font-size="12" fill="#c0392b">サインインが終わっても残る。止まる：</text>
+<text x="796" y="394" font-size="12" fill="#c0392b">使わずに 90 日、許してから 1 年、無効化・</text>
+<text x="796" y="412" font-size="12" fill="#c0392b">削除、アプリを止める、許可の取り消し、</text>
+<text x="796" y="430" font-size="12" fill="#c0392b">使い回し</text>
+<line x1="470" y1="230" x2="200" y2="298" stroke="#333" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#a)"/><text x="250" y="258" font-size="12">従う（表は別）</text>
+<line x1="550" y1="230" x2="550" y2="298" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/><text x="558" y="268" font-size="12">ぶら下がる</text>
+<line x1="640" y1="230" x2="900" y2="298" stroke="#333" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#a)"/>
+<text x="790" y="258" font-size="12">生まれはここ（使い回しで止めるため）</text>
+<rect x="20" y="480" width="300" height="90" rx="10" fill="#fff" stroke="#2e8b57" stroke-width="2"/>
+<text x="36" y="508" font-size="16" font-weight="bold">ほかのアプリのセッション</text>
+<text x="36" y="532" font-size="13">旧形式（/get-tokens。変えない）</text>
+<text x="36" y="554" font-size="12" fill="#c0392b">出すときだけサインインを確かめる</text>
+<rect x="400" y="480" width="680" height="140" rx="8" fill="#fafafa" stroke="#bbb"/>
+<g font-size="13">
+<text x="414" y="506">・リフレッシュトークンは、すべてのクライアントで使うたびに入れ替える。</text>
+<text x="414" y="528">　入れ替えてから 30 秒は、前のトークンも受け付ける。</text>
+<text x="414" y="550">・30 秒を過ぎて前のトークンが使われたら、そのサインインから</text>
+<text x="414" y="572">　生まれたトークンを offline_access の分も含めてすべて止める。</text>
+<text x="414" y="598">・offline_access は、承認したアプリでも本人が同意画面で許す。</text>
+</g>
+</svg>
