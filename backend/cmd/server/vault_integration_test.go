@@ -173,7 +173,7 @@ func TestPostgresItemsKeepTheirFields(t *testing.T) {
 	}
 	_ = json.Unmarshal(manager.ok("POST", "/api/v3/groups", map[string]any{"name": "決済チーム"}, nil), &group)
 	expect(manager, "GET", "/api/v3/secret-kinds", nil, nil, http.StatusOK,
-		`{"format":"text","initial":"verify-full","label":"sslmode","name":"sslmode","options":["disable","allow","prefer","require","verify-ca","verify-full"]}`)
+		`{"format":"text","initial":"verify-full","label":"sslmode","multiple":false,"name":"sslmode","options":["disable","allow","prefer","require","verify-ca","verify-full"],"required":true}`)
 	attributes := map[string]string{"host": "db.internal", "port": "5432", "database": "app", "username": "app", "sslmode": "verify-full"}
 	postgres := map[string]any{
 		"group_id": group.ID, "kind": "db:postgres", "name": "本番 DB", "usage": "system",
@@ -191,6 +191,29 @@ func TestPostgresItemsKeepTheirFields(t *testing.T) {
 		http.StatusBadRequest, `"field":"secrets.token","code":"not_one_of"`)
 	expect(manager, "POST", path+"/versions", map[string]any{"secrets": map[string]string{"password": "second-password-0002"}}, nil,
 		http.StatusOK, `"version":2`)
+}
+
+// A GitLab token's scopes are kept in GitLab's order, and its project path may be left out.
+func TestGitLabTokensKeepTheirScopes(t *testing.T) {
+	t.Setenv("SECRETS_ENABLED", "true")
+	t.Setenv("LOCAL_KMS_KEY", testLocalKey)
+	_, newClient, expect := startApp(t)
+	manager, _ := signedUp(newClient, "manager@example.com", "A001")
+
+	var group struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal(manager.ok("POST", "/api/v3/groups", map[string]any{"name": "決済チーム"}, nil), &group)
+	expect(manager, "GET", "/api/v3/secret-kinds", nil, nil, http.StatusOK, `"name":"project_path","options":null,"required":false}`)
+	token := map[string]any{
+		"group_id": group.ID, "kind": "gitlab:project_token", "name": "CI のトークン", "usage": "system",
+		"attributes": map[string]string{"url": "http://gitlab.internal", "project_id": "1234", "scopes": "self_rotate, read_repository", "role": "Developer"},
+		"secrets":    map[string]string{"token": "glpat-first-0001"},
+	}
+	expect(manager, "POST", "/api/v3/secrets", token, nil, http.StatusCreated, `"scopes":"read_repository,self_rotate"`)
+	token["name"], token["attributes"] = "別のトークン", map[string]string{"url": "gitlab.internal", "project_id": "1234", "scopes": "api,api", "role": "Developer"}
+	expect(manager, "POST", "/api/v3/secrets", token, nil, http.StatusBadRequest, `"field":"attributes.scopes","code":"duplicate"`)
+	expect(manager, "POST", "/api/v3/secrets", token, nil, http.StatusBadRequest, `"field":"attributes.url","code":"invalid_format"`)
 }
 
 // Forcing out a group's only manager suspends its items, in the same request; a group that owns items
