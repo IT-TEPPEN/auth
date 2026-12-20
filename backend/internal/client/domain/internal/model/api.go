@@ -42,7 +42,8 @@ type API struct {
 	events      []Event
 }
 
-// selfAPI is what the auth app's own API offers (ADR-010 §3).
+// selfAPI is what the auth app's own API offers (ADR-010 §3, ADR-026 §3). The scopes that read only
+// the person's own range are granted on request; an administrator approves the rest.
 var selfAPI = struct {
 	name        value.APIName
 	description value.Description
@@ -51,9 +52,10 @@ var selfAPI = struct {
 	name:        value.RestoreAPIName("認証アプリ"),
 	description: value.RestoreDescription("ユーザー・組織・サイトの情報"),
 	scopes: []value.Scope{
-		value.NewScope(value.RestoreScopeName("users:read"), value.RestoreDescription("ユーザーの一覧と詳細を読む")),
-		value.NewScope(value.RestoreScopeName("organizations:read"), value.RestoreDescription("組織とメンバーを読む")),
-		value.NewScope(value.RestoreScopeName("sites:read"), value.RestoreDescription("サイトを読む")),
+		value.NewScope(value.RestoreScopeName("users:read"), value.RestoreDescription("ユーザーの一覧と詳細を読む"), value.AfterApproval),
+		value.NewScope(value.RestoreScopeName("organizations:read"), value.RestoreDescription("組織とメンバーを読む"), value.AfterApproval),
+		value.NewScope(value.RestoreScopeName("sites:read"), value.RestoreDescription("サイトを読む"), value.OnRequest),
+		value.NewScope(value.RestoreScopeName("own-organization:read"), value.RestoreDescription("自分の所属組織と、そのメンバーを読む"), value.OnRequest),
 	},
 }
 
@@ -186,6 +188,15 @@ func (a *API) UpdatedAt() time.Time { return a.updatedAt }
 
 // IsSelf reports whether this is the auth app's own API, which no one changes by hand.
 func (a *API) IsSelf() bool { return a.id == value.SelfAPIID }
+
+// Scope is the API's scope of the name, if it has one.
+func (a *API) Scope(name value.ScopeName) (value.Scope, bool) {
+	i := slices.IndexFunc(a.scopes, func(s value.Scope) bool { return s.Name() == name })
+	if i < 0 {
+		return value.Scope{}, false
+	}
+	return a.scopes[i], true
+}
 
 // Events are the changes made since the API was created or restored.
 func (a *API) Events() []Event { return slices.Clone(a.events) }

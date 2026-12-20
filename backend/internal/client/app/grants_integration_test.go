@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -317,5 +318,67 @@ func TestAScopeInUseStays(t *testing.T) {
 	}
 	if changed, err := f.change(serverOwner, f.orders, 2, nil, domain.APIChangeInput{Scopes: onlyRead}); err != nil || describe(changed) != f.orders+" https://auth.example/apis/"+f.orders+" v3 orders:read=" {
 		t.Errorf("after revoke: %s %v", describe(changed), err)
+	}
+}
+
+// The auth app's own API approves the scopes in a person's own range on request; nobody decided, and
+// the system approved them in the audit log (ADR-026 §3).
+func TestTheAuthAppsOwnAPIApprovesSomeScopesOnRequest(t *testing.T) {
+	f := newGrants(t)
+	for _, scope := range []string{"sites:read", "own-organization:read"} {
+		f.now = f.now.Add(time.Minute)
+		asked, err := f.request(clientOwner, f.client, "api-selfauth", scope, "system_user")
+		if err != nil || !asked.Created || asked.Grant.Status() != domain.Approved || !asked.Grant.DecidedBy().IsZero() || !asked.Grant.DecidedAt().Equal(f.now) {
+			t.Errorf("%s: %+v %v", scope, asked.Grant, err)
+		}
+	}
+	f.now = f.now.Add(time.Minute)
+	if asked, err := f.request(clientOwner, f.client, "api-selfauth", "users:read", "delegated"); err != nil || asked.Grant.Status() != domain.Requested {
+		t.Errorf("users:read: %+v %v", asked.Grant, err)
+	}
+	if got, err := f.ofApp(clientOwner, f.client); err != nil ||
+		got != "sites:read system_user approved,own-organization:read system_user approved,users:read delegated requested" {
+		t.Errorf("of app: %s %v", got, err)
+	}
+	want := "grants:request success sites:read <nil>,grants:approve success sites:read <nil>," +
+		"grants:request success own-organization:read <nil>,grants:approve success own-organization:read <nil>," +
+		"grants:request success users:read <nil>"
+	if got := f.recorded(); got != want {
+		t.Errorf("audit = %s\nwant %s", got, want)
+	}
+	if approved := f.events.events[1]; approved.Actor != audit.SystemActor || approved.Target.Type != "grants" || approved.Details["mode"] != "system_user" {
+		t.Errorf("approval = %+v", approved)
+	}
+}
+
+// An owner chooses the grant policy of each scope of their app's API. A change leaves the requests
+// already made as they are, and approves the next ones on request (ADR-026 §4).
+func TestOwnersChooseAScopeThatIsApprovedOnRequest(t *testing.T) {
+	f := newGrants(t)
+	before, err := f.request(clientOwner, f.client, f.orders, "orders:write", "delegated")
+	if err != nil {
+		t.Fatal(err)
+	}
+	scopes := &[]domain.ScopeInput{{Name: "orders:read"}, {Name: "orders:write", GrantPolicy: "on_request"}}
+	if _, err := f.change(serverOwner, f.orders, 1, nil, domain.APIChangeInput{Scopes: scopes}); err != nil {
+		t.Fatal(err)
+	}
+	f.now = f.now.Add(time.Minute)
+	after, err := f.request(clientOwner, f.client, f.orders, "orders:write", "system_user")
+	if err != nil || after.Grant.Status() != domain.Approved || !after.Grant.DecidedBy().IsZero() || !after.Grant.DecidedAt().Equal(f.now) {
+		t.Errorf("after: %+v %v", after.Grant, err)
+	}
+	if got, err := f.ofApp(clientOwner, f.client); err != nil || got != "orders:write delegated requested,orders:write system_user approved" {
+		t.Errorf("of app: %s %v (before %s)", got, err, before.Grant.ID())
+	}
+	want := "grants:request success orders:write <nil>,apis:update success <nil> <nil>," +
+		"grants:request success orders:write <nil>,grants:approve success orders:write <nil>"
+	if got := f.recorded(); got != want {
+		t.Errorf("audit = %s\nwant %s", got, want)
+	}
+	changed := f.events.events[1].Details
+	if b, a := changed["before"].(map[string]any), changed["after"].(map[string]any); !slices.Equal(b["on_request_scopes"].([]string), []string{}) ||
+		!slices.Equal(a["on_request_scopes"].([]string), []string{"orders:write"}) || b["scopes"] != nil {
+		t.Errorf("apis:update = %+v", changed)
 	}
 }

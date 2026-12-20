@@ -49,15 +49,26 @@ func grantEvent(by domain.AccountID, action string, g domain.GrantFacts, details
 	return audit.Event{Actor: audit.UserActor(by.Int64()), Action: action, Target: grantTarget(g.ID), Result: audit.Success, Details: details}
 }
 
+// scopesChanged records the scopes by their names, as they appear in tokens, and which of them
+// are approved on request, each only when it changed.
+func scopesChanged(before, after map[string]any, scopesBefore, scopesAfter []domain.Scope) {
+	if b, a := domain.ScopeNames(scopesBefore), domain.ScopeNames(scopesAfter); !slices.Equal(b, a) {
+		before["scopes"], after["scopes"] = b, a
+	}
+	if b, a := domain.OnRequestScopeNames(scopesBefore), domain.OnRequestScopeNames(scopesAfter); !slices.Equal(b, a) {
+		before["on_request_scopes"], after["on_request_scopes"] = b, a
+	}
+}
+
 func AuditEventOf(event domain.Event) (audit.Event, error) {
 	switch e := event.(type) {
 	case domain.APIRegistered:
 		return audit.Event{
 			Actor: audit.UserActor(e.By.Int64()), Action: actionCreateAPI, Target: apiTarget(e.API), Result: audit.Success,
-			Details: map[string]any{"app_id": e.App.String(), "scopes": domain.ScopeNames(e.Scopes)},
+			Details: map[string]any{"app_id": e.App.String(), "scopes": domain.ScopeNames(e.Scopes), "on_request_scopes": domain.OnRequestScopeNames(e.Scopes)},
 		}, nil
 	case domain.APIChanged:
-		// Only what changed; scopes by their names, as they appear in tokens.
+		// Only what changed.
 		before, after := map[string]any{}, map[string]any{}
 		if e.NameBefore != e.NameAfter {
 			before["name"], after["name"] = e.NameBefore.String(), e.NameAfter.String()
@@ -65,9 +76,7 @@ func AuditEventOf(event domain.Event) (audit.Event, error) {
 		if e.DescriptionBefore != e.DescriptionAfter {
 			before["description"], after["description"] = e.DescriptionBefore.String(), e.DescriptionAfter.String()
 		}
-		if scopesBefore, scopesAfter := domain.ScopeNames(e.ScopesBefore), domain.ScopeNames(e.ScopesAfter); !slices.Equal(scopesBefore, scopesAfter) {
-			before["scopes"], after["scopes"] = scopesBefore, scopesAfter
-		}
+		scopesChanged(before, after, e.ScopesBefore, e.ScopesAfter)
 		return audit.Event{
 			Actor: audit.UserActor(e.By.Int64()), Action: actionUpdateAPI, Target: apiTarget(e.API), Result: audit.Success,
 			Details: map[string]any{"before": before, "after": after},
@@ -75,14 +84,12 @@ func AuditEventOf(event domain.Event) (audit.Event, error) {
 	case domain.SelfAPICreated:
 		return audit.Event{
 			Actor: audit.SystemActor, Action: actionCreateAPI, Target: apiTarget(e.API), Result: audit.Success,
-			Details: map[string]any{"scopes": domain.ScopeNames(e.Scopes)},
+			Details: map[string]any{"scopes": domain.ScopeNames(e.Scopes), "on_request_scopes": domain.OnRequestScopeNames(e.Scopes)},
 		}, nil
 	case domain.SelfAPIChanged:
 		// Only what changed. Names and descriptions are not recorded: they carry no permission.
 		before, after := map[string]any{}, map[string]any{}
-		if scopesBefore, scopesAfter := domain.ScopeNames(e.ScopesBefore), domain.ScopeNames(e.ScopesAfter); !slices.Equal(scopesBefore, scopesAfter) {
-			before["scopes"], after["scopes"] = scopesBefore, scopesAfter
-		}
+		scopesChanged(before, after, e.ScopesBefore, e.ScopesAfter)
 		return audit.Event{
 			Actor: audit.SystemActor, Action: actionUpdateAPI, Target: apiTarget(e.API), Result: audit.Success,
 			Details: map[string]any{"before": before, "after": after},
@@ -113,6 +120,8 @@ func AuditEventOf(event domain.Event) (audit.Event, error) {
 		return grantEvent(e.By, actionRequestGrant, e.Grant, grantDetails(e.Grant)), nil
 	case domain.GrantApproved:
 		return grantEvent(e.By, actionApproveGrant, e.Grant, grantDetails(e.Grant)), nil
+	case domain.GrantApprovedOnRequest:
+		return audit.Event{Actor: audit.SystemActor, Action: actionApproveGrant, Target: grantTarget(e.Grant.ID), Result: audit.Success, Details: grantDetails(e.Grant)}, nil
 	case domain.GrantRejected:
 		return grantEvent(e.By, actionRejectGrant, e.Grant, grantDetails(e.Grant)), nil
 	case domain.GrantRevoked:

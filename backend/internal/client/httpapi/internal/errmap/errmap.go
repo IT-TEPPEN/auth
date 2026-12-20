@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -77,6 +78,9 @@ func inputErrors(invalid *domain.ValidationError) []httpx.InputError {
 }
 
 func formatMessage(field string) string {
+	if strings.HasSuffix(field, ".grant_policy") {
+		return "after_approval か on_request にしてください。"
+	}
 	switch field {
 	case "api_id":
 		return "API の ID ではありません。"

@@ -34,6 +34,8 @@ CREATE TABLE api_scopes (
     api_id      text    NOT NULL REFERENCES apis (id),
     name        text    NOT NULL,
     description text    NOT NULL,
+    -- ADR-026 §4: how an app gets the scope
+    grant_policy text   NOT NULL CHECK (grant_policy IN ('after_approval', 'on_request')),
     position    integer NOT NULL,
     PRIMARY KEY (api_id, name)
 );

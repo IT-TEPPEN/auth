@@ -39,6 +39,7 @@ type (
 
 	GrantID      = value.GrantID
 	GrantMode    = value.GrantMode
+	GrantPolicy  = value.GrantPolicy
 	GrantStatus  = value.GrantStatus
 	GrantInput   = value.GrantInput
 	GrantRequest = value.GrantRequest
@@ -73,11 +74,13 @@ var (
 	ErrInvalidAccountID = value.ErrInvalidAccountID
 	ErrInvalidGrantID   = value.ErrInvalidGrantID
 
-	Delegated  = value.Delegated
-	SystemUser = value.SystemUser
-	Requested  = value.Requested
-	Approved   = value.Approved
-	Rejected   = value.Rejected
+	Delegated     = value.Delegated
+	AfterApproval = value.AfterApproval
+	OnRequest     = value.OnRequest
+	SystemUser    = value.SystemUser
+	Requested     = value.Requested
+	Approved      = value.Approved
+	Rejected      = value.Rejected
 )
 
 func NewGrantID(s string) (GrantID, error) { return value.NewGrantID(s) }
@@ -112,11 +115,13 @@ func NewIssuerURL(s string, schemes Schemes) (IssuerURL, error) {
 // ValidateAPIChange returns a *ValidationError with every violation.
 func ValidateAPIChange(in APIChangeInput) (APIChange, error) { return value.ValidateAPIChange(in) }
 
-func NewScope(name ScopeName, description Description) Scope {
-	return value.NewScope(name, description)
+func NewScope(name ScopeName, description Description, grantPolicy GrantPolicy) Scope {
+	return value.NewScope(name, description, grantPolicy)
 }
 
 func ScopeNames(scopes []Scope) []string { return value.ScopeNames(scopes) }
+
+func OnRequestScopeNames(scopes []Scope) []string { return value.OnRequestScopeNames(scopes) }
 
 // Restore... skip validation; only this context's domain and infra may call them (checked by archtest).
 
@@ -137,6 +142,8 @@ func RestoreAccountID(v int64) AccountID { return value.RestoreAccountID(v) }
 func RestoreGrantID(s string) GrantID { return value.RestoreGrantID(s) }
 
 func RestoreGrantMode(s string) GrantMode { return value.RestoreGrantMode(s) }
+
+func RestoreGrantPolicy(s string) GrantPolicy { return value.RestoreGrantPolicy(s) }
 
 func RestoreGrantStatus(s string) GrantStatus { return value.RestoreGrantStatus(s) }
 
@@ -159,13 +166,14 @@ type (
 	OwnerAdded   = model.OwnerAdded
 	OwnerRemoved = model.OwnerRemoved
 
-	Grant          = model.Grant
-	GrantSnapshot  = model.GrantSnapshot
-	GrantFacts     = model.GrantFacts
-	GrantRequested = model.GrantRequested
-	GrantApproved  = model.GrantApproved
-	GrantRejected  = model.GrantRejected
-	GrantRevoked   = model.GrantRevoked
+	Grant                  = model.Grant
+	GrantSnapshot          = model.GrantSnapshot
+	GrantFacts             = model.GrantFacts
+	GrantRequested         = model.GrantRequested
+	GrantApproved          = model.GrantApproved
+	GrantApprovedOnRequest = model.GrantApprovedOnRequest
+	GrantRejected          = model.GrantRejected
+	GrantRevoked           = model.GrantRevoked
 )
 
 var (

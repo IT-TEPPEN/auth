@@ -82,6 +82,11 @@ type GrantApproved struct {
 	Grant GrantFacts
 }
 
+// GrantApprovedOnRequest: the scope needs no approval, so the request was approved as it was made.
+type GrantApprovedOnRequest struct {
+	Grant GrantFacts
+}
+
 type GrantRejected struct {
 	By    value.AccountID
 	Grant GrantFacts
@@ -94,15 +99,16 @@ type GrantRevoked struct {
 	Status value.GrantStatus
 }
 
-func (APIRegistered) clientEvent()  {}
-func (APIChanged) clientEvent()     {}
-func (SelfAPICreated) clientEvent() {}
-func (SelfAPIChanged) clientEvent() {}
-func (AppCreated) clientEvent()     {}
-func (AppChanged) clientEvent()     {}
-func (OwnerAdded) clientEvent()     {}
-func (OwnerRemoved) clientEvent()   {}
-func (GrantRequested) clientEvent() {}
-func (GrantApproved) clientEvent()  {}
-func (GrantRejected) clientEvent()  {}
-func (GrantRevoked) clientEvent()   {}
+func (APIRegistered) clientEvent()          {}
+func (APIChanged) clientEvent()             {}
+func (SelfAPICreated) clientEvent()         {}
+func (SelfAPIChanged) clientEvent()         {}
+func (AppCreated) clientEvent()             {}
+func (AppChanged) clientEvent()             {}
+func (OwnerAdded) clientEvent()             {}
+func (OwnerRemoved) clientEvent()           {}
+func (GrantRequested) clientEvent()         {}
+func (GrantApproved) clientEvent()          {}
+func (GrantApprovedOnRequest) clientEvent() {}
+func (GrantRejected) clientEvent()          {}
+func (GrantRevoked) clientEvent()           {}

@@ -89,7 +89,11 @@ func (f *apisFixture) get(id string) (*domain.API, error) {
 func describe(api *domain.API) string {
 	var scopes []string
 	for _, scope := range api.Scopes() {
-		scopes = append(scopes, scope.Name().String()+"="+scope.Description().String())
+		s := scope.Name().String() + "=" + scope.Description().String()
+		if scope.GrantPolicy() == domain.OnRequest {
+			s += "(on_request)"
+		}
+		scopes = append(scopes, s)
 	}
 	return fmt.Sprintf("%s %s v%d %s", api.ID(), api.Identifier(issuerURL), api.Version(), strings.Join(scopes, ","))
 }
@@ -103,7 +107,7 @@ var issuerURL = func() domain.IssuerURL {
 	return u
 }()
 
-const selfScopes = "users:read=ユーザーの一覧と詳細を読む,organizations:read=組織とメンバーを読む,sites:read=サイトを読む"
+const selfScopes = "users:read=ユーザーの一覧と詳細を読む,organizations:read=組織とメンバーを読む,sites:read=サイトを読む(on_request),own-organization:read=自分の所属組織と、そのメンバーを読む(on_request)"
 
 func TestKeepSelfAPIRegistersTheAuthAppsOwnAPI(t *testing.T) {
 	f := newAPIs(t)
@@ -121,7 +125,8 @@ func TestKeepSelfAPIRegistersTheAuthAppsOwnAPI(t *testing.T) {
 	created := f.events.events[0]
 	if created.Actor != audit.SystemActor || created.Action != "apis:create" || created.Target.ID != "api-selfauth" ||
 		created.Details["identifier"] != nil ||
-		!slices.Equal(created.Details["scopes"].([]string), []string{"users:read", "organizations:read", "sites:read"}) {
+		!slices.Equal(created.Details["scopes"].([]string), []string{"users:read", "organizations:read", "sites:read", "own-organization:read"}) ||
+		!slices.Equal(created.Details["on_request_scopes"].([]string), []string{"sites:read", "own-organization:read"}) {
 		t.Errorf("event = %+v", created)
 	}
 
@@ -144,8 +149,8 @@ func TestKeepSelfAPIFollowsTheCode(t *testing.T) {
 	ctx := context.Background()
 	for _, sql := range []string{
 		`DELETE FROM api_scopes WHERE name = 'sites:read'`,
-		`UPDATE api_scopes SET description = '古い説明' WHERE name = 'users:read'`,
-		`INSERT INTO api_scopes (api_id, name, description, position) VALUES ('api-selfauth', 'old:scope', '', 9)`,
+		`UPDATE api_scopes SET description = '古い説明', grant_policy = 'on_request' WHERE name = 'users:read'`,
+		`INSERT INTO api_scopes (api_id, name, description, grant_policy, position) VALUES ('api-selfauth', 'old:scope', '', 'after_approval', 9)`,
 	} {
 		if _, err := f.db.Q(ctx).Exec(ctx, sql); err != nil {
 			t.Fatal(err)
@@ -163,8 +168,10 @@ func TestKeepSelfAPIFollowsTheCode(t *testing.T) {
 		t.Errorf("api = %s", describe(api))
 	}
 	before, after := f.events.events[0].Details["before"].(map[string]any), f.events.events[0].Details["after"].(map[string]any)
-	if !slices.Equal(before["scopes"].([]string), []string{"users:read", "organizations:read", "old:scope"}) ||
-		!slices.Equal(after["scopes"].([]string), []string{"users:read", "organizations:read", "sites:read"}) || before["identifier"] != nil {
+	if !slices.Equal(before["scopes"].([]string), []string{"users:read", "organizations:read", "own-organization:read", "old:scope"}) ||
+		!slices.Equal(after["scopes"].([]string), []string{"users:read", "organizations:read", "sites:read", "own-organization:read"}) || before["identifier"] != nil ||
+		!slices.Equal(before["on_request_scopes"].([]string), []string{"users:read", "own-organization:read"}) ||
+		!slices.Equal(after["on_request_scopes"].([]string), []string{"sites:read", "own-organization:read"}) {
 		t.Errorf("details = %+v", f.events.events[0].Details)
 	}
 }
@@ -241,7 +248,8 @@ func TestOwnersRegisterTheirAppsAPI(t *testing.T) {
 	created := f.events.events[0]
 	if created.Actor != audit.UserActor(7) || created.Action != "apis:create" || created.Target.ID != id ||
 		created.Details["app_id"] != appID || created.Details["identifier"] != nil ||
-		!slices.Equal(created.Details["scopes"].([]string), []string{"orders:read", "orders:write"}) {
+		!slices.Equal(created.Details["scopes"].([]string), []string{"orders:read", "orders:write"}) ||
+		!slices.Equal(created.Details["on_request_scopes"].([]string), []string{}) {
 		t.Errorf("event = %+v", created)
 	}
 	// Administrators too, to restore apps left without an owner.

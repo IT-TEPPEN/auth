@@ -1,5 +1,9 @@
 // GET /api/v3/apis (ADR-025, ADR-026). The identifier is the aud of the tokens for the API.
-export type TApiScope = { name: string; description: string };
+// How an app gets a scope (ADR-026 §4). after_approval: once someone approves it (the owners of the
+// app for its API, administrators for the auth app's own). on_request: as it is asked for.
+export type TGrantPolicy = "after_approval" | "on_request";
+
+export type TApiScope = { name: string; description: string; grant_policy: TGrantPolicy };
 
 export type TApi = {
   id: string;

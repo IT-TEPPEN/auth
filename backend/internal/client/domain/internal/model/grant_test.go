@@ -2,6 +2,7 @@ package model
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/IT-TEPPEN/auth/internal/client/domain/internal/value"
@@ -80,7 +81,7 @@ func TestApproveAndRequestAgain(t *testing.T) {
 	if err := g.Approve(owner, t1); err != nil || len(g.Events()) != 1 {
 		t.Errorf("approved again: %v, %+v", err, g.Events())
 	}
-	if err := g.RequestAgain(asker, t1); err != nil || g.Status() != value.Approved || len(g.Events()) != 1 {
+	if err := g.RequestAgain(registered(t), asker, t1); err != nil || g.Status() != value.Approved || len(g.Events()) != 1 {
 		t.Errorf("requested while approved: %v, %+v", err, g.Events())
 	}
 	if e, ok := g.Events()[0].(GrantApproved); !ok || e.By != owner || e.Grant.ID != g.ID() {
@@ -97,7 +98,7 @@ func TestRejectAndRequestAgain(t *testing.T) {
 		t.Errorf("rejected again: %v, %+v", err, g.Events())
 	}
 	later := t1.Add(1)
-	if err := g.RequestAgain(asker, later); err != nil || g.Status() != value.Requested || g.RequestedBy() != asker || g.RequestedAt() != later ||
+	if err := g.RequestAgain(registered(t), asker, later); err != nil || g.Status() != value.Requested || g.RequestedBy() != asker || g.RequestedAt() != later ||
 		!g.DecidedBy().IsZero() || !g.DecidedAt().IsZero() {
 		t.Fatalf("request again: %v, %+v", err, g)
 	}
@@ -109,6 +110,64 @@ func TestRejectAndRequestAgain(t *testing.T) {
 	_ = g.Reject(owner, t1)
 	if err := g.Approve(owner, t1); err != nil || g.Status() != value.Approved {
 		t.Errorf("approve rejected: %v, %+v", err, g)
+	}
+}
+
+// A scope whose grant policy is on_request is approved as it is asked for (ADR-026 §4),
+// whichever app's API it belongs to.
+func TestAnOnRequestScopeIsApprovedAsItIsAskedFor(t *testing.T) {
+	values, err := value.ValidateAPI(value.APIInput{
+		Name: "注文", Description: "説明",
+		Scopes: []value.ScopeInput{{Name: "orders:read", GrantPolicy: "on_request"}, {Name: "orders:write"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	orders, err := NewAPI(value.RestoreAPIID("api-orders01"), value.RestoreAppID("app-orders01"), values, mustAccount(t, 7), t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	by := mustAccount(t, 5)
+	for _, c := range []struct {
+		api      *API
+		scope    string
+		approved bool
+	}{
+		{orders, "orders:read", true}, {orders, "orders:write", false},
+		{NewSelfAPI(t0), "sites:read", true}, {NewSelfAPI(t0), "own-organization:read", true},
+		{NewSelfAPI(t0), "users:read", false}, {NewSelfAPI(t0), "organizations:read", false},
+	} {
+		r, err := value.ValidateGrant(value.GrantInput{APIID: c.api.ID().String(), Scope: c.scope, Mode: "system_user"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		g, err := NewGrant(value.RestoreGrantID("grant-a1"), expenses, c.api, r, by, t0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		facts := GrantFacts{ID: g.ID(), App: expenses, API: c.api.ID(), Scope: r.Scope, Mode: value.SystemUser}
+		want := []Event{GrantRequested{By: by, Grant: facts}}
+		wantStatus := value.Requested
+		if c.approved {
+			want, wantStatus = append(want, GrantApprovedOnRequest{Grant: facts}), value.Approved
+		}
+		if g.Status() != wantStatus || !g.DecidedBy().IsZero() || (g.DecidedAt() == t0) != c.approved || !slices.Equal(g.Events(), want) {
+			t.Errorf("%s: %+v", c.scope, g)
+		}
+	}
+}
+
+// A rejected request for a scope that came to need no approval is approved as it is asked again.
+func TestARejectedGrantIsApprovedOnRequestWhenAskedAgain(t *testing.T) {
+	g, by := RestoreGrant(GrantSnapshot{
+		ID: value.RestoreGrantID("grant-a1"), App: expenses, API: value.SelfAPIID, Scope: value.RestoreScopeName("sites:read"),
+		Mode: value.Delegated, Status: value.Rejected, RequestedBy: mustAccount(t, 5), RequestedAt: t0, DecidedBy: mustAccount(t, 1), DecidedAt: t0,
+	}), mustAccount(t, 5)
+	if err := g.RequestAgain(registered(t), by, t1); !errors.Is(err, ErrNoSuchScope) || g.Status() != value.Rejected {
+		t.Errorf("another API: %v %+v", err, g)
+	}
+	if err := g.RequestAgain(NewSelfAPI(t0), by, t1); err != nil || g.Status() != value.Approved || !g.DecidedBy().IsZero() || g.DecidedAt() != t1 || len(g.Events()) != 2 {
+		t.Errorf("again: %v %+v", err, g)
 	}
 }
 
@@ -134,7 +193,7 @@ func TestRevoke(t *testing.T) {
 func TestGrantChangesNeedAnActor(t *testing.T) {
 	g := requested(t)
 	for name, err := range map[string]error{
-		"request again": g.RequestAgain(value.AccountID{}, t1),
+		"request again": g.RequestAgain(registered(t), value.AccountID{}, t1),
 		"approve":       g.Approve(value.AccountID{}, t1),
 		"reject":        g.Reject(value.AccountID{}, t1),
 		"revoke":        g.Revoke(value.AccountID{}),

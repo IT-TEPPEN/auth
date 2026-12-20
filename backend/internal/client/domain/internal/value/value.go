@@ -175,15 +175,30 @@ func (n ScopeName) String() string { return n.value }
 type Scope struct {
 	name        ScopeName
 	description Description
+	grantPolicy GrantPolicy
 }
 
-func NewScope(name ScopeName, description Description) Scope {
-	return Scope{name: name, description: description}
+func NewScope(name ScopeName, description Description, grantPolicy GrantPolicy) Scope {
+	return Scope{name: name, description: description, grantPolicy: grantPolicy}
 }
 
 func (s Scope) Name() ScopeName { return s.name }
 
 func (s Scope) Description() Description { return s.description }
+
+// GrantPolicy is how an app gets the scope (ADR-026 §4).
+func (s Scope) GrantPolicy() GrantPolicy { return s.grantPolicy }
+
+// OnRequestScopeNames are the names of the scopes granted on request, in order.
+func OnRequestScopeNames(scopes []Scope) []string {
+	names := make([]string, 0)
+	for _, scope := range scopes {
+		if scope.grantPolicy == OnRequest {
+			names = append(names, scope.name.String())
+		}
+	}
+	return names
+}
 
 // ScopeNames are the names of scopes, in order.
 func ScopeNames(scopes []Scope) []string {

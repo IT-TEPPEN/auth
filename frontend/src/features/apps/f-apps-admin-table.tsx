@@ -1,11 +1,17 @@
 import { Table } from "@teppen/react-ui";
 import { Link } from "react-router";
 import { useSWRApis } from "@/features/apis/requests";
+import { TApi } from "@/features/apis/types";
 import { describeApiError } from "@/features/common/api-error";
 import { useAccountLabel } from "@/features/users/account-label";
 import { useSWRApps } from "./requests";
 
 const displayDate = (at: string) => new Date(at).toLocaleDateString();
+const onRequestScopes = (api: TApi) =>
+  api.scopes
+    .filter((s) => s.grant_policy === "on_request")
+    .map((s) => s.name)
+    .join(" ");
 
 // Every app with its owners and its API, and the auth app's own API, which belongs to no app
 // (ADR-026 §1). Read-only: an app opens on the apps screen, where an admin changes it.
@@ -34,11 +40,12 @@ export default function F_Apps_AdminTable() {
         owners: app.owners.map(accountLabel).join("\n"),
         identifier: api?.identifier ?? "",
         scopes: api?.scopes.map((s) => s.name).join(" ") ?? "",
+        onRequest: api ? onRequestScopes(api) : "",
         created: displayDate(app.created_at),
       };
     }),
     ...(self
-      ? [{ id: self.id, name: "（認証アプリ自身）", owners: "", identifier: self.identifier, scopes: self.scopes.map((s) => s.name).join(" "), created: "" }]
+      ? [{ id: self.id, name: "（認証アプリ自身）", owners: "", identifier: self.identifier, scopes: self.scopes.map((s) => s.name).join(" "), onRequest: onRequestScopes(self), created: "" }]
       : []),
   ];
 
@@ -69,6 +76,7 @@ export default function F_Apps_AdminTable() {
           render: (v) => (v ? <span className="break-all font-mono">{v}</span> : <span className="text-slate-400">API なし</span>),
         },
         { key: "scopes", label: "スコープ", type: "string", initialWidth: 220, render: (v) => <span className="font-mono">{v}</span> },
+        { key: "onRequest", label: "申し込むと許すスコープ", type: "string", initialWidth: 220, render: (v) => <span className="font-mono">{v}</span> },
         { key: "created", label: "作成", type: "string", initialWidth: 110 },
       ]}
     />

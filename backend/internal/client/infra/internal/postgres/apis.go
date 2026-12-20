@@ -43,7 +43,7 @@ func (r *PostgresAPIRepository) NextID(_ context.Context) (_ domain.APIID, err e
 
 const selectAPIs = `
 	SELECT id, COALESCE(app_id, ''), name, description, version, created_at, updated_at,
-	       COALESCE((SELECT json_agg(json_build_object('name', s.name, 'description', s.description) ORDER BY s.position)
+	       COALESCE((SELECT json_agg(json_build_object('name', s.name, 'description', s.description, 'grant_policy', s.grant_policy) ORDER BY s.position)
 	                   FROM api_scopes s WHERE s.api_id = apis.id), '[]')
 	  FROM apis`
 
@@ -116,9 +116,10 @@ func (r *PostgresAPIRepository) write(ctx context.Context, api *domain.API) erro
 	scopes := api.Scopes()
 	for position, scope := range scopes {
 		if _, err := querier.Exec(ctx, `
-			INSERT INTO api_scopes (api_id, name, description, position) VALUES ($1, $2, $3, $4)
-			ON CONFLICT (api_id, name) DO UPDATE SET description = EXCLUDED.description, position = EXCLUDED.position`,
-			api.ID().String(), scope.Name().String(), scope.Description().String(), position); err != nil {
+			INSERT INTO api_scopes (api_id, name, description, grant_policy, position) VALUES ($1, $2, $3, $4, $5)
+			ON CONFLICT (api_id, name) DO UPDATE
+			SET description = EXCLUDED.description, grant_policy = EXCLUDED.grant_policy, position = EXCLUDED.position`,
+			api.ID().String(), scope.Name().String(), scope.Description().String(), scope.GrantPolicy().String(), position); err != nil {
 			return err
 		}
 	}
@@ -145,6 +146,7 @@ func (r *PostgresAPIRepository) write(ctx context.Context, api *domain.API) erro
 type scopeRow struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
+	GrantPolicy string `json:"grant_policy"`
 }
 
 func (r *PostgresAPIRepository) query(ctx context.Context, sql string, args ...any) ([]*domain.API, error) {
@@ -164,7 +166,7 @@ func (r *PostgresAPIRepository) query(ctx context.Context, sql string, args ...a
 		}
 		scopes := make([]domain.Scope, len(scopeRows))
 		for i, scope := range scopeRows {
-			scopes[i] = domain.NewScope(domain.RestoreScopeName(scope.Name), domain.RestoreDescription(scope.Description))
+			scopes[i] = domain.NewScope(domain.RestoreScopeName(scope.Name), domain.RestoreDescription(scope.Description), domain.RestoreGrantPolicy(scope.GrantPolicy))
 		}
 		return domain.RestoreAPI(domain.APISnapshot{
 			ID: domain.RestoreAPIID(id), App: domain.RestoreAppID(app), Name: domain.RestoreAPIName(name),
