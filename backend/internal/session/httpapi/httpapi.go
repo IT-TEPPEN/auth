@@ -5,6 +5,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/IT-TEPPEN/auth/internal/session/httpapi/internal/handler"
+	"github.com/IT-TEPPEN/auth/internal/session/httpapi/internal/oidcserver"
 )
 
 // Handler also provides RequireSignIn, RequireAccessToken and StartSession to other contexts.
@@ -23,4 +24,14 @@ type (
 // requireSignIn is Handler.RequireSignIn.
 func NewSigningKeysHandler(usecases SigningKeysUsecases, requireSignIn gin.HandlerFunc) *SigningKeysHandler {
 	return handler.NewSigningKeysHandler(usecases, requireSignIn)
+}
+
+type (
+	OIDCServer   = oidcserver.Server
+	OIDCUsecases = oidcserver.Usecases
+)
+
+// issuer is ISSUER_URL, already checked.
+func NewOIDCServer(usecases OIDCUsecases, issuer string) *OIDCServer {
+	return oidcserver.New(usecases, issuer)
 }
