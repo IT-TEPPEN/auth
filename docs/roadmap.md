@@ -117,7 +117,7 @@ G7 ──→ B・V・E のスイッチを本番で入れる
 
 **なぜ要るか**：OIDC では、認証アプリ（`issuer`）は https の URL でなければならない（OIDC Discovery 1.0）。標準のライブラリの多くも、http の issuer を既定で断る。V は秘密を、E は資格情報を返し、E の入口は mTLS なので、どれも http では本番に出せない。今は、サインインのパスワードとトークンも、社内の LAN を http で流れている。
 
-**https が要る範囲**：認証アプリだけ。アプリ（サーバー側。confidential のクライアント）は、OIDC Core 3.1.2.1 のとおり、戻り先を http のままにできる（B2 で、アプリごとに http の戻り先を許すかを選べるようにする）。SPA（public のクライアント）は https が要る。
+**https が要る範囲**：認証アプリだけ。アプリ（サーバー側。confidential のクライアント）は、OIDC Core 3.1.2.1 のとおり、戻り先を http のままにできる（持ち主が http の戻り先を入れれば、そのアプリは http のまま使える。B2）。SPA・スマホ（public のクライアント）は、秘密の値を持たないので戻り先に https が要る（http は `APP_ENV=development` か `ALLOW_HTTP_URLS=true` のときだけ）。
 
 **条件**：
 
@@ -185,7 +185,7 @@ G7 ──→ B・V・E のスイッチを本番で入れる
 | # | PR | 内容 | 先に要るもの |
 | --- | --- | --- | --- |
 | B1 | 公開の情報 | `/.well-known/openid-configuration`・`/.well-known/jwks.json`（鍵の状態は K4。`Cache-Control: max-age=3600`。ADR-021 の 3）。JWKS はスイッチに関係なく返す（ADR-010 の 4） | G1・K4 |
-| B2 | アプリの SSO の設定 | 持ち主が、アプリに `redirect_uris`・confidential / public・秘密の値を設定するテーブル・API・画面（ADR-026 の 1・7）。管理者の承認は要らない | A2 |
+| B2 | アプリの SSO の設定 | 持ち主が、アプリに `redirect_uris`・confidential / public・秘密の値を設定するテーブル・API・画面（ADR-026 の 1・7）。管理者の承認は要らない。3 つの PR に分ける：B2-1 SSO の設定（アプリとは別の集約。`client_id` はアプリの ID）のテーブル・API・監査ログ。B2-2 confidential の秘密の値（発行して 1 度だけ見せる・一覧・期限・無効化・削除。public に変えると消す）。B2-3 アプリの画面の「SSO」 | A2 |
 | B3 | 認可のエンドポイント | `/oauth2/authorize`。サインイン（ADR-027）が有効ならそれを使い、まだなら今のサインイン画面に回す。`max_age`・`prompt=login` でサインインし直してもらう。PKCE を必須にする。管理者が承認していないアプリには、初回に同意画面を出す（ADR-026 の 5・8） | B1・B2 |
 | B4 | トークンのエンドポイント | `/oauth2/token`。認可コードを ID トークン・アクセストークン・リフレッシュトークンに交換する。リフレッシュトークンはすべてのクライアントで使うたびに入れ替え、使い回しに気付いたら止める（ADR-027 の 5・7）。`offline_access` は管理者が承認したアプリだけで、本人にも同意画面を出す（ADR-026 の 3、ADR-027 の 6） | B3・K3 |
 | B5 | ユーザー情報とサインアウト | `/oauth2/userinfo`（返すものは ADR-028）・`/oauth2/logout`（サインインを止める。ADR-027 の 5） | B4 |

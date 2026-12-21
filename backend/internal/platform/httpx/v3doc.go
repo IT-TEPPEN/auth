@@ -27,7 +27,7 @@ const switchKey = "x-switch"
 
 // switchesOf are the switches a path may name, and whether each is on.
 func switchesOf(cfg config.Config) map[string]bool {
-	return map[string]bool{"SECRETS_ENABLED": cfg.Secrets.Enabled}
+	return map[string]bool{"SECRETS_ENABLED": cfg.Secrets.Enabled, "OIDC_ENABLED": cfg.OIDC.Enabled}
 }
 
 // v3DocumentFor is v3/openapi.json without the paths of the switches that are off (or unknown).

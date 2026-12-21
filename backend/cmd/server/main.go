@@ -255,6 +255,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		appsHTTPUsecases:          newAppsUsecases(apps, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase}),
 		grantsHTTPUsecases:        newGrantsUsecases(clientinfra.NewPostgresGrantRepository(db, auditLog), apis, apps),
 		registrationsHTTPUsecases: newRegistrationsUsecases(apps, clientinfra.NewJWTClientAssertions(issuerURL, nil)),
+		ssoSettingsHTTPUsecases:   newSSOSettingsUsecases(clientinfra.NewPostgresSSOSettingsRepository(db, auditLog), apps, identifierSchemes(cfg)),
 		oidcHTTPUsecases: sessionhttp.OIDCUsecases{
 			GetStandardJWKSUsecase: sessionapp.NewGetStandardJWKSUsecase(sessionapp.GetStandardJWKSDeps{SigningKeyRepository: signingKeys}),
 		},
@@ -280,6 +281,7 @@ type services struct {
 	// registrationsHTTPUsecases are the app approval (ADR-026 §8).
 	registrationsHTTPUsecases clienthttp.RegistrationsUsecases
 	oidcHTTPUsecases          sessionhttp.OIDCUsecases
+	ssoSettingsHTTPUsecases   clienthttp.SSOSettingsUsecases
 }
 
 func newRouter(cfg config.Config, s services) http.Handler {
@@ -314,6 +316,7 @@ func newRouter(cfg config.Config, s services) http.Handler {
 	oidcServer.RegisterJWKS(groups.WellKnown)
 	if cfg.OIDC.Enabled {
 		oidcServer.RegisterDiscovery(groups.WellKnown)
+		clienthttp.NewSSOSettingsHandler(s.ssoSettingsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
 	}
 	if cfg.Secrets.Enabled {
 		grouphttp.NewGroupsHandler(s.groupsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)

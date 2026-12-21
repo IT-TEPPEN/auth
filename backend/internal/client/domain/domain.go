@@ -1,6 +1,6 @@
 // Package domain is the public entry point of the client context's domain layer: the apps and their
-// owners (ADR-026 §1), the APIs that receive tokens (ADR-010 §1.3, ADR-025), and the grants of
-// their scopes to apps (ADR-026 §4).
+// owners (ADR-026 §1), the APIs that receive tokens (ADR-010 §1.3, ADR-025), the grants of
+// their scopes to apps (ADR-026 §4), and the apps' SSO settings (ADR-010 §1.1).
 package domain
 
 import (
@@ -50,6 +50,13 @@ type (
 	RegistrationStatus  = value.RegistrationStatus
 	RegistrationRequest = value.RegistrationRequest
 
+	ClientType     = value.ClientType
+	RedirectURI    = value.RedirectURI
+	SSOInput       = value.SSOInput
+	SSOValues      = value.SSOValues
+	SSOChangeInput = value.SSOChangeInput
+	SSOChange      = value.SSOChange
+
 	Kind            = value.Kind
 	Violation       = value.Violation
 	FieldViolation  = value.FieldViolation
@@ -68,6 +75,7 @@ const (
 	RegistrationInterval = value.RegistrationInterval
 
 	MaxWaitingRegistrations = model.MaxWaitingRegistrations
+	MaxRedirectURIs         = value.MaxRedirectURIs
 	UserCodeLetters         = value.UserCodeLetters
 
 	KindTooShort      = value.KindTooShort
@@ -89,6 +97,9 @@ var (
 	ErrInvalidUserCode   = value.ErrInvalidUserCode
 	ErrInvalidDeviceCode = value.ErrInvalidDeviceCode
 	ErrInvalidPublicKey  = value.ErrInvalidPublicKey
+
+	Confidential = value.Confidential
+	Public       = value.Public
 
 	Delegated     = value.Delegated
 	AfterApproval = value.AfterApproval
@@ -112,6 +123,14 @@ func NewDeviceCodeHash(s string) (DeviceCodeHash, error) { return value.NewDevic
 func NewPublicKey(jwk, thumbprint string) (PublicKey, error) {
 	return value.NewPublicKey(jwk, thumbprint)
 }
+
+// ValidateSSO returns a *ValidationError with every violation.
+func ValidateSSO(in SSOInput) (SSOValues, error) { return value.ValidateSSO(in) }
+
+// ValidateSSOChange returns a *ValidationError with every violation.
+func ValidateSSOChange(in SSOChangeInput) (SSOChange, error) { return value.ValidateSSOChange(in) }
+
+func RedirectURIStrings(uris []RedirectURI) []string { return value.RedirectURIStrings(uris) }
 
 func NewGrantID(s string) (GrantID, error) { return value.NewGrantID(s) }
 
@@ -187,6 +206,10 @@ func RestorePublicKey(jwk, thumbprint string) PublicKey {
 	return value.RestorePublicKey(jwk, thumbprint)
 }
 
+func RestoreClientType(s string) ClientType { return value.RestoreClientType(s) }
+
+func RestoreRedirectURI(s string) RedirectURI { return value.RestoreRedirectURI(s) }
+
 func RestoreRegistrationStatus(s string) RegistrationStatus {
 	return value.RestoreRegistrationStatus(s)
 }
@@ -215,6 +238,11 @@ type (
 	AppApproved             = model.AppApproved
 	AppRegistrationRejected = model.AppRegistrationRejected
 	AppApprovalWithdrawn    = model.AppApprovalWithdrawn
+
+	SSOSettings         = model.SSOSettings
+	SSOSettingsSnapshot = model.SSOSettingsSnapshot
+	SSOSettingsCreated  = model.SSOSettingsCreated
+	SSOSettingsChanged  = model.SSOSettingsChanged
 
 	Grant                 = model.Grant
 	GrantSnapshot         = model.GrantSnapshot
@@ -249,6 +277,11 @@ var (
 	ErrSlowDown             = model.ErrSlowDown
 	ErrDuplicateUserCode    = model.ErrDuplicateUserCode
 
+	ErrSSONotFound           = model.ErrSSONotFound
+	ErrAppHasSSO             = model.ErrAppHasSSO
+	ErrSSOVersionConflict    = model.ErrSSOVersionConflict
+	ErrHTTPRedirectForPublic = model.ErrHTTPRedirectForPublic
+
 	ErrGrantNotFound    = model.ErrGrantNotFound
 	ErrDuplicateGrantID = model.ErrDuplicateGrantID
 	ErrDuplicateGrant   = model.ErrDuplicateGrant
@@ -272,6 +305,14 @@ func NewApp(id AppID, values AppValues, by AccountID, now time.Time) (*App, erro
 
 func RestoreApp(s AppSnapshot) *App { return model.RestoreApp(s) }
 
+// NewSSOSettings: settings is the schemes the server allows (HTTPOrHTTPS in development or with
+// ALLOW_HTTP_URLS); public apps' redirect URIs follow them.
+func NewSSOSettings(app AppID, values SSOValues, by AccountID, settings Schemes, now time.Time) (*SSOSettings, error) {
+	return model.NewSSOSettings(app, values, by, settings, now)
+}
+
+func RestoreSSOSettings(s SSOSettingsSnapshot) *SSOSettings { return model.RestoreSSOSettings(s) }
+
 func NewGrant(id GrantID, app *App, api *API, request GrantRequest, by AccountID, now time.Time) (*Grant, error) {
 	return model.NewGrant(id, app, api, request, by, now)
 }
@@ -284,4 +325,6 @@ type (
 	APIRepository   = repository.APIRepository
 	AppRepository   = repository.AppRepository
 	GrantRepository = repository.GrantRepository
+
+	SSOSettingsRepository = repository.SSOSettingsRepository
 )
