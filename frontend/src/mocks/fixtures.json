@@ -1047,6 +1047,127 @@
             }
           ]
         }
+      },
+      {
+        "kind": "ssh:private_key",
+        "label": "SSH（秘密鍵）",
+        "description": "サーバーへの SSH 接続。秘密鍵で入ります。",
+        "fields": {
+          "attributes": [
+            {
+              "name": "host",
+              "label": "ホスト名",
+              "required": true,
+              "format": "text",
+              "initial": null,
+              "options": null,
+              "multiple": false
+            },
+            {
+              "name": "port",
+              "label": "ポート",
+              "required": true,
+              "format": "port",
+              "initial": "22",
+              "options": null,
+              "multiple": false
+            },
+            {
+              "name": "username",
+              "label": "ユーザー名",
+              "required": true,
+              "format": "text",
+              "initial": null,
+              "options": null,
+              "multiple": false
+            },
+            {
+              "name": "host_key",
+              "label": "ホスト鍵",
+              "required": true,
+              "format": "ssh_public_key",
+              "initial": null,
+              "options": null,
+              "multiple": false
+            }
+          ],
+          "secrets": [
+            {
+              "name": "private_key",
+              "label": "秘密鍵",
+              "required": true,
+              "format": "ssh_private_key",
+              "initial": null,
+              "options": null,
+              "multiple": false
+            },
+            {
+              "name": "passphrase",
+              "label": "パスフレーズ",
+              "required": false,
+              "format": "text",
+              "initial": null,
+              "options": null,
+              "multiple": false
+            }
+          ]
+        }
+      },
+      {
+        "kind": "ssh:password",
+        "label": "SSH（パスワード）",
+        "description": "サーバーへの SSH 接続。パスワードで入ります。",
+        "fields": {
+          "attributes": [
+            {
+              "name": "host",
+              "label": "ホスト名",
+              "required": true,
+              "format": "text",
+              "initial": null,
+              "options": null,
+              "multiple": false
+            },
+            {
+              "name": "port",
+              "label": "ポート",
+              "required": true,
+              "format": "port",
+              "initial": "22",
+              "options": null,
+              "multiple": false
+            },
+            {
+              "name": "username",
+              "label": "ユーザー名",
+              "required": true,
+              "format": "text",
+              "initial": null,
+              "options": null,
+              "multiple": false
+            },
+            {
+              "name": "host_key",
+              "label": "ホスト鍵",
+              "required": true,
+              "format": "ssh_public_key",
+              "initial": null,
+              "options": null,
+              "multiple": false
+            }
+          ],
+          "secrets": [
+            {
+              "name": "password",
+              "label": "パスワード",
+              "required": true,
+              "format": "text",
+              "initial": null,
+              "options": null,
+              "multiple": false
+            }
+          ]
+        }
       }
     ]
   }

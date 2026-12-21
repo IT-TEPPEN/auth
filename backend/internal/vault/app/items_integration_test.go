@@ -102,10 +102,10 @@ func newItems(t *testing.T, g groups) *itemsFixture {
 	// Each registration a minute later: the lists are oldest first.
 	at := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
 	now := func() time.Time { at = at.Add(time.Minute); return at }
-	f.register = app.NewRegisterItemUsecase(app.RegisterItemDeps{ItemRepository: items, GroupPort: g, Now: now})
+	f.register = app.NewRegisterItemUsecase(app.RegisterItemDeps{ItemRepository: items, GroupPort: g, SSHKeyCheckerPort: infra.NewCryptoSSHKeyChecker(), Now: now})
 	f.list = app.NewListItemsUsecase(app.ListItemsDeps{ItemRepository: items, GroupPort: g})
 	f.get = app.NewGetItemUsecase(app.GetItemDeps{ItemRepository: items, GroupPort: g})
-	f.replace = app.NewReplaceSecretUsecase(app.ReplaceSecretDeps{ItemRepository: items, GroupPort: g, Now: now})
+	f.replace = app.NewReplaceSecretUsecase(app.ReplaceSecretDeps{ItemRepository: items, GroupPort: g, SSHKeyCheckerPort: infra.NewCryptoSSHKeyChecker(), Now: now})
 	f.change = app.NewChangeItemUsecase(app.ChangeItemDeps{ItemRepository: items, GroupPort: g, Now: now})
 	f.setActive = app.NewSetItemActiveUsecase(app.SetItemActiveDeps{ItemRepository: items, GroupPort: g, Now: now})
 	f.delete = app.NewDeleteItemUsecase(app.DeleteItemDeps{ItemRepository: items, GroupPort: g})

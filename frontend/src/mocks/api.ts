@@ -116,6 +116,9 @@ const formats: Record<string, (v: string) => boolean> = {
   port: (v) => decimal.test(v) && Number(v) <= 65535,
   positive_integer: (v) => decimal.test(v),
   url: (v) => /^https?:\/\/[^/?#@]+(\/[^?#]*)?$/.test(v),
+  ssh_public_key: (v) => /^\S+ [A-Za-z0-9+/]+=*( .*)?$/.test(v.trim()),
+  // The API opens the key; the mock only looks at it.
+  ssh_private_key: (v) => v.startsWith("-----BEGIN "),
 };
 // The value to keep, or the error; the options of a multiple field are kept in their order.
 const fieldValue = (field: string, f: KindField, value: string): string | InputError => {
@@ -127,7 +130,8 @@ const fieldValue = (field: string, f: KindField, value: string): string | InputE
   }
   if (f.options && !f.options.includes(value)) return notOneOf(field);
   if (!formats[f.format](value)) return { field, code: "invalid_format", message: "形式が正しくありません。" };
-  return value;
+  // A public key is kept without the comment after it.
+  return f.format === "ssh_public_key" ? value.trim().split(/\s+/).slice(0, 2).join(" ") : value;
 };
 // The errors of a kind's fields, and the fields as they are kept.
 const kindList = (list: string, fields: KindField[], given: Json): { errors: InputError[]; kept: Record<string, string> } => {

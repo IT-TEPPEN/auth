@@ -77,4 +77,28 @@ describe("kinds of secret items", () => {
     expect(within(attributes).queryByText("project_path")).toBeNull();
     expect(screen.queryByText("glpat-xxxx")).toBeNull();
   });
+
+  it("registers an SSH item with a private key pasted in, and shows the host key's fingerprint", async () => {
+    const user = userEvent.setup();
+    renderApp("/groups/group-mockSales01/secrets/new", "user");
+
+    const form = await screen.findByRole("form", { name: "秘密の項目の登録" });
+    await user.click(within(form).getByLabelText(/^SSH（秘密鍵）/));
+    expect((within(form).getByLabelText("ポート") as HTMLInputElement).value).toBe("22");
+    await user.type(within(form).getByLabelText(/^名前/), "db1 への SSH");
+    await user.type(within(form).getByLabelText("ホスト名"), "db1.internal");
+    await user.type(within(form).getByLabelText("ユーザー名"), "deploy");
+    await user.type(within(form).getByLabelText("ホスト鍵"), "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl root@db1");
+    const privateKey = within(form).getByLabelText("秘密鍵");
+    expect(privateKey.tagName).toBe("TEXTAREA");
+    await user.type(privateKey, "-----BEGIN OPENSSH PRIVATE KEY-----{enter}b3BlbnNzaA{enter}-----END OPENSSH PRIVATE KEY-----");
+    await user.click(within(form).getByRole("button", { name: "登録する" }));
+
+    expect(await screen.findByRole("heading", { name: "db1 への SSH" })).toBeTruthy();
+    const attributes = screen.getByRole("region", { name: "属性" });
+    // Kept without the comment; the fingerprint is the one golang.org/x/crypto/ssh gives, as ssh-keygen -l shows it.
+    expect(within(attributes).getByText("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl")).toBeTruthy();
+    expect(await within(attributes).findByText("指紋 SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU")).toBeTruthy();
+    expect(screen.queryByText(/b3BlbnNzaA/)).toBeNull();
+  });
 });

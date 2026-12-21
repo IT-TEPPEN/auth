@@ -193,7 +193,7 @@ func mustFail(t *testing.T, in ItemInput) error {
 
 func TestKindsListTheirFields(t *testing.T) {
 	kinds := ItemKinds()
-	if len(kinds) != 3 || kinds[0] != ItemKindGeneric || !kinds[0].TakesAnyFields() || kinds[0].AttributeFields() != nil {
+	if len(kinds) != 5 || kinds[0] != ItemKindGeneric || !kinds[0].TakesAnyFields() || kinds[0].AttributeFields() != nil {
 		t.Fatalf("kinds = %v", kinds)
 	}
 	var names []string
@@ -279,6 +279,39 @@ func TestAKindChecksOnlyFields(t *testing.T) {
 	in.Secrets = map[string]string{"password": ""}
 	_, err := ValidateItem(in)
 	want := map[string]Kind{"attributes.Host": KindInvalidFormat, "secrets.password": KindTooShort}
+	if got := fields(err); fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("violations = %v, want %v", got, want)
+	}
+}
+
+const hostKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl"
+
+func sshInput(kind string, secrets map[string]string) ItemInput {
+	in := validInput()
+	in.Kind = kind
+	in.Attributes = map[string]string{"host": "db1.internal", "port": "22", "username": "deploy", "host_key": hostKey + " root@db1"}
+	in.Secrets = secrets
+	return in
+}
+
+func TestSSHItemsKeepTheHostKeyWithoutItsComment(t *testing.T) {
+	values, err := ValidateItem(sshInput("ssh:private_key", map[string]string{"private_key": "-----BEGIN OPENSSH PRIVATE KEY-----"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := values.Attributes.Map()["host_key"]; got != hostKey {
+		t.Errorf("host_key = %q", got)
+	}
+	if _, err := ValidateItem(sshInput("ssh:password", map[string]string{"password": "x"})); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestSSHItemsRefuseOtherFields(t *testing.T) {
+	in := sshInput("ssh:private_key", map[string]string{"password": "x"})
+	in.Attributes["host_key"] = "db1.internal " + hostKey
+	_, err := ValidateItem(in)
+	want := map[string]Kind{"attributes.host_key": KindInvalidFormat, "secrets.private_key": KindTooShort, "secrets.password": KindNotOneOf}
 	if got := fields(err); fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("violations = %v, want %v", got, want)
 	}

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { describeApiError } from "@/features/common/api-error";
 import { F_Secrets_ExpiresAt, F_Secrets_FieldRows, F_Secrets_KindFields } from "./fields";
-import { kindValues, shownUnderInputs, TFieldRow, toExpiresAt, toRecord } from "./form-values";
+import { kindValuesToSend, shownUnderInputs, TFieldRow, toExpiresAt, toRecord } from "./form-values";
 import { replaceSecret, useRefreshSecrets, useSWRSecret, useSWRSecretKinds } from "./requests";
 import { TSecret } from "./types";
 
@@ -15,7 +15,7 @@ export default function F_Secrets_ReplaceForm(props: { secret: TSecret; onClose:
   const fixed = kinds?.find((k) => k.kind === secret.kind)?.fields?.secrets;
   const [secrets, setSecrets] = useState<TFieldRow[]>([{ name: "", value: "" }]);
   const [kindSecrets, setKindSecrets] = useState<Record<string, string>>({});
-  const sent = fixed ? kindValues(fixed, kindSecrets) : toRecord(secrets);
+  const sent = fixed ? kindValuesToSend(fixed, kindSecrets) : toRecord(secrets);
   const [expiresAt, setExpiresAt] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState("");

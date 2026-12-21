@@ -66,8 +66,9 @@ type (
 	SuspendGroupItemsInput   = usecase.SuspendGroupItemsInput
 	SuspendGroupItemsOutput  = usecase.SuspendGroupItemsOutput
 
-	GroupPort = port.GroupPort
-	GroupRole = port.GroupRole
+	GroupPort         = port.GroupPort
+	GroupRole         = port.GroupRole
+	SSHKeyCheckerPort = port.SSHKeyCheckerPort
 )
 
 const (
@@ -77,6 +78,10 @@ const (
 )
 
 var (
+	ErrNotSSHKey         = port.ErrNotSSHKey
+	ErrPassphraseMissing = port.ErrPassphraseMissing
+	ErrWrongPassphrase   = port.ErrWrongPassphrase
+
 	ErrGroupNotFound           = usecase.ErrGroupNotFound
 	ErrNotAllowedRegisterItem  = usecase.ErrNotAllowedRegisterItem
 	ErrNotAllowedReadItem      = usecase.ErrNotAllowedReadItem

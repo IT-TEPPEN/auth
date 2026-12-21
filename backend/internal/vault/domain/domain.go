@@ -63,6 +63,10 @@ var (
 	FieldFormatPort            = value.FieldFormatPort
 	FieldFormatPositiveInteger = value.FieldFormatPositiveInteger
 	FieldFormatURL             = value.FieldFormatURL
+	FieldFormatSSHPublicKey    = value.FieldFormatSSHPublicKey
+	FieldFormatSSHPrivateKey   = value.FieldFormatSSHPrivateKey
+	ItemKindSSHPrivateKey      = value.ItemKindSSHPrivateKey
+	ItemKindSSHPassword        = value.ItemKindSSHPassword
 
 	ErrInvalidItemID    = value.ErrInvalidItemID
 	ErrInvalidGroupID   = value.ErrInvalidGroupID

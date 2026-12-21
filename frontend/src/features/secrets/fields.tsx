@@ -138,11 +138,23 @@ export function F_Secrets_KindFields(props: {
                   </option>
                 ))}
               </select>
+            ) : f.format === "ssh_private_key" ? (
+              <textarea
+                aria-label={f.label}
+                className={`${field} min-w-0 flex-1 font-mono`}
+                rows={6}
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
+                value={values[f.name]}
+                onChange={(e) => set(f.name, e.target.value)}
+              />
             ) : (
               <input
                 aria-label={f.label}
-                className={`${field} min-w-0 flex-1`}
+                className={`${field} min-w-0 flex-1 ${f.format === "ssh_public_key" ? "font-mono" : ""}`}
                 type={secret ? "password" : f.format === "url" ? "url" : "text"}
+                placeholder={f.format === "ssh_public_key" ? "ssh-ed25519 AAAA…（ssh-keyscan の出力から、ホスト名を除いたもの）" : undefined}
                 inputMode={f.format === "port" || f.format === "positive_integer" ? "numeric" : undefined}
                 autoComplete={secret ? "new-password" : "off"}
                 value={values[f.name]}

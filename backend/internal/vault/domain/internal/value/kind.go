@@ -1,6 +1,7 @@
 package value
 
 import (
+	"encoding/base64"
 	"errors"
 	"maps"
 	"net/url"
@@ -17,9 +18,11 @@ var ErrUnknownItemKind = errors.New("知らない種類です")
 type ItemKind struct{ value string }
 
 var (
-	ItemKindGeneric     = ItemKind{value: "generic"}
-	ItemKindPostgres    = ItemKind{value: "db:postgres"}
-	ItemKindGitLabToken = ItemKind{value: "gitlab:project_token"}
+	ItemKindGeneric       = ItemKind{value: "generic"}
+	ItemKindPostgres      = ItemKind{value: "db:postgres"}
+	ItemKindGitLabToken   = ItemKind{value: "gitlab:project_token"}
+	ItemKindSSHPrivateKey = ItemKind{value: "ssh:private_key"}
+	ItemKindSSHPassword   = ItemKind{value: "ssh:password"}
 )
 
 // FieldFormat is how a value of a field is written, besides being one of its options.
@@ -34,6 +37,12 @@ var (
 	// FieldFormatURL: an http or https URL with a host, maybe a port and a path; no user, query or
 	// fragment.
 	FieldFormatURL = FieldFormat{value: "url"}
+	// FieldFormatSSHPublicKey: an OpenSSH public key, its type and its base64 (a comment after them is
+	// dropped). Only its shape is checked here: the use cases have the key itself read.
+	FieldFormatSSHPublicKey = FieldFormat{value: "ssh_public_key"}
+	// FieldFormatSSHPrivateKey: a private key as ssh-keygen writes it. The use cases have it opened,
+	// with the passphrase its field names.
+	FieldFormatSSHPrivateKey = FieldFormat{value: "ssh_private_key"}
 )
 
 func (f FieldFormat) String() string { return f.value }
@@ -49,6 +58,8 @@ type KindField struct {
 	// multiple: the value is some of the options, separated by commas.
 	multiple bool
 	format   FieldFormat
+	// passphrase names the field that holds the passphrase of a private key.
+	passphrase string
 }
 
 func (f KindField) Name() string        { return f.name }
@@ -59,6 +70,9 @@ func (f KindField) Options() []string   { return slices.Clone(f.options) }
 func (f KindField) Multiple() bool      { return f.multiple }
 func (f KindField) Format() FieldFormat { return f.format }
 
+// Passphrase names the field that holds the passphrase of a private key, if any.
+func (f KindField) Passphrase() string { return f.passphrase }
+
 var decimal = regexp.MustCompile(`^[1-9][0-9]*$`)
 
 // canonical checks a value that is not empty. It returns the value to keep: for a multiple field,
@@ -66,6 +80,9 @@ var decimal = regexp.MustCompile(`^[1-9][0-9]*$`)
 func (f KindField) canonical(s string) (string, error) {
 	if f.multiple {
 		return f.canonicalList(s)
+	}
+	if f.format == FieldFormatSSHPublicKey {
+		return canonicalPublicKey(s)
 	}
 	switch {
 	case f.options != nil && !slices.Contains(f.options, s):
@@ -91,6 +108,17 @@ func (f KindField) canonicalList(s string) (string, error) {
 		chosen[option] = true
 	}
 	return strings.Join(slices.DeleteFunc(slices.Clone(f.options), func(o string) bool { return !chosen[o] }), ","), nil
+}
+
+func canonicalPublicKey(s string) (string, error) {
+	parts := strings.Fields(s)
+	if len(parts) < 2 {
+		return "", &Violation{Kind: KindInvalidFormat}
+	}
+	if _, err := base64.StdEncoding.DecodeString(parts[1]); err != nil {
+		return "", &Violation{Kind: KindInvalidFormat}
+	}
+	return parts[0] + " " + parts[1], nil
 }
 
 func isPort(s string) bool {
@@ -122,7 +150,18 @@ type kindFields struct {
 }
 
 // kindOrder is the order the kinds are offered in.
-var kindOrder = []ItemKind{ItemKindGeneric, ItemKindPostgres, ItemKindGitLabToken}
+var kindOrder = []ItemKind{ItemKindGeneric, ItemKindPostgres, ItemKindGitLabToken, ItemKindSSHPrivateKey, ItemKindSSHPassword}
+
+// sshAttributes are those of both SSH kinds. The host key lets the one connecting check it reaches
+// the server meant (ADR-016 §2).
+func sshAttributes() []KindField {
+	return []KindField{
+		text("host", "ホスト名"),
+		{name: "port", label: "ポート", initial: "22", format: FieldFormatPort},
+		text("username", "ユーザー名"),
+		{name: "host_key", label: "ホスト鍵", format: FieldFormatSSHPublicKey},
+	}
+}
 
 var kinds = map[ItemKind]kindDefinition{
 	ItemKindGeneric: {label: "汎用", description: "欄を自由に決めます。ほかの種類に当てはまらないもの。"},
@@ -161,6 +200,22 @@ var kinds = map[ItemKind]kindDefinition{
 			},
 			secrets: []KindField{text("token", "トークン")},
 		},
+	},
+	ItemKindSSHPrivateKey: {
+		label:       "SSH（秘密鍵）",
+		description: "サーバーへの SSH 接続。秘密鍵で入ります。",
+		fields: &kindFields{
+			attributes: sshAttributes(),
+			secrets: []KindField{
+				{name: "private_key", label: "秘密鍵", format: FieldFormatSSHPrivateKey, passphrase: "passphrase"},
+				{name: "passphrase", label: "パスフレーズ", optional: true, format: FieldFormatText},
+			},
+		},
+	},
+	ItemKindSSHPassword: {
+		label:       "SSH（パスワード）",
+		description: "サーバーへの SSH 接続。パスワードで入ります。",
+		fields:      &kindFields{attributes: sshAttributes(), secrets: []KindField{text("password", "パスワード")}},
 	},
 }
 
