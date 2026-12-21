@@ -16,8 +16,9 @@ import (
 type RegisterItemUsecase struct{ deps RegisterItemDeps }
 
 type RegisterItemDeps struct {
-	ItemRepository domain.ItemRepository
-	GroupPort      port.GroupPort
+	ItemRepository    domain.ItemRepository
+	GroupPort         port.GroupPort
+	SSHKeyCheckerPort port.SSHKeyCheckerPort
 	// Now defaults to time.Now; tests replace it.
 	Now func() time.Time
 }
@@ -42,6 +43,9 @@ func (u *RegisterItemUsecase) Run(ctx context.Context, in RegisterItemInput) (_ 
 	defer derrors.Wrap(&err, "vault.RegisterItemUsecase.Run")
 	values, err := domain.ValidateItem(in.Item)
 	if err != nil {
+		return RegisterItemOutput{}, err
+	}
+	if err := checkSSHKeys(ctx, u.deps.SSHKeyCheckerPort, values.Kind, values.Attributes.Map(), values.Secrets); err != nil {
 		return RegisterItemOutput{}, err
 	}
 	allowed, found, err := can(ctx, u.deps.GroupPort, in.Actor, values.GroupID, port.Member)

@@ -40,7 +40,7 @@ export type TSecretKindField = {
   name: string;
   label: string;
   required: boolean;
-  format: "text" | "port" | "positive_integer" | "url";
+  format: "text" | "port" | "positive_integer" | "url" | "ssh_public_key" | "ssh_private_key";
   // The value to start with, the one recommended.
   initial: string | null;
   options: string[] | null;

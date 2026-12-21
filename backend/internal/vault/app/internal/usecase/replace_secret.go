@@ -15,8 +15,9 @@ import (
 type ReplaceSecretUsecase struct{ deps ReplaceSecretDeps }
 
 type ReplaceSecretDeps struct {
-	ItemRepository domain.ItemRepository
-	GroupPort      port.GroupPort
+	ItemRepository    domain.ItemRepository
+	GroupPort         port.GroupPort
+	SSHKeyCheckerPort port.SSHKeyCheckerPort
 	// Now defaults to time.Now; tests replace it.
 	Now func() time.Time
 }
@@ -62,6 +63,9 @@ func (u *ReplaceSecretUsecase) Run(ctx context.Context, in ReplaceSecretInput) (
 			return err
 		}
 		changed = item
+		if err := checkSSHKeys(ctx, u.deps.SSHKeyCheckerPort, item.Kind(), nil, secret); err != nil {
+			return err
+		}
 		return item.Replace(by, secret, expiresAt, u.deps.Now())
 	})
 	return ReplaceSecretOutput{Item: changed}, err

@@ -2,7 +2,10 @@
 // context).
 package port
 
-import "context"
+import (
+	"context"
+	"errors"
+)
 
 // GroupRole is how a person is in a group (ADR-022 §3).
 type GroupRole int
@@ -20,4 +23,21 @@ type GroupPort interface {
 	RoleOf(ctx context.Context, groupID string, accountID int64) (role GroupRole, found bool, err error)
 	// GroupsOf returns the groups the account is a member of, managers included.
 	GroupsOf(ctx context.Context, accountID int64) ([]string, error)
+}
+
+var (
+	ErrNotSSHKey         = errors.New("SSH の鍵として読めません")
+	ErrPassphraseMissing = errors.New("秘密鍵にパスフレーズが掛かっています")
+	ErrWrongPassphrase   = errors.New("パスフレーズで秘密鍵を開けません")
+)
+
+// SSHKeyCheckerPort reads SSH keys, only to tell whether they can be used: the keys it opens are
+// thrown away.
+type SSHKeyCheckerPort interface {
+	// CheckPublicKey returns ErrNotSSHKey if publicKey ("ssh-ed25519 AAAA...") is not a public key.
+	CheckPublicKey(ctx context.Context, publicKey string) error
+	// CheckPrivateKey returns ErrNotSSHKey, or for a key with a passphrase ErrPassphraseMissing when
+	// passphrase is empty and ErrWrongPassphrase when it does not open the key. A passphrase given
+	// for a key without one is not used.
+	CheckPrivateKey(ctx context.Context, privateKey, passphrase string) error
 }

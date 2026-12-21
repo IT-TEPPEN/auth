@@ -5,12 +5,17 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
 	"testing"
+
+	"golang.org/x/crypto/ssh"
 
 	"github.com/IT-TEPPEN/auth/internal/platform/logging"
 )
@@ -214,6 +219,45 @@ func TestGitLabTokensKeepTheirScopes(t *testing.T) {
 	token["name"], token["attributes"] = "別のトークン", map[string]string{"url": "gitlab.internal", "project_id": "1234", "scopes": "api,api", "role": "Developer"}
 	expect(manager, "POST", "/api/v3/secrets", token, nil, http.StatusBadRequest, `"field":"attributes.scopes","code":"duplicate"`)
 	expect(manager, "POST", "/api/v3/secrets", token, nil, http.StatusBadRequest, `"field":"attributes.url","code":"invalid_format"`)
+}
+
+// An SSH item keeps its host key without the comment; its private key must open with its passphrase.
+func TestSSHItemsHaveKeysThatOpen(t *testing.T) {
+	t.Setenv("SECRETS_ENABLED", "true")
+	t.Setenv("LOCAL_KMS_KEY", testLocalKey)
+	_, newClient, expect := startApp(t)
+	manager, _ := signedUp(newClient, "manager@example.com", "A001")
+
+	var group, item struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal(manager.ok("POST", "/api/v3/groups", map[string]any{"name": "決済チーム"}, nil), &group)
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sshPub, _ := ssh.NewPublicKey(pub)
+	hostKey := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(sshPub)))
+	block, err := ssh.MarshalPrivateKeyWithPassphrase(priv, "", []byte("open sesame"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	privateKey := string(pem.EncodeToMemory(block))
+
+	sshItem := map[string]any{
+		"group_id": group.ID, "kind": "ssh:private_key", "name": "db1 への SSH", "usage": "mediated",
+		"attributes": map[string]string{"host": "db1.internal", "port": "22", "username": "deploy", "host_key": hostKey + " root@db1"},
+		"secrets":    map[string]string{"private_key": privateKey},
+	}
+	expect(manager, "POST", "/api/v3/secrets", sshItem, nil, http.StatusBadRequest, `"field":"secrets.passphrase","code":"too_short"`)
+	sshItem["secrets"] = map[string]string{"private_key": privateKey, "passphrase": "wrong"}
+	expect(manager, "POST", "/api/v3/secrets", sshItem, nil, http.StatusBadRequest, `"field":"secrets.passphrase","code":"invalid_format"`)
+	sshItem["secrets"] = map[string]string{"private_key": privateKey, "passphrase": "open sesame"}
+	_ = json.Unmarshal(manager.ok("POST", "/api/v3/secrets", sshItem, nil), &item)
+	expect(manager, "GET", "/api/v3/secrets/"+item.ID, nil, nil, http.StatusOK, `"host_key":"`+hostKey+`"`)
+
+	expect(manager, "POST", "/api/v3/secrets/"+item.ID+"/versions", map[string]any{"secrets": map[string]string{"private_key": hostKey}}, nil,
+		http.StatusBadRequest, `"field":"secrets.private_key","code":"invalid_format"`)
 }
 
 // Forcing out a group's only manager suspends its items, in the same request; a group that owns items
