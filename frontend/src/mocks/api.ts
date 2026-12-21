@@ -378,6 +378,18 @@ export class MockApi {
       } };
     };
     // As the API: a live system user, then who may change it, then the change; a change answers with it.
+    // As the API: the scopes the app may give its system users, which are its grants for system users in effect.
+    const assignableScopes = (app: string) =>
+      fx.grants.items
+        .filter((g) => g.app.id === app && g.mode === "system_user" && grantBody(g).in_effect)
+        .map((g) => {
+          const api = fx.apis.items.find((x) => x.id === g.api_id)!;
+          return { api: { id: api.id, name: api.name }, scope: g.scope, description: api.scopes.find((x) => x.name === g.scope)?.description ?? "" };
+        });
+    const systemUserBody = (s: SystemUser) => {
+      const assignable = assignableScopes(s.app.id);
+      return { ...s, scopes: s.scopes.map((x) => ({ ...x, in_effect: assignable.some((a) => a.api.id === x.api.id && a.scope === x.scope) })) };
+    };
     const changeSystemUser = (id: string, notAllowed: string, change: (s: SystemUser) => MockResponse | null): MockResponse => {
       const s = systemUser(id);
       if (!s || s.deleted_at) return problem(404, "USY001", "指定されたシステムユーザーはありません。");
@@ -388,7 +400,7 @@ export class MockApi {
       const refused = change(draft);
       if (refused) return refused;
       Object.assign(s, draft);
-      return ok(s);
+      return ok(systemUserBody(s));
     };
     const nameTaken = (app: string, name: string) => liveSystemUsers().some((x) => x.app.id === app && x.name === name);
     const duplicateName = problem(409, "USY005", "アプリに同じ名前のシステムユーザーがあります。");
@@ -930,11 +942,16 @@ export class MockApi {
       // ---- system users (ADR-026): an owner of an approved app creates them; managers change them ----
       ["GET", /^\/api\/v3\/system-users$/, auth(({ query }) => {
         const app = query.get("app_id");
-        return ok({ items: liveSystemUsers().filter((s) => app === null || s.app.id === app) });
+        return ok({ items: liveSystemUsers().filter((s) => app === null || s.app.id === app).map(systemUserBody) });
       })],
       ["GET", /^\/api\/v3\/system-users\/([^/]+)$/, auth(({ params: [id] }) => {
         const s = systemUser(id);
-        return s ? ok(s) : problem(404, "USY001", "指定されたシステムユーザーはありません。");
+        return s ? ok(systemUserBody(s)) : problem(404, "USY001", "指定されたシステムユーザーはありません。");
+      })],
+      ["GET", /^\/api\/v3\/system-users\/([^/]+)\/assignable-scopes$/, auth(({ params: [id] }) => {
+        const s = systemUser(id);
+        if (!s || s.deleted_at) return problem(404, "USY001", "指定されたシステムユーザーはありません。");
+        return ok({ items: assignableScopes(s.app.id) });
       })],
       ["POST", /^\/api\/v3\/system-users$/, auth(({ body }) => {
         const bad = inputProblem([
@@ -949,9 +966,9 @@ export class MockApi {
         if (!app.approval) return problem(409, "USY004", "承認されていないアプリは、システムユーザーを持てません。先に管理者にアプリを承認してもらってください。");
         if (nameTaken(app.id, String(body.name))) return duplicateName;
         const created: SystemUser = { id: `sysuser-mock${++this.nextId}`, app: { id: app.id, name: app.name }, name: String(body.name), created_by: me, managers: [me],
-          is_active: true, version: 1, created_at: now(), updated_at: now(), deleted_at: null };
+          is_active: true, version: 1, created_at: now(), updated_at: now(), deleted_at: null, scopes: [] };
         fx.systemUsers.items.push(created);
-        return { ...ok(created, 201), headers: { Location: `/api/v3/system-users/${created.id}` } };
+        return { ...ok(systemUserBody(created), 201), headers: { Location: `/api/v3/system-users/${created.id}` } };
       })],
       ["PATCH", /^\/api\/v3\/system-users\/([^/]+)$/, auth(({ params: [id], body }) => {
         const bad = inputProblem([
@@ -964,7 +981,17 @@ export class MockApi {
           const name = body.name === undefined || body.name === null ? s.name : String(body.name);
           if (name !== s.name && nameTaken(s.app.id, name)) return duplicateName;
           const active = typeof body.is_active === "boolean" ? body.is_active : s.is_active;
-          if (name !== s.name || active !== s.is_active) Object.assign(s, { name, is_active: active, version: s.version + 1, updated_at: now() });
+          let scopes = s.scopes;
+          if (Array.isArray(body.scopes)) {
+            const assignable = assignableScopes(s.app.id);
+            // A scope already given stays even while it is not in effect; only a new one has to be.
+            const asked = (body.scopes as { api_id: string; scope: string }[]).map((x) =>
+              s.scopes.find((k) => k.api.id === x.api_id && k.scope === x.scope) ?? assignable.find((k) => k.api.id === x.api_id && k.scope === x.scope));
+            if (asked.some((k) => !k)) return problem(409, "USY013", "アプリがシステムユーザーとして使えないスコープは、割り当てられません。");
+            scopes = asked.map((k) => ({ api: k!.api, scope: k!.scope }));
+          }
+          if (name !== s.name || active !== s.is_active || JSON.stringify(scopes) !== JSON.stringify(s.scopes))
+            Object.assign(s, { name, is_active: active, scopes, version: s.version + 1, updated_at: now() });
           return null;
         });
       })],

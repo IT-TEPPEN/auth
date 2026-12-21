@@ -11,7 +11,14 @@ export type TSystemUser = {
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
+  // The scopes given to it. in_effect is false while the app may not use the scope for system users.
+  scopes: TAssignedScope[];
 };
+
+export type TAssignedScope = { api: { id: string; name: string }; scope: string; in_effect: boolean };
+
+// GET /api/v3/system-users/{id}/assignable-scopes: what the app may use for system users now.
+export type TAssignableScope = { api: { id: string; name: string }; scope: string; description: string };
 
 // The body of POST /api/v3/system-users.
 export type TNewSystemUser = {
@@ -24,4 +31,5 @@ export type TSystemUserChange = {
   version: number;
   name?: string;
   is_active?: boolean;
+  scopes?: { api_id: string; scope: string }[];
 };

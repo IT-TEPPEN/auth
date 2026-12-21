@@ -216,6 +216,20 @@ test("an owner of an approved app makes a system user on the app screen and stop
   await expect(page.getByRole("heading", { name: "nightly" })).toBeVisible();
   await expect(page.getByRole("list", { name: "nightly の管理者" })).toContainText("作った人");
 
+  const serving = await page.request.post("/api/v3/apps", { data: { name: `e2e-jobs-${Date.now()}` } });
+  const jobs = await page.request.post("/api/v3/apis", {
+    data: { app_id: (await serving.json()).id, name: "ジョブ", scopes: [{ name: "jobs:run", grant_policy: "on_request_by_approved_app" }] },
+  });
+  const grant = await page.request.post(`/api/v3/apps/${appId}/grants`, {
+    data: { api_id: (await jobs.json()).id, scope: "jobs:run", mode: "system_user" },
+  });
+  expect(grant.status()).toBe(201);
+  await page.getByRole("button", { name: "スコープを選ぶ" }).click();
+  const form = page.getByRole("form", { name: "nightly のスコープを選ぶ" });
+  await form.getByRole("checkbox", { name: /^jobs:run/ }).check();
+  await form.getByRole("button", { name: "保存する" }).click();
+  await expect(page.getByRole("table", { name: "nightly のスコープ" }).getByRole("row", { name: "ジョブ jobs:run 使える" })).toBeVisible();
+
   await page.getByRole("button", { name: "止める" }).click();
   await expect(page.getByText("止めている")).toBeVisible();
   await page.reload();

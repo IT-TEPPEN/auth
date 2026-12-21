@@ -117,6 +117,55 @@ describe("system users of an app", () => {
     await user.click(screen.getByRole("button", { name: "足す" }));
     await waitFor(async () => expect(within(await managers("report-job")).getByText(/佐藤 花子/)).toBeTruthy());
   });
+
+  it("shows the scopes given, which of them the app may not use, and replaces them", async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp("/apps/app-mockExp01/system-users", "user");
+
+    const listed = within(await table())
+      .getByRole("link", { name: "report-job" })
+      .closest("tr")!;
+    expect(listed.textContent).toContain("3 個（1 個止まっている）");
+    await open(user, "report-job");
+    const scopes = screen.getByRole("table", { name: "report-job のスコープ" });
+    expect(within(scopes).getByRole("row", { name: "社内 Wiki pages:write 止まっている（アプリへの許可がない）" })).toBeTruthy();
+    expect(within(scopes).getByRole("row", { name: "認証アプリ users:read 使える" })).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "スコープを選ぶ" }));
+    const form = await screen.findByRole("form", { name: "report-job のスコープを選ぶ" });
+    const wiki = await within(form).findByRole("group", { name: "社内 Wiki" });
+    expect(within(wiki).getByRole("checkbox", { name: /^pages:write.*アプリへの許可がない$/ })).toHaveProperty("checked", true);
+    await user.click(within(wiki).getByRole("checkbox", { name: /^pages:read/ }));
+    await user.click(
+      within(within(form).getByRole("group", { name: "認証アプリ" })).getByRole("checkbox", { name: /^organizations:read/ }),
+    );
+    await user.click(within(form).getByRole("button", { name: "保存する" }));
+
+    await waitFor(() => expect(screen.queryByRole("form", { name: "report-job のスコープを選ぶ" })).toBeNull());
+    const saved = (api.handle("GET", "/api/v3/system-users/sysuser-1m0TLAji").body as { scopes: { scope: string }[] }).scopes;
+    expect(saved.map((x) => x.scope).sort()).toEqual(["pages:read", "pages:write", "users:read"]);
+    expect(
+      within(screen.getByRole("table", { name: "report-job のスコープ" })).getByRole("row", { name: "社内 Wiki pages:read 使える" }),
+    ).toBeTruthy();
+  });
+
+  it("says a new system user has no scopes, and refuses one the app may not use", async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp("/apps/app-mockExp01/system-users", "user");
+
+    await user.click(await createButton());
+    const dialog = await screen.findByRole("dialog", { name: "システムユーザーを作る" });
+    await user.type(within(dialog).getByLabelText("名前"), "nightly");
+    await user.click(within(dialog).getByRole("button", { name: "作る" }));
+    expect(await screen.findByText("割り当てたスコープはありません。トークンを取っても、何も呼べません。")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "スコープを選ぶ" }));
+    const form = await screen.findByRole("form", { name: "nightly のスコープを選ぶ" });
+    await user.click(await within(form).findByRole("checkbox", { name: /^pages:read/ }));
+    api.handle("DELETE", "/api/v3/grants/grant-mockG103");
+    await user.click(within(form).getByRole("button", { name: "保存する" }));
+    expect((await within(form).findByRole("alert")).textContent).toContain("[USY013]");
+  });
 });
 
 // The way in for a manager who does not own the app, and so cannot open the app's screen.

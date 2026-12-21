@@ -9,6 +9,7 @@ import (
 
 // Audit log actions of the system user context (ADR-012).
 const (
+	actionRead          = "system_users:read"
 	actionCreate        = "system_users:create"
 	actionUpdate        = "system_users:update"
 	actionDelete        = "system_users:delete"
@@ -29,6 +30,10 @@ func AuditEventOf(event domain.Event) (audit.Event, error) {
 		return success(e.By, actionUpdate, systemUserTarget(e.SystemUser.String()), map[string]any{
 			"before": map[string]any{"name": e.Before.String()}, "after": map[string]any{"name": e.After.String()},
 		}), nil
+	case domain.ScopesChanged:
+		return success(e.By, actionUpdate, systemUserTarget(e.SystemUser.String()), map[string]any{
+			"before": map[string]any{"scopes": scopeDetails(e.Before)}, "after": map[string]any{"scopes": scopeDetails(e.After)},
+		}), nil
 	case domain.SystemUserActiveChanged:
 		action := actionDeactivate
 		if e.Active {
@@ -48,6 +53,14 @@ func AuditEventOf(event domain.Event) (audit.Event, error) {
 			map[string]any{"account_id": e.Account.Int64()}), nil
 	}
 	return audit.Event{}, fmt.Errorf("no audit event for %T", event)
+}
+
+func scopeDetails(scopes []domain.Scope) []map[string]any {
+	out := make([]map[string]any, len(scopes))
+	for i, scope := range scopes {
+		out[i] = map[string]any{"api_id": scope.API(), "scope": scope.Name()}
+	}
+	return out
 }
 
 func success(by domain.AccountID, action string, target *audit.Target, details map[string]any) audit.Event {

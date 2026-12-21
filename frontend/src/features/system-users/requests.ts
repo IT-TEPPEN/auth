@@ -1,6 +1,6 @@
 import useSWR, { useSWRConfig } from "swr";
 import { deleteRequest, getRequest, patchRequest, postRequest } from "../common/requests";
-import { TNewSystemUser, TSystemUser, TSystemUserChange } from "./types";
+import { TAssignableScope, TNewSystemUser, TSystemUser, TSystemUserChange } from "./types";
 
 const systemUsersUrl = "/api/v3/system-users";
 const systemUserUrl = (id: string) => `${systemUsersUrl}/${encodeURIComponent(id)}`;
@@ -18,6 +18,12 @@ export function useSWRSystemUsersOfApp(appId: string) {
 
 export function useSWRSystemUser(id: string) {
   return useSWR<TSystemUser>(systemUserUrl(id), (url: string) => getRequest<TSystemUser>(url).then((res) => res.data));
+}
+
+export function useSWRAssignableScopes(id: string) {
+  return useSWR<TAssignableScope[]>(`${systemUserUrl(id)}/assignable-scopes`, (url: string) =>
+    getRequest<{ items: TAssignableScope[] }>(url).then((res) => res.data.items),
+  );
 }
 
 // Reads every list of system users again.

@@ -372,7 +372,30 @@
         "version": 1,
         "created_at": "2026-12-05T09:00:00Z",
         "updated_at": "2026-12-05T09:00:00Z",
-        "deleted_at": null
+        "deleted_at": null,
+        "scopes": [
+          {
+            "api": {
+              "id": "api-selfauth",
+              "name": "認証アプリ"
+            },
+            "scope": "users:read"
+          },
+          {
+            "api": {
+              "id": "api-selfauth",
+              "name": "認証アプリ"
+            },
+            "scope": "organizations:read"
+          },
+          {
+            "api": {
+              "id": "api-a1b2c3d4",
+              "name": "社内 Wiki"
+            },
+            "scope": "pages:write"
+          }
+        ]
       },
       {
         "id": "sysuser-8J1YBpZn",
@@ -389,7 +412,8 @@
         "version": 1,
         "created_at": "2026-12-05T09:00:00Z",
         "updated_at": "2026-12-05T09:00:00Z",
-        "deleted_at": null
+        "deleted_at": null,
+        "scopes": []
       },
       {
         "id": "sysuser-mockMon01",
@@ -406,7 +430,8 @@
         "version": 1,
         "created_at": "2026-12-06T09:00:00Z",
         "updated_at": "2026-12-06T09:00:00Z",
-        "deleted_at": null
+        "deleted_at": null,
+        "scopes": []
       },
       {
         "id": "sysuser-mockMon02",
@@ -424,7 +449,8 @@
         "version": 2,
         "created_at": "2026-12-07T09:00:00Z",
         "updated_at": "2026-12-08T09:00:00Z",
-        "deleted_at": null
+        "deleted_at": null,
+        "scopes": []
       }
     ]
   },
@@ -790,6 +816,54 @@
         "requested_at": "2026-12-06T00:00:00Z",
         "decided_by": 1,
         "decided_at": "2026-12-07T00:00:00Z",
+        "approved_by_policy": null
+      },
+      {
+        "id": "grant-mockG101",
+        "app": {
+          "id": "app-mockExp01",
+          "name": "経費精算"
+        },
+        "api_id": "api-selfauth",
+        "scope": "users:read",
+        "mode": "system_user",
+        "status": "approved",
+        "requested_by": 2,
+        "requested_at": "2026-12-08T00:00:00Z",
+        "decided_by": 1,
+        "decided_at": "2026-12-09T00:00:00Z",
+        "approved_by_policy": null
+      },
+      {
+        "id": "grant-mockG102",
+        "app": {
+          "id": "app-mockExp01",
+          "name": "経費精算"
+        },
+        "api_id": "api-selfauth",
+        "scope": "organizations:read",
+        "mode": "system_user",
+        "status": "approved",
+        "requested_by": 2,
+        "requested_at": "2026-12-08T00:00:00Z",
+        "decided_by": 1,
+        "decided_at": "2026-12-09T00:00:00Z",
+        "approved_by_policy": null
+      },
+      {
+        "id": "grant-mockG103",
+        "app": {
+          "id": "app-mockExp01",
+          "name": "経費精算"
+        },
+        "api_id": "api-a1b2c3d4",
+        "scope": "pages:read",
+        "mode": "system_user",
+        "status": "approved",
+        "requested_by": 2,
+        "requested_at": "2026-12-08T00:00:00Z",
+        "decided_by": 3,
+        "decided_at": "2026-12-09T00:00:00Z",
         "approved_by_policy": null
       }
     ]

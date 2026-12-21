@@ -17,27 +17,28 @@ import (
 // contexts call through the adapters below.
 type systemUserUsecases struct {
 	httpUsecases                           systemuserhttp.Usecases
+	findSystemUserUsecase                  *systemuserapp.FindSystemUserUsecase
 	listSolelyManagedSystemUsersUsecase    *systemuserapp.ListSolelyManagedSystemUsersUsecase
 	setSystemUserActiveUsecase             *systemuserapp.SetSystemUserActiveUsecase
 	removeManagerFromAllSystemUsersUsecase *systemuserapp.RemoveManagerFromAllSystemUsersUsecase
 }
 
 func newSystemUserUsecases(db *database.DB, auditLog systemuserinfra.AuditLogWriter,
-	accountStatus systemuserapp.AccountStatusPort, apps systemuserapp.AppPort) systemUserUsecases {
+	accountStatus systemuserapp.AccountStatusPort, apps systemuserapp.AppPort, apis systemuserapp.APIPort) systemUserUsecases {
 	repository := systemuserinfra.NewPostgresSystemUserRepository(db, auditLog)
 	return systemUserUsecases{
 		httpUsecases: systemuserhttp.Usecases{
 			ListSystemUsersUsecase: systemuserapp.NewListSystemUsersUsecase(systemuserapp.ListSystemUsersDeps{
-				SystemUserRepository: repository,
+				SystemUserRepository: repository, AppPort: apps,
 			}),
 			GetSystemUserUsecase: systemuserapp.NewGetSystemUserUsecase(systemuserapp.GetSystemUserDeps{
-				SystemUserRepository: repository,
+				SystemUserRepository: repository, AppPort: apps,
 			}),
 			CreateSystemUserUsecase: systemuserapp.NewCreateSystemUserUsecase(systemuserapp.CreateSystemUserDeps{
 				SystemUserRepository: repository, AppPort: apps,
 			}),
 			ChangeSystemUserUsecase: systemuserapp.NewChangeSystemUserUsecase(systemuserapp.ChangeSystemUserDeps{
-				SystemUserRepository: repository,
+				SystemUserRepository: repository, APIPort: apis,
 			}),
 			DeleteSystemUserUsecase: systemuserapp.NewDeleteSystemUserUsecase(systemuserapp.DeleteSystemUserDeps{
 				SystemUserRepository: repository,
@@ -48,8 +49,14 @@ func newSystemUserUsecases(db *database.DB, auditLog systemuserinfra.AuditLogWri
 			RemoveManagerUsecase: systemuserapp.NewRemoveManagerUsecase(systemuserapp.RemoveManagerDeps{
 				SystemUserRepository: repository, AccountStatusPort: accountStatus,
 			}),
-			FindAppNamesUsecase: systemuserapp.NewFindAppNamesUsecase(systemuserapp.FindAppNamesDeps{AppPort: apps}),
+			DescribeSystemUsersUsecase: systemuserapp.NewDescribeSystemUsersUsecase(systemuserapp.DescribeSystemUsersDeps{
+				AppPort: apps, APIPort: apis,
+			}),
+			ListAssignableScopesUsecase: systemuserapp.NewListAssignableScopesUsecase(systemuserapp.ListAssignableScopesDeps{
+				SystemUserRepository: repository, AppPort: apps, APIPort: apis,
+			}),
 		},
+		findSystemUserUsecase: systemuserapp.NewFindSystemUserUsecase(systemuserapp.FindSystemUserDeps{SystemUserRepository: repository}),
 		listSolelyManagedSystemUsersUsecase: systemuserapp.NewListSolelyManagedSystemUsersUsecase(systemuserapp.ListSolelyManagedSystemUsersDeps{
 			SystemUserRepository: repository, AccountStatusPort: accountStatus,
 		}),
@@ -77,6 +84,39 @@ func (r appReader) Find(ctx context.Context, appID string) (systemuserapp.App, b
 		owners = append(owners, owner.Int64())
 	}
 	return systemuserapp.App{Name: output.App.Name().String(), Owners: owners, Approved: output.App.Approval() != nil}, true, nil
+}
+
+// apiReader implements systemuser's APIPort with the client use cases.
+type apiReader struct {
+	listSystemUserScopesUsecase *clientapp.ListSystemUserScopesUsecase
+	listAPIsUsecase             *clientapp.ListAPIsUsecase
+}
+
+func (r apiReader) ScopesForSystemUsers(ctx context.Context, appID string) ([]systemuserapp.APIScope, error) {
+	output, err := r.listSystemUserScopesUsecase.Run(ctx, clientapp.ListSystemUserScopesInput{AppID: appID})
+	if err != nil {
+		return nil, err
+	}
+	scopes := make([]systemuserapp.APIScope, len(output.Scopes))
+	for i, scope := range output.Scopes {
+		scopes[i] = systemuserapp.APIScope{
+			APIID: scope.API.ID().String(), APIName: scope.API.Name().String(),
+			Scope: scope.Scope.Name().String(), Description: scope.Scope.Description().String(),
+		}
+	}
+	return scopes, nil
+}
+
+func (r apiReader) Names(ctx context.Context) (map[string]string, error) {
+	output, err := r.listAPIsUsecase.Run(ctx)
+	if err != nil {
+		return nil, err
+	}
+	names := make(map[string]string, len(output.APIs))
+	for _, api := range output.APIs {
+		names[api.ID().String()] = api.Name().String()
+	}
+	return names, nil
 }
 
 // managedSystemUsers implements account's SystemUsers port with the system user use cases.
@@ -139,11 +179,11 @@ func (m *managedSystemUsers) RemoveManager(ctx context.Context, actorID, account
 
 // systemUserManagers implements group's SystemUserPort with the systemuser use cases.
 type systemUserManagers struct {
-	getSystemUserUsecase *systemuserapp.GetSystemUserUsecase
+	findSystemUserUsecase *systemuserapp.FindSystemUserUsecase
 }
 
 func (r systemUserManagers) ManagersOf(ctx context.Context, systemUserID string) ([]int64, bool, error) {
-	output, err := r.getSystemUserUsecase.Run(ctx, systemuserapp.GetSystemUserInput{SystemUserID: systemUserID})
+	output, err := r.findSystemUserUsecase.Run(ctx, systemuserapp.FindSystemUserInput{SystemUserID: systemUserID})
 	if errors.Is(err, systemuserapp.ErrNotFound) {
 		return nil, false, nil
 	}

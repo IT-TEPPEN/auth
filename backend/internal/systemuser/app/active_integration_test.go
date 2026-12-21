@@ -29,7 +29,7 @@ func TestSetActive(t *testing.T) {
 	if _, err := usecases.SetSystemUserActiveUsecase.Run(ctx, app.SetSystemUserActiveInput{Actor: owner, SystemUserID: id, Active: false}); err != nil {
 		t.Errorf("twice: %v", err)
 	}
-	if got, err := usecases.GetSystemUserUsecase.Run(ctx, app.GetSystemUserInput{SystemUserID: id}); err != nil || got.SystemUser.IsActive() {
+	if got, err := usecases.GetSystemUserUsecase.Run(ctx, app.GetSystemUserInput{Actor: admin, SystemUserID: id}); err != nil || got.SystemUser.IsActive() {
 		t.Errorf("stored: %v", err)
 	}
 	if d, err := usecases.SetSystemUserActiveUsecase.Run(ctx, app.SetSystemUserActiveInput{Actor: admin, SystemUserID: id, Active: true}); err != nil || !d.SystemUser.IsActive() {
@@ -68,7 +68,7 @@ func names(users []*domain.SystemUser) []string {
 // SolelyManaged finds the system users that would have no active manager without the account (ADR-013 6).
 func TestSolelyManaged(t *testing.T) {
 	ctx := context.Background()
-	usecases, c, _, accountStatus := newUsecasesWithAccounts(t)
+	usecases, c, _, accountStatus, _ := newUsecasesWithAccounts(t)
 	later := func(name string) *domain.SystemUser {
 		c.Add(time.Second)
 		return create(t, usecases, name)
@@ -131,11 +131,11 @@ func TestRemoveManagerEverywhere(t *testing.T) {
 	if err != nil || !slices.Equal(removed.SystemUserIDs, []string{shared}) {
 		t.Fatalf("removed from %v: %v", removed.SystemUserIDs, err)
 	}
-	if got, _ := usecases.GetSystemUserUsecase.Run(ctx, app.GetSystemUserInput{SystemUserID: shared}); !slices.Equal(managerIDs(got.SystemUser), []int64{7}) {
+	if got, _ := usecases.GetSystemUserUsecase.Run(ctx, app.GetSystemUserInput{Actor: admin, SystemUserID: shared}); !slices.Equal(managerIDs(got.SystemUser), []int64{7}) {
 		t.Errorf("managers of shared = %v", managerIDs(got.SystemUser))
 	}
 	// A deleted system user keeps its managers as a record.
-	if got, _ := usecases.GetSystemUserUsecase.Run(ctx, app.GetSystemUserInput{SystemUserID: deleted}); !slices.Equal(managerIDs(got.SystemUser), []int64{7, 8}) {
+	if got, _ := usecases.GetSystemUserUsecase.Run(ctx, app.GetSystemUserInput{Actor: admin, SystemUserID: deleted}); !slices.Equal(managerIDs(got.SystemUser), []int64{7, 8}) {
 		t.Errorf("managers of deleted = %v", managerIDs(got.SystemUser))
 	}
 	if added := log.Events()[before:]; len(added) != 1 || added[0].Action != "system_users:remove_manager" {
@@ -153,7 +153,7 @@ func TestRemoveManagerEverywhereNeedsPermission(t *testing.T) {
 	if !errors.Is(err, app.ErrNotAllowedUpdate) {
 		t.Errorf("not a manager: %v", err)
 	}
-	if got, _ := usecases.GetSystemUserUsecase.Run(ctx, app.GetSystemUserInput{SystemUserID: id}); !slices.Equal(managerIDs(got.SystemUser), []int64{7}) {
+	if got, _ := usecases.GetSystemUserUsecase.Run(ctx, app.GetSystemUserInput{Actor: admin, SystemUserID: id}); !slices.Equal(managerIDs(got.SystemUser), []int64{7}) {
 		t.Errorf("managers = %v", managerIDs(got.SystemUser))
 	}
 }

@@ -23,3 +23,20 @@ type App struct {
 	Owners   []int64
 	Approved bool
 }
+
+// APIPort reads the client context.
+type APIPort interface {
+	// ScopesForSystemUsers returns the scopes the app may use for its system users now: those of its
+	// grants for system users that are in effect (ADR-026 §4・§8).
+	ScopesForSystemUsers(ctx context.Context, appID string) ([]APIScope, error)
+	// Names returns the name of every API, by ID.
+	Names(ctx context.Context) (map[string]string, error)
+}
+
+// APIScope is a scope of an API that an app may use.
+type APIScope struct {
+	APIID       string
+	APIName     string
+	Scope       string
+	Description string
+}

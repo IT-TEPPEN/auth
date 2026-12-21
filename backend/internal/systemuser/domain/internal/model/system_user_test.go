@@ -49,7 +49,7 @@ func TestDeletedSystemUserCannotChange(t *testing.T) {
 		t.Error("a deleted system user must be inactive")
 	}
 	name, _ := value.NewName("new")
-	if err := u.Change(u.Owner(), u.Version(), &name, nil, t0); !errors.Is(err, ErrDeleted) {
+	if err := u.Change(u.Owner(), u.Version(), value.Change{Name: &name}, nil, t0); !errors.Is(err, ErrDeleted) {
 		t.Errorf("Change: %v", err)
 	}
 	if err := u.Delete(u.Owner(), t0); !errors.Is(err, ErrDeleted) {
@@ -130,13 +130,13 @@ func TestChangeIsBasedOnTheVersionRead(t *testing.T) {
 	name, _ := value.NewName("renamed")
 	inactive := false
 	same := u.Name()
-	if err := u.Change(u.Owner(), 1, &same, nil, t1); err != nil || u.Version() != 1 || !u.UpdatedAt().Equal(t0) {
+	if err := u.Change(u.Owner(), 1, value.Change{Name: &same}, nil, t1); err != nil || u.Version() != 1 || !u.UpdatedAt().Equal(t0) {
 		t.Errorf("nothing changed: %v, version %d", err, u.Version())
 	}
-	if err := u.Change(u.Owner(), 1, &name, &inactive, t1); err != nil || u.Name() != name || u.IsActive() || u.Version() != 2 || !u.UpdatedAt().Equal(t1) {
+	if err := u.Change(u.Owner(), 1, value.Change{Name: &name, Active: &inactive}, nil, t1); err != nil || u.Name() != name || u.IsActive() || u.Version() != 2 || !u.UpdatedAt().Equal(t1) {
 		t.Errorf("renamed and stopped: %v, version %d", err, u.Version())
 	}
-	if err := u.Change(u.Owner(), 1, nil, nil, t1); !errors.Is(err, ErrVersionConflict) {
+	if err := u.Change(u.Owner(), 1, value.Change{}, nil, t1); !errors.Is(err, ErrVersionConflict) {
 		t.Errorf("an old version: %v", err)
 	}
 	if err := u.SetActive(u.Owner(), true, t1); err != nil || !u.IsActive() || u.Version() != 3 {
@@ -183,7 +183,7 @@ func TestChangesMakeEvents(t *testing.T) {
 	name, _ := value.NewName("renamed")
 
 	same := u.Name()
-	_ = u.Change(by, 1, &same, nil, t0)
+	_ = u.Change(by, 1, value.Change{Name: &same}, nil, t0)
 	if got := u.Events(); len(got) != 1 {
 		t.Fatalf("a change that leaves everything as it was made events: %v", got)
 	}
@@ -191,7 +191,7 @@ func TestChangesMakeEvents(t *testing.T) {
 		t.Errorf("first event = %#v", u.Events()[0])
 	}
 
-	_ = u.Change(by, 1, &name, nil, t0)
+	_ = u.Change(by, 1, value.Change{Name: &name}, nil, t0)
 	_ = u.Delete(by, t0)
 	want := []Event{
 		SystemUserRenamed{By: by, SystemUser: u.ID(), Before: value.RestoreName("batch"), After: name},
@@ -203,5 +203,49 @@ func TestChangesMakeEvents(t *testing.T) {
 
 	if restored := RestoreSystemUser(SystemUserSnapshot{ID: u.ID(), App: u.App(), Name: u.Name(), Owner: u.Owner()}); len(restored.Events()) != 0 || restored.App() != u.App() {
 		t.Errorf("restored: %+v", restored)
+	}
+}
+
+func scopes(names ...string) []value.Scope {
+	out := make([]value.Scope, len(names))
+	for i, name := range names {
+		out[i] = value.RestoreScope("api-1", name)
+	}
+	return out
+}
+
+func TestScopesAreAmongThoseTheAppMayUse(t *testing.T) {
+	u := newUser(t)
+	by := u.Owner()
+	assignable := scopes("read", "write")
+
+	given := scopes("write", "read", "read")
+	if err := u.Change(by, 1, value.Change{Scopes: &given}, assignable, t0); err != nil || !reflect.DeepEqual(u.Scopes(), scopes("read", "write")) || u.Version() != 2 {
+		t.Fatalf("given: %v, %v, version %d", err, u.Scopes(), u.Version())
+	}
+	other := scopes("read", "admin")
+	if err := u.Change(by, 2, value.Change{Scopes: &other}, assignable, t0); !errors.Is(err, ErrScopeNotAssignable) || u.Version() != 2 {
+		t.Errorf("a scope the app may not use: %v", err)
+	}
+	// The app no longer may use write: it stays while it is given, but once taken away it cannot come back.
+	kept := scopes("write")
+	if err := u.Change(by, 2, value.Change{Scopes: &kept}, scopes("read"), t0); err != nil || !reflect.DeepEqual(u.Scopes(), kept) {
+		t.Errorf("a scope given before: %v, %v", err, u.Scopes())
+	}
+	none := []value.Scope{}
+	_ = u.Change(by, 3, value.Change{Scopes: &none}, scopes("read"), t0)
+	if err := u.Change(by, 4, value.Change{Scopes: &kept}, scopes("read"), t0); !errors.Is(err, ErrScopeNotAssignable) {
+		t.Errorf("a scope taken away: %v", err)
+	}
+	if err := u.Change(by, 4, value.Change{Scopes: &none}, nil, t0); err != nil || u.Version() != 4 {
+		t.Errorf("the same scopes change nothing: %v, version %d", err, u.Version())
+	}
+	want := []ScopesChanged{
+		{By: by, SystemUser: u.ID(), Before: nil, After: scopes("read", "write")},
+		{By: by, SystemUser: u.ID(), Before: scopes("read", "write"), After: kept},
+		{By: by, SystemUser: u.ID(), Before: kept, After: none},
+	}
+	if got := eventsOf[ScopesChanged](u); !reflect.DeepEqual(got, want) {
+		t.Errorf("events = %#v", got)
 	}
 }

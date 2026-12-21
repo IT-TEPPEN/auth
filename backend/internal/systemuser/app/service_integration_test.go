@@ -70,11 +70,11 @@ func newUsecases(t *testing.T) (*systemUserUsecases, *clock) {
 
 func newUsecasesAndLog(t *testing.T) (*systemUserUsecases, *clock, *audittest.Log) {
 	t.Helper()
-	usecases, c, log, _ := newUsecasesWithAccounts(t)
+	usecases, c, log, _, _ := newUsecasesWithAccounts(t)
 	return usecases, c, log
 }
 
-func newUsecasesWithAccounts(t *testing.T) (*systemUserUsecases, *clock, *audittest.Log, *fakeAccountStatus) {
+func newUsecasesWithAccounts(t *testing.T) (*systemUserUsecases, *clock, *audittest.Log, *fakeAccountStatus, *fakeAPIs) {
 	t.Helper()
 	pool := pg.Connect(t, pg.NewDatabase(t))
 	ctx := context.Background()
@@ -86,15 +86,20 @@ func newUsecasesWithAccounts(t *testing.T) (*systemUserUsecases, *clock, *auditt
 	log := &audittest.Log{}
 	accountStatus := &fakeAccountStatus{deactivated: map[int64]bool{10: true}}
 	repository := infra.NewPostgresSystemUserRepository(db, log)
+	apis := &fakeAPIs{scopes: map[string][]app.APIScope{"app-a": {wikiRead, wikiWrite}}}
 	usecases := &systemUserUsecases{
-		ListSystemUsersUsecase: app.NewListSystemUsersUsecase(app.ListSystemUsersDeps{SystemUserRepository: repository}),
-		GetSystemUserUsecase:   app.NewGetSystemUserUsecase(app.GetSystemUserDeps{SystemUserRepository: repository}),
+		ListSystemUsersUsecase: app.NewListSystemUsersUsecase(app.ListSystemUsersDeps{SystemUserRepository: repository, AppPort: apps}),
+		GetSystemUserUsecase:   app.NewGetSystemUserUsecase(app.GetSystemUserDeps{SystemUserRepository: repository, AppPort: apps}),
 		CreateSystemUserUsecase: app.NewCreateSystemUserUsecase(app.CreateSystemUserDeps{
 			SystemUserRepository: repository, AppPort: apps, Now: c.Now,
 		}),
 		ChangeSystemUserUsecase: app.NewChangeSystemUserUsecase(app.ChangeSystemUserDeps{
-			SystemUserRepository: repository, Now: c.Now,
+			SystemUserRepository: repository, APIPort: apis, Now: c.Now,
 		}),
+		ListAssignableScopesUsecase: app.NewListAssignableScopesUsecase(app.ListAssignableScopesDeps{
+			SystemUserRepository: repository, AppPort: apps, APIPort: apis,
+		}),
+		DescribeSystemUsersUsecase: app.NewDescribeSystemUsersUsecase(app.DescribeSystemUsersDeps{AppPort: apps, APIPort: apis}),
 		DeleteSystemUserUsecase: app.NewDeleteSystemUserUsecase(app.DeleteSystemUserDeps{
 			SystemUserRepository: repository, Now: c.Now,
 		}),
@@ -114,7 +119,7 @@ func newUsecasesWithAccounts(t *testing.T) (*systemUserUsecases, *clock, *auditt
 			SystemUserRepository: repository, Now: c.Now,
 		}),
 	}
-	return usecases, c, log, accountStatus
+	return usecases, c, log, accountStatus, apis
 }
 
 // systemUserUsecases are the use cases under test, sharing one repository and clock as in cmd/server.
@@ -126,6 +131,9 @@ type systemUserUsecases struct {
 	DeleteSystemUserUsecase *app.DeleteSystemUserUsecase
 	AddManagerUsecase       *app.AddManagerUsecase
 	RemoveManagerUsecase    *app.RemoveManagerUsecase
+	// For the answers and the choice of scopes.
+	ListAssignableScopesUsecase *app.ListAssignableScopesUsecase
+	DescribeSystemUsersUsecase  *app.DescribeSystemUsersUsecase
 	// Called by other contexts, not by the HTTP API.
 	SetSystemUserActiveUsecase             *app.SetSystemUserActiveUsecase
 	ListSolelyManagedSystemUsersUsecase    *app.ListSolelyManagedSystemUsersUsecase
@@ -150,7 +158,35 @@ func (a *fakeAccountStatus) deactivate(id int64) {
 	a.deactivated[id] = true
 }
 
-// fakeApps stands in for the client context: owner (7) owns every app; only app-pending is not approved.
+// fakeAPIs stands in for the client context: the scopes each app may use for system users now.
+type fakeAPIs struct {
+	mu     sync.Mutex
+	scopes map[string][]app.APIScope
+}
+
+var (
+	wikiRead  = app.APIScope{APIID: "api-wiki", APIName: "社内 Wiki", Scope: "pages:read", Description: "ページを読む"}
+	wikiWrite = app.APIScope{APIID: "api-wiki", APIName: "社内 Wiki", Scope: "pages:write", Description: "ページを書く"}
+)
+
+func (a *fakeAPIs) ScopesForSystemUsers(_ context.Context, appID string) ([]app.APIScope, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.Clone(a.scopes[appID]), nil
+}
+
+func (a *fakeAPIs) Names(context.Context) (map[string]string, error) {
+	return map[string]string{"api-wiki": "社内 Wiki"}, nil
+}
+
+// revoke takes the scope away from what app may use, as when its grant is revoked.
+func (a *fakeAPIs) revoke(appID string, scope app.APIScope) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.scopes[appID] = slices.DeleteFunc(slices.Clone(a.scopes[appID]), func(s app.APIScope) bool { return s == scope })
+}
+
+// fakeApps stands in for the client context: owner (7) owns every app, other (8) app-b too; only app-pending is not approved.
 type fakeApps map[string]app.App
 
 func (a fakeApps) Find(_ context.Context, appID string) (app.App, bool, error) {
@@ -178,7 +214,7 @@ func create(t *testing.T, usecases *systemUserUsecases, name string) *domain.Sys
 
 func get(t *testing.T, usecases *systemUserUsecases, id string) *domain.SystemUser {
 	t.Helper()
-	d, err := usecases.GetSystemUserUsecase.Run(context.Background(), app.GetSystemUserInput{SystemUserID: id})
+	d, err := usecases.GetSystemUserUsecase.Run(context.Background(), app.GetSystemUserInput{Actor: admin, SystemUserID: id})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,7 +279,7 @@ func TestOnlyAnOwnerOfAnApprovedAppCreates(t *testing.T) {
 	if _, err := usecases.CreateSystemUserUsecase.Run(ctx, app.CreateSystemUserInput{Actor: other, AppID: "app-b", Name: "x"}); err != nil {
 		t.Errorf("a second owner: %v", err)
 	}
-	if listed, _ := usecases.ListSystemUsersUsecase.Run(ctx, app.ListSystemUsersInput{Active: domain.Both, Deleted: domain.Both}); len(listed.SystemUsers) != 1 {
+	if listed, _ := usecases.ListSystemUsersUsecase.Run(ctx, app.ListSystemUsersInput{Actor: admin, Active: domain.Both, Deleted: domain.Both}); len(listed.SystemUsers) != 1 {
 		t.Errorf("%d system users, want only the second owner's", len(listed.SystemUsers))
 	}
 }
@@ -337,7 +373,7 @@ func TestDeletedSystemUser(t *testing.T) {
 		t.Errorf("Delete twice: %v", err)
 	}
 	for _, unknown := range []string{"sysuser-99999999", "malformed"} {
-		if _, err := usecases.GetSystemUserUsecase.Run(ctx, app.GetSystemUserInput{SystemUserID: unknown}); !errors.Is(err, app.ErrNotFound) {
+		if _, err := usecases.GetSystemUserUsecase.Run(ctx, app.GetSystemUserInput{Actor: admin, SystemUserID: unknown}); !errors.Is(err, app.ErrNotFound) {
 			t.Errorf("Get %s: %v", unknown, err)
 		}
 	}
@@ -379,12 +415,12 @@ func TestList(t *testing.T) {
 		input app.ListSystemUsersInput
 		want  string
 	}{
-		{"app-a, not deleted", app.ListSystemUsersInput{AppID: ptr("app-a"), Active: domain.Both, Deleted: domain.No}, "[stopped a]"},
-		{"app-a, active", app.ListSystemUsersInput{AppID: ptr("app-a"), Active: domain.Yes, Deleted: domain.No}, "[a]"},
-		{"app-a, deleted", app.ListSystemUsersInput{AppID: ptr("app-a"), Active: domain.Both, Deleted: domain.Yes}, "[b]"},
-		{"app-b", app.ListSystemUsersInput{AppID: ptr("app-b"), Active: domain.Both, Deleted: domain.Both}, "[c]"},
-		{"all", app.ListSystemUsersInput{Active: domain.Both, Deleted: domain.Both}, "[c stopped b a]"},
-		{"empty app ID", app.ListSystemUsersInput{AppID: ptr(""), Active: domain.Both, Deleted: domain.Both}, "[]"},
+		{"app-a, not deleted", app.ListSystemUsersInput{Actor: admin, AppID: ptr("app-a"), Active: domain.Both, Deleted: domain.No}, "[stopped a]"},
+		{"app-a, active", app.ListSystemUsersInput{Actor: admin, AppID: ptr("app-a"), Active: domain.Yes, Deleted: domain.No}, "[a]"},
+		{"app-a, deleted", app.ListSystemUsersInput{Actor: admin, AppID: ptr("app-a"), Active: domain.Both, Deleted: domain.Yes}, "[b]"},
+		{"app-b", app.ListSystemUsersInput{Actor: admin, AppID: ptr("app-b"), Active: domain.Both, Deleted: domain.Both}, "[c]"},
+		{"all", app.ListSystemUsersInput{Actor: admin, Active: domain.Both, Deleted: domain.Both}, "[c stopped b a]"},
+		{"empty app ID", app.ListSystemUsersInput{Actor: admin, AppID: ptr(""), Active: domain.Both, Deleted: domain.Both}, "[]"},
 	} {
 		if got := listed(tc.input); got != tc.want {
 			t.Errorf("%s: %s, want %s", tc.name, got, tc.want)
