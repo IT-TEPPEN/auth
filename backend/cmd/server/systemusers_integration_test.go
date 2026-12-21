@@ -11,8 +11,11 @@ import (
 )
 
 type systemUserBody struct {
-	ID        string  `json:"id"`
-	AppID     string  `json:"app_id"`
+	ID  string `json:"id"`
+	App struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	} `json:"app"`
 	Name      string  `json:"name"`
 	CreatedBy int64   `json:"created_by"`
 	Managers  []int64 `json:"managers"`
@@ -64,7 +67,7 @@ func TestOwnersMakeSystemUsersOfTheirApps(t *testing.T) {
 	status, header, out := owner.send("POST", "/api/v3/system-users", map[string]any{"app_id": app, "name": "batch"}, nil)
 	created := readJSON[systemUserBody](t, out)
 	if status != http.StatusCreated || header.Get("Location") != "/api/v3/system-users/"+created.ID ||
-		created.AppID != app || created.Name != "batch" || created.CreatedBy != ownerID || !created.Active || created.Version != 1 ||
+		created.App.ID != app || created.App.Name != "経費" || created.Name != "batch" || created.CreatedBy != ownerID || !created.Active || created.Version != 1 ||
 		fmt.Sprint(created.Managers) != fmt.Sprint([]int64{ownerID}) {
 		t.Fatalf("create = %d %v %s", status, header.Get("Location"), out)
 	}
@@ -72,7 +75,8 @@ func TestOwnersMakeSystemUsersOfTheirApps(t *testing.T) {
 	path := "/api/v3/system-users/" + created.ID
 
 	list := readJSON[struct{ Items []systemUserBody }](t, colleague.ok("GET", "/api/v3/system-users?app_id="+app, nil, nil))
-	if len(list.Items) != 1 || list.Items[0].ID != created.ID {
+	// colleague may not read the app, so the list names it
+	if len(list.Items) != 1 || list.Items[0].ID != created.ID || list.Items[0].App.Name != "経費" {
 		t.Errorf("list = %+v", list.Items)
 	}
 	expect(colleague, "GET", "/api/v3/system-users?app_id="+pending, nil, nil, http.StatusOK, `{"items":[]}`)

@@ -27,6 +27,7 @@ type Usecases struct {
 	DeleteSystemUserUsecase *app.DeleteSystemUserUsecase
 	AddManagerUsecase       *app.AddManagerUsecase
 	RemoveManagerUsecase    *app.RemoveManagerUsecase
+	FindAppNamesUsecase     *app.FindAppNamesUsecase
 }
 
 // requireSignIn is the session context's middleware.
@@ -57,9 +58,10 @@ func (h *Handler) list(c *gin.Context) {
 		errmap.Write(c, err)
 		return
 	}
-	items := make([]gin.H, len(output.SystemUsers))
-	for i, systemUser := range output.SystemUsers {
-		items[i] = systemUserBody(systemUser)
+	items, err := h.bodies(c, output.SystemUsers...)
+	if err != nil {
+		errmap.Write(c, err)
+		return
 	}
 	c.JSON(http.StatusOK, gin.H{"items": items})
 }
@@ -78,13 +80,18 @@ func (h *Handler) create(c *gin.Context) {
 		errmap.Write(c, err)
 		return
 	}
+	bodies, err := h.bodies(c, output.SystemUser)
+	if err != nil {
+		errmap.Write(c, err)
+		return
+	}
 	c.Header("Location", httpx.V3Prefix+"/system-users/"+output.SystemUser.ID().String())
-	c.JSON(http.StatusCreated, systemUserBody(output.SystemUser))
+	c.JSON(http.StatusCreated, bodies[0])
 }
 
 func (h *Handler) get(c *gin.Context) {
 	output, err := h.usecases.GetSystemUserUsecase.Run(c, app.GetSystemUserInput{SystemUserID: c.Param("id")})
-	respond(c, output.SystemUser, err)
+	h.respond(c, output.SystemUser, err)
 }
 
 // change changes only the fields sent.
@@ -106,7 +113,7 @@ func (h *Handler) change(c *gin.Context) {
 		return
 	}
 	output, err := h.usecases.ChangeSystemUserUsecase.Run(c, in)
-	respond(c, output.SystemUser, err)
+	h.respond(c, output.SystemUser, err)
 }
 
 func (h *Handler) remove(c *gin.Context) {
@@ -128,7 +135,7 @@ func (h *Handler) addManager(c *gin.Context) {
 		return
 	}
 	output, err := h.usecases.AddManagerUsecase.Run(c, app.AddManagerInput{Actor: httpx.PrincipalOf(c), SystemUserID: c.Param("id"), AccountID: accountID})
-	respond(c, output.SystemUser, err)
+	h.respond(c, output.SystemUser, err)
 }
 
 // removeManager takes 0 (no account) for an account that is not a number, which the use case
@@ -136,18 +143,40 @@ func (h *Handler) addManager(c *gin.Context) {
 func (h *Handler) removeManager(c *gin.Context) {
 	accountID, _ := strconv.ParseInt(c.Param("account_id"), 10, 64)
 	output, err := h.usecases.RemoveManagerUsecase.Run(c, app.RemoveManagerInput{Actor: httpx.PrincipalOf(c), SystemUserID: c.Param("id"), AccountID: accountID})
-	respond(c, output.SystemUser, err)
+	h.respond(c, output.SystemUser, err)
 }
 
-func respond(c *gin.Context, systemUser *domain.SystemUser, err error) {
+func (h *Handler) respond(c *gin.Context, systemUser *domain.SystemUser, err error) {
 	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, systemUserBody(systemUser))
+	bodies, err := h.bodies(c, systemUser)
+	if err != nil {
+		errmap.Write(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, bodies[0])
 }
 
-func systemUserBody(systemUser *domain.SystemUser) gin.H {
+// bodies writes the system users with the names of their apps, which their readers may not read otherwise.
+func (h *Handler) bodies(c *gin.Context, systemUsers ...*domain.SystemUser) ([]gin.H, error) {
+	appIDs := make([]string, len(systemUsers))
+	for i, systemUser := range systemUsers {
+		appIDs[i] = systemUser.App().String()
+	}
+	apps, err := h.usecases.FindAppNamesUsecase.Run(c, app.FindAppNamesInput{AppIDs: appIDs})
+	if err != nil {
+		return nil, err
+	}
+	bodies := make([]gin.H, len(systemUsers))
+	for i, systemUser := range systemUsers {
+		bodies[i] = systemUserBody(systemUser, apps.Names[appIDs[i]])
+	}
+	return bodies, nil
+}
+
+func systemUserBody(systemUser *domain.SystemUser, appName string) gin.H {
 	managers := make([]int64, 0)
 	for _, manager := range systemUser.Managers() {
 		managers = append(managers, manager.Int64())
@@ -158,9 +187,9 @@ func systemUserBody(systemUser *domain.SystemUser) gin.H {
 		deletedAt = &s
 	}
 	return gin.H{
-		"id":     systemUser.ID().String(),
-		"app_id": systemUser.App().String(),
-		"name":   systemUser.Name().String(),
+		"id":   systemUser.ID().String(),
+		"app":  gin.H{"id": systemUser.App().String(), "name": appName},
+		"name": systemUser.Name().String(),
 		// managers: the account IDs that may change it (ADR-013)
 		"created_by": systemUser.Owner().Int64(),
 		"managers":   managers,

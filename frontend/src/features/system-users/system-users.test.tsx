@@ -3,87 +3,102 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderApp } from "@/test/render";
 
-const section = () => screen.findByRole("region", { name: "システムユーザー" });
-const list = async () => within(await section()).findByRole("list", { name: "システムユーザー" });
-const item = async (name: string) => within(await list()).getByRole("listitem", { name });
+type TUser = ReturnType<typeof userEvent.setup>;
 
-// The system users on the app screen (ADR-026 §8). The API decides; these check that the screen
-// offers what it allows and shows what it refuses.
+const section = () => screen.findByRole("region", { name: "システムユーザー" });
+const table = async () => within(await section()).findByRole("table", { name: "システムユーザー" });
+const createButton = async () => within(await section()).findByRole("button", { name: "システムユーザーを作る" });
+const open = async (user: TUser, name: string) => {
+  await user.click(await within(await table()).findByRole("link", { name }));
+  return screen.findByRole("heading", { name });
+};
+const managers = (name: string) => screen.findByRole("list", { name: `${name} の管理者` });
+
+// The system users of an app (ADR-026 §8): a list on the app's tab, each one on its own screen. The API
+// decides; these check that the screens offer what it allows and show what it refuses.
 describe("system users of an app", () => {
   beforeEach(() => vi.spyOn(window, "confirm").mockReturnValue(true));
   afterEach(() => vi.restoreAllMocks());
 
-  it("lets an owner of an approved app create one, with them as its manager", async () => {
+  it("lets an owner of an approved app create one, with them as its manager, and opens it", async () => {
     const user = userEvent.setup();
-    renderApp("/apps/app-mockExp01", "user");
+    const { router } = renderApp("/apps/app-mockExp01/system-users", "user");
 
-    expect(await item("report-job")).toBeTruthy();
-    const form = await within(await section()).findByRole("form", { name: "システムユーザーを作る" });
-    await user.type(within(form).getByLabelText("新しいシステムユーザーの名前"), "nightly");
-    await user.click(within(form).getByRole("button", { name: "作る" }));
+    expect(await within(await table()).findByRole("link", { name: "report-job" })).toBeTruthy();
+    await user.click(await createButton());
+    const dialog = await screen.findByRole("dialog", { name: "システムユーザーを作る" });
+    await user.type(within(dialog).getByLabelText("名前"), "nightly");
+    await user.click(within(dialog).getByRole("button", { name: "作る" }));
 
-    const created = await waitFor(() => item("nightly"));
-    expect(within(created).getByText("管理者：山田 太郎（yamada@example.com）・作成者")).toBeTruthy();
-    expect((within(form).getByLabelText("新しいシステムユーザーの名前") as HTMLInputElement).value).toBe("");
+    expect(await screen.findByRole("heading", { name: "nightly" })).toBeTruthy();
+    expect(router.state.location.pathname).toMatch(/^\/apps\/app-mockExp01\/system-users\/sysuser-/);
+    expect(within(await managers("nightly")).getByText(/山田 太郎/).textContent).toContain("作った人");
   });
 
-  it("shows why a name is refused", async () => {
+  it("shows why a name is refused, in the dialog", async () => {
     const user = userEvent.setup();
-    renderApp("/apps/app-mockExp01", "user");
+    renderApp("/apps/app-mockExp01/system-users", "user");
 
-    const form = await within(await section()).findByRole("form", { name: "システムユーザーを作る" });
-    await user.type(within(form).getByLabelText("新しいシステムユーザーの名前"), "report-job");
-    await user.click(within(form).getByRole("button", { name: "作る" }));
+    await user.click(await createButton());
+    const dialog = await screen.findByRole("dialog", { name: "システムユーザーを作る" });
+    await user.type(within(dialog).getByLabelText("名前"), "report-job");
+    await user.click(within(dialog).getByRole("button", { name: "作る" }));
 
-    expect((await within(form).findByRole("alert")).textContent).toBe("[USY005] アプリに同じ名前のシステムユーザーがあります。");
+    expect((await within(dialog).findByRole("alert")).textContent).toBe("[USY005] アプリに同じ名前のシステムユーザーがあります。");
   });
 
-  it("offers no system users to an app that is not approved", async () => {
-    renderApp("/apps/app-a1b2c3d4", "user");
+  it("says why no system user is made in an app that is not approved", async () => {
+    renderApp("/apps/app-a1b2c3d4/system-users", "user");
 
-    expect(await within(await section()).findByText(/承認されていないアプリは、システムユーザーを持てません/)).toBeTruthy();
-    expect(within(await section()).queryByRole("form")).toBeNull();
+    expect(await createButton()).toHaveProperty("disabled", true);
+    expect(within(await section()).getByText("アプリが承認されると作れます。")).toBeTruthy();
   });
 
   it("lets an admin change system users but not create them in an app they do not own", async () => {
-    renderApp("/apps/app-mockExp01", "admin");
+    const user = userEvent.setup();
+    renderApp("/apps/app-mockExp01/system-users", "admin");
 
-    const report = await item("report-job");
-    expect(within(report).getByRole("button", { name: "止める" })).toBeTruthy();
-    expect(within(await section()).queryByRole("form", { name: "システムユーザーを作る" })).toBeNull();
-    expect(within(await section()).getByText("システムユーザーを作れるのは、アプリの持ち主だけです。")).toBeTruthy();
+    expect(await createButton()).toHaveProperty("disabled", true);
+    expect(within(await section()).getByText("作れるのは、アプリの持ち主だけです。")).toBeTruthy();
+    await open(user, "report-job");
+    expect(await screen.findByRole("button", { name: "止める" })).toBeTruthy();
   });
 
   it("renames, stops, starts and deletes a system user", async () => {
     const user = userEvent.setup();
-    renderApp("/apps/app-mockExp01", "user");
+    const { router } = renderApp("/apps/app-mockExp01/system-users", "user");
 
-    await user.click(within(await item("report-job")).getByRole("button", { name: "名前を変える" }));
-    const rename = within(await section()).getByRole("form", { name: "report-job の名前を変える" });
+    await open(user, "report-job");
+    await user.click(await screen.findByRole("button", { name: "名前を変える" }));
+    const rename = await screen.findByRole("form", { name: "report-job の名前を変える" });
     await user.clear(within(rename).getByLabelText("名前"));
     await user.type(within(rename).getByLabelText("名前"), "monthly-report");
     await user.click(within(rename).getByRole("button", { name: "保存する" }));
 
-    const renamed = await waitFor(() => item("monthly-report"));
-    await user.click(within(renamed).getByRole("button", { name: "止める" }));
-    expect(await within(await item("monthly-report")).findByText("止めている")).toBeTruthy();
-    await user.click(within(await item("monthly-report")).getByRole("button", { name: "動かす" }));
-    await waitFor(async () => expect(within(await item("monthly-report")).queryByText("止めている")).toBeNull());
+    expect(await screen.findByRole("heading", { name: "monthly-report" })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "名前を変える" })).toBeNull());
+    await user.click(screen.getByRole("button", { name: "止める" }));
+    expect(await screen.findByText("止めている")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "動かす" }));
+    expect(await screen.findByText("動いている")).toBeTruthy();
 
-    await user.click(within(await item("monthly-report")).getByRole("button", { name: "消す" }));
-    await waitFor(async () => expect(within(await list()).queryByRole("listitem", { name: "monthly-report" })).toBeNull());
+    await user.click(within(screen.getByRole("region", { name: "消す" })).getByRole("button", { name: "消す" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/apps/app-mockExp01/system-users"));
+    await waitFor(async () => expect(within(await table()).queryByRole("link", { name: "monthly-report" })).toBeNull());
   });
 
   it("does not overwrite a change made since the name was opened", async () => {
     const user = userEvent.setup();
-    const { api } = renderApp("/apps/app-mockExp01", "user");
+    const { api } = renderApp("/apps/app-mockExp01/system-users", "user");
 
-    await user.click(within(await item("report-job")).getByRole("button", { name: "名前を変える" }));
+    await open(user, "report-job");
+    await user.click(await screen.findByRole("button", { name: "名前を変える" }));
     api.handle("PATCH", "/api/v3/system-users/sysuser-1m0TLAji", { version: 1, is_active: false });
-    // Another change on the screen reads the lists again, so the form's system user is the changed one.
-    await user.click(within(await item("batch-server")).getByRole("button", { name: "止める" }));
-    expect(await within(await item("batch-server")).findByText("止めている")).toBeTruthy();
-    const rename = within(await section()).getByRole("form", { name: "report-job の名前を変える" });
+    // Another change on the screen reads the system user again, so the screen shows the changed one.
+    await user.selectOptions(screen.getByLabelText("report-job の管理者に足すユーザー"), "3");
+    await user.click(screen.getByRole("button", { name: "足す" }));
+    expect(await screen.findByText("止めている")).toBeTruthy();
+    const rename = screen.getByRole("form", { name: "report-job の名前を変える" });
     await user.type(within(rename).getByLabelText("名前"), "-2");
     await user.click(within(rename).getByRole("button", { name: "保存する" }));
 
@@ -92,17 +107,34 @@ describe("system users of an app", () => {
 
   it("adds a manager and refuses to remove the last one", async () => {
     const user = userEvent.setup();
-    renderApp("/apps/app-mockExp01", "user");
+    renderApp("/apps/app-mockExp01/system-users", "user");
 
-    const report = await item("report-job");
-    await user.click(within(report).getByRole("button", { name: "抜ける" }));
-    expect((await within(report).findByRole("alert")).textContent).toBe(
-      "[USY011] 最後の管理者は外せません。先にほかの人を管理者にしてください。",
-    );
+    await open(user, "report-job");
+    await user.click(within(await managers("report-job")).getByRole("button", { name: "抜ける" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("[USY011] 最後の管理者は外せません。先にほかの人を管理者にしてください。");
 
-    await user.selectOptions(within(report).getByLabelText("report-job の管理者に足すユーザー"), "3");
-    await user.click(within(report).getByRole("button", { name: "管理者に足す" }));
-    const managers = await within(await item("report-job")).findByRole("list", { name: "report-job の管理者" });
-    await waitFor(() => expect(within(managers).getByText("管理者：佐藤 花子（sato@example.com）")).toBeTruthy());
+    await user.selectOptions(screen.getByLabelText("report-job の管理者に足すユーザー"), "3");
+    await user.click(screen.getByRole("button", { name: "足す" }));
+    await waitFor(async () => expect(within(await managers("report-job")).getByText(/佐藤 花子/)).toBeTruthy());
+  });
+});
+
+// The way in for a manager who does not own the app, and so cannot open the app's screen.
+describe("my system users", () => {
+  it("lists the system users the user manages, with their apps, and opens one", async () => {
+    const user = userEvent.setup();
+    renderApp("/system-users", "user");
+
+    const mine = await screen.findByRole("table", { name: "自分のシステムユーザー" });
+    expect(within(mine).getAllByRole("row")).toHaveLength(4);
+    expect(within(mine).queryByRole("link", { name: "metrics-agent" })).toBeNull();
+    const relay = within(mine).getByRole("link", { name: "alert-relay" }).closest("tr")!;
+    expect(relay.textContent).toContain("監視");
+    expect(relay.textContent).toContain("止めている");
+
+    await user.click(within(mine).getByRole("link", { name: "alert-relay" }));
+    expect(await screen.findByRole("heading", { name: "alert-relay" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "動かす" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "← 自分のシステムユーザー" })).toBeTruthy();
   });
 });

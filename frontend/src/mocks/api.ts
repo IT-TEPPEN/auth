@@ -373,7 +373,7 @@ export class MockApi {
       if ((systemUsers.length === 0 && groups.length === 0) || query.get("force") === "1") return null;
       return { status: 409, body: {
         detail: systemUsers.length > 0 ? "[UAU020] このユーザだけが管理するシステムユーザがあります。" : "[UAU024] このユーザだけが管理するグループがあります。",
-        system_users: systemUsers.map((s) => ({ id: s.id, app_id: s.app_id, name: s.name })),
+        system_users: systemUsers.map((s) => ({ id: s.id, app_id: s.app.id, name: s.name })),
         ...(groups.length > 0 ? { groups: groups.map((g) => ({ id: g.id, name: g.name })) } : {}),
       } };
     };
@@ -390,7 +390,7 @@ export class MockApi {
       Object.assign(s, draft);
       return ok(s);
     };
-    const nameTaken = (app: string, name: string) => liveSystemUsers().some((x) => x.app_id === app && x.name === name);
+    const nameTaken = (app: string, name: string) => liveSystemUsers().some((x) => x.app.id === app && x.name === name);
     const duplicateName = problem(409, "USY005", "アプリに同じ名前のシステムユーザーがあります。");
     const systemUserNameErrors = (name: unknown, required: boolean): InputError[] => {
       if (name === undefined || name === null) return required ? [{ field: "name", code: "missing", message: "入力してください。" }] : [];
@@ -930,7 +930,7 @@ export class MockApi {
       // ---- system users (ADR-026): an owner of an approved app creates them; managers change them ----
       ["GET", /^\/api\/v3\/system-users$/, auth(({ query }) => {
         const app = query.get("app_id");
-        return ok({ items: liveSystemUsers().filter((s) => app === null || s.app_id === app) });
+        return ok({ items: liveSystemUsers().filter((s) => app === null || s.app.id === app) });
       })],
       ["GET", /^\/api\/v3\/system-users\/([^/]+)$/, auth(({ params: [id] }) => {
         const s = systemUser(id);
@@ -948,7 +948,7 @@ export class MockApi {
         if (!app.owners.includes(me)) return problem(403, "USY003", "システムユーザーを作れるのは、アプリの持ち主だけです。");
         if (!app.approval) return problem(409, "USY004", "承認されていないアプリは、システムユーザーを持てません。先に管理者にアプリを承認してもらってください。");
         if (nameTaken(app.id, String(body.name))) return duplicateName;
-        const created: SystemUser = { id: `sysuser-mock${++this.nextId}`, app_id: app.id, name: String(body.name), created_by: me, managers: [me],
+        const created: SystemUser = { id: `sysuser-mock${++this.nextId}`, app: { id: app.id, name: app.name }, name: String(body.name), created_by: me, managers: [me],
           is_active: true, version: 1, created_at: now(), updated_at: now(), deleted_at: null };
         fx.systemUsers.items.push(created);
         return { ...ok(created, 201), headers: { Location: `/api/v3/system-users/${created.id}` } };
@@ -962,7 +962,7 @@ export class MockApi {
         return changeSystemUser(id, "USY006", (s) => {
           if (Number(body.version) !== s.version) return problem(409, "USY008", "システムユーザーがほかの操作で先に変わりました。読み直してから変えてください。");
           const name = body.name === undefined || body.name === null ? s.name : String(body.name);
-          if (name !== s.name && nameTaken(s.app_id, name)) return duplicateName;
+          if (name !== s.name && nameTaken(s.app.id, name)) return duplicateName;
           const active = typeof body.is_active === "boolean" ? body.is_active : s.is_active;
           if (name !== s.name || active !== s.is_active) Object.assign(s, { name, is_active: active, version: s.version + 1, updated_at: now() });
           return null;

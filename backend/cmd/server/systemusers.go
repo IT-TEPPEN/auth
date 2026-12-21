@@ -48,6 +48,7 @@ func newSystemUserUsecases(db *database.DB, auditLog systemuserinfra.AuditLogWri
 			RemoveManagerUsecase: systemuserapp.NewRemoveManagerUsecase(systemuserapp.RemoveManagerDeps{
 				SystemUserRepository: repository, AccountStatusPort: accountStatus,
 			}),
+			FindAppNamesUsecase: systemuserapp.NewFindAppNamesUsecase(systemuserapp.FindAppNamesDeps{AppPort: apps}),
 		},
 		listSolelyManagedSystemUsersUsecase: systemuserapp.NewListSolelyManagedSystemUsersUsecase(systemuserapp.ListSolelyManagedSystemUsersDeps{
 			SystemUserRepository: repository, AccountStatusPort: accountStatus,
@@ -75,7 +76,7 @@ func (r appReader) Find(ctx context.Context, appID string) (systemuserapp.App, b
 	for _, owner := range output.App.Owners() {
 		owners = append(owners, owner.Int64())
 	}
-	return systemuserapp.App{Owners: owners, Approved: output.App.Approval() != nil}, true, nil
+	return systemuserapp.App{Name: output.App.Name().String(), Owners: owners, Approved: output.App.Approval() != nil}, true, nil
 }
 
 // managedSystemUsers implements account's SystemUsers port with the system user use cases.

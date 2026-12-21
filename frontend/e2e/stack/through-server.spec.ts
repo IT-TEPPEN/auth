@@ -1,5 +1,5 @@
 import { KeyObject, generateKeyPairSync, sign } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { type Page, expect, test } from "@playwright/test";
 
 // The built app served by the Go server, with its database: the whole way through.
 const adminEmail = process.env.E2E_ADMIN_EMAIL ?? "admin@example.com";
@@ -38,6 +38,10 @@ test("an owner makes an app and its API on the screen, with the identifier the s
   await appForm.getByRole("button", { name: "作成する" }).click();
   await expect(page.getByRole("heading", { name })).toBeVisible();
 
+  await page
+    .getByRole("navigation", { name: "アプリのメニュー" })
+    .getByRole("link", { name: /^公開する API/ })
+    .click();
   const api = page.getByRole("region", { name: "API", exact: true });
   await api.getByRole("button", { name: "API を作る" }).click();
   const apiForm = page.getByRole("form", { name: "API の作成" });
@@ -63,15 +67,12 @@ test("an app asks to use the auth app's API and the admin approves it on the adm
   const name = `e2e-grant-${Date.now()}`;
   const app = await page.request.post("/api/v3/apps", { data: { name } });
   expect(app.status()).toBe(201);
-  await page.goto(`/apps/${(await app.json()).id}`);
+  await page.goto(`/apps/${(await app.json()).id}/grants`);
   const using = page.getByRole("region", { name: "使う API" });
-  await using.getByLabel("申し込む API").selectOption({ label: "認証アプリ（認証アプリ自身）" });
-  await using.getByLabel("申し込むスコープ").selectOption("users:read");
-  await using.getByRole("button", { name: "申し込む" }).click();
+  await requestScope(page, "認証アプリ（認証アプリ自身）", "users:read");
   await expect(using.getByRole("row", { name: /users:read/ })).toContainText("申し込み中");
   // The auth app approves a scope in the person's own range on request.
-  await using.getByLabel("申し込むスコープ").selectOption("own-organization:read");
-  await using.getByRole("button", { name: "申し込む" }).click();
+  await requestScope(page, "認証アプリ（認証アプリ自身）", "own-organization:read");
   await expect(using.getByRole("row", { name: /own-organization:read/ })).toContainText("許可（申し込むと許す）");
 
   await page.goto("/admin/apps");
@@ -79,6 +80,15 @@ test("an app asks to use the auth app's API and the admin approves it on the adm
   await requests.getByRole("button", { name: `${name} の users:read（人の代わり）を許す` }).click();
   await expect(requests.getByRole("row", { name: new RegExp(`${name} users:read`) })).toContainText("許可");
 });
+
+async function requestScope(page: Page, api: string, scope: string) {
+  await page.getByRole("region", { name: "使う API" }).getByRole("button", { name: "スコープを申し込む" }).click();
+  const dialog = page.getByRole("dialog", { name: "スコープを申し込む" });
+  await dialog.getByLabel("申し込む API").selectOption({ label: api });
+  await dialog.getByLabel("申し込むスコープ").selectOption(scope);
+  await dialog.getByRole("button", { name: "申し込む" }).click();
+  await expect(dialog).toBeHidden();
+}
 
 // A client assertion (RFC 7523) signed with a new ES256 key, the public key in the header (ADR-026 §8).
 function clientAssertion(appId: string, key: { publicKey: KeyObject; privateKey: KeyObject }) {
@@ -160,14 +170,16 @@ test("an approved app gets a scope on request, which stops when the app's approv
   await request.getByRole("button", { name: "承認する" }).click();
   await expect(request).toContainText("承認した");
 
-  await page.goto(`/apps/${appId}`);
+  await page.goto(`/apps/${appId}/grants`);
   const using = page.getByRole("region", { name: "使う API" });
-  await using.getByLabel("申し込む API").selectOption({ label: `e2e-wiki-${stamp}` });
-  await using.getByLabel("申し込むスコープ").selectOption("comment");
-  await using.getByRole("button", { name: "申し込む" }).click();
+  await requestScope(page, `e2e-wiki-${stamp}`, "comment");
   await expect(using.getByRole("row", { name: /comment/ })).toContainText("許可（承認したアプリ）");
 
+  const menu = page.getByRole("navigation", { name: "アプリのメニュー" });
+  await menu.getByRole("link", { name: /^概要/ }).click();
   await page.getByRole("region", { name: "承認", exact: true }).getByRole("button", { name: "承認を外す" }).click();
+  await expect(page.getByRole("region", { name: "承認", exact: true })).toContainText("未承認");
+  await menu.getByRole("link", { name: /^使う API/ }).click();
   await expect(using.getByRole("row", { name: /comment/ })).toContainText("止まっている（アプリの承認がない）");
 });
 
@@ -181,9 +193,9 @@ test("an owner of an approved app makes a system user on the app screen and stop
   const app = await page.request.post("/api/v3/apps", { data: { name: `e2e-batch-${Date.now()}` } });
   const appId = (await app.json()).id;
   page.on("dialog", (dialog) => dialog.accept());
-  await page.goto(`/apps/${appId}`);
+  await page.goto(`/apps/${appId}/system-users`);
   const section = page.getByRole("region", { name: "システムユーザー" });
-  await expect(section).toContainText("承認されていないアプリは、システムユーザーを持てません");
+  await expect(section).toContainText("アプリが承認されると作れます。");
 
   const key = generateKeyPairSync("ec", { namedCurve: "P-256" });
   const asked = await page.request.post("/oauth2/device_authorization", {
@@ -196,16 +208,18 @@ test("an owner of an approved app makes a system user on the app screen and stop
   const { user_code } = await asked.json();
   expect((await page.request.post(`/api/v3/app-registrations/${user_code}/approve`)).status()).toBe(200);
 
-  await page.goto(`/apps/${appId}`);
-  await section.getByLabel("新しいシステムユーザーの名前").fill("nightly");
-  await section.getByRole("button", { name: "作る" }).click();
-  const nightly = section.getByRole("listitem", { name: "nightly" });
-  await expect(nightly).toContainText("・作成者");
-
-  await nightly.getByRole("button", { name: "止める" }).click();
-  await expect(nightly).toContainText("止めている");
   await page.reload();
-  await expect(section.getByRole("listitem", { name: "nightly" })).toContainText("止めている");
+  await section.getByRole("button", { name: "システムユーザーを作る" }).click();
+  const dialog = page.getByRole("dialog", { name: "システムユーザーを作る" });
+  await dialog.getByLabel("名前").fill("nightly");
+  await dialog.getByRole("button", { name: "作る" }).click();
+  await expect(page.getByRole("heading", { name: "nightly" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "nightly の管理者" })).toContainText("作った人");
+
+  await page.getByRole("button", { name: "止める" }).click();
+  await expect(page.getByText("止めている")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("止めている")).toBeVisible();
 });
 
 test("the server returns the app for a page path and JSON for the API", async ({ request }) => {

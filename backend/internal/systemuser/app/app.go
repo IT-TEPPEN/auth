@@ -56,6 +56,11 @@ type (
 	RemoveManagerInput   = usecase.RemoveManagerInput
 	RemoveManagerOutput  = usecase.RemoveManagerOutput
 
+	FindAppNamesUsecase = usecase.FindAppNamesUsecase
+	FindAppNamesDeps    = usecase.FindAppNamesDeps
+	FindAppNamesInput   = usecase.FindAppNamesInput
+	FindAppNamesOutput  = usecase.FindAppNamesOutput
+
 	ListSolelyManagedSystemUsersUsecase = usecase.ListSolelyManagedSystemUsersUsecase
 	ListSolelyManagedSystemUsersDeps    = usecase.ListSolelyManagedSystemUsersDeps
 	ListSolelyManagedSystemUsersInput   = usecase.ListSolelyManagedSystemUsersInput
@@ -98,6 +103,10 @@ func NewAddManagerUsecase(deps AddManagerDeps) *AddManagerUsecase {
 
 func NewRemoveManagerUsecase(deps RemoveManagerDeps) *RemoveManagerUsecase {
 	return usecase.NewRemoveManagerUsecase(deps)
+}
+
+func NewFindAppNamesUsecase(deps FindAppNamesDeps) *FindAppNamesUsecase {
+	return usecase.NewFindAppNamesUsecase(deps)
 }
 
 func NewListSolelyManagedSystemUsersUsecase(deps ListSolelyManagedSystemUsersDeps) *ListSolelyManagedSystemUsersUsecase {

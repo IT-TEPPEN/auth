@@ -16,6 +16,10 @@ export function useSWRSystemUsersOfApp(appId: string) {
   return useSWR<TSystemUser[]>(`${systemUsersUrl}?app_id=${encodeURIComponent(appId)}`, fetchItems);
 }
 
+export function useSWRSystemUser(id: string) {
+  return useSWR<TSystemUser>(systemUserUrl(id), (url: string) => getRequest<TSystemUser>(url).then((res) => res.data));
+}
+
 // Reads every list of system users again.
 export function useRefreshSystemUsers() {
   const { mutate } = useSWRConfig();

@@ -1379,10 +1379,15 @@
       "SystemUser": {
         "type": "object",
         "description": "アプリが持つ、人ではない利用者（ADR-026）。項目の決まりは ADR-013",
-        "required": ["id", "app_id", "name", "created_by", "managers", "is_active", "version", "created_at", "updated_at", "deleted_at"],
+        "required": ["id", "app", "name", "created_by", "managers", "is_active", "version", "created_at", "updated_at", "deleted_at"],
         "properties": {
           "id": {"type": "string"},
-          "app_id": {"type": "string", "description": "持つアプリの ID"},
+          "app": {
+            "type": "object",
+            "description": "持つアプリ。アプリを読めない人（持ち主でない管理者）にも名前が分かるように返す",
+            "required": ["id", "name"],
+            "properties": {"id": {"type": "string"}, "name": {"type": "string"}}
+          },
           "name": {"type": "string", "description": "アプリの中で、消していないものどうしは重ならない"},
           "created_by": {"type": "integer", "description": "作った人のアカウントの ID"},
           "managers": {"type": "array", "description": "変えられる人のアカウントの ID。小さい順。無効にしたユーザーも残る", "items": {"type": "integer"}},

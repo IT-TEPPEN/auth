@@ -39,6 +39,6 @@ describe("admin apps tab", () => {
     await user.click(await screen.findByRole("link", { name: "監視" }));
 
     expect(router.state.location.pathname).toBe("/apps/app-mockMon01");
-    expect(await screen.findByRole("button", { name: "API を作る" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "監視" })).toBeTruthy();
   });
 });

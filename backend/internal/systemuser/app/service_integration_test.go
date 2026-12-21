@@ -159,9 +159,9 @@ func (a fakeApps) Find(_ context.Context, appID string) (app.App, bool, error) {
 }
 
 var apps = fakeApps{
-	"app-a":       {Owners: []int64{7}, Approved: true},
-	"app-b":       {Owners: []int64{7, 8}, Approved: true},
-	"app-pending": {Owners: []int64{7}, Approved: false},
+	"app-a":       {Name: "経費精算", Owners: []int64{7}, Approved: true},
+	"app-b":       {Name: "監視", Owners: []int64{7, 8}, Approved: true},
+	"app-pending": {Name: "申し込み中", Owners: []int64{7}, Approved: false},
 }
 
 func ptr[T any](v T) *T { return &v }

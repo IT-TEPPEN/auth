@@ -1,7 +1,8 @@
 // GET /api/v3/system-users/{id} (ADR-026, ADR-013). managers are account IDs, smallest first.
 export type TSystemUser = {
   id: string;
-  app_id: string;
+  // The app it belongs to, named for those who may not read the app.
+  app: { id: string; name: string };
   name: string;
   created_by: number;
   managers: number[];

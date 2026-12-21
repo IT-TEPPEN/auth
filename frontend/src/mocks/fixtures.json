@@ -359,7 +359,10 @@
     "items": [
       {
         "id": "sysuser-1m0TLAji",
-        "app_id": "app-mockExp01",
+        "app": {
+          "id": "app-mockExp01",
+          "name": "経費精算"
+        },
         "name": "report-job",
         "created_by": 2,
         "managers": [
@@ -373,7 +376,10 @@
       },
       {
         "id": "sysuser-8J1YBpZn",
-        "app_id": "app-mockExp01",
+        "app": {
+          "id": "app-mockExp01",
+          "name": "経費精算"
+        },
         "name": "batch-server",
         "created_by": 2,
         "managers": [
@@ -387,7 +393,10 @@
       },
       {
         "id": "sysuser-mockMon01",
-        "app_id": "app-mockMon01",
+        "app": {
+          "id": "app-mockMon01",
+          "name": "監視"
+        },
         "name": "metrics-agent",
         "created_by": 4,
         "managers": [
@@ -397,6 +406,24 @@
         "version": 1,
         "created_at": "2026-12-06T09:00:00Z",
         "updated_at": "2026-12-06T09:00:00Z",
+        "deleted_at": null
+      },
+      {
+        "id": "sysuser-mockMon02",
+        "app": {
+          "id": "app-mockMon01",
+          "name": "監視"
+        },
+        "name": "alert-relay",
+        "created_by": 4,
+        "managers": [
+          4,
+          2
+        ],
+        "is_active": false,
+        "version": 2,
+        "created_at": "2026-12-07T09:00:00Z",
+        "updated_at": "2026-12-08T09:00:00Z",
         "deleted_at": null
       }
     ]
