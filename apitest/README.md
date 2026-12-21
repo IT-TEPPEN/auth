@@ -52,7 +52,7 @@ TARGET_IMAGE=iteppen/auth:1.1.0 pytest
 
 - **テストデータは API で作る。** DB に直接 SQL を入れない。
   `support/api.py` の `AuthApi` に、ユーザー作成（パスワード設定メール経由）、
-  サインアップ、組織・サイト・システムユーザー・アクセスキーの作成などの補助関数がある。
+  サインアップ、組織・サイトの作成などの補助関数がある。
 - **テストごとに新しいデータを使う。** `user1` / `user2` / `new_user()` は毎回別の
   ユーザーを作るので、他のテストの影響を受けない。件数を確かめるときは
   `owner_id` で絞り込むなど、自分が作ったデータだけを対象にする。
@@ -60,13 +60,12 @@ TARGET_IMAGE=iteppen/auth:1.1.0 pytest
   `link_code()` や `validation_code()` でコードを取り出せる。
 - **外部サイトへのアクセスは偽サイトで再現する。** OGP 取得のテストでは、API と同じ
   ネットワーク上に偽の Web サイト（`support/fake_site.py`、`http://ogp-site/`）を立てる。
-- **時間の経過は短い有効期限で再現する。** 例: アクセスキーを `expires_in=1, expires_in_unit="second"` で作る。
 
 ### よく使うフィクスチャ
 
 | 名前 | 内容 |
 | --- | --- |
-| `base_url` / `base_url_v2` | `http://.../api` と `http://.../api/v2` |
+| `base_url` | `http://.../api` |
 | `admin` | 起動時に作られる管理者でサインイン済み（`.session` で requests を使う） |
 | `user1`, `user2` | サインイン済みの一般ユーザー（テストごとに新規作成） |
 | `new_user()` | 一般ユーザーを好きなだけ作る |

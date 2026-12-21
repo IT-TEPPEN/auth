@@ -96,28 +96,6 @@ test("a page that needs sign-in sends an anonymous visitor to sign-in", async ({
   await expect(page).toHaveURL(/\/sign-in/);
 });
 
-test("a developer opens a system user from the list beside it", async ({ page }) => {
-  await page.goto("/developer-menu?mock-role=user");
-  const list = page.getByRole("list", { name: "システムユーザー一覧" });
-  await expect(list.getByText("report-job")).toBeVisible();
-
-  await list.getByText("batch-server").click();
-  await expect(page.getByRole("heading", { name: "batch-server" })).toBeVisible();
-  await expect(page.getByText("https://app1.example.com")).toBeVisible();
-  await expect(list).toBeVisible();
-});
-
-test("a manager adds another manager to a system user", async ({ page }) => {
-  await page.goto("/developer-menu?mock-role=user&action=detail&system-user-id=sysuser-1m0TLAji");
-  const managers = page.getByRole("list", { name: "管理者" });
-  await expect(managers.getByText("山田 太郎（yamada@example.com）・作成者")).toBeVisible();
-
-  page.on("dialog", (d) => d.accept());
-  await page.getByLabel("管理者に追加するユーザー").selectOption({ label: "佐藤 花子（sato@example.com）" });
-  await page.getByRole("button", { name: "管理者に追加" }).click();
-  await expect(managers.getByText("佐藤 花子（sato@example.com）")).toBeVisible();
-});
-
 test("the user icon opens and closes the account menu", async ({ page }) => {
   await page.goto("/?mock-role=user");
   await expect(page.getByText("連携サービス")).toBeVisible();
@@ -144,13 +122,6 @@ test("the user icon opens and closes the account menu", async ({ page }) => {
   await expect(menu).toBeHidden();
 });
 
-test("the header has no link to the developer menu yet", async ({ page }) => {
-  await page.goto("/?mock-role=user");
-  await expect(page.getByText("連携サービス")).toBeVisible();
-
-  await expect(page.getByText("Developer", { exact: true })).toHaveCount(0);
-});
-
 test("a user opens their groups from the account menu and makes one", async ({ page }) => {
   await page.goto("/?mock-role=user");
   await page.getByRole("button", { name: "アカウントメニュー" }).click();
@@ -170,7 +141,10 @@ test("a user finds a secret item across their groups and registers one beside it
   await page.goto("/?mock-role=user");
   await page.getByRole("button", { name: "アカウントメニュー" }).click();
   await page.getByRole("link", { name: "秘密", exact: true }).click();
-  await page.getByRole("list", { name: "秘密の項目一覧" }).getByRole("link", { name: /Slack のボットトークン/ }).click();
+  await page
+    .getByRole("list", { name: "秘密の項目一覧" })
+    .getByRole("link", { name: /Slack のボットトークン/ })
+    .click();
   await expect(page.getByRole("heading", { name: "Slack のボットトークン" })).toBeVisible();
   await expect(page.getByRole("region", { name: "属性" })).toContainText("teppen-sales");
 
@@ -190,6 +164,8 @@ test("a user opens their apps from the account menu and makes one with an API", 
   await page.getByRole("button", { name: "アカウントメニュー" }).click();
   await page.getByRole("link", { name: "アプリ", exact: true }).click();
   await page.getByRole("link", { name: /社内 Wiki/ }).click();
+  const menu = page.getByRole("navigation", { name: "アプリのメニュー" });
+  await menu.getByRole("link", { name: /^公開する API/ }).click();
   await expect(page.getByRole("region", { name: "API", exact: true })).toContainText("https://auth.example.com/apis/api-a1b2c3d4");
 
   await page.getByRole("button", { name: "アプリを作る" }).click();
@@ -197,6 +173,7 @@ test("a user opens their apps from the account menu and makes one with an API", 
   await form.getByLabel("名前").fill("経費");
   await form.getByRole("button", { name: "作成する" }).click();
   await expect(page.getByRole("heading", { name: "経費" })).toBeVisible();
+  await menu.getByRole("link", { name: /^公開する API/ }).click();
   const api = page.getByRole("region", { name: "API", exact: true });
   await api.getByRole("button", { name: "API を作る" }).click();
   const apiForm = page.getByRole("form", { name: "API の作成" });
@@ -207,14 +184,20 @@ test("a user opens their apps from the account menu and makes one with an API", 
 });
 
 test("an owner asks to use the auth app's API and approves a request for their own", async ({ page }) => {
-  await page.goto("/apps/app-a1b2c3d4?mock-role=user");
+  await page.goto("/apps/app-a1b2c3d4/grants?mock-role=user");
   const using = page.getByRole("region", { name: "使う API" });
-  await using.getByLabel("申し込む API").selectOption({ label: "認証アプリ（認証アプリ自身）" });
-  await using.getByLabel("申し込むスコープ").selectOption("users:read");
-  await using.getByRole("button", { name: "申し込む" }).click();
+  await using.getByRole("button", { name: "スコープを申し込む" }).click();
+  const dialog = page.getByRole("dialog", { name: "スコープを申し込む" });
+  await dialog.getByLabel("申し込む API").selectOption({ label: "認証アプリ（認証アプリ自身）" });
+  await dialog.getByLabel("申し込むスコープ").selectOption("users:read");
+  await dialog.getByRole("button", { name: "申し込む" }).click();
   await expect(using.getByRole("row", { name: /users:read/ })).toContainText("申し込み中");
 
-  const requests = page.getByRole("region", { name: "API を使うアプリ" });
+  await page
+    .getByRole("navigation", { name: "アプリのメニュー" })
+    .getByRole("link", { name: /^公開する API/ })
+    .click();
+  const requests = page.getByRole("region", { name: "ほかのアプリからの申し込み" });
   await requests.getByRole("button", { name: "監視 の pages:read（人の代わり）を許す" }).click();
   await expect(requests.getByRole("row", { name: /監視/ })).toContainText("許可");
 });
@@ -236,6 +219,24 @@ test("an admin opens an app's request from the link the app shows and approves i
 
   await request.getByRole("link", { name: "社内 Wiki" }).click();
   await expect(page.getByRole("region", { name: "承認", exact: true })).toContainText("0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I");
+});
+
+test("an owner makes a system user of their approved app and adds a manager", async ({ page }) => {
+  await page.goto("/apps/app-mockExp01/system-users?mock-role=user");
+  const section = page.getByRole("region", { name: "システムユーザー" });
+  await expect(section.getByRole("link", { name: "report-job" })).toBeVisible();
+
+  await section.getByRole("button", { name: "システムユーザーを作る" }).click();
+  const dialog = page.getByRole("dialog", { name: "システムユーザーを作る" });
+  await dialog.getByLabel("名前").fill("nightly");
+  await dialog.getByRole("button", { name: "作る" }).click();
+  await expect(page.getByRole("heading", { name: "nightly" })).toBeVisible();
+  const managers = page.getByRole("list", { name: "nightly の管理者" });
+  await expect(managers).toContainText("山田 太郎（yamada@example.com）作った人");
+
+  await page.getByLabel("nightly の管理者に足すユーザー").selectOption({ label: "佐藤 花子（sato@example.com）" });
+  await page.getByRole("button", { name: "足す" }).click();
+  await expect(managers).toContainText("佐藤 花子（sato@example.com）");
 });
 
 test("a group's manager adds a member and makes them a manager", async ({ page }) => {

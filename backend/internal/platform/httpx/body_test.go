@@ -78,6 +78,26 @@ func TestBodyReadsIntegersAndPresence(t *testing.T) {
 	}
 }
 
+func TestBodyReadsBooleans(t *testing.T) {
+	got, status, answer := readTestBody(t, `{"yes":true,"no":false}`, func(b *Body) string {
+		return fmt.Sprint(b.Bool("yes", true), b.Bool("no", true), b.Bool("absent", false))
+	})
+	if got != "true false false" || status != 0 {
+		t.Errorf("got %q, %d %s", got, status, answer)
+	}
+	_, status, answer = readTestBody(t, `{"s":"true","n":1}`, func(b *Body) string {
+		b.Bool("s", true)
+		b.Bool("n", false)
+		b.Bool("missing", true)
+		return ""
+	})
+	for _, want := range []string{`"field":"s","code":"invalid_type"`, `"field":"n","code":"invalid_type"`, `"field":"missing","code":"missing"`} {
+		if status != http.StatusBadRequest || !strings.Contains(answer, want) {
+			t.Errorf("missing %s in %d %s", want, status, answer)
+		}
+	}
+}
+
 func TestBodyAnswersEveryWrongField(t *testing.T) {
 	_, status, answer := readTestBody(t, `{"name":1,"items":[{"name":true},"x",{}],"list":{}}`, func(b *Body) string {
 		b.String("name", true)

@@ -40,31 +40,18 @@ def root(payload: PayloadV2 = Depends(decode_v2)):
 
 
 
-## システムユーザーを用いたシステム自体の認証
-
-```python
-
-import os
-
-os.environ["JWKS_ENDPOINT"] = "http://nginx/api/tokens/jwks"
-os.environ["HOST_RESOURCE_APP"] = "test"
-
-from fastauth import AuthClientV2
-
-# アクセスキーはコードに書かず、環境変数などから渡す
-client = AuthClientV2(access_key=os.environ["AUTH_ACCESS_KEY"])
-
-client.get("http://nginx:81/api/cars/3")
-
-```
-
 ## 対応する Python と認証アプリの版
 
 | fastauth | Python | 認証アプリ（[IT-TEPPEN/auth](https://github.com/IT-TEPPEN/auth)） |
 | --- | --- | --- |
-| 0.2.x | 3.10 以上 | 1.x |
+| 0.3.x | 3.10 以上 | 1.x |
+| 0.2.x | 3.10 以上 | 1.x（`AuthClientV2` は 1.4.0 まで） |
 
 - 認証アプリの API の認証を必須にする（`API_AUTH_REQUIRED=true`。認証アプリの `docs/roadmap.md` の A6）と、`get_user`・`get_users`・`get_organization`・`get_organizations` は使えなくなる。それまでに、トークンを付けて呼ぶ版を出す。
+
+## 0.3.0 での変更点
+
+- `AuthClientV2` をなくした。認証アプリが、アクセスキーでトークンを出す古いシステムユーザーの機能（`/api/v2/tokens`）を 1.4.0 の次の版でなくすため
 
 ## 0.2.3 での変更点
 

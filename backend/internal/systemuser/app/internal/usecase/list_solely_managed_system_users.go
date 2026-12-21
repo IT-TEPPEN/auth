@@ -25,7 +25,7 @@ type ListSolelyManagedSystemUsersInput struct {
 }
 
 type ListSolelyManagedSystemUsersOutput struct {
-	SystemUsers []*domain.SystemUser // ordered by ID
+	SystemUsers []*domain.SystemUser // oldest first
 }
 
 func NewListSolelyManagedSystemUsersUsecase(deps ListSolelyManagedSystemUsersDeps) *ListSolelyManagedSystemUsersUsecase {

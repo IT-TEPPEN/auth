@@ -150,10 +150,12 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	}
 	accountUsecases := newAccountUsecases(ports)
 	members.listUsersUsecase = accountUsecases.httpUsecases.ListUsersUsecase
-	systemUserUsecases := newSystemUserUsecases(db, auditLog, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase})
+	apps := clientinfra.NewPostgresAppRepository(db, auditLog)
+	systemUserUsecases := newSystemUserUsecases(db, auditLog, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase},
+		appReader{findAppUsecase: clientapp.NewFindAppUsecase(clientapp.FindAppDeps{AppRepository: apps})})
 	managed.listSolelyManagedSystemUsersUsecase = systemUserUsecases.listSolelyManagedSystemUsersUsecase
-	managed.setSystemUserActiveUsecase = systemUserUsecases.httpUsecases.SetSystemUserActiveUsecase
-	managed.deleteSystemUserWithAccessKeysUsecase = systemUserUsecases.deleteSystemUserWithAccessKeysUsecase
+	managed.setSystemUserActiveUsecase = systemUserUsecases.setSystemUserActiveUsecase
+	managed.deleteSystemUserUsecase = systemUserUsecases.httpUsecases.DeleteSystemUserUsecase
 	managed.removeManagerFromAllSystemUsersUsecase = systemUserUsecases.removeManagerFromAllSystemUsersUsecase
 	// Groups and their secret items are asked whatever SECRETS_ENABLED says: those made while it was on
 	// stay after it is off.
@@ -178,17 +180,11 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	managedGroups.suspendGroupItemsUsecase = vaultUsecases.suspendGroupItemsUsecase
 
 	tc := cfg.Token
-	temporaryTokens := sessioninfra.NewTemporaryTokens(db)
 	sessionHTTPUsecases := newSessionHTTPUsecases(tc, sessionPorts{
 		refreshSessions: refreshSessions,
-		temporaryTokens: temporaryTokens,
 		accessKeys:      sessioninfra.NewKeys(pool, sessioninfra.AccessToken, tc.KeyLifespan, tc.AccessTokenLifetime),
 		refreshKeys:     sessioninfra.NewKeys(pool, sessioninfra.RefreshToken, tc.KeyLifespan, tc.RefreshTokenLifetime),
 		subjects:        subjectReader{getAccountUsecase: accountUsecases.getAccountUsecase, getOrganizationNamesUsecase: organizationUsecases.getOrganizationNamesUsecase},
-		systemUsers: systemUserDirectory{
-			authenticateAccessKeyUsecase: systemUserUsecases.authenticateAccessKeyUsecase,
-			getSystemUserUsecase:         systemUserUsecases.httpUsecases.GetSystemUserUsecase,
-		},
 	})
 
 	// Startup tasks.
@@ -202,9 +198,6 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	}
 	if err := refreshSessions.DeleteExpired(ctx); err != nil {
 		return nil, fmt.Errorf("期限切れのセッションを削除できません: %w", err)
-	}
-	if err := temporaryTokens.DeleteExpired(ctx); err != nil {
-		return nil, fmt.Errorf("期限切れの一時トークンを削除できません: %w", err)
 	}
 
 	auditEvents := auditinfra.NewPostgresAuditEventRepository(db)
@@ -238,7 +231,6 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		return nil, fmt.Errorf("ISSUER_URL から API の識別子を作れません: %w", err)
 	}
 	apis := clientinfra.NewPostgresAPIRepository(db, auditLog)
-	apps := clientinfra.NewPostgresAppRepository(db, auditLog)
 	keepSelfAPI(ctx, clientapp.NewKeepSelfAPIUsecase(clientapp.KeepSelfAPIDeps{APIRepository: apis}))
 	apisHTTPUsecases := clienthttp.APIsUsecases{
 		ListAPIsUsecase:    clientapp.NewListAPIsUsecase(clientapp.ListAPIsDeps{APIRepository: apis}),
@@ -295,9 +287,6 @@ func newRouter(cfg config.Config, s services) http.Handler {
 	sitehttp.NewHandler(s.siteHTTPUsecases, sessionHandler.RequireSignIn()).Register(api)
 	auditHandler := audithttp.NewHandler(s.auditHTTPUsecases, sessionHandler.RequireSignIn())
 	auditHandler.Register(api)
-	v2 := api.Group("/v2")
-	sessionHandler.RegisterV2(v2)
-	systemuserhttp.NewHandler(s.systemUserHTTPUsecases, sessionHandler.RequireSignIn()).Register(v2)
 	// New APIs go under /api/v3 (ADR-018).
 	v3 := api.Group("/v3")
 	auditHandler.RegisterV3(v3)
@@ -308,6 +297,7 @@ func newRouter(cfg config.Config, s services) http.Handler {
 	registrations := clienthttp.NewRegistrationsHandler(s.registrationsHTTPUsecases, sessionHandler.RequireSignIn(), s.issuerURL.String()+"/admin/apps")
 	registrations.RegisterV3(v3)
 	registrations.RegisterOAuth2(groups.OAuth2)
+	systemuserhttp.NewHandler(s.systemUserHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
 	// The JWKS is served whatever OIDC_ENABLED: the standard-format tokens of A and E are verified
 	// with it too. The discovery document advertises the OIDC routes, so it follows the switch.
 	oidcServer := sessionhttp.NewOIDCServer(s.oidcHTTPUsecases, s.issuerURL.String())

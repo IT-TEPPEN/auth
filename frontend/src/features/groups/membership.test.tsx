@@ -4,7 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderApp } from "@/test/render";
 
 const members = () => screen.findByRole("list", { name: "メンバー" });
-const memberRow = async (name: string) => within(await members()).getByText(new RegExp(name)).closest("li")!;
+const memberRow = async (name: string) =>
+  within(await members())
+    .getByText(new RegExp(name))
+    .closest("li")!;
 const section = (name: string) => screen.getByRole("region", { name });
 
 // Putting people and system users in a group and taking them out (ADR-022). The API decides; these
@@ -40,7 +43,7 @@ describe("group membership", () => {
     await user.click(within(await memberRow("山田 太郎")).getByRole("button", { name: "抜ける" }));
 
     expect((await within(section("メンバー")).findByRole("alert")).textContent).toBe(
-      "[UGR009] 最後の管理者は外せません。先にほかの人を管理者にしてください。"
+      "[UGR009] 最後の管理者は外せません。先にほかの人を管理者にしてください。",
     );
   });
 
@@ -78,6 +81,16 @@ describe("group membership", () => {
     await user.click(within(within(systemUsers).getByText("report-job").closest("li")!).getByRole("button", { name: "外す" }));
     await within(section("システムユーザー")).findByText("入っているシステムユーザーはありません。");
 
+    // Only the system users they manage too (ADR-022 §4).
+    const options = within(screen.getByLabelText("グループに入れるシステムユーザー"))
+      .getAllByRole("option")
+      .map((o) => o.textContent);
+    expect(options).toEqual([
+      "システムユーザーを選ぶ",
+      "report-job（sysuser-1m0TLAji）",
+      "batch-server（sysuser-8J1YBpZn）",
+      "alert-relay（sysuser-mockMon02）",
+    ]);
     await user.selectOptions(screen.getByLabelText("グループに入れるシステムユーザー"), "sysuser-1m0TLAji");
     await user.click(screen.getByRole("button", { name: "グループに入れる" }));
     expect(await within(await screen.findByRole("list", { name: "システムユーザー" })).findByText("report-job")).toBeTruthy();

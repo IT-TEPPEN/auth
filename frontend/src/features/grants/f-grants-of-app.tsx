@@ -3,6 +3,7 @@ import { useSWRApis } from "@/features/apis/requests";
 import { grantPolicyLabel } from "@/features/apis/labels";
 import { TApi, TApiScope } from "@/features/apis/types";
 import { describeApiError } from "@/features/common/api-error";
+import { UI_Dialog } from "@/ui/dialog";
 import { useGrantAction } from "./action";
 import { modeLabel } from "./labels";
 import { F_Grants_StatusBadge } from "./status-badge";
@@ -23,6 +24,7 @@ export default function F_Grants_OfApp(props: { appId: string; owns: boolean }) 
   const grants = useSWRAppGrants(appId);
   const apis = useSWRApis();
   const { run, error, sending } = useGrantAction(grants.mutate);
+  const [requesting, setRequesting] = useState(false);
 
   const loadError = grants.error ?? apis.error;
   if (loadError) {
@@ -44,8 +46,20 @@ export default function F_Grants_OfApp(props: { appId: string; owns: boolean }) 
 
   return (
     <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-slate-600">このアプリが呼ぶ、ほかのアプリの API のスコープです。許されたものだけを使えます。</p>
+        {owns && (
+          <button
+            type="button"
+            className="rounded-md bg-sky-600 px-4 py-2 text-sm font-medium text-white hover:bg-sky-700"
+            onClick={() => setRequesting(true)}
+          >
+            スコープを申し込む
+          </button>
+        )}
+      </div>
       {grants.data.length === 0 ? (
-        <p className="text-sm text-slate-500">ほかのアプリの API は、まだ使っていません。</p>
+        <p className="rounded-lg border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">ほかのアプリの API は、まだ使っていません。</p>
       ) : (
         <table aria-label="使う API" className="w-full text-left text-sm">
           <thead className="text-xs text-slate-500">
@@ -108,24 +122,30 @@ export default function F_Grants_OfApp(props: { appId: string; owns: boolean }) 
         </table>
       )}
 
-      {error && (
+      {error && !requesting && (
         <p role="alert" className="text-sm text-red-600">
           {error}
         </p>
       )}
 
-      {owns && (
+      <UI_Dialog title="スコープを申し込む" open={requesting} onClose={() => setRequesting(false)}>
+        {error && (
+          <p role="alert" className="mb-3 text-sm text-red-600">
+            {error}
+          </p>
+        )}
         <RequestForm
           apis={others}
           sending={sending}
-          send={(apiId, scope, modes) =>
-            run(async () => {
+          send={async (apiId, scope, modes) => {
+            const done = await run(async () => {
               // One request a mode; a refusal stops the rest, and the list shows what was sent.
               for (const mode of modes) await requestGrant(appId, { api_id: apiId, scope, mode });
-            })
-          }
+            });
+            if (done) setRequesting(false);
+          }}
         />
-      )}
+      </UI_Dialog>
     </div>
   );
 }
@@ -133,7 +153,8 @@ export default function F_Grants_OfApp(props: { appId: string; owns: boolean }) 
 function RequestForm(props: {
   apis: TApi[];
   sending: boolean;
-  send: (apiId: string, scope: string, modes: TGrantMode[]) => Promise<boolean>;
+  // Closes the form once the requests are made.
+  send: (apiId: string, scope: string, modes: TGrantMode[]) => Promise<void>;
 }) {
   const [apiId, setApiId] = useState("");
   const [scope, setScope] = useState("");
@@ -141,13 +162,10 @@ function RequestForm(props: {
   const api = props.apis.find((a) => a.id === apiId);
 
   const toggle = (mode: TGrantMode) => setModes(modes.includes(mode) ? modes.filter((m) => m !== mode) : [...modes, mode]);
-  const submit = async () => {
-    if (await props.send(apiId, scope, modes)) setScope("");
-  };
+  const submit = () => props.send(apiId, scope, modes);
 
   return (
-    <fieldset className="flex flex-col gap-3 rounded-md border border-slate-200 p-3">
-      <legend className="px-1 text-sm font-medium text-slate-700">申し込む</legend>
+    <div className="flex flex-col gap-3">
       <p className="text-xs text-slate-500">誰が許すかは、スコープごとに書いてあります。</p>
       <div className="flex flex-wrap gap-2">
         <select
@@ -202,6 +220,6 @@ function RequestForm(props: {
           申し込む
         </button>
       </div>
-    </fieldset>
+    </div>
   );
 }

@@ -6,8 +6,6 @@ import requests
 from support.api import new_employee_num
 from support.helpers import original_user_fields
 
-MSG_SOLE_MANAGER = "[UAU020] このユーザだけが管理するシステムユーザがあります。"
-
 
 def _delete(session, base_url, user_id, **params):
     return session.delete(f"{base_url}/users/{user_id}", params=params)
@@ -121,63 +119,6 @@ def test_異常系_未サインインでは削除できない(base_url, anonymou
 
     assert response.status_code == 401
     assert response.json() == {"detail": "[UTK102] トークンがありません。"}
-
-
-# ---- システムユーザーの管理者を削除するとき（ADR-013 の 6） -------------------
-
-
-def test_異常系_ただ一人の管理者であるシステムユーザーがあると削除できない(api, base_url, base_url_v2, admin, user1):
-    su = api.create_system_user(user1)
-
-    response = _delete(admin.session, base_url, user1.id)
-
-    assert response.status_code == 409
-    assert response.json() == {
-        "detail": MSG_SOLE_MANAGER,
-        "system_users": [{"id": su["id"], "username": su["username"]}],
-    }
-    assert requests.get(f"{base_url}/users/{user1.id}").json()["status"] == "active"
-
-
-def test_異常系_止めたシステムユーザーでも管理者がいなくなるなら削除できない(api, base_url, base_url_v2, admin, user1):
-    su = api.create_system_user(user1)
-    user1.session.patch(f"{base_url_v2}/system-users/{su['id']}/active/0")
-
-    response = _delete(admin.session, base_url, user1.id)
-
-    assert response.status_code == 409
-    assert response.json()["system_users"] == [{"id": su["id"], "username": su["username"]}]
-
-
-def test_正常系_強制で削除するとシステムユーザーもアクセスキーごと削除される(api, base_url, base_url_v2, admin, user1):
-    su = api.create_system_user(user1, application_urls=["https://app.example.com"])
-    key = api.create_access_key(user1, su["id"])
-
-    response = _delete(admin.session, base_url, user1.id, force="1")
-
-    assert response.status_code == 200
-    detail = admin.session.get(f"{base_url_v2}/system-users/{su['id']}").json()
-    assert detail["deleted_at"] is not None
-    assert detail["access_keys"] == []
-    token = requests.post(
-        f"{base_url_v2}/tokens",
-        json={"grant_type": "access_key"},
-        headers={"Authorization": f"Basic {key['access_key']}"},
-    )
-    assert token.status_code == 400
-
-
-def test_正常系_ほかにも管理者がいるシステムユーザーは削除されず管理者から外れる(api, base_url, base_url_v2, admin, user1, user2):
-    su = api.create_system_user(user1)
-    user1.session.post(f"{base_url_v2}/system-users/{su['id']}/managers", json={"user_id": user2.id})
-
-    response = _delete(admin.session, base_url, user1.id)
-
-    assert response.status_code == 200
-    detail = admin.session.get(f"{base_url_v2}/system-users/{su['id']}").json()
-    assert detail["deleted_at"] is None
-    assert detail["manager_ids"] == [user2.id]
-    assert detail["owner_id"] == user1.id  # 作った人は記録として残る
 
 
 def test_異常系_forceの値が不正なら422(base_url, admin, user1):

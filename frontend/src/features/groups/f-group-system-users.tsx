@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { TGroupAbilities } from "./abilities";
 import { useGroupChange } from "./change";
-import { addSystemUser, removeSystemUser, useSWRSystemUsers } from "./requests";
+import { useSWRSystemUsers } from "@/features/system-users/requests";
+import { addSystemUser, removeSystemUser } from "./requests";
 import { TGroup } from "./types";
 
 export default function F_Groups_SystemUsers(props: { group: TGroup; abilities: TGroupAbilities }) {
@@ -27,7 +28,7 @@ export default function F_Groups_SystemUsers(props: { group: TGroup; abilities: 
             return (
               <li key={id} className="flex items-center justify-between gap-2 py-1.5">
                 <span className="min-w-0">
-                  {s && <span className="block truncate text-sm">{s.username}</span>}
+                  {s && <span className="block truncate text-sm">{s.name}</span>}
                   <span className="block font-mono text-xs text-slate-500">{id}</span>
                 </span>
                 {abilities.takesOut(s) && (
@@ -36,7 +37,7 @@ export default function F_Groups_SystemUsers(props: { group: TGroup; abilities: 
                     className="shrink-0 whitespace-nowrap text-xs text-red-700 hover:underline disabled:opacity-50"
                     disabled={sending}
                     onClick={() =>
-                      confirm(`システムユーザー ${s?.username ?? id} をグループ「${group.name}」から外しますか。グループの秘密情報を使えなくなります。`) &&
+                      confirm(`システムユーザー ${s?.name ?? id} をグループ「${group.name}」から外しますか。グループの秘密情報を使えなくなります。`) &&
                       run(() => removeSystemUser(group.id, id))
                     }
                   >
@@ -66,7 +67,7 @@ export default function F_Groups_SystemUsers(props: { group: TGroup; abilities: 
             <option value="">システムユーザーを選ぶ</option>
             {candidates.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.username}（{s.id}）
+                {s.name}（{s.id}）
               </option>
             ))}
           </select>

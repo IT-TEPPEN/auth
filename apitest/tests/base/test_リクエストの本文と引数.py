@@ -29,10 +29,8 @@ def test_本文がnullでも本文がないとみなす(base_url, admin):
     assert response.json()["detail"][0]["type"] == "missing"
 
 
-def test_項目がすべて任意でも本文は必要(base_url, user1, api):
-    su = api.create_system_user(user1)
-
-    response = user1.session.post(f"{base_url}/v2/system-users/{su['id']}/access-keys")
+def test_項目がすべて任意でも本文は必要(base_url, user1):
+    response = user1.session.post(f"{base_url}/sites")
 
     assert response.status_code == 422
     assert response.json() == {

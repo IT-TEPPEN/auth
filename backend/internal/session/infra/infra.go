@@ -45,14 +45,11 @@ func DeleteExpiredKeys(ctx context.Context, pool *pgxpool.Pool) error {
 type (
 	PostgresRefreshSessionRepository = postgres.PostgresRefreshSessionRepository
 	AuditLogWriter                   = postgres.AuditLogWriter
-	TemporaryTokens                  = postgres.TemporaryTokens
 )
 
 func NewPostgresRefreshSessionRepository(db *database.DB, auditLog AuditLogWriter) *PostgresRefreshSessionRepository {
 	return postgres.NewPostgresRefreshSessionRepository(db, auditLog)
 }
-
-func NewTemporaryTokens(db *database.DB) *TemporaryTokens { return postgres.NewTemporaryTokens(db) }
 
 // Standard-format signing keys (internal/signingkey)
 

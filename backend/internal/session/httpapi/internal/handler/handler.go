@@ -26,9 +26,6 @@ type Usecases struct {
 	RefreshApplicationTokensUsecase *app.RefreshApplicationTokensUsecase
 	ListApplicationSessionsUsecase  *app.ListApplicationSessionsUsecase
 	RemoveMySessionUsecase          *app.RemoveMySessionUsecase
-	IssueSystemUserTokensUsecase    *app.IssueSystemUserTokensUsecase
-	RefreshSystemUserTokensUsecase  *app.RefreshSystemUserTokensUsecase
-	IssueTemporaryTokenUsecase      *app.IssueTemporaryTokenUsecase
 }
 
 type Handler struct {

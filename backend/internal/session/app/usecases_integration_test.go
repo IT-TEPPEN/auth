@@ -63,9 +63,6 @@ type usecases struct {
 	refreshForApplication *app.RefreshApplicationTokensUsecase
 	sessions              *app.ListApplicationSessionsUsecase
 	removeMySession       *app.RemoveMySessionUsecase
-	issueForSystemUser    *app.IssueSystemUserTokensUsecase
-	refreshForSystemUser  *app.RefreshSystemUserTokensUsecase
-	issueTemporaryToken   *app.IssueTemporaryTokenUsecase
 }
 
 func (u usecases) Issue(ctx context.Context, accountID int64) (*app.Tokens, error) {
@@ -116,24 +113,6 @@ func (u usecases) RemoveMySession(ctx context.Context, actor principal.Principal
 	return u.removeMySession.Run(ctx, app.RemoveMySessionInput{Actor: actor, Key: key})
 }
 
-func (u usecases) IssueForSystemUser(ctx context.Context, accessKey string) (*app.SystemTokens, error) {
-	output, err := u.issueForSystemUser.Run(ctx, app.IssueSystemUserTokensInput{AccessKey: accessKey})
-	return output.Tokens, err
-}
-
-func (u usecases) RefreshForSystemUser(ctx context.Context, refreshToken string) (*app.SystemTokens, error) {
-	output, err := u.refreshForSystemUser.Run(ctx, app.RefreshSystemUserTokensInput{RefreshToken: refreshToken})
-	return output.Tokens, err
-}
-
-func (u usecases) IssueTemporaryToken(ctx context.Context, accessKey string) (*app.IssueTemporaryTokenOutput, error) {
-	output, err := u.issueTemporaryToken.Run(ctx, app.IssueTemporaryTokenInput{AccessKey: accessKey})
-	if err != nil {
-		return nil, err
-	}
-	return &output, nil
-}
-
 func newService(t *testing.T) usecases {
 	t.Helper()
 	return newServiceAt(t, nil)
@@ -155,10 +134,6 @@ func newAuditedService(t *testing.T, now func() time.Time) (usecases, *auditEven
 	}
 	// refresh_sessions references users.
 	if _, err := pool.Exec(ctx, `INSERT INTO users (id, email, password_hash) VALUES (7, 'a@example.com', 'x'), (8, 'b@example.com', 'x'), (9, 'c@example.com', 'x')`); err != nil {
-		t.Fatal(err)
-	}
-	// temporary_tokens references system_users.
-	if _, err := pool.Exec(ctx, `INSERT INTO system_users (id, name, owner_id, is_active) VALUES ('sysuser-abcd1234', 'batch', 7, true)`); err != nil {
 		t.Fatal(err)
 	}
 	accessKeys := infra.NewKeys(pool, infra.AccessToken, time.Hour, time.Hour)
@@ -193,15 +168,6 @@ func newAuditedService(t *testing.T, now func() time.Time) (usecases, *auditEven
 			SessionListingPort: sessions, SubjectReaderPort: subjects,
 		}),
 		removeMySession: app.NewRemoveMySessionUsecase(app.RemoveMySessionDeps{RefreshSessionRepository: sessions}),
-		issueForSystemUser: app.NewIssueSystemUserTokensUsecase(app.IssueSystemUserTokensDeps{
-			SystemUserDirectoryPort: systemUsers, LegacyAccessTokenCodecPort: accessTokens, LegacyRefreshTokenCodecPort: refreshTokens,
-		}),
-		refreshForSystemUser: app.NewRefreshSystemUserTokensUsecase(app.RefreshSystemUserTokensDeps{
-			SystemUserDirectoryPort: systemUsers, LegacyAccessTokenCodecPort: accessTokens, LegacyRefreshTokenCodecPort: refreshTokens,
-		}),
-		issueTemporaryToken: app.NewIssueTemporaryTokenUsecase(app.IssueTemporaryTokenDeps{
-			SystemUserDirectoryPort: systemUsers, TemporaryTokenRepository: infra.NewTemporaryTokens(db), Now: now,
-		}),
 	}, events
 }
 

@@ -40,8 +40,8 @@ func AccessClaims(s value.Subject, audience value.Audience) map[string]any {
 }
 
 // IsUserAccess reports whether c, the claims of a verified access token, are a user's: an account
-// ID and no user_type. A system user's access token whose aud names the same application is not
-// (ADR-020).
+// ID and no user_type. A system user's access token, which 1.4.0 and before issued, is not, even when
+// its aud names the same application (ADR-020).
 func IsUserAccess(c map[string]any) bool {
 	if _, ok := c["user_type"]; ok {
 		return false

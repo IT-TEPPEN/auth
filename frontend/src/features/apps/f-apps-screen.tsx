@@ -1,13 +1,14 @@
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import F_Apps_CreateForm from "./f-app-create-form";
-import F_Apps_Detail from "./f-app-detail";
+import F_Apps_Detail, { TAppTab } from "./f-app-detail";
 import F_Apps_Error from "./f-apps-error";
 import F_Apps_List from "./f-apps-list";
 import { useSWRApps } from "./requests";
 
 // The list and the chosen app sit side by side; creating one also opens on the right.
 export default function F_Apps_Screen() {
-  const { id = null } = useParams();
+  const { id = null, tab, systemUserId = null } = useParams();
+  const appTab: TAppTab = systemUserId ? "system-users" : ((tab ?? "overview") as TAppTab);
   const [search, setSearch] = useSearchParams();
   const navigate = useNavigate();
   const { data: apps, error, mutate } = useSWRApps();
@@ -50,7 +51,7 @@ export default function F_Apps_Screen() {
                 onCancel={() => setSearch({})}
               />
             ) : id ? (
-              <F_Apps_Detail id={id} />
+              <F_Apps_Detail id={id} tab={appTab} systemUserId={systemUserId} />
             ) : (
               <p className="rounded-lg border border-dashed border-slate-300 p-10 text-center text-sm text-slate-500">
                 左の一覧からアプリを選ぶと、ここに持ち主や API が表示されます。

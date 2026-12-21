@@ -1,6 +1,5 @@
 import { useEffect, useMemo } from "react";
 import { AdapterContext } from "./adapter-context";
-import { SystemUserAdapter } from "@/infrastructure/system-user/adapter";
 import { QueryParameterRepositoryProvider } from "@/infrastructure/paramter/repository";
 import { UserAdapter } from "@/infrastructure/user/adapter";
 import { OrganizationAdapter } from "@/infrastructure/organization/adapter";
@@ -19,7 +18,6 @@ export function InfrastructureProvider({
   const value = useMemo(
     () => ({
       organizationAdapter: new OrganizationAdapter(baseUrl),
-      systemUserAdapter: new SystemUserAdapter(baseUrl),
       userAdapter: new UserAdapter(baseUrl),
     }),
      

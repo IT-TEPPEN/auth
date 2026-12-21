@@ -17,18 +17,6 @@ export class PageStateUsecase implements IPageStateUsecase {
     this.repo.removeParameter("action");
   }
 
-  getSystemUserId(): string | null {
-    const systemUserId = this.repo.getParameter("system-user-id");
-    return systemUserId;
-  }
-
-  setSystemUserId(systemUserId: string): void {
-    this.repo.setParameters({
-      action: "detail",
-      "system-user-id": systemUserId,
-    });
-  }
-
   getSessionId(): string | null {
     const sessionId = this.repo.getParameter("session-id");
     return sessionId;

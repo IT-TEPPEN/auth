@@ -5,51 +5,49 @@ import (
 	"cmp"
 	"errors"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/IT-TEPPEN/auth/internal/systemuser/domain/internal/value"
 )
 
 var (
-	ErrNotFound          = errors.New("システムユーザーが見つかりません")
-	ErrDeleted           = errors.New("削除されたシステムユーザーは変更できません")
-	ErrDuplicateName     = errors.New("同じ名前のシステムユーザーがあります")
-	ErrHasAccessKeys     = errors.New("アクセスキーを持つシステムユーザーは削除できません")
-	ErrAccessKeyNotFound = errors.New("アクセスキーが見つかりません")
-	// ErrInvalidAccessKey: no usable key has the presented value (unknown, inactive or expired).
-	ErrInvalidAccessKey = errors.New("アクセスキーが無効です")
-	ErrNotManager       = errors.New("そのユーザーはシステムユーザーの管理者ではありません")
-	ErrLastManager      = errors.New("最後の管理者は外せません")
+	ErrNotFound = errors.New("システムユーザーが見つかりません")
+	ErrDeleted  = errors.New("削除されたシステムユーザーは変更できません")
+	// ErrVersionConflict: the system user changed after the version the change was based on.
+	ErrVersionConflict = errors.New("システムユーザーは、ほかの人が先に変えました")
+	ErrDuplicateName   = errors.New("アプリに同じ名前のシステムユーザーがあります")
+	ErrNotManager      = errors.New("そのユーザーはシステムユーザーの管理者ではありません")
+	ErrLastManager     = errors.New("最後の管理者は外せません")
 )
 
-// SystemUser is a user for another system that calls the API with access keys instead of a password.
-// It is the root of an aggregate that holds its access keys; the rules below hold inside one system user,
-// so each system user is its own aggregate. The unique name spans system users and is checked by the repository.
+// SystemUser is a unit of permissions inside an app, which the app acts as when no person is there
+// (ADR-026 §8). It belongs to one app for good. The unique name spans the app's system users and is
+// checked by the repository; that the app is approved is checked when it is created.
 //
 //   - A deleted system user cannot be changed, and it is inactive.
-//   - A system user with access keys (expired ones aside) cannot be deleted.
-//   - Expired access keys are gone: they are not listed, cannot be changed and do not sign in.
-//   - Only an active key that has not expired signs in.
+//   - The version goes up with every change of the name or of whether it is active.
 //   - It has at least one manager (ADR-013): the last one cannot be removed. The owner (who created it)
 //     is the first manager and stays the owner after being removed as a manager.
 type SystemUser struct {
 	id        value.ID
+	app       value.AppID
 	name      value.Name
 	owner     value.AccountID
 	managers  []value.AccountID
 	active    bool
-	urls      []value.ApplicationURL
+	version   int64
 	createdAt time.Time
 	updatedAt time.Time
 	deletedAt *time.Time
-	keys      []*AccessKey
 	events    []Event
 }
 
-func NewSystemUser(id value.ID, name value.Name, owner value.AccountID, urls []value.ApplicationURL, now time.Time) (*SystemUser, error) {
+func NewSystemUser(id value.ID, app value.AppID, name value.Name, owner value.AccountID, now time.Time) (*SystemUser, error) {
 	if id.IsZero() {
 		return nil, value.ErrInvalidID
+	}
+	if app.IsZero() {
+		return nil, value.ErrInvalidAppID
 	}
 	if name.IsZero() {
 		return nil, &value.ValidationError{Field: "username", Kind: value.KindTooShort, Limit: value.NameMinLength}
@@ -58,39 +56,36 @@ func NewSystemUser(id value.ID, name value.Name, owner value.AccountID, urls []v
 		return nil, value.ErrInvalidAccountID
 	}
 	return &SystemUser{
-		id: id, name: name, owner: owner, managers: []value.AccountID{owner}, active: true, urls: slices.Clone(urls),
-		createdAt: now, updatedAt: now,
-		events: []Event{SystemUserCreated{By: owner, SystemUser: id, Name: name, ApplicationURLs: slices.Clone(urls)}},
+		id: id, app: app, name: name, owner: owner, managers: []value.AccountID{owner}, active: true,
+		version: 1, createdAt: now, updatedAt: now,
+		events: []Event{SystemUserCreated{By: owner, SystemUser: id, App: app, Name: name}},
 	}, nil
 }
 
 type SystemUserSnapshot struct {
-	ID              value.ID
-	Name            value.Name
-	Owner           value.AccountID
-	Managers        []value.AccountID
-	Active          bool
-	ApplicationURLs []value.ApplicationURL
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
-	DeletedAt       *time.Time
-	AccessKeys      []AccessKeySnapshot // expired keys included
+	ID        value.ID
+	App       value.AppID
+	Name      value.Name
+	Owner     value.AccountID
+	Managers  []value.AccountID
+	Active    bool
+	Version   int64
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	DeletedAt *time.Time
 }
 
 // Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
 func RestoreSystemUser(s SystemUserSnapshot) *SystemUser {
-	u := &SystemUser{
-		id: s.ID, name: s.Name, owner: s.Owner, managers: slices.Clone(s.Managers), active: s.Active,
-		urls:      slices.Clone(s.ApplicationURLs),
-		createdAt: s.CreatedAt, updatedAt: s.UpdatedAt, deletedAt: s.DeletedAt,
+	return &SystemUser{
+		id: s.ID, app: s.App, name: s.Name, owner: s.Owner, managers: slices.Clone(s.Managers), active: s.Active,
+		version: s.Version, createdAt: s.CreatedAt, updatedAt: s.UpdatedAt, deletedAt: s.DeletedAt,
 	}
-	for _, k := range s.AccessKeys {
-		u.keys = append(u.keys, RestoreAccessKey(k))
-	}
-	return u
 }
 
 func (u *SystemUser) ID() value.ID { return u.id }
+
+func (u *SystemUser) App() value.AppID { return u.app }
 
 func (u *SystemUser) Name() value.Name { return u.name }
 
@@ -98,7 +93,7 @@ func (u *SystemUser) Owner() value.AccountID { return u.owner }
 
 func (u *SystemUser) IsActive() bool { return u.active }
 
-func (u *SystemUser) ApplicationURLs() []value.ApplicationURL { return slices.Clone(u.urls) }
+func (u *SystemUser) Version() int64 { return u.version }
 
 func (u *SystemUser) CreatedAt() time.Time { return u.createdAt }
 
@@ -162,66 +157,54 @@ func (u *SystemUser) RemoveManager(by, account value.AccountID, now time.Time) e
 	return nil
 }
 
-func (u *SystemUser) Rename(by value.AccountID, name value.Name, now time.Time) error {
-	if u.IsDeleted() {
+// Change renames the system user and stops or restarts it, based on the version the person read.
+// A nil name or active stays as it is.
+func (u *SystemUser) Change(by value.AccountID, version int64, name *value.Name, active *bool, now time.Time) error {
+	switch {
+	case u.IsDeleted():
 		return ErrDeleted
+	case version != u.version:
+		return ErrVersionConflict
 	}
-	before := u.name
-	u.name = name
+	changed := false
+	if name != nil && *name != u.name {
+		u.events = append(u.events, SystemUserRenamed{By: by, SystemUser: u.id, Before: u.name, After: *name})
+		u.name = *name
+		changed = true
+	}
+	if active != nil && u.setActive(by, *active) {
+		changed = true
+	}
+	if changed {
+		u.changed(now)
+	}
+	return nil
+}
+
+func (u *SystemUser) changed(now time.Time) {
+	u.version++
 	u.updatedAt = now
-	if before != name {
-		u.events = append(u.events, SystemUserRenamed{By: by, SystemUser: u.id, Before: before, After: name})
-	}
-	return nil
 }
 
-// AddApplicationURLs adds the URLs it does not have yet. Nothing changes (not even the update time)
-// if it has them all.
-func (u *SystemUser) AddApplicationURLs(by value.AccountID, urls []value.ApplicationURL, now time.Time) error {
-	if u.IsDeleted() {
-		return ErrDeleted
-	}
-	before := slices.Clone(u.urls)
-	for _, url := range urls {
-		if !slices.Contains(u.urls, url) {
-			u.urls = append(u.urls, url)
-		}
-	}
-	u.urlsChanged(by, before, now)
-	return nil
-}
-
-// RemoveApplicationURLs removes the URLs it has. Nothing changes if it has none of them.
-func (u *SystemUser) RemoveApplicationURLs(by value.AccountID, urls []value.ApplicationURL, now time.Time) error {
-	if u.IsDeleted() {
-		return ErrDeleted
-	}
-	before := slices.Clone(u.urls)
-	u.urls = slices.DeleteFunc(u.urls, func(url value.ApplicationURL) bool { return slices.Contains(urls, url) })
-	u.urlsChanged(by, before, now)
-	return nil
-}
-
-func (u *SystemUser) urlsChanged(by value.AccountID, before []value.ApplicationURL, now time.Time) {
-	if slices.Equal(before, u.urls) {
-		return
-	}
-	u.updatedAt = now
-	u.events = append(u.events, ApplicationURLsChanged{By: by, SystemUser: u.id, Before: before, After: slices.Clone(u.urls)})
-}
-
-// SetActive stops the system user (its access keys no longer get tokens) or lets it run again.
+// SetActive stops the system user (it gets no tokens) or lets it run again, whatever the version:
+// the account context stops the system users of a user it deactivates (ADR-013 6).
 func (u *SystemUser) SetActive(by value.AccountID, active bool, now time.Time) error {
 	if u.IsDeleted() {
 		return ErrDeleted
 	}
+	if u.setActive(by, active) {
+		u.changed(now)
+	}
+	return nil
+}
+
+func (u *SystemUser) setActive(by value.AccountID, active bool) (changed bool) {
 	if u.active == active {
-		return nil
+		return false
 	}
 	u.active = active
-	u.updatedAt = now
 	u.events = append(u.events, SystemUserActiveChanged{By: by, SystemUser: u.id, Active: active})
-	return nil
+	return true
 }
 
 // Delete keeps the record (deleted system users can still be read) and makes it inactive.
@@ -229,110 +212,8 @@ func (u *SystemUser) Delete(by value.AccountID, now time.Time) error {
 	if u.IsDeleted() {
 		return ErrDeleted
 	}
-	if len(u.AccessKeys(now)) > 0 {
-		return ErrHasAccessKeys
-	}
 	u.deletedAt = &now
 	u.active = false
 	u.events = append(u.events, SystemUserDeleted{By: by, SystemUser: u.id, Name: u.name})
 	return nil
-}
-
-// DeleteWithAccessKeys deletes the system user even if it has keys, removing them all. It is for
-// deleting a user who alone managed it (ADR-013 6).
-func (u *SystemUser) DeleteWithAccessKeys(by value.AccountID, now time.Time) error {
-	if u.IsDeleted() {
-		return ErrDeleted
-	}
-	removed := len(u.AccessKeys(now))
-	u.keys = nil
-	u.deletedAt = &now
-	u.active = false
-	u.events = append(u.events, SystemUserDeletedWithAccessKeys{By: by, SystemUser: u.id, Name: u.name, RemovedAccessKeys: removed})
-	return nil
-}
-
-// AccessKeys returns the keys that have not expired, ordered by ID.
-func (u *SystemUser) AccessKeys(now time.Time) []*AccessKey {
-	var out []*AccessKey
-	for _, k := range u.keys {
-		if !k.IsExpired(now) {
-			out = append(out, k)
-		}
-	}
-	slices.SortFunc(out, func(a, b *AccessKey) int { return strings.Compare(a.id.String(), b.id.String()) })
-	return out
-}
-
-// AllAccessKeys includes expired keys; it is for saving the aggregate.
-func (u *SystemUser) AllAccessKeys() []*AccessKey { return slices.Clone(u.keys) }
-
-func (u *SystemUser) AccessKey(id value.AccessKeyID, now time.Time) (*AccessKey, error) {
-	for _, k := range u.keys {
-		if k.id == id && !k.IsExpired(now) {
-			return k, nil
-		}
-	}
-	return nil, ErrAccessKeyNotFound
-}
-
-// IssueAccessKey adds an active key. The secret is made by the caller from random letters,
-// because the domain does no I/O; it is returned to the caller once and only its hash is kept.
-func (u *SystemUser) IssueAccessKey(id value.AccessKeyID, name value.AccessKeyName, description value.Description,
-	secret value.AccessKeySecret, createdBy value.AccountID, lifetime value.KeyLifetime, now time.Time) (*AccessKey, error) {
-	if u.IsDeleted() {
-		return nil, ErrDeleted
-	}
-	if id.IsZero() {
-		return nil, value.ErrInvalidAccessKeyID
-	}
-	if secret.Reveal() == "" {
-		return nil, value.ErrInvalidAccessKeySecret
-	}
-	if createdBy.IsZero() {
-		return nil, value.ErrInvalidAccountID
-	}
-	k := &AccessKey{
-		id: id, name: name, description: description, hash: secret.Hash(), active: true,
-		createdBy: createdBy, createdAt: now,
-	}
-	if at, ok := lifetime.ExpiresAt(now); ok {
-		k.expiresAt = &at
-	}
-	u.keys = append(u.keys, k)
-	u.events = append(u.events, AccessKeyIssued{By: createdBy, SystemUser: u.id, AccessKey: id, Name: name, ExpiresAt: k.ExpiresAt()})
-	return k, nil
-}
-
-// SetAccessKeyActive is allowed on a deleted system user, which has no usable keys anyway.
-func (u *SystemUser) SetAccessKeyActive(by value.AccountID, id value.AccessKeyID, active bool, now time.Time) (*AccessKey, error) {
-	k, err := u.AccessKey(id, now)
-	if err != nil {
-		return nil, err
-	}
-	if k.active != active {
-		k.active = active
-		u.events = append(u.events, AccessKeyActiveChanged{By: by, SystemUser: u.id, AccessKey: id, Active: active})
-	}
-	return k, nil
-}
-
-func (u *SystemUser) RemoveAccessKey(by value.AccountID, id value.AccessKeyID, now time.Time) error {
-	k, err := u.AccessKey(id, now)
-	if err != nil {
-		return err
-	}
-	u.keys = slices.DeleteFunc(u.keys, func(x *AccessKey) bool { return x == k })
-	u.events = append(u.events, AccessKeyRemoved{By: by, SystemUser: u.id, AccessKey: id, Name: k.name})
-	return nil
-}
-
-// Authenticate finds the usable key with the presented value's hash.
-func (u *SystemUser) Authenticate(hash value.AccessKeyHash, now time.Time) (*AccessKey, error) {
-	for _, k := range u.keys {
-		if k.hash == hash && k.usable(now) {
-			return k, nil
-		}
-	}
-	return nil, ErrInvalidAccessKey
 }

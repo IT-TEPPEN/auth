@@ -255,21 +255,15 @@ export class MockApi {
     // Off, /api/v3 answers as for any path it does not have.
     const secrets = (h: Handler): Handler =>
       this.switches.secretsEnabled ? auth(h) : () => problem(404, "UCM002", "API が見つかりません。");
-    const systemUser = (id: string) => (fx.systemUserDetails as Record<string, Json>)[id];
-    const keys = (id: string) => ((fx.accessKeys as Record<string, Json[]>)[id] ??= []);
-    const managers = (s: Json) => s.manager_ids as number[];
-    // The list and the detail are separate in the fixtures; both carry manager_ids.
-    const setManagers = (id: string, ids: number[]) => {
-      systemUser(id).manager_ids = ids;
-      const listed = fx.systemUsers.system_users.find((x) => x.id === id);
-      if (listed) listed.manager_ids = ids;
-    };
+    type SystemUser = Fixtures["systemUsers"]["items"][number];
+    const systemUser = (id: string): SystemUser | undefined => fx.systemUsers.items.find((s) => s.id === id);
+    const liveSystemUsers = () => fx.systemUsers.items.filter((s) => s.deleted_at === null);
+    const managers = (s: SystemUser) => s.managers;
     const isActive = (userId: number) =>
       userId === Number(fx.signInAdmin.id) || fx.users.some((u) => u.id === userId && u.status === "active");
-    const setActive = (id: string, active: boolean) => {
-      systemUser(id).is_active = active;
-      const listed = fx.systemUsers.system_users.find((x) => x.id === id);
-      if (listed) listed.is_active = active;
+    const setActive = (s: SystemUser, active: boolean) => {
+      if (s.is_active === active) return;
+      Object.assign(s, { is_active: active, version: s.version + 1, updated_at: now() });
     };
     type App = Fixtures["apps"]["items"][number];
     type Api = Fixtures["apis"]["items"][number];
@@ -374,17 +368,37 @@ export class MockApi {
     };
     // The refusal of deactivating or deleting the only active manager (ADR-013, ADR-022): one answer
     // names both; groups only when there are some.
-    const unmanaged = (systemUsers: Json[], userId: number, query: URLSearchParams): MockResponse | null => {
+    const unmanaged = (systemUsers: SystemUser[], userId: number, query: URLSearchParams): MockResponse | null => {
       const groups = fx.groups.items.filter((g) => g.managers.includes(userId) && !g.managers.some((m) => m !== userId && isActive(m)));
       if ((systemUsers.length === 0 && groups.length === 0) || query.get("force") === "1") return null;
       return { status: 409, body: {
         detail: systemUsers.length > 0 ? "[UAU020] このユーザだけが管理するシステムユーザがあります。" : "[UAU024] このユーザだけが管理するグループがあります。",
-        system_users: systemUsers.map((s) => ({ id: s.id, username: s.username })),
+        system_users: systemUsers.map((s) => ({ id: s.id, app_id: s.app.id, name: s.name })),
         ...(groups.length > 0 ? { groups: groups.map((g) => ({ id: g.id, name: g.name })) } : {}),
       } };
     };
-    const mayChange = (s: Json) => this.role === "admin" || managers(s).includes(Number(this.claims().id));
-    const notAllowedUpdate: MockResponse = { status: 403, body: { detail: "[USU309] システムユーザの更新は許可されていません。" } };
+    // As the API: a live system user, then who may change it, then the change; a change answers with it.
+    const changeSystemUser = (id: string, notAllowed: string, change: (s: SystemUser) => MockResponse | null): MockResponse => {
+      const s = systemUser(id);
+      if (!s || s.deleted_at) return problem(404, "USY001", "指定されたシステムユーザーはありません。");
+      if (this.role !== "admin" && !s.managers.includes(Number(this.claims().id))) {
+        return problem(403, notAllowed, notAllowed === "USY007" ? "このシステムユーザーを消す権限がありません。" : "このシステムユーザーを変える権限がありません。");
+      }
+      const draft = clone(s);
+      const refused = change(draft);
+      if (refused) return refused;
+      Object.assign(s, draft);
+      return ok(s);
+    };
+    const nameTaken = (app: string, name: string) => liveSystemUsers().some((x) => x.app.id === app && x.name === name);
+    const duplicateName = problem(409, "USY005", "アプリに同じ名前のシステムユーザーがあります。");
+    const systemUserNameErrors = (name: unknown, required: boolean): InputError[] => {
+      if (name === undefined || name === null) return required ? [{ field: "name", code: "missing", message: "入力してください。" }] : [];
+      const n = [...String(name)].length;
+      if (n < 1) return [{ field: "name", code: "too_short", message: "入力してください。" }];
+      if (n > 64) return [{ field: "name", code: "too_long", message: "64 文字までにしてください。" }];
+      return [];
+    };
 
     return [
       // ---- authentication ----
@@ -455,11 +469,11 @@ export class MockApi {
         if (flag === "0" && u.status === "active") {
           // ADR-013, ADR-022: running system users and groups with no other active manager are named,
           // or, with force=1, the system users are stopped and the groups stay.
-          const alone = fx.systemUsers.system_users.filter((s) => s.is_active && managers(s).includes(u.id) &&
+          const alone = liveSystemUsers().filter((s) => s.is_active && managers(s).includes(u.id) &&
             !managers(s).some((m) => m !== u.id && isActive(m)));
           const refused = unmanaged(alone, u.id, query);
           if (refused) return refused;
-          alone.forEach((s) => setActive(s.id, false));
+          alone.forEach((s) => setActive(s, false));
         }
         u.status = flag === "1" ? "active" : "deactivated";
         return ok(u);
@@ -472,7 +486,7 @@ export class MockApi {
         if (!u) return notFound("[UAU013] 指定されたユーザは存在しません。");
         if (u.status === "deleted") return ok(u);
         // ADR-013: unlike deactivating, stopped system users count too; force=1 deletes them.
-        const alone = fx.systemUsers.system_users.filter((s) => managers(s).includes(u.id) &&
+        const alone = liveSystemUsers().filter((s) => managers(s).includes(u.id) &&
           !managers(s).some((m) => m !== u.id && isActive(m)));
         const refused = unmanaged(alone, u.id, query);
         if (refused) return refused;
@@ -481,15 +495,9 @@ export class MockApi {
           g.members = g.members.filter((m) => m !== u.id);
           g.managers = g.managers.filter((m) => m !== u.id);
         }
-        for (const s of alone) {
-          (fx.accessKeys as Record<string, Json[]>)[s.id] = [];
-          systemUser(s.id).deleted_at = now();
-          setActive(s.id, false);
-        }
-        fx.systemUsers.system_users = fx.systemUsers.system_users.filter((s) => !alone.includes(s));
-        fx.systemUsers.total_count = fx.systemUsers.system_users.length;
-        for (const s of fx.systemUsers.system_users) {
-          if (managers(s).includes(u.id)) setManagers(s.id, managers(s).filter((m) => m !== u.id));
+        for (const s of alone) Object.assign(s, { deleted_at: now(), is_active: false });
+        for (const s of liveSystemUsers()) {
+          if (managers(s).includes(u.id)) s.managers = managers(s).filter((m) => m !== u.id);
         }
         Object.assign(u, { status: "deleted", is_admin: false });
         return ok(u);
@@ -919,92 +927,70 @@ export class MockApi {
           }
         ))],
 
-      // ---- system users ----
-      ["GET", /^\/api\/v2\/system-users$/, auth(() => ok(fx.systemUsers))],
-      ["GET", /^\/api\/v2\/system-users\/([^/]+)$/, auth(({ params: [id] }) => {
+      // ---- system users (ADR-026): an owner of an approved app creates them; managers change them ----
+      ["GET", /^\/api\/v3\/system-users$/, auth(({ query }) => {
+        const app = query.get("app_id");
+        return ok({ items: liveSystemUsers().filter((s) => app === null || s.app.id === app) });
+      })],
+      ["GET", /^\/api\/v3\/system-users\/([^/]+)$/, auth(({ params: [id] }) => {
         const s = systemUser(id);
-        return s ? ok({ ...s, access_keys: keys(id) }) : notFound("[USU004] 指定されたIDのシステムユーザは存在しません。");
+        return s ? ok(s) : problem(404, "USY001", "指定されたシステムユーザーはありません。");
       })],
-      ["POST", /^\/api\/v2\/system-users$/, auth(({ body }) => {
-        const id = `sysuser-mock${++this.nextId}`;
-        const s = { id, username: String(body.username), owner_id: Number(this.claims().id), manager_ids: [Number(this.claims().id)], is_active: true, applications: [],
-          application_urls: (body.application_urls as string[]) ?? [], created_at: now(), updated_at: now(), deleted_at: null };
-        fx.systemUsers.system_users.push(s);
-        fx.systemUsers.total_count = fx.systemUsers.system_users.length;
-        (fx.systemUserDetails as Record<string, Json>)[id] = { ...s, access_keys: [] };
-        return ok({ ...s, access_keys: [] }, 201);
+      ["POST", /^\/api\/v3\/system-users$/, auth(({ body }) => {
+        const bad = inputProblem([
+          ...(String(body.app_id ?? "") === "" ? [{ field: "app_id", code: "missing", message: "入力してください。" }] : []),
+          ...systemUserNameErrors(body.name, true),
+        ]);
+        if (bad) return bad;
+        const app = fx.apps.items.find((x) => x.id === body.app_id);
+        if (!app) return problem(404, "USY002", "指定されたアプリはありません。");
+        const me = Number(this.claims().id);
+        if (!app.owners.includes(me)) return problem(403, "USY003", "システムユーザーを作れるのは、アプリの持ち主だけです。");
+        if (!app.approval) return problem(409, "USY004", "承認されていないアプリは、システムユーザーを持てません。先に管理者にアプリを承認してもらってください。");
+        if (nameTaken(app.id, String(body.name))) return duplicateName;
+        const created: SystemUser = { id: `sysuser-mock${++this.nextId}`, app: { id: app.id, name: app.name }, name: String(body.name), created_by: me, managers: [me],
+          is_active: true, version: 1, created_at: now(), updated_at: now(), deleted_at: null };
+        fx.systemUsers.items.push(created);
+        return { ...ok(created, 201), headers: { Location: `/api/v3/system-users/${created.id}` } };
       })],
-      ["PATCH", /^\/api\/v2\/system-users\/([^/]+)$/, auth(({ params: [id], body }) => {
-        const s = systemUser(id);
-        if (!s) return notFound("[USU004] 指定されたIDのシステムユーザは存在しません。");
-        Object.assign(s, { username: body.username, updated_at: now() });
-        return ok({ ...s, access_keys: keys(id) });
+      ["PATCH", /^\/api\/v3\/system-users\/([^/]+)$/, auth(({ params: [id], body }) => {
+        const bad = inputProblem([
+          ...(body.version === undefined || body.version === null ? [{ field: "version", code: "missing", message: "入力してください。" }] : []),
+          ...systemUserNameErrors(body.name, false),
+        ]);
+        if (bad) return bad;
+        return changeSystemUser(id, "USY006", (s) => {
+          if (Number(body.version) !== s.version) return problem(409, "USY008", "システムユーザーがほかの操作で先に変わりました。読み直してから変えてください。");
+          const name = body.name === undefined || body.name === null ? s.name : String(body.name);
+          if (name !== s.name && nameTaken(s.app.id, name)) return duplicateName;
+          const active = typeof body.is_active === "boolean" ? body.is_active : s.is_active;
+          if (name !== s.name || active !== s.is_active) Object.assign(s, { name, is_active: active, version: s.version + 1, updated_at: now() });
+          return null;
+        });
       })],
-      ["DELETE", /^\/api\/v2\/system-users\/([^/]+)$/, auth(({ params: [id] }) => {
-        if (keys(id).length > 0) return { status: 400, body: { detail: "[USU202] アクセスキーを持つシステムユーザは削除できません。" } };
-        fx.systemUsers.system_users = fx.systemUsers.system_users.filter((s) => s.id !== id);
-        fx.systemUsers.total_count = fx.systemUsers.system_users.length;
-        return noContent;
+      ["DELETE", /^\/api\/v3\/system-users\/([^/]+)$/, auth(({ params: [id] }) => {
+        const refused = changeSystemUser(id, "USY007", (s) => {
+          Object.assign(s, { deleted_at: now(), is_active: false });
+          return null;
+        });
+        return refused.status === 200 ? noContent : refused;
       })],
-      ["PATCH", /^\/api\/v2\/system-users\/([^/]+)\/active\/([01])$/, auth(({ params: [id, flag] }) => {
-        const s = systemUser(id);
-        if (!s) return notFound("[USU004] 指定されたIDのシステムユーザは存在しません。");
-        if (!mayChange(s)) return notAllowedUpdate;
-        setActive(id, flag === "1");
-        return ok({ ...s, access_keys: keys(id) });
-      })],
-      // Managers (ADR-013): an admin or a manager may change them; deactivated users do not count.
-      ["POST", /^\/api\/v2\/system-users\/([^/]+)\/managers$/, auth(({ params: [id], body }) => {
-        const s = systemUser(id);
-        if (!s) return notFound("[USU004] 指定されたIDのシステムユーザは存在しません。");
-        if (!mayChange(s)) return notAllowedUpdate;
-        const userId = Number(body.user_id);
-        if (!isActive(userId)) return notFound("[USU005] 管理者に追加するユーザが存在しないか、無効です。");
-        setManagers(id, [...new Set([...managers(s), userId])].sort((a, b) => a - b));
-        return ok({ ...s, access_keys: keys(id) });
-      })],
-      ["DELETE", /^\/api\/v2\/system-users\/([^/]+)\/managers\/(\d+)$/, auth(({ params: [id, userId] }) => {
-        const s = systemUser(id);
-        if (!s) return notFound("[USU004] 指定されたIDのシステムユーザは存在しません。");
-        if (!mayChange(s)) return notAllowedUpdate;
-        if (!managers(s).includes(Number(userId))) return notFound("[USU006] 指定されたユーザはシステムユーザの管理者ではありません。");
-        const rest = managers(s).filter((m) => m !== Number(userId));
-        if (rest.length === 0) return { status: 400, body: { detail: "[USU007] 最後の管理者は外せません。" } };
-        if (!rest.some(isActive)) return { status: 400, body: { detail: "[USU008] 有効な管理者がいなくなるため外せません。" } };
-        setManagers(id, rest);
-        return ok({ ...s, access_keys: keys(id) });
-      })],
-      ["POST", /^\/api\/v2\/system-users\/([^/]+)\/application-urls$/, auth(({ params: [id], body }) => {
-        const s = systemUser(id);
-        if (!s) return notFound("[USU004] 指定されたIDのシステムユーザは存在しません。");
-        const urls = new Set([...(s.application_urls as string[]), ...((body.application_urls as string[]) ?? [])]);
-        s.application_urls = [...urls];
-        return ok({ ...s, access_keys: keys(id) });
-      })],
-      ["DELETE", /^\/api\/v2\/system-users\/([^/]+)\/application-urls$/, auth(({ params: [id], body }) => {
-        const s = systemUser(id);
-        if (!s) return notFound("[USU004] 指定されたIDのシステムユーザは存在しません。");
-        const remove = new Set((body.application_urls as string[]) ?? []);
-        s.application_urls = (s.application_urls as string[]).filter((u) => !remove.has(u));
-        return ok({ ...s, access_keys: keys(id) });
-      })],
-      ["GET", /^\/api\/v2\/system-users\/([^/]+)\/access-keys$/, auth(({ params: [id] }) => ok(keys(id)))],
-      ["POST", /^\/api\/v2\/system-users\/([^/]+)\/access-keys$/, auth(({ params: [id], body }) => {
-        const key = { id: crypto.randomUUID(), name: String(body.name ?? ""), description: (body.description as string) ?? null,
-          is_active: true, created_by: Number(this.claims().id), created_at: now(), expired_at: null };
-        keys(id).push(key);
-        return ok({ ...key, access_key: "SYSUSER-ACCESS-KEY-mock" }, 201);
-      })],
-      ["PATCH", /^\/api\/v2\/system-users\/([^/]+)\/access-keys\/([^/]+)$/, auth(({ params: [id, keyId], body }) => {
-        const key = keys(id).find((k) => k.id === keyId);
-        if (!key) return notFound("[USU201] 指定されたIDのアクセスキーは存在しません。");
-        if (typeof body.is_active === "boolean") key.is_active = body.is_active;
-        return ok(key);
-      })],
-      ["DELETE", /^\/api\/v2\/system-users\/([^/]+)\/access-keys\/([^/]+)$/, auth(({ params: [id, keyId] }) => {
-        (fx.accessKeys as Record<string, Json[]>)[id] = keys(id).filter((k) => k.id !== keyId);
-        return noContent;
-      })],
+      ["POST", /^\/api\/v3\/system-users\/([^/]+)\/managers$/, auth(({ params: [id], body }) =>
+        changeSystemUser(id, "USY006", (s) => {
+          const account = Number(body.account_id);
+          if (!isActive(account)) return problem(404, "USY009", "管理者に足すユーザーがいないか、無効です。");
+          s.managers = [...new Set([...s.managers, account])].sort((x, y) => x - y);
+          return null;
+        }))],
+      ["DELETE", /^\/api\/v3\/system-users\/([^/]+)\/managers\/(\d+)$/, auth(({ params: [id, account] }) =>
+        changeSystemUser(id, "USY006", (s) => {
+          if (!s.managers.includes(Number(account))) return problem(404, "USY010", "指定されたユーザーは、システムユーザーの管理者ではありません。");
+          const rest = s.managers.filter((m) => m !== Number(account));
+          if (rest.length === 0) return problem(409, "USY011", "最後の管理者は外せません。先にほかの人を管理者にしてください。");
+          if (!rest.some(isActive)) return problem(409, "USY012", "有効な管理者がいなくなるため外せません。先にほかの人を管理者にしてください。");
+          s.managers = rest;
+          return null;
+        }))],
     ];
   }
 }

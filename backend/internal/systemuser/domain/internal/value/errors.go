@@ -3,12 +3,9 @@ package value
 type Kind string
 
 const (
-	KindRequired      Kind = "required"
-	KindTooShort      Kind = "too_short"
-	KindTooLong       Kind = "too_long"
-	KindInvalidChoice Kind = "invalid_choice"
-	KindNotPositive   Kind = "not_positive"
-	KindTooLarge      Kind = "too_large"
+	KindRequired Kind = "required"
+	KindTooShort Kind = "too_short"
+	KindTooLong  Kind = "too_long"
 )
 
 // ValidationError is an invalid input value. Field is the request field's name; Limit is the minimum

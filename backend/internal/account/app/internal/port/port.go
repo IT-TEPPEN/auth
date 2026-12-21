@@ -33,11 +33,11 @@ type SessionRevokerPort interface {
 // transaction in ctx, so that the account and its system users change together.
 type ManagedSystemUsersPort interface {
 	// SolelyManaged returns the system users (not deleted) whose only active manager is the account,
-	// ordered by ID. The account's own state is not looked at.
+	// oldest first. The account's own state is not looked at.
 	SolelyManaged(ctx context.Context, accountID int64) ([]SystemUserRef, error)
 	// Deactivate stops the system user, recorded as done by the actor.
 	Deactivate(ctx context.Context, actorID int64, id string) error
-	// Delete deletes the system user with its access keys, recorded as done by the actor.
+	// Delete deletes the system user, recorded as done by the actor.
 	Delete(ctx context.Context, actorID int64, id string) error
 	// RemoveManager removes the account from the managers of every system user (not deleted) and
 	// returns their IDs. The caller has dealt with the ones it solely manages first.
@@ -46,6 +46,7 @@ type ManagedSystemUsersPort interface {
 
 type SystemUserRef struct {
 	ID     string
+	AppID  string
 	Name   string
 	Active bool
 }

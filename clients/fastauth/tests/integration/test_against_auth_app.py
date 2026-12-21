@@ -45,36 +45,6 @@ def test_user_token_for_another_app_is_rejected(app, user_token):
     assert app.get("/v2", headers=bearer(user_token("app1"))).status_code == 400
 
 
-def test_system_user_gets_a_token_with_its_access_key(fastauth, app, access_key):
-    key, system_user = access_key
-    client = fastauth.AuthClientV2(access_key=key)
-
-    res = app.get("/v2", headers=bearer(client.get_token()))
-
-    assert res.status_code == 200, res.text
-    body = res.json()
-    assert body["user_type"] == "system_user"
-    assert body["sub"] == system_user["id"]
-
-
-def test_system_user_token_is_refreshed_with_the_refresh_token(fastauth, app, access_key):
-    client = fastauth.AuthClientV2(access_key=access_key[0])
-    client.get_token()
-    client._token_expires_at = 0  # as if the access token had expired
-
-    res = app.get("/v2", headers=bearer(client.get_token()))
-
-    assert res.status_code == 200, res.text
-    assert res.json()["user_type"] == "system_user"
-
-
-def test_wrong_access_key_raises(fastauth):
-    client = fastauth.AuthClientV2(access_key="SYSUSER-ACCESS-KEY-not-issued")
-
-    with pytest.raises(fastauth.AuthenticationServerException):
-        client.get_token()
-
-
 def test_get_user(fastauth, user):
     found = fastauth.get_user(user.id)
 
