@@ -183,7 +183,7 @@ G7 ──→ B・V・E のスイッチを本番で入れる
 
 | # | PR | 内容 | 先に要るもの |
 | --- | --- | --- | --- |
-| B1 | 公開の情報 | `/.well-known/openid-configuration`・`/.well-known/jwks.json`（鍵の状態は K4。`Cache-Control: max-age=3600`。ADR-021 の 3） | G1・K4 |
+| B1 | 公開の情報 | `/.well-known/openid-configuration`・`/.well-known/jwks.json`（鍵の状態は K4。`Cache-Control: max-age=3600`。ADR-021 の 3）。JWKS はスイッチに関係なく返す（ADR-010 の 4） | G1・K4 |
 | B2 | アプリの SSO の設定 | 持ち主が、アプリに `redirect_uris`・confidential / public・秘密の値を設定するテーブル・API・画面（ADR-026 の 1・7）。画面はアプリの画面の「SSO」タブとし、概要の「使い方ごとの準備」に SSO の行を足す。管理者の承認は要らない | A2 |
 | B3 | 認可のエンドポイント | `/oauth2/authorize`。サインイン（ADR-027）が有効ならそれを使い、まだなら今のサインイン画面に回す。`max_age`・`prompt=login` でサインインし直してもらう。PKCE を必須にする。管理者が承認していないアプリには、初回に同意画面を出す（ADR-026 の 5・8） | B1・B2 |
 | B4 | トークンのエンドポイント | `/oauth2/token`。認可コードを ID トークン・アクセストークン・リフレッシュトークンに交換する。リフレッシュトークンはすべてのクライアントで使うたびに入れ替え、使い回しに気付いたら止める（ADR-027 の 5・7）。`offline_access` は管理者が承認したアプリだけで、本人にも同意画面を出す（ADR-026 の 3、ADR-027 の 6） | B3・K3 |

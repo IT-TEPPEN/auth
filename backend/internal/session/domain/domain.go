@@ -94,6 +94,11 @@ func AccessClaims(s Subject, audience Audience) map[string]any {
 
 func IsUserAccessClaims(c map[string]any) bool { return claims.IsUserAccess(c) }
 
+// SupportedScopes and SupportedClaims are what the OIDC routes release (ADR-028).
+func SupportedScopes() []string { return claims.SupportedScopes() }
+
+func SupportedClaims() []string { return claims.SupportedClaims() }
+
 func RefreshClaims(s RefreshSession) map[string]any { return claims.RefreshClaims(s) }
 
 func ParseRefreshClaims(c map[string]any, audience Audience) (RefreshSessionID, bool) {

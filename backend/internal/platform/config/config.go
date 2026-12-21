@@ -48,6 +48,15 @@ type Config struct {
 	// KMS seals the standard-format signing keys (KMS_KEY_ID, ADR-021).
 	KMS     KMSConfig
 	Secrets SecretsConfig
+	OIDC    OIDCConfig
+}
+
+// OIDCConfig is single sign-on with OIDC (ADR-010 §2). The JWKS is served whatever the switch: the
+// standard-format tokens of columns A and E are verified with it too.
+type OIDCConfig struct {
+	// Enabled (OIDC_ENABLED=true) serves the OIDC routes. Off by default: while they are being
+	// built, no route of theirs is served.
+	Enabled bool
 }
 
 // KMSConfig chooses the master key of envelope encryption (ADR-021 §5). With none set, nothing
@@ -146,6 +155,7 @@ func Load() Config {
 				LocalKey: os.Getenv("LOCAL_KMS_KEY"),
 			},
 		},
+		OIDC: OIDCConfig{Enabled: os.Getenv("OIDC_ENABLED") == "true"},
 	}
 }
 

@@ -182,6 +182,8 @@ SSO の設定・システムユーザー・API を誰が登録・承認するか
 | UserInfo | `GET /oauth2/userinfo` |
 | End Session | `GET /oauth2/logout` |
 
+- 作っている間は `OIDC_ENABLED`（既定 `false`）で止める。JWKS だけはスイッチに関係なく返す。A・E の標準形式のトークンも、これで確かめるため。
+
 ### 5. 実装
 
 - システムユーザーは systemuser コンテキスト。SSO の設定と API は新しいコンテキスト（`client`）にする。認可コード・セッション・トークンは session コンテキスト。ADR-007 の層の決まりは変えない。

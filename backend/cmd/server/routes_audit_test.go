@@ -126,6 +126,8 @@ var routeAudit = map[string]auditing{
 	"DELETE /api/v3/secrets/:id/shares/:group_id":            records("secrets:unshare"),
 	"GET /api/v3/openapi.json":                               readOnly,
 	"GET /api/tokens/jwks":                                   readOnly,
+	"GET /.well-known/jwks.json":                             readOnly,
+	"GET /.well-known/openid-configuration":                  readOnly,
 	"GET /api/tokens/my":                                     readOnly,
 	"GET /api/users":                                         readOnly,
 	"GET /api/users/:id":                                     readOnly,
