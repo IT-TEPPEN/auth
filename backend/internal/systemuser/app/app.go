@@ -14,6 +14,8 @@ type (
 	AccountStatusPort = port.AccountStatusPort
 	AppPort           = port.AppPort
 	App               = port.App
+	APIPort           = port.APIPort
+	APIScope          = port.APIScope
 )
 
 // AuditEventOf is what the repository records in the audit log for each event of a change (ADR-012).
@@ -56,10 +58,23 @@ type (
 	RemoveManagerInput   = usecase.RemoveManagerInput
 	RemoveManagerOutput  = usecase.RemoveManagerOutput
 
-	FindAppNamesUsecase = usecase.FindAppNamesUsecase
-	FindAppNamesDeps    = usecase.FindAppNamesDeps
-	FindAppNamesInput   = usecase.FindAppNamesInput
-	FindAppNamesOutput  = usecase.FindAppNamesOutput
+	FindSystemUserUsecase = usecase.FindSystemUserUsecase
+	FindSystemUserDeps    = usecase.FindSystemUserDeps
+	FindSystemUserInput   = usecase.FindSystemUserInput
+	FindSystemUserOutput  = usecase.FindSystemUserOutput
+
+	ListAssignableScopesUsecase = usecase.ListAssignableScopesUsecase
+	ListAssignableScopesDeps    = usecase.ListAssignableScopesDeps
+	ListAssignableScopesInput   = usecase.ListAssignableScopesInput
+	ListAssignableScopesOutput  = usecase.ListAssignableScopesOutput
+
+	DescribeSystemUsersUsecase = usecase.DescribeSystemUsersUsecase
+	DescribeSystemUsersDeps    = usecase.DescribeSystemUsersDeps
+	DescribeSystemUsersInput   = usecase.DescribeSystemUsersInput
+	DescribeSystemUsersOutput  = usecase.DescribeSystemUsersOutput
+	Description                = usecase.Description
+	ScopeState                 = usecase.ScopeState
+	ScopeInput                 = usecase.ScopeInput
 
 	ListSolelyManagedSystemUsersUsecase = usecase.ListSolelyManagedSystemUsersUsecase
 	ListSolelyManagedSystemUsersDeps    = usecase.ListSolelyManagedSystemUsersDeps
@@ -105,8 +120,16 @@ func NewRemoveManagerUsecase(deps RemoveManagerDeps) *RemoveManagerUsecase {
 	return usecase.NewRemoveManagerUsecase(deps)
 }
 
-func NewFindAppNamesUsecase(deps FindAppNamesDeps) *FindAppNamesUsecase {
-	return usecase.NewFindAppNamesUsecase(deps)
+func NewFindSystemUserUsecase(deps FindSystemUserDeps) *FindSystemUserUsecase {
+	return usecase.NewFindSystemUserUsecase(deps)
+}
+
+func NewListAssignableScopesUsecase(deps ListAssignableScopesDeps) *ListAssignableScopesUsecase {
+	return usecase.NewListAssignableScopesUsecase(deps)
+}
+
+func NewDescribeSystemUsersUsecase(deps DescribeSystemUsersDeps) *DescribeSystemUsersUsecase {
+	return usecase.NewDescribeSystemUsersUsecase(deps)
 }
 
 func NewListSolelyManagedSystemUsersUsecase(deps ListSolelyManagedSystemUsersDeps) *ListSolelyManagedSystemUsersUsecase {
@@ -129,6 +152,7 @@ var (
 	ErrNotAllowedCreate    = usecase.ErrNotAllowedCreate
 	ErrAppNotApproved      = usecase.ErrAppNotApproved
 	ErrNotAllowedUpdate    = usecase.ErrNotAllowedUpdate
+	ErrNotAllowedRead      = usecase.ErrNotAllowedRead
 	ErrNotAllowedDelete    = usecase.ErrNotAllowedDelete
 	ErrManagerNotFound     = usecase.ErrManagerNotFound
 	ErrNoActiveManagerLeft = usecase.ErrNoActiveManagerLeft

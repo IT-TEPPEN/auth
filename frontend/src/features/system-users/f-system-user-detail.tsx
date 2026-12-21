@@ -8,6 +8,7 @@ import { useCacheSignInUser } from "@/presentation/authentication/cache";
 import { UI_Card_Section } from "@/ui/card";
 import { UI_Dialog } from "@/ui/dialog";
 import { useSystemUserChange } from "./change";
+import F_SystemUsers_Scopes from "./f-system-user-scopes";
 import { addManager, changeSystemUser, deleteSystemUser, removeManager, useSWRSystemUser } from "./requests";
 import { TSystemUser } from "./types";
 
@@ -84,12 +85,12 @@ function Loaded(props: { systemUser: TSystemUser; me: number | null; manages: bo
         </p>
       )}
 
+      <UI_Card_Section title="使えるスコープ" description="トークンに入るのは、ここで選んだスコープだけです。">
+        <F_SystemUsers_Scopes systemUser={s} manages={manages} />
+      </UI_Card_Section>
       <div className="grid gap-5 lg:grid-cols-2">
         <UI_Card_Section title="管理者" description="このシステムユーザーを変えられる人です。">
           <Managers systemUser={s} me={props.me} manages={manages} run={run} sending={sending} />
-        </UI_Card_Section>
-        <UI_Card_Section title="使えるスコープ" description="アプリに許されたスコープの中から、このシステムユーザーに割り当てます。">
-          <p className="text-sm text-slate-500">（次の PR で作ります）</p>
         </UI_Card_Section>
       </div>
 

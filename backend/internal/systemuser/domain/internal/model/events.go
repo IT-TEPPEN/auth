@@ -42,7 +42,15 @@ type ManagerRemoved struct {
 	Account    value.AccountID
 }
 
+// ScopesChanged has the scopes before and after, each ordered by API, then by name.
+type ScopesChanged struct {
+	By            value.AccountID
+	SystemUser    value.ID
+	Before, After []value.Scope
+}
+
 func (SystemUserCreated) systemUserEvent()       {}
+func (ScopesChanged) systemUserEvent()           {}
 func (SystemUserRenamed) systemUserEvent()       {}
 func (SystemUserActiveChanged) systemUserEvent() {}
 func (SystemUserDeleted) systemUserEvent()       {}

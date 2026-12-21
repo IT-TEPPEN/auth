@@ -20,6 +20,8 @@ type (
 	Filter          = value.Filter
 	ValidationError = value.ValidationError
 	Kind            = value.Kind
+	Scope           = value.Scope
+	Change          = value.Change
 )
 
 const (
@@ -36,6 +38,7 @@ var (
 	ErrInvalidAppID     = value.ErrInvalidAppID
 	ErrInvalidAccountID = value.ErrInvalidAccountID
 	ErrInvalidTriState  = value.ErrInvalidTriState
+	ErrInvalidScope     = value.ErrInvalidScope
 
 	Yes  = value.Yes
 	No   = value.No
@@ -49,6 +52,8 @@ func NewAppID(s string) (AppID, error) { return value.NewAppID(s) }
 func NewAccountID(v int64) (AccountID, error) { return value.NewAccountID(v) }
 
 func NewName(s string) (Name, error) { return value.NewName(s) }
+
+func NewScope(api, name string) (Scope, error) { return value.NewScope(api, name) }
 
 func ParseTriState(s string) (TriState, error) { return value.ParseTriState(s) }
 
@@ -67,6 +72,7 @@ type (
 	SystemUserDeleted       = model.SystemUserDeleted
 	ManagerAdded            = model.ManagerAdded
 	ManagerRemoved          = model.ManagerRemoved
+	ScopesChanged           = model.ScopesChanged
 )
 
 var (
@@ -76,6 +82,8 @@ var (
 	ErrDuplicateName   = model.ErrDuplicateName
 	ErrNotManager      = model.ErrNotManager
 	ErrLastManager     = model.ErrLastManager
+
+	ErrScopeNotAssignable = model.ErrScopeNotAssignable
 )
 
 func NewSystemUser(id ID, app AppID, name Name, owner AccountID, now time.Time) (*SystemUser, error) {
@@ -91,6 +99,8 @@ func RestoreAppID(s string) AppID { return value.RestoreAppID(s) }
 func RestoreAccountID(v int64) AccountID { return value.RestoreAccountID(v) }
 
 func RestoreName(s string) Name { return value.RestoreName(s) }
+
+func RestoreScope(api, name string) Scope { return value.RestoreScope(api, name) }
 
 func RestoreSystemUser(s SystemUserSnapshot) *SystemUser { return model.RestoreSystemUser(s) }
 

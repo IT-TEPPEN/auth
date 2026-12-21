@@ -58,7 +58,7 @@ func TestManagersMayChange(t *testing.T) {
 	}
 
 	// Read back from the database.
-	got, err := usecases.GetSystemUserUsecase.Run(ctx, app.GetSystemUserInput{SystemUserID: id})
+	got, err := usecases.GetSystemUserUsecase.Run(ctx, app.GetSystemUserInput{Actor: admin, SystemUserID: id})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +132,7 @@ func TestManagerChangesAreRefused(t *testing.T) {
 // Only deactivated managers would be left: no one could manage the system user (ADR-013).
 func TestRemovingTheLastActiveManagerIsRefused(t *testing.T) {
 	ctx := context.Background()
-	usecases, _, _, accountStatus := newUsecasesWithAccounts(t)
+	usecases, _, _, accountStatus, _ := newUsecasesWithAccounts(t)
 	id := create(t, usecases, "batch").ID().String()
 	if _, err := usecases.AddManagerUsecase.Run(ctx, app.AddManagerInput{Actor: owner, SystemUserID: id, AccountID: other.AccountID()}); err != nil {
 		t.Fatal(err)

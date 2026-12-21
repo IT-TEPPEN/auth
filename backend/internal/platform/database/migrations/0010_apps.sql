@@ -115,3 +115,12 @@ CREATE TABLE app_system_user_managers (
 );
 
 CREATE INDEX app_system_user_managers_account ON app_system_user_managers (account_id);
+
+-- ADR-026 §8: the scopes given to a system user. api_id and scope refer to a scope of an API of the
+-- client context; a scope stays when the app may no longer use it, and then does not work.
+CREATE TABLE app_system_user_scopes (
+    system_user_id text NOT NULL REFERENCES app_system_users (id),
+    api_id         text NOT NULL,
+    scope          text NOT NULL,
+    PRIMARY KEY (system_user_id, api_id, scope)
+);

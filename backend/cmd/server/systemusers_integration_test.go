@@ -22,6 +22,14 @@ type systemUserBody struct {
 	Active    bool    `json:"is_active"`
 	Version   int64   `json:"version"`
 	DeletedAt *string `json:"deleted_at"`
+	Scopes    []struct {
+		API struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"api"`
+		Scope    string `json:"scope"`
+		InEffect bool   `json:"in_effect"`
+	} `json:"scopes"`
 }
 
 // approvedApp makes an app that owner owns and has the startup admin approve it (ADR-026 §8).
@@ -74,12 +82,9 @@ func TestOwnersMakeSystemUsersOfTheirApps(t *testing.T) {
 	create(owner, map[string]any{"app_id": app, "name": "batch"}, http.StatusConflict, "USY005")
 	path := "/api/v3/system-users/" + created.ID
 
-	list := readJSON[struct{ Items []systemUserBody }](t, colleague.ok("GET", "/api/v3/system-users?app_id="+app, nil, nil))
-	// colleague may not read the app, so the list names it
-	if len(list.Items) != 1 || list.Items[0].ID != created.ID || list.Items[0].App.Name != "経費" {
-		t.Errorf("list = %+v", list.Items)
-	}
-	expect(colleague, "GET", "/api/v3/system-users?app_id="+pending, nil, nil, http.StatusOK, `{"items":[]}`)
+	// Only managers, admins and the app's owners read it.
+	expect(colleague, "GET", "/api/v3/system-users?app_id="+app, nil, nil, http.StatusOK, `{"items":[]}`)
+	expect(colleague, "GET", path, nil, nil, http.StatusForbidden, "USY014")
 
 	// Only managers change it; a change is based on the version read.
 	expect(colleague, "PATCH", path, map[string]any{"version": 1, "name": "x"}, nil, http.StatusForbidden, "USY006")
@@ -93,6 +98,12 @@ func TestOwnersMakeSystemUsersOfTheirApps(t *testing.T) {
 	expect(colleague, "POST", path+"/managers", map[string]any{"account_id": colleagueID}, nil, http.StatusForbidden, "USY006")
 	expect(owner, "POST", path+"/managers", map[string]any{"account_id": 999}, nil, http.StatusNotFound, "USY009")
 	owner.ok("POST", path+"/managers", map[string]any{"account_id": colleagueID}, nil)
+	list := readJSON[struct{ Items []systemUserBody }](t, colleague.ok("GET", "/api/v3/system-users?app_id="+app, nil, nil))
+	// colleague may not read the app, so the list names it
+	if len(list.Items) != 1 || list.Items[0].ID != created.ID || list.Items[0].App.Name != "経費" {
+		t.Errorf("list = %+v", list.Items)
+	}
+	expect(colleague, "GET", "/api/v3/system-users?app_id="+pending, nil, nil, http.StatusOK, `{"items":[]}`)
 	colleague.ok("PATCH", path, map[string]any{"version": 2, "is_active": true}, nil)
 	expect(colleague, "DELETE", fmt.Sprintf("%s/managers/%d", path, ownerID), nil, nil, http.StatusOK, fmt.Sprintf(`"managers":[%d]`, colleagueID))
 	expect(colleague, "DELETE", fmt.Sprintf("%s/managers/%d", path, colleagueID), nil, nil, http.StatusConflict, "USY011")
@@ -114,11 +125,50 @@ func TestOwnersMakeSystemUsersOfTheirApps(t *testing.T) {
 		WHERE action LIKE 'system_users:%'`).Scan(&recorded); err != nil {
 		t.Fatal(err)
 	}
-	want := "system_users:create denied,system_users:create success," +
+	want := "system_users:create denied,system_users:create success,system_users:read denied," +
 		"system_users:update denied,system_users:update success,system_users:deactivate success," +
 		"system_users:add_manager denied,system_users:add_manager success,system_users:reactivate success," +
 		"system_users:remove_manager success,system_users:delete denied,system_users:delete success,system_users:create success"
 	if recorded != want {
 		t.Errorf("audit = %s\nwant %s", recorded, want)
 	}
+}
+
+// Managers give a system user scopes the app may use for its system users; a grant that goes away
+// stops the scope without taking it away (ADR-026 §4).
+func TestManagersGiveScopesTheAppMayUse(t *testing.T) {
+	_, newClient, expect := startApp(t)
+	owner, _ := signedUp(newClient, "owner@example.com", "A001")
+	colleague, _ := signedUp(newClient, "colleague@example.com", "A002")
+	app := approvedApp(t, newClient, owner, "経費")
+	serving := readJSON[appBody](t, owner.ok("POST", "/api/v3/apps", map[string]any{"name": "注文"}, nil)).ID
+	orders := readJSON[apiBody](t, owner.ok("POST", "/api/v3/apis", map[string]any{
+		"app_id": serving, "name": "注文", "scopes": []any{
+			map[string]any{"name": "orders:read", "grant_policy": "on_request_by_approved_app"},
+			map[string]any{"name": "orders:write", "grant_policy": "on_request_by_approved_app"},
+		},
+	}, nil)).ID
+	asked := readJSON[grantBody](t, owner.ok("POST", "/api/v3/apps/"+app+"/grants",
+		map[string]any{"api_id": orders, "scope": "orders:read", "mode": "system_user"}, nil))
+	owner.ok("POST", "/api/v3/apps/"+app+"/grants", map[string]any{"api_id": orders, "scope": "orders:write", "mode": "delegated"}, nil)
+	path := "/api/v3/system-users/" + systemUserOf(t, owner, app, "batch")
+
+	expect(owner, "GET", path+"/assignable-scopes", nil, nil, http.StatusOK,
+		`{"items":[{"api":{"id":"`+orders+`","name":"注文"},"description":"","scope":"orders:read"}]}`)
+	expect(colleague, "GET", path+"/assignable-scopes", nil, nil, http.StatusForbidden, "USY014")
+	expect(owner, "PATCH", path, map[string]any{"version": 1, "scopes": []any{map[string]any{"api_id": orders, "scope": "orders:write"}}},
+		nil, http.StatusConflict, "USY013")
+	expect(owner, "PATCH", path, map[string]any{"version": 1, "scopes": []any{map[string]any{"api_id": orders}}},
+		nil, http.StatusBadRequest, `"field":"scopes.0.scope"`)
+	given := readJSON[systemUserBody](t, owner.ok("PATCH", path, map[string]any{"version": 1, "scopes": []any{map[string]any{"api_id": orders, "scope": "orders:read"}}}, nil))
+	if len(given.Scopes) != 1 || given.Scopes[0].API.ID != orders || given.Scopes[0].API.Name != "注文" || given.Scopes[0].Scope != "orders:read" ||
+		!given.Scopes[0].InEffect || given.Version != 2 {
+		t.Errorf("given = %+v", given)
+	}
+
+	owner.ok("DELETE", "/api/v3/grants/"+asked.ID, nil, nil)
+	if got := readJSON[systemUserBody](t, owner.ok("GET", path, nil, nil)); len(got.Scopes) != 1 || got.Scopes[0].InEffect {
+		t.Errorf("after the grant is revoked = %+v", got.Scopes)
+	}
+	expect(owner, "GET", path+"/assignable-scopes", nil, nil, http.StatusOK, `{"items":[]}`)
 }

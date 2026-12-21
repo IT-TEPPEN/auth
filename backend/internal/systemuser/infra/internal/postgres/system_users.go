@@ -1,5 +1,5 @@
-// Package postgres stores system users in app_system_users and their managers in
-// app_system_user_managers.
+// Package postgres stores system users in app_system_users, their managers in
+// app_system_user_managers and their scopes in app_system_user_scopes.
 package postgres
 
 import (
@@ -127,8 +127,21 @@ func (r *PostgresSystemUserRepository) writeRows(ctx context.Context, systemUser
 		ON CONFLICT DO NOTHING`, systemUser.ID().String(), managers); err != nil {
 		return err
 	}
-	_, err = querier.Exec(ctx, `DELETE FROM app_system_user_managers WHERE system_user_id = $1 AND NOT (account_id = ANY($2))`,
-		systemUser.ID().String(), managers)
+	if _, err := querier.Exec(ctx, `DELETE FROM app_system_user_managers WHERE system_user_id = $1 AND NOT (account_id = ANY($2))`,
+		systemUser.ID().String(), managers); err != nil {
+		return err
+	}
+
+	apis, names := make([]string, 0), make([]string, 0)
+	for _, scope := range systemUser.Scopes() {
+		apis, names = append(apis, scope.API()), append(names, scope.Name())
+	}
+	if _, err := querier.Exec(ctx, `DELETE FROM app_system_user_scopes WHERE system_user_id = $1`, systemUser.ID().String()); err != nil {
+		return err
+	}
+	_, err = querier.Exec(ctx, `
+		INSERT INTO app_system_user_scopes (system_user_id, api_id, scope) SELECT $1, unnest($2::text[]), unnest($3::text[])`,
+		systemUser.ID().String(), apis, names)
 	return err
 }
 
@@ -139,7 +152,7 @@ func (r *PostgresSystemUserRepository) first(users []*domain.SystemUser, err err
 	return users[0], nil
 }
 
-// query reads system users and then all their managers.
+// query reads system users and then all their managers and scopes.
 func (r *PostgresSystemUserRepository) query(ctx context.Context, sql string, args ...any) ([]*domain.SystemUser, error) {
 	rows, err := r.db.Q(ctx).Query(ctx, sql, args...)
 	if err != nil {
@@ -175,9 +188,14 @@ func (r *PostgresSystemUserRepository) query(ctx context.Context, sql string, ar
 	if err != nil {
 		return nil, err
 	}
+	scopes, err := r.scopes(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
 	users := make([]*domain.SystemUser, 0, len(snapshots))
 	for _, snapshot := range snapshots {
 		snapshot.Managers = managers[snapshot.ID.String()]
+		snapshot.Scopes = scopes[snapshot.ID.String()]
 		users = append(users, domain.RestoreSystemUser(snapshot))
 	}
 	return users, nil
@@ -202,6 +220,24 @@ func (r *PostgresSystemUserRepository) managers(ctx context.Context, userIDs []s
 		return struct{}{}, nil
 	})
 	return managersByUser, err
+}
+
+func (r *PostgresSystemUserRepository) scopes(ctx context.Context, userIDs []string) (map[string][]domain.Scope, error) {
+	rows, err := r.db.Q(ctx).Query(ctx, `
+		SELECT system_user_id, api_id, scope FROM app_system_user_scopes WHERE system_user_id = ANY($1)`, userIDs)
+	if err != nil {
+		return nil, err
+	}
+	scopesByUser := map[string][]domain.Scope{}
+	_, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (struct{}, error) {
+		var userID, api, scope string
+		if err := row.Scan(&userID, &api, &scope); err != nil {
+			return struct{}{}, err
+		}
+		scopesByUser[userID] = append(scopesByUser[userID], domain.RestoreScope(api, scope))
+		return struct{}{}, nil
+	})
+	return scopesByUser, err
 }
 
 func accountID(account *domain.AccountID) *int64 {

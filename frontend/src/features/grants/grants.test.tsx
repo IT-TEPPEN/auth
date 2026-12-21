@@ -161,12 +161,12 @@ describe("grants", () => {
     vi.mocked(window.confirm).mockReturnValueOnce(false);
 
     const requests = await region("ほかのアプリからの申し込み");
-    await user.click(within(requests).getByRole("button", { name: /を取り消す$/ }));
+    await user.click(within(requests).getByRole("button", { name: "監視 の pages:read（人の代わり）を取り消す" }));
     expect(window.confirm).toHaveBeenCalledWith("アプリ「監視」の pages:read（人の代わり）を取り消しますか。");
     expect(within(requests).getByRole("row", { name: /監視/ })).toBeTruthy();
 
-    await user.click(within(requests).getByRole("button", { name: /を取り消す$/ }));
-    expect(await within(requests).findByText("申し込みはまだありません。")).toBeTruthy();
+    await user.click(within(requests).getByRole("button", { name: "監視 の pages:read（人の代わり）を取り消す" }));
+    await waitFor(() => expect(within(requests).queryByRole("row", { name: /監視/ })).toBeNull());
   });
 
   it("lets the API's owners approve and reject the requests for it", async () => {
@@ -231,7 +231,7 @@ describe("grants", () => {
         name: "社内 Wiki の organizations:read（システムユーザー）を許す",
       }),
     );
-    await waitFor(() => expect(within(requests).getByRole("row", { name: /organizations:read/ }).textContent).toContain("許可"));
+    await waitFor(() => expect(within(requests).getByRole("row", { name: /社内 Wiki.*organizations:read/ }).textContent).toContain("許可"));
   });
 
   it("shows a refusal of a decision", async () => {
@@ -245,7 +245,7 @@ describe("grants", () => {
     api.handle("POST", "/api/v3/grants/grant-mockG003/approve");
     await user.click(button);
     expect((await within(requests).findByRole("alert")).textContent).toBe("[UAG008] 許した申し込みは断れません。取り消してください。");
-    expect(within(requests).getByRole("row", { name: /organizations:read/ }).textContent).toContain("許可");
+    expect(within(requests).getByRole("row", { name: /社内 Wiki.*organizations:read/ }).textContent).toContain("許可");
   });
 
   it("gets a scope as an approved app asks for it, which stops while the app's approval is withdrawn", async () => {

@@ -107,3 +107,38 @@ func alphanumeric(s string) bool {
 	}
 	return true
 }
+
+var ErrInvalidScope = errors.New("スコープが正しくありません")
+
+// Scope is a scope of an API of the client context, given to a system user (ADR-026 §8). The client
+// context checks its form; here the API and the name only have to be present.
+type Scope struct{ api, name string }
+
+func NewScope(api, name string) (Scope, error) {
+	if api == "" || name == "" {
+		return Scope{}, ErrInvalidScope
+	}
+	return Scope{api: api, name: name}, nil
+}
+
+// Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
+func RestoreScope(api, name string) Scope { return Scope{api: api, name: name} }
+
+func (s Scope) API() string { return s.api }
+
+func (s Scope) Name() string { return s.name }
+
+// CompareScopes orders scopes by API, then by name.
+func CompareScopes(a, b Scope) int {
+	if c := strings.Compare(a.api, b.api); c != 0 {
+		return c
+	}
+	return strings.Compare(a.name, b.name)
+}
+
+// Change is what PATCH changes of a system user. A nil field stays as it is; Scopes replaces all the scopes.
+type Change struct {
+	Name   *Name
+	Active *bool
+	Scopes *[]Scope
+}

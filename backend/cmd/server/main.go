@@ -151,8 +151,16 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	accountUsecases := newAccountUsecases(ports)
 	members.listUsersUsecase = accountUsecases.httpUsecases.ListUsersUsecase
 	apps := clientinfra.NewPostgresAppRepository(db, auditLog)
+	apis := clientinfra.NewPostgresAPIRepository(db, auditLog)
+	grants := clientinfra.NewPostgresGrantRepository(db, auditLog)
 	systemUserUsecases := newSystemUserUsecases(db, auditLog, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase},
-		appReader{findAppUsecase: clientapp.NewFindAppUsecase(clientapp.FindAppDeps{AppRepository: apps})})
+		appReader{findAppUsecase: clientapp.NewFindAppUsecase(clientapp.FindAppDeps{AppRepository: apps})},
+		apiReader{
+			listSystemUserScopesUsecase: clientapp.NewListSystemUserScopesUsecase(clientapp.ListSystemUserScopesDeps{
+				AppRepository: apps, GrantRepository: grants, APIRepository: apis,
+			}),
+			listAPIsUsecase: clientapp.NewListAPIsUsecase(clientapp.ListAPIsDeps{APIRepository: apis}),
+		})
 	managed.listSolelyManagedSystemUsersUsecase = systemUserUsecases.listSolelyManagedSystemUsersUsecase
 	managed.setSystemUserActiveUsecase = systemUserUsecases.setSystemUserActiveUsecase
 	managed.deleteSystemUserUsecase = systemUserUsecases.httpUsecases.DeleteSystemUserUsecase
@@ -161,7 +169,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	// stay after it is off.
 	items := &secretItems{}
 	groupUsecases := newGroupsUsecases(db, auditLog, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase},
-		systemUserManagers{getSystemUserUsecase: systemUserUsecases.httpUsecases.GetSystemUserUsecase}, items)
+		systemUserManagers{findSystemUserUsecase: systemUserUsecases.findSystemUserUsecase}, items)
 	managedGroups.listSolelyManagedGroupsUsecase = groupUsecases.listSolelyManagedGroupsUsecase
 	managedGroups.removeAccountFromAllGroupsUsecase = groupUsecases.removeAccountFromAllGroupsUsecase
 	// Without SECRETS_ENABLED, no secret is sealed or opened: the items are only read and suspended.
@@ -230,7 +238,6 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	if err != nil {
 		return nil, fmt.Errorf("ISSUER_URL から API の識別子を作れません: %w", err)
 	}
-	apis := clientinfra.NewPostgresAPIRepository(db, auditLog)
 	keepSelfAPI(ctx, clientapp.NewKeepSelfAPIUsecase(clientapp.KeepSelfAPIDeps{APIRepository: apis}))
 	apisHTTPUsecases := clienthttp.APIsUsecases{
 		ListAPIsUsecase:    clientapp.NewListAPIsUsecase(clientapp.ListAPIsDeps{APIRepository: apis}),
@@ -245,7 +252,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		signingKeysHTTPUsecases: signingKeysHTTPUsecases, apisHTTPUsecases: apisHTTPUsecases, issuerURL: issuerURL,
 		groupsHTTPUsecases: groupUsecases.httpUsecases, itemsHTTPUsecases: vaultUsecases.httpUsecases,
 		appsHTTPUsecases:          newAppsUsecases(apps, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase}),
-		grantsHTTPUsecases:        newGrantsUsecases(clientinfra.NewPostgresGrantRepository(db, auditLog), apis, apps),
+		grantsHTTPUsecases:        newGrantsUsecases(grants, apis, apps),
 		registrationsHTTPUsecases: newRegistrationsUsecases(apps, clientinfra.NewJWTClientAssertions(issuerURL, nil)),
 		oidcHTTPUsecases: sessionhttp.OIDCUsecases{
 			GetStandardJWKSUsecase: sessionapp.NewGetStandardJWKSUsecase(sessionapp.GetStandardJWKSDeps{SigningKeyRepository: signingKeys}),
