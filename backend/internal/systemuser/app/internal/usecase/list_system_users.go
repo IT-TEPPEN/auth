@@ -7,22 +7,22 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/systemuser/domain"
 )
 
-// ListSystemUsersUsecase: anyone signed in lists the system users (GET /api/v2/system-users).
+// ListSystemUsersUsecase: anyone signed in lists the system users (GET /api/v3/system-users).
 type ListSystemUsersUsecase struct{ deps ListSystemUsersDeps }
 
 type ListSystemUsersDeps struct {
 	SystemUserRepository domain.SystemUserRepository
 }
 
-// ListSystemUsersInput is the filter. An owner that is not a valid account ID matches nothing.
+// ListSystemUsersInput is the filter. An app ID that is empty matches nothing.
 type ListSystemUsersInput struct {
-	Owner   *int64
+	AppID   *string
 	Active  domain.TriState
 	Deleted domain.TriState
 }
 
 type ListSystemUsersOutput struct {
-	SystemUsers []*domain.SystemUser // ordered by ID
+	SystemUsers []*domain.SystemUser // oldest first
 }
 
 func NewListSystemUsersUsecase(deps ListSystemUsersDeps) *ListSystemUsersUsecase {
@@ -32,12 +32,12 @@ func NewListSystemUsersUsecase(deps ListSystemUsersDeps) *ListSystemUsersUsecase
 func (u *ListSystemUsersUsecase) Run(ctx context.Context, input ListSystemUsersInput) (_ ListSystemUsersOutput, err error) {
 	defer derrors.Wrap(&err, "systemuser.ListSystemUsersUsecase.Run")
 	filter := domain.Filter{Active: input.Active, Deleted: input.Deleted}
-	if input.Owner != nil {
-		owner, err := domain.NewAccountID(*input.Owner)
+	if input.AppID != nil {
+		app, err := domain.NewAppID(*input.AppID)
 		if err != nil {
 			return ListSystemUsersOutput{}, nil
 		}
-		filter.Owner = &owner
+		filter.App = &app
 	}
 	systemUsers, err := u.deps.SystemUserRepository.List(ctx, filter)
 	if err != nil {

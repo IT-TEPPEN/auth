@@ -60,16 +60,16 @@ export const PagePattern = [
     path: "/apps",
   },
   {
+    id: "User/SystemUsers",
+    path: "/system-users",
+  },
+  {
     id: "User/Groups",
     path: "/groups",
   },
   {
     id: "User/Secrets",
     path: "/secrets",
-  },
-  {
-    id: "User/DeveloperMenu",
-    path: "/developer-menu",
   },
   {
     id: "Admin/Home",

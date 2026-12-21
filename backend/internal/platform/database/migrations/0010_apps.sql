@@ -89,3 +89,29 @@ CREATE TABLE grants (
 );
 
 CREATE INDEX grants_api ON grants (api_id);
+
+-- ADR-026 §8: the system users of approved apps. They replace system_users and its tables, which
+-- the previous release still uses; app_id refers to an app of the client context, which the
+-- systemuser context does not read.
+CREATE TABLE app_system_users (
+    id         text PRIMARY KEY,
+    app_id     text        NOT NULL,
+    name       text        NOT NULL,
+    owner_id   bigint      NOT NULL,
+    is_active  boolean     NOT NULL,
+    version    bigint      NOT NULL CHECK (version >= 1),
+    created_at timestamptz NOT NULL,
+    updated_at timestamptz NOT NULL,
+    deleted_at timestamptz
+);
+
+CREATE UNIQUE INDEX app_system_users_name ON app_system_users (app_id, name) WHERE deleted_at IS NULL;
+
+-- ADR-013: the accounts that may change a system user.
+CREATE TABLE app_system_user_managers (
+    system_user_id text   NOT NULL REFERENCES app_system_users (id),
+    account_id     bigint NOT NULL,
+    PRIMARY KEY (system_user_id, account_id)
+);
+
+CREATE INDEX app_system_user_managers_account ON app_system_user_managers (account_id);

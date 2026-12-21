@@ -1,6 +1,5 @@
 import useSWR, { useSWRConfig } from "swr";
 import { deleteRequest, getRequest, patchRequest, postRequest } from "../common/requests";
-import type { IResponseSystemUser, IResponseSystemUsers } from "@/infrastructure/system-user/interface";
 import { TGroup, TGroupChange, TNewGroup } from "./types";
 
 const groupsUrl = "/api/v3/groups";
@@ -65,9 +64,3 @@ export function removeSystemUser(groupId: string, systemUserId: string) {
   return deleteRequest<TGroup>(`${groupUrl(groupId)}/system-users/${encodeURIComponent(systemUserId)}`);
 }
 
-// Every system user with its managers, for their names and for which of them the user may put in.
-export function useSWRSystemUsers() {
-  return useSWR<IResponseSystemUser[]>("/api/v2/system-users", (url: string) =>
-    getRequest<IResponseSystemUsers>(url).then((res) => res.data.system_users)
-  );
-}

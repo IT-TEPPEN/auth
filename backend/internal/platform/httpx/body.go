@@ -93,6 +93,21 @@ func (b *Body) Int(name string, required bool) int64 {
 	return 0
 }
 
+// Bool is the field's boolean; a missing or null field is false and, if required, an error.
+func (b *Body) Bool(name string, required bool) bool {
+	switch v := b.fields[name].(type) {
+	case bool:
+		return v
+	case nil:
+		if required {
+			b.wrong(name, InputMissing, "入力してください。")
+		}
+	default:
+		b.wrong(name, InputInvalidType, "true か false にしてください。")
+	}
+	return false
+}
+
 // Strings are the elements of an array of strings; a missing or null field is none.
 func (b *Body) Strings(name string) []string {
 	switch v := b.fields[name].(type) {

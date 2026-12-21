@@ -10,7 +10,7 @@ const section = () => screen.findByRole("region", { name: "API" });
 describe("the API of an app", () => {
   it("makes the API with its scopes, showing a refused scope name under it", async () => {
     const user = userEvent.setup();
-    renderApp("/apps/app-mockMon01", "admin");
+    renderApp("/apps/app-mockMon01/api", "admin");
 
     await user.click(await within(await section()).findByRole("button", { name: "API を作る" }));
     const form = screen.getByRole("form", { name: "API の作成" });
@@ -41,7 +41,7 @@ describe("the API of an app", () => {
 
   it("replaces the scopes, keeping the identifier", async () => {
     const user = userEvent.setup();
-    const { api } = renderApp("/apps/app-a1b2c3d4", "user");
+    const { api } = renderApp("/apps/app-a1b2c3d4/api", "user");
 
     await user.click(await within(await section()).findByRole("button", { name: "API を変える" }));
     const form = screen.getByRole("form", { name: "API の変更" });
@@ -54,7 +54,9 @@ describe("the API of an app", () => {
     expect(within(scopes).queryByText("pages:write")).toBeNull();
     expect(within(await section()).getByText("https://auth.example.com/apis/api-a1b2c3d4")).toBeTruthy();
     const saved = (
-      api.handle("GET", "/api/v3/apis").body as { items: { id: string; scopes: { name: string; grant_policy: string }[]; version: number }[] }
+      api.handle("GET", "/api/v3/apis").body as {
+        items: { id: string; scopes: { name: string; grant_policy: string }[]; version: number }[];
+      }
     ).items.find((a) => a.id === "api-a1b2c3d4")!;
     expect(saved.scopes.map((s) => `${s.name} ${s.grant_policy}`)).toEqual(["pages:read on_request_by_approved_app"]);
     expect(saved.version).toBe(2);

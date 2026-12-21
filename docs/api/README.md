@@ -10,7 +10,6 @@
 
 - **Cookie**: サインイン時に発行される `access_token` と `refresh_token`（HttpOnly）
 - **Bearer**: `Authorization: Bearer <トークン>`
-- **Basic**: `Authorization: Basic <アクセスキー>`（システムユーザーのアクセスキーをそのまま渡す。Base64 ではない）
 - **なし**: 認証不要
 
 ### 共通
@@ -29,7 +28,7 @@
 | GET | `/api/auth/sign-in` | Cookie | サインイン状態（アクセストークンの中身）を返す |
 | DELETE | `/api/auth/sign-in` | Cookie | サインアウト。リフレッシュトークンを無効化 |
 | POST | `/api/auth/refresh` | Cookie | トークンを再発行 |
-| GET | `/api/auth/sign-in-from-token` | Bearer | Bearer トークンでサインイン状態を確認。ユーザーのトークンだけを受け付ける（システムユーザーのトークンは 401。ADR-020） |
+| GET | `/api/auth/sign-in-from-token` | Bearer | Bearer トークンでサインイン状態を確認。ユーザーのトークンだけを受け付ける（1.4.0 までが発行したシステムユーザーのトークンは 401。ADR-020） |
 | POST | `/api/auth/users` | Cookie（管理者） | ユーザーを作成し、パスワード設定用のメールを送る |
 | POST | `/api/auth/validate-code` | Cookie | メールアドレス検証用の6桁のコードをメールで送る |
 | POST | `/api/auth/validate-email` | Cookie | コードでメールアドレスを検証 |
@@ -47,8 +46,8 @@
 | POST | `/api/users` | Cookie | サインアップ後のユーザー情報（社員番号・氏名など）の登録 |
 | PATCH | `/api/users` | Cookie | 自分のユーザー情報の更新 |
 | PATCH | `/api/users/{id}/admin/{is_admin}` | Cookie（管理者） | 管理者権限の付与・解除 |
-| PATCH | `/api/users/{id}/active/{is_active}` | Cookie（管理者） | 無効にする（`0`）・有効に戻す（`1`）。それ以外の値は 422。ADR-013。そのユーザーだけが管理する（ほかに有効な管理者のいない）動いているシステムユーザーやグループがあれば、409 で断る（システムユーザーがあれば UAU020、グループだけなら UAU024）。`system_users`（`id`・`username`）と、グループがあれば `groups`（`id`・`name`）を返す。`?force=1` で、それらのシステムユーザーも止める（有効に戻しても、システムユーザーは止まったまま）。グループは、有効な管理者のいないまま残る |
-| DELETE | `/api/users/{id}` | Cookie（管理者） | 削除（論理削除。ADR-013）。行と ID は残り、詳細は `status: "deleted"` で返す。メールアドレスと社員番号は空き、同じ人を新しい ID で作り直せる。戻せない。そのユーザーだけが管理する（ほかに有効な管理者のいない）システムユーザー（止まっているものも含む）やグループがあれば、無効化と同じく 409 で断る。`?force=1` で、それらのシステムユーザーをアクセスキーごと削除する。ほかのシステムユーザーからは、管理者として外す。すべてのグループから外す |
+| PATCH | `/api/users/{id}/active/{is_active}` | Cookie（管理者） | 無効にする（`0`）・有効に戻す（`1`）。それ以外の値は 422。ADR-013。そのユーザーだけが管理する（ほかに有効な管理者のいない）動いているシステムユーザーやグループがあれば、409 で断る（システムユーザーがあれば UAU020、グループだけなら UAU024）。`system_users`（`id`・`app_id`・`name`）と、グループがあれば `groups`（`id`・`name`）を返す。`?force=1` で、それらのシステムユーザーも止める（有効に戻しても、システムユーザーは止まったまま）。グループは、有効な管理者のいないまま残る |
+| DELETE | `/api/users/{id}` | Cookie（管理者） | 削除（論理削除。ADR-013）。行と ID は残り、詳細は `status: "deleted"` で返す。メールアドレスと社員番号は空き、同じ人を新しい ID で作り直せる。戻せない。そのユーザーだけが管理する（ほかに有効な管理者のいない）システムユーザー（止まっているものも含む）やグループがあれば、無効化と同じく 409 で断る。`?force=1` で、それらのシステムユーザーも削除する。ほかのシステムユーザーからは、管理者として外す。すべてのグループから外す |
 
 ユーザーと組織の参照 API は、`teppen-fastauth`（[`clients/fastauth`](../../clients/fastauth/)）が認証なしで呼んでいる。
 認証を必須にするかは保留中。
@@ -86,24 +85,6 @@
 | GET | `/api/tokens` | Cookie（管理者） | 全ユーザーのリフレッシュセッション一覧 |
 | DELETE | `/api/tokens/my/key/{key_id}` | Cookie | 自分のリフレッシュセッションを削除 |
 | GET | `/api/tokens/jwks` | なし | アクセストークン検証用の公開鍵（JWKS、RS256） |
-
-### システムユーザー（`/api/v2`）
-
-| メソッド | パス | 認証 | 内容 |
-| --- | --- | --- | --- |
-| GET | `/api/v2/system-users` | Cookie | 一覧（`owner_id`、`is_active`、`is_deleted` で絞り込み） |
-| POST | `/api/v2/system-users` | Cookie | 作成 |
-| GET / PATCH / DELETE | `/api/v2/system-users/{system_user_id}` | Cookie | 詳細・名前の更新・削除（変更はシステムユーザーの管理者か、管理者。応答に `manager_ids`） |
-| PATCH | `/api/v2/system-users/{system_user_id}/active/{is_active}` | Cookie | システムユーザーを止める（`0`）・動かす（`1`）。それ以外の値は 422。止めている間は、アクセスキーでトークンを取れない。変更はシステムユーザーの管理者か、管理者 |
-| POST / DELETE | `/api/v2/system-users/{system_user_id}/managers`・`…/managers/{user_id}` | Cookie | システムユーザーの管理者を足す（本文 `{"user_id": n}`。有効なユーザーだけ）・外す（有効な管理者がいなくなるなら断る）。ADR-013 |
-| POST / DELETE | `/api/v2/system-users/{system_user_id}/application-urls` | Cookie | アプリケーション URL の追加・削除 |
-| GET / POST | `/api/v2/system-users/{system_user_id}/access-keys` | Cookie | アクセスキーの一覧・作成（作成時だけキーの値を返す） |
-| GET / PATCH / DELETE | `/api/v2/system-users/{system_user_id}/access-keys/{access_key_id}` | Cookie | アクセスキーの詳細・有効無効の切り替え・削除 |
-| POST | `/api/v2/temporary-tokens` | Basic | 一時トークンを発行（止めた・削除したシステムユーザーには発行しない。400・UTK502） |
-| POST | `/api/v2/tokens` | Basic / Bearer | `grant_type=access_key`（Basic）または `refresh_token`（Bearer）でトークンを発行 |
-
-`docs/api/v2` の設計書（`authentication` リポジトリ）にある `grant_type=temporary_token` は実装されていない。
-実装の動きを正とする。
 
 ### 監査ログ（`/api/audit-events`。やめる予定）
 
@@ -159,6 +140,13 @@ CSV では、`=`・`+`・`-`・`@` などで始まる値の先頭に `'` を付�
 | GET | `/api/v3/app-registrations/{user_code}` | Cookie（管理者） | アプリの承認の申し込み（ADR-026 の 8）。確認コードは大文字・小文字とハイフンを問わない。項目は `user_code`・`app`（アプリの詳細と同じ形）・`from`（送り元の IP）・`key_thumbprint`（鍵の指紋。RFC 7638）・`status`（`requested`・`approved`・`rejected`）・`requested_at`・`expires_at`・`decided_by`・`decided_at`。知らないコードは `UAR001`（404）、管理者でなければ `UAR002`（403） |
 | POST | `/api/v3/app-registrations/{user_code}/approve`・`/api/v3/app-registrations/{user_code}/reject` | Cookie（管理者） | 申し込みの鍵でアプリを承認する（承認済みなら鍵を入れ替える）・断る。答えは変えたあとの申し込み。決まったものは `UAR003`、期限切れは `UAR004`（どれも 409） |
 | DELETE | `/api/v3/apps/{id}/approval` | Cookie（管理者） | アプリの承認を外す。鍵も消す。答えは 204。承認されていなければ `UAR005`（409） |
+| GET | `/api/v3/system-users` | Cookie | アプリが持つシステムユーザー（ADR-026）の一覧。サインインしている人なら誰でも見られる。`?app_id=` でアプリを絞る。消したものは返さない。作った順に、ページに分けずに返す |
+| GET | `/api/v3/system-users/{id}` | Cookie | システムユーザーの詳細（消したものも `deleted_at` 付きで返す）。知らない ID は `USY001`（404） |
+| POST | `/api/v3/system-users` | Cookie（アプリの持ち主） | システムユーザーを作る。本文は `app_id`・`name`。作った人が最初の管理者になる。持ち主でなければ管理者でも `USY003`（403）、承認されていないアプリは `USY004`（409）、名前がアプリの中で重なれば `USY005`（409） |
+| PATCH | `/api/v3/system-users/{id}` | Cookie（システムユーザーの管理者か管理者） | 名前を変える・止める・動かす。本文の `version` は必須で、`name`・`is_active` は送ったものだけ変える。古い版は `USY008`（409） |
+| DELETE | `/api/v3/system-users/{id}` | Cookie（システムユーザーの管理者か管理者） | 消す（論理削除。名前は空く）。答えは 204 |
+| POST | `/api/v3/system-users/{id}/managers` | Cookie（システムユーザーの管理者か管理者） | 管理者を足す。本文は `account_id`。いないか無効なら `USY009`（404） |
+| DELETE | `/api/v3/system-users/{id}/managers/{account_id}` | Cookie（システムユーザーの管理者か管理者） | 管理者から外す。最後の管理者は `USY011`（409）、有効な管理者がいなくなるなら `USY012`（409） |
 
 ### アプリの承認の申し込み（`/oauth2`）
 

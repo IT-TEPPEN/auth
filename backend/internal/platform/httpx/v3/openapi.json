@@ -511,6 +511,140 @@
         }
       }
     },
+    "/system-users": {
+      "get": {
+        "summary": "システムユーザーの一覧",
+        "description": "サインインしている人なら誰でも見られる。消したシステムユーザーは返さない。app_id を付けると、そのアプリのものだけ。作った順に、ページに分けずに返す。",
+        "operationId": "listSystemUsers",
+        "tags": ["system-users"],
+        "parameters": [{"name": "app_id", "in": "query", "description": "アプリの ID。空の文字列は何にも当たらない", "schema": {"type": "string"}}],
+        "responses": {
+          "200": {
+            "description": "システムユーザーの一覧",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SystemUserList"}}}
+          },
+          "401": {"$ref": "#/components/responses/Problem"}
+        }
+      },
+      "post": {
+        "summary": "アプリのシステムユーザーを作る",
+        "description": "アプリの持ち主だけが作れる。管理者権限を持つユーザーでも、持ち主でなければ 403（USY003。監査ログに system_users:create の拒否を残す）。入力の誤りは、アプリを読む前に 400（UCM001）。知らないアプリは 404（USY002）。管理者が承認していないアプリは 409（USY004。ADR-026 の 8）。名前がアプリの中で重なれば 409（USY005）。作った人が最初の管理者になる（ADR-013）。監査ログに system_users:create を残す。",
+        "operationId": "createSystemUser",
+        "tags": ["system-users"],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/NewSystemUser"}}}
+        },
+        "responses": {
+          "201": {
+            "description": "作ったシステムユーザー。Location ヘッダーに、そのシステムユーザーのパス",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SystemUser"}}}
+          },
+          "400": {"$ref": "#/components/responses/Problem"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/system-users/{id}": {
+      "get": {
+        "summary": "システムユーザーの詳細",
+        "description": "サインインしている人なら誰でも見られる。消したシステムユーザーも、deleted_at 付きで返す。知らない ID は 404（USY001）。",
+        "operationId": "getSystemUser",
+        "tags": ["system-users"],
+        "parameters": [{"name": "id", "in": "path", "required": true, "description": "システムユーザーの ID", "schema": {"type": "string"}}],
+        "responses": {
+          "200": {
+            "description": "システムユーザー",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SystemUser"}}}
+          },
+          "401": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"}
+        }
+      },
+      "patch": {
+        "summary": "システムユーザーの名前を変える、止める、動かす",
+        "description": "システムユーザーの管理者と、管理者権限を持つユーザーが変えられる。送った項目だけを変える。version は読んだときの値で、そのあとほかの操作で変わっていれば 409（USY008）。入力の誤りは、権限より先に 400（UCM001）。権限がなければ 403（USY006）、知らない ID と消したシステムユーザーは 404（USY001）。名前がアプリの中で重なれば 409（USY005）。何も変わらなければ、版は上がらず、監査ログにも残さない。名前を変えたら system_users:update、止めたら system_users:deactivate、動かしたら system_users:reactivate を監査ログに残す。",
+        "operationId": "changeSystemUser",
+        "tags": ["system-users"],
+        "parameters": [{"name": "id", "in": "path", "required": true, "description": "システムユーザーの ID", "schema": {"type": "string"}}],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SystemUserChange"}}}
+        },
+        "responses": {
+          "200": {
+            "description": "変えたあとのシステムユーザー",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SystemUser"}}}
+          },
+          "400": {"$ref": "#/components/responses/Problem"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"}
+        }
+      },
+      "delete": {
+        "summary": "システムユーザーを消す",
+        "description": "システムユーザーの管理者と、管理者権限を持つユーザーができる。権限がなければ 403（USY007）、知らない ID と消したシステムユーザーは 404（USY001）。記録は残り、名前は空く。監査ログに system_users:delete を残す。",
+        "operationId": "deleteSystemUser",
+        "tags": ["system-users"],
+        "parameters": [{"name": "id", "in": "path", "required": true, "description": "システムユーザーの ID", "schema": {"type": "string"}}],
+        "responses": {
+          "204": {"description": "消した"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/system-users/{id}/managers": {
+      "post": {
+        "summary": "管理者を足す",
+        "description": "システムユーザーの管理者と、管理者権限を持つユーザーができる。権限がなければ 403（USY006）、知らない ID と消したシステムユーザーは 404（USY001）。足す人がいないか無効なら 404（USY009）。すでに管理者なら何もしない。監査ログに system_users:add_manager を残す。",
+        "operationId": "addSystemUserManager",
+        "tags": ["system-users"],
+        "parameters": [{"name": "id", "in": "path", "required": true, "description": "システムユーザーの ID", "schema": {"type": "string"}}],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SystemUserAccount"}}}
+        },
+        "responses": {
+          "200": {
+            "description": "変えたあとのシステムユーザー",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SystemUser"}}}
+          },
+          "400": {"$ref": "#/components/responses/Problem"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/system-users/{id}/managers/{account_id}": {
+      "delete": {
+        "summary": "管理者から外す",
+        "description": "システムユーザーの管理者と、管理者権限を持つユーザーができる。権限がなければ 403（USY006）、知らない ID と消したシステムユーザーは 404（USY001）。自分も外せる。管理者でなければ 404（USY010）。最後の管理者は 409（USY011）。残る管理者がみな無効なアカウントになるときも 409（USY012）。監査ログに system_users:remove_manager を残す。",
+        "operationId": "removeSystemUserManager",
+        "tags": ["system-users"],
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "description": "システムユーザーの ID", "schema": {"type": "string"}},
+          {"name": "account_id", "in": "path", "required": true, "description": "外す人のアカウントの ID", "schema": {"type": "integer"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "変えたあとのシステムユーザー",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SystemUser"}}}
+          },
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
     "/groups": {
       "x-switch": "SECRETS_ENABLED",
       "get": {
@@ -1236,6 +1370,56 @@
           "scope": {"type": "string"},
           "mode": {"$ref": "#/components/schemas/GrantMode"}
         }
+      },
+      "SystemUserList": {
+        "type": "object",
+        "required": ["items"],
+        "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/SystemUser"}}}
+      },
+      "SystemUser": {
+        "type": "object",
+        "description": "アプリが持つ、人ではない利用者（ADR-026）。項目の決まりは ADR-013",
+        "required": ["id", "app", "name", "created_by", "managers", "is_active", "version", "created_at", "updated_at", "deleted_at"],
+        "properties": {
+          "id": {"type": "string"},
+          "app": {
+            "type": "object",
+            "description": "持つアプリ。アプリを読めない人（持ち主でない管理者）にも名前が分かるように返す",
+            "required": ["id", "name"],
+            "properties": {"id": {"type": "string"}, "name": {"type": "string"}}
+          },
+          "name": {"type": "string", "description": "アプリの中で、消していないものどうしは重ならない"},
+          "created_by": {"type": "integer", "description": "作った人のアカウントの ID"},
+          "managers": {"type": "array", "description": "変えられる人のアカウントの ID。小さい順。無効にしたユーザーも残る", "items": {"type": "integer"}},
+          "is_active": {"type": "boolean", "description": "止めていれば false。消したものも false"},
+          "version": {"type": "integer", "description": "名前か、止めているかどうかを変えるたびに 1 増える。管理者の出入りでは増えない"},
+          "created_at": {"type": "string", "format": "date-time"},
+          "updated_at": {"type": "string", "format": "date-time"},
+          "deleted_at": {"type": ["string", "null"], "format": "date-time", "description": "消していなければ null"}
+        }
+      },
+      "NewSystemUser": {
+        "type": "object",
+        "required": ["app_id", "name"],
+        "properties": {
+          "app_id": {"type": "string", "description": "持つアプリの ID"},
+          "name": {"type": "string", "minLength": 1, "maxLength": 64}
+        }
+      },
+      "SystemUserChange": {
+        "type": "object",
+        "required": ["version"],
+        "description": "null の項目と、送らなかった項目は変えない",
+        "properties": {
+          "version": {"type": "integer", "description": "読んだときの版"},
+          "name": {"type": ["string", "null"], "minLength": 1, "maxLength": 64},
+          "is_active": {"type": ["boolean", "null"], "description": "false で止め、true で動かす"}
+        }
+      },
+      "SystemUserAccount": {
+        "type": "object",
+        "required": ["account_id"],
+        "properties": {"account_id": {"type": "integer", "description": "足す人のアカウントの ID"}}
       },
       "GroupList": {
         "type": "object",

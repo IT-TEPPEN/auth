@@ -10,10 +10,8 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/systemuser/domain"
 )
 
-// SetSystemUserActiveUsecase: an admin or a manager stops a system user that is not deleted (its
-// access keys no longer get tokens, ADR-013) or lets it run again
-// (PATCH /api/v2/system-users/{id}/active/{is_active}). The account context stops the system users
-// of a user it deactivates. Repeating it changes nothing and records nothing.
+// SetSystemUserActiveUsecase: the account context stops the system users that a user it deactivates
+// alone managed (ADR-013 6), whatever their version. Repeating it changes nothing and records nothing.
 type SetSystemUserActiveUsecase struct{ deps SetSystemUserActiveDeps }
 
 type SetSystemUserActiveDeps struct {
@@ -30,7 +28,6 @@ type SetSystemUserActiveInput struct {
 
 type SetSystemUserActiveOutput struct {
 	SystemUser *domain.SystemUser
-	AccessKeys []*domain.AccessKey // not expired
 }
 
 func NewSetSystemUserActiveUsecase(deps SetSystemUserActiveDeps) *SetSystemUserActiveUsecase {
@@ -66,5 +63,5 @@ func (u *SetSystemUserActiveUsecase) Run(ctx context.Context, input SetSystemUse
 	if err != nil {
 		return SetSystemUserActiveOutput{}, err
 	}
-	return SetSystemUserActiveOutput{SystemUser: systemUser, AccessKeys: systemUser.AccessKeys(u.deps.Now())}, nil
+	return SetSystemUserActiveOutput{SystemUser: systemUser}, nil
 }

@@ -11,7 +11,7 @@
 | 項目 | 内容 |
 | --- | --- |
 | `actor_type`・`actor_id` | `user`（サインインしたユーザー）・`anonymous`（サインインしていない人）・`system`（サーバー自身）・`system_user` |
-| `target_type`・`target_id` | `users/<ユーザー ID>`・`sessions/<セッションのキー>`・`organizations/<組織 ID>`・`sites/<サイト ID>`・`system_users/<sysuser-…>`・`access_keys/<キーの ID>`・`signing_keys/<kid>`・`apis/<api-…>`・`apps/<app-…>`・`groups/<group-…>`・`secrets/<secret-…>` |
+| `target_type`・`target_id` | `users/<ユーザー ID>`・`sessions/<セッションのキー>`・`organizations/<組織 ID>`・`sites/<サイト ID>`・`system_users/<sysuser-…>`・`access_keys/<キーの ID>`（1.4.0 までの記録だけ）・`signing_keys/<kid>`・`apis/<api-…>`・`apps/<app-…>`・`groups/<group-…>`・`secrets/<secret-…>` |
 | `result` | `success`・`failure`・`denied`（権限がなく断った。下の「権限がなく断った操作」） |
 | `details` の `before`・`after` | 変わった項目だけ。アカウントの項目は `email`・`email_verified`・`is_admin`・`is_locked`・`status`・`employee_num`・`last_name`・`first_name`・`phs_number`・`organization_id`。パスワードは残さない |
 
@@ -56,19 +56,18 @@
 | `sites:create` | サイトの登録 | 管理者 | | `url` |
 | `sites:delete` | サイトの削除 | 管理者 | | `url` |
 
-## システムユーザー（`system_users:`）・アクセスキー（`access_keys:`）
+## システムユーザー（`system_users:`）
+
+アプリが持つシステムユーザー（ADR-026）。1.4.0 までの記録には、アプリを持たない古いシステムユーザーと、そのアクセスキーの操作（`access_keys:create`・`access_keys:update`・`access_keys:delete`）もある。
 
 | 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
 | --- | --- | --- | --- | --- |
-| `system_users:create` | システムユーザーの作成 | 作った人（所有者で、最初の管理者になる） | | `name`・`application_urls` |
-| `system_users:update` | 名前の変更、アプリの URL の追加と削除（変わったときだけ） | 管理者かシステムユーザーの管理者 | | `name`・`application_urls` の前後 |
+| `system_users:create` | システムユーザーの作成 | 作った人（アプリの持ち主で、最初の管理者になる） | | `app_id`・`name` |
+| `system_users:update` | 名前の変更（変わったときだけ）。権限がなく断った変更は、何を変えようとしたかによらず、これで残す | 管理者かシステムユーザーの管理者 | | `name` の前後 |
 | `system_users:deactivate`・`system_users:reactivate` | システムユーザーを止める・動かす（変わったときだけ。ADR-013）。ユーザーを強制で無効にして止めたときも残す | 管理者かシステムユーザーの管理者（強制のときは、ユーザーを無効にした管理者） | | `is_active` の前後 |
 | `system_users:add_manager` | システムユーザーの管理者を足す（足したときだけ。ADR-013） | 管理者かシステムユーザーの管理者 | | `account_id`（足したユーザー） |
 | `system_users:remove_manager` | システムユーザーの管理者を外す（ADR-013）。ユーザーを削除して、管理者から外したときも残す（actor はユーザーを削除した管理者） | 管理者かシステムユーザーの管理者 | | `account_id`（外したユーザー） |
-| `system_users:delete` | システムユーザーの削除（論理削除）。ユーザーを強制で削除して、一緒に削除したときも残す | 管理者かシステムユーザーの管理者（強制のときは、ユーザーを削除した管理者） | | `name`。一緒に削除したときは、消したアクセスキーの数（`removed_access_keys`） |
-| `access_keys:create` | アクセスキーの発行 | 管理者かシステムユーザーの管理者 | | `system_user_id`・`name`・`expires_at`（期限なしなら null）。キーの値は残さない |
-| `access_keys:update` | アクセスキーの有効・無効の切り替え（変わったときだけ） | 管理者かシステムユーザーの管理者 | | `system_user_id`、`is_active` の前後 |
-| `access_keys:delete` | アクセスキーの削除 | 管理者かシステムユーザーの管理者 | | `system_user_id`・`name` |
+| `system_users:delete` | システムユーザーの削除（論理削除）。ユーザーを強制で削除して、一緒に削除したときも残す | 管理者かシステムユーザーの管理者（強制のときは、ユーザーを削除した管理者） | | `name` |
 
 ## 署名の鍵（`signing_keys:`）
 
@@ -153,7 +152,7 @@
 権限がなく 403 で断った操作は、上の操作の名前で、`result` を `denied`、`reason` を `not_allowed` にして残す。
 
 - 記録するのは、エラーを HTTP に変換する共通の処理（`platform/httpx` の `WriteError`）。ユースケースは、権限がないエラーを `audit.Deny` で包んで返すだけで、自分では記録しない。
-- `target` は、断った時点で分かっているもの（リクエストの ID）。まだない対象（作成、アクセスキーの発行）は空。アクセスキーの発行では、`details` に `system_user_id` を入れる。組織への割り当てでは、`details` に `organization_id` を入れる。グループのメンバー・管理者の出し入れと、アプリの持ち主の出し入れでは、`details` に `account_id` を、グループのシステムユーザーの出し入れでは `system_user_id` を入れる。API の作成では、`details` に `app_id` を入れる。
+- `target` は、断った時点で分かっているもの（リクエストの ID）。まだない対象（作成）は空。システムユーザーの作成では、`details` に `app_id` を入れる。組織への割り当てでは、`details` に `organization_id` を入れる。グループのメンバー・管理者の出し入れと、アプリの持ち主の出し入れでは、`details` に `account_id` を、グループのシステムユーザーの出し入れでは `system_user_id` を入れる。API の作成では、`details` に `app_id` を入れる。
 - 断った時点で、対象があるかどうかは確かめていない（存在しない ID でも、権限がなければ断って残す）。
 - 上の一覧にない操作で、断ったときだけ残すもの：
 

@@ -1,12 +1,10 @@
 import { useMemo } from "react";
 import { useAdapters } from "./adapter-context";
 import { PageStateContext, UsecaseContext } from "./usecase-context";
-import { SystemUserUseCase } from "@/usecase/system-user/system-user-usecase";
 import { useKeyValueParameterRepository } from "@/infrastructure/paramter/repository";
 import { PageStateUsecase } from "@/usecase/page-state";
 import { UserUsecase } from "@/usecase/user";
 import { OrganizationUsecase } from "@/usecase/organization";
-import { useAlertRepository } from "@/infrastructure/alert/repository";
 
 export function UsecaseProvider({
   children,
@@ -14,16 +12,11 @@ export function UsecaseProvider({
   children: React.ReactNode;
 }): React.JSX.Element {
   const adapters = useAdapters();
-  const alertRepository = useAlertRepository();
 
   const usecaseValue = useMemo(
     () => ({
       organizationUsecase: new OrganizationUsecase(
         adapters.organizationAdapter
-      ),
-      systemUserUsecase: new SystemUserUseCase(
-        adapters.systemUserAdapter,
-        alertRepository
       ),
       userUsecase: new UserUsecase(adapters.userAdapter),
     }),

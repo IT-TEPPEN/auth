@@ -70,10 +70,12 @@ export default function F_AppApprovals_OfApp(props: { app: TApp; abilities: TApp
           まだ承認されていません。
         </p>
       )}
-      <p className="text-xs text-slate-500">
-        アプリが鍵を作り、<span className="font-mono">POST /oauth2/device_authorization</span>{" "}
-        で申し込むと、確認コードが出ます。そのコードを管理者に伝えると、管理者が確かめて承認します。もう一度申し込んで承認されると、鍵が入れ替わります。
-      </p>
+      {!app.approval && (
+        <p className="text-xs text-slate-500">
+          アプリが鍵を作り、<span className="font-mono">POST /oauth2/device_authorization</span>{" "}
+          で申し込むと、確認コードが出ます。そのコードを管理者に伝えると、管理者が確かめて承認します。もう一度申し込んで承認されると、鍵が入れ替わります。
+        </p>
+      )}
       {message && (
         <p role="alert" className="text-red-600">
           {message}

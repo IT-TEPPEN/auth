@@ -13,7 +13,7 @@ import requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "apitest"))
 
-from support.api import AuthApi, TestUser, new_employee_num, unique  # noqa: E402
+from support.api import AuthApi, TestUser, new_employee_num  # noqa: E402
 from support.stack import AuthStack  # noqa: E402
 
 # A usecase the stack allows (StackSettings.allowed_application_hosts): user tokens for it have
@@ -65,14 +65,6 @@ def user_token(base_url, user):
         return res.json()["access_token"]
 
     return issue
-
-
-@pytest.fixture
-def access_key(api, user):
-    system_user = api.create_system_user(
-        user, username=unique("fastauth"), application_urls=[f"https://{RESOURCE_APP}"]
-    )
-    return api.create_access_key(user, system_user["id"])["access_key"], system_user
 
 
 @pytest.fixture

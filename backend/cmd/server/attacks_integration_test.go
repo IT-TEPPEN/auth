@@ -17,7 +17,7 @@ import (
 )
 
 // Attacks on the cookie sign-in and the token endpoints that the v3 API trusts. Each case is a
-// request an attacker can make from outside; the v2 system-user tokens are left out.
+// request an attacker can make from outside.
 
 func (c *client) cookie(name string) string {
 	c.t.Helper()
@@ -266,25 +266,25 @@ func TestAttackSystemUserManagerDoesNotReadTheGroup(t *testing.T) {
 	_, memberID := signedUp(newClient, "member@example.com", "A002")
 	outsider, outsiderID := signedUp(newClient, "outsider@example.com", "A003")
 
-	var group, systemUser struct {
+	var group struct {
 		ID string `json:"id"`
 	}
 	_ = json.Unmarshal(manager.ok("POST", "/api/v3/groups", map[string]any{"name": "決済チーム"}, nil), &group)
 	groupPath := "/api/v3/groups/" + group.ID
 	manager.ok("POST", groupPath+"/members", map[string]any{"account_id": memberID}, nil)
-	_ = json.Unmarshal(manager.ok("POST", "/api/v2/system-users", map[string]any{"username": "payments"}, nil), &systemUser)
-	manager.ok("POST", groupPath+"/system-users", map[string]any{"system_user_id": systemUser.ID}, nil)
-	manager.ok("POST", "/api/v2/system-users/"+systemUser.ID+"/managers", map[string]any{"user_id": outsiderID}, nil)
+	systemUser := systemUserOf(t, manager, approvedApp(t, newClient, manager, "決済"), "payments")
+	manager.ok("POST", groupPath+"/system-users", map[string]any{"system_user_id": systemUser}, nil)
+	manager.ok("POST", "/api/v3/system-users/"+systemUser+"/managers", map[string]any{"account_id": outsiderID}, nil)
 
 	expect(outsider, "GET", groupPath, nil, nil, http.StatusForbidden, "UGR002")
-	if status, body := outsider.do("DELETE", groupPath+"/system-users/"+systemUser.ID, nil, nil); status != http.StatusNoContent || len(body) != 0 {
+	if status, body := outsider.do("DELETE", groupPath+"/system-users/"+systemUser, nil, nil); status != http.StatusNoContent || len(body) != 0 {
 		t.Errorf("remove = %d %s, want 204 without the group", status, body)
 	}
 	expect(manager, "GET", groupPath, nil, nil, http.StatusOK, `"system_users":[]`)
 
 	// Those who may read the group still get it back.
-	manager.ok("POST", groupPath+"/system-users", map[string]any{"system_user_id": systemUser.ID}, nil)
-	expect(manager, "DELETE", groupPath+"/system-users/"+systemUser.ID, nil, nil, http.StatusOK, `"system_users":[]`)
+	manager.ok("POST", groupPath+"/system-users", map[string]any{"system_user_id": systemUser}, nil)
+	expect(manager, "DELETE", groupPath+"/system-users/"+systemUser, nil, nil, http.StatusOK, `"system_users":[]`)
 }
 
 // Secret items: a person outside the group reaches nothing, a member does not do a manager's part,

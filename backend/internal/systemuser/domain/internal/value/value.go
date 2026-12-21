@@ -3,8 +3,6 @@
 package value
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"strings"
 	"unicode/utf8"
@@ -39,7 +37,7 @@ func (id ID) IsZero() bool { return id.value == "" }
 
 var ErrInvalidAccountID = errors.New("アカウントの ID が正しくありません")
 
-// AccountID refers to an account of the account context (the owner, or the creator of a key).
+// AccountID refers to an account of the account context (the owner or a manager).
 type AccountID struct{ value int64 }
 
 func NewAccountID(v int64) (AccountID, error) {
@@ -61,16 +59,16 @@ const (
 	NameMaxLength = 64
 )
 
-// Name is 1-64 characters (not bytes). It is unique among all system users, deleted ones included
-// (docs/follow-ups.md); the repository checks that.
+// Name is 1-64 characters (not bytes). It is unique among the app's system users that are not
+// deleted; the repository checks that.
 type Name struct{ value string }
 
 func NewName(s string) (Name, error) {
 	switch n := utf8.RuneCountInString(s); {
 	case n < NameMinLength:
-		return Name{}, &ValidationError{Field: "username", Kind: KindTooShort, Limit: NameMinLength}
+		return Name{}, &ValidationError{Field: "name", Kind: KindTooShort, Limit: NameMinLength}
 	case n > NameMaxLength:
-		return Name{}, &ValidationError{Field: "username", Kind: KindTooLong, Limit: NameMaxLength}
+		return Name{}, &ValidationError{Field: "name", Kind: KindTooLong, Limit: NameMaxLength}
 	}
 	return Name{value: s}, nil
 }
@@ -82,162 +80,24 @@ func (n Name) String() string { return n.value }
 
 func (n Name) IsZero() bool { return n.value == "" }
 
-// ApplicationURL is where the system user's access tokens are used; it becomes an aud of the token.
-// Its format is not checked, but it must not be empty: an empty aud would
-// match any application that checks for an empty audience.
-type ApplicationURL struct{ value string }
+var ErrInvalidAppID = errors.New("アプリの ID が正しくありません")
 
-func NewApplicationURL(s string) (ApplicationURL, error) {
+// AppID refers to an app of the client context, which checks its form; here it only has to be present.
+type AppID struct{ value string }
+
+func NewAppID(s string) (AppID, error) {
 	if s == "" {
-		return ApplicationURL{}, &ValidationError{Field: "application_urls", Kind: KindTooShort, Limit: 1}
+		return AppID{}, ErrInvalidAppID
 	}
-	return ApplicationURL{value: s}, nil
-}
-
-// NewApplicationURLs validates each URL and drops repeated ones, keeping the first occurrence.
-func NewApplicationURLs(ss []string) ([]ApplicationURL, error) {
-	out := make([]ApplicationURL, 0, len(ss))
-	seen := map[string]bool{}
-	for _, s := range ss {
-		u, err := NewApplicationURL(s)
-		if err != nil {
-			return nil, err
-		}
-		if !seen[s] {
-			seen[s] = true
-			out = append(out, u)
-		}
-	}
-	return out, nil
+	return AppID{value: s}, nil
 }
 
 // Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
-func RestoreApplicationURL(s string) ApplicationURL { return ApplicationURL{value: s} }
+func RestoreAppID(s string) AppID { return AppID{value: s} }
 
-func (u ApplicationURL) String() string { return u.value }
+func (id AppID) String() string { return id.value }
 
-var ErrInvalidAccessKeyID = errors.New("アクセスキーの ID が正しくありません")
-
-// AccessKeyID is a UUID in its canonical lower-case form. IDs are issued by the repository.
-type AccessKeyID struct{ value string }
-
-func NewAccessKeyID(s string) (AccessKeyID, error) {
-	if !isUUID(s) {
-		return AccessKeyID{}, ErrInvalidAccessKeyID
-	}
-	return AccessKeyID{value: s}, nil
-}
-
-// Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
-func RestoreAccessKeyID(s string) AccessKeyID { return AccessKeyID{value: s} }
-
-func (id AccessKeyID) String() string { return id.value }
-
-func (id AccessKeyID) IsZero() bool { return id.value == "" }
-
-func isUUID(s string) bool {
-	if len(s) != 36 {
-		return false
-	}
-	for i, r := range s {
-		switch i {
-		case 8, 13, 18, 23:
-			if r != '-' {
-				return false
-			}
-		default:
-			if !('0' <= r && r <= '9' || 'a' <= r && r <= 'f') {
-				return false
-			}
-		}
-	}
-	return true
-}
-
-const AccessKeyNameMaxLength = 64
-
-// AccessKeyName is at most 64 characters. It is required, but may be empty.
-type AccessKeyName struct{ value string }
-
-// NewAccessKeyName takes a pointer because a missing name and an empty one are different errors.
-func NewAccessKeyName(s *string) (AccessKeyName, error) {
-	if s == nil {
-		return AccessKeyName{}, &ValidationError{Field: "name", Kind: KindRequired}
-	}
-	if utf8.RuneCountInString(*s) > AccessKeyNameMaxLength {
-		return AccessKeyName{}, &ValidationError{Field: "name", Kind: KindTooLong, Limit: AccessKeyNameMaxLength}
-	}
-	return AccessKeyName{value: *s}, nil
-}
-
-// Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
-func RestoreAccessKeyName(s string) AccessKeyName { return AccessKeyName{value: s} }
-
-func (n AccessKeyName) String() string { return n.value }
-
-// Description is an optional free text about an access key. It has no rule besides being optional.
-type Description struct {
-	value string
-	set   bool
-}
-
-func NewDescription(s *string) Description {
-	if s == nil {
-		return Description{}
-	}
-	return Description{value: *s, set: true}
-}
-
-// Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
-func RestoreDescription(s *string) Description { return NewDescription(s) }
-
-// Ptr returns nil if there is no description.
-func (d Description) Ptr() *string {
-	if !d.set {
-		return nil
-	}
-	v := d.value
-	return &v
-}
-
-// The secret is a prefix and random letters or digits, 128 characters in all.
-const (
-	accessKeySecretPrefix       = "SYSUSER-ACCESS-KEY-"
-	AccessKeySecretRandomLength = 128 - len(accessKeySecretPrefix)
-)
-
-var ErrInvalidAccessKeySecret = errors.New("アクセスキーの値が正しくありません")
-
-// AccessKeySecret is the value of an access key. It is shown once, when the key is issued;
-// only its hash is stored.
-type AccessKeySecret struct{ value string }
-
-// NewAccessKeySecret builds the secret from random letters or digits (AccessKeySecretRandomLength of them).
-func NewAccessKeySecret(random string) (AccessKeySecret, error) {
-	if len(random) != AccessKeySecretRandomLength || !alphanumeric(random) {
-		return AccessKeySecret{}, ErrInvalidAccessKeySecret
-	}
-	return AccessKeySecret{value: accessKeySecretPrefix + random}, nil
-}
-
-func (s AccessKeySecret) Reveal() string { return s.value }
-
-func (s AccessKeySecret) Hash() AccessKeyHash { return HashAccessKey(s.value) }
-
-// AccessKeyHash is the SHA-256 (hex) of an access key, as stored.
-type AccessKeyHash struct{ value string }
-
-// HashAccessKey hashes a presented key. Any string can be presented; one that is not a key
-// simply matches no stored hash.
-func HashAccessKey(raw string) AccessKeyHash {
-	sum := sha256.Sum256([]byte(raw))
-	return AccessKeyHash{value: hex.EncodeToString(sum[:])}
-}
-
-// Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
-func RestoreAccessKeyHash(s string) AccessKeyHash { return AccessKeyHash{value: s} }
-
-func (h AccessKeyHash) String() string { return h.value }
+func (id AppID) IsZero() bool { return id.value == "" }
 
 func alphanumeric(s string) bool {
 	for _, r := range s {

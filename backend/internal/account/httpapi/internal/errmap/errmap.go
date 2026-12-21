@@ -105,7 +105,7 @@ func validationDetail(ve *domain.ValidationError) []fieldError {
 func writeUnmanaged(c *gin.Context, e *app.LeavesUnmanagedError) {
 	users := make([]gin.H, 0, len(e.SystemUsers))
 	for _, u := range e.SystemUsers {
-		users = append(users, gin.H{"id": u.ID, "username": u.Name})
+		users = append(users, gin.H{"id": u.ID, "app_id": u.AppID, "name": u.Name})
 	}
 	for _, code := range errorCodes {
 		if errors.Is(e, code.Err) {

@@ -39,7 +39,7 @@ describe("deactivating users", () => {
 // Deactivating the only manager of running system users asks again, and stops them if confirmed (ADR-013).
 describe("deactivating the only manager of system users", () => {
   const systemUser = (api: { handle: (m: string, u: string) => { body?: unknown } }) =>
-    api.handle("GET", "/api/v2/system-users/sysuser-1m0TLAji").body as { is_active: boolean };
+    api.handle("GET", "/api/v3/system-users/sysuser-1m0TLAji").body as { is_active: boolean };
 
   it("stops the system users too when the admin confirms", async () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
