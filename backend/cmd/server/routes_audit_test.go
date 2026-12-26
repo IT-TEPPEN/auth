@@ -101,6 +101,7 @@ var routeAudit = map[string]auditing{
 	"GET /api/v3/apps/:id/sso":                               records("apps:read"),
 	"POST /api/v3/apps/:id/sso":                              records("apps:create_sso"),
 	"PATCH /api/v3/apps/:id/sso":                             records("apps:update_sso"),
+	"POST /oauth2/token":                                     records("system_user_tokens:issue"),
 	"POST /oauth2/device_authorization":                      exempt("誰でもサインインせずに申し込めるので残さない。管理者が承認・断ったときに、送り元と鍵の指紋を残す（ADR-026 の 8）"),
 	"POST /oauth2/device_authorization/status":               exempt("アプリが数秒ごとに問い合わせるので残さない。答えは承認・断りの記録で分かる"),
 	"GET /api/v3/groups":                                     readOnly,

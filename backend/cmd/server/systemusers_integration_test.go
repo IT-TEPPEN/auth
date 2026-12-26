@@ -35,9 +35,14 @@ type systemUserBody struct {
 // approvedApp makes an app that owner owns and has the startup admin approve it (ADR-026 §8).
 func approvedApp(t *testing.T, newClient func() *client, owner *client, name string) string {
 	t.Helper()
+	return approvedAppWithKey(t, newClient, owner, name, newAppKey(t))
+}
+
+func approvedAppWithKey(t *testing.T, newClient func() *client, owner *client, name string, key appKey) string {
+	t.Helper()
 	app := readJSON[appBody](t, owner.ok("POST", "/api/v3/apps", map[string]any{"name": name}, nil)).ID
 	status, _, body := newClient().form("/oauth2/device_authorization", url.Values{
-		"client_id": {app}, "client_assertion": {newAppKey(t).assertion(app)},
+		"client_id": {app}, "client_assertion": {key.assertion(app)},
 		"client_assertion_type": {"urn:ietf:params:oauth:client-assertion-type:jwt-bearer"},
 	})
 	if status != http.StatusOK {

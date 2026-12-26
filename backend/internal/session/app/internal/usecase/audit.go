@@ -19,6 +19,8 @@ const (
 	actionListSigningKeys   = "signing_keys:list"
 	actionRevokeSigningKey  = "signing_keys:revoke"
 	actionRotateSigningKeys = "signing_keys:rotate"
+
+	actionIssueSystemUserToken = "system_user_tokens:issue"
 )
 
 func signingKeyTarget(kid string) *audit.Target {

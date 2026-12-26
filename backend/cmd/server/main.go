@@ -222,13 +222,14 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	// Without it, the signing keys are only read.
 	envelope, err := masterKeyEnvelope(ctx, cfg.KMS)
 	if err != nil {
-		// The standard-format keys are not used yet: the server starts without them.
+		// Only the standard-format tokens need them: the sign-ins go on without.
 		slog.ErrorContext(ctx, "署名の鍵のマスター鍵（KMS）を用意できません", errAttr(err))
 	}
 	signingKeys := sessioninfra.NewPostgresSigningKeyRepository(db, envelope, auditLog)
+	accessTokenKeys := sessioninfra.NewSigningKeyCache(signingKeys, sessiondomain.StandardAccessTokenKeys, nil)
 	if envelope != nil {
 		keepSigningKeys(ctx, sessionapp.NewKeepSigningKeysUsecase(sessionapp.KeepSigningKeysDeps{SigningKeyRepository: signingKeys}),
-			sessioninfra.NewSigningKeyCache(signingKeys, sessiondomain.StandardAccessTokenKeys, nil), keepSigningKeysInterval)
+			accessTokenKeys, keepSigningKeysInterval)
 	}
 	signingKeysHTTPUsecases := sessionhttp.SigningKeysUsecases{
 		ListSigningKeysUsecase:   sessionapp.NewListSigningKeysUsecase(sessionapp.ListSigningKeysDeps{SigningKeyRepository: signingKeys}),
@@ -241,6 +242,27 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		return nil, fmt.Errorf("ISSUER_URL から API の識別子を作れません: %w", err)
 	}
 	keepSelfAPI(ctx, clientapp.NewKeepSelfAPIUsecase(clientapp.KeepSelfAPIDeps{APIRepository: apis}))
+	assertions := clientinfra.NewJWTClientAssertions(issuerURL, nil)
+	standardTokens, err := sessioninfra.NewStandardAccessTokens(accessTokenKeys, issuerURL.String())
+	if err != nil {
+		return nil, err
+	}
+	standardLifetime, err := standardAccessTokenLifetime(tc.AccessTokenLifetime)
+	if err != nil {
+		return nil, fmt.Errorf("ACCESS_TOKEN_LIMIT が正しくありません: %w", err)
+	}
+	issueSystemUserTokenUsecase := sessionapp.NewIssueSystemUserTokenUsecase(sessionapp.IssueSystemUserTokenDeps{
+		TokenAssertionPort: tokenAssertions{checkTokenAssertionUsecase: clientapp.NewCheckTokenAssertionUsecase(clientapp.CheckTokenAssertionDeps{
+			AppRepository: apps, TokenAssertionPort: assertions,
+		})},
+		APIPort: apiIdentifiers{findAPIUsecase: clientapp.NewFindAPIUsecase(clientapp.FindAPIDeps{
+			APIRepository: apis, IssuerURL: issuerURL,
+		})},
+		SystemUserPort: tokenSystemUsers{
+			findSystemUserUsecase: systemUserUsecases.findSystemUserUsecase, describeSystemUsersUsecase: systemUserUsecases.httpUsecases.DescribeSystemUsersUsecase,
+		},
+		StandardAccessTokenCodecPort: standardTokens, AuditLogPort: auditLog, AccessTokenLifetime: standardLifetime,
+	})
 	apisHTTPUsecases := clienthttp.APIsUsecases{
 		ListAPIsUsecase:    clientapp.NewListAPIsUsecase(clientapp.ListAPIsDeps{APIRepository: apis}),
 		GetAPIUsecase:      clientapp.NewGetAPIUsecase(clientapp.GetAPIDeps{APIRepository: apis}),
@@ -255,10 +277,11 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		groupsHTTPUsecases: groupUsecases.httpUsecases, itemsHTTPUsecases: vaultUsecases.httpUsecases,
 		appsHTTPUsecases:          newAppsUsecases(apps, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase}),
 		grantsHTTPUsecases:        newGrantsUsecases(grants, apis, apps),
-		registrationsHTTPUsecases: newRegistrationsUsecases(apps, clientinfra.NewJWTClientAssertions(issuerURL, nil)),
+		registrationsHTTPUsecases: newRegistrationsUsecases(apps, assertions),
 		ssoSettingsHTTPUsecases:   newSSOSettingsUsecases(clientinfra.NewPostgresSSOSettingsRepository(db, auditLog), apps, identifierSchemes(cfg)),
 		oidcHTTPUsecases: sessionhttp.OIDCUsecases{
-			GetStandardJWKSUsecase: sessionapp.NewGetStandardJWKSUsecase(sessionapp.GetStandardJWKSDeps{SigningKeyRepository: signingKeys}),
+			IssueSystemUserTokenUsecase: issueSystemUserTokenUsecase,
+			GetStandardJWKSUsecase:      sessionapp.NewGetStandardJWKSUsecase(sessionapp.GetStandardJWKSDeps{SigningKeyRepository: signingKeys}),
 		},
 	}), nil
 }
@@ -309,10 +332,11 @@ func newRouter(cfg config.Config, s services) http.Handler {
 	registrations.RegisterV3(v3)
 	registrations.RegisterOAuth2(groups.OAuth2)
 	systemuserhttp.NewHandler(s.systemUserHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
-	// The JWKS is served whatever OIDC_ENABLED: the standard-format tokens of A and E are verified
-	// with it too. The discovery document advertises the OIDC routes, so it follows the switch.
+	// The JWKS and the token endpoint are served whatever OIDC_ENABLED: system users get their tokens
+	// there, and receivers verify them with it. The discovery document advertises the OIDC routes, so it follows the switch.
 	oidcServer := sessionhttp.NewOIDCServer(s.oidcHTTPUsecases, s.issuerURL.String())
 	oidcServer.RegisterJWKS(groups.WellKnown)
+	oidcServer.RegisterToken(groups.OAuth2)
 	if cfg.OIDC.Enabled {
 		oidcServer.RegisterDiscovery(groups.WellKnown)
 		clienthttp.NewSSOSettingsHandler(s.ssoSettingsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)

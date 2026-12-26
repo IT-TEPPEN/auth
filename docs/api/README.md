@@ -160,6 +160,30 @@ CSV では、`=`・`+`・`-`・`@` などで始まる値の先頭に `'` を付�
 | POST | `/oauth2/device_authorization` | 承認を申し込む。`client_assertion` は新しい鍵で署名し、公開鍵（秘密の項目なし）を JWS のヘッダーの `jwk` に入れる。答えは `device_code`・`user_code`（確認コード）・`verification_uri`（`ISSUER_URL` の `/admin/apps`）・`verification_uri_complete`・`expires_in`（600）・`interval`（5）。1 つのアプリが待たせられる申し込みは 5 件まで。知らないアプリか、署名を確かめられなければ `invalid_client`（401）。多すぎれば `invalid_request`（400） |
 | POST | `/oauth2/device_authorization/status` | 結果を問い合わせる。`device_code` と、申し込んだ鍵で署名した `client_assertion` を送る。承認されたら 200 と `client_id`。まだなら `authorization_pending`、間隔が 5 秒より短ければ `slow_down`、断られたら `access_denied`、期限切れなら `expired_token`、知らない `device_code` なら `invalid_grant`（どれも 400）。署名を確かめられなければ `invalid_client`（401） |
 
+### システムユーザーのトークン（`/oauth2/token`）
+
+承認されたアプリが、自分のシステムユーザーとして、ほかのアプリの API を呼ぶためのトークンを取る（ADR-026 の 8。RFC 7523 の JWT Bearer）。`OIDC_ENABLED` に関係なく使える。`POST /oauth2/token` に、次を `application/x-www-form-urlencoded` の本文で送る。
+
+| 項目 | 内容 |
+| --- | --- |
+| `grant_type` | `urn:ietf:params:oauth:grant-type:jwt-bearer` |
+| `assertion` | 承認された鍵で署名した JWT。`iss` がアプリの ID、`sub` がシステムユーザーの ID、`aud` が `ISSUER_URL` か `<ISSUER_URL>/oauth2/token`、`exp` が 5 分以内。署名の種類は、上の `client_assertion` と同じ |
+| `resource` | 呼びたい API の識別子（RFC 8707）。1 つだけ。トークンの `aud` になる |
+| `scope` | 使うスコープ（空白で区切る）。省くと、システムユーザーに割り当てられ、今使えるスコープのすべて |
+
+答えは `access_token`・`token_type`（`Bearer`）・`expires_in`（秒。`ACCESS_TOKEN_LIMIT` と 60 分の短いほう）・`scope`。リフレッシュトークンは返さない（期限が切れたら、もう一度取る）。トークンは標準形式（ADR-020 の 3）で、受け手は `/.well-known/jwks.json` の鍵で確かめる。発行したあとは取り消せず、割り当てや承認を外しても、期限までは使える。
+
+エラーは RFC 6749 の 5.2 の形。
+
+| `error` | ステータス | いつ |
+| --- | --- | --- |
+| `invalid_request` | 400 | 項目が足りない・2 つ以上ある |
+| `invalid_grant` | 400 | `assertion` を確かめられない（署名・期限・宛先が違う、アプリが承認されていない）。`sub` が、そのアプリのシステムユーザーでない・止めてある・消してある |
+| `invalid_target` | 400 | `resource` がない・2 つ以上ある・知らない API |
+| `invalid_scope` | 400 | 割り当てられていないか、許可が止まっているスコープがある。`scope` を省いたときは、その API で使えるスコープが 1 つもない |
+| `unsupported_grant_type` | 400 | ほかの `grant_type` |
+| `server_error` | 500 | 署名の鍵がない（`KMS_KEY_ID` を設定していない、KMS に届かないなど） |
+
 ## エラーの形
 
 `/api/v3` 以外は、FastAPI の形に合わせる。
@@ -208,7 +232,7 @@ RFC 9457 の `application/problem+json`（ADR-018 の 3）。401・404・405・5
 | `APP_ADMIN_EMAIL` / `APP_ADMIN_PASSWORD` | `admin@example.com` | 起動時に作る管理者 |
 | `ADMIN_MAILING_LIST` | `admin@example.com` | メール本文に載せる問い合わせ先 |
 | `DB_PG_USER` / `DB_PG_PASSWORD` / `DB_PG_HOST` / `DB_PG_NAME` | `user` / `password` / `db` / `testdb` | PostgreSQL の接続先 |
-| `ACCESS_TOKEN_LIMIT` | `60` | アクセストークンの有効期限（分） |
+| `ACCESS_TOKEN_LIMIT` | `60` | アクセストークンの有効期限（分）。60 より大きくしても、標準形式のトークンは 60 分 |
 | `REFRESH_TOKEN_LIMIT` | `3600` | リフレッシュトークンの有効期限（分） |
 | `SECRET_KEY_LIFESPAN` | `3600` | 署名鍵を作り直す間隔（分） |
 | `JWT_ALGORITHM` | `RS256` | 署名方式 |
@@ -229,7 +253,7 @@ Go 版だけの設定:
 - `ISSUER_URL` は、標準形式のトークン（ADR-020）と OIDC の `iss`。https の URL で、クエリ・フラグメント・末尾の `/` は付けない（例：`https://auth.example.internal`）。http は `APP_ENV=development` か `ALLOW_HTTP_URLS=true` のときだけ。必須で、未設定か条件に合わない値では起動しない。API の識別子は、ここから組み立てる（`<ISSUER_URL>/api`・`<ISSUER_URL>/apis/<API の ID>`。ADR-025・026）。旧形式の `iss`（`JWT_ISS`）とは別で、今のトークンには影響しない。
 - `ALLOW_HTTP_URLS=true` で、本番でも `ISSUER_URL` と、そこから組み立てる API の識別子（ADR-026 の 6）に http の URL を許す（既定は https だけ）。http で動かしている社内のネットワーク向け。`ISSUER_URL` を http にすると、受け手が署名の公開鍵（JWKS）を http で取るので、途中で鍵をすり替えられないネットワークでだけ使う。OIDC のライブラリには、http の issuer を断るものがある。
 - `LOCAL_KMS_KEY` は、開発とテスト用の暗号の鍵（32 バイトを base64 で。例：`openssl rand -base64 32`）。署名の鍵や秘密を DB に暗号化して置くときに、KMS の代わりに使う（ADR-021 の 5）。鍵が暗号文と同じところに置かれるので、`APP_ENV=development` のときだけ使える。本番で設定すると起動しない。開発コンテナには設定してある。設定すると、`KMS_KEY_ID` と同じく署名の鍵を用意する。開発では、秘密の保管サービスの鍵（`SECRETS_KMS_KEY_ID` の代わり）にも使う。
-- `KMS_KEY_ID` は、本番で標準形式の署名の鍵（ADR-021）を暗号化するための AWS KMS の鍵（鍵の ID・ARN・エイリアス。例：`alias/auth`）。リージョンと資格情報は AWS の既定（ECS では `AWS_REGION` とタスクロール）を使う。タスクロールには、この鍵への `kms:GenerateDataKey` と `kms:Decrypt` だけを許す（ADR-021 の 5）。`LOCAL_KMS_KEY` と一緒には設定できない。設定すると、起動時と 1 分ごとに標準形式の署名の鍵を確かめ、足りなければ作る（ADR-021 の 3。最初の起動で 2 本）。KMS に届かないなどで用意できないときは、エラーのログを出して起動する（旧形式のトークンと画面は、この鍵を使わない）。まだ鍵を使う機能はないので、設定しなくてよい。秘密の保管サービス（ADR-016）は、これとは別の鍵（`SECRETS_KMS_KEY_ID`）を使う。
+- `KMS_KEY_ID` は、本番で標準形式の署名の鍵（ADR-021）を暗号化するための AWS KMS の鍵（鍵の ID・ARN・エイリアス。例：`alias/auth`）。リージョンと資格情報は AWS の既定（ECS では `AWS_REGION` とタスクロール）を使う。タスクロールには、この鍵への `kms:GenerateDataKey` と `kms:Decrypt` だけを許す（ADR-021 の 5）。`LOCAL_KMS_KEY` と一緒には設定できない。設定すると、起動時と 1 分ごとに標準形式の署名の鍵を確かめ、足りなければ作る（ADR-021 の 3。最初の起動で 2 本）。KMS に届かないなどで用意できないときは、エラーのログを出して起動する（旧形式のトークンと画面は、この鍵を使わない）。設定しないと、システムユーザーのトークン（`POST /oauth2/token`）は取れず、`server_error`（500）を返す。秘密の保管サービス（ADR-016）は、これとは別の鍵（`SECRETS_KMS_KEY_ID`）を使う。
 - `SECRETS_ENABLED=true` で、秘密の保管サービスとグループ（ADR-016・022）を使えるようにする。既定は `false`。作っている途中なので、設定しない。
 - `SECRETS_KMS_KEY_ID` は、秘密の保管サービスの秘密を暗号化する AWS KMS の鍵（形は `KMS_KEY_ID` と同じ）。署名の鍵とは別の鍵にする（同じ値では起動しない）。秘密用の鍵だけを無効にすれば、サインインとトークンの発行を止めずに、秘密の取り出しだけを止められる（ADR-016 の 3）。`SECRETS_ENABLED=true` のときは必須（`APP_ENV=development` では、代わりに `LOCAL_KMS_KEY` でもよい）。`LOCAL_KMS_KEY` と一緒には設定できない。
 - `LOG_FORMAT` でログの形を選ぶ。`json`（既定）か `text`。それ以外の値では起動しない（ADR-012）。既定は 1.2.x までは `text` だった。テキストのログのままにしたい環境は `LOG_FORMAT=text` を指定する。
