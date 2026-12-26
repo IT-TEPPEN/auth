@@ -51,7 +51,7 @@ func mustBe[T any](v T, err error) T {
 }
 
 func (s signingServer) issue() (string, error) {
-	return s.tokens.Issue(context.Background(), mustBe(domain.NewStandardAccessToken(domain.StandardAccessTokenInput{
+	return s.tokens.Issue(context.Background(), mustBe(domain.NewStandardAccessToken(domain.StandardAccessTokenClaims{
 		Subject:  mustBe(domain.UserSubject(mustBe(domain.NewAccountID(1)))),
 		Client:   mustBe(domain.NewClientID("app-a")),
 		Audience: ordersAPI,

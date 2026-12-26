@@ -27,8 +27,8 @@ func newTokenParts(t *testing.T) tokenParts {
 	return tokenParts{user: user, client: client, audience: audience, scopes: scopes, id: id, lifetime: lifetime}
 }
 
-func (p tokenParts) input(issuedAt time.Time) StandardAccessTokenInput {
-	return StandardAccessTokenInput{
+func (p tokenParts) input(issuedAt time.Time) StandardAccessTokenClaims {
+	return StandardAccessTokenClaims{
 		Subject: p.user, Client: p.client, Audience: p.audience, Scopes: p.scopes, ID: p.id,
 		IssuedAt: issuedAt, Lifetime: p.lifetime,
 	}
@@ -80,13 +80,13 @@ func TestNewStandardAccessTokenForAClient(t *testing.T) {
 
 func TestNewStandardAccessTokenRequires(t *testing.T) {
 	p := newTokenParts(t)
-	for name, change := range map[string]func(*StandardAccessTokenInput){
-		"subject":   func(in *StandardAccessTokenInput) { in.Subject = TokenSubject{} },
-		"client":    func(in *StandardAccessTokenInput) { in.Client = ClientID{} },
-		"audience":  func(in *StandardAccessTokenInput) { in.Audience = ResourceAudience{} },
-		"id":        func(in *StandardAccessTokenInput) { in.ID = TokenID{} },
-		"issued at": func(in *StandardAccessTokenInput) { in.IssuedAt = time.Time{} },
-		"lifetime":  func(in *StandardAccessTokenInput) { in.Lifetime = AccessTokenLifetime{} },
+	for name, change := range map[string]func(*StandardAccessTokenClaims){
+		"subject":   func(in *StandardAccessTokenClaims) { in.Subject = TokenSubject{} },
+		"client":    func(in *StandardAccessTokenClaims) { in.Client = ClientID{} },
+		"audience":  func(in *StandardAccessTokenClaims) { in.Audience = ResourceAudience{} },
+		"id":        func(in *StandardAccessTokenClaims) { in.ID = TokenID{} },
+		"issued at": func(in *StandardAccessTokenClaims) { in.IssuedAt = time.Time{} },
+		"lifetime":  func(in *StandardAccessTokenClaims) { in.Lifetime = AccessTokenLifetime{} },
 	} {
 		in := p.input(time.Now())
 		change(&in)

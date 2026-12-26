@@ -110,15 +110,15 @@ func Int64Claim(c map[string]any, name string) (int64, bool) { return claims.Int
 // Standard-format access tokens (ADR-020 §3, internal/value)
 
 type (
-	ClientID                 = value.ClientID
-	ResourceAudience         = value.ResourceAudience
-	Scope                    = value.Scope
-	ScopeSet                 = value.ScopeSet
-	TokenSubject             = value.TokenSubject
-	TokenID                  = value.TokenID
-	AccessTokenLifetime      = value.AccessTokenLifetime
-	StandardAccessToken      = value.StandardAccessToken
-	StandardAccessTokenInput = value.StandardAccessTokenInput
+	ClientID                  = value.ClientID
+	ResourceAudience          = value.ResourceAudience
+	Scope                     = value.Scope
+	ScopeSet                  = value.ScopeSet
+	TokenSubject              = value.TokenSubject
+	TokenID                   = value.TokenID
+	AccessTokenLifetime       = value.AccessTokenLifetime
+	StandardAccessToken       = value.StandardAccessToken
+	StandardAccessTokenClaims = value.StandardAccessTokenClaims
 )
 
 const MaxAccessTokenLifetime = value.MaxAccessTokenLifetime
@@ -157,7 +157,7 @@ func NewAccessTokenLifetime(d time.Duration) (AccessTokenLifetime, error) {
 	return value.NewAccessTokenLifetime(d)
 }
 
-func NewStandardAccessToken(in StandardAccessTokenInput) (StandardAccessToken, error) {
+func NewStandardAccessToken(in StandardAccessTokenClaims) (StandardAccessToken, error) {
 	return value.NewStandardAccessToken(in)
 }
 

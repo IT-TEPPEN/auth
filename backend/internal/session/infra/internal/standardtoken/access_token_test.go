@@ -56,7 +56,7 @@ func newFixtureWithKey(t *testing.T, kid string) *fixture {
 func (f *fixture) userToken(t *testing.T) domain.StandardAccessToken {
 	t.Helper()
 	client := must(domain.NewClientID("app-a"))
-	tok, err := domain.NewStandardAccessToken(domain.StandardAccessTokenInput{
+	tok, err := domain.NewStandardAccessToken(domain.StandardAccessTokenClaims{
 		Subject:  must(domain.UserSubject(must(domain.NewAccountID(123)))),
 		Client:   client,
 		Audience: testAudience,
@@ -137,7 +137,7 @@ func TestStandardAccessTokenRoundTrip(t *testing.T) {
 func TestStandardAccessTokenForAClient(t *testing.T) {
 	f := newFixture(t)
 	client := must(domain.NewClientID("batch-job"))
-	tok, err := domain.NewStandardAccessToken(domain.StandardAccessTokenInput{
+	tok, err := domain.NewStandardAccessToken(domain.StandardAccessTokenClaims{
 		Subject:  must(domain.ClientSubject(client)),
 		Client:   client,
 		Audience: testAudience,

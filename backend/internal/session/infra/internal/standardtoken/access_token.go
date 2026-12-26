@@ -198,7 +198,7 @@ func readStandardAccessToken(c jwt.MapClaims, audience domain.ResourceAudience) 
 		return domain.StandardAccessToken{}, err
 	}
 	iat, _ := c.GetIssuedAt() // read by readLifetime
-	return domain.NewStandardAccessToken(domain.StandardAccessTokenInput{
+	return domain.NewStandardAccessToken(domain.StandardAccessTokenClaims{
 		Subject: subject, Client: client, Audience: audience, Scopes: scopes, ID: id,
 		IssuedAt: iat.Time, Lifetime: lifetime,
 	})
