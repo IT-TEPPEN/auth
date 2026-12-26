@@ -44,6 +44,12 @@ var errorCodes = []httpx.ErrorCode{
 	{Err: domain.ErrLastOwner, Status: http.StatusConflict, Code: "UCA007", Message: "最後の持ち主は外せません。先にほかの人を持ち主にしてください。"},
 	{Err: app.ErrNoActiveOwnerLeft, Status: http.StatusConflict, Code: "UCA008", Message: "有効な持ち主がいなくなるため外せません。先にほかの人を持ち主にしてください。"},
 
+	{Err: domain.ErrSSONotFound, Status: http.StatusNotFound, Code: "UCS001", Message: "このアプリには SSO の設定がありません。"},
+	{Err: app.ErrNotAllowedChangeSSO, Status: http.StatusForbidden, Code: "UCS002", Message: "このアプリの SSO の設定を変える権限がありません。"},
+	{Err: domain.ErrSSOVersionConflict, Status: http.StatusConflict, Code: "UCS003", Message: "SSO の設定がほかの操作で先に変わりました。読み直してから変えてください。"},
+	{Err: domain.ErrAppHasSSO, Status: http.StatusConflict, Code: "UCS004", Message: "このアプリには、もう SSO の設定があります。"},
+	{Err: domain.ErrHTTPRedirectForPublic, Status: http.StatusBadRequest, Code: "UCS005", Message: "public のアプリの戻り先は https にしてください。"},
+
 	{Err: domain.ErrRegistrationNotFound, Status: http.StatusNotFound, Code: "UAR001", Message: "その確認コードの申し込みはありません。"},
 	{Err: app.ErrNotAllowedApproveApp, Status: http.StatusForbidden, Code: "UAR002", Message: "アプリを承認する権限がありません。"},
 	{Err: domain.ErrRegistrationDecided, Status: http.StatusConflict, Code: "UAR003", Message: "この申し込みは、もう決まっています。"},
@@ -104,13 +110,19 @@ func inputErrors(invalid *domain.ValidationError) []httpx.InputError {
 		switch field.Kind {
 		case domain.KindTooShort:
 			e.Code, e.Message = httpx.InputTooShort, "入力してください。"
+			if lists[field.Field] {
+				e.Message = "1 つ以上入れてください。"
+			}
 		case domain.KindTooLong:
 			e.Code, e.Message = httpx.InputTooLong, strconv.Itoa(field.Max)+" 文字までにしてください。"
-			if field.Field == "scopes" {
+			if lists[field.Field] {
 				e.Message = strconv.Itoa(field.Max) + " 個までにしてください。"
 			}
 		case domain.KindDuplicate:
 			e.Code, e.Message = httpx.InputDuplicate, "同じ名前のスコープがあります。"
+			if isRedirectURI(field.Field) {
+				e.Message = "同じ URL があります。"
+			}
 		default:
 			e.Code, e.Message = httpx.InputInvalidFormat, formatMessage(field.Field)
 		}
@@ -119,15 +131,27 @@ func inputErrors(invalid *domain.ValidationError) []httpx.InputError {
 	return errs
 }
 
+// lists are the fields whose length is a count.
+var lists = map[string]bool{"scopes": true, "redirect_uris": true, "post_logout_redirect_uris": true}
+
+func isRedirectURI(field string) bool {
+	return strings.HasPrefix(field, "redirect_uris.") || strings.HasPrefix(field, "post_logout_redirect_uris.")
+}
+
 func formatMessage(field string) string {
 	if strings.HasSuffix(field, ".grant_policy") {
 		return "after_approval か on_request にしてください。"
+	}
+	if isRedirectURI(field) {
+		return "https:// か http:// で始まる URL にしてください。ユーザー名とフラグメント（#）は付けません。"
 	}
 	switch field {
 	case "api_id":
 		return "API の ID ではありません。"
 	case "mode":
 		return "delegated か system_user にしてください。"
+	case "client_type":
+		return "confidential か public にしてください。"
 	default: // the scope names (ADR-025 §3)
 		return "英小文字で始め、英小文字・数字・_ . - : だけにしてください。"
 	}

@@ -1,4 +1,4 @@
-// Package model holds the API, app and grant aggregates. It may import only value.
+// Package model holds the API, app, grant and SSO settings aggregates. It may import only value.
 package model
 
 import (

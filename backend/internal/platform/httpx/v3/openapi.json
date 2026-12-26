@@ -326,6 +326,64 @@
         }
       }
     },
+    "/apps/{id}/sso": {
+      "x-switch": "OIDC_ENABLED",
+      "get": {
+        "summary": "アプリの SSO の設定",
+        "description": "アプリの持ち主と、管理者権限を持つユーザーが見られる。ほかの人は 403（UCA002。監査ログに apps:read の拒否を残す）。知らないアプリは 404（UCA001）、SSO の設定がなければ 404（UCS001）。",
+        "operationId": "getSSOSettings",
+        "tags": ["apps"],
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "description": "アプリの ID（client_id にもなる）", "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {"description": "SSO の設定", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SSOSettings"}}}},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"}
+        }
+      },
+      "post": {
+        "summary": "アプリの SSO の設定を作る",
+        "description": "アプリの持ち主と、管理者権限を持つユーザーが作れる。管理者の承認は要らない（ADR-026 の 1）。1 つのアプリに 1 つ。入力の誤りは、権限より先に、まとめて 400（UCM001）。confidential のアプリは http の戻り先も使える。public のアプリの戻り先に http があれば 400（UCS005。http は APP_ENV=development か ALLOW_HTTP_URLS=true のときだけ許す）。権限がなければ 403（UCS002）、知らないアプリは 404（UCA001）、もう SSO の設定があれば 409（UCS004）。監査ログに apps:create_sso を残す。",
+        "operationId": "createSSOSettings",
+        "tags": ["apps"],
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "description": "アプリの ID", "schema": {"type": "string"}}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/NewSSOSettings"}}}},
+        "responses": {
+          "201": {
+            "description": "作った SSO の設定",
+            "headers": {"Location": {"description": "/api/v3/apps/{id}/sso", "schema": {"type": "string"}}},
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SSOSettings"}}}
+          },
+          "400": {"$ref": "#/components/responses/Problem"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"}
+        }
+      },
+      "patch": {
+        "summary": "アプリの SSO の設定を変える",
+        "description": "アプリの持ち主と、管理者権限を持つユーザーが変えられる。送った項目だけを変え、一覧は丸ごと置き換える。version は読んだときの値で、そのあとほかの操作で変わっていれば 409（UCS003）。入力の誤りは、権限より先に、まとめて 400（UCM001）。変えたあと public のアプリの戻り先に http が残れば 400（UCS005）。種類を public に変えるときは、戻り先も https にする。権限がなければ 403（UCS002）、知らないアプリは 404（UCA001）、SSO の設定がなければ 404（UCS001）。何も変わらなければ、版は上がらず、監査ログにも残さない。変わったら監査ログに apps:update_sso を残す。",
+        "operationId": "changeSSOSettings",
+        "tags": ["apps"],
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "description": "アプリの ID", "schema": {"type": "string"}}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SSOSettingsChange"}}}},
+        "responses": {
+          "200": {"description": "変えたあとの SSO の設定", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SSOSettings"}}}},
+          "400": {"$ref": "#/components/responses/Problem"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
     "/app-registrations/{user_code}": {
       "get": {
         "summary": "承認の申し込みを読む",
@@ -1349,6 +1407,50 @@
           "version": {"type": "integer", "description": "読んだときの版"},
           "name": {"type": ["string", "null"], "minLength": 1, "maxLength": 64},
           "description": {"type": ["string", "null"], "maxLength": 200, "description": "空の文字列で消す"}
+        }
+      },
+      "SSOSettings": {
+        "type": "object",
+        "description": "アプリの SSO の設定（ADR-010 の 1.1）",
+        "required": ["client_id", "client_type", "redirect_uris", "post_logout_redirect_uris", "version", "created_at", "updated_at"],
+        "properties": {
+          "client_id": {"type": "string", "description": "アプリの ID。アプリが /oauth2/authorize に送る"},
+          "client_type": {"$ref": "#/components/schemas/ClientType"},
+          "redirect_uris": {"type": "array", "items": {"type": "string"}, "description": "サインインのあとの戻り先。入れた順"},
+          "post_logout_redirect_uris": {"type": "array", "items": {"type": "string"}, "description": "ログアウトのあとの戻り先。入れた順"},
+          "version": {"type": "integer", "description": "変えるたびに 1 増える"},
+          "created_at": {"type": "string", "format": "date-time"},
+          "updated_at": {"type": "string", "format": "date-time"}
+        }
+      },
+      "ClientType": {
+        "type": "string",
+        "enum": ["confidential", "public"],
+        "description": "confidential：サーバー側のアプリ。秘密の値を持ち、戻り先に http も使える。public：SPA・スマホ。秘密の値を持たず、PKCE が要り、戻り先は https（http は APP_ENV=development か ALLOW_HTTP_URLS=true のときだけ）"
+      },
+      "RedirectURI": {
+        "type": "string",
+        "maxLength": 500,
+        "description": "https:// か http:// で始まる URL。ユーザー名とフラグメント（#）は付けない。クエリは付けてよい。完全一致で比べる"
+      },
+      "NewSSOSettings": {
+        "type": "object",
+        "required": ["client_type", "redirect_uris"],
+        "properties": {
+          "client_type": {"$ref": "#/components/schemas/ClientType"},
+          "redirect_uris": {"type": "array", "minItems": 1, "maxItems": 10, "uniqueItems": true, "items": {"$ref": "#/components/schemas/RedirectURI"}},
+          "post_logout_redirect_uris": {"type": "array", "maxItems": 10, "uniqueItems": true, "items": {"$ref": "#/components/schemas/RedirectURI"}, "description": "なくてもよい"}
+        }
+      },
+      "SSOSettingsChange": {
+        "type": "object",
+        "required": ["version"],
+        "description": "null の項目と、送らなかった項目は変えない。一覧は丸ごと置き換える",
+        "properties": {
+          "version": {"type": "integer", "description": "読んだときの版"},
+          "client_type": {"oneOf": [{"$ref": "#/components/schemas/ClientType"}, {"type": "null"}]},
+          "redirect_uris": {"type": ["array", "null"], "minItems": 1, "maxItems": 10, "uniqueItems": true, "items": {"$ref": "#/components/schemas/RedirectURI"}},
+          "post_logout_redirect_uris": {"type": ["array", "null"], "maxItems": 10, "uniqueItems": true, "items": {"$ref": "#/components/schemas/RedirectURI"}, "description": "空の一覧で消す"}
         }
       },
       "GrantList": {

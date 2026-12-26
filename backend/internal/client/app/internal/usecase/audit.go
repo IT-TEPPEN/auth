@@ -20,6 +20,9 @@ const (
 	// actionReadApp is recorded only when refused.
 	actionReadApp = "apps:read"
 
+	actionCreateSSO = "apps:create_sso"
+	actionUpdateSSO = "apps:update_sso"
+
 	actionApproveApp         = "apps:approve"
 	actionRejectRegistration = "apps:reject_registration"
 	actionWithdrawApproval   = "apps:withdraw_approval"
@@ -144,6 +147,27 @@ func AuditEventOf(event domain.Event) (audit.Event, error) {
 		return appEvent(e.By, actionRejectRegistration, e.App, map[string]any{"key_thumbprint": e.Key.Thumbprint(), "from": e.From}), nil
 	case domain.AppApprovalWithdrawn:
 		return appEvent(e.By, actionWithdrawApproval, e.App, map[string]any{"key_thumbprint": e.Key.Thumbprint()}), nil
+	case domain.SSOSettingsCreated:
+		return appEvent(e.By, actionCreateSSO, e.App, map[string]any{
+			"client_type":               e.ClientType.String(),
+			"redirect_uris":             domain.RedirectURIStrings(e.RedirectURIs),
+			"post_logout_redirect_uris": domain.RedirectURIStrings(e.PostLogoutRedirectURIs),
+		}), nil
+	case domain.SSOSettingsChanged:
+		// Only what changed.
+		before, after := map[string]any{}, map[string]any{}
+		if e.ClientTypeBefore != e.ClientTypeAfter {
+			before["client_type"], after["client_type"] = e.ClientTypeBefore.String(), e.ClientTypeAfter.String()
+		}
+		for key, uris := range map[string][2][]domain.RedirectURI{
+			"redirect_uris":             {e.RedirectURIsBefore, e.RedirectURIsAfter},
+			"post_logout_redirect_uris": {e.PostLogoutRedirectURIsBefore, e.PostLogoutRedirectURIsAfter},
+		} {
+			if b, a := domain.RedirectURIStrings(uris[0]), domain.RedirectURIStrings(uris[1]); !slices.Equal(b, a) {
+				before[key], after[key] = b, a
+			}
+		}
+		return appEvent(e.By, actionUpdateSSO, e.App, map[string]any{"before": before, "after": after}), nil
 	case domain.GrantRequested:
 		return grantEvent(e.By, actionRequestGrant, e.Grant, grantDetails(e.Grant)), nil
 	case domain.GrantApproved:

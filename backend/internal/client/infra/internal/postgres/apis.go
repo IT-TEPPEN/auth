@@ -1,5 +1,5 @@
-// Package postgres stores the client context: APIs (apis, api_scopes), apps (apps, app_owners) and
-// grants (grants).
+// Package postgres stores the client context: APIs (apis, api_scopes), apps (apps, app_owners),
+// grants (grants) and SSO settings (app_sso_settings).
 package postgres
 
 import (
@@ -131,16 +131,7 @@ func (r *PostgresAPIRepository) write(ctx context.Context, api *domain.API) erro
 	if err != nil {
 		return err
 	}
-	for _, event := range api.Events() {
-		auditEvent, err := app.AuditEventOf(event)
-		if err != nil {
-			return err
-		}
-		if err := r.auditLog.Record(ctx, auditEvent); err != nil {
-			return err
-		}
-	}
-	return nil
+	return record(ctx, r.auditLog, api.Events())
 }
 
 type scopeRow struct {
@@ -181,4 +172,18 @@ func first(apis []*domain.API, err error) (*domain.API, error) {
 		return nil, err
 	}
 	return apis[0], nil
+}
+
+// record writes the audit records of the events, in the transaction of the change.
+func record(ctx context.Context, auditLog AuditLogWriter, events []domain.Event) error {
+	for _, event := range events {
+		auditEvent, err := app.AuditEventOf(event)
+		if err != nil {
+			return err
+		}
+		if err := auditLog.Record(ctx, auditEvent); err != nil {
+			return err
+		}
+	}
+	return nil
 }
