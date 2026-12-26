@@ -2,6 +2,7 @@ package main
 
 import (
 	clientapp "github.com/IT-TEPPEN/auth/internal/client/app"
+	clientdomain "github.com/IT-TEPPEN/auth/internal/client/domain"
 	clienthttp "github.com/IT-TEPPEN/auth/internal/client/httpapi"
 	clientinfra "github.com/IT-TEPPEN/auth/internal/client/infra"
 )
@@ -36,5 +37,14 @@ func newRegistrationsUsecases(apps *clientinfra.PostgresAppRepository, assertion
 		ApproveAppUsecase:         clientapp.NewApproveAppUsecase(clientapp.ApproveAppDeps{AppRepository: apps}),
 		RejectRegistrationUsecase: clientapp.NewRejectRegistrationUsecase(clientapp.RejectRegistrationDeps{AppRepository: apps}),
 		WithdrawApprovalUsecase:   clientapp.NewWithdrawApprovalUsecase(clientapp.WithdrawApprovalDeps{AppRepository: apps}),
+	}
+}
+
+// schemes are what the server allows for URLs; public apps' redirect URIs follow them.
+func newSSOSettingsUsecases(settings *clientinfra.PostgresSSOSettingsRepository, apps *clientinfra.PostgresAppRepository, schemes clientdomain.Schemes) clienthttp.SSOSettingsUsecases {
+	return clienthttp.SSOSettingsUsecases{
+		CreateSSOUsecase: clientapp.NewCreateSSOUsecase(clientapp.CreateSSODeps{SSOSettingsRepository: settings, AppRepository: apps, Schemes: schemes}),
+		GetSSOUsecase:    clientapp.NewGetSSOUsecase(clientapp.GetSSODeps{SSOSettingsRepository: settings, AppRepository: apps}),
+		ChangeSSOUsecase: clientapp.NewChangeSSOUsecase(clientapp.ChangeSSODeps{SSOSettingsRepository: settings, AppRepository: apps, Schemes: schemes}),
 	}
 }

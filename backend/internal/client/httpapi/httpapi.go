@@ -16,6 +16,9 @@ type (
 	GrantsHandler  = handler.GrantsHandler
 	GrantsUsecases = handler.GrantsUsecases
 
+	SSOSettingsHandler  = handler.SSOSettingsHandler
+	SSOSettingsUsecases = handler.SSOSettingsUsecases
+
 	RegistrationsHandler  = handler.RegistrationsHandler
 	RegistrationsUsecases = handler.RegistrationsUsecases
 )
@@ -27,6 +30,10 @@ func NewAPIsHandler(usecases APIsUsecases, requireSignIn gin.HandlerFunc, issuer
 
 func NewAppsHandler(usecases AppsUsecases, requireSignIn gin.HandlerFunc) *AppsHandler {
 	return handler.NewAppsHandler(usecases, requireSignIn)
+}
+
+func NewSSOSettingsHandler(usecases SSOSettingsUsecases, requireSignIn gin.HandlerFunc) *SSOSettingsHandler {
+	return handler.NewSSOSettingsHandler(usecases, requireSignIn)
 }
 
 func NewGrantsHandler(usecases GrantsUsecases, requireSignIn gin.HandlerFunc) *GrantsHandler {
