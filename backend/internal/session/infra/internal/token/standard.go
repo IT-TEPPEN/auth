@@ -36,7 +36,7 @@ type Signer interface {
 }
 
 // StandardKeys holds the keys of the standard format, which are never the legacy keys
-// (ADR-020 §1). Key states and KMS come with K4.
+// (ADR-020 §1).
 type StandardKeys interface {
 	Signer(ctx context.Context) (Signer, error)
 	// PublicKey returns ErrUnknownKey for a kid it does not know or no longer accepts, and the

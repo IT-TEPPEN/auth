@@ -9,6 +9,7 @@ import (
 
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/kms"
+	"github.com/IT-TEPPEN/auth/internal/session/domain"
 	"github.com/IT-TEPPEN/auth/internal/session/infra/internal/postgres"
 	"github.com/IT-TEPPEN/auth/internal/session/infra/internal/signingkey"
 	"github.com/IT-TEPPEN/auth/internal/session/infra/internal/token"
@@ -55,10 +56,21 @@ func NewPostgresRefreshSessionRepository(db *database.DB, auditLog AuditLogWrite
 
 type (
 	PostgresSigningKeyRepository = signingkey.PostgresSigningKeyRepository
+	LoadedKeys                   = token.LoadedKeys
+	StandardAccessTokens         = token.StandardAccessTokens
 )
 
-// envelope seals the private halves of new keys. Without it, keys can be revoked and rotated but
-// not made.
+// envelope seals the private halves of new keys and opens them to sign. Without it, keys can be
+// revoked and rotated but not made.
 func NewPostgresSigningKeyRepository(db *database.DB, envelope *kms.Envelope, auditLog AuditLogWriter) *PostgresSigningKeyRepository {
 	return signingkey.NewPostgresSigningKeyRepository(db, envelope, auditLog)
+}
+
+// now is nil outside tests.
+func NewLoadedKeys(repository *PostgresSigningKeyRepository, purpose domain.KeyPurpose, now func() time.Time) *LoadedKeys {
+	return token.NewLoadedKeys(repository, purpose, now)
+}
+
+func NewStandardAccessTokens(keys *LoadedKeys, issuer string) (*StandardAccessTokens, error) {
+	return token.NewStandardAccessTokens(keys, issuer)
 }
