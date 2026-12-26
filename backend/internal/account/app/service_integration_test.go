@@ -380,8 +380,9 @@ func (s service) SignIn(ctx context.Context, email, password string, from app.Or
 	return s.Account(ctx, output.AccountID.Int64())
 }
 
-func (s service) CreateUser(ctx context.Context, actor principal.Principal, in domain.NewUserInput) (*domain.Account, error) {
-	output, err := s.createUser.Run(ctx, app.CreateUserInput{Actor: actor, NewUser: in})
+func (s service) CreateUser(ctx context.Context, actor principal.Principal, in app.CreateUserInput) (*domain.Account, error) {
+	in.Actor = actor
+	output, err := s.createUser.Run(ctx, in)
 	return output.Account, err
 }
 
@@ -715,9 +716,9 @@ func TestCreateUserIsAtomic(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
 	admin := principaltest.User(1, true)
-	in := func(email, num string) domain.NewUserInput {
+	in := func(email, num string) app.CreateUserInput {
 		last, first := "山田", "太郎"
-		return domain.NewUserInput{Email: &email, ProfileInput: domain.ProfileInput{EmployeeNum: &num, LastName: &last, FirstName: &first}}
+		return app.CreateUserInput{Email: &email, ProfileInput: app.ProfileInput{EmployeeNum: &num, LastName: &last, FirstName: &first}}
 	}
 	if _, err := f.svc.CreateUser(ctx, admin, in("a@example.com", "A001")); err != nil {
 		t.Fatal(err)
@@ -823,8 +824,8 @@ func TestUserChangesAreAudited(t *testing.T) {
 	}
 	admin := principaltest.User(1000, true)
 	email, num, last, first := "hanako@example.com", "A001", "山田", "花子"
-	created, err := f.svc.CreateUser(ctx, admin, domain.NewUserInput{
-		Email: &email, ProfileInput: domain.ProfileInput{EmployeeNum: &num, LastName: &last, FirstName: &first},
+	created, err := f.svc.CreateUser(ctx, admin, app.CreateUserInput{
+		Email: &email, ProfileInput: app.ProfileInput{EmployeeNum: &num, LastName: &last, FirstName: &first},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -841,7 +842,7 @@ func TestUserChangesAreAudited(t *testing.T) {
 	}
 	user := principaltest.User(id, false)
 	newLast := "佐藤"
-	if _, err := f.svc.UpdateProfile(ctx, user, domain.ProfileInput{EmployeeNum: &num, LastName: &newLast, FirstName: &first}); err != nil {
+	if _, err := f.svc.UpdateProfile(ctx, user, app.ProfileInput{EmployeeNum: &num, LastName: &newLast, FirstName: &first}); err != nil {
 		t.Fatal(err)
 	}
 	wrong, next := "not-the-password", "new-password-123"
@@ -883,8 +884,8 @@ func TestConcurrentChangesKeepEachOther(t *testing.T) {
 	f := newFixture(t)
 	admin := principaltest.User(1000, true)
 	email, num, first := "hanako@example.com", "A001", "花子"
-	created, err := f.svc.CreateUser(ctx, admin, domain.NewUserInput{
-		Email: &email, ProfileInput: domain.ProfileInput{EmployeeNum: &num, LastName: &first, FirstName: &first},
+	created, err := f.svc.CreateUser(ctx, admin, app.CreateUserInput{
+		Email: &email, ProfileInput: app.ProfileInput{EmployeeNum: &num, LastName: &first, FirstName: &first},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -904,7 +905,7 @@ func TestConcurrentChangesKeepEachOther(t *testing.T) {
 			}
 		})
 		wg.Go(func() {
-			if _, err := f.svc.UpdateProfile(ctx, user, domain.ProfileInput{EmployeeNum: &num, LastName: &last, FirstName: &first}); err != nil {
+			if _, err := f.svc.UpdateProfile(ctx, user, app.ProfileInput{EmployeeNum: &num, LastName: &last, FirstName: &first}); err != nil {
 				t.Error(err)
 			}
 		})
@@ -927,7 +928,7 @@ func TestUpdateProfileNeedsRegisteredProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	num, last, first := "A001", "山田", "太郎"
-	_, err = f.svc.UpdateProfile(ctx, principaltest.User(a.ID().Int64(), false), domain.ProfileInput{EmployeeNum: &num, LastName: &last, FirstName: &first})
+	_, err = f.svc.UpdateProfile(ctx, principaltest.User(a.ID().Int64(), false), app.ProfileInput{EmployeeNum: &num, LastName: &last, FirstName: &first})
 	if !errors.Is(err, app.ErrUserNotFound) {
 		t.Errorf("err = %v", err)
 	}
@@ -940,8 +941,8 @@ func TestUserChangesAreRefused(t *testing.T) {
 	admin := principaltest.User(1000, true)
 	newUser := func(email, num string) int64 {
 		last, first := "山田", "花子"
-		a, err := f.svc.CreateUser(ctx, admin, domain.NewUserInput{
-			Email: &email, ProfileInput: domain.ProfileInput{EmployeeNum: &num, LastName: &last, FirstName: &first},
+		a, err := f.svc.CreateUser(ctx, admin, app.CreateUserInput{
+			Email: &email, ProfileInput: app.ProfileInput{EmployeeNum: &num, LastName: &last, FirstName: &first},
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -1181,8 +1182,8 @@ func TestCreatedUserLinkHost(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
 	email, num, last, first := "new@example.com", "N001", "山田", "花子"
-	_, err := f.svc.CreateUser(ctx, principaltest.User(1, true), domain.NewUserInput{
-		Email: &email, ProfileInput: domain.ProfileInput{EmployeeNum: &num, LastName: &last, FirstName: &first},
+	_, err := f.svc.CreateUser(ctx, principaltest.User(1, true), app.CreateUserInput{
+		Email: &email, ProfileInput: app.ProfileInput{EmployeeNum: &num, LastName: &last, FirstName: &first},
 	})
 	if err != nil {
 		t.Fatal(err)

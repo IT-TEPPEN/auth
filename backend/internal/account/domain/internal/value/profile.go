@@ -9,37 +9,9 @@ type Profile struct {
 	organizationID *OrganizationID // nil if the user belongs to no organization
 }
 
-type ProfileInput struct {
-	EmployeeNum *string
-	LastName    *string
-	FirstName   *string
-	PhsNumber   *string // optional
-}
-
-// NewProfile reports all invalid fields in one ValidationError.
-func NewProfile(in ProfileInput) (*Profile, error) {
-	var v Violations
-	p := &Profile{}
-	required := func(field string, s *string, build func(string) error) {
-		raw, err := Required(s)
-		if err != nil {
-			v.Add(field, err)
-			return
-		}
-		v.Add(field, build(raw))
-	}
-	required("employee_num", in.EmployeeNum, func(s string) (err error) { p.employeeNum, err = NewEmployeeNum(s); return })
-	required("last_name", in.LastName, func(s string) (err error) { p.lastName, err = NewPersonName(s); return })
-	required("first_name", in.FirstName, func(s string) (err error) { p.firstName, err = NewPersonName(s); return })
-	if in.PhsNumber != nil {
-		phs, err := NewPhsNumber(*in.PhsNumber)
-		v.Add("phs_number", err)
-		p.phsNumber = &phs
-	}
-	if err := v.Err(); err != nil {
-		return nil, err
-	}
-	return p, nil
+// NewProfile belongs to no organization until one is assigned.
+func NewProfile(employeeNum EmployeeNum, lastName, firstName PersonName, phsNumber *PhsNumber) *Profile {
+	return &Profile{employeeNum: employeeNum, lastName: lastName, firstName: firstName, phsNumber: phsNumber}
 }
 
 // RestoreProfile skips validation; only this context's domain and infra may call it (checked by archtest).
