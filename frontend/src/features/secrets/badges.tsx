@@ -12,6 +12,18 @@ export function F_Secrets_StatusBadge(props: { secret: TSecret }) {
   return <span className={`${badge} bg-amber-100 text-amber-800`}>停止中</span>;
 }
 
+// Only an item that needs a new secret soon, or now, is marked.
+export function F_Secrets_ExpiryBadge(props: { secret: TSecret }) {
+  switch (props.secret.expiry) {
+    case "expiring":
+      return <span className={`${badge} bg-amber-100 text-amber-800`}>期限が近い</span>;
+    case "expired":
+      return <span className={`${badge} bg-red-100 text-red-800`}>期限切れ</span>;
+    default:
+      return <></>;
+  }
+}
+
 export function F_Secrets_Tags(props: { tags: string[] }) {
   return (
     <>

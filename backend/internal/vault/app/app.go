@@ -69,6 +69,11 @@ type (
 	GroupPort         = port.GroupPort
 	GroupRole         = port.GroupRole
 	SSHKeyCheckerPort = port.SSHKeyCheckerPort
+	ExpiryNoticePort  = port.ExpiryNoticePort
+
+	GetExpiryNoticeUsecase = usecase.GetExpiryNoticeUsecase
+	GetExpiryNoticeDeps    = usecase.GetExpiryNoticeDeps
+	GetExpiryNoticeOutput  = usecase.GetExpiryNoticeOutput
 )
 
 const (
@@ -97,6 +102,10 @@ func NewRegisterItemUsecase(deps RegisterItemDeps) *RegisterItemUsecase {
 
 func NewListItemsUsecase(deps ListItemsDeps) *ListItemsUsecase {
 	return usecase.NewListItemsUsecase(deps)
+}
+
+func NewGetExpiryNoticeUsecase(deps GetExpiryNoticeDeps) *GetExpiryNoticeUsecase {
+	return usecase.NewGetExpiryNoticeUsecase(deps)
 }
 
 func NewListItemKindsUsecase() *ListItemKindsUsecase { return usecase.NewListItemKindsUsecase() }
