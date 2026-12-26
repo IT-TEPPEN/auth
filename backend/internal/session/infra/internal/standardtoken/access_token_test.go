@@ -133,13 +133,13 @@ func TestStandardAccessTokenRoundTrip(t *testing.T) {
 	}
 }
 
-// A client acting for itself (client_credentials) has sub == client_id and no scope claim when it has no scopes.
-func TestStandardAccessTokenForAClient(t *testing.T) {
+// Without scopes there is no scope claim.
+func TestStandardAccessTokenForASystemUser(t *testing.T) {
 	f := newFixture(t)
-	client := must(domain.NewClientID("batch-job"))
+	systemUser := must(domain.SystemUserSubject("sysuser-abcd1234"))
 	tok, err := domain.NewStandardAccessToken(domain.StandardAccessTokenInput{
-		Subject:  must(domain.ClientSubject(client)),
-		Client:   client,
+		Subject:  systemUser,
+		Client:   must(domain.NewClientID("app-a")),
 		Audience: testAudience,
 		ID:       must(domain.NewTokenID("jti-2")),
 		IssuedAt: f.now,
@@ -156,7 +156,7 @@ func TestStandardAccessTokenForAClient(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if id, ok := got.Subject().ClientID(); !ok || id != client || !got.Scopes().IsEmpty() {
+	if got != tok || got.Subject() != systemUser || !got.Scopes().IsEmpty() {
 		t.Errorf("verified = %+v", got)
 	}
 }

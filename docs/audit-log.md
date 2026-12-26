@@ -70,6 +70,13 @@
 | `system_users:remove_manager` | システムユーザーの管理者を外す（ADR-013）。ユーザーを削除して、管理者から外したときも残す（actor はユーザーを削除した管理者） | 管理者かシステムユーザーの管理者 | | `account_id`（外したユーザー） |
 | `system_users:delete` | システムユーザーの削除（論理削除）。ユーザーを強制で削除して、一緒に削除したときも残す | 管理者かシステムユーザーの管理者（強制のときは、ユーザーを削除した管理者） | | `name` |
 
+## システムユーザーのトークン（`system_user_tokens:`）
+
+| 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
+| --- | --- | --- | --- | --- |
+| `system_user_tokens:issue` | アプリが、システムユーザーのトークンを取った（`POST /oauth2/token`。ADR-026 の 8）。`target` は `system_users/<sysuser-…>` | そのシステムユーザー | | `jti`・`client_id`（アプリ）・`sub`・`aud`・`scope` |
+| 同上（`denied`） | アプリの署名は正しいが、断った。アプリが承認されていないときと、署名を確かめられないときは、どのアプリか分からないので残さない（リクエストログに出る） | `anonymous`（アプリが挙げたシステムユーザーが、そのアプリのものとは限らないため） | `not_allowed` | `client_id`・`sub`・`aud`・`scope`（形が正しくないものは空）・`refused`（断ったところ。`sub`・`resource`・`scope`） |
+
 ## 署名の鍵（`signing_keys:`）
 
 | 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
@@ -157,6 +164,7 @@
 
 権限がなく 403 で断った操作は、上の操作の名前で、`result` を `denied`、`reason` を `not_allowed` にして残す。
 
+- 例外は `system_user_tokens:issue`。答えは 400（RFC 6749 の 5.2）で、ユースケースが自分で記録する。
 - 記録するのは、エラーを HTTP に変換する共通の処理（`platform/httpx` の `WriteError`）。ユースケースは、権限がないエラーを `audit.Deny` で包んで返すだけで、自分では記録しない。
 - `target` は、断った時点で分かっているもの（リクエストの ID）。まだない対象（作成）は空。システムユーザーの作成では、`details` に `app_id` を入れる。組織への割り当てでは、`details` に `organization_id` を入れる。グループのメンバー・管理者の出し入れと、アプリの持ち主の出し入れでは、`details` に `account_id` を、グループのシステムユーザーの出し入れでは `system_user_id` を入れる。API の作成では、`details` に `app_id` を入れる。
 - 断った時点で、対象があるかどうかは確かめていない（存在しない ID でも、権限がなければ断って残す）。

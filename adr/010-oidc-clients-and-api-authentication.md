@@ -182,7 +182,7 @@ SSO の設定・システムユーザー・API を誰が登録・承認するか
 | UserInfo | `GET /oauth2/userinfo` |
 | End Session | `GET /oauth2/logout` |
 
-- 作っている間は `OIDC_ENABLED`（既定 `false`）で止める。JWKS だけはスイッチに関係なく返す。A・E の標準形式のトークンも、これで確かめるため。
+- 作っている間は `OIDC_ENABLED`（既定 `false`）で止める。JWKS と `POST /oauth2/token` は、スイッチに関係なく出す。A のシステムユーザーのトークンは、ここで取り、JWKS で確かめるため。止めている間の `/oauth2/token` は、認可コードなどの OIDC の `grant_type` を断る。
 
 ### 5. 実装
 

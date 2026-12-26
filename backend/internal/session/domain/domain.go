@@ -145,11 +145,9 @@ func ParseScopeSet(claim string) (ScopeSet, error) { return value.ParseScopeSet(
 
 func UserSubject(id AccountID) (TokenSubject, error) { return value.UserSubject(id) }
 
-func ClientSubject(id ClientID) (TokenSubject, error) { return value.ClientSubject(id) }
+func SystemUserSubject(id string) (TokenSubject, error) { return value.SystemUserSubject(id) }
 
-func ParseTokenSubject(sub string, client ClientID) (TokenSubject, error) {
-	return value.ParseTokenSubject(sub, client)
-}
+func ParseTokenSubject(sub string) (TokenSubject, error) { return value.ParseTokenSubject(sub) }
 
 func NewTokenID(s string) (TokenID, error) { return value.NewTokenID(s) }
 

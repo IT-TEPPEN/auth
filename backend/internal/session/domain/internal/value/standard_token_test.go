@@ -61,23 +61,6 @@ func TestNewStandardAccessToken(t *testing.T) {
 	}
 }
 
-func TestNewStandardAccessTokenForAClient(t *testing.T) {
-	p := newTokenParts(t)
-	self, _ := ClientSubject(p.client)
-	in := p.input(time.Now())
-	in.Subject = self
-	if _, err := NewStandardAccessToken(in); err != nil {
-		t.Errorf("client as its own subject: %v", err)
-	}
-	// Another client as the subject would be read back as a user: refused.
-	other, _ := NewClientID("app-b")
-	otherSubject, _ := ClientSubject(other)
-	in.Subject = otherSubject
-	if _, err := NewStandardAccessToken(in); !errors.Is(err, ErrInvalidStandardAccessToken) {
-		t.Errorf("another client as the subject: err = %v", err)
-	}
-}
-
 func TestNewStandardAccessTokenRequires(t *testing.T) {
 	p := newTokenParts(t)
 	for name, change := range map[string]func(*StandardAccessTokenInput){

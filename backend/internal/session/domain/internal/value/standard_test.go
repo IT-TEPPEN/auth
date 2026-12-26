@@ -105,33 +105,31 @@ func TestScopeSet(t *testing.T) {
 }
 
 func TestTokenSubject(t *testing.T) {
-	client, _ := NewClientID("sysuser-abc")
 	account, _ := NewAccountID(123)
 
 	user, err := UserSubject(account)
-	if err != nil || !user.IsUser() || user.IsClient() || user.String() != "123" {
+	if err != nil || !user.IsUser() || user.IsSystemUser() || user.String() != "123" {
 		t.Errorf("user = %+v, err = %v", user, err)
 	}
 	if id, ok := user.AccountID(); !ok || id != account {
 		t.Error("AccountID")
 	}
-	if _, ok := user.ClientID(); ok {
-		t.Error("a user subject has a client ID")
-	}
 
-	self, err := ClientSubject(client)
-	if err != nil || !self.IsClient() || self.IsUser() || self.String() != "sysuser-abc" {
-		t.Errorf("client = %+v, err = %v", self, err)
+	systemUser, err := SystemUserSubject("sysuser-abcD1234")
+	if err != nil || !systemUser.IsSystemUser() || systemUser.IsUser() || systemUser.String() != "sysuser-abcD1234" {
+		t.Errorf("system user = %+v, err = %v", systemUser, err)
 	}
-	if _, ok := self.AccountID(); ok {
-		t.Error("a client subject has an account ID")
+	if _, ok := systemUser.AccountID(); ok {
+		t.Error("a system user has an account ID")
 	}
 
 	if _, err := UserSubject(AccountID{}); !errors.Is(err, ErrInvalidTokenSubject) {
 		t.Errorf("zero account: err = %v", err)
 	}
-	if _, err := ClientSubject(ClientID{}); !errors.Is(err, ErrInvalidTokenSubject) {
-		t.Errorf("zero client: err = %v", err)
+	for _, id := range []string{"", "123", "app-abcd1234", "sysuser-", "sysuser-a_b", "sysuser-a\n", "sysuser-" + strings.Repeat("a", 57)} {
+		if _, err := SystemUserSubject(id); !errors.Is(err, ErrInvalidTokenSubject) {
+			t.Errorf("%q as a system user: err = %v", id, err)
+		}
 	}
 	if !(TokenSubject{}).IsZero() || (TokenSubject{}).String() != "" {
 		t.Error("zero value")
@@ -139,17 +137,15 @@ func TestTokenSubject(t *testing.T) {
 }
 
 func TestParseTokenSubject(t *testing.T) {
-	client, _ := NewClientID("app-a")
-	// sub equal to client_id: the client itself (client_credentials).
-	if s, err := ParseTokenSubject("app-a", client); err != nil || !s.IsClient() {
-		t.Errorf("client: %+v, %v", s, err)
+	if s, err := ParseTokenSubject("sysuser-abcd1234"); err != nil || !s.IsSystemUser() {
+		t.Errorf("system user: %+v, %v", s, err)
 	}
-	if s, err := ParseTokenSubject("123", client); err != nil || !s.IsUser() || s.String() != "123" {
+	if s, err := ParseTokenSubject("123"); err != nil || !s.IsUser() || s.String() != "123" {
 		t.Errorf("user: %+v, %v", s, err)
 	}
 	// A user ID must be canonical decimal, so that one user has one sub.
-	for _, sub := range []string{"", "0", "-1", "0123", "+123", "12a", "sysuser-abc"} {
-		if _, err := ParseTokenSubject(sub, client); !errors.Is(err, ErrInvalidTokenSubject) {
+	for _, sub := range []string{"", "0", "-1", "0123", "+123", "12a", "app-abcd1234"} {
+		if _, err := ParseTokenSubject(sub); !errors.Is(err, ErrInvalidTokenSubject) {
 			t.Errorf("%q: err = %v", sub, err)
 		}
 	}

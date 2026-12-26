@@ -170,6 +170,48 @@ func TestAssertionsThatDoNotHold(t *testing.T) {
 	}
 }
 
+// An assertion that asks for a token names whom it asks for; one that proves the app names the app.
+// Neither passes for the other at the endpoint it is addressed to.
+func TestAssertionsThatAskForAToken(t *testing.T) {
+	ctx := context.Background()
+	ec := ecSigner(t)
+	key, err := assertions().KeyOf(ctx, ec.sign(t, claims(), true), app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	with := func(aud, iss string) string {
+		c := claims()
+		c["iss"], c["sub"], c["aud"] = iss, "sysuser-abcd1234", aud
+		return ec.sign(t, c, false)
+	}
+	for _, aud := range []string{"https://auth.example", "https://auth.example/oauth2/token"} {
+		asking := with(aud, app.String())
+		if claimed, err := assertions().UncheckedAppOf(ctx, asking); err != nil || claimed != app {
+			t.Errorf("%s: app = %s, %v", aud, claimed, err)
+		}
+		if subject, err := assertions().SubjectOf(ctx, asking, app, key); err != nil || subject != "sysuser-abcd1234" {
+			t.Errorf("%s: subject = %q, %v", aud, subject, err)
+		}
+		if err := assertions().Check(ctx, asking, app, key); !errors.Is(err, clientapp.ErrInvalidClientAssertion) {
+			t.Errorf("%s: proves the app: %v", aud, err)
+		}
+	}
+	for name, assertion := range map[string]string{
+		"for another endpoint": ec.sign(t, claims(), false),
+		"from another app":     with("https://auth.example", "app-other123"),
+		"by another key":       ecSigner(t).sign(t, jwt.MapClaims{"iss": app.String(), "sub": "sysuser-abcd1234", "aud": "https://auth.example", "exp": now.Add(time.Minute).Unix()}, true),
+	} {
+		if subject, err := assertions().SubjectOf(ctx, assertion, app, key); !errors.Is(err, clientapp.ErrInvalidClientAssertion) || subject != "" {
+			t.Errorf("%s: subject = %q, %v", name, subject, err)
+		}
+	}
+	for _, assertion := range []string{"", "x", "a.b.c", ec.sign(t, jwt.MapClaims{"iss": "123"}, false)} {
+		if _, err := assertions().UncheckedAppOf(ctx, assertion); !errors.Is(err, clientapp.ErrInvalidClientAssertion) {
+			t.Errorf("%q: %v", assertion, err)
+		}
+	}
+}
+
 func unsigned(t *testing.T) string {
 	token := jwt.NewWithClaims(jwt.SigningMethodNone, claims())
 	token.Header["jwk"] = ecSigner(t).jwk

@@ -14,7 +14,14 @@ var (
 	ErrInvalidRefreshToken    = errors.New("リフレッシュトークンが正しくありません")
 	ErrRefreshSessionNotFound = domain.ErrRefreshSessionNotFound
 	// ErrNotInitialized: tokens for other applications need a registered profile.
-	ErrNotInitialized    = errors.New("ユーザー情報が登録されていません")
+	ErrNotInitialized = errors.New("ユーザー情報が登録されていません")
+	// ErrInvalidAssertion: no approved app signed the assertion with its key.
+	ErrInvalidAssertion = errors.New("assertion を確かめられません")
+	// ErrSystemUserNotUsable: it is not the app's, or it is deactivated or deleted.
+	ErrSystemUserNotUsable = errors.New("このシステムユーザーのトークンは取れません")
+	ErrUnknownResource     = errors.New("resource の API がありません")
+	// ErrScopeNotAssigned: the system user does not have the scope, or the app may not use it now.
+	ErrScopeNotAssigned  = errors.New("システムユーザーが使えないスコープです")
 	ErrNotAllowedListAll = errors.New("すべてのリフレッシュセッションを見る権限がありません")
 	// ErrNotAllowedListSigningKeys: the signing keys are listed to administrators only.
 	ErrNotAllowedListSigningKeys   = errors.New("署名の鍵の一覧を見る権限がありません")

@@ -19,6 +19,12 @@ type (
 	SubjectReaderPort            = port.SubjectReaderPort
 	SessionRow                   = port.SessionRow
 	SessionListingPort           = port.SessionListingPort
+	AuditLogPort                 = port.AuditLogPort
+	TokenAssertionPort           = port.TokenAssertionPort
+	TokenAssertion               = port.TokenAssertion
+	APIPort                      = port.APIPort
+	SystemUserPort               = port.SystemUserPort
+	SystemUser                   = port.SystemUser
 )
 
 // Use cases of the tokens and refresh sessions
@@ -117,6 +123,19 @@ func NewRemoveMySessionUsecase(deps RemoveMySessionDeps) *RemoveMySessionUsecase
 	return usecase.NewRemoveMySessionUsecase(deps)
 }
 
+// Use cases of the standard-format tokens
+
+type (
+	IssueSystemUserTokenUsecase = usecase.IssueSystemUserTokenUsecase
+	IssueSystemUserTokenDeps    = usecase.IssueSystemUserTokenDeps
+	IssueSystemUserTokenInput   = usecase.IssueSystemUserTokenInput
+	IssueSystemUserTokenOutput  = usecase.IssueSystemUserTokenOutput
+)
+
+func NewIssueSystemUserTokenUsecase(deps IssueSystemUserTokenDeps) *IssueSystemUserTokenUsecase {
+	return usecase.NewIssueSystemUserTokenUsecase(deps)
+}
+
 // Use cases of the signing keys: one type each (ADR-007).
 
 type (
@@ -172,6 +191,10 @@ var (
 	ErrInvalidRefreshToken    = usecase.ErrInvalidRefreshToken
 	ErrRefreshSessionNotFound = usecase.ErrRefreshSessionNotFound
 	ErrNotInitialized         = usecase.ErrNotInitialized
+	ErrInvalidAssertion       = usecase.ErrInvalidAssertion
+	ErrSystemUserNotUsable    = usecase.ErrSystemUserNotUsable
+	ErrUnknownResource        = usecase.ErrUnknownResource
+	ErrScopeNotAssigned       = usecase.ErrScopeNotAssigned
 	ErrNotAllowedListAll      = usecase.ErrNotAllowedListAll
 
 	ErrNotAllowedListSigningKeys   = usecase.ErrNotAllowedListSigningKeys

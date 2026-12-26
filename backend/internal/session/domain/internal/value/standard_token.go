@@ -34,11 +34,6 @@ func NewStandardAccessToken(in StandardAccessTokenInput) (StandardAccessToken, e
 		in.IssuedAt.IsZero() || in.Lifetime.IsZero() {
 		return StandardAccessToken{}, ErrInvalidStandardAccessToken
 	}
-	// For client_credentials the client is its own subject (RFC 9068 §2.2); a token naming one
-	// client as the subject and another as client_id would be read back as a user.
-	if c, ok := in.Subject.ClientID(); ok && c != in.Client {
-		return StandardAccessToken{}, ErrInvalidStandardAccessToken
-	}
 	issuedAt := in.IssuedAt.Truncate(time.Second).UTC()
 	return StandardAccessToken{
 		subject: in.Subject, client: in.Client, audience: in.Audience, scopes: in.Scopes, id: in.ID,

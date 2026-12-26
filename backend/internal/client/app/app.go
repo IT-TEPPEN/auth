@@ -55,6 +55,16 @@ type (
 	FindAppInput   = usecase.FindAppInput
 	FindAppOutput  = usecase.FindAppOutput
 
+	CheckTokenAssertionUsecase = usecase.CheckTokenAssertionUsecase
+	CheckTokenAssertionDeps    = usecase.CheckTokenAssertionDeps
+	CheckTokenAssertionInput   = usecase.CheckTokenAssertionInput
+	CheckTokenAssertionOutput  = usecase.CheckTokenAssertionOutput
+
+	FindAPIUsecase = usecase.FindAPIUsecase
+	FindAPIDeps    = usecase.FindAPIDeps
+	FindAPIInput   = usecase.FindAPIInput
+	FindAPIOutput  = usecase.FindAPIOutput
+
 	ListSystemUserScopesUsecase = usecase.ListSystemUserScopesUsecase
 	ListSystemUserScopesDeps    = usecase.ListSystemUserScopesDeps
 	ListSystemUserScopesInput   = usecase.ListSystemUserScopesInput
@@ -171,6 +181,7 @@ type (
 	WithdrawApprovalInput   = usecase.WithdrawApprovalInput
 
 	ClientAssertionPort = port.ClientAssertionPort
+	TokenAssertionPort  = port.TokenAssertionPort
 )
 
 var (
@@ -272,6 +283,14 @@ func NewListAppsUsecase(d ListAppsDeps) *ListAppsUsecase { return usecase.NewLis
 func NewGetAppUsecase(d GetAppDeps) *GetAppUsecase { return usecase.NewGetAppUsecase(d) }
 
 func NewFindAppUsecase(d FindAppDeps) *FindAppUsecase { return usecase.NewFindAppUsecase(d) }
+
+func NewCheckTokenAssertionUsecase(d CheckTokenAssertionDeps) *CheckTokenAssertionUsecase {
+	return usecase.NewCheckTokenAssertionUsecase(d)
+}
+
+func NewFindAPIUsecase(d FindAPIDeps) *FindAPIUsecase {
+	return usecase.NewFindAPIUsecase(d)
+}
 
 func NewListSystemUserScopesUsecase(d ListSystemUserScopesDeps) *ListSystemUserScopesUsecase {
 	return usecase.NewListSystemUserScopesUsecase(d)
