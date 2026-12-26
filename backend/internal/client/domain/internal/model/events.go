@@ -1,6 +1,10 @@
 package model
 
-import "github.com/IT-TEPPEN/auth/internal/client/domain/internal/value"
+import (
+	"time"
+
+	"github.com/IT-TEPPEN/auth/internal/client/domain/internal/value"
+)
 
 // Event is a change to an API, an app, a grant or SSO settings. A change that leaves everything as it was makes no event.
 type Event interface{ clientEvent() }
@@ -154,14 +158,44 @@ type SSOSettingsCreated struct {
 }
 
 // SSOSettingsChanged: an owner of the app, or an administrator, changed its SSO settings. Fields
-// that did not change are the same before and after.
+// that did not change are the same before and after. Making the app public removed its
+// client_secrets.
 type SSOSettingsChanged struct {
 	By                                                        value.AccountID
 	App                                                       value.AppID
 	ClientTypeBefore, ClientTypeAfter                         value.ClientType
 	RedirectURIsBefore, RedirectURIsAfter                     []value.RedirectURI
 	PostLogoutRedirectURIsBefore, PostLogoutRedirectURIsAfter []value.RedirectURI
+	ClientSecretsRemoved                                      []value.ClientSecretID
 }
 
-func (SSOSettingsCreated) clientEvent() {}
-func (SSOSettingsChanged) clientEvent() {}
+// ClientSecretIssued, ClientSecretActiveSet and ClientSecretRemoved: an owner of the app, or an
+// administrator, changed its client_secrets. They carry no value or hash.
+type ClientSecretIssued struct {
+	By           value.AccountID
+	App          value.AppID
+	ClientSecret value.ClientSecretID
+	Name         value.ClientSecretName
+	ExpiresAt    time.Time
+}
+
+type ClientSecretActiveSet struct {
+	By           value.AccountID
+	App          value.AppID
+	ClientSecret value.ClientSecretID
+	Name         value.ClientSecretName
+	Active       bool
+}
+
+type ClientSecretRemoved struct {
+	By           value.AccountID
+	App          value.AppID
+	ClientSecret value.ClientSecretID
+	Name         value.ClientSecretName
+}
+
+func (SSOSettingsCreated) clientEvent()    {}
+func (SSOSettingsChanged) clientEvent()    {}
+func (ClientSecretIssued) clientEvent()    {}
+func (ClientSecretActiveSet) clientEvent() {}
+func (ClientSecretRemoved) clientEvent()   {}
