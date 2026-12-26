@@ -343,6 +343,12 @@ export class MockApi {
     // The people of the groups it is shared with read it too, expired shares included (ADR-016 §7).
     const readsSecret = (s: Secret) => inGroup(s.group_id, "members") || s.shares.some((x) => inGroup(x.group_id, "members"));
     const expired = (at: unknown) => at != null && new Date(String(at)) <= new Date();
+    // As the API answers an item: with the state of its expiry, 30 days being near (ADR-016 §9).
+    const secretBody = (s: Secret) => {
+      const left = s.expires_at === null ? null : new Date(s.expires_at).getTime() - Date.now();
+      const expiry = left === null ? "none" : left <= 0 ? "expired" : left < 30 * 24 * 60 * 60 * 1000 ? "expiring" : "valid";
+      return { ...s, expiry };
+    };
     const notAllowedToReplace = problem(403, "USE008", "この秘密を差し替える権限がありません。持ち主のグループのメンバーだけが差し替えられます。");
     const notAllowedToChange = problem(403, "USE009", "この秘密の項目を変える権限がありません。持ち主のグループの管理者だけが、使い方の変更・停止・再開・削除をできます。");
     // A change answers with the item after it; allowed tells who may make it.
@@ -354,7 +360,7 @@ export class MockApi {
       const refused = change(draft);
       if (refused) return refused;
       Object.assign(s, draft);
-      return ok(s);
+      return ok(secretBody(s));
     };
     const byMembers = (s: Secret) => inGroup(s.group_id, "members");
     const byManagers = (s: Secret) => inGroup(s.group_id, "managers");
@@ -868,13 +874,13 @@ export class MockApi {
       ["GET", /^\/api\/v3\/secrets$/, secrets(({ query }) => {
         const groupId = query.get("group_id") ?? "";
         const usableIn = (s: Secret, g: string) => s.group_id === g || s.shares.some((x) => x.group_id === g);
-        return ok({ items: fx.secrets.items.filter((s) => (groupId ? usableIn(s, groupId) && inGroup(groupId, "members") : readsSecret(s))) });
+        return ok({ items: fx.secrets.items.filter((s) => (groupId ? usableIn(s, groupId) && inGroup(groupId, "members") : readsSecret(s))).map(secretBody) });
       })],
       ["GET", /^\/api\/v3\/secrets\/([^/]+)$/, secrets(({ params: [id] }) => {
         const s = fx.secrets.items.find((x) => x.id === id);
         if (!s) return problem(404, "USE001", "指定された秘密の項目はありません。");
         if (!readsSecret(s)) return problem(403, "USE002", "この秘密の項目を見る権限がありません。");
-        return ok(s);
+        return ok(secretBody(s));
       })],
       ["POST", /^\/api\/v3\/secrets$/, secrets(({ body }) => {
         const bad = secretInputErrors(body);
@@ -892,7 +898,7 @@ export class MockApi {
           tags: (body.tags ?? []) as string[], usage: String(body.usage), attributes: keptAttributes(String(body.kind), (body.attributes ?? {}) as Record<string, string>),
           status: "active", version: 1, expires_at: (body.expires_at ?? null) as string | null, shares: [], created_at: now(), updated_at: now() };
         fx.secrets.items.push(s);
-        return { ...ok(s, 201), headers: { Location: `/api/v3/secrets/${s.id}` } };
+        return { ...ok(secretBody(s), 201), headers: { Location: `/api/v3/secrets/${s.id}` } };
       })],
       ["POST", /^\/api\/v3\/secrets\/([^/]+)\/versions$/, secrets(({ params: [id], body }) =>
         inputProblem(fieldsErrors("secrets", (body.secrets ?? {}) as Json, true)) ??

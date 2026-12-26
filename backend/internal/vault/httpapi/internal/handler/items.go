@@ -16,8 +16,10 @@ import (
 type ItemsUsecases struct {
 	ListItemsUsecase     *app.ListItemsUsecase
 	ListItemKindsUsecase *app.ListItemKindsUsecase
-	GetItemUsecase       *app.GetItemUsecase
-	RegisterItemUsecase  *app.RegisterItemUsecase
+	// GetExpiryNoticeUsecase tells, in every answer with items, whether each is expiring.
+	GetExpiryNoticeUsecase *app.GetExpiryNoticeUsecase
+	GetItemUsecase         *app.GetItemUsecase
+	RegisterItemUsecase    *app.RegisterItemUsecase
 
 	ReplaceSecretUsecase *app.ReplaceSecretUsecase
 	ChangeItemUsecase    *app.ChangeItemUsecase
@@ -93,12 +95,12 @@ func (h *ItemsHandler) shareItem(c *gin.Context) {
 		return
 	}
 	output, err := h.usecases.ShareItemUsecase.Run(c, in)
-	respond(c, output.Item, err)
+	h.respond(c, output.Item, err)
 }
 
 func (h *ItemsHandler) unshareItem(c *gin.Context) {
 	output, err := h.usecases.UnshareItemUsecase.Run(c, app.UnshareItemInput{Actor: httpx.PrincipalOf(c), ItemID: c.Param("id"), GroupID: c.Param("group_id")})
-	respond(c, output.Item, err)
+	h.respond(c, output.Item, err)
 }
 
 func (h *ItemsHandler) replaceSecret(c *gin.Context) {
@@ -111,7 +113,7 @@ func (h *ItemsHandler) replaceSecret(c *gin.Context) {
 		return
 	}
 	output, err := h.usecases.ReplaceSecretUsecase.Run(c, in)
-	respond(c, output.Item, err)
+	h.respond(c, output.Item, err)
 }
 
 func (h *ItemsHandler) changeItem(c *gin.Context) {
@@ -124,13 +126,13 @@ func (h *ItemsHandler) changeItem(c *gin.Context) {
 		return
 	}
 	output, err := h.usecases.ChangeItemUsecase.Run(c, in)
-	respond(c, output.Item, err)
+	h.respond(c, output.Item, err)
 }
 
 func (h *ItemsHandler) setItemActive(active bool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		output, err := h.usecases.SetItemActiveUsecase.Run(c, app.SetItemActiveInput{Actor: httpx.PrincipalOf(c), ItemID: c.Param("id"), Active: active})
-		respond(c, output.Item, err)
+		h.respond(c, output.Item, err)
 	}
 }
 
@@ -143,12 +145,30 @@ func (h *ItemsHandler) deleteItem(c *gin.Context) {
 }
 
 // respond answers a change with the item after it.
-func respond(c *gin.Context, item *domain.Item, err error) {
+func (h *ItemsHandler) respond(c *gin.Context, item *domain.Item, err error) {
 	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, itemBody(item))
+	if bodies, ok := h.itemBodies(c, item); ok {
+		c.JSON(http.StatusOK, bodies[0])
+	}
+}
+
+// itemBodies shows the items with whether each is expiring now; it answers the error itself if the
+// notice cannot be read.
+func (h *ItemsHandler) itemBodies(c *gin.Context, items ...*domain.Item) ([]gin.H, bool) {
+	output, err := h.usecases.GetExpiryNoticeUsecase.Run(c)
+	if err != nil {
+		errmap.Write(c, err)
+		return nil, false
+	}
+	now := time.Now()
+	bodies := make([]gin.H, len(items))
+	for i, item := range items {
+		bodies[i] = itemBody(item, output.Notice.StateOf(item.ExpiresAt(), now))
+	}
+	return bodies, true
 }
 
 func (h *ItemsHandler) listItems(c *gin.Context) {
@@ -157,11 +177,9 @@ func (h *ItemsHandler) listItems(c *gin.Context) {
 		errmap.Write(c, err)
 		return
 	}
-	items := make([]gin.H, len(output.Items))
-	for i, item := range output.Items {
-		items[i] = itemBody(item)
+	if items, ok := h.itemBodies(c, output.Items...); ok {
+		c.JSON(http.StatusOK, gin.H{"items": items})
 	}
-	c.JSON(http.StatusOK, gin.H{"items": items})
 }
 
 func (h *ItemsHandler) getItem(c *gin.Context) {
@@ -170,7 +188,9 @@ func (h *ItemsHandler) getItem(c *gin.Context) {
 		errmap.Write(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, itemBody(output.Item))
+	if bodies, ok := h.itemBodies(c, output.Item); ok {
+		c.JSON(http.StatusOK, bodies[0])
+	}
 }
 
 func (h *ItemsHandler) registerItem(c *gin.Context) {
@@ -191,12 +211,14 @@ func (h *ItemsHandler) registerItem(c *gin.Context) {
 		errmap.Write(c, err)
 		return
 	}
-	c.Header("Location", httpx.V3Prefix+"/secrets/"+output.Item.ID().String())
-	c.JSON(http.StatusCreated, itemBody(output.Item))
+	if bodies, ok := h.itemBodies(c, output.Item); ok {
+		c.Header("Location", httpx.V3Prefix+"/secrets/"+output.Item.ID().String())
+		c.JSON(http.StatusCreated, bodies[0])
+	}
 }
 
 // itemBody shows everything but the secret: the names of its fields are not shown either.
-func itemBody(item *domain.Item) gin.H {
+func itemBody(item *domain.Item, expiry domain.ExpiryState) gin.H {
 	return gin.H{
 		"id":         item.ID().String(),
 		"group_id":   item.GroupID().String(),
@@ -208,6 +230,7 @@ func itemBody(item *domain.Item) gin.H {
 		"status":     item.Status().String(),
 		"version":    item.Version(),
 		"expires_at": timestampOrNil(item.ExpiresAt()),
+		"expiry":     expiry.String(),
 		"shares":     sharesBody(item.Shares()),
 		"created_at": httpx.Timestamp(item.CreatedAt()),
 		"updated_at": httpx.Timestamp(item.UpdatedAt()),

@@ -1685,7 +1685,7 @@
       "Secret": {
         "type": "object",
         "description": "項目の決まりは ADR-016 の 2。秘密の値と、秘密の欄の名前は含まない",
-        "required": ["id", "group_id", "kind", "name", "tags", "usage", "attributes", "status", "version", "expires_at", "shares", "created_at", "updated_at"],
+        "required": ["id", "group_id", "kind", "name", "tags", "usage", "attributes", "status", "version", "expires_at", "expiry", "shares", "created_at", "updated_at"],
         "properties": {
           "id": {"type": "string"},
           "group_id": {"type": "string", "description": "持ち主のグループ"},
@@ -1697,6 +1697,7 @@
           "status": {"type": "string", "enum": ["active", "suspended"], "description": "suspended（停止）の項目は、取り出しをすべて断る"},
           "version": {"type": "integer", "description": "秘密の版。差し替えるたびに 1 増える"},
           "expires_at": {"type": ["string", "null"], "format": "date-time", "description": "今の版の秘密が使えなくなる日時。なければ null"},
+          "expiry": {"type": "string", "enum": ["none", "valid", "expiring", "expired"], "description": "答えたときの期限の状態（ADR-016 の 9）。none：期限なし。valid：期限はまだ先。expiring：期限が近い（今は 30 日を切った）。expired：期限が過ぎた"},
           "shares": {"type": "array", "items": {"$ref": "#/components/schemas/SecretShare"}, "description": "項目を共有したグループ。共有した順"},
           "created_at": {"type": "string", "format": "date-time"},
           "updated_at": {"type": "string", "format": "date-time"}

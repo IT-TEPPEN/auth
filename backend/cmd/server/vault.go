@@ -35,10 +35,11 @@ func newVaultUsecases(db *database.DB, envelope *kms.Envelope, auditLog vaultinf
 func newItemsHTTPUsecases(items *vaultinfra.PostgresItemRepository, groups vaultapp.GroupPort) vaulthttp.ItemsUsecases {
 	sshKeys := vaultinfra.NewCryptoSSHKeyChecker()
 	return vaulthttp.ItemsUsecases{
-		ListItemsUsecase:     vaultapp.NewListItemsUsecase(vaultapp.ListItemsDeps{ItemRepository: items, GroupPort: groups}),
-		ListItemKindsUsecase: vaultapp.NewListItemKindsUsecase(),
-		GetItemUsecase:       vaultapp.NewGetItemUsecase(vaultapp.GetItemDeps{ItemRepository: items, GroupPort: groups}),
-		RegisterItemUsecase:  vaultapp.NewRegisterItemUsecase(vaultapp.RegisterItemDeps{ItemRepository: items, GroupPort: groups, SSHKeyCheckerPort: sshKeys}),
+		ListItemsUsecase:       vaultapp.NewListItemsUsecase(vaultapp.ListItemsDeps{ItemRepository: items, GroupPort: groups}),
+		ListItemKindsUsecase:   vaultapp.NewListItemKindsUsecase(),
+		GetExpiryNoticeUsecase: vaultapp.NewGetExpiryNoticeUsecase(vaultapp.GetExpiryNoticeDeps{ExpiryNoticePort: vaultinfra.NewFixedExpiryNotice()}),
+		GetItemUsecase:         vaultapp.NewGetItemUsecase(vaultapp.GetItemDeps{ItemRepository: items, GroupPort: groups}),
+		RegisterItemUsecase:    vaultapp.NewRegisterItemUsecase(vaultapp.RegisterItemDeps{ItemRepository: items, GroupPort: groups, SSHKeyCheckerPort: sshKeys}),
 
 		ReplaceSecretUsecase: vaultapp.NewReplaceSecretUsecase(vaultapp.ReplaceSecretDeps{ItemRepository: items, GroupPort: groups, SSHKeyCheckerPort: sshKeys}),
 		ChangeItemUsecase:    vaultapp.NewChangeItemUsecase(vaultapp.ChangeItemDeps{ItemRepository: items, GroupPort: groups}),

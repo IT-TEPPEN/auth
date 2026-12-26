@@ -13,6 +13,8 @@ export type TSecret = {
   status: "active" | "suspended";
   version: number;
   expires_at: string | null;
+  // As the server tells it when it answers (ADR-016 §9): the screens do not know how near is near.
+  expiry: "none" | "valid" | "expiring" | "expired";
   // The groups it is shared with, oldest first (ADR-016 §7).
   shares: TSecretShare[];
   created_at: string;

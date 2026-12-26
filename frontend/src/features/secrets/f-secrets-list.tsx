@@ -1,5 +1,5 @@
 import { Link } from "react-router";
-import { F_Secrets_StatusBadge, F_Secrets_Tags, F_Secrets_UsageBadge } from "./badges";
+import { F_Secrets_ExpiryBadge, F_Secrets_StatusBadge, F_Secrets_Tags, F_Secrets_UsageBadge } from "./badges";
 import { useGroupNames } from "./group-names";
 import { secretPath } from "./paths";
 import { TSecret } from "./types";
@@ -27,6 +27,7 @@ export default function F_Secrets_List(props: {
                 <span className="truncate font-medium text-slate-900">{s.name}</span>
                 <F_Secrets_UsageBadge usage={s.usage} />
                 <F_Secrets_StatusBadge secret={s} />
+                <F_Secrets_ExpiryBadge secret={s} />
                 {group !== s.group_id ? (
                   <span className={`${note} bg-violet-100 text-violet-800`}>{groups.name(s.group_id)}から共有</span>
                 ) : (

@@ -21,6 +21,8 @@ type (
 	Usage        = value.Usage
 	Status       = value.Status
 	ItemKind     = value.ItemKind
+	ExpiryNotice = value.ExpiryNotice
+	ExpiryState  = value.ExpiryState
 	KindField    = value.KindField
 	FieldFormat  = value.FieldFormat
 	Attributes   = value.Attributes
@@ -57,6 +59,12 @@ var (
 	StatusActive               = value.StatusActive
 	StatusSuspended            = value.StatusSuspended
 	ItemKindGeneric            = value.ItemKindGeneric
+	DefaultExpiryNotice        = value.DefaultExpiryNotice
+	ExpiryNone                 = value.ExpiryNone
+	ExpiryValid                = value.ExpiryValid
+	ExpiryExpiring             = value.ExpiryExpiring
+	ExpiryExpired              = value.ExpiryExpired
+	ErrInvalidExpiryNotice     = value.ErrInvalidExpiryNotice
 	ItemKindPostgres           = value.ItemKindPostgres
 	ItemKindGitLabToken        = value.ItemKindGitLabToken
 	FieldFormatText            = value.FieldFormatText
@@ -89,6 +97,8 @@ func ParseStatus(s string) (Status, error) { return value.ParseStatus(s) }
 func ParseItemKind(s string) (ItemKind, error) { return value.ParseItemKind(s) }
 
 func ItemKinds() []ItemKind { return value.ItemKinds() }
+
+func NewExpiryNotice(days int) (ExpiryNotice, error) { return value.NewExpiryNotice(days) }
 
 func ValidateUsage(s string) (Usage, error) { return value.ValidateUsage(s) }
 

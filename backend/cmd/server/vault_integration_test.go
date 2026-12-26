@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 
@@ -258,6 +259,29 @@ func TestSSHItemsHaveKeysThatOpen(t *testing.T) {
 
 	expect(manager, "POST", "/api/v3/secrets/"+item.ID+"/versions", map[string]any{"secrets": map[string]string{"private_key": hostKey}}, nil,
 		http.StatusBadRequest, `"field":"secrets.private_key","code":"invalid_format"`)
+}
+
+// Each answer tells whether the item's secret is expiring: within 30 days, for now.
+func TestItemsTellWhetherTheyAreExpiring(t *testing.T) {
+	t.Setenv("SECRETS_ENABLED", "true")
+	t.Setenv("LOCAL_KMS_KEY", testLocalKey)
+	_, newClient, expect := startApp(t)
+	manager, _ := signedUp(newClient, "manager@example.com", "A001")
+
+	var group, item struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal(manager.ok("POST", "/api/v3/groups", map[string]any{"name": "決済チーム"}, nil), &group)
+	soon := time.Now().Add(10 * 24 * time.Hour).UTC().Format(time.RFC3339)
+	_ = json.Unmarshal(manager.ok("POST", "/api/v3/secrets", map[string]any{
+		"group_id": group.ID, "kind": "generic", "name": "API キー", "usage": "system", "secrets": map[string]string{"token": "x"}, "expires_at": soon,
+	}, nil), &item)
+	path := "/api/v3/secrets/" + item.ID
+	expect(manager, "GET", path, nil, nil, http.StatusOK, `"expiry":"expiring"`)
+	expect(manager, "GET", "/api/v3/secrets", nil, nil, http.StatusOK, `"expiry":"expiring"`)
+	later := time.Now().Add(90 * 24 * time.Hour).UTC().Format(time.RFC3339)
+	expect(manager, "POST", path+"/versions", map[string]any{"secrets": map[string]string{"token": "y"}, "expires_at": later}, nil, http.StatusOK, `"expiry":"valid"`)
+	expect(manager, "POST", path+"/versions", map[string]any{"secrets": map[string]string{"token": "z"}}, nil, http.StatusOK, `"expiry":"none"`)
 }
 
 // Forcing out a group's only manager suspends its items, in the same request; a group that owns items

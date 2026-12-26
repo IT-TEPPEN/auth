@@ -10,3 +10,6 @@ export const usages: { value: TSecretUsage; label: string; description: string }
 export const usageLabel = (usage: TSecretUsage) => usages.find((u) => u.value === usage)?.label ?? usage;
 
 export const displayTime = (at: string) => new Date(at).toLocaleString();
+
+// Whole days until at, counting a part of a day as a day.
+export const daysLeft = (at: string) => Math.ceil((new Date(at).getTime() - Date.now()) / (24 * 60 * 60 * 1000));
