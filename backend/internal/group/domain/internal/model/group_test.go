@@ -14,10 +14,7 @@ var now = time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
 
 func newTestGroup(t *testing.T, creator int64) *Group {
 	t.Helper()
-	values, err := value.ValidateGroup(value.GroupInput{Name: "決済チーム"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	values := value.GroupValues{Name: value.RestoreGroupName("決済チーム")}
 	by, _ := value.NewAccountID(creator)
 	g, err := NewGroup(value.RestoreGroupID("group-abcd1234"), values, by, now)
 	if err != nil {

@@ -13,20 +13,19 @@ import (
 // Value objects (internal/value)
 
 type (
-	GroupID          = value.GroupID
-	SystemUserID     = value.SystemUserID
-	AccountID        = value.AccountID
-	GroupName        = value.GroupName
-	Description      = value.Description
-	GroupInput       = value.GroupInput
-	GroupValues      = value.GroupValues
-	GroupChangeInput = value.GroupChangeInput
-	GroupChange      = value.GroupChange
+	GroupID      = value.GroupID
+	SystemUserID = value.SystemUserID
+	AccountID    = value.AccountID
+	GroupName    = value.GroupName
+	Description  = value.Description
+	GroupValues  = value.GroupValues
+	GroupChange  = value.GroupChange
 
 	Kind            = value.Kind
 	Violation       = value.Violation
 	FieldViolation  = value.FieldViolation
 	ValidationError = value.ValidationError
+	Violations      = value.Violations
 )
 
 const (
@@ -49,13 +48,9 @@ func NewAccountID(v int64) (AccountID, error) { return value.NewAccountID(v) }
 
 func NewSystemUserID(s string) (SystemUserID, error) { return value.NewSystemUserID(s) }
 
-// ValidateGroup returns a *ValidationError with every violation.
-func ValidateGroup(in GroupInput) (GroupValues, error) { return value.ValidateGroup(in) }
+func NewGroupName(s string) (GroupName, error) { return value.NewGroupName(s) }
 
-// ValidateGroupChange returns a *ValidationError with every violation.
-func ValidateGroupChange(in GroupChangeInput) (GroupChange, error) {
-	return value.ValidateGroupChange(in)
-}
+func NewDescription(s string) (Description, error) { return value.NewDescription(s) }
 
 // Restore... skip validation; only this context's domain and infra may call them (checked by archtest).
 

@@ -20,8 +20,9 @@ type CreateGroupDeps struct {
 }
 
 type CreateGroupInput struct {
-	Actor principal.Principal
-	Group domain.GroupInput
+	Actor       principal.Principal
+	Name        string
+	Description string
 }
 
 type CreateGroupOutput struct {
@@ -37,7 +38,7 @@ func NewCreateGroupUsecase(deps CreateGroupDeps) *CreateGroupUsecase {
 
 func (u *CreateGroupUsecase) Run(ctx context.Context, in CreateGroupInput) (_ CreateGroupOutput, err error) {
 	defer derrors.Wrap(&err, "group.CreateGroupUsecase.Run")
-	values, err := domain.ValidateGroup(in.Group)
+	values, err := validateGroup(in.Name, in.Description)
 	if err != nil {
 		return CreateGroupOutput{}, err
 	}
