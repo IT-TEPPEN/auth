@@ -39,6 +39,7 @@ import (
 	grouphttp "github.com/IT-TEPPEN/auth/internal/group/httpapi"
 	orghttp "github.com/IT-TEPPEN/auth/internal/organization/httpapi"
 	sessionapp "github.com/IT-TEPPEN/auth/internal/session/app"
+	sessiondomain "github.com/IT-TEPPEN/auth/internal/session/domain"
 	sessionhttp "github.com/IT-TEPPEN/auth/internal/session/httpapi"
 	sessioninfra "github.com/IT-TEPPEN/auth/internal/session/infra"
 	sitehttp "github.com/IT-TEPPEN/auth/internal/site/httpapi"
@@ -226,7 +227,8 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	}
 	signingKeys := sessioninfra.NewPostgresSigningKeyRepository(db, envelope, auditLog)
 	if envelope != nil {
-		keepSigningKeys(ctx, sessionapp.NewKeepSigningKeysUsecase(sessionapp.KeepSigningKeysDeps{SigningKeyRepository: signingKeys}), keepSigningKeysInterval)
+		keepSigningKeys(ctx, sessionapp.NewKeepSigningKeysUsecase(sessionapp.KeepSigningKeysDeps{SigningKeyRepository: signingKeys}),
+			sessioninfra.NewSigningKeyCache(signingKeys, sessiondomain.StandardAccessTokenKeys, nil), keepSigningKeysInterval)
 	}
 	signingKeysHTTPUsecases := sessionhttp.SigningKeysUsecases{
 		ListSigningKeysUsecase:   sessionapp.NewListSigningKeysUsecase(sessionapp.ListSigningKeysDeps{SigningKeyRepository: signingKeys}),

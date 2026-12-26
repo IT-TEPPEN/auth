@@ -45,14 +45,22 @@ func masterKeyEnvelope(ctx context.Context, cfg config.KMSConfig) (*kms.Envelope
 	return kms.NewEnvelope(keys)
 }
 
-// keepSigningKeys runs the use case now and then every interval until ctx ends.
+type reloadable interface {
+	Reload(ctx context.Context) error
+}
+
+// keepSigningKeys runs the use case and reloads keys, now and then every interval until ctx ends.
 // Failures are logged and the server keeps running: the legacy tokens and the screens do not use
 // these keys, and the next run tries again.
-func keepSigningKeys(ctx context.Context, keep *sessionapp.KeepSigningKeysUsecase, interval time.Duration) {
+func keepSigningKeys(ctx context.Context, keep *sessionapp.KeepSigningKeysUsecase, keys reloadable, interval time.Duration) {
 	run := func() {
 		_, err := keep.Run(ctx, sessionapp.KeepSigningKeysInput{Purpose: sessiondomain.StandardAccessTokenKeys})
 		if err != nil && ctx.Err() == nil {
 			slog.ErrorContext(ctx, "標準形式の署名の鍵を用意できません", errAttr(err))
+		}
+		// Also after a failure to add a key: the stored ones still change (e.g. a revocation).
+		if err := keys.Reload(ctx); err != nil && ctx.Err() == nil {
+			slog.ErrorContext(ctx, "標準形式の署名の鍵を読み直せません", errAttr(err))
 		}
 	}
 	run()

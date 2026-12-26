@@ -1,7 +1,7 @@
-// Package signingkey stores the standard-format signing keys (ADR-021): the public halves and
-// schedules for the domain, and the private halves sealed with envelope encryption, which never
-// leave infra.
-package signingkey
+// Package standardtoken signs and verifies the standard-format tokens (ADR-020 §3) and keeps their
+// signing keys (ADR-021), which are never the legacy keys. The private halves are stored sealed with
+// envelope encryption and never leave infra.
+package standardtoken
 
 import (
 	"context"
@@ -24,7 +24,7 @@ import (
 
 type PostgresSigningKeyRepository struct {
 	db *database.DB
-	// envelope seals the private halves of new keys; nil where no key is made.
+	// envelope seals and opens the private halves; nil where no key is made or signs.
 	envelope *kms.Envelope
 	auditLog AuditLogWriter
 }
@@ -196,6 +196,35 @@ func (r *PostgresSigningKeyRepository) generate(ctx context.Context, purpose dom
 		return domain.KeyID{}, domain.SigningPublicKey{}, err
 	}
 	return id, public, nil
+}
+
+var errKeyPairMismatch = errors.New("秘密鍵が公開鍵と合いません")
+
+func (r *PostgresSigningKeyRepository) openPrivateKey(ctx context.Context, key domain.SigningKey) (_ *rsa.PrivateKey, err error) {
+	defer derrors.Wrap(&err, "session.PostgresSigningKeyRepository.openPrivateKey")
+	if r.envelope == nil {
+		return nil, errNoEnvelope
+	}
+	var sealed kms.Sealed
+	if err := r.db.Q(ctx).QueryRow(ctx,
+		`SELECT ciphertext, encrypted_key FROM standard_signing_private_keys WHERE kid = $1`, key.ID().String()).
+		Scan(&sealed.Ciphertext, &sealed.EncryptedKey); err != nil {
+		return nil, err
+	}
+	der, err := r.envelope.Open(ctx, sealed, sealingContext(key.ID(), key.Purpose()))
+	if err != nil {
+		return nil, err
+	}
+	defer clear(der)
+	parsed, err := x509.ParsePKCS8PrivateKey(der)
+	if err != nil {
+		return nil, err
+	}
+	private, ok := parsed.(*rsa.PrivateKey)
+	if !ok || !private.PublicKey.Equal(key.PublicKey().RSA()) {
+		return nil, errKeyPairMismatch
+	}
+	return private, nil
 }
 
 // sealingContext binds a sealed private key to its row: copied to another kid, it does not open.

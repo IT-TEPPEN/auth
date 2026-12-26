@@ -1,11 +1,9 @@
-package token
+package standardtoken
 
 import (
 	"context"
-	"crypto"
 	"crypto/rand"
 	"crypto/rsa"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -29,66 +27,28 @@ func must[T any](v T, err error) T {
 	return v
 }
 
-// rsaKey signs in memory. K4 brings the real keys (states, KMS).
-type rsaKey struct {
-	kid     string
-	private *rsa.PrivateKey
-}
-
-func (k rsaKey) KeyID() string     { return k.kid }
-func (k rsaKey) Algorithm() string { return "RS256" }
-func (k rsaKey) Sign(_ context.Context, input []byte) ([]byte, error) {
-	digest := sha256.Sum256(input)
-	return rsa.SignPKCS1v15(rand.Reader, k.private, crypto.SHA256, digest[:])
-}
-
-type memoryKeys struct {
-	current rsaKey
-	known   map[string]rsaKey
-	err     error  // returned by PublicKey, like a database that is down
-	alg     string // the algorithm PublicKey reports, if not the key's
-}
-
-func (m *memoryKeys) Signer(context.Context) (Signer, error) { return m.current, nil }
-func (m *memoryKeys) PublicKey(_ context.Context, kid string) (crypto.PublicKey, string, error) {
-	if m.err != nil {
-		return nil, "", m.err
-	}
-	k, ok := m.known[kid]
-	if !ok {
-		return nil, "", ErrUnknownKey
-	}
-	if m.alg != "" {
-		return &k.private.PublicKey, m.alg, nil
-	}
-	return &k.private.PublicKey, k.Algorithm(), nil
-}
-
-func newRSAKey(t *testing.T, kid string) rsaKey {
-	t.Helper()
-	private, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return rsaKey{kid: kid, private: private}
-}
-
 type fixture struct {
-	keys   *memoryKeys
-	tokens *StandardAccessTokens
-	now    time.Time
+	private *rsa.PrivateKey
+	keys    *SigningKeyCache
+	tokens  *StandardAccessTokens
+	now     time.Time
 }
 
-func newFixture(t *testing.T) *fixture {
+func newFixture(t *testing.T) *fixture { return newFixtureWithKey(t, "k1") }
+
+// newFixtureWithKey is a server whose only key is kid.
+func newFixtureWithKey(t *testing.T, kid string) *fixture {
 	t.Helper()
-	k := newRSAKey(t, "k1")
-	f := &fixture{keys: &memoryKeys{current: k, known: map[string]rsaKey{"k1": k}}, now: time.Unix(1_800_000_000, 0)}
-	tokens, err := NewStandardAccessTokens(f.keys, testIssuer)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tokens.now = func() time.Time { return f.now }
-	f.tokens = tokens
+	f := &fixture{private: must(rsa.GenerateKey(rand.Reader, 2048)), now: time.Unix(1_800_000_000, 0)}
+	clock := func() time.Time { return f.now }
+	id := must(domain.NewKeyID(kid))
+	key := must(domain.RestoreSigningKey(id, domain.StandardAccessTokenKeys, must(domain.NewRS256PublicKey(&f.private.PublicKey)),
+		f.now, f.now, f.now.Add(domain.KeySigningPeriod), time.Time{}))
+	f.keys = NewSigningKeyCache(nil, domain.StandardAccessTokenKeys, clock)
+	f.keys.ring = must(domain.RestoreKeyRing(domain.StandardAccessTokenKeys, []domain.SigningKey{key}))
+	f.keys.opened = map[domain.KeyID]*rsa.PrivateKey{id: f.private}
+	f.tokens = must(NewStandardAccessTokens(f.keys, testIssuer))
+	f.tokens.now = clock
 	return f
 }
 
@@ -209,7 +169,7 @@ func (f *fixture) resignPayload(t *testing.T, raw string, change func(map[string
 	change(payload)
 	pb, _ := json.Marshal(payload)
 	input := strings.Split(raw, ".")[0] + "." + base64.RawURLEncoding.EncodeToString(pb)
-	sig, err := f.keys.current.Sign(context.Background(), []byte(input))
+	sig, err := must(f.keys.signing()).sign([]byte(input))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -259,7 +219,7 @@ func (f *fixture) resign(t *testing.T, raw string, change func(map[string]any)) 
 	change(header)
 	hb, _ := json.Marshal(header)
 	input := base64.RawURLEncoding.EncodeToString(hb) + "." + strings.Split(raw, ".")[1]
-	sig, err := f.keys.current.Sign(context.Background(), []byte(input))
+	sig, err := must(f.keys.signing()).sign([]byte(input))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -301,8 +261,7 @@ func TestStandardAccessTokenRejects(t *testing.T) {
 			return f.resign(t, f.issue(t), func(h map[string]any) { delete(h, "kid") })
 		}, testAudience, domain.ErrTokenInvalid},
 		"unknown key": {func(t *testing.T, f *fixture) string {
-			f.keys.current = newRSAKey(t, "k2") // signs, but is not published
-			return f.issue(t)
+			return newFixtureWithKey(t, "k2").issue(t)
 		}, testAudience, domain.ErrTokenInvalid},
 		"tampered payload": {func(t *testing.T, f *fixture) string {
 			parts := strings.Split(f.issue(t), ".")
@@ -314,7 +273,7 @@ func TestStandardAccessTokenRejects(t *testing.T) {
 			claims := jwt.MapClaims{"sub": "1", "client_id": "c", "aud": testAudience.String(), "iss": testIssuer, "exp": f.now.Add(time.Hour).Unix(), "jti": "x"}
 			tok := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 			tok.Header["kid"], tok.Header["typ"] = "k1", "at+jwt"
-			raw, err := tok.SignedString(f.keys.current.private.PublicKey.N.Bytes())
+			raw, err := tok.SignedString(f.private.PublicKey.N.Bytes())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -341,6 +300,10 @@ func TestStandardAccessTokenRejects(t *testing.T) {
 
 // Header checks keep their reason too.
 func TestStandardAccessTokenRejectionKeepsTheReason(t *testing.T) {
+	// Only RS256 is accepted today; the second one guards the day another is.
+	accepted := standardAlgorithms
+	standardAlgorithms = []string{"RS256", "RS512"}
+	defer func() { standardAlgorithms = accepted }()
 	for name, tc := range map[string]struct {
 		token  func(*testing.T, *fixture) string
 		reason error
@@ -352,13 +315,10 @@ func TestStandardAccessTokenRejectionKeepsTheReason(t *testing.T) {
 			return f.resign(t, f.issue(t), func(h map[string]any) { delete(h, "kid") })
 		}, errNoKeyID},
 		"unknown key": {func(t *testing.T, f *fixture) string {
-			f.keys.current = newRSAKey(t, "k2")
-			return f.issue(t)
-		}, ErrUnknownKey},
-		// Only RS256 is accepted today; this guards the day a second algorithm is.
+			return newFixtureWithKey(t, "k2").issue(t)
+		}, errUnknownKey},
 		"key for another algorithm": {func(t *testing.T, f *fixture) string {
-			f.keys.alg = "ES256"
-			return f.issue(t)
+			return f.resign(t, f.issue(t), func(h map[string]any) { h["alg"] = "RS512" })
 		}, errAlgorithmMismatch},
 	} {
 		f := newFixture(t)
@@ -370,20 +330,19 @@ func TestStandardAccessTokenRejectionKeepsTheReason(t *testing.T) {
 	}
 }
 
-// A key that cannot be read (e.g. the database is down) is not a bad token: the caller answers 500, not 401.
-func TestStandardAccessTokenKeyReadFailure(t *testing.T) {
-	f := newFixture(t)
-	raw := f.issue(t)
-	down := errors.New("db down")
-	f.keys.err = down
-	_, err := f.tokens.Verify(context.Background(), raw, testAudience)
-	if !errors.Is(err, down) || errors.Is(err, domain.ErrTokenInvalid) {
+// A server that has not loaded its keys (e.g. the database was down at startup) cannot call a token
+// bad: the caller answers 500, not 401.
+func TestStandardAccessTokenBeforeTheKeysAreLoaded(t *testing.T) {
+	raw := newFixture(t).issue(t)
+	tokens := must(NewStandardAccessTokens(NewSigningKeyCache(nil, domain.StandardAccessTokenKeys, nil), testIssuer))
+	_, err := tokens.Verify(context.Background(), raw, testAudience)
+	if !errors.Is(err, errKeysNotLoaded) || errors.Is(err, domain.ErrTokenInvalid) {
 		t.Errorf("err = %v", err)
 	}
 }
 
 func TestStandardAccessTokensNeedAnIssuer(t *testing.T) {
-	if _, err := NewStandardAccessTokens(&memoryKeys{}, ""); err == nil {
+	if _, err := NewStandardAccessTokens(nil, ""); err == nil {
 		t.Error("no error without an issuer")
 	}
 }

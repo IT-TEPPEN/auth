@@ -9,12 +9,13 @@ import (
 
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/kms"
+	"github.com/IT-TEPPEN/auth/internal/session/domain"
 	"github.com/IT-TEPPEN/auth/internal/session/infra/internal/postgres"
-	"github.com/IT-TEPPEN/auth/internal/session/infra/internal/signingkey"
+	"github.com/IT-TEPPEN/auth/internal/session/infra/internal/standardtoken"
 	"github.com/IT-TEPPEN/auth/internal/session/infra/internal/token"
 )
 
-// Tokens (internal/token)
+// Legacy-format tokens (internal/token)
 
 type (
 	Purpose = token.Purpose
@@ -51,14 +52,25 @@ func NewPostgresRefreshSessionRepository(db *database.DB, auditLog AuditLogWrite
 	return postgres.NewPostgresRefreshSessionRepository(db, auditLog)
 }
 
-// Standard-format signing keys (internal/signingkey)
+// Standard-format tokens and their keys (internal/standardtoken)
 
 type (
-	PostgresSigningKeyRepository = signingkey.PostgresSigningKeyRepository
+	PostgresSigningKeyRepository = standardtoken.PostgresSigningKeyRepository
+	SigningKeyCache              = standardtoken.SigningKeyCache
+	StandardAccessTokens         = standardtoken.StandardAccessTokens
 )
 
-// envelope seals the private halves of new keys. Without it, keys can be revoked and rotated but
-// not made.
+// envelope seals the private halves of new keys and opens them to sign. Without it, keys can be
+// revoked and rotated but not made.
 func NewPostgresSigningKeyRepository(db *database.DB, envelope *kms.Envelope, auditLog AuditLogWriter) *PostgresSigningKeyRepository {
-	return signingkey.NewPostgresSigningKeyRepository(db, envelope, auditLog)
+	return standardtoken.NewPostgresSigningKeyRepository(db, envelope, auditLog)
+}
+
+// now is nil outside tests.
+func NewSigningKeyCache(repository *PostgresSigningKeyRepository, purpose domain.KeyPurpose, now func() time.Time) *SigningKeyCache {
+	return standardtoken.NewSigningKeyCache(repository, purpose, now)
+}
+
+func NewStandardAccessTokens(keys *SigningKeyCache, issuer string) (*StandardAccessTokens, error) {
+	return standardtoken.NewStandardAccessTokens(keys, issuer)
 }
