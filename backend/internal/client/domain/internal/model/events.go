@@ -2,7 +2,7 @@ package model
 
 import "github.com/IT-TEPPEN/auth/internal/client/domain/internal/value"
 
-// Event is a change to an API, an app or a grant. A change that leaves everything as it was makes no event.
+// Event is a change to an API, an app, a grant or SSO settings. A change that leaves everything as it was makes no event.
 type Event interface{ clientEvent() }
 
 // APIRegistered: an owner of the app, or an administrator, made the app's API.
@@ -143,3 +143,25 @@ type AppApprovalWithdrawn struct {
 }
 
 func (AppApprovalWithdrawn) clientEvent() {}
+
+// SSOSettingsCreated: an owner of the app, or an administrator, set the app up for SSO.
+type SSOSettingsCreated struct {
+	By                     value.AccountID
+	App                    value.AppID
+	ClientType             value.ClientType
+	RedirectURIs           []value.RedirectURI
+	PostLogoutRedirectURIs []value.RedirectURI
+}
+
+// SSOSettingsChanged: an owner of the app, or an administrator, changed its SSO settings. Fields
+// that did not change are the same before and after.
+type SSOSettingsChanged struct {
+	By                                                        value.AccountID
+	App                                                       value.AppID
+	ClientTypeBefore, ClientTypeAfter                         value.ClientType
+	RedirectURIsBefore, RedirectURIsAfter                     []value.RedirectURI
+	PostLogoutRedirectURIsBefore, PostLogoutRedirectURIsAfter []value.RedirectURI
+}
+
+func (SSOSettingsCreated) clientEvent() {}
+func (SSOSettingsChanged) clientEvent() {}

@@ -62,8 +62,9 @@
 
 | 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
 | --- | --- | --- | --- | --- |
+| `system_users:read` | 管理者・システムユーザーの管理者・アプリの持ち主のどれでもない人が、システムユーザーか、その割り当てられるスコープを見ようとした（断ったときだけ残す。見たことは残さない） | 本人 | `not_allowed` | |
 | `system_users:create` | システムユーザーの作成 | 作った人（アプリの持ち主で、最初の管理者になる） | | `app_id`・`name` |
-| `system_users:update` | 名前の変更（変わったときだけ）。権限がなく断った変更は、何を変えようとしたかによらず、これで残す | 管理者かシステムユーザーの管理者 | | `name` の前後 |
+| `system_users:update` | 名前の変更・スコープの割り当て（変わったときだけ。ADR-026 の 8）。権限がなく断った変更は、何を変えようとしたかによらず、これで残す | 管理者かシステムユーザーの管理者 | | `name` の前後、`scopes`（`api_id`・`scope` の一覧）の前後 |
 | `system_users:deactivate`・`system_users:reactivate` | システムユーザーを止める・動かす（変わったときだけ。ADR-013）。ユーザーを強制で無効にして止めたときも残す | 管理者かシステムユーザーの管理者（強制のときは、ユーザーを無効にした管理者） | | `is_active` の前後 |
 | `system_users:add_manager` | システムユーザーの管理者を足す（足したときだけ。ADR-013） | 管理者かシステムユーザーの管理者 | | `account_id`（足したユーザー） |
 | `system_users:remove_manager` | システムユーザーの管理者を外す（ADR-013）。ユーザーを削除して、管理者から外したときも残す（actor はユーザーを削除した管理者） | 管理者かシステムユーザーの管理者 | | `account_id`（外したユーザー） |
@@ -92,11 +93,13 @@
 | `apps:create` | アプリを作った（ADR-026 の 1） | 作った人（最初の持ち主になる） | | `name` |
 | `apps:update` | 名前・説明を変えた（何も変わらなければ残さない） | 管理者かアプリの持ち主 | `not_allowed` | `before`・`after`（変わった項目だけ。`name`・`description`） |
 | `apps:add_owner`・`apps:remove_owner` | 持ち主を足した・外した（変わったときだけ） | 管理者かアプリの持ち主 | `not_allowed` | `account_id`（足した・外した人） |
+| `apps:create_sso` | アプリの SSO の設定を作った（ADR-010 の 1.1） | 管理者かアプリの持ち主 | `not_allowed` | `client_type`・`redirect_uris`・`post_logout_redirect_uris` |
+| `apps:update_sso` | SSO の設定を変えた（何も変わらなければ残さない） | 管理者かアプリの持ち主 | `not_allowed` | `before`・`after`（変わった項目だけ。`client_type`・`redirect_uris`・`post_logout_redirect_uris`） |
 | `apps:approve` | 管理者がアプリを承認した（ADR-026 の 8）。アプリの申し込みの確認コードを入れて承認する。承認済みのアプリは鍵を入れ替える | 管理者 | `not_allowed` | `key_thumbprint`（承認した鍵の指紋。RFC 7638）・`from`（申し込みの送り元の IP）・`replaced_key_thumbprint`（入れ替える前の鍵。入れ替えたときだけ） |
 | `apps:reject_registration` | 管理者が、アプリの承認の申し込みを断った | 管理者 | `not_allowed` | `key_thumbprint`・`from` |
 | `apps:withdraw_approval` | 管理者がアプリの承認を外した。鍵も消す。`on_request_by_approved_app` で許した許可は、許可を変えずに止まる（許可ごとには残さない。ADR-026 の 8） | 管理者 | `not_allowed` | `key_thumbprint`（消した鍵） |
 | `apps:read_registration` | 管理者でない人が、承認の申し込みを読もうとした（断ったときだけ残す） | 本人 | `not_allowed` | |
-| `apps:read` | 持ち主でない人が、アプリを見ようとした（断ったときだけ残す。見たことは残さない） | 本人 | `not_allowed` | |
+| `apps:read` | 持ち主でない人が、アプリか、その SSO の設定を見ようとした（断ったときだけ残す。見たことは残さない） | 本人 | `not_allowed` | |
 
 - アプリの操作では、権限がアプリの持ち主で決まるので、アプリがあるかを先に確かめる（ないアプリは、権限がなくても 404 で、記録しない）。
 

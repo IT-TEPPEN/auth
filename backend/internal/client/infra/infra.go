@@ -11,10 +11,11 @@ import (
 )
 
 type (
-	PostgresAPIRepository   = postgres.PostgresAPIRepository
-	PostgresAppRepository   = postgres.PostgresAppRepository
-	PostgresGrantRepository = postgres.PostgresGrantRepository
-	AuditLogWriter          = postgres.AuditLogWriter
+	PostgresAPIRepository         = postgres.PostgresAPIRepository
+	PostgresAppRepository         = postgres.PostgresAppRepository
+	PostgresGrantRepository       = postgres.PostgresGrantRepository
+	PostgresSSOSettingsRepository = postgres.PostgresSSOSettingsRepository
+	AuditLogWriter                = postgres.AuditLogWriter
 )
 
 func NewPostgresAPIRepository(db *database.DB, auditLog AuditLogWriter) *PostgresAPIRepository {
@@ -27,6 +28,10 @@ func NewPostgresAppRepository(db *database.DB, auditLog AuditLogWriter) *Postgre
 
 func NewPostgresGrantRepository(db *database.DB, auditLog AuditLogWriter) *PostgresGrantRepository {
 	return postgres.NewPostgresGrantRepository(db, auditLog)
+}
+
+func NewPostgresSSOSettingsRepository(db *database.DB, auditLog AuditLogWriter) *PostgresSSOSettingsRepository {
+	return postgres.NewPostgresSSOSettingsRepository(db, auditLog)
 }
 
 type JWTClientAssertions = assertion.JWTClientAssertions

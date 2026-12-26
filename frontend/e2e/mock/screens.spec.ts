@@ -206,7 +206,7 @@ test("an admin approves a request for the auth app's own API", async ({ page }) 
   await page.goto("/admin/apps?mock-role=admin");
   const requests = page.getByRole("region", { name: "認証アプリ自身の API の申し込み" });
   await requests.getByRole("button", { name: "社内 Wiki の organizations:read（システムユーザー）を許す" }).click();
-  await expect(requests.getByRole("row", { name: /organizations:read/ })).toContainText("許可");
+  await expect(requests.getByRole("row", { name: /社内 Wiki.*organizations:read/ })).toContainText("許可");
 });
 
 test("an admin opens an app's request from the link the app shows and approves it", async ({ page }) => {
@@ -237,6 +237,20 @@ test("an owner makes a system user of their approved app and adds a manager", as
   await page.getByLabel("nightly の管理者に足すユーザー").selectOption({ label: "佐藤 花子（sato@example.com）" });
   await page.getByRole("button", { name: "足す" }).click();
   await expect(managers).toContainText("佐藤 花子（sato@example.com）");
+});
+
+test("a manager gives a system user a scope the app may use", async ({ page }) => {
+  await page.goto("/apps/app-mockExp01/system-users/sysuser-1m0TLAji?mock-role=user");
+  await page.getByRole("button", { name: "スコープを選ぶ" }).click();
+  const form = page.getByRole("form", { name: "report-job のスコープを選ぶ" });
+  await form
+    .getByRole("group", { name: "社内 Wiki" })
+    .getByRole("checkbox", { name: /^pages:read/ })
+    .check();
+  await form.getByRole("button", { name: "保存する" }).click();
+  await expect(
+    page.getByRole("table", { name: "report-job のスコープ" }).getByRole("row", { name: "社内 Wiki pages:read 使える" }),
+  ).toBeVisible();
 });
 
 test("a group's manager adds a member and makes them a manager", async ({ page }) => {

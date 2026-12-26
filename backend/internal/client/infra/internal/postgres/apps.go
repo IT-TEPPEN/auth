@@ -7,7 +7,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	clientapp "github.com/IT-TEPPEN/auth/internal/client/app"
 	"github.com/IT-TEPPEN/auth/internal/client/domain"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
@@ -133,16 +132,7 @@ func (r *PostgresAppRepository) write(ctx context.Context, app *domain.App) erro
 			return err
 		}
 	}
-	for _, event := range app.Events() {
-		auditEvent, err := clientapp.AuditEventOf(event)
-		if err != nil {
-			return err
-		}
-		if err := r.auditLog.Record(ctx, auditEvent); err != nil {
-			return err
-		}
-	}
-	return nil
+	return record(ctx, r.auditLog, app.Events())
 }
 
 func (r *PostgresAppRepository) writeApproval(ctx context.Context, app *domain.App) error {

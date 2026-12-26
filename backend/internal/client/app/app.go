@@ -55,6 +55,12 @@ type (
 	FindAppInput   = usecase.FindAppInput
 	FindAppOutput  = usecase.FindAppOutput
 
+	ListSystemUserScopesUsecase = usecase.ListSystemUserScopesUsecase
+	ListSystemUserScopesDeps    = usecase.ListSystemUserScopesDeps
+	ListSystemUserScopesInput   = usecase.ListSystemUserScopesInput
+	ListSystemUserScopesOutput  = usecase.ListSystemUserScopesOutput
+	SystemUserScope             = usecase.SystemUserScope
+
 	ChangeAppUsecase = usecase.ChangeAppUsecase
 	ChangeAppDeps    = usecase.ChangeAppDeps
 	ChangeAppInput   = usecase.ChangeAppInput
@@ -71,6 +77,23 @@ type (
 	RemoveOwnerOutput  = usecase.RemoveOwnerOutput
 
 	AccountStatusPort = port.AccountStatusPort
+)
+
+type (
+	CreateSSOUsecase = usecase.CreateSSOUsecase
+	CreateSSODeps    = usecase.CreateSSODeps
+	CreateSSOInput   = usecase.CreateSSOInput
+	CreateSSOOutput  = usecase.CreateSSOOutput
+
+	GetSSOUsecase = usecase.GetSSOUsecase
+	GetSSODeps    = usecase.GetSSODeps
+	GetSSOInput   = usecase.GetSSOInput
+	GetSSOOutput  = usecase.GetSSOOutput
+
+	ChangeSSOUsecase = usecase.ChangeSSOUsecase
+	ChangeSSODeps    = usecase.ChangeSSODeps
+	ChangeSSOInput   = usecase.ChangeSSOInput
+	ChangeSSOOutput  = usecase.ChangeSSOOutput
 )
 
 type (
@@ -150,10 +173,23 @@ var (
 	ErrNotAllowedReadGrants   = usecase.ErrNotAllowedReadGrants
 
 	ErrNotAllowedApproveApp   = usecase.ErrNotAllowedApproveApp
+	ErrNotAllowedChangeSSO    = usecase.ErrNotAllowedChangeSSO
 	ErrInvalidClientAssertion = usecase.ErrInvalidClientAssertion
 	ErrRegistrationPending    = usecase.ErrRegistrationPending
 	ErrRegistrationRejected   = usecase.ErrRegistrationRejected
 )
+
+func NewCreateSSOUsecase(d CreateSSODeps) *CreateSSOUsecase {
+	return usecase.NewCreateSSOUsecase(d)
+}
+
+func NewGetSSOUsecase(d GetSSODeps) *GetSSOUsecase {
+	return usecase.NewGetSSOUsecase(d)
+}
+
+func NewChangeSSOUsecase(d ChangeSSODeps) *ChangeSSOUsecase {
+	return usecase.NewChangeSSOUsecase(d)
+}
 
 func NewRegisterKeyUsecase(d RegisterKeyDeps) *RegisterKeyUsecase {
 	return usecase.NewRegisterKeyUsecase(d)
@@ -211,6 +247,10 @@ func NewGetAppUsecase(d GetAppDeps) *GetAppUsecase { return usecase.NewGetAppUse
 
 func NewFindAppUsecase(d FindAppDeps) *FindAppUsecase { return usecase.NewFindAppUsecase(d) }
 
+func NewListSystemUserScopesUsecase(d ListSystemUserScopesDeps) *ListSystemUserScopesUsecase {
+	return usecase.NewListSystemUserScopesUsecase(d)
+}
+
 func NewChangeAppUsecase(d ChangeAppDeps) *ChangeAppUsecase { return usecase.NewChangeAppUsecase(d) }
 
 func NewAddOwnerUsecase(d AddOwnerDeps) *AddOwnerUsecase { return usecase.NewAddOwnerUsecase(d) }
@@ -233,5 +273,5 @@ func NewKeepSelfAPIUsecase(d KeepSelfAPIDeps) *KeepSelfAPIUsecase {
 	return usecase.NewKeepSelfAPIUsecase(d)
 }
 
-// AuditEventOf turns an API's, an app's or a grant's event into its audit record; the repository writes it with the change.
+// AuditEventOf turns an API's, an app's, a grant's or SSO settings' event into its audit record; the repository writes it with the change.
 func AuditEventOf(event domain.Event) (audit.Event, error) { return usecase.AuditEventOf(event) }

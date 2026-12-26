@@ -18,6 +18,8 @@ var (
 	ErrDuplicateName   = errors.New("アプリに同じ名前のシステムユーザーがあります")
 	ErrNotManager      = errors.New("そのユーザーはシステムユーザーの管理者ではありません")
 	ErrLastManager     = errors.New("最後の管理者は外せません")
+	// ErrScopeNotAssignable: the app may not use the scope for system users now (ADR-026 §8).
+	ErrScopeNotAssignable = errors.New("アプリがシステムユーザーとして使えないスコープは、割り当てられません")
 )
 
 // SystemUser is a unit of permissions inside an app, which the app acts as when no person is there
@@ -25,7 +27,9 @@ var (
 // checked by the repository; that the app is approved is checked when it is created.
 //
 //   - A deleted system user cannot be changed, and it is inactive.
-//   - The version goes up with every change of the name or of whether it is active.
+//   - The version goes up with every change of the name, of whether it is active, or of its scopes.
+//   - Its scopes are among those its app may use for system users when they are given (ADR-026 §8).
+//     A scope given before stays when the app may no longer use it, and works again once it may.
 //   - It has at least one manager (ADR-013): the last one cannot be removed. The owner (who created it)
 //     is the first manager and stays the owner after being removed as a manager.
 type SystemUser struct {
@@ -35,6 +39,7 @@ type SystemUser struct {
 	owner     value.AccountID
 	managers  []value.AccountID
 	active    bool
+	scopes    []value.Scope // ordered by value.CompareScopes
 	version   int64
 	createdAt time.Time
 	updatedAt time.Time
@@ -69,6 +74,7 @@ type SystemUserSnapshot struct {
 	Owner     value.AccountID
 	Managers  []value.AccountID
 	Active    bool
+	Scopes    []value.Scope
 	Version   int64
 	CreatedAt time.Time
 	UpdatedAt time.Time
@@ -79,6 +85,7 @@ type SystemUserSnapshot struct {
 func RestoreSystemUser(s SystemUserSnapshot) *SystemUser {
 	return &SystemUser{
 		id: s.ID, app: s.App, name: s.Name, owner: s.Owner, managers: slices.Clone(s.Managers), active: s.Active,
+		scopes:  sortedScopes(s.Scopes),
 		version: s.Version, createdAt: s.CreatedAt, updatedAt: s.UpdatedAt, deletedAt: s.DeletedAt,
 	}
 }
@@ -92,6 +99,9 @@ func (u *SystemUser) Name() value.Name { return u.name }
 func (u *SystemUser) Owner() value.AccountID { return u.owner }
 
 func (u *SystemUser) IsActive() bool { return u.active }
+
+// Scopes are ordered by API, then by name.
+func (u *SystemUser) Scopes() []value.Scope { return slices.Clone(u.scopes) }
 
 func (u *SystemUser) Version() int64 { return u.version }
 
@@ -157,28 +167,50 @@ func (u *SystemUser) RemoveManager(by, account value.AccountID, now time.Time) e
 	return nil
 }
 
-// Change renames the system user and stops or restarts it, based on the version the person read.
-// A nil name or active stays as it is.
-func (u *SystemUser) Change(by value.AccountID, version int64, name *value.Name, active *bool, now time.Time) error {
+// Change renames the system user, stops or restarts it, and replaces its scopes, based on the version
+// the person read. assignable are the scopes the app may use for system users now: a scope the change
+// adds must be one of them.
+func (u *SystemUser) Change(by value.AccountID, version int64, change value.Change, assignable []value.Scope, now time.Time) error {
 	switch {
 	case u.IsDeleted():
 		return ErrDeleted
 	case version != u.version:
 		return ErrVersionConflict
 	}
+	var scopes []value.Scope
+	if change.Scopes != nil {
+		scopes = sortedScopes(*change.Scopes)
+		for _, scope := range scopes {
+			if !slices.Contains(u.scopes, scope) && !slices.Contains(assignable, scope) {
+				return ErrScopeNotAssignable
+			}
+		}
+	}
 	changed := false
-	if name != nil && *name != u.name {
-		u.events = append(u.events, SystemUserRenamed{By: by, SystemUser: u.id, Before: u.name, After: *name})
-		u.name = *name
+	if change.Name != nil && *change.Name != u.name {
+		u.events = append(u.events, SystemUserRenamed{By: by, SystemUser: u.id, Before: u.name, After: *change.Name})
+		u.name = *change.Name
 		changed = true
 	}
-	if active != nil && u.setActive(by, *active) {
+	if change.Active != nil && u.setActive(by, *change.Active) {
+		changed = true
+	}
+	if change.Scopes != nil && !slices.Equal(scopes, u.scopes) {
+		u.events = append(u.events, ScopesChanged{By: by, SystemUser: u.id, Before: u.scopes, After: scopes})
+		u.scopes = scopes
 		changed = true
 	}
 	if changed {
 		u.changed(now)
 	}
 	return nil
+}
+
+// sortedScopes orders the scopes and drops those given twice.
+func sortedScopes(scopes []value.Scope) []value.Scope {
+	out := slices.Clone(scopes)
+	slices.SortFunc(out, value.CompareScopes)
+	return slices.Compact(out)
 }
 
 func (u *SystemUser) changed(now time.Time) {

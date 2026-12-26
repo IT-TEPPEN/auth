@@ -52,6 +52,7 @@ export default function F_SystemUsers_OfApp(props: { app: TApp; abilities: TAppA
                 <tr>
                   <th className="px-4 py-2 font-normal">名前</th>
                   <th className="px-4 py-2 font-normal">状態</th>
+                  <th className="px-4 py-2 font-normal">スコープ</th>
                   <th className="px-4 py-2 font-normal">管理者</th>
                   <th className="px-4 py-2 font-normal">作った日</th>
                 </tr>
@@ -66,6 +67,14 @@ export default function F_SystemUsers_OfApp(props: { app: TApp; abilities: TAppA
                     </td>
                     <td className="px-4 py-2.5">
                       <F_SystemUsers_StateBadge active={s.is_active} />
+                    </td>
+                    <td className="px-4 py-2.5 text-slate-700">
+                      {s.scopes.length} 個
+                      {s.scopes.some((x) => !x.in_effect) && (
+                        <span className="ml-1 text-xs text-amber-700">
+                          （{s.scopes.filter((x) => !x.in_effect).length} 個止まっている）
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-2.5 text-slate-700">
                       {accountLabel(s.managers[0])}

@@ -69,3 +69,15 @@ type GrantRepository interface {
 	// does not exist. Updates of one grant run one after another.
 	Update(ctx context.Context, id value.GrantID, change func(*model.Grant) error) error
 }
+
+type SSOSettingsRepository interface {
+	// Find returns nil if the app has no SSO settings.
+	Find(ctx context.Context, app value.AppID) (*model.SSOSettings, error)
+	// Create and Update store the settings' events with them, in the audit log. Create returns
+	// model.ErrAppHasSSO if the app has settings.
+	Create(ctx context.Context, settings *model.SSOSettings) error
+	// Update saves what change did, or nothing if change returns an error (Update returns it). It
+	// returns model.ErrSSONotFound without calling change if the app has no settings. Updates of one
+	// app's settings run one after another.
+	Update(ctx context.Context, app value.AppID, change func(*model.SSOSettings) error) error
+}

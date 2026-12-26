@@ -326,6 +326,64 @@
         }
       }
     },
+    "/apps/{id}/sso": {
+      "x-switch": "OIDC_ENABLED",
+      "get": {
+        "summary": "アプリの SSO の設定",
+        "description": "アプリの持ち主と、管理者権限を持つユーザーが見られる。ほかの人は 403（UCA002。監査ログに apps:read の拒否を残す）。知らないアプリは 404（UCA001）、SSO の設定がなければ 404（UCS001）。",
+        "operationId": "getSSOSettings",
+        "tags": ["apps"],
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "description": "アプリの ID（client_id にもなる）", "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {"description": "SSO の設定", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SSOSettings"}}}},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"}
+        }
+      },
+      "post": {
+        "summary": "アプリの SSO の設定を作る",
+        "description": "アプリの持ち主と、管理者権限を持つユーザーが作れる。管理者の承認は要らない（ADR-026 の 1）。1 つのアプリに 1 つ。入力の誤りは、権限より先に、まとめて 400（UCM001）。confidential のアプリは http の戻り先も使える。public のアプリの戻り先に http があれば 400（UCS005。http は APP_ENV=development か ALLOW_HTTP_URLS=true のときだけ許す）。権限がなければ 403（UCS002）、知らないアプリは 404（UCA001）、もう SSO の設定があれば 409（UCS004）。監査ログに apps:create_sso を残す。",
+        "operationId": "createSSOSettings",
+        "tags": ["apps"],
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "description": "アプリの ID", "schema": {"type": "string"}}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/NewSSOSettings"}}}},
+        "responses": {
+          "201": {
+            "description": "作った SSO の設定",
+            "headers": {"Location": {"description": "/api/v3/apps/{id}/sso", "schema": {"type": "string"}}},
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SSOSettings"}}}
+          },
+          "400": {"$ref": "#/components/responses/Problem"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"}
+        }
+      },
+      "patch": {
+        "summary": "アプリの SSO の設定を変える",
+        "description": "アプリの持ち主と、管理者権限を持つユーザーが変えられる。送った項目だけを変え、一覧は丸ごと置き換える。version は読んだときの値で、そのあとほかの操作で変わっていれば 409（UCS003）。入力の誤りは、権限より先に、まとめて 400（UCM001）。変えたあと public のアプリの戻り先に http が残れば 400（UCS005）。種類を public に変えるときは、戻り先も https にする。権限がなければ 403（UCS002）、知らないアプリは 404（UCA001）、SSO の設定がなければ 404（UCS001）。何も変わらなければ、版は上がらず、監査ログにも残さない。変わったら監査ログに apps:update_sso を残す。",
+        "operationId": "changeSSOSettings",
+        "tags": ["apps"],
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "description": "アプリの ID", "schema": {"type": "string"}}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SSOSettingsChange"}}}},
+        "responses": {
+          "200": {"description": "変えたあとの SSO の設定", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SSOSettings"}}}},
+          "400": {"$ref": "#/components/responses/Problem"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
     "/app-registrations/{user_code}": {
       "get": {
         "summary": "承認の申し込みを読む",
@@ -514,7 +572,7 @@
     "/system-users": {
       "get": {
         "summary": "システムユーザーの一覧",
-        "description": "サインインしている人なら誰でも見られる。消したシステムユーザーは返さない。app_id を付けると、そのアプリのものだけ。作った順に、ページに分けずに返す。",
+        "description": "見られるものだけを返す：管理者権限を持つユーザーはすべて、ほかの人は、自分が管理者のものと、自分が持ち主のアプリのもの。消したシステムユーザーは返さない。app_id を付けると、そのアプリのものだけ。作った順に、ページに分けずに返す。",
         "operationId": "listSystemUsers",
         "tags": ["system-users"],
         "parameters": [{"name": "app_id", "in": "query", "description": "アプリの ID。空の文字列は何にも当たらない", "schema": {"type": "string"}}],
@@ -551,7 +609,7 @@
     "/system-users/{id}": {
       "get": {
         "summary": "システムユーザーの詳細",
-        "description": "サインインしている人なら誰でも見られる。消したシステムユーザーも、deleted_at 付きで返す。知らない ID は 404（USY001）。",
+        "description": "システムユーザーの管理者、アプリの持ち主、管理者権限を持つユーザーが見られる。ほかの人は 403（USY014。監査ログに system_users:read の拒否を残す）。消したシステムユーザーも、deleted_at 付きで返す。知らない ID は 404（USY001）。",
         "operationId": "getSystemUser",
         "tags": ["system-users"],
         "parameters": [{"name": "id", "in": "path", "required": true, "description": "システムユーザーの ID", "schema": {"type": "string"}}],
@@ -561,12 +619,13 @@
             "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SystemUser"}}}
           },
           "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
           "404": {"$ref": "#/components/responses/Problem"}
         }
       },
       "patch": {
-        "summary": "システムユーザーの名前を変える、止める、動かす",
-        "description": "システムユーザーの管理者と、管理者権限を持つユーザーが変えられる。送った項目だけを変える。version は読んだときの値で、そのあとほかの操作で変わっていれば 409（USY008）。入力の誤りは、権限より先に 400（UCM001）。権限がなければ 403（USY006）、知らない ID と消したシステムユーザーは 404（USY001）。名前がアプリの中で重なれば 409（USY005）。何も変わらなければ、版は上がらず、監査ログにも残さない。名前を変えたら system_users:update、止めたら system_users:deactivate、動かしたら system_users:reactivate を監査ログに残す。",
+        "summary": "システムユーザーの名前を変える、止める、動かす、スコープを割り当てる",
+        "description": "システムユーザーの管理者と、管理者権限を持つユーザーが変えられる。送った項目だけを変える。version は読んだときの値で、そのあとほかの操作で変わっていれば 409（USY008）。入力の誤りは、権限より先に 400（UCM001）。権限がなければ 403（USY006）、知らない ID と消したシステムユーザーは 404（USY001）。名前がアプリの中で重なれば 409（USY005）。scopes は、割り当てるスコープのすべてで、今の割り当てと置き換える。新しく足すスコープは、アプリがシステムユーザー用に許されていて、いま効いているものに限り、ほかは 409（USY013。ADR-026 の 8）。すでに割り当てているスコープは、アプリへの許可がなくなっても残せる（効かない）。何も変わらなければ、版は上がらず、監査ログにも残さない。名前かスコープを変えたら system_users:update、止めたら system_users:deactivate、動かしたら system_users:reactivate を監査ログに残す。",
         "operationId": "changeSystemUser",
         "tags": ["system-users"],
         "parameters": [{"name": "id", "in": "path", "required": true, "description": "システムユーザーの ID", "schema": {"type": "string"}}],
@@ -594,6 +653,24 @@
         "parameters": [{"name": "id", "in": "path", "required": true, "description": "システムユーザーの ID", "schema": {"type": "string"}}],
         "responses": {
           "204": {"description": "消した"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/system-users/{id}/assignable-scopes": {
+      "get": {
+        "summary": "システムユーザーに割り当てられるスコープ",
+        "description": "アプリがシステムユーザー用に許されていて、いま効いているスコープ（ADR-026 の 4・8）。アプリの許可を読めない、持ち主でない管理者も選べるように、システムユーザーから読む。見られる人はシステムユーザーの詳細と同じで、ほかの人は 403（USY014。監査ログに system_users:read の拒否を残す）。知らない ID と消したシステムユーザーは 404（USY001）。申し込んだ順に返す。",
+        "operationId": "listAssignableScopes",
+        "tags": ["system-users"],
+        "parameters": [{"name": "id", "in": "path", "required": true, "description": "システムユーザーの ID", "schema": {"type": "string"}}],
+        "responses": {
+          "200": {
+            "description": "割り当てられるスコープ",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AssignableScopeList"}}}
+          },
           "401": {"$ref": "#/components/responses/Problem"},
           "403": {"$ref": "#/components/responses/Problem"},
           "404": {"$ref": "#/components/responses/Problem"}
@@ -1332,6 +1409,50 @@
           "description": {"type": ["string", "null"], "maxLength": 200, "description": "空の文字列で消す"}
         }
       },
+      "SSOSettings": {
+        "type": "object",
+        "description": "アプリの SSO の設定（ADR-010 の 1.1）",
+        "required": ["client_id", "client_type", "redirect_uris", "post_logout_redirect_uris", "version", "created_at", "updated_at"],
+        "properties": {
+          "client_id": {"type": "string", "description": "アプリの ID。アプリが /oauth2/authorize に送る"},
+          "client_type": {"$ref": "#/components/schemas/ClientType"},
+          "redirect_uris": {"type": "array", "items": {"type": "string"}, "description": "サインインのあとの戻り先。入れた順"},
+          "post_logout_redirect_uris": {"type": "array", "items": {"type": "string"}, "description": "ログアウトのあとの戻り先。入れた順"},
+          "version": {"type": "integer", "description": "変えるたびに 1 増える"},
+          "created_at": {"type": "string", "format": "date-time"},
+          "updated_at": {"type": "string", "format": "date-time"}
+        }
+      },
+      "ClientType": {
+        "type": "string",
+        "enum": ["confidential", "public"],
+        "description": "confidential：サーバー側のアプリ。秘密の値を持ち、戻り先に http も使える。public：SPA・スマホ。秘密の値を持たず、PKCE が要り、戻り先は https（http は APP_ENV=development か ALLOW_HTTP_URLS=true のときだけ）"
+      },
+      "RedirectURI": {
+        "type": "string",
+        "maxLength": 500,
+        "description": "https:// か http:// で始まる URL。ユーザー名とフラグメント（#）は付けない。クエリは付けてよい。完全一致で比べる"
+      },
+      "NewSSOSettings": {
+        "type": "object",
+        "required": ["client_type", "redirect_uris"],
+        "properties": {
+          "client_type": {"$ref": "#/components/schemas/ClientType"},
+          "redirect_uris": {"type": "array", "minItems": 1, "maxItems": 10, "uniqueItems": true, "items": {"$ref": "#/components/schemas/RedirectURI"}},
+          "post_logout_redirect_uris": {"type": "array", "maxItems": 10, "uniqueItems": true, "items": {"$ref": "#/components/schemas/RedirectURI"}, "description": "なくてもよい"}
+        }
+      },
+      "SSOSettingsChange": {
+        "type": "object",
+        "required": ["version"],
+        "description": "null の項目と、送らなかった項目は変えない。一覧は丸ごと置き換える",
+        "properties": {
+          "version": {"type": "integer", "description": "読んだときの版"},
+          "client_type": {"oneOf": [{"$ref": "#/components/schemas/ClientType"}, {"type": "null"}]},
+          "redirect_uris": {"type": ["array", "null"], "minItems": 1, "maxItems": 10, "uniqueItems": true, "items": {"$ref": "#/components/schemas/RedirectURI"}},
+          "post_logout_redirect_uris": {"type": ["array", "null"], "maxItems": 10, "uniqueItems": true, "items": {"$ref": "#/components/schemas/RedirectURI"}, "description": "空の一覧で消す"}
+        }
+      },
       "GrantList": {
         "type": "object",
         "required": ["items"],
@@ -1379,7 +1500,7 @@
       "SystemUser": {
         "type": "object",
         "description": "アプリが持つ、人ではない利用者（ADR-026）。項目の決まりは ADR-013",
-        "required": ["id", "app", "name", "created_by", "managers", "is_active", "version", "created_at", "updated_at", "deleted_at"],
+        "required": ["id", "app", "name", "created_by", "managers", "is_active", "scopes", "version", "created_at", "updated_at", "deleted_at"],
         "properties": {
           "id": {"type": "string"},
           "app": {
@@ -1392,7 +1513,20 @@
           "created_by": {"type": "integer", "description": "作った人のアカウントの ID"},
           "managers": {"type": "array", "description": "変えられる人のアカウントの ID。小さい順。無効にしたユーザーも残る", "items": {"type": "integer"}},
           "is_active": {"type": "boolean", "description": "止めていれば false。消したものも false"},
-          "version": {"type": "integer", "description": "名前か、止めているかどうかを変えるたびに 1 増える。管理者の出入りでは増えない"},
+          "scopes": {
+            "type": "array",
+            "description": "割り当てたスコープ。API の ID、スコープの名前の順。トークンには、このうち効いているものだけを入れる（ADR-026 の 8）",
+            "items": {
+              "type": "object",
+              "required": ["api", "scope", "in_effect"],
+              "properties": {
+                "api": {"type": "object", "required": ["id", "name"], "properties": {"id": {"type": "string"}, "name": {"type": "string"}}},
+                "scope": {"type": "string"},
+                "in_effect": {"type": "boolean", "description": "アプリがシステムユーザー用に許されていて、その許可がいま効いていれば true"}
+              }
+            }
+          },
+          "version": {"type": "integer", "description": "名前、止めているかどうか、スコープを変えるたびに 1 増える。管理者の出入りでは増えない"},
           "created_at": {"type": "string", "format": "date-time"},
           "updated_at": {"type": "string", "format": "date-time"},
           "deleted_at": {"type": ["string", "null"], "format": "date-time", "description": "消していなければ null"}
@@ -1413,7 +1547,34 @@
         "properties": {
           "version": {"type": "integer", "description": "読んだときの版"},
           "name": {"type": ["string", "null"], "minLength": 1, "maxLength": 64},
-          "is_active": {"type": ["boolean", "null"], "description": "false で止め、true で動かす"}
+          "is_active": {"type": ["boolean", "null"], "description": "false で止め、true で動かす"},
+          "scopes": {
+            "type": ["array", "null"],
+            "description": "割り当てるスコープのすべて。今の割り当てと置き換える。同じものが重なってもよい",
+            "items": {
+              "type": "object",
+              "required": ["api_id", "scope"],
+              "properties": {"api_id": {"type": "string"}, "scope": {"type": "string"}}
+            }
+          }
+        }
+      },
+      "AssignableScopeList": {
+        "type": "object",
+        "required": ["items"],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["api", "scope", "description"],
+              "properties": {
+                "api": {"type": "object", "required": ["id", "name"], "properties": {"id": {"type": "string"}, "name": {"type": "string"}}},
+                "scope": {"type": "string"},
+                "description": {"type": "string", "description": "なければ空の文字列"}
+              }
+            }
+          }
         }
       },
       "SystemUserAccount": {

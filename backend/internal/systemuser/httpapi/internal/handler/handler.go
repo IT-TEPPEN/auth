@@ -27,7 +27,9 @@ type Usecases struct {
 	DeleteSystemUserUsecase *app.DeleteSystemUserUsecase
 	AddManagerUsecase       *app.AddManagerUsecase
 	RemoveManagerUsecase    *app.RemoveManagerUsecase
-	FindAppNamesUsecase     *app.FindAppNamesUsecase
+	// DescribeSystemUsersUsecase names, in every answer, what the readers may not read in the client context.
+	DescribeSystemUsersUsecase  *app.DescribeSystemUsersUsecase
+	ListAssignableScopesUsecase *app.ListAssignableScopesUsecase
 }
 
 // requireSignIn is the session context's middleware.
@@ -41,15 +43,16 @@ func (h *Handler) RegisterV3(v3 *gin.RouterGroup) {
 	systemUsers.GET("", h.list)
 	systemUsers.POST("", h.create)
 	systemUsers.GET("/:id", h.get)
+	systemUsers.GET("/:id/assignable-scopes", h.listAssignableScopes)
 	systemUsers.PATCH("/:id", h.change)
 	systemUsers.DELETE("/:id", h.remove)
 	systemUsers.POST("/:id/managers", h.addManager)
 	systemUsers.DELETE("/:id/managers/:account_id", h.removeManager)
 }
 
-// list answers the system users that are not deleted, of one app if app_id is given.
+// list answers the system users that are not deleted and the actor may read, of one app if app_id is given.
 func (h *Handler) list(c *gin.Context) {
-	in := app.ListSystemUsersInput{Active: domain.Both, Deleted: domain.No}
+	in := app.ListSystemUsersInput{Actor: httpx.PrincipalOf(c), Active: domain.Both, Deleted: domain.No}
 	if appID, ok := c.GetQuery("app_id"); ok {
 		in.AppID = &appID
 	}
@@ -90,11 +93,11 @@ func (h *Handler) create(c *gin.Context) {
 }
 
 func (h *Handler) get(c *gin.Context) {
-	output, err := h.usecases.GetSystemUserUsecase.Run(c, app.GetSystemUserInput{SystemUserID: c.Param("id")})
+	output, err := h.usecases.GetSystemUserUsecase.Run(c, app.GetSystemUserInput{Actor: httpx.PrincipalOf(c), SystemUserID: c.Param("id")})
 	h.respond(c, output.SystemUser, err)
 }
 
-// change changes only the fields sent.
+// change changes only the fields sent; scopes replace all the scopes.
 func (h *Handler) change(c *gin.Context) {
 	body, ok := httpx.ReadBody(c)
 	if !ok {
@@ -109,11 +112,31 @@ func (h *Handler) change(c *gin.Context) {
 		active := body.Bool("is_active", true)
 		in.Active = &active
 	}
+	if body.Has("scopes") {
+		scopes := make([]app.ScopeInput, 0)
+		for _, scope := range body.Objects("scopes") {
+			scopes = append(scopes, app.ScopeInput{APIID: scope.String("api_id", true), Scope: scope.String("scope", true)})
+		}
+		in.Scopes = &scopes
+	}
 	if body.Answered(c) {
 		return
 	}
 	output, err := h.usecases.ChangeSystemUserUsecase.Run(c, in)
 	h.respond(c, output.SystemUser, err)
+}
+
+func (h *Handler) listAssignableScopes(c *gin.Context) {
+	output, err := h.usecases.ListAssignableScopesUsecase.Run(c, app.ListAssignableScopesInput{Actor: httpx.PrincipalOf(c), SystemUserID: c.Param("id")})
+	if err != nil {
+		errmap.Write(c, err)
+		return
+	}
+	items := make([]gin.H, len(output.Scopes))
+	for i, scope := range output.Scopes {
+		items[i] = gin.H{"api": gin.H{"id": scope.APIID, "name": scope.APIName}, "scope": scope.Scope, "description": scope.Description}
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items})
 }
 
 func (h *Handler) remove(c *gin.Context) {
@@ -159,27 +182,28 @@ func (h *Handler) respond(c *gin.Context, systemUser *domain.SystemUser, err err
 	c.JSON(http.StatusOK, bodies[0])
 }
 
-// bodies writes the system users with the names of their apps, which their readers may not read otherwise.
+// bodies writes the system users with the names of their apps and of their scopes' APIs, which their
+// readers may not read otherwise.
 func (h *Handler) bodies(c *gin.Context, systemUsers ...*domain.SystemUser) ([]gin.H, error) {
-	appIDs := make([]string, len(systemUsers))
-	for i, systemUser := range systemUsers {
-		appIDs[i] = systemUser.App().String()
-	}
-	apps, err := h.usecases.FindAppNamesUsecase.Run(c, app.FindAppNamesInput{AppIDs: appIDs})
+	described, err := h.usecases.DescribeSystemUsersUsecase.Run(c, app.DescribeSystemUsersInput{SystemUsers: systemUsers})
 	if err != nil {
 		return nil, err
 	}
 	bodies := make([]gin.H, len(systemUsers))
 	for i, systemUser := range systemUsers {
-		bodies[i] = systemUserBody(systemUser, apps.Names[appIDs[i]])
+		bodies[i] = systemUserBody(systemUser, described.Descriptions[systemUser.ID()])
 	}
 	return bodies, nil
 }
 
-func systemUserBody(systemUser *domain.SystemUser, appName string) gin.H {
+func systemUserBody(systemUser *domain.SystemUser, described app.Description) gin.H {
 	managers := make([]int64, 0)
 	for _, manager := range systemUser.Managers() {
 		managers = append(managers, manager.Int64())
+	}
+	scopes := make([]gin.H, len(described.Scopes))
+	for i, scope := range described.Scopes {
+		scopes[i] = gin.H{"api": gin.H{"id": scope.APIID, "name": scope.APIName}, "scope": scope.Scope, "in_effect": scope.InEffect}
 	}
 	var deletedAt *string
 	if at := systemUser.DeletedAt(); at != nil {
@@ -188,12 +212,14 @@ func systemUserBody(systemUser *domain.SystemUser, appName string) gin.H {
 	}
 	return gin.H{
 		"id":   systemUser.ID().String(),
-		"app":  gin.H{"id": systemUser.App().String(), "name": appName},
+		"app":  gin.H{"id": systemUser.App().String(), "name": described.AppName},
 		"name": systemUser.Name().String(),
 		// managers: the account IDs that may change it (ADR-013)
 		"created_by": systemUser.Owner().Int64(),
 		"managers":   managers,
 		"is_active":  systemUser.IsActive(),
+		// scopes: in_effect is false while the app may not use the scope for system users (ADR-026 §8)
+		"scopes":     scopes,
 		"version":    systemUser.Version(),
 		"created_at": httpx.Timestamp(systemUser.CreatedAt()),
 		"updated_at": httpx.Timestamp(systemUser.UpdatedAt()),

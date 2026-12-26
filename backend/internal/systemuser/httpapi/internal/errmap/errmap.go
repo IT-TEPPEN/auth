@@ -27,6 +27,8 @@ var errorCodes = []httpx.ErrorCode{
 	{Err: domain.ErrNotManager, Status: http.StatusNotFound, Code: "USY010", Message: "指定されたユーザーは、システムユーザーの管理者ではありません。"},
 	{Err: domain.ErrLastManager, Status: http.StatusConflict, Code: "USY011", Message: "最後の管理者は外せません。先にほかの人を管理者にしてください。"},
 	{Err: app.ErrNoActiveManagerLeft, Status: http.StatusConflict, Code: "USY012", Message: "有効な管理者がいなくなるため外せません。先にほかの人を管理者にしてください。"},
+	{Err: domain.ErrScopeNotAssignable, Status: http.StatusConflict, Code: "USY013", Message: "アプリがシステムユーザーとして使えないスコープは、割り当てられません。アプリの持ち主が、システムユーザー用に申し込んで許されたスコープを選んでください。"},
+	{Err: app.ErrNotAllowedRead, Status: http.StatusForbidden, Code: "USY014", Message: "このシステムユーザーを見る権限がありません。"},
 }
 
 // Write responds 400 for input errors and 500 for unmapped errors.
