@@ -10,7 +10,6 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/IT-TEPPEN/auth/internal/audit/app"
-	"github.com/IT-TEPPEN/auth/internal/audit/domain"
 	"github.com/IT-TEPPEN/auth/internal/audit/httpapi/internal/errmap"
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/httpx"
@@ -31,7 +30,7 @@ func (h *Handler) listV3(c *gin.Context) {
 	if !ok {
 		return
 	}
-	page, err := h.usecases.ListAuditEventsUsecase.Run(c, app.ListAuditEventsInput{Actor: httpx.PrincipalOf(c), Filter: f})
+	page, err := h.usecases.ListAuditEventsUsecase.Run(c, app.ListAuditEventsInput{Actor: httpx.PrincipalOf(c), FilterInput: f})
 	if err != nil {
 		errmap.Write(c, err)
 		return
@@ -52,7 +51,7 @@ func (h *Handler) exportV3(c *gin.Context) {
 	if !ok {
 		return
 	}
-	output, err := h.usecases.ExportAuditEventsUsecase.Run(c, app.ExportAuditEventsInput{Actor: httpx.PrincipalOf(c), Filter: f})
+	output, err := h.usecases.ExportAuditEventsUsecase.Run(c, app.ExportAuditEventsInput{Actor: httpx.PrincipalOf(c), FilterInput: f})
 	if err != nil {
 		errmap.Write(c, err)
 		return
@@ -61,8 +60,8 @@ func (h *Handler) exportV3(c *gin.Context) {
 }
 
 // filterV3 reads the same conditions as filter and answers every wrong one at once.
-func filterV3(c *gin.Context, paged bool) (domain.Filter, bool) {
-	var f domain.Filter
+func filterV3(c *gin.Context, paged bool) (app.FilterInput, bool) {
+	var f app.FilterInput
 	var errs []httpx.InputError
 	wrong := func(field, code, msg string) {
 		errs = append(errs, httpx.InputError{In: "query", Field: field, Code: code, Message: msg})

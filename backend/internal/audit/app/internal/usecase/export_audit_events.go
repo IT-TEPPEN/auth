@@ -24,8 +24,8 @@ type ExportAuditEventsDeps struct {
 }
 
 type ExportAuditEventsInput struct {
-	Actor  principal.Principal
-	Filter domain.Filter
+	Actor principal.Principal
+	FilterInput
 }
 
 type ExportAuditEventsOutput struct {
@@ -38,10 +38,13 @@ func NewExportAuditEventsUsecase(deps ExportAuditEventsDeps) *ExportAuditEventsU
 
 func (u *ExportAuditEventsUsecase) Run(ctx context.Context, input ExportAuditEventsInput) (_ ExportAuditEventsOutput, err error) {
 	defer derrors.Wrap(&err, "audit.ExportAuditEventsUsecase.Run")
+	f, err := filterOf(input.FilterInput)
+	if err != nil {
+		return ExportAuditEventsOutput{}, err
+	}
 	if !input.Actor.IsAdmin() {
 		return ExportAuditEventsOutput{}, audit.Deny(ErrNotAllowedExport, actionExport, nil)
 	}
-	f := input.Filter
 	if err := checkPeriod(f); err != nil {
 		return ExportAuditEventsOutput{}, err
 	}
@@ -76,9 +79,14 @@ func filterDetails(f domain.Filter) map[string]any {
 	if f.To != nil {
 		d["to"] = *f.To
 	}
+	if f.ActorType != nil {
+		d["actor_type"] = f.ActorType.String()
+	}
+	if f.Result != nil {
+		d["result"] = f.Result.String()
+	}
 	for k, v := range map[string]string{
-		"actor_type": f.ActorType, "actor_id": f.ActorID, "action": f.Action,
-		"target_type": f.TargetType, "target_id": f.TargetID, "result": f.Result,
+		"actor_id": f.ActorID, "action": f.Action, "target_type": f.TargetType, "target_id": f.TargetID,
 	} {
 		if v != "" {
 			d[k] = v

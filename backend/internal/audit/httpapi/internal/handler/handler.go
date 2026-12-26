@@ -9,7 +9,6 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/IT-TEPPEN/auth/internal/audit/app"
-	"github.com/IT-TEPPEN/auth/internal/audit/domain"
 	"github.com/IT-TEPPEN/auth/internal/audit/httpapi/internal/errmap"
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/httpx"
@@ -45,7 +44,7 @@ func (h *Handler) list(c *gin.Context) {
 	if !ok {
 		return
 	}
-	page, err := h.usecases.ListAuditEventsUsecase.Run(c, app.ListAuditEventsInput{Actor: httpx.PrincipalOf(c), Filter: f})
+	page, err := h.usecases.ListAuditEventsUsecase.Run(c, app.ListAuditEventsInput{Actor: httpx.PrincipalOf(c), FilterInput: f})
 	if err != nil {
 		errmap.Write(c, err)
 		return
@@ -66,7 +65,7 @@ func (h *Handler) export(c *gin.Context) {
 	if !ok {
 		return
 	}
-	output, err := h.usecases.ExportAuditEventsUsecase.Run(c, app.ExportAuditEventsInput{Actor: httpx.PrincipalOf(c), Filter: f})
+	output, err := h.usecases.ExportAuditEventsUsecase.Run(c, app.ExportAuditEventsInput{Actor: httpx.PrincipalOf(c), FilterInput: f})
 	if err != nil {
 		errmap.Write(c, err)
 		return
@@ -76,8 +75,8 @@ func (h *Handler) export(c *gin.Context) {
 
 // filter reads the query. Times are RFC 3339 with an offset (the screen sends the start of a day
 // in the browser's time zone). On failure it responds 422 like the other APIs.
-func filter(c *gin.Context) (domain.Filter, bool) {
-	var f domain.Filter
+func filter(c *gin.Context) (app.FilterInput, bool) {
+	var f app.FilterInput
 	var ok bool
 	if f.From, ok = queryTime(c, "from"); !ok {
 		return f, false

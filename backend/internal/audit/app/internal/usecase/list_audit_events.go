@@ -23,8 +23,8 @@ type ListAuditEventsDeps struct {
 }
 
 type ListAuditEventsInput struct {
-	Actor  principal.Principal
-	Filter domain.Filter
+	Actor principal.Principal
+	FilterInput
 }
 
 type ListAuditEventsOutput struct {
@@ -39,13 +39,17 @@ func NewListAuditEventsUsecase(deps ListAuditEventsDeps) *ListAuditEventsUsecase
 
 func (u *ListAuditEventsUsecase) Run(ctx context.Context, input ListAuditEventsInput) (_ ListAuditEventsOutput, err error) {
 	defer derrors.Wrap(&err, "audit.ListAuditEventsUsecase.Run")
+	filter, err := filterOf(input.FilterInput)
+	if err != nil {
+		return ListAuditEventsOutput{}, err
+	}
 	if !input.Actor.IsAdmin() {
 		return ListAuditEventsOutput{}, audit.Deny(ErrNotAllowedList, actionList, nil)
 	}
-	if err := checkPeriod(input.Filter); err != nil {
+	if err := checkPeriod(filter); err != nil {
 		return ListAuditEventsOutput{}, err
 	}
-	entries, err := u.deps.AuditEventRepository.Find(ctx, input.Filter, PageSize+1)
+	entries, err := u.deps.AuditEventRepository.Find(ctx, filter, PageSize+1)
 	if err != nil {
 		return ListAuditEventsOutput{}, err
 	}
