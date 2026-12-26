@@ -9,9 +9,14 @@ export type TFieldRow = { name: string; value: string };
 export const toRecord = (rows: TFieldRow[]): Record<string, string> =>
   Object.fromEntries(rows.filter((r) => r.name !== "" || r.value !== "").map((r) => [r.name, r.value]));
 
-// The values of a kind's fields as the API takes them: a field not typed in has its initial value.
+// The values of a kind's fields as the form shows them: a field not typed in has its initial value.
 export const kindValues = (fields: TSecretKindField[], typed: Record<string, string>): Record<string, string> =>
   Object.fromEntries(fields.map((f) => [f.name, typed[f.name] ?? f.initial ?? ""]));
+
+// The values as the API takes them: an optional field left empty is not sent (a secret field cannot
+// be empty).
+export const kindValuesToSend = (fields: TSecretKindField[], typed: Record<string, string>): Record<string, string> =>
+  Object.fromEntries(Object.entries(kindValues(fields, typed)).filter(([name, value]) => value !== "" || fields.some((f) => f.name === name && f.required)));
 
 // datetime-local is in the browser's time; the API takes RFC 3339.
 export const toExpiresAt = (local: string): string | null =>

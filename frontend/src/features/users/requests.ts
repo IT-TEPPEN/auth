@@ -63,7 +63,7 @@ export function reqPatchUserIsActive(userId: number, isActive: boolean, force = 
   );
 }
 
-// force also deletes the system users that only this user manages, with their access keys (ADR-013).
+// force also deletes the system users that only this user manages (ADR-013).
 // The user leaves every group, so that groups only this user manages are left without one (ADR-022).
 export function reqDeleteUser(userId: number, force = false) {
   return deleteRequest<TResponseUserInfo>(`/api/users/${userId}${force ? "?force=1" : ""}`);
@@ -71,7 +71,7 @@ export function reqDeleteUser(userId: number, force = false) {
 
 // What a refused deactivation or deletion would leave without an active manager (ADR-013, ADR-022).
 export type TUnmanaged = {
-  systemUsers: { id: string; username: string }[];
+  systemUsers: { id: string; app_id: string; name: string }[];
   groups: { id: string; name: string }[];
 };
 
@@ -89,7 +89,7 @@ export function unmanagedOf(err: unknown): TUnmanaged | null {
 // The lines of a confirmation that name them.
 export function unmanagedLines(u: TUnmanaged): string {
   return [
-    ...(u.systemUsers.length > 0 ? ["システムユーザー：", ...u.systemUsers.map((s) => `・${s.username}（${s.id}）`)] : []),
+    ...(u.systemUsers.length > 0 ? ["システムユーザー：", ...u.systemUsers.map((s) => `・${s.name}（${s.id}）`)] : []),
     ...(u.groups.length > 0 ? ["グループ：", ...u.groups.map((g) => `・${g.name}`)] : []),
   ].join("\n");
 }

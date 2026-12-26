@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
 import { describeApiError } from "@/features/common/api-error";
 import { TGroupAbilities } from "@/features/groups/abilities";
@@ -12,6 +12,7 @@ import F_Secrets_Shares from "./f-secret-shares";
 import { useGroupNames } from "./group-names";
 import { groupToOpenIn, secretPath } from "./paths";
 import { changeSecretUsage, deleteSecret, setSecretActive, useRefreshSecrets, useSWRSecret, useSWRSecretKinds } from "./requests";
+import { sshFingerprint } from "./ssh-keys";
 import { TSecret, TSecretUsage } from "./types";
 
 const button = "rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-50";
@@ -44,6 +45,7 @@ function Loaded(props: { secret: TSecret; group: TGroup; abilities: TGroupAbilit
   const owner = useGroupNames().name(secret.group_id);
   const [replacing, setReplacing] = useState(false);
   const { data: kinds } = useSWRSecretKinds();
+  const publicKeys = (kinds?.find((k) => k.kind === secret.kind)?.fields?.attributes ?? []).filter((f) => f.format === "ssh_public_key").map((f) => f.name);
 
   return (
     <div className="flex flex-col gap-5">
@@ -98,7 +100,10 @@ function Loaded(props: { secret: TSecret; group: TGroup; abilities: TGroupAbilit
               {Object.entries(secret.attributes).map(([k, v]) => (
                 <div key={k} className="flex gap-4 py-1.5">
                   <dt className="w-1/3 shrink-0 font-mono text-slate-500">{k}</dt>
-                  <dd className="min-w-0 break-all">{v}</dd>
+                  <dd className="min-w-0 break-all">
+                    {v}
+                    {publicKeys.includes(k) && <F_Secrets_Fingerprint publicKey={v} />}
+                  </dd>
                 </div>
               ))}
             </dl>
@@ -211,4 +216,18 @@ function ManagerActions(props: { secret: TSecret; group: TGroup }) {
       </div>
     </UI_Card_Section>
   );
+}
+
+// People compare a host key by its fingerprint, as ssh shows it on a first connection.
+function F_Secrets_Fingerprint(props: { publicKey: string }) {
+  const [fingerprint, setFingerprint] = useState<string | null>(null);
+  useEffect(() => {
+    let current = true;
+    sshFingerprint(props.publicKey).then((f) => current && setFingerprint(f));
+    return () => {
+      current = false;
+    };
+  }, [props.publicKey]);
+  if (!fingerprint) return <></>;
+  return <span className="mt-1 block font-mono text-xs text-slate-500">指紋 {fingerprint}</span>;
 }

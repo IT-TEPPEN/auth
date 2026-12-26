@@ -74,11 +74,3 @@ type SessionListingPort interface {
 	// ApplicationSessions lists every account's sessions if account is nil, ordered by account and audience.
 	ApplicationSessions(ctx context.Context, account *domain.AccountID) ([]SessionRow, error)
 }
-
-// SystemUserDirectoryPort reads system users from the systemuser context.
-type SystemUserDirectoryPort interface {
-	// ByAccessKey returns the system user of a usable access key, or usecase.ErrInvalidAccessKey.
-	ByAccessKey(ctx context.Context, accessKey string) (*domain.SystemSubject, error)
-	// ByID returns nil if the system user does not exist.
-	ByID(ctx context.Context, id domain.SystemUserID) (*domain.SystemSubject, error)
-}

@@ -1,7 +1,6 @@
 // Package usecase holds the system user use cases, one type per use case (ADR-007). It may import
-// only domain, port, platform/secret, platform/audit, platform/principal and platform/derrors.
+// only domain, port, platform/audit, platform/principal and platform/derrors.
 //
-// Only an admin or a manager of the system user may change it or its keys (ADR-013, mayChange).
-// Anyone signed in may read them (docs/follow-ups.md), but key values are never returned
-// after they are issued.
+// Only an owner of an approved app creates its system users (ADR-026 §8); only an admin or a manager
+// of a system user changes it (ADR-013, changerOf). Anyone signed in reads them.
 package usecase

@@ -5,7 +5,7 @@ import { renderApp } from "@/test/render";
 
 type TApi = { handle: (m: string, u: string) => { status: number; body?: unknown } };
 const systemUserIds = (api: TApi) =>
-  (api.handle("GET", "/api/v2/system-users").body as { system_users: { id: string }[] }).system_users.map((s) => s.id);
+  (api.handle("GET", "/api/v3/system-users").body as { items: { id: string }[] }).items.map((s) => s.id);
 
 // An admin deletes a user for good (ADR-013); deleted users only appear in their own list.
 describe("deleting users", () => {

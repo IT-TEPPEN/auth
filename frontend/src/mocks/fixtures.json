@@ -356,115 +356,101 @@
     }
   ],
   "systemUsers": {
-    "system_users": [
+    "items": [
       {
-        "application_urls": [],
-        "applications": [],
-        "created_at": "2026-11-01T09:00:00Z",
-        "deleted_at": null,
         "id": "sysuser-1m0TLAji",
-        "is_active": true,
-        "owner_id": 2,
-        "updated_at": "2026-11-01T09:00:00Z",
-        "username": "report-job",
-        "manager_ids": [
-          2
-        ]
-      },
-      {
-        "application_urls": [
-          "https://app1.example.com",
-          "https://app2.example.com"
-        ],
-        "applications": [],
-        "created_at": "2026-11-01T09:00:00Z",
-        "deleted_at": null,
-        "id": "sysuser-8J1YBpZn",
-        "is_active": true,
-        "owner_id": 2,
-        "updated_at": "2026-11-01T09:00:00Z",
-        "username": "batch-server",
-        "manager_ids": [
-          2
-        ]
-      }
-    ],
-    "total_count": 2
-  },
-  "systemUserDetails": {
-    "sysuser-1m0TLAji": {
-      "access_keys": [],
-      "application_urls": [],
-      "applications": [],
-      "created_at": "2026-11-01T09:00:00Z",
-      "deleted_at": null,
-      "id": "sysuser-1m0TLAji",
-      "is_active": true,
-      "owner_id": 2,
-      "updated_at": "2026-11-01T09:00:00Z",
-      "username": "report-job",
-      "manager_ids": [
-        2
-      ]
-    },
-    "sysuser-8J1YBpZn": {
-      "access_keys": [
-        {
-          "created_at": "2026-11-01T09:00:00Z",
-          "created_by": 2,
-          "description": "夜間バッチで使う",
-          "expired_at": null,
-          "id": "180a31c4-5399-4fcf-8ca0-2b2609a46d14",
-          "is_active": true,
-          "name": "本番用"
+        "app": {
+          "id": "app-mockExp01",
+          "name": "経費精算"
         },
-        {
-          "created_at": "2026-11-01T09:00:00Z",
-          "created_by": 2,
-          "description": null,
-          "expired_at": "2026-11-01T09:00:00Z",
-          "id": "70045e87-a19d-4648-b160-c9276322b78e",
-          "is_active": true,
-          "name": "検証用"
-        }
-      ],
-      "application_urls": [
-        "https://app1.example.com",
-        "https://app2.example.com"
-      ],
-      "applications": [],
-      "created_at": "2026-11-01T09:00:00Z",
-      "deleted_at": null,
-      "id": "sysuser-8J1YBpZn",
-      "is_active": true,
-      "owner_id": 2,
-      "updated_at": "2026-11-01T09:00:00Z",
-      "username": "batch-server",
-      "manager_ids": [
-        2
-      ]
-    }
-  },
-  "accessKeys": {
-    "sysuser-1m0TLAji": [],
-    "sysuser-8J1YBpZn": [
-      {
-        "created_at": "2026-11-01T09:00:00Z",
+        "name": "report-job",
         "created_by": 2,
-        "description": "夜間バッチで使う",
-        "expired_at": null,
-        "id": "180a31c4-5399-4fcf-8ca0-2b2609a46d14",
+        "managers": [
+          2
+        ],
         "is_active": true,
-        "name": "本番用"
+        "version": 1,
+        "created_at": "2026-12-05T09:00:00Z",
+        "updated_at": "2026-12-05T09:00:00Z",
+        "deleted_at": null,
+        "scopes": [
+          {
+            "api": {
+              "id": "api-selfauth",
+              "name": "認証アプリ"
+            },
+            "scope": "users:read"
+          },
+          {
+            "api": {
+              "id": "api-selfauth",
+              "name": "認証アプリ"
+            },
+            "scope": "organizations:read"
+          },
+          {
+            "api": {
+              "id": "api-a1b2c3d4",
+              "name": "社内 Wiki"
+            },
+            "scope": "pages:write"
+          }
+        ]
       },
       {
-        "created_at": "2026-11-01T09:00:00Z",
+        "id": "sysuser-8J1YBpZn",
+        "app": {
+          "id": "app-mockExp01",
+          "name": "経費精算"
+        },
+        "name": "batch-server",
         "created_by": 2,
-        "description": null,
-        "expired_at": "2026-11-01T09:00:00Z",
-        "id": "70045e87-a19d-4648-b160-c9276322b78e",
+        "managers": [
+          2
+        ],
         "is_active": true,
-        "name": "検証用"
+        "version": 1,
+        "created_at": "2026-12-05T09:00:00Z",
+        "updated_at": "2026-12-05T09:00:00Z",
+        "deleted_at": null,
+        "scopes": []
+      },
+      {
+        "id": "sysuser-mockMon01",
+        "app": {
+          "id": "app-mockMon01",
+          "name": "監視"
+        },
+        "name": "metrics-agent",
+        "created_by": 4,
+        "managers": [
+          4
+        ],
+        "is_active": true,
+        "version": 1,
+        "created_at": "2026-12-06T09:00:00Z",
+        "updated_at": "2026-12-06T09:00:00Z",
+        "deleted_at": null,
+        "scopes": []
+      },
+      {
+        "id": "sysuser-mockMon02",
+        "app": {
+          "id": "app-mockMon01",
+          "name": "監視"
+        },
+        "name": "alert-relay",
+        "created_by": 4,
+        "managers": [
+          4,
+          2
+        ],
+        "is_active": false,
+        "version": 2,
+        "created_at": "2026-12-07T09:00:00Z",
+        "updated_at": "2026-12-08T09:00:00Z",
+        "deleted_at": null,
+        "scopes": []
       }
     ]
   },
@@ -584,6 +570,22 @@
         "version": 1,
         "created_at": "2026-12-03T00:00:00Z",
         "updated_at": "2026-12-03T00:00:00Z"
+      },
+      {
+        "id": "app-mockExp01",
+        "name": "経費精算",
+        "description": "夜間に経費を集計する",
+        "owners": [
+          2
+        ],
+        "approval": {
+          "approved_by": 1,
+          "approved_at": "2026-12-05T00:00:00Z",
+          "key_thumbprint": "q3Jm1hS0d6lYp1p3v0aTq0C1yEkRmvHn3cK5Pz8yQ2w"
+        },
+        "version": 1,
+        "created_at": "2026-12-05T00:00:00Z",
+        "updated_at": "2026-12-05T00:00:00Z"
       }
     ]
   },
@@ -814,6 +816,54 @@
         "requested_at": "2026-12-06T00:00:00Z",
         "decided_by": 1,
         "decided_at": "2026-12-07T00:00:00Z",
+        "approved_by_policy": null
+      },
+      {
+        "id": "grant-mockG101",
+        "app": {
+          "id": "app-mockExp01",
+          "name": "経費精算"
+        },
+        "api_id": "api-selfauth",
+        "scope": "users:read",
+        "mode": "system_user",
+        "status": "approved",
+        "requested_by": 2,
+        "requested_at": "2026-12-08T00:00:00Z",
+        "decided_by": 1,
+        "decided_at": "2026-12-09T00:00:00Z",
+        "approved_by_policy": null
+      },
+      {
+        "id": "grant-mockG102",
+        "app": {
+          "id": "app-mockExp01",
+          "name": "経費精算"
+        },
+        "api_id": "api-selfauth",
+        "scope": "organizations:read",
+        "mode": "system_user",
+        "status": "approved",
+        "requested_by": 2,
+        "requested_at": "2026-12-08T00:00:00Z",
+        "decided_by": 1,
+        "decided_at": "2026-12-09T00:00:00Z",
+        "approved_by_policy": null
+      },
+      {
+        "id": "grant-mockG103",
+        "app": {
+          "id": "app-mockExp01",
+          "name": "経費精算"
+        },
+        "api_id": "api-a1b2c3d4",
+        "scope": "pages:read",
+        "mode": "system_user",
+        "status": "approved",
+        "requested_by": 2,
+        "requested_at": "2026-12-08T00:00:00Z",
+        "decided_by": 3,
+        "decided_at": "2026-12-09T00:00:00Z",
         "approved_by_policy": null
       }
     ]
@@ -1063,6 +1113,127 @@
             {
               "name": "token",
               "label": "トークン",
+              "required": true,
+              "format": "text",
+              "initial": null,
+              "options": null,
+              "multiple": false
+            }
+          ]
+        }
+      },
+      {
+        "kind": "ssh:private_key",
+        "label": "SSH（秘密鍵）",
+        "description": "サーバーへの SSH 接続。秘密鍵で入ります。",
+        "fields": {
+          "attributes": [
+            {
+              "name": "host",
+              "label": "ホスト名",
+              "required": true,
+              "format": "text",
+              "initial": null,
+              "options": null,
+              "multiple": false
+            },
+            {
+              "name": "port",
+              "label": "ポート",
+              "required": true,
+              "format": "port",
+              "initial": "22",
+              "options": null,
+              "multiple": false
+            },
+            {
+              "name": "username",
+              "label": "ユーザー名",
+              "required": true,
+              "format": "text",
+              "initial": null,
+              "options": null,
+              "multiple": false
+            },
+            {
+              "name": "host_key",
+              "label": "ホスト鍵",
+              "required": true,
+              "format": "ssh_public_key",
+              "initial": null,
+              "options": null,
+              "multiple": false
+            }
+          ],
+          "secrets": [
+            {
+              "name": "private_key",
+              "label": "秘密鍵",
+              "required": true,
+              "format": "ssh_private_key",
+              "initial": null,
+              "options": null,
+              "multiple": false
+            },
+            {
+              "name": "passphrase",
+              "label": "パスフレーズ",
+              "required": false,
+              "format": "text",
+              "initial": null,
+              "options": null,
+              "multiple": false
+            }
+          ]
+        }
+      },
+      {
+        "kind": "ssh:password",
+        "label": "SSH（パスワード）",
+        "description": "サーバーへの SSH 接続。パスワードで入ります。",
+        "fields": {
+          "attributes": [
+            {
+              "name": "host",
+              "label": "ホスト名",
+              "required": true,
+              "format": "text",
+              "initial": null,
+              "options": null,
+              "multiple": false
+            },
+            {
+              "name": "port",
+              "label": "ポート",
+              "required": true,
+              "format": "port",
+              "initial": "22",
+              "options": null,
+              "multiple": false
+            },
+            {
+              "name": "username",
+              "label": "ユーザー名",
+              "required": true,
+              "format": "text",
+              "initial": null,
+              "options": null,
+              "multiple": false
+            },
+            {
+              "name": "host_key",
+              "label": "ホスト鍵",
+              "required": true,
+              "format": "ssh_public_key",
+              "initial": null,
+              "options": null,
+              "multiple": false
+            }
+          ],
+          "secrets": [
+            {
+              "name": "password",
+              "label": "パスワード",
               "required": true,
               "format": "text",
               "initial": null,

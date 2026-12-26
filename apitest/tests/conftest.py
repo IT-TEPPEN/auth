@@ -31,11 +31,6 @@ def base_url(stack):
 
 
 @pytest.fixture(scope="session")
-def base_url_v2(base_url):
-    return f"{base_url}/v2"
-
-
-@pytest.fixture(scope="session")
 def mailbox(stack):
     return stack.mailbox
 

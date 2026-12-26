@@ -31,7 +31,7 @@ func TestManagersMayChange(t *testing.T) {
 	usecases, _ := newUsecases(t)
 	id := create(t, usecases, "batch").ID().String()
 
-	if _, err := usecases.RenameSystemUserUsecase.Run(ctx, app.RenameSystemUserInput{Actor: other, SystemUserID: id, Name: "x"}); !errors.Is(err, app.ErrNotAllowedUpdate) {
+	if err := rename(t, usecases, other, id, "x"); !errors.Is(err, app.ErrNotAllowedUpdate) {
 		t.Fatalf("before becoming a manager: %v", err)
 	}
 	added, err := usecases.AddManagerUsecase.Run(ctx, app.AddManagerInput{Actor: owner, SystemUserID: id, AccountID: other.AccountID()})
@@ -41,7 +41,7 @@ func TestManagersMayChange(t *testing.T) {
 	if got := managerIDs(added.SystemUser); !slices.Equal(got, []int64{7, 8}) {
 		t.Errorf("managers = %v", got)
 	}
-	if _, err := usecases.RenameSystemUserUsecase.Run(ctx, app.RenameSystemUserInput{Actor: other, SystemUserID: id, Name: "renamed"}); err != nil {
+	if err := rename(t, usecases, other, id, "renamed"); err != nil {
 		t.Errorf("a manager renames: %v", err)
 	}
 
@@ -53,12 +53,12 @@ func TestManagersMayChange(t *testing.T) {
 	if got := managerIDs(removed.SystemUser); !slices.Equal(got, []int64{8}) || removed.SystemUser.Owner().Int64() != 7 {
 		t.Errorf("after the owner leaves: managers %v, owner %v", got, removed.SystemUser.Owner())
 	}
-	if _, err := usecases.RenameSystemUserUsecase.Run(ctx, app.RenameSystemUserInput{Actor: owner, SystemUserID: id, Name: "again"}); !errors.Is(err, app.ErrNotAllowedUpdate) {
+	if err := rename(t, usecases, owner, id, "again"); !errors.Is(err, app.ErrNotAllowedUpdate) {
 		t.Errorf("the former manager renames: %v", err)
 	}
 
 	// Read back from the database.
-	got, err := usecases.GetSystemUserUsecase.Run(ctx, app.GetSystemUserInput{SystemUserID: id})
+	got, err := usecases.GetSystemUserUsecase.Run(ctx, app.GetSystemUserInput{Actor: admin, SystemUserID: id})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +132,7 @@ func TestManagerChangesAreRefused(t *testing.T) {
 // Only deactivated managers would be left: no one could manage the system user (ADR-013).
 func TestRemovingTheLastActiveManagerIsRefused(t *testing.T) {
 	ctx := context.Background()
-	usecases, _, _, accountStatus := newUsecasesWithAccounts(t)
+	usecases, _, _, accountStatus, _ := newUsecasesWithAccounts(t)
 	id := create(t, usecases, "batch").ID().String()
 	if _, err := usecases.AddManagerUsecase.Run(ctx, app.AddManagerInput{Actor: owner, SystemUserID: id, AccountID: other.AccountID()}); err != nil {
 		t.Fatal(err)
@@ -180,7 +180,7 @@ user/9 system_users:remove_manager system_users/%[1]s success`, id)
 	if got := log.Summary(); got != want {
 		t.Errorf("audit log:\n%s\nwant:\n%s", got, want)
 	}
-	if got, want := log.Details(), "map[application_urls:[] name:batch]\nmap[account_id:8]\nmap[account_id:8]"; got != want {
+	if got, want := log.Details(), "map[app_id:app-a name:batch]\nmap[account_id:8]\nmap[account_id:8]"; got != want {
 		t.Errorf("details:\n%s\nwant:\n%s", got, want)
 	}
 }

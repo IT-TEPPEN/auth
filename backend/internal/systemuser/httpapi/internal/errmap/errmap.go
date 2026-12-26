@@ -5,7 +5,7 @@ package errmap
 import (
 	"errors"
 	"net/http"
-	"strings"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 
@@ -15,44 +15,41 @@ import (
 )
 
 var errorCodes = []httpx.ErrorCode{
-	{Err: domain.ErrDuplicateName, Status: http.StatusConflict, Code: "USU003", Message: "指定されたユーザ名は既に登録されています。"},
-	{Err: app.ErrNotFound, Status: http.StatusNotFound, Code: "USU004", Message: "指定されたIDのシステムユーザは存在しません。"},
-	{Err: app.ErrManagerNotFound, Status: http.StatusNotFound, Code: "USU005", Message: "管理者に追加するユーザが存在しないか、無効です。"},
-	{Err: domain.ErrNotManager, Status: http.StatusNotFound, Code: "USU006", Message: "指定されたユーザはシステムユーザの管理者ではありません。"},
-	{Err: domain.ErrLastManager, Status: http.StatusBadRequest, Code: "USU007", Message: "最後の管理者は外せません。"},
-	{Err: app.ErrNoActiveManagerLeft, Status: http.StatusBadRequest, Code: "USU008", Message: "有効な管理者がいなくなるため外せません。"},
-	{Err: domain.ErrAccessKeyNotFound, Status: http.StatusNotFound, Code: "USU201", Message: "指定されたIDのアクセスキーは存在しません。"},
-	{Err: domain.ErrHasAccessKeys, Status: http.StatusBadRequest, Code: "USU202", Message: "アクセスキーを持つシステムユーザは削除できません。"},
-	{Err: app.ErrNotAllowedDelete, Status: http.StatusForbidden, Code: "USU305", Message: "システムユーザの削除は許可されていません。"},
-	{Err: app.ErrNotAllowedIssueKey, Status: http.StatusForbidden, Code: "USU306", Message: "アクセスキーの作成は許可されていません。"},
-	{Err: app.ErrNotAllowedRemoveKey, Status: http.StatusForbidden, Code: "USU307", Message: "アクセスキーの削除は許可されていません。"},
-	{Err: app.ErrNotAllowedUpdateKey, Status: http.StatusForbidden, Code: "USU308", Message: "アクセスキーの更新は許可されていません。"},
-	{Err: app.ErrNotAllowedUpdate, Status: http.StatusForbidden, Code: "USU309", Message: "システムユーザの更新は許可されていません。"},
+	{Err: app.ErrNotFound, Status: http.StatusNotFound, Code: "USY001", Message: "指定されたシステムユーザーはありません。"},
+	{Err: app.ErrAppNotFound, Status: http.StatusNotFound, Code: "USY002", Message: "指定されたアプリはありません。"},
+	{Err: app.ErrNotAllowedCreate, Status: http.StatusForbidden, Code: "USY003", Message: "システムユーザーを作れるのは、アプリの持ち主だけです。"},
+	{Err: app.ErrAppNotApproved, Status: http.StatusConflict, Code: "USY004", Message: "承認されていないアプリは、システムユーザーを持てません。先に管理者にアプリを承認してもらってください。"},
+	{Err: domain.ErrDuplicateName, Status: http.StatusConflict, Code: "USY005", Message: "アプリに同じ名前のシステムユーザーがあります。"},
+	{Err: app.ErrNotAllowedUpdate, Status: http.StatusForbidden, Code: "USY006", Message: "このシステムユーザーを変える権限がありません。"},
+	{Err: app.ErrNotAllowedDelete, Status: http.StatusForbidden, Code: "USY007", Message: "このシステムユーザーを消す権限がありません。"},
+	{Err: domain.ErrVersionConflict, Status: http.StatusConflict, Code: "USY008", Message: "システムユーザーがほかの操作で先に変わりました。読み直してから変えてください。"},
+	{Err: app.ErrManagerNotFound, Status: http.StatusNotFound, Code: "USY009", Message: "管理者に足すユーザーがいないか、無効です。"},
+	{Err: domain.ErrNotManager, Status: http.StatusNotFound, Code: "USY010", Message: "指定されたユーザーは、システムユーザーの管理者ではありません。"},
+	{Err: domain.ErrLastManager, Status: http.StatusConflict, Code: "USY011", Message: "最後の管理者は外せません。先にほかの人を管理者にしてください。"},
+	{Err: app.ErrNoActiveManagerLeft, Status: http.StatusConflict, Code: "USY012", Message: "有効な管理者がいなくなるため外せません。先にほかの人を管理者にしてください。"},
+	{Err: domain.ErrScopeNotAssignable, Status: http.StatusConflict, Code: "USY013", Message: "アプリがシステムユーザーとして使えないスコープは、割り当てられません。アプリの持ち主が、システムユーザー用に申し込んで許されたスコープを選んでください。"},
+	{Err: app.ErrNotAllowedRead, Status: http.StatusForbidden, Code: "USY014", Message: "このシステムユーザーを見る権限がありません。"},
 }
 
-// Write answers invalid input with 400 in fastddd's format (USU002).
+// Write responds 400 for input errors and 500 for unmapped errors.
 func Write(c *gin.Context, err error) {
-	var ve *domain.ValidationError
-	if errors.As(err, &ve) {
-		httpx.WriteFieldErrors(c, []httpx.FieldError{fieldError(ve)})
+	var invalid *domain.ValidationError
+	if errors.As(err, &invalid) {
+		httpx.WriteInputErrors(c, []httpx.InputError{inputError(invalid)})
 		return
 	}
 	httpx.WriteError(c, err, errorCodes)
 }
 
-func fieldError(ve *domain.ValidationError) httpx.FieldError {
-	switch ve.Kind {
-	case domain.KindTooShort:
-		return httpx.StringTooShort(ve.Field, ve.Limit)
-	case domain.KindTooLong:
-		return httpx.StringTooLong(ve.Field, ve.Limit)
+func inputError(invalid *domain.ValidationError) httpx.InputError {
+	e := httpx.InputError{In: "body", Field: invalid.Field}
+	switch invalid.Kind {
 	case domain.KindRequired:
-		return httpx.FieldError{Msg: "必須項目です。", Name: ve.Field, Type: "missing"}
-	case domain.KindInvalidChoice:
-		return httpx.FieldError{Msg: strings.Join(domain.TimeUnitNames(), "・") + " のいずれかを入力してください。", Name: ve.Field, Type: "enum"}
-	case domain.KindNotPositive:
-		return httpx.FieldError{Msg: "1以上で入力してください。", Name: ve.Field, Type: "greater_than_equal"}
-	default:
-		return httpx.FieldError{Msg: "有効期限が長すぎます。", Name: ve.Field, Type: "value_error"}
+		e.Code, e.Message = httpx.InputMissing, "入力してください。"
+	case domain.KindTooShort:
+		e.Code, e.Message = httpx.InputTooShort, "入力してください。"
+	default: // KindTooLong
+		e.Code, e.Message = httpx.InputTooLong, strconv.Itoa(invalid.Limit)+" 文字までにしてください。"
 	}
+	return e
 }

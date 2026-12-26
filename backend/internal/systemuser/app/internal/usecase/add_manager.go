@@ -12,7 +12,7 @@ import (
 )
 
 // AddManagerUsecase: an admin or a manager lets another account change a system user that is not
-// deleted (POST /api/v2/system-users/{id}/managers). The account must exist and not be deactivated.
+// deleted (POST /api/v3/system-users/{id}/managers). The account must exist and not be deactivated.
 // Adding a manager twice records nothing.
 type AddManagerUsecase struct{ deps AddManagerDeps }
 
@@ -31,7 +31,6 @@ type AddManagerInput struct {
 
 type AddManagerOutput struct {
 	SystemUser *domain.SystemUser
-	AccessKeys []*domain.AccessKey // not expired
 }
 
 func NewAddManagerUsecase(deps AddManagerDeps) *AddManagerUsecase {
@@ -79,5 +78,5 @@ func (u *AddManagerUsecase) Run(ctx context.Context, input AddManagerInput) (_ A
 	if err != nil {
 		return AddManagerOutput{}, err
 	}
-	return AddManagerOutput{SystemUser: systemUser, AccessKeys: systemUser.AccessKeys(u.deps.Now())}, nil
+	return AddManagerOutput{SystemUser: systemUser}, nil
 }

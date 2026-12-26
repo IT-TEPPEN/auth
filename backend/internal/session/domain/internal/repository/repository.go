@@ -24,10 +24,6 @@ type RefreshSessionRepository interface {
 	DeleteAll(ctx context.Context, account value.AccountID) (int64, error)
 }
 
-type TemporaryTokenRepository interface {
-	Save(ctx context.Context, t model.TemporaryToken) error
-}
-
 // NewKeyPair makes a key pair for the ring being changed. The private half never leaves infra.
 type NewKeyPair func() (value.KeyID, value.SigningPublicKey, error)
 

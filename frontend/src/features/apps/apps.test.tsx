@@ -5,8 +5,15 @@ import { renderApp } from "@/test/render";
 
 const list = () => screen.findByRole("list", { name: "アプリ一覧" });
 const owners = () => screen.findByRole("list", { name: "持ち主" });
-const ownerRow = async (name: string) => within(await owners()).getByText(new RegExp(name)).closest("li")!;
+const ownerRow = async (name: string) =>
+  within(await owners())
+    .getByText(new RegExp(name))
+    .closest("li")!;
 const section = (name: string) => screen.getByRole("region", { name });
+const openApiTab = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click(within(screen.getByRole("navigation", { name: "アプリのメニュー" })).getByRole("link", { name: /^公開する API/ }));
+  return screen.findByRole("region", { name: "API" });
+};
 
 // The apps screen for their owners (ADR-026 §1). The API decides; these check that the screen offers
 // what it allows and shows what it refuses.
@@ -43,10 +50,15 @@ describe("apps screen", () => {
 
     expect(await ownerRow("山田 太郎")).toBeTruthy();
     expect(await ownerRow("佐藤 花子")).toBeTruthy();
-    expect(await within(section("API")).findByText("https://auth.example.com/apis/api-a1b2c3d4")).toBeTruthy();
-    const scopes = within(section("API")).getByRole("table", { name: "スコープ" });
+    const api = await openApiTab(user);
+    expect(await within(api).findByText("https://auth.example.com/apis/api-a1b2c3d4")).toBeTruthy();
+    const scopes = within(api).getByRole("table", { name: "スコープ" });
     expect(within(scopes).getByText("pages:write")).toBeTruthy();
-    expect(within(await list()).getByRole("link", { name: /社内 Wiki/ }).getAttribute("aria-current")).toBe("page");
+    expect(
+      within(await list())
+        .getByRole("link", { name: /社内 Wiki/ })
+        .getAttribute("aria-current"),
+    ).toBe("page");
   });
 
   it("says why an app the user does not own is not shown", async () => {
@@ -71,7 +83,7 @@ describe("apps screen", () => {
     expect(await screen.findByRole("heading", { name: "経費" })).toBeTruthy();
     expect(router.state.location.pathname).toMatch(/^\/apps\/app-/);
     expect(await ownerRow("山田 太郎")).toBeTruthy();
-    expect(within(section("API")).getByText(/API はまだありません/)).toBeTruthy();
+    expect(await within(await openApiTab(user)).findByText(/API はまだありません/)).toBeTruthy();
   });
 
   it("changes the name and the description", async () => {
@@ -79,7 +91,7 @@ describe("apps screen", () => {
     renderApp("/apps/app-a1b2c3d4", "user");
     await owners();
 
-    await user.click(screen.getByRole("button", { name: "変える" }));
+    await user.click(screen.getByRole("button", { name: "名前・説明を変える" }));
     const form = screen.getByRole("form", { name: "アプリの変更" });
     await user.clear(within(form).getByLabelText(/^名前/));
     await user.type(within(form).getByLabelText(/^名前/), "全社 Wiki");
@@ -94,7 +106,9 @@ describe("apps screen", () => {
     const { api } = renderApp("/apps/app-a1b2c3d4", "user");
     await owners();
 
-    const candidates = within(screen.getByLabelText("持ち主に足すユーザー")).getAllByRole("option").map((o) => o.textContent);
+    const candidates = within(screen.getByLabelText("持ち主に足すユーザー"))
+      .getAllByRole("option")
+      .map((o) => o.textContent);
     expect(candidates).toEqual(["ユーザーを選ぶ", "鈴木 一郎（suzuki@example.com）"]);
 
     await user.selectOptions(screen.getByLabelText("持ち主に足すユーザー"), "4");
@@ -112,7 +126,8 @@ describe("apps screen", () => {
     await user.click(within(await ownerRow("山田 太郎")).getByRole("button", { name: "抜ける" }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe("/apps"));
-    expect(await screen.findByText("持ち主になっているアプリはまだありません。")).toBeTruthy();
+    expect(within(await list()).getByRole("link", { name: /経費精算/ })).toBeTruthy();
+    expect(within(await list()).queryByRole("link", { name: /社内 Wiki/ })).toBeNull();
   });
 
   it("keeps an admin on the app after leaving it, as admins see every app", async () => {
@@ -139,7 +154,7 @@ describe("apps screen", () => {
     await user.click(within(await ownerRow("鈴木 一郎")).getByRole("button", { name: "外す" }));
 
     expect((await within(section("持ち主")).findByRole("alert")).textContent).toBe(
-      "[UCA007] 最後の持ち主は外せません。先にほかの人を持ち主にしてください。"
+      "[UCA007] 最後の持ち主は外せません。先にほかの人を持ち主にしてください。",
     );
   });
 });

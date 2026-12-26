@@ -50,6 +50,17 @@ type (
 	GetAppInput   = usecase.GetAppInput
 	GetAppOutput  = usecase.GetAppOutput
 
+	FindAppUsecase = usecase.FindAppUsecase
+	FindAppDeps    = usecase.FindAppDeps
+	FindAppInput   = usecase.FindAppInput
+	FindAppOutput  = usecase.FindAppOutput
+
+	ListSystemUserScopesUsecase = usecase.ListSystemUserScopesUsecase
+	ListSystemUserScopesDeps    = usecase.ListSystemUserScopesDeps
+	ListSystemUserScopesInput   = usecase.ListSystemUserScopesInput
+	ListSystemUserScopesOutput  = usecase.ListSystemUserScopesOutput
+	SystemUserScope             = usecase.SystemUserScope
+
 	ChangeAppUsecase = usecase.ChangeAppUsecase
 	ChangeAppDeps    = usecase.ChangeAppDeps
 	ChangeAppInput   = usecase.ChangeAppInput
@@ -233,6 +244,12 @@ func NewCreateAppUsecase(d CreateAppDeps) *CreateAppUsecase { return usecase.New
 func NewListAppsUsecase(d ListAppsDeps) *ListAppsUsecase { return usecase.NewListAppsUsecase(d) }
 
 func NewGetAppUsecase(d GetAppDeps) *GetAppUsecase { return usecase.NewGetAppUsecase(d) }
+
+func NewFindAppUsecase(d FindAppDeps) *FindAppUsecase { return usecase.NewFindAppUsecase(d) }
+
+func NewListSystemUserScopesUsecase(d ListSystemUserScopesDeps) *ListSystemUserScopesUsecase {
+	return usecase.NewListSystemUserScopesUsecase(d)
+}
 
 func NewChangeAppUsecase(d ChangeAppDeps) *ChangeAppUsecase { return usecase.NewChangeAppUsecase(d) }
 

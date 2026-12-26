@@ -3,7 +3,7 @@ import { describeApiError } from "@/features/common/api-error";
 import { TGroup } from "@/features/groups/types";
 import { usages } from "./usages";
 import { F_Secrets_ExpiresAt, F_Secrets_FieldRows, F_Secrets_KindFields } from "./fields";
-import { input, kindValues, shownUnderInputs, TFieldRow, toExpiresAt, toRecord } from "./form-values";
+import { input, kindValuesToSend, shownUnderInputs, TFieldRow, toExpiresAt, toRecord } from "./form-values";
 import { registerSecret, useSWRSecretKinds } from "./requests";
 import { TSecret, TSecretUsage } from "./types";
 
@@ -33,8 +33,8 @@ export default function F_Secrets_RegisterForm(props: { group: TGroup; onRegiste
     setKindSecrets({});
     setErrors({});
   };
-  const sentAttributes = fixed ? kindValues(fixed.attributes, kindAttributes) : toRecord(attributes);
-  const sentSecrets = fixed ? kindValues(fixed.secrets, kindSecrets) : toRecord(secrets);
+  const sentAttributes = fixed ? kindValuesToSend(fixed.attributes, kindAttributes) : toRecord(attributes);
+  const sentSecrets = fixed ? kindValuesToSend(fixed.secrets, kindSecrets) : toRecord(secrets);
   const [expiresAt, setExpiresAt] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState("");

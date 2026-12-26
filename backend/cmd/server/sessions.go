@@ -11,11 +11,9 @@ import (
 // sessionPorts are what the session use cases read from the other contexts and the infrastructure.
 type sessionPorts struct {
 	refreshSessions *sessioninfra.PostgresRefreshSessionRepository
-	temporaryTokens *sessioninfra.TemporaryTokens
 	accessKeys      *sessioninfra.Keys
 	refreshKeys     *sessioninfra.Keys
 	subjects        sessionapp.SubjectReaderPort
-	systemUsers     sessionapp.SystemUserDirectoryPort
 }
 
 func newSessionHTTPUsecases(tc config.TokenConfig, p sessionPorts) sessionhttp.Usecases {
@@ -48,15 +46,6 @@ func newSessionHTTPUsecases(tc config.TokenConfig, p sessionPorts) sessionhttp.U
 		}),
 		RemoveMySessionUsecase: sessionapp.NewRemoveMySessionUsecase(sessionapp.RemoveMySessionDeps{
 			RefreshSessionRepository: p.refreshSessions,
-		}),
-		IssueSystemUserTokensUsecase: sessionapp.NewIssueSystemUserTokensUsecase(sessionapp.IssueSystemUserTokensDeps{
-			SystemUserDirectoryPort: p.systemUsers, LegacyAccessTokenCodecPort: accessTokens, LegacyRefreshTokenCodecPort: refreshTokens,
-		}),
-		RefreshSystemUserTokensUsecase: sessionapp.NewRefreshSystemUserTokensUsecase(sessionapp.RefreshSystemUserTokensDeps{
-			SystemUserDirectoryPort: p.systemUsers, LegacyAccessTokenCodecPort: accessTokens, LegacyRefreshTokenCodecPort: refreshTokens,
-		}),
-		IssueTemporaryTokenUsecase: sessionapp.NewIssueTemporaryTokenUsecase(sessionapp.IssueTemporaryTokenDeps{
-			SystemUserDirectoryPort: p.systemUsers, TemporaryTokenRepository: p.temporaryTokens,
 		}),
 	}
 }

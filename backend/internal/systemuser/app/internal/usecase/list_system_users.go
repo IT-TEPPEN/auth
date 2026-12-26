@@ -4,25 +4,30 @@ import (
 	"context"
 
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
+	"github.com/IT-TEPPEN/auth/internal/platform/principal"
+	"github.com/IT-TEPPEN/auth/internal/systemuser/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/systemuser/domain"
 )
 
-// ListSystemUsersUsecase: anyone signed in lists the system users (GET /api/v2/system-users).
+// ListSystemUsersUsecase: a signed-in user lists the system users they may read
+// (GET /api/v3/system-users): an admin every one, others those they manage and those of the apps they own.
 type ListSystemUsersUsecase struct{ deps ListSystemUsersDeps }
 
 type ListSystemUsersDeps struct {
 	SystemUserRepository domain.SystemUserRepository
+	AppPort              port.AppPort
 }
 
-// ListSystemUsersInput is the filter. An owner that is not a valid account ID matches nothing.
+// ListSystemUsersInput is the filter. An app ID that is empty matches nothing.
 type ListSystemUsersInput struct {
-	Owner   *int64
+	Actor   principal.Principal
+	AppID   *string
 	Active  domain.TriState
 	Deleted domain.TriState
 }
 
 type ListSystemUsersOutput struct {
-	SystemUsers []*domain.SystemUser // ordered by ID
+	SystemUsers []*domain.SystemUser // oldest first
 }
 
 func NewListSystemUsersUsecase(deps ListSystemUsersDeps) *ListSystemUsersUsecase {
@@ -32,16 +37,31 @@ func NewListSystemUsersUsecase(deps ListSystemUsersDeps) *ListSystemUsersUsecase
 func (u *ListSystemUsersUsecase) Run(ctx context.Context, input ListSystemUsersInput) (_ ListSystemUsersOutput, err error) {
 	defer derrors.Wrap(&err, "systemuser.ListSystemUsersUsecase.Run")
 	filter := domain.Filter{Active: input.Active, Deleted: input.Deleted}
-	if input.Owner != nil {
-		owner, err := domain.NewAccountID(*input.Owner)
+	if input.AppID != nil {
+		app, err := domain.NewAppID(*input.AppID)
 		if err != nil {
 			return ListSystemUsersOutput{}, nil
 		}
-		filter.Owner = &owner
+		filter.App = &app
 	}
 	systemUsers, err := u.deps.SystemUserRepository.List(ctx, filter)
 	if err != nil {
 		return ListSystemUsersOutput{}, err
 	}
-	return ListSystemUsersOutput{SystemUsers: systemUsers}, nil
+	readable := make([]*domain.SystemUser, 0, len(systemUsers))
+	apps := map[domain.AppID]port.App{}
+	for _, systemUser := range systemUsers {
+		// Admins and managers read without the app; the app is read once, for its owners.
+		app, ok := apps[systemUser.App()]
+		if _, changer := changerOf(input.Actor, systemUser); !ok && !changer {
+			if app, _, err = u.deps.AppPort.Find(ctx, systemUser.App().String()); err != nil {
+				return ListSystemUsersOutput{}, err
+			}
+			apps[systemUser.App()] = app
+		}
+		if mayRead(input.Actor, systemUser, app) {
+			readable = append(readable, systemUser)
+		}
+	}
+	return ListSystemUsersOutput{SystemUsers: readable}, nil
 }

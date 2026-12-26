@@ -10,7 +10,6 @@ describe("every page opens at its path", () => {
     ["/admin/users", "admin", "yamada@example.com"],
     ["/admin/organizations", "admin", "大阪支社"],
     ["/admin/sites", "admin", "https://wiki.example.com/"],
-    ["/developer-menu", "user", "batch-server"],
     ["/management-session", "user", "セッション管理"],
     ["/update-password", "user", "パスワード変更"],
     ["/update-user-info", "user", "ユーザ情報更新"],

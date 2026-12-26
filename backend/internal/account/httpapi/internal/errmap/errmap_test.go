@@ -91,9 +91,9 @@ func TestUnmanagedSystemUsersAreListed(t *testing.T) {
 	c, _ := gin.CreateTestContext(rec)
 	c.Request = httptest.NewRequest("PATCH", "/", nil)
 	Write(c, fmt.Errorf("account.Service.SetActive: %w", &app.LeavesUnmanagedError{
-		SystemUsers: []app.SystemUserRef{{ID: "sysuser-abcd1234", Name: "batch", Active: true}},
+		SystemUsers: []app.SystemUserRef{{ID: "sysuser-abcd1234", AppID: "app-abcd", Name: "batch", Active: true}},
 	}))
-	want := `{"detail":"[UAU020] このユーザだけが管理するシステムユーザがあります。","system_users":[{"id":"sysuser-abcd1234","username":"batch"}]}`
+	want := `{"detail":"[UAU020] このユーザだけが管理するシステムユーザがあります。","system_users":[{"app_id":"app-abcd","id":"sysuser-abcd1234","name":"batch"}]}`
 	if rec.Code != 409 || rec.Body.String() != want {
 		t.Errorf("%d %s", rec.Code, rec.Body.String())
 	}
@@ -109,9 +109,9 @@ func TestUnmanagedGroupsAreListedWithTheSystemUsers(t *testing.T) {
 		{"groups only", &app.LeavesUnmanagedError{Groups: []app.GroupRef{{ID: "group-abcd", Name: "営業部"}}},
 			`{"detail":"[UAU024] このユーザだけが管理するグループがあります。","groups":[{"id":"group-abcd","name":"営業部"}],"system_users":[]}`},
 		{"both", &app.LeavesUnmanagedError{
-			SystemUsers: []app.SystemUserRef{{ID: "sysuser-abcd1234", Name: "batch", Active: true}},
+			SystemUsers: []app.SystemUserRef{{ID: "sysuser-abcd1234", AppID: "app-abcd", Name: "batch", Active: true}},
 			Groups:      []app.GroupRef{{ID: "group-abcd", Name: "営業部"}},
-		}, `{"detail":"[UAU020] このユーザだけが管理するシステムユーザがあります。","groups":[{"id":"group-abcd","name":"営業部"}],"system_users":[{"id":"sysuser-abcd1234","username":"batch"}]}`},
+		}, `{"detail":"[UAU020] このユーザだけが管理するシステムユーザがあります。","groups":[{"id":"group-abcd","name":"営業部"}],"system_users":[{"app_id":"app-abcd","id":"sysuser-abcd1234","name":"batch"}]}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			gin.SetMode(gin.TestMode)

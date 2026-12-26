@@ -131,55 +131,54 @@ func TestDeactivateTheOnlyManagerOfASystemUser(t *testing.T) {
 	user, userID := signedUp(newClient, "user@example.com", "A001")
 	colleague, colleagueID := signedUp(newClient, "colleague@example.com", "A002")
 
-	var alone, shared struct {
-		ID string `json:"id"`
-	}
-	_ = json.Unmarshal(user.ok("POST", "/api/v2/system-users", map[string]any{"username": "alone"}, nil), &alone)
-	_ = json.Unmarshal(user.ok("POST", "/api/v2/system-users", map[string]any{"username": "shared"}, nil), &shared)
-	user.ok("POST", "/api/v2/system-users/"+shared.ID+"/managers", map[string]any{"user_id": colleagueID}, nil)
+	app := approvedApp(t, newClient, user, "経費")
+	alone := "/api/v3/system-users/" + systemUserOf(t, user, app, "alone")
+	shared := "/api/v3/system-users/" + systemUserOf(t, user, app, "shared")
+	user.ok("POST", shared+"/managers", map[string]any{"account_id": colleagueID}, nil)
 
 	usersPath := fmt.Sprintf("/api/users/%d", userID)
 	expect(admin, "PATCH", usersPath+"/active/0", nil, nil, http.StatusConflict,
-		`"system_users":[{"id":"`+alone.ID+`","username":"alone"}]`)
+		`"system_users":[{"app_id":"`+app+`","id":"`+strings.TrimPrefix(alone, "/api/v3/system-users/")+`","name":"alone"}]`)
 	expect(admin, "PATCH", usersPath+"/active/0?force=yes", nil, nil, http.StatusUnprocessableEntity, "force")
 	expect(admin, "GET", usersPath, nil, nil, http.StatusOK, `"status":"active"`)
 
 	expect(admin, "PATCH", usersPath+"/active/0?force=1", nil, nil, http.StatusOK, `"status":"deactivated"`)
-	expect(admin, "GET", "/api/v2/system-users/"+alone.ID, nil, nil, http.StatusOK, `"is_active":false`)
-	expect(admin, "GET", "/api/v2/system-users/"+shared.ID, nil, nil, http.StatusOK, `"is_active":true`)
+	expect(admin, "GET", alone, nil, nil, http.StatusOK, `"is_active":false`)
+	expect(admin, "GET", shared, nil, nil, http.StatusOK, `"is_active":true`)
 	// The colleague still manages the shared one; the deactivated user stays its manager.
-	expect(colleague, "PATCH", "/api/v2/system-users/"+shared.ID, map[string]any{"username": "shared2"}, nil, http.StatusOK, `"manager_ids":[`)
+	expect(colleague, "PATCH", shared, map[string]any{"version": 1, "name": "shared2"}, nil, http.StatusOK, fmt.Sprintf(`"managers":[%d,%d]`, userID, colleagueID))
 	// A deactivated user cannot become a manager.
-	expect(colleague, "POST", "/api/v2/system-users/"+shared.ID+"/managers", map[string]any{"user_id": userID}, nil, http.StatusNotFound, "USU005")
+	expect(colleague, "POST", shared+"/managers", map[string]any{"account_id": userID}, nil, http.StatusNotFound, "USY009")
 
 	// Coming back does not start the system user; its manager does, after checking it.
 	expect(admin, "PATCH", usersPath+"/active/1", nil, nil, http.StatusOK, `"status":"active"`)
-	expect(admin, "GET", "/api/v2/system-users/"+alone.ID, nil, nil, http.StatusOK, `"is_active":false`)
+	expect(admin, "GET", alone, nil, nil, http.StatusOK, `"is_active":false`)
 	user = newClient()
 	user.ok("POST", "/api/auth/sign-in", map[string]any{"email": "user@example.com", "password": "user-password"}, nil)
-	expect(colleague, "PATCH", "/api/v2/system-users/"+alone.ID+"/active/1", nil, nil, http.StatusForbidden, "USU309")
-	expect(user, "PATCH", "/api/v2/system-users/"+alone.ID+"/active/1", nil, nil, http.StatusOK, `"is_active":true`)
+	expect(colleague, "PATCH", alone, map[string]any{"version": 2, "is_active": true}, nil, http.StatusForbidden, "USY006")
+	expect(user, "PATCH", alone, map[string]any{"version": 2, "is_active": true}, nil, http.StatusOK, `"is_active":true`)
 
 	var recorded string
 	if err := pool.QueryRow(ctx, `SELECT string_agg(action || ' ' || result || ' ' || target_type, ',' ORDER BY id)
-		FROM audit_events WHERE action IN ('users:deactivate', 'users:reactivate', 'system_users:deactivate', 'system_users:reactivate')`).Scan(&recorded); err != nil {
+		FROM audit_events WHERE action IN ('users:deactivate', 'users:reactivate', 'system_users:update', 'system_users:deactivate', 'system_users:reactivate')`).Scan(&recorded); err != nil {
 		t.Fatal(err)
 	}
-	if want := "system_users:deactivate success system_users,users:deactivate success users,users:reactivate success users," +
-		"system_users:reactivate denied system_users,system_users:reactivate success system_users"; recorded != want {
+	// A refused change is recorded as system_users:update, whatever it would have changed.
+	if want := "system_users:deactivate success system_users,users:deactivate success users,system_users:update success system_users," +
+		"users:reactivate success users,system_users:update denied system_users,system_users:reactivate success system_users"; recorded != want {
 		t.Errorf("audit_events = %s, want %s", recorded, want)
 	}
 	var details string
 	if err := pool.QueryRow(ctx, `SELECT details->>'deactivated_system_users' FROM audit_events WHERE action = 'users:deactivate'`).Scan(&details); err != nil {
 		t.Fatal(err)
 	}
-	if want := `["` + alone.ID + `"]`; details != want {
+	if want := `["` + strings.TrimPrefix(alone, "/api/v3/system-users/") + `"]`; details != want {
 		t.Errorf("deactivated_system_users = %s, want %s", details, want)
 	}
 }
 
 // Deleting keeps the record and frees the email; the system users only this user managed are deleted
-// with their keys when forced, and the user stops managing the others (ADR-013 3 and 6).
+// when forced, and the user stops managing the others (ADR-013 3 and 6).
 func TestDeleteUser(t *testing.T) {
 	ctx := context.Background()
 	pool, newClient, expect := startApp(t)
@@ -188,26 +187,25 @@ func TestDeleteUser(t *testing.T) {
 	user, userID := signedUp(newClient, "user@example.com", "A001")
 	colleague, colleagueID := signedUp(newClient, "colleague@example.com", "A002")
 
-	var alone, shared struct {
-		ID string `json:"id"`
-	}
-	_ = json.Unmarshal(user.ok("POST", "/api/v2/system-users", map[string]any{"username": "alone"}, nil), &alone)
-	_ = json.Unmarshal(user.ok("POST", "/api/v2/system-users", map[string]any{"username": "shared"}, nil), &shared)
-	user.ok("POST", "/api/v2/system-users/"+alone.ID+"/access-keys", map[string]any{"name": "key"}, nil)
-	user.ok("POST", "/api/v2/system-users/"+shared.ID+"/managers", map[string]any{"user_id": colleagueID}, nil)
+	app := approvedApp(t, newClient, user, "経費")
+	aloneID := systemUserOf(t, user, app, "alone")
+	alone := "/api/v3/system-users/" + aloneID
+	shared := "/api/v3/system-users/" + systemUserOf(t, user, app, "shared")
+	user.ok("POST", shared+"/managers", map[string]any{"account_id": colleagueID}, nil)
 	// Stopped system users count too: nobody could ever start them again.
-	user.ok("PATCH", "/api/v2/system-users/"+alone.ID+"/active/0", nil, nil)
+	user.ok("PATCH", alone, map[string]any{"version": 1, "is_active": false}, nil)
 
 	usersPath := fmt.Sprintf("/api/users/%d", userID)
 	expect(user, "DELETE", fmt.Sprintf("/api/users/%d", colleagueID), nil, nil, http.StatusForbidden, "UAU108")
 	expect(admin, "DELETE", "/api/users/1", nil, nil, http.StatusBadRequest, "UAU021")
-	expect(admin, "DELETE", usersPath, nil, nil, http.StatusConflict, `"system_users":[{"id":"`+alone.ID+`","username":"alone"}]`)
+	expect(admin, "DELETE", usersPath, nil, nil, http.StatusConflict, `"system_users":[{"app_id":"`+app+`","id":"`+aloneID+`","name":"alone"}]`)
 	expect(admin, "DELETE", usersPath+"?force=1", nil, nil, http.StatusOK, `"status":"deleted"`)
 
-	expect(admin, "GET", "/api/v2/system-users/"+alone.ID, nil, nil, http.StatusOK, `"access_keys":[]`)
-	expect(admin, "GET", "/api/v2/system-users?is_deleted=true&is_active=all", nil, nil, http.StatusOK, `"id":"`+alone.ID+`"`)
-	expect(admin, "GET", "/api/v2/system-users/"+shared.ID, nil, nil, http.StatusOK, fmt.Sprintf(`"manager_ids":[%d]`, colleagueID))
-	expect(colleague, "PATCH", "/api/v2/system-users/"+shared.ID, map[string]any{"username": "shared2"}, nil, http.StatusOK, `"username":"shared2"`)
+	if got := readJSON[systemUserBody](t, admin.ok("GET", alone, nil, nil)); got.DeletedAt == nil {
+		t.Errorf("alone = %+v, want deleted", got)
+	}
+	expect(admin, "GET", shared, nil, nil, http.StatusOK, fmt.Sprintf(`"managers":[%d]`, colleagueID))
+	expect(colleague, "PATCH", shared, map[string]any{"version": 1, "name": "shared2"}, nil, http.StatusOK, `"name":"shared2"`)
 
 	// The record stays; the account is gone from lists and sign-in, and its changes are refused.
 	expect(admin, "GET", usersPath, nil, nil, http.StatusOK, `"email":"user@example.com"`)
@@ -241,10 +239,7 @@ func TestFailedUserChangeKeepsOtherContexts(t *testing.T) {
 	admin := newClient()
 	admin.ok("POST", "/api/auth/sign-in", map[string]any{"email": "admin@example.com", "password": "admin-password"}, nil)
 	user, userID := signedUp(newClient, "user@example.com", "A001")
-	var alone struct {
-		ID string `json:"id"`
-	}
-	_ = json.Unmarshal(user.ok("POST", "/api/v2/system-users", map[string]any{"username": "alone"}, nil), &alone)
+	alone := "/api/v3/system-users/" + systemUserOf(t, user, approvedApp(t, newClient, user, "経費"), "alone")
 
 	if _, err := pool.Exec(ctx, `
 		CREATE FUNCTION refuse_user_change() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'refused by the test'; END $$ LANGUAGE plpgsql;
@@ -257,7 +252,7 @@ func TestFailedUserChangeKeepsOtherContexts(t *testing.T) {
 	expect(admin, "PATCH", usersPath+"/active/0?force=1", nil, nil, http.StatusInternalServerError, "")
 	expect(admin, "DELETE", usersPath+"?force=1", nil, nil, http.StatusInternalServerError, "")
 
-	expect(admin, "GET", "/api/v2/system-users/"+alone.ID, nil, nil, http.StatusOK, `"is_active":true`)
+	expect(admin, "GET", alone, nil, nil, http.StatusOK, `"is_active":true`)
 	expect(user, "POST", "/api/auth/refresh", nil, nil, http.StatusCreated, "")
 	var recorded int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM audit_events
