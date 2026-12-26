@@ -52,7 +52,7 @@ func (h *Handler) RegisterV3(v3 *gin.RouterGroup) {
 
 // list answers the system users that are not deleted and the actor may read, of one app if app_id is given.
 func (h *Handler) list(c *gin.Context) {
-	in := app.ListSystemUsersInput{Actor: httpx.PrincipalOf(c), Active: domain.Both, Deleted: domain.No}
+	in := app.ListSystemUsersInput{Actor: httpx.PrincipalOf(c), Active: domain.Both.String(), Deleted: domain.No.String()}
 	if appID, ok := c.GetQuery("app_id"); ok {
 		in.AppID = &appID
 	}
