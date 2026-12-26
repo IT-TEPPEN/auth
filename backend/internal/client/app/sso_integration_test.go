@@ -181,9 +181,9 @@ func TestSSORefusals(t *testing.T) {
 	}
 }
 
-func (f *ssoFixture) issue(actor principal.Principal, appID string, in domain.ClientSecretInput) (app.IssueClientSecretOutput, error) {
+func (f *ssoFixture) issue(actor principal.Principal, appID, name string, expiresInDays int64) (app.IssueClientSecretOutput, error) {
 	return app.NewIssueClientSecretUsecase(app.IssueClientSecretDeps{SSOSettingsRepository: f.settings, AppRepository: f.apps, Now: f.clock}).
-		Run(context.Background(), app.IssueClientSecretInput{Actor: actor, AppID: appID, ClientSecret: in})
+		Run(context.Background(), app.IssueClientSecretInput{Actor: actor, AppID: appID, Name: name, ExpiresInDays: expiresInDays})
 }
 
 func (f *ssoFixture) setActive(actor principal.Principal, appID, id string, active bool) error {
@@ -205,7 +205,7 @@ func TestOwnersManageClientSecrets(t *testing.T) {
 	}
 	f.events.events = nil
 
-	out, err := f.issue(apiOwner, appID, domain.ClientSecretInput{Name: "本番", ExpiresInDays: 365})
+	out, err := f.issue(apiOwner, appID, "本番", 365)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -234,7 +234,7 @@ func TestOwnersManageClientSecrets(t *testing.T) {
 	if read, _ := f.get(apiOwner, appID); read.ClientSecrets()[0].IsActive() {
 		t.Error("still active")
 	}
-	second, err := f.issue(apiOwner, appID, domain.ClientSecretInput{Name: "予備", ExpiresInDays: 30})
+	second, err := f.issue(apiOwner, appID, "予備", 30)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -274,7 +274,7 @@ func TestOwnersManageClientSecrets(t *testing.T) {
 	}
 
 	// A public app issues none.
-	if _, err := f.issue(apiOwner, appID, domain.ClientSecretInput{Name: "x", ExpiresInDays: 1}); !errors.Is(err, domain.ErrPublicClientSecret) {
+	if _, err := f.issue(apiOwner, appID, "x", 1); !errors.Is(err, domain.ErrPublicClientSecret) {
 		t.Errorf("public: %v", err)
 	}
 }
@@ -285,7 +285,7 @@ func TestClientSecretRefusals(t *testing.T) {
 	if _, err := f.create(apiOwner, appID, webSSO); err != nil {
 		t.Fatal(err)
 	}
-	out, err := f.issue(apiOwner, appID, domain.ClientSecretInput{Name: "本番", ExpiresInDays: 365})
+	out, err := f.issue(apiOwner, appID, "本番", 365)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,7 +294,7 @@ func TestClientSecretRefusals(t *testing.T) {
 	f.events.events = nil
 
 	var denial *audit.Denial
-	if _, err := f.issue(apiNotOwner, appID, domain.ClientSecretInput{Name: "x", ExpiresInDays: 1}); !errors.Is(err, app.ErrNotAllowedChangeSSO) ||
+	if _, err := f.issue(apiNotOwner, appID, "x", 1); !errors.Is(err, app.ErrNotAllowedChangeSSO) ||
 		!errors.As(err, &denial) || denial.Action != "apps:issue_client_secret" {
 		t.Errorf("issue, not an owner: %v", err)
 	}
@@ -308,7 +308,7 @@ func TestClientSecretRefusals(t *testing.T) {
 		t.Errorf("remove, not an owner: %v", err)
 	}
 	var invalid *domain.ValidationError
-	if _, err := f.issue(apiNotOwner, "app-unknown1", domain.ClientSecretInput{ExpiresInDays: 731}); !errors.As(err, &invalid) {
+	if _, err := f.issue(apiNotOwner, "app-unknown1", "", 731); !errors.As(err, &invalid) {
 		t.Errorf("an input error comes before the rest: %v", err)
 	}
 	for _, unknown := range []string{"cs-unknown1", "", "app-x"} {
@@ -319,7 +319,7 @@ func TestClientSecretRefusals(t *testing.T) {
 			t.Errorf("remove %q: %v", unknown, err)
 		}
 	}
-	if _, err := f.issue(apiOwner, noSSO, domain.ClientSecretInput{Name: "x", ExpiresInDays: 1}); !errors.Is(err, domain.ErrSSONotFound) {
+	if _, err := f.issue(apiOwner, noSSO, "x", 1); !errors.Is(err, domain.ErrSSONotFound) {
 		t.Errorf("no SSO settings: %v", err)
 	}
 	if len(f.events.events) != 0 {

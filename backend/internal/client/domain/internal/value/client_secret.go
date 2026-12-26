@@ -97,30 +97,16 @@ func (l ClientSecretLifetime) ExpiresAt(issuedAt time.Time) time.Time {
 	return issuedAt.Add(time.Duration(l.days) * 24 * time.Hour)
 }
 
-// ClientSecretInput is a client_secret as an owner asks for it.
-type ClientSecretInput struct {
-	Name          string
-	ExpiresInDays int64
-}
-
-// ClientSecretValues are the checked values of a ClientSecretInput.
-type ClientSecretValues struct {
-	Name     ClientSecretName
-	Lifetime ClientSecretLifetime
-}
-
-// ValidateClientSecret checks every field and returns all violations at once, named after the
-// request's fields.
-func ValidateClientSecret(in ClientSecretInput) (ClientSecretValues, error) {
+// ValidateClientSecret checks what an owner sends to issue a client_secret and returns all
+// violations at once, named after the request's fields.
+func ValidateClientSecret(name string, expiresInDays int64) (ClientSecretName, ClientSecretLifetime, error) {
 	var v Violations
-	var out ClientSecretValues
-	var err error
-	out.Name, err = NewClientSecretName(in.Name)
+	n, err := NewClientSecretName(name)
 	v.Add("name", err)
-	out.Lifetime, err = NewClientSecretLifetime(in.ExpiresInDays)
+	l, err := NewClientSecretLifetime(expiresInDays)
 	v.Add("expires_in_days", err)
 	if err := v.Err(); err != nil {
-		return ClientSecretValues{}, err
+		return ClientSecretName{}, ClientSecretLifetime{}, err
 	}
-	return out, nil
+	return n, l, nil
 }

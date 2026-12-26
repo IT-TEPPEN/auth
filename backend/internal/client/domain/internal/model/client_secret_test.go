@@ -19,21 +19,23 @@ func confidentialSettings(t *testing.T) *SSOSettings {
 	})
 }
 
-func secretValues(t *testing.T, days int64) value.ClientSecretValues {
+func lifetime(t *testing.T, days int64) value.ClientSecretLifetime {
 	t.Helper()
-	values, err := value.ValidateClientSecret(value.ClientSecretInput{Name: "本番", ExpiresInDays: days})
+	l, err := value.NewClientSecretLifetime(days)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return values
+	return l
 }
+
+var production = value.RestoreClientSecretName("本番")
 
 var aHash = value.RestoreClientSecretHash(strings.Repeat("ab", 32))
 
 func TestIssueClientSecret(t *testing.T) {
 	s, by := confidentialSettings(t), mustAccount(t, 7)
 	id := value.RestoreClientSecretID("cs-first001")
-	c, err := s.IssueClientSecret(by, id, secretValues(t, 365), aHash, t1)
+	c, err := s.IssueClientSecret(by, id, production, lifetime(t, 365), aHash, t1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,22 +63,22 @@ func TestIssueClientSecret(t *testing.T) {
 		if i == 0 {
 			days = 1 // expires first
 		}
-		if _, err := s.IssueClientSecret(by, value.RestoreClientSecretID("cs-n"+string(rune('a'+i))), secretValues(t, days), aHash, t0); err != nil {
+		if _, err := s.IssueClientSecret(by, value.RestoreClientSecretID("cs-n"+string(rune('a'+i))), production, lifetime(t, days), aHash, t0); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := s.IssueClientSecret(by, value.RestoreClientSecretID("cs-more"), secretValues(t, 10), aHash, t0); !errors.Is(err, ErrTooManyClientSecrets) {
+	if _, err := s.IssueClientSecret(by, value.RestoreClientSecretID("cs-more"), production, lifetime(t, 10), aHash, t0); !errors.Is(err, ErrTooManyClientSecrets) {
 		t.Errorf("one too many: %v", err)
 	}
-	if _, err := s.IssueClientSecret(by, value.RestoreClientSecretID("cs-more"), secretValues(t, 10), aHash, t0.Add(24*time.Hour)); err != nil {
+	if _, err := s.IssueClientSecret(by, value.RestoreClientSecretID("cs-more"), production, lifetime(t, 10), aHash, t0.Add(24*time.Hour)); err != nil {
 		t.Errorf("after one expired: %v", err)
 	}
 
 	public := RestoreSSOSettings(SSOSettingsSnapshot{App: value.RestoreAppID("app-spa00001"), ClientType: value.Public, Version: 1})
-	if _, err := public.IssueClientSecret(by, id, secretValues(t, 10), aHash, t0); !errors.Is(err, ErrPublicClientSecret) || len(public.Events()) != 0 {
+	if _, err := public.IssueClientSecret(by, id, production, lifetime(t, 10), aHash, t0); !errors.Is(err, ErrPublicClientSecret) || len(public.Events()) != 0 {
 		t.Errorf("public: %v", err)
 	}
-	if _, err := confidentialSettings(t).IssueClientSecret(value.AccountID{}, id, secretValues(t, 10), aHash, t0); !errors.Is(err, value.ErrInvalidAccountID) {
+	if _, err := confidentialSettings(t).IssueClientSecret(value.AccountID{}, id, production, lifetime(t, 10), aHash, t0); !errors.Is(err, value.ErrInvalidAccountID) {
 		t.Errorf("no account: %v", err)
 	}
 }
@@ -86,7 +88,7 @@ func TestSetActiveAndRemoveClientSecret(t *testing.T) {
 	id := value.RestoreClientSecretID("cs-first001")
 	withSecret := func() *SSOSettings {
 		s := confidentialSettings(t)
-		if _, err := s.IssueClientSecret(by, id, secretValues(t, 10), aHash, t0); err != nil {
+		if _, err := s.IssueClientSecret(by, id, production, lifetime(t, 10), aHash, t0); err != nil {
 			t.Fatal(err)
 		}
 		return RestoreSSOSettings(SSOSettingsSnapshot{

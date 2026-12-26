@@ -111,12 +111,12 @@ func (h *SSOSettingsHandler) issueClientSecret(c *gin.Context) {
 	if !ok {
 		return
 	}
-	in := domain.ClientSecretInput{Name: body.String("name", true), ExpiresInDays: body.Int("expires_in_days", true)}
+	name, expiresInDays := body.String("name", true), body.Int("expires_in_days", true)
 	if body.Answered(c) {
 		return
 	}
 	output, err := h.usecases.IssueClientSecretUsecase.Run(c, app.IssueClientSecretInput{
-		Actor: httpx.PrincipalOf(c), AppID: c.Param("id"), ClientSecret: in,
+		Actor: httpx.PrincipalOf(c), AppID: c.Param("id"), Name: name, ExpiresInDays: expiresInDays,
 	})
 	if err != nil {
 		errmap.Write(c, err)

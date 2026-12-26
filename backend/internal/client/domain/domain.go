@@ -61,8 +61,6 @@ type (
 	ClientSecretName     = value.ClientSecretName
 	ClientSecretHash     = value.ClientSecretHash
 	ClientSecretLifetime = value.ClientSecretLifetime
-	ClientSecretInput    = value.ClientSecretInput
-	ClientSecretValues   = value.ClientSecretValues
 
 	Kind            = value.Kind
 	Violation       = value.Violation
@@ -145,8 +143,8 @@ func ValidateSSO(in SSOInput) (SSOValues, error) { return value.ValidateSSO(in) 
 func ValidateSSOChange(in SSOChangeInput) (SSOChange, error) { return value.ValidateSSOChange(in) }
 
 // ValidateClientSecret returns a *ValidationError with every violation.
-func ValidateClientSecret(in ClientSecretInput) (ClientSecretValues, error) {
-	return value.ValidateClientSecret(in)
+func ValidateClientSecret(name string, expiresInDays int64) (ClientSecretName, ClientSecretLifetime, error) {
+	return value.ValidateClientSecret(name, expiresInDays)
 }
 
 func NewClientSecretID(s string) (ClientSecretID, error) { return value.NewClientSecretID(s) }

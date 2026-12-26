@@ -24,9 +24,10 @@ type IssueClientSecretDeps struct {
 }
 
 type IssueClientSecretInput struct {
-	Actor        principal.Principal
-	AppID        string // from the path
-	ClientSecret domain.ClientSecretInput
+	Actor         principal.Principal
+	AppID         string // from the path
+	Name          string
+	ExpiresInDays int64
 }
 
 type IssueClientSecretOutput struct {
@@ -43,7 +44,7 @@ func NewIssueClientSecretUsecase(deps IssueClientSecretDeps) *IssueClientSecretU
 
 func (u *IssueClientSecretUsecase) Run(ctx context.Context, in IssueClientSecretInput) (_ IssueClientSecretOutput, err error) {
 	defer derrors.Wrap(&err, "client.IssueClientSecretUsecase.Run")
-	values, err := domain.ValidateClientSecret(in.ClientSecret)
+	name, lifetime, err := domain.ValidateClientSecret(in.Name, in.ExpiresInDays)
 	if err != nil {
 		return IssueClientSecretOutput{}, err
 	}
@@ -80,7 +81,7 @@ func (u *IssueClientSecretUsecase) Run(ctx context.Context, in IssueClientSecret
 	}
 	var issued *domain.ClientSecret
 	err = u.deps.SSOSettingsRepository.Update(ctx, appID, func(settings *domain.SSOSettings) error {
-		issued, err = settings.IssueClientSecret(by, id, values, hash, u.deps.Now())
+		issued, err = settings.IssueClientSecret(by, id, name, lifetime, hash, u.deps.Now())
 		return err
 	})
 	if err != nil {

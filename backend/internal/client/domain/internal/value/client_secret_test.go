@@ -7,26 +7,27 @@ import (
 )
 
 func TestValidateClientSecret(t *testing.T) {
-	values, err := ValidateClientSecret(ClientSecretInput{Name: "本番サーバー", ExpiresInDays: 365})
+	name, lifetime, err := ValidateClientSecret("本番サーバー", 365)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t0 := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
-	if values.Name.String() != "本番サーバー" || !values.Lifetime.ExpiresAt(t0).Equal(t0.AddDate(0, 0, 365)) {
-		t.Errorf("values = %+v", values)
+	if name.String() != "本番サーバー" || !lifetime.ExpiresAt(t0).Equal(t0.AddDate(0, 0, 365)) {
+		t.Errorf("name %q, expires %v", name, lifetime.ExpiresAt(t0))
 	}
-	if _, err := ValidateClientSecret(ClientSecretInput{Name: "a", ExpiresInDays: MaxClientSecretLifetimeDays}); err != nil {
+	if _, _, err := ValidateClientSecret("a", MaxClientSecretLifetimeDays); err != nil {
 		t.Errorf("two years: %v", err)
 	}
 	for name, tc := range map[string]struct {
-		in   ClientSecretInput
+		name string
+		days int64
 		want string
 	}{
-		"nothing":       {ClientSecretInput{}, "name=too_short/1/0 expires_in_days=too_short/1/0"},
-		"too long":      {ClientSecretInput{Name: strings.Repeat("a", 65), ExpiresInDays: 731}, "name=too_long/0/64 expires_in_days=too_long/0/730"},
-		"negative days": {ClientSecretInput{Name: "a", ExpiresInDays: -1}, "expires_in_days=too_short/1/0"},
+		"nothing":       {"", 0, "name=too_short/1/0 expires_in_days=too_short/1/0"},
+		"too long":      {strings.Repeat("a", 65), 731, "name=too_long/0/64 expires_in_days=too_long/0/730"},
+		"negative days": {"a", -1, "expires_in_days=too_short/1/0"},
 	} {
-		if _, err := ValidateClientSecret(tc.in); violations(err) != tc.want {
+		if _, _, err := ValidateClientSecret(tc.name, tc.days); violations(err) != tc.want {
 			t.Errorf("%s: %s", name, violations(err))
 		}
 	}

@@ -170,7 +170,7 @@ func (s *SSOSettings) ClientSecret(id value.ClientSecretID) (*ClientSecret, bool
 
 // IssueClientSecret keeps the hash of a new client_secret; the caller made the value and shows it
 // once. A public app has none, and an app has at most MaxClientSecrets that have not expired.
-func (s *SSOSettings) IssueClientSecret(by value.AccountID, id value.ClientSecretID, values value.ClientSecretValues, hash value.ClientSecretHash, now time.Time) (*ClientSecret, error) {
+func (s *SSOSettings) IssueClientSecret(by value.AccountID, id value.ClientSecretID, name value.ClientSecretName, lifetime value.ClientSecretLifetime, hash value.ClientSecretHash, now time.Time) (*ClientSecret, error) {
 	switch {
 	case by.IsZero():
 		return nil, value.ErrInvalidAccountID
@@ -189,8 +189,8 @@ func (s *SSOSettings) IssueClientSecret(by value.AccountID, id value.ClientSecre
 		return nil, ErrTooManyClientSecrets
 	}
 	c := &ClientSecret{
-		id: id, name: values.Name, hash: hash, active: true,
-		createdBy: by, createdAt: now, expiresAt: values.Lifetime.ExpiresAt(now),
+		id: id, name: name, hash: hash, active: true,
+		createdBy: by, createdAt: now, expiresAt: lifetime.ExpiresAt(now),
 	}
 	s.clientSecrets = append(s.clientSecrets, c)
 	s.events = append(s.events, ClientSecretIssued{By: by, App: s.app, ClientSecret: id, Name: c.name, ExpiresAt: c.expiresAt})
