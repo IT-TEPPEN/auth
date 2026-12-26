@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/IT-TEPPEN/auth/internal/client/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 )
@@ -32,11 +33,21 @@ func NewGetSSOUsecase(deps GetSSODeps) *GetSSOUsecase {
 
 func (u *GetSSOUsecase) Run(ctx context.Context, in GetSSOInput) (_ GetSSOOutput, err error) {
 	defer derrors.Wrap(&err, "client.GetSSOUsecase.Run")
-	app, err := appIDForOwnerOrAdmin(ctx, u.deps.AppRepository, in.Actor, in.AppID, ErrNotAllowedReadApp, actionReadApp)
+	appID, err := domain.NewAppID(in.AppID)
+	if err != nil {
+		return GetSSOOutput{}, domain.ErrAppNotFound
+	}
+	app, err := u.deps.AppRepository.Find(ctx, appID)
 	if err != nil {
 		return GetSSOOutput{}, err
 	}
-	settings, err := u.deps.SSOSettingsRepository.Find(ctx, app)
+	if app == nil {
+		return GetSSOOutput{}, domain.ErrAppNotFound
+	}
+	if !isOwnerOrAdmin(in.Actor, app) {
+		return GetSSOOutput{}, audit.Deny(ErrNotAllowedReadApp, actionReadApp, appTarget(appID))
+	}
+	settings, err := u.deps.SSOSettingsRepository.Find(ctx, appID)
 	if err != nil {
 		return GetSSOOutput{}, err
 	}

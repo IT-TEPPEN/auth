@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/IT-TEPPEN/auth/internal/client/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 )
@@ -47,15 +48,25 @@ func (u *CreateSSOUsecase) Run(ctx context.Context, in CreateSSOInput) (_ Create
 	if err != nil {
 		return CreateSSOOutput{}, err
 	}
-	app, err := appIDForOwnerOrAdmin(ctx, u.deps.AppRepository, in.Actor, in.AppID, ErrNotAllowedChangeSSO, actionCreateSSO)
+	appID, err := domain.NewAppID(in.AppID)
+	if err != nil {
+		return CreateSSOOutput{}, domain.ErrAppNotFound
+	}
+	app, err := u.deps.AppRepository.Find(ctx, appID)
 	if err != nil {
 		return CreateSSOOutput{}, err
+	}
+	if app == nil {
+		return CreateSSOOutput{}, domain.ErrAppNotFound
+	}
+	if !isOwnerOrAdmin(in.Actor, app) {
+		return CreateSSOOutput{}, audit.Deny(ErrNotAllowedChangeSSO, actionCreateSSO, appTarget(appID))
 	}
 	by, err := domain.NewAccountID(in.Actor.AccountID())
 	if err != nil {
 		return CreateSSOOutput{}, err
 	}
-	settings, err := domain.NewSSOSettings(app, values, by, u.deps.Schemes, u.deps.Now())
+	settings, err := domain.NewSSOSettings(appID, values, by, u.deps.Schemes, u.deps.Now())
 	if err != nil {
 		return CreateSSOOutput{}, err
 	}

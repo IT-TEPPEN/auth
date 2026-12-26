@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/IT-TEPPEN/auth/internal/client/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 )
@@ -48,16 +49,26 @@ func (u *ChangeSSOUsecase) Run(ctx context.Context, in ChangeSSOInput) (_ Change
 	if err != nil {
 		return ChangeSSOOutput{}, err
 	}
-	app, err := appIDForOwnerOrAdmin(ctx, u.deps.AppRepository, in.Actor, in.AppID, ErrNotAllowedChangeSSO, actionUpdateSSO)
+	appID, err := domain.NewAppID(in.AppID)
+	if err != nil {
+		return ChangeSSOOutput{}, domain.ErrAppNotFound
+	}
+	app, err := u.deps.AppRepository.Find(ctx, appID)
 	if err != nil {
 		return ChangeSSOOutput{}, err
+	}
+	if app == nil {
+		return ChangeSSOOutput{}, domain.ErrAppNotFound
+	}
+	if !isOwnerOrAdmin(in.Actor, app) {
+		return ChangeSSOOutput{}, audit.Deny(ErrNotAllowedChangeSSO, actionUpdateSSO, appTarget(appID))
 	}
 	by, err := domain.NewAccountID(in.Actor.AccountID())
 	if err != nil {
 		return ChangeSSOOutput{}, err
 	}
 	var changed *domain.SSOSettings
-	err = u.deps.SSOSettingsRepository.Update(ctx, app, func(settings *domain.SSOSettings) error {
+	err = u.deps.SSOSettingsRepository.Update(ctx, appID, func(settings *domain.SSOSettings) error {
 		changed = settings
 		return settings.Change(by, in.Version, change, u.deps.Schemes, u.deps.Now())
 	})
