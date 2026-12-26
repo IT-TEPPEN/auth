@@ -5,6 +5,7 @@ package port
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/IT-TEPPEN/auth/internal/vault/domain"
 )
@@ -48,4 +49,16 @@ type SSHKeyCheckerPort interface {
 // (ADR-016 §9). It is a port so that administrators can later set it.
 type ExpiryNoticePort interface {
 	ExpiryNotice(ctx context.Context) (domain.ExpiryNotice, error)
+}
+
+// ExpiryAlertPort writes, for the alarms (ADR-012 §6), that an item's secret is expiring or has
+// expired. The secret is never written.
+type ExpiryAlertPort interface {
+	Alert(ctx context.Context, item *domain.Item, state domain.ExpiryState) error
+}
+
+// DailyJobPort runs a job on one server at a time, once on each day (UTC): on the other servers, and
+// later on that day, it does nothing (ADR-016 §9).
+type DailyJobPort interface {
+	RunOnce(ctx context.Context, job string, now time.Time, run func(ctx context.Context) error) error
 }

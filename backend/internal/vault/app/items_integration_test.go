@@ -7,8 +7,11 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -66,7 +69,17 @@ func (g groups) GroupsOf(_ context.Context, accountID int64) ([]string, error) {
 	return ids, nil
 }
 
+// alerts records what would be alerted, by item name.
+type alerts map[string]domain.ExpiryState
+
+func (a alerts) Alert(_ context.Context, item *domain.Item, state domain.ExpiryState) error {
+	a[item.Name().String()] = state
+	return nil
+}
+
 type itemsFixture struct {
+	db         *database.DB
+	items      *infra.PostgresItemRepository
 	events     *auditEvents
 	register   *app.RegisterItemUsecase
 	list       *app.ListItemsUsecase
@@ -98,7 +111,9 @@ func newItems(t *testing.T, g groups) *itemsFixture {
 		t.Fatal(err)
 	}
 	f := &itemsFixture{events: &auditEvents{}}
-	items := infra.NewPostgresItemRepository(database.NewDB(pool), envelope, f.events)
+	f.db = database.NewDB(pool)
+	items := infra.NewPostgresItemRepository(f.db, envelope, f.events)
+	f.items = items
 	// Each registration a minute later: the lists are oldest first.
 	at := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
 	now := func() time.Time { at = at.Add(time.Minute); return at }
@@ -395,4 +410,92 @@ func TestManagersShareItemsWithOtherGroups(t *testing.T) {
 	if e := f.events.events[2]; e.Details["group_id"] != "group-b" || e.Details["expires_at"] != "2030-01-01T00:00:00Z" {
 		t.Errorf("share event = %+v", e)
 	}
+}
+
+// Once a day, one server alerts the items in use that need a new secret (ADR-016 §9).
+func TestExpiringItemsAreAlertedOnceADay(t *testing.T) {
+	ctx := context.Background()
+	f := newItems(t, groups{"group-a": {1: app.Manager}})
+	manager := principaltest.User(1, false)
+	// The fixture registers items on 2027-01-01.
+	expiring := func(name string, at time.Time) {
+		in := input("group-a", name)
+		in.ExpiresAt = &at
+		if _, err := f.register.Run(ctx, app.RegisterItemInput{Actor: manager, Item: in}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	day := 24 * time.Hour
+	start := time.Date(2027, 1, 10, 1, 0, 0, 0, time.UTC)
+	expiring("soon", start.Add(10*day))
+	expiring("gone", start.Add(5*day))
+	expiring("later", start.Add(60*day))
+	expiring("stopped", start.Add(10*day))
+	if _, err := f.register.Run(ctx, app.RegisterItemInput{Actor: manager, Item: input("group-a", "never")}); err != nil {
+		t.Fatal(err)
+	}
+	out, _ := f.list.Run(ctx, app.ListItemsInput{Actor: manager, GroupID: "group-a"})
+	for _, item := range out.Items {
+		if item.Name().String() == "stopped" {
+			if _, err := f.setActive.Run(ctx, app.SetItemActiveInput{Actor: manager, ItemID: item.ID().String()}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	now := start
+	alerted := alerts{}
+	alert := app.NewAlertExpiringItemsUsecase(app.AlertExpiringItemsDeps{
+		ItemRepository: f.items, ExpiryNoticePort: infra.NewFixedExpiryNotice(), ExpiryAlertPort: alerted,
+		DailyJobPort: infra.NewPostgresDailyJobs(f.db), Now: func() time.Time { return now },
+	})
+	run := func() alerts {
+		t.Helper()
+		clear(alerted)
+		if err := alert.Run(ctx); err != nil {
+			t.Fatal(err)
+		}
+		return alerts(maps.Clone(alerted))
+	}
+	if got := run(); fmt.Sprint(got) != fmt.Sprint(alerts{"gone": domain.ExpiryExpiring, "soon": domain.ExpiryExpiring}) {
+		t.Errorf("the first run alerted %v", got)
+	}
+	now = start.Add(22 * time.Hour) // the same day
+	if got := run(); len(got) != 0 {
+		t.Errorf("a second run on the same day alerted %v", got)
+	}
+	now = start.Add(7 * day)
+	if got := run(); fmt.Sprint(got) != fmt.Sprint(alerts{"gone": domain.ExpiryExpired, "soon": domain.ExpiryExpiring}) {
+		t.Errorf("a week later %v", got)
+	}
+
+	// Servers that run at the same time alert once.
+	now = start.Add(8 * day)
+	var wg sync.WaitGroup
+	var count atomic.Int32
+	counting := countingAlerts{count: &count}
+	for range 4 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			server := app.NewAlertExpiringItemsUsecase(app.AlertExpiringItemsDeps{
+				ItemRepository: f.items, ExpiryNoticePort: infra.NewFixedExpiryNotice(), ExpiryAlertPort: counting,
+				DailyJobPort: infra.NewPostgresDailyJobs(f.db), Now: func() time.Time { return start.Add(8 * day) },
+			})
+			if err := server.Run(ctx); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	if count.Load() != 2 {
+		t.Errorf("4 servers alerted %d times", count.Load())
+	}
+}
+
+type countingAlerts struct{ count *atomic.Int32 }
+
+func (c countingAlerts) Alert(context.Context, *domain.Item, domain.ExpiryState) error {
+	c.count.Add(1)
+	return nil
 }
