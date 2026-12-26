@@ -24,8 +24,16 @@ type RegisterItemDeps struct {
 }
 
 type RegisterItemInput struct {
-	Actor principal.Principal
-	Item  domain.ItemInput
+	Actor      principal.Principal
+	GroupID    string
+	Kind       string
+	Name       string
+	Tags       []string
+	Usage      string
+	Attributes map[string]string
+	Secrets    map[string]string
+	// ExpiresAt is when the secret stops working, if it does (a token's expiry).
+	ExpiresAt *time.Time
 }
 
 type RegisterItemOutput struct {
@@ -41,7 +49,7 @@ func NewRegisterItemUsecase(deps RegisterItemDeps) *RegisterItemUsecase {
 
 func (u *RegisterItemUsecase) Run(ctx context.Context, in RegisterItemInput) (_ RegisterItemOutput, err error) {
 	defer derrors.Wrap(&err, "vault.RegisterItemUsecase.Run")
-	values, err := domain.ValidateItem(in.Item)
+	values, err := validateItem(in)
 	if err != nil {
 		return RegisterItemOutput{}, err
 	}
