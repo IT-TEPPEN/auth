@@ -88,10 +88,7 @@ func TestAddAdminProfile(t *testing.T) {
 
 func TestSnapshotRoundTrip(t *testing.T) {
 	num, last, first, phs := "A001", "山田", "太郎", "1234"
-	p, err := value.NewProfile(value.ProfileInput{EmployeeNum: &num, LastName: &last, FirstName: &first, PhsNumber: &phs})
-	if err != nil {
-		t.Fatal(err)
-	}
+	p := value.RestoreProfile(num, last, first, &phs, nil)
 	a, _ := CreateByAdmin(id(7), id(9), mustEmail(t, "a@example.com"), hash("h"), p, secret("first"), time.Unix(0, 0))
 	a.Lock(time.Unix(100, 0))
 
@@ -141,10 +138,7 @@ func TestPasswordTokenLifetime(t *testing.T) {
 
 func TestProfileOperations(t *testing.T) {
 	num, last, first := "A001", "山田", "太郎"
-	p, err := value.NewProfile(value.ProfileInput{EmployeeNum: &num, LastName: &last, FirstName: &first})
-	if err != nil {
-		t.Fatal(err)
-	}
+	p := value.RestoreProfile(num, last, first, nil, nil)
 	a, _ := SignUp(id(1), mustEmail(t, "a@example.com"), hash("h"))
 	org := value.RestoreOrganizationID(5)
 
@@ -169,7 +163,7 @@ func TestProfileOperations(t *testing.T) {
 		t.Errorf("AssignOrganization: %v", err)
 	}
 	newLast := "佐藤"
-	p2, _ := value.NewProfile(value.ProfileInput{EmployeeNum: &num, LastName: &newLast, FirstName: &first})
+	p2 := value.RestoreProfile(num, newLast, first, nil, nil)
 	if err := a.UpdateProfile(id(1), p2); err != nil || a.Profile().LastName().String() != "佐藤" || *a.Profile().OrganizationID() != org {
 		t.Errorf("UpdateProfile must keep the organization: %v", err)
 	}
@@ -289,10 +283,7 @@ func TestDelete(t *testing.T) {
 
 func TestChangesRecordEvents(t *testing.T) {
 	num, last, first := "A001", "山田", "太郎"
-	p, err := value.NewProfile(value.ProfileInput{EmployeeNum: &num, LastName: &last, FirstName: &first})
-	if err != nil {
-		t.Fatal(err)
-	}
+	p := value.RestoreProfile(num, last, first, nil, nil)
 	a, _ := SignUp(id(1), mustEmail(t, "a@example.com"), hash("h"))
 	a.events = nil // the sign-up
 	org := value.RestoreOrganizationID(5)

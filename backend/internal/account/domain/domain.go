@@ -29,8 +29,6 @@ type (
 	FailureReason        = value.FailureReason
 	AccountStatus        = value.AccountStatus
 	Profile              = value.Profile
-	ProfileInput         = value.ProfileInput
-	NewUserInput         = value.NewUserInput
 	SignInAttempt        = value.SignInAttempt
 	Origin               = value.Origin
 )
@@ -81,10 +79,16 @@ func ValidateSignUp(email, password string) (Email, Password, error) {
 	return value.ValidateSignUp(email, password)
 }
 
-func ValidateNewUser(in NewUserInput) (Email, *Profile, error) { return value.ValidateNewUser(in) }
+func NewEmployeeNum(s string) (EmployeeNum, error) { return value.NewEmployeeNum(s) }
 
-// NewProfile reports all invalid fields in one ValidationError.
-func NewProfile(in ProfileInput) (*Profile, error) { return value.NewProfile(in) }
+func NewPersonName(s string) (PersonName, error) { return value.NewPersonName(s) }
+
+func NewPhsNumber(s string) (PhsNumber, error) { return value.NewPhsNumber(s) }
+
+// NewProfile belongs to no organization until one is assigned.
+func NewProfile(employeeNum EmployeeNum, lastName, firstName PersonName, phsNumber *PhsNumber) *Profile {
+	return value.NewProfile(employeeNum, lastName, firstName, phsNumber)
+}
 
 func ValidateNewPassword(s *string) (Password, error) { return value.ValidateNewPassword(s) }
 
@@ -102,10 +106,14 @@ func FailedAttempt(email string, reason FailureReason, from Origin) SignInAttemp
 
 type (
 	ValidationError = value.ValidationError
+	Violations      = value.Violations
 	FieldViolation  = value.FieldViolation
 	Violation       = value.Violation
 	Kind            = value.Kind
 )
+
+// Required reports KindMissing for a value that was not sent.
+func Required(s *string) (string, error) { return value.Required(s) }
 
 const (
 	KindMissing  = value.KindMissing

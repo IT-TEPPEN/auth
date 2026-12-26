@@ -33,7 +33,7 @@ func NewRegisterProfileUsecase(deps RegisterProfileDeps) *RegisterProfileUsecase
 
 func (u *RegisterProfileUsecase) Run(ctx context.Context, input RegisterProfileInput) (_ RegisterProfileOutput, err error) {
 	defer derrors.Wrap(&err, "account.RegisterProfileUsecase.Run")
-	profile, err := domain.NewProfile(input.Profile)
+	profile, err := validateProfile(input.Profile)
 	if err != nil {
 		return RegisterProfileOutput{}, err
 	}

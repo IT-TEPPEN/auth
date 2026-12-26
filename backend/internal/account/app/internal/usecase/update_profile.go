@@ -34,7 +34,7 @@ func NewUpdateProfileUsecase(deps UpdateProfileDeps) *UpdateProfileUsecase {
 
 func (u *UpdateProfileUsecase) Run(ctx context.Context, input UpdateProfileInput) (_ UpdateProfileOutput, err error) {
 	defer derrors.Wrap(&err, "account.UpdateProfileUsecase.Run")
-	profile, err := domain.NewProfile(input.Profile)
+	profile, err := validateProfile(input.Profile)
 	if err != nil {
 		return UpdateProfileOutput{}, err
 	}

@@ -120,12 +120,10 @@ func (h *Handler) createUser(c *gin.Context) {
 	}
 	out, err := h.usecases.CreateUserUsecase.Run(c, app.CreateUserInput{
 		Actor: httpx.PrincipalOf(c),
-		NewUser: domain.NewUserInput{
-			Email: body["email"],
-			ProfileInput: domain.ProfileInput{
-				EmployeeNum: body["employee_num"], LastName: body["last_name"],
-				FirstName: body["first_name"], PhsNumber: body["phs_number"],
-			},
+		Email: body["email"],
+		ProfileInput: app.ProfileInput{
+			EmployeeNum: body["employee_num"], LastName: body["last_name"],
+			FirstName: body["first_name"], PhsNumber: body["phs_number"],
 		},
 	})
 	if err != nil {
