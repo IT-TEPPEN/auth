@@ -26,9 +26,11 @@ type CreateSSODeps struct {
 }
 
 type CreateSSOInput struct {
-	Actor principal.Principal
-	AppID string // from the path
-	SSO   domain.SSOInput
+	Actor                  principal.Principal
+	AppID                  string // from the path
+	ClientType             string
+	RedirectURIs           []string
+	PostLogoutRedirectURIs []string
 }
 
 type CreateSSOOutput struct {
@@ -44,7 +46,7 @@ func NewCreateSSOUsecase(deps CreateSSODeps) *CreateSSOUsecase {
 
 func (u *CreateSSOUsecase) Run(ctx context.Context, in CreateSSOInput) (_ CreateSSOOutput, err error) {
 	defer derrors.Wrap(&err, "client.CreateSSOUsecase.Run")
-	values, err := domain.ValidateSSO(in.SSO)
+	values, err := validateSSO(in.ClientType, in.RedirectURIs, in.PostLogoutRedirectURIs)
 	if err != nil {
 		return CreateSSOOutput{}, err
 	}

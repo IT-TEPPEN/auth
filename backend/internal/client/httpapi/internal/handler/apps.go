@@ -68,11 +68,11 @@ func (h *AppsHandler) createApp(c *gin.Context) {
 	if !ok {
 		return
 	}
-	in := domain.AppInput{Name: body.String("name", true), Description: body.String("description", false)}
+	in := app.CreateAppInput{Actor: httpx.PrincipalOf(c), Name: body.String("name", true), Description: body.String("description", false)}
 	if body.Answered(c) {
 		return
 	}
-	output, err := h.usecases.CreateAppUsecase.Run(c, app.CreateAppInput{Actor: httpx.PrincipalOf(c), App: in})
+	output, err := h.usecases.CreateAppUsecase.Run(c, in)
 	if err != nil {
 		errmap.Write(c, err)
 		return
@@ -95,8 +95,8 @@ func (h *AppsHandler) changeApp(c *gin.Context) {
 		s := body.String(name, true)
 		return &s
 	}
-	in.Change.Name = optional("name")
-	in.Change.Description = optional("description")
+	in.Name = optional("name")
+	in.Description = optional("description")
 	if body.Answered(c) {
 		return
 	}

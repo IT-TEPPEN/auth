@@ -29,7 +29,9 @@ type RequestGrantDeps struct {
 type RequestGrantInput struct {
 	Actor principal.Principal
 	AppID string // from the path: the app that will use the scope
-	Grant domain.GrantInput
+	APIID string
+	Scope string
+	Mode  string
 }
 
 type RequestGrantOutput struct {
@@ -48,7 +50,7 @@ func NewRequestGrantUsecase(deps RequestGrantDeps) *RequestGrantUsecase {
 
 func (u *RequestGrantUsecase) Run(ctx context.Context, in RequestGrantInput) (_ RequestGrantOutput, err error) {
 	defer derrors.Wrap(&err, "client.RequestGrantUsecase.Run")
-	request, err := domain.ValidateGrant(in.Grant)
+	request, err := validateGrant(in.APIID, in.Scope, in.Mode)
 	if err != nil {
 		return RequestGrantOutput{}, err
 	}

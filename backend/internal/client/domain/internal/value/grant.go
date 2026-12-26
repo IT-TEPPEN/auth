@@ -100,35 +100,9 @@ func RestoreGrantStatus(s string) GrantStatus { return GrantStatus{value: s} }
 
 func (s GrantStatus) String() string { return s.value }
 
-// GrantInput is a request as a person enters it.
-type GrantInput struct {
-	APIID string
-	Scope string
-	Mode  string
-}
-
-// GrantRequest is the checked GrantInput. The API is not looked up here.
+// GrantRequest is a checked request as a person enters it. The API is not looked up here.
 type GrantRequest struct {
 	API   APIID
 	Scope ScopeName
 	Mode  GrantMode
-}
-
-// ValidateGrant returns a *ValidationError with every violation of the fields' forms.
-func ValidateGrant(in GrantInput) (GrantRequest, error) {
-	var v Violations
-	var out GrantRequest
-	var err error
-	out.API, err = NewAPIID(in.APIID)
-	if err != nil {
-		v.Add("api_id", &Violation{Kind: KindInvalidFormat})
-	}
-	out.Scope, err = NewScopeName(in.Scope)
-	v.Add("scope", err)
-	out.Mode, err = NewGrantMode(in.Mode)
-	v.Add("mode", err)
-	if err := v.Err(); err != nil {
-		return GrantRequest{}, err
-	}
-	return out, nil
 }

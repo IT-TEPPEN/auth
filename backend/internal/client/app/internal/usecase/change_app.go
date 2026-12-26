@@ -25,7 +25,9 @@ type ChangeAppInput struct {
 	Actor   principal.Principal
 	AppID   string // from the path
 	Version int64  // the version the change is based on
-	Change  domain.AppChangeInput
+	// nil keeps the field as it is.
+	Name        *string
+	Description *string
 }
 
 type ChangeAppOutput struct {
@@ -41,7 +43,7 @@ func NewChangeAppUsecase(deps ChangeAppDeps) *ChangeAppUsecase {
 
 func (u *ChangeAppUsecase) Run(ctx context.Context, in ChangeAppInput) (_ ChangeAppOutput, err error) {
 	defer derrors.Wrap(&err, "client.ChangeAppUsecase.Run")
-	change, err := domain.ValidateAppChange(in.Change)
+	change, err := validateAppChange(in.Name, in.Description)
 	if err != nil {
 		return ChangeAppOutput{}, err
 	}

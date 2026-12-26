@@ -23,25 +23,19 @@ type (
 	ScopeName   = value.ScopeName
 	Scope       = value.Scope
 	AccountID   = value.AccountID
-	APIInput    = value.APIInput
-	ScopeInput  = value.ScopeInput
 	APIValues   = value.APIValues
 
-	APIChangeInput = value.APIChangeInput
-	APIChange      = value.APIChange
+	APIChange = value.APIChange
 
-	AppID          = value.AppID
-	AppName        = value.AppName
-	AppInput       = value.AppInput
-	AppValues      = value.AppValues
-	AppChangeInput = value.AppChangeInput
-	AppChange      = value.AppChange
+	AppID     = value.AppID
+	AppName   = value.AppName
+	AppValues = value.AppValues
+	AppChange = value.AppChange
 
 	GrantID      = value.GrantID
 	GrantMode    = value.GrantMode
 	GrantPolicy  = value.GrantPolicy
 	GrantStatus  = value.GrantStatus
-	GrantInput   = value.GrantInput
 	GrantRequest = value.GrantRequest
 
 	UserCode            = value.UserCode
@@ -50,12 +44,10 @@ type (
 	RegistrationStatus  = value.RegistrationStatus
 	RegistrationRequest = value.RegistrationRequest
 
-	ClientType     = value.ClientType
-	RedirectURI    = value.RedirectURI
-	SSOInput       = value.SSOInput
-	SSOValues      = value.SSOValues
-	SSOChangeInput = value.SSOChangeInput
-	SSOChange      = value.SSOChange
+	ClientType  = value.ClientType
+	RedirectURI = value.RedirectURI
+	SSOValues   = value.SSOValues
+	SSOChange   = value.SSOChange
 
 	ClientSecretID       = value.ClientSecretID
 	ClientSecretName     = value.ClientSecretName
@@ -66,6 +58,7 @@ type (
 	Violation       = value.Violation
 	FieldViolation  = value.FieldViolation
 	ValidationError = value.ValidationError
+	Violations      = value.Violations
 )
 
 const (
@@ -81,6 +74,7 @@ const (
 
 	MaxWaitingRegistrations = model.MaxWaitingRegistrations
 	MaxRedirectURIs         = value.MaxRedirectURIs
+	MaxScopes               = value.MaxScopes
 
 	ClientSecretIDPrefix        = value.ClientSecretIDPrefix
 	ClientSecretIDRandomLength  = value.ClientSecretIDRandomLength
@@ -136,11 +130,15 @@ func NewPublicKey(jwk, thumbprint string) (PublicKey, error) {
 	return value.NewPublicKey(jwk, thumbprint)
 }
 
-// ValidateSSO returns a *ValidationError with every violation.
-func ValidateSSO(in SSOInput) (SSOValues, error) { return value.ValidateSSO(in) }
+func NewClientType(s string) (ClientType, error) { return value.NewClientType(s) }
 
-// ValidateSSOChange returns a *ValidationError with every violation.
-func ValidateSSOChange(in SSOChangeInput) (SSOChange, error) { return value.ValidateSSOChange(in) }
+// NewRedirectURIs returns a *ValidationError that names the redirect_uris field.
+func NewRedirectURIs(in []string) ([]RedirectURI, error) { return value.NewRedirectURIs(in) }
+
+// NewPostLogoutRedirectURIs returns a *ValidationError that names the post_logout_redirect_uris field.
+func NewPostLogoutRedirectURIs(in []string) ([]RedirectURI, error) {
+	return value.NewPostLogoutRedirectURIs(in)
+}
 
 // ValidateClientSecret returns a *ValidationError with every violation.
 func ValidateClientSecret(name string, expiresInDays int64) (ClientSecretName, ClientSecretLifetime, error) {
@@ -156,8 +154,9 @@ func RedirectURIStrings(uris []RedirectURI) []string { return value.RedirectURIS
 
 func NewGrantID(s string) (GrantID, error) { return value.NewGrantID(s) }
 
-// ValidateGrant returns a *ValidationError with every violation.
-func ValidateGrant(in GrantInput) (GrantRequest, error) { return value.ValidateGrant(in) }
+func NewGrantMode(s string) (GrantMode, error) { return value.NewGrantMode(s) }
+
+func NewGrantPolicy(s string) (GrantPolicy, error) { return value.NewGrantPolicy(s) }
 
 func NewAPIID(s string) (APIID, error) { return value.NewAPIID(s) }
 
@@ -169,22 +168,18 @@ func NewAccountID(v int64) (AccountID, error) { return value.NewAccountID(v) }
 
 func NewAppID(s string) (AppID, error) { return value.NewAppID(s) }
 
-// ValidateApp returns a *ValidationError with every violation.
-func ValidateApp(in AppInput) (AppValues, error) { return value.ValidateApp(in) }
+func NewAppName(s string) (AppName, error) { return value.NewAppName(s) }
 
-// ValidateAppChange returns a *ValidationError with every violation.
-func ValidateAppChange(in AppChangeInput) (AppChange, error) { return value.ValidateAppChange(in) }
+func NewAPIName(s string) (APIName, error) { return value.NewAPIName(s) }
 
-// ValidateAPI returns a *ValidationError with every violation.
-func ValidateAPI(in APIInput) (APIValues, error) { return value.ValidateAPI(in) }
+func NewDescription(s string) (Description, error) { return value.NewDescription(s) }
+
+func NewScopeName(s string) (ScopeName, error) { return value.NewScopeName(s) }
 
 // NewIssuerURL takes ISSUER_URL, the base of the API identifiers (ADR-026 §6).
 func NewIssuerURL(s string, schemes Schemes) (IssuerURL, error) {
 	return value.NewIssuerURL(s, schemes)
 }
-
-// ValidateAPIChange returns a *ValidationError with every violation.
-func ValidateAPIChange(in APIChangeInput) (APIChange, error) { return value.ValidateAPIChange(in) }
 
 func NewScope(name ScopeName, description Description, grantPolicy GrantPolicy) Scope {
 	return value.NewScope(name, description, grantPolicy)
