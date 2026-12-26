@@ -25,7 +25,10 @@ type RegisterAPIDeps struct {
 type RegisterAPIInput struct {
 	Actor principal.Principal
 	AppID string
-	API   domain.APIInput
+	// The identifier is not entered: it is issued (APIIdentifier).
+	Name        string
+	Description string
+	Scopes      []ScopeInput
 }
 
 type RegisterAPIOutput struct {
@@ -41,7 +44,7 @@ func NewRegisterAPIUsecase(deps RegisterAPIDeps) *RegisterAPIUsecase {
 
 func (u *RegisterAPIUsecase) Run(ctx context.Context, in RegisterAPIInput) (_ RegisterAPIOutput, err error) {
 	defer derrors.Wrap(&err, "client.RegisterAPIUsecase.Run")
-	values, err := domain.ValidateAPI(in.API)
+	values, err := validateAPI(in.Name, in.Description, in.Scopes)
 	if err != nil {
 		return RegisterAPIOutput{}, err
 	}

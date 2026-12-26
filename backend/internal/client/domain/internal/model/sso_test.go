@@ -10,7 +10,7 @@ import (
 
 func ssoValues(t *testing.T, clientType string, redirectURIs ...string) value.SSOValues {
 	t.Helper()
-	values, err := value.ValidateSSO(value.SSOInput{ClientType: clientType, RedirectURIs: redirectURIs, PostLogoutRedirectURIs: []string{"https://app.example/"}})
+	values, err := ssoValuesOf(ssoSpec{ClientType: clientType, RedirectURIs: redirectURIs, PostLogoutRedirectURIs: []string{"https://app.example/"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,9 +60,9 @@ func TestNewSSOSettings(t *testing.T) {
 	}
 }
 
-func ssoChange(t *testing.T, in value.SSOChangeInput) value.SSOChange {
+func ssoChange(t *testing.T, in ssoChangeSpec) value.SSOChange {
 	t.Helper()
-	change, err := value.ValidateSSOChange(in)
+	change, err := ssoChangeOf(in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func TestChangeSSOSettings(t *testing.T) {
 	https := []string{"https://app.example/cb"}
 
 	s := restore()
-	if err := s.Change(by, 3, ssoChange(t, value.SSOChangeInput{ClientType: &public, RedirectURIs: &https}), value.HTTPSOnly, t1); err != nil {
+	if err := s.Change(by, 3, ssoChange(t, ssoChangeSpec{ClientType: &public, RedirectURIs: &https}), value.HTTPSOnly, t1); err != nil {
 		t.Fatal(err)
 	}
 	if s.ClientType() != value.Public || !slices.Equal(value.RedirectURIStrings(s.RedirectURIs()), https) ||
@@ -103,7 +103,7 @@ func TestChangeSSOSettings(t *testing.T) {
 	// Nothing changes: no new version, no event.
 	s = restore()
 	same := []string{"http://app.example/cb"}
-	if err := s.Change(by, 3, ssoChange(t, value.SSOChangeInput{ClientType: &confidential, RedirectURIs: &same}), value.HTTPSOnly, t1); err != nil ||
+	if err := s.Change(by, 3, ssoChange(t, ssoChangeSpec{ClientType: &confidential, RedirectURIs: &same}), value.HTTPSOnly, t1); err != nil ||
 		s.Version() != 3 || len(s.Events()) != 0 || s.UpdatedAt() != t0 {
 		t.Errorf("no change: %v, %+v", err, s)
 	}
@@ -111,15 +111,15 @@ func TestChangeSSOSettings(t *testing.T) {
 	for name, tc := range map[string]struct {
 		by       value.AccountID
 		version  int64
-		change   value.SSOChangeInput
+		change   ssoChangeSpec
 		settings value.Schemes
 		want     error
 	}{
-		"old version":                 {by, 2, value.SSOChangeInput{RedirectURIs: &https}, value.HTTPSOnly, ErrSSOVersionConflict},
-		"no account":                  {value.AccountID{}, 3, value.SSOChangeInput{RedirectURIs: &https}, value.HTTPSOnly, value.ErrInvalidAccountID},
-		"public, http left":           {by, 3, value.SSOChangeInput{ClientType: &public}, value.HTTPSOnly, ErrHTTPRedirectForPublic},
-		"public, http allowed":        {by, 3, value.SSOChangeInput{ClientType: &public}, value.HTTPOrHTTPS, nil},
-		"confidential, http redirect": {by, 3, value.SSOChangeInput{RedirectURIs: &[]string{"http://app.example/other"}}, value.HTTPSOnly, nil},
+		"old version":                 {by, 2, ssoChangeSpec{RedirectURIs: &https}, value.HTTPSOnly, ErrSSOVersionConflict},
+		"no account":                  {value.AccountID{}, 3, ssoChangeSpec{RedirectURIs: &https}, value.HTTPSOnly, value.ErrInvalidAccountID},
+		"public, http left":           {by, 3, ssoChangeSpec{ClientType: &public}, value.HTTPSOnly, ErrHTTPRedirectForPublic},
+		"public, http allowed":        {by, 3, ssoChangeSpec{ClientType: &public}, value.HTTPOrHTTPS, nil},
+		"confidential, http redirect": {by, 3, ssoChangeSpec{RedirectURIs: &[]string{"http://app.example/other"}}, value.HTTPSOnly, nil},
 	} {
 		s := restore()
 		err := s.Change(tc.by, tc.version, ssoChange(t, tc.change), tc.settings, t1)

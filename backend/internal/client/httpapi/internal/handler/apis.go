@@ -66,20 +66,19 @@ func (h *APIsHandler) registerAPI(c *gin.Context) {
 	if !ok {
 		return
 	}
-	appID := body.String("app_id", true)
-	in := domain.APIInput{
+	in := app.RegisterAPIInput{
+		Actor:       httpx.PrincipalOf(c),
+		AppID:       body.String("app_id", true),
 		Name:        body.String("name", true),
 		Description: body.String("description", false),
 	}
 	for _, scope := range body.Objects("scopes") {
-		in.Scopes = append(in.Scopes, domain.ScopeInput{Name: scope.String("name", true), Description: scope.String("description", false), GrantPolicy: scope.String("grant_policy", false)})
+		in.Scopes = append(in.Scopes, app.ScopeInput{Name: scope.String("name", true), Description: scope.String("description", false), GrantPolicy: scope.String("grant_policy", false)})
 	}
 	if body.Answered(c) {
 		return
 	}
-	output, err := h.usecases.RegisterAPIUsecase.Run(c, app.RegisterAPIInput{
-		Actor: httpx.PrincipalOf(c), AppID: appID, API: in,
-	})
+	output, err := h.usecases.RegisterAPIUsecase.Run(c, in)
 	if err != nil {
 		errmap.Write(c, err)
 		return
@@ -103,14 +102,14 @@ func (h *APIsHandler) changeAPI(c *gin.Context) {
 		return &s
 	}
 	in.Identifier = optional("identifier")
-	in.Change.Name = optional("name")
-	in.Change.Description = optional("description")
+	in.Name = optional("name")
+	in.Description = optional("description")
 	if body.Has("scopes") {
-		var scopes []domain.ScopeInput
+		var scopes []app.ScopeInput
 		for _, scope := range body.Objects("scopes") {
-			scopes = append(scopes, domain.ScopeInput{Name: scope.String("name", true), Description: scope.String("description", false), GrantPolicy: scope.String("grant_policy", false)})
+			scopes = append(scopes, app.ScopeInput{Name: scope.String("name", true), Description: scope.String("description", false), GrantPolicy: scope.String("grant_policy", false)})
 		}
-		in.Change.Scopes = &scopes
+		in.Scopes = &scopes
 	}
 	if body.Answered(c) {
 		return

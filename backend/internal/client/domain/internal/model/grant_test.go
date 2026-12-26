@@ -21,7 +21,7 @@ func expensesApp(approved bool) *App {
 
 func request(t *testing.T, scope string, mode value.GrantMode) value.GrantRequest {
 	t.Helper()
-	r, err := value.ValidateGrant(value.GrantInput{APIID: "api-orders01", Scope: scope, Mode: mode.String()})
+	r, err := grantRequestOf(grantSpec{APIID: "api-orders01", Scope: scope, Mode: mode.String()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,9 +124,9 @@ func TestRejectAndRequestAgain(t *testing.T) {
 // A scope whose grant policy is on_request is approved as it is asked for (ADR-026 §4),
 // whichever app's API it belongs to.
 func TestAnOnRequestScopeIsApprovedAsItIsAskedFor(t *testing.T) {
-	values, err := value.ValidateAPI(value.APIInput{
+	values, err := apiValuesOf(apiSpec{
 		Name: "注文", Description: "説明",
-		Scopes: []value.ScopeInput{{Name: "orders:read", GrantPolicy: "on_request"}, {Name: "orders:write"}},
+		Scopes: []scopeSpec{{Name: "orders:read", GrantPolicy: "on_request"}, {Name: "orders:write"}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -145,7 +145,7 @@ func TestAnOnRequestScopeIsApprovedAsItIsAskedFor(t *testing.T) {
 		{NewSelfAPI(t0), "sites:read", true}, {NewSelfAPI(t0), "own-organization:read", true},
 		{NewSelfAPI(t0), "users:read", false}, {NewSelfAPI(t0), "organizations:read", false},
 	} {
-		r, err := value.ValidateGrant(value.GrantInput{APIID: c.api.ID().String(), Scope: c.scope, Mode: "system_user"})
+		r, err := grantRequestOf(grantSpec{APIID: c.api.ID().String(), Scope: c.scope, Mode: "system_user"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -222,9 +222,9 @@ func TestGrantChangesNeedAnActor(t *testing.T) {
 // ordersAPI has a scope of each grant policy.
 func ordersAPI(t *testing.T) *API {
 	t.Helper()
-	values, err := value.ValidateAPI(value.APIInput{
+	values, err := apiValuesOf(apiSpec{
 		Name: "注文", Description: "説明",
-		Scopes: []value.ScopeInput{
+		Scopes: []scopeSpec{
 			{Name: "orders:read", GrantPolicy: "on_request_by_approved_app"}, {Name: "orders:write"}, {Name: "orders:list", GrantPolicy: "on_request"},
 		},
 	})

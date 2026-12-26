@@ -55,7 +55,7 @@ func newGrants(t *testing.T) *grantsFixture {
 func (f *grantsFixture) appOf(t *testing.T, owner principal.Principal, name string) string {
 	t.Helper()
 	out, err := app.NewCreateAppUsecase(app.CreateAppDeps{AppRepository: f.apps}).
-		Run(context.Background(), app.CreateAppInput{Actor: owner, App: domain.AppInput{Name: name}})
+		Run(context.Background(), app.CreateAppInput{Actor: owner, Name: name})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func (f *grantsFixture) clock() time.Time { return f.now }
 
 func (f *grantsFixture) request(actor principal.Principal, appID, api, scope, mode string) (app.RequestGrantOutput, error) {
 	return app.NewRequestGrantUsecase(app.RequestGrantDeps{GrantRepository: f.grants, APIRepository: f.apis, AppRepository: f.apps, Now: f.clock}).
-		Run(context.Background(), app.RequestGrantInput{Actor: actor, AppID: appID, Grant: domain.GrantInput{APIID: api, Scope: scope, Mode: mode}})
+		Run(context.Background(), app.RequestGrantInput{Actor: actor, AppID: appID, APIID: api, Scope: scope, Mode: mode})
 }
 
 func (f *grantsFixture) approve(actor principal.Principal, id string) (*domain.Grant, error) {
@@ -304,19 +304,19 @@ func TestAScopeInUseStays(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	onlyRead := &[]domain.ScopeInput{{Name: "orders:read"}}
-	if _, err := f.change(serverOwner, f.orders, 1, nil, domain.APIChangeInput{Scopes: onlyRead}); !errors.Is(err, domain.ErrScopeInUse) {
+	onlyRead := &[]app.ScopeInput{{Name: "orders:read"}}
+	if _, err := f.change(serverOwner, f.orders, 1, nil, app.ChangeAPIInput{Scopes: onlyRead}); !errors.Is(err, domain.ErrScopeInUse) {
 		t.Fatalf("remove a scope in use: %v", err)
 	}
 	// Its description still changes.
-	scopes := &[]domain.ScopeInput{{Name: "orders:read"}, {Name: "orders:write", Description: "書く"}}
-	if _, err := f.change(serverOwner, f.orders, 1, nil, domain.APIChangeInput{Scopes: scopes}); err != nil {
+	scopes := &[]app.ScopeInput{{Name: "orders:read"}, {Name: "orders:write", Description: "書く"}}
+	if _, err := f.change(serverOwner, f.orders, 1, nil, app.ChangeAPIInput{Scopes: scopes}); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.revoke(serverOwner, asked.Grant.ID().String()); err != nil {
 		t.Fatal(err)
 	}
-	if changed, err := f.change(serverOwner, f.orders, 2, nil, domain.APIChangeInput{Scopes: onlyRead}); err != nil || describe(changed) != f.orders+" https://auth.example/apis/"+f.orders+" v3 orders:read=" {
+	if changed, err := f.change(serverOwner, f.orders, 2, nil, app.ChangeAPIInput{Scopes: onlyRead}); err != nil || describe(changed) != f.orders+" https://auth.example/apis/"+f.orders+" v3 orders:read=" {
 		t.Errorf("after revoke: %s %v", describe(changed), err)
 	}
 }
@@ -359,8 +359,8 @@ func TestOwnersChooseAScopeThatIsApprovedOnRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	scopes := &[]domain.ScopeInput{{Name: "orders:read"}, {Name: "orders:write", GrantPolicy: "on_request"}}
-	if _, err := f.change(serverOwner, f.orders, 1, nil, domain.APIChangeInput{Scopes: scopes}); err != nil {
+	scopes := &[]app.ScopeInput{{Name: "orders:read"}, {Name: "orders:write", GrantPolicy: "on_request"}}
+	if _, err := f.change(serverOwner, f.orders, 1, nil, app.ChangeAPIInput{Scopes: scopes}); err != nil {
 		t.Fatal(err)
 	}
 	f.now = f.now.Add(time.Minute)
@@ -419,8 +419,8 @@ func (f *grantsFixture) inEffect(t *testing.T) string {
 // §8). A request made before the app was approved is approved as it is asked again.
 func TestApprovedAppsGetAScopeOnRequest(t *testing.T) {
 	f := newGrants(t)
-	scopes := &[]domain.ScopeInput{{Name: "orders:read", GrantPolicy: "on_request_by_approved_app"}, {Name: "orders:write"}}
-	if _, err := f.change(serverOwner, f.orders, 1, nil, domain.APIChangeInput{Scopes: scopes}); err != nil {
+	scopes := &[]app.ScopeInput{{Name: "orders:read", GrantPolicy: "on_request_by_approved_app"}, {Name: "orders:write"}}
+	if _, err := f.change(serverOwner, f.orders, 1, nil, app.ChangeAPIInput{Scopes: scopes}); err != nil {
 		t.Fatal(err)
 	}
 	changed := f.events.events[0].Details

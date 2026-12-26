@@ -127,7 +127,7 @@ func TestSetActiveAndRemoveClientSecret(t *testing.T) {
 	// Making the app public removes its client_secrets with the change.
 	s = withSecret()
 	public, https := "public", []string{"https://app.example/cb"}
-	if err := s.Change(by, 2, ssoChange(t, value.SSOChangeInput{ClientType: &public, RedirectURIs: &https}), value.HTTPSOnly, t1); err != nil {
+	if err := s.Change(by, 2, ssoChange(t, ssoChangeSpec{ClientType: &public, RedirectURIs: &https}), value.HTTPSOnly, t1); err != nil {
 		t.Fatal(err)
 	}
 	changed, ok := s.Events()[0].(SSOSettingsChanged)

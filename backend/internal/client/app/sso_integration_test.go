@@ -35,9 +35,10 @@ func newSSO(t *testing.T) *ssoFixture {
 
 func (f *ssoFixture) clock() time.Time { return f.now }
 
-func (f *ssoFixture) create(actor principal.Principal, appID string, in domain.SSOInput) (*domain.SSOSettings, error) {
+func (f *ssoFixture) create(actor principal.Principal, appID string, in app.CreateSSOInput) (*domain.SSOSettings, error) {
+	in.Actor, in.AppID = actor, appID
 	out, err := app.NewCreateSSOUsecase(app.CreateSSODeps{SSOSettingsRepository: f.settings, AppRepository: f.apps, Schemes: f.schemes, Now: f.clock}).
-		Run(context.Background(), app.CreateSSOInput{Actor: actor, AppID: appID, SSO: in})
+		Run(context.Background(), in)
 	return out.SSOSettings, err
 }
 
@@ -47,13 +48,14 @@ func (f *ssoFixture) get(actor principal.Principal, appID string) (*domain.SSOSe
 	return out.SSOSettings, err
 }
 
-func (f *ssoFixture) change(actor principal.Principal, appID string, version int64, change domain.SSOChangeInput) (*domain.SSOSettings, error) {
+func (f *ssoFixture) change(actor principal.Principal, appID string, version int64, change app.ChangeSSOInput) (*domain.SSOSettings, error) {
+	change.Actor, change.AppID, change.Version = actor, appID, version
 	out, err := app.NewChangeSSOUsecase(app.ChangeSSODeps{SSOSettingsRepository: f.settings, AppRepository: f.apps, Schemes: f.schemes, Now: f.clock}).
-		Run(context.Background(), app.ChangeSSOInput{Actor: actor, AppID: appID, Version: version, Change: change})
+		Run(context.Background(), change)
 	return out.SSOSettings, err
 }
 
-var webSSO = domain.SSOInput{
+var webSSO = app.CreateSSOInput{
 	ClientType:             "confidential",
 	RedirectURIs:           []string{"http://orders.example/cb", "https://orders.example/cb"},
 	PostLogoutRedirectURIs: []string{"https://orders.example/"},
@@ -92,7 +94,7 @@ func TestOwnersSetUpSSO(t *testing.T) {
 	f.now = f.now.Add(time.Hour)
 	f.events.events = nil
 	public, https := "public", []string{"https://orders.example/cb"}
-	changed, err := f.change(apiAdmin, appID, 1, domain.SSOChangeInput{ClientType: &public, RedirectURIs: &https})
+	changed, err := f.change(apiAdmin, appID, 1, app.ChangeSSOInput{ClientType: &public, RedirectURIs: &https})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +112,7 @@ func TestOwnersSetUpSSO(t *testing.T) {
 
 	// Nothing changes: nothing is recorded.
 	f.events.events = nil
-	if same, err := f.change(apiOwner, appID, 2, domain.SSOChangeInput{RedirectURIs: &https}); err != nil || same.Version() != 2 || len(f.events.events) != 0 {
+	if same, err := f.change(apiOwner, appID, 2, app.ChangeSSOInput{RedirectURIs: &https}); err != nil || same.Version() != 2 || len(f.events.events) != 0 {
 		t.Errorf("no change: %v, %+v", err, f.events.events)
 	}
 }
@@ -134,12 +136,12 @@ func TestSSORefusals(t *testing.T) {
 		t.Errorf("get, not an owner: %v", err)
 	}
 	https := []string{"https://orders.example/cb2"}
-	if _, err := f.change(apiNotOwner, appID, 1, domain.SSOChangeInput{RedirectURIs: &https}); !errors.Is(err, app.ErrNotAllowedChangeSSO) ||
+	if _, err := f.change(apiNotOwner, appID, 1, app.ChangeSSOInput{RedirectURIs: &https}); !errors.Is(err, app.ErrNotAllowedChangeSSO) ||
 		!errors.As(err, &denial) || denial.Action != "apps:update_sso" || denial.Target.ID != appID {
 		t.Errorf("change, not an owner: %v", err)
 	}
 	var invalid *domain.ValidationError
-	if _, err := f.create(apiNotOwner, "app-unknown1", domain.SSOInput{}); !errors.As(err, &invalid) {
+	if _, err := f.create(apiNotOwner, "app-unknown1", app.CreateSSOInput{}); !errors.As(err, &invalid) {
 		t.Errorf("an input error comes before the rest: %v", err)
 	}
 	for _, unknown := range []string{"app-unknown1", ""} {
@@ -153,20 +155,20 @@ func TestSSORefusals(t *testing.T) {
 	if _, err := f.get(apiOwner, other); !errors.Is(err, domain.ErrSSONotFound) {
 		t.Errorf("get, no settings: %v", err)
 	}
-	if _, err := f.change(apiOwner, other, 1, domain.SSOChangeInput{RedirectURIs: &https}); !errors.Is(err, domain.ErrSSONotFound) {
+	if _, err := f.change(apiOwner, other, 1, app.ChangeSSOInput{RedirectURIs: &https}); !errors.Is(err, domain.ErrSSONotFound) {
 		t.Errorf("change, no settings: %v", err)
 	}
 	if _, err := f.create(apiOwner, appID, webSSO); !errors.Is(err, domain.ErrAppHasSSO) {
 		t.Errorf("a second set: %v", err)
 	}
-	if _, err := f.change(apiOwner, appID, 0, domain.SSOChangeInput{RedirectURIs: &https}); !errors.Is(err, domain.ErrSSOVersionConflict) {
+	if _, err := f.change(apiOwner, appID, 0, app.ChangeSSOInput{RedirectURIs: &https}); !errors.Is(err, domain.ErrSSOVersionConflict) {
 		t.Errorf("old version: %v", err)
 	}
 	public := "public"
-	if _, err := f.change(apiOwner, appID, 1, domain.SSOChangeInput{ClientType: &public}); !errors.Is(err, domain.ErrHTTPRedirectForPublic) {
+	if _, err := f.change(apiOwner, appID, 1, app.ChangeSSOInput{ClientType: &public}); !errors.Is(err, domain.ErrHTTPRedirectForPublic) {
 		t.Errorf("public with an http redirect URI: %v", err)
 	}
-	spa := domain.SSOInput{ClientType: "public", RedirectURIs: []string{"http://stock.example/cb"}}
+	spa := app.CreateSSOInput{ClientType: "public", RedirectURIs: []string{"http://stock.example/cb"}}
 	if _, err := f.create(apiOwner, other, spa); !errors.Is(err, domain.ErrHTTPRedirectForPublic) {
 		t.Errorf("public, http: %v", err)
 	}
@@ -247,7 +249,7 @@ func TestOwnersManageClientSecrets(t *testing.T) {
 
 	// Making the app public removes the rest, recorded with the change.
 	public, https := "public", []string{"https://orders.example/cb"}
-	if _, err := f.change(apiOwner, appID, 1, domain.SSOChangeInput{ClientType: &public, RedirectURIs: &https}); err != nil {
+	if _, err := f.change(apiOwner, appID, 1, app.ChangeSSOInput{ClientType: &public, RedirectURIs: &https}); err != nil {
 		t.Fatal(err)
 	}
 	if read, _ := f.get(apiOwner, appID); len(read.ClientSecrets()) != 0 {
