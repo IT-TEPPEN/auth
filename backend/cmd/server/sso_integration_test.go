@@ -76,12 +76,52 @@ func TestOwnersSetUpSSOThroughTheAPI(t *testing.T) {
 	if read := readJSON[ssoSettingsBody](t, expect("GET", nil, http.StatusOK)); read.Version != 2 {
 		t.Errorf("read = %+v", read)
 	}
+	// client_secrets: the value is answered once, and never cached.
+	secrets := path + "/client-secrets"
+	call := func(method, p string, body any, status int, contains ...string) []byte {
+		t.Helper()
+		got, out := admin.do(method, p, body, nil)
+		if got != status {
+			t.Errorf("%s %s = %d %s, want %d", method, p, got, out, status)
+		}
+		for _, want := range contains {
+			if !strings.Contains(string(out), want) {
+				t.Errorf("%s %s = %s, want %s", method, p, out, want)
+			}
+		}
+		return out
+	}
+	call("POST", secrets, map[string]any{"name": "", "expires_in_days": 731}, http.StatusBadRequest,
+		`{"in":"body","field":"name","code":"too_short"`, `{"in":"body","field":"expires_in_days","code":"too_long","message":"730 日までにしてください。"}`)
+	status, header, out := admin.send("POST", secrets, map[string]any{"name": "本番", "expires_in_days": 365}, nil)
+	issued := readJSON[struct {
+		ID     string `json:"id"`
+		Value  string `json:"value"`
+		Active bool   `json:"active"`
+	}](t, out)
+	if status != http.StatusCreated || header.Get("Cache-Control") != "no-store" || !strings.HasPrefix(issued.Value, "auth_cs_") || !issued.Active {
+		t.Fatalf("issue = %d %v %s", status, header, out)
+	}
+	if got := call("GET", path, nil, http.StatusOK, `"client_secrets":[{"active":true`, `"id":"`+issued.ID+`"`); strings.Contains(string(got), issued.Value) || strings.Contains(string(got), `"hash"`) {
+		t.Errorf("GET shows the value: %s", got)
+	}
+	call("PATCH", secrets+"/"+issued.ID, map[string]any{"active": false}, http.StatusOK, `"active":false`)
+	call("PATCH", secrets+"/cs-unknown1", map[string]any{"active": false}, http.StatusNotFound, `"code":"UCS006"`)
+	call("DELETE", secrets+"/"+issued.ID, nil, http.StatusNoContent)
+
 	var recorded string
 	if err := pool.QueryRow(context.Background(), `SELECT string_agg(action || ' ' || result, ',' ORDER BY id)
 		FROM audit_events WHERE action LIKE 'apps:%sso' AND target_id = $1`, created.ID).Scan(&recorded); err != nil {
 		t.Fatal(err)
 	}
 	if recorded != "apps:create_sso success,apps:update_sso success" {
+		t.Errorf("audit = %s", recorded)
+	}
+	if err := pool.QueryRow(context.Background(), `SELECT string_agg(action, ',' ORDER BY id)
+		FROM audit_events WHERE action LIKE 'apps:%client_secret' AND target_id = $1`, created.ID).Scan(&recorded); err != nil {
+		t.Fatal(err)
+	}
+	if recorded != "apps:issue_client_secret,apps:disable_client_secret,apps:remove_client_secret" {
 		t.Errorf("audit = %s", recorded)
 	}
 }

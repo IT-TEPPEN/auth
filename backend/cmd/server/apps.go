@@ -46,5 +46,9 @@ func newSSOSettingsUsecases(settings *clientinfra.PostgresSSOSettingsRepository,
 		CreateSSOUsecase: clientapp.NewCreateSSOUsecase(clientapp.CreateSSODeps{SSOSettingsRepository: settings, AppRepository: apps, Schemes: schemes}),
 		GetSSOUsecase:    clientapp.NewGetSSOUsecase(clientapp.GetSSODeps{SSOSettingsRepository: settings, AppRepository: apps}),
 		ChangeSSOUsecase: clientapp.NewChangeSSOUsecase(clientapp.ChangeSSODeps{SSOSettingsRepository: settings, AppRepository: apps, Schemes: schemes}),
+
+		IssueClientSecretUsecase:     clientapp.NewIssueClientSecretUsecase(clientapp.IssueClientSecretDeps{SSOSettingsRepository: settings, AppRepository: apps}),
+		SetClientSecretActiveUsecase: clientapp.NewSetClientSecretActiveUsecase(clientapp.SetClientSecretActiveDeps{SSOSettingsRepository: settings, AppRepository: apps}),
+		RemoveClientSecretUsecase:    clientapp.NewRemoveClientSecretUsecase(clientapp.RemoveClientSecretDeps{SSOSettingsRepository: settings, AppRepository: apps}),
 	}
 }

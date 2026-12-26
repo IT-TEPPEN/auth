@@ -57,6 +57,13 @@ type (
 	SSOChangeInput = value.SSOChangeInput
 	SSOChange      = value.SSOChange
 
+	ClientSecretID       = value.ClientSecretID
+	ClientSecretName     = value.ClientSecretName
+	ClientSecretHash     = value.ClientSecretHash
+	ClientSecretLifetime = value.ClientSecretLifetime
+	ClientSecretInput    = value.ClientSecretInput
+	ClientSecretValues   = value.ClientSecretValues
+
 	Kind            = value.Kind
 	Violation       = value.Violation
 	FieldViolation  = value.FieldViolation
@@ -76,7 +83,14 @@ const (
 
 	MaxWaitingRegistrations = model.MaxWaitingRegistrations
 	MaxRedirectURIs         = value.MaxRedirectURIs
-	UserCodeLetters         = value.UserCodeLetters
+
+	ClientSecretIDPrefix        = value.ClientSecretIDPrefix
+	ClientSecretIDRandomLength  = value.ClientSecretIDRandomLength
+	ClientSecretPrefix          = value.ClientSecretPrefix
+	ClientSecretRandomLength    = value.ClientSecretRandomLength
+	MaxClientSecretLifetimeDays = value.MaxClientSecretLifetimeDays
+	MaxClientSecrets            = model.MaxClientSecrets
+	UserCodeLetters             = value.UserCodeLetters
 
 	KindTooShort      = value.KindTooShort
 	KindTooLong       = value.KindTooLong
@@ -129,6 +143,16 @@ func ValidateSSO(in SSOInput) (SSOValues, error) { return value.ValidateSSO(in) 
 
 // ValidateSSOChange returns a *ValidationError with every violation.
 func ValidateSSOChange(in SSOChangeInput) (SSOChange, error) { return value.ValidateSSOChange(in) }
+
+// ValidateClientSecret returns a *ValidationError with every violation.
+func ValidateClientSecret(in ClientSecretInput) (ClientSecretValues, error) {
+	return value.ValidateClientSecret(in)
+}
+
+func NewClientSecretID(s string) (ClientSecretID, error) { return value.NewClientSecretID(s) }
+
+// NewClientSecretHash takes the SHA-256 hex of a client_secret.
+func NewClientSecretHash(s string) (ClientSecretHash, error) { return value.NewClientSecretHash(s) }
 
 func RedirectURIStrings(uris []RedirectURI) []string { return value.RedirectURIStrings(uris) }
 
@@ -210,6 +234,12 @@ func RestoreClientType(s string) ClientType { return value.RestoreClientType(s) 
 
 func RestoreRedirectURI(s string) RedirectURI { return value.RestoreRedirectURI(s) }
 
+func RestoreClientSecretID(s string) ClientSecretID { return value.RestoreClientSecretID(s) }
+
+func RestoreClientSecretName(s string) ClientSecretName { return value.RestoreClientSecretName(s) }
+
+func RestoreClientSecretHash(s string) ClientSecretHash { return value.RestoreClientSecretHash(s) }
+
 func RestoreRegistrationStatus(s string) RegistrationStatus {
 	return value.RestoreRegistrationStatus(s)
 }
@@ -243,6 +273,12 @@ type (
 	SSOSettingsSnapshot = model.SSOSettingsSnapshot
 	SSOSettingsCreated  = model.SSOSettingsCreated
 	SSOSettingsChanged  = model.SSOSettingsChanged
+
+	ClientSecret          = model.ClientSecret
+	ClientSecretSnapshot  = model.ClientSecretSnapshot
+	ClientSecretIssued    = model.ClientSecretIssued
+	ClientSecretActiveSet = model.ClientSecretActiveSet
+	ClientSecretRemoved   = model.ClientSecretRemoved
 
 	Grant                 = model.Grant
 	GrantSnapshot         = model.GrantSnapshot
@@ -281,6 +317,10 @@ var (
 	ErrAppHasSSO             = model.ErrAppHasSSO
 	ErrSSOVersionConflict    = model.ErrSSOVersionConflict
 	ErrHTTPRedirectForPublic = model.ErrHTTPRedirectForPublic
+	ErrClientSecretNotFound  = model.ErrClientSecretNotFound
+	ErrPublicClientSecret    = model.ErrPublicClientSecret
+	ErrTooManyClientSecrets  = model.ErrTooManyClientSecrets
+	ErrInvalidClientSecretID = value.ErrInvalidClientSecretID
 
 	ErrGrantNotFound    = model.ErrGrantNotFound
 	ErrDuplicateGrantID = model.ErrDuplicateGrantID

@@ -94,6 +94,20 @@ type (
 	ChangeSSODeps    = usecase.ChangeSSODeps
 	ChangeSSOInput   = usecase.ChangeSSOInput
 	ChangeSSOOutput  = usecase.ChangeSSOOutput
+
+	IssueClientSecretUsecase = usecase.IssueClientSecretUsecase
+	IssueClientSecretDeps    = usecase.IssueClientSecretDeps
+	IssueClientSecretInput   = usecase.IssueClientSecretInput
+	IssueClientSecretOutput  = usecase.IssueClientSecretOutput
+
+	SetClientSecretActiveUsecase = usecase.SetClientSecretActiveUsecase
+	SetClientSecretActiveDeps    = usecase.SetClientSecretActiveDeps
+	SetClientSecretActiveInput   = usecase.SetClientSecretActiveInput
+	SetClientSecretActiveOutput  = usecase.SetClientSecretActiveOutput
+
+	RemoveClientSecretUsecase = usecase.RemoveClientSecretUsecase
+	RemoveClientSecretDeps    = usecase.RemoveClientSecretDeps
+	RemoveClientSecretInput   = usecase.RemoveClientSecretInput
 )
 
 type (
@@ -189,6 +203,18 @@ func NewGetSSOUsecase(d GetSSODeps) *GetSSOUsecase {
 
 func NewChangeSSOUsecase(d ChangeSSODeps) *ChangeSSOUsecase {
 	return usecase.NewChangeSSOUsecase(d)
+}
+
+func NewIssueClientSecretUsecase(d IssueClientSecretDeps) *IssueClientSecretUsecase {
+	return usecase.NewIssueClientSecretUsecase(d)
+}
+
+func NewSetClientSecretActiveUsecase(d SetClientSecretActiveDeps) *SetClientSecretActiveUsecase {
+	return usecase.NewSetClientSecretActiveUsecase(d)
+}
+
+func NewRemoveClientSecretUsecase(d RemoveClientSecretDeps) *RemoveClientSecretUsecase {
+	return usecase.NewRemoveClientSecretUsecase(d)
 }
 
 func NewRegisterKeyUsecase(d RegisterKeyDeps) *RegisterKeyUsecase {

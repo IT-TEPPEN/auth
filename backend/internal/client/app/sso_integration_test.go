@@ -4,8 +4,11 @@ package app_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -175,5 +178,151 @@ func TestSSORefusals(t *testing.T) {
 	f.schemes = domain.HTTPOrHTTPS
 	if _, err := f.create(apiOwner, other, spa); err != nil {
 		t.Errorf("public, http allowed: %v", err)
+	}
+}
+
+func (f *ssoFixture) issue(actor principal.Principal, appID string, in domain.ClientSecretInput) (app.IssueClientSecretOutput, error) {
+	return app.NewIssueClientSecretUsecase(app.IssueClientSecretDeps{SSOSettingsRepository: f.settings, AppRepository: f.apps, Now: f.clock}).
+		Run(context.Background(), app.IssueClientSecretInput{Actor: actor, AppID: appID, ClientSecret: in})
+}
+
+func (f *ssoFixture) setActive(actor principal.Principal, appID, id string, active bool) error {
+	_, err := app.NewSetClientSecretActiveUsecase(app.SetClientSecretActiveDeps{SSOSettingsRepository: f.settings, AppRepository: f.apps}).
+		Run(context.Background(), app.SetClientSecretActiveInput{Actor: actor, AppID: appID, ClientSecretID: id, Active: active})
+	return err
+}
+
+func (f *ssoFixture) remove(actor principal.Principal, appID, id string) error {
+	return app.NewRemoveClientSecretUsecase(app.RemoveClientSecretDeps{SSOSettingsRepository: f.settings, AppRepository: f.apps}).
+		Run(context.Background(), app.RemoveClientSecretInput{Actor: actor, AppID: appID, ClientSecretID: id})
+}
+
+func TestOwnersManageClientSecrets(t *testing.T) {
+	f := newSSO(t)
+	appID := f.newApp(t, "注文")
+	if _, err := f.create(apiOwner, appID, webSSO); err != nil {
+		t.Fatal(err)
+	}
+	f.events.events = nil
+
+	out, err := f.issue(apiOwner, appID, domain.ClientSecretInput{Name: "本番", ExpiresInDays: 365})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := out.ClientSecret.ID().String()
+	if !strings.HasPrefix(out.Value, "auth_cs_") || len(out.Value) != len("auth_cs_")+40 {
+		t.Errorf("value = %q", out.Value)
+	}
+	read, err := f.get(apiOwner, appID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secrets := read.ClientSecrets()
+	sum := sha256.Sum256([]byte(out.Value))
+	if len(secrets) != 1 || secrets[0].ID().String() != id || secrets[0].Hash().String() != hex.EncodeToString(sum[:]) ||
+		!secrets[0].IsActive() || !secrets[0].ExpiresAt().Equal(f.now.AddDate(0, 0, 365)) || secrets[0].CreatedBy().Int64() != 7 || read.Version() != 1 {
+		t.Errorf("secrets = %+v, version %d", secrets, read.Version())
+	}
+	var stored int
+	if err := f.db.Q(context.Background()).QueryRow(context.Background(), `SELECT count(*) FROM app_sso_client_secrets WHERE hash = $1 OR name = $1`, out.Value).Scan(&stored); err != nil || stored != 0 {
+		t.Errorf("the value is stored: %d, %v", stored, err)
+	}
+
+	if err := f.setActive(apiAdmin, appID, id, false); err != nil {
+		t.Fatal(err)
+	}
+	if read, _ := f.get(apiOwner, appID); read.ClientSecrets()[0].IsActive() {
+		t.Error("still active")
+	}
+	second, err := f.issue(apiOwner, appID, domain.ClientSecretInput{Name: "予備", ExpiresInDays: 30})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.remove(apiOwner, appID, id); err != nil {
+		t.Fatal(err)
+	}
+	if read, _ := f.get(apiOwner, appID); len(read.ClientSecrets()) != 1 || read.ClientSecrets()[0].ID() != second.ClientSecret.ID() {
+		t.Errorf("after remove: %+v", read.ClientSecrets())
+	}
+
+	// Making the app public removes the rest, recorded with the change.
+	public, https := "public", []string{"https://orders.example/cb"}
+	if _, err := f.change(apiOwner, appID, 1, domain.SSOChangeInput{ClientType: &public, RedirectURIs: &https}); err != nil {
+		t.Fatal(err)
+	}
+	if read, _ := f.get(apiOwner, appID); len(read.ClientSecrets()) != 0 {
+		t.Errorf("public keeps %+v", read.ClientSecrets())
+	}
+
+	var actions []string
+	for _, e := range f.events.events {
+		actions = append(actions, e.Action)
+		if e.Details["value"] != nil || e.Details["hash"] != nil {
+			t.Errorf("%s records the value: %+v", e.Action, e.Details)
+		}
+	}
+	want := []string{"apps:issue_client_secret", "apps:disable_client_secret", "apps:issue_client_secret", "apps:remove_client_secret", "apps:update_sso"}
+	if !slices.Equal(actions, want) {
+		t.Errorf("actions = %v", actions)
+	}
+	issued := f.events.events[0]
+	if issued.Details["client_secret_id"] != id || issued.Details["name"] != "本番" || issued.Details["expires_at"] != f.now.AddDate(0, 0, 365).Format(time.RFC3339) {
+		t.Errorf("issued = %+v", issued.Details)
+	}
+	if removed := f.events.events[4].Details["removed_client_secrets"]; !slices.Equal(removed.([]string), []string{second.ClientSecret.ID().String()}) {
+		t.Errorf("removed = %v", removed)
+	}
+
+	// A public app issues none.
+	if _, err := f.issue(apiOwner, appID, domain.ClientSecretInput{Name: "x", ExpiresInDays: 1}); !errors.Is(err, domain.ErrPublicClientSecret) {
+		t.Errorf("public: %v", err)
+	}
+}
+
+func TestClientSecretRefusals(t *testing.T) {
+	f := newSSO(t)
+	appID := f.newApp(t, "注文")
+	if _, err := f.create(apiOwner, appID, webSSO); err != nil {
+		t.Fatal(err)
+	}
+	out, err := f.issue(apiOwner, appID, domain.ClientSecretInput{Name: "本番", ExpiresInDays: 365})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := out.ClientSecret.ID().String()
+	noSSO := f.newApp(t, "在庫")
+	f.events.events = nil
+
+	var denial *audit.Denial
+	if _, err := f.issue(apiNotOwner, appID, domain.ClientSecretInput{Name: "x", ExpiresInDays: 1}); !errors.Is(err, app.ErrNotAllowedChangeSSO) ||
+		!errors.As(err, &denial) || denial.Action != "apps:issue_client_secret" {
+		t.Errorf("issue, not an owner: %v", err)
+	}
+	if err := f.setActive(apiNotOwner, appID, id, false); !errors.As(err, &denial) || denial.Action != "apps:disable_client_secret" {
+		t.Errorf("disable, not an owner: %v", err)
+	}
+	if err := f.setActive(apiNotOwner, appID, id, true); !errors.As(err, &denial) || denial.Action != "apps:enable_client_secret" {
+		t.Errorf("enable, not an owner: %v", err)
+	}
+	if err := f.remove(apiNotOwner, appID, id); !errors.As(err, &denial) || denial.Action != "apps:remove_client_secret" {
+		t.Errorf("remove, not an owner: %v", err)
+	}
+	var invalid *domain.ValidationError
+	if _, err := f.issue(apiNotOwner, "app-unknown1", domain.ClientSecretInput{ExpiresInDays: 731}); !errors.As(err, &invalid) {
+		t.Errorf("an input error comes before the rest: %v", err)
+	}
+	for _, unknown := range []string{"cs-unknown1", "", "app-x"} {
+		if err := f.setActive(apiOwner, appID, unknown, false); !errors.Is(err, domain.ErrClientSecretNotFound) {
+			t.Errorf("disable %q: %v", unknown, err)
+		}
+		if err := f.remove(apiOwner, appID, unknown); !errors.Is(err, domain.ErrClientSecretNotFound) {
+			t.Errorf("remove %q: %v", unknown, err)
+		}
+	}
+	if _, err := f.issue(apiOwner, noSSO, domain.ClientSecretInput{Name: "x", ExpiresInDays: 1}); !errors.Is(err, domain.ErrSSONotFound) {
+		t.Errorf("no SSO settings: %v", err)
+	}
+	if len(f.events.events) != 0 {
+		t.Errorf("refusals recorded %+v", f.events.events)
 	}
 }

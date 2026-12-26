@@ -94,7 +94,10 @@
 | `apps:update` | 名前・説明を変えた（何も変わらなければ残さない） | 管理者かアプリの持ち主 | `not_allowed` | `before`・`after`（変わった項目だけ。`name`・`description`） |
 | `apps:add_owner`・`apps:remove_owner` | 持ち主を足した・外した（変わったときだけ） | 管理者かアプリの持ち主 | `not_allowed` | `account_id`（足した・外した人） |
 | `apps:create_sso` | アプリの SSO の設定を作った（ADR-010 の 1.1） | 管理者かアプリの持ち主 | `not_allowed` | `client_type`・`redirect_uris`・`post_logout_redirect_uris` |
-| `apps:update_sso` | SSO の設定を変えた（何も変わらなければ残さない） | 管理者かアプリの持ち主 | `not_allowed` | `before`・`after`（変わった項目だけ。`client_type`・`redirect_uris`・`post_logout_redirect_uris`） |
+| `apps:update_sso` | SSO の設定を変えた（何も変わらなければ残さない） | 管理者かアプリの持ち主 | `not_allowed` | `before`・`after`（変わった項目だけ。`client_type`・`redirect_uris`・`post_logout_redirect_uris`）・`removed_client_secrets`（public に変えて消えた client_secret の ID。あったときだけ） |
+| `apps:issue_client_secret` | client_secret を発行した（値もハッシュも残さない） | 管理者かアプリの持ち主 | `not_allowed` | `client_secret_id`・`name`・`expires_at` |
+| `apps:enable_client_secret`・`apps:disable_client_secret` | client_secret を有効に戻した・無効にした（変わったときだけ） | 管理者かアプリの持ち主 | `not_allowed` | `client_secret_id`・`name` |
+| `apps:remove_client_secret` | client_secret を消した | 管理者かアプリの持ち主 | `not_allowed` | `client_secret_id`・`name` |
 | `apps:approve` | 管理者がアプリを承認した（ADR-026 の 8）。アプリの申し込みの確認コードを入れて承認する。承認済みのアプリは鍵を入れ替える | 管理者 | `not_allowed` | `key_thumbprint`（承認した鍵の指紋。RFC 7638）・`from`（申し込みの送り元の IP）・`replaced_key_thumbprint`（入れ替える前の鍵。入れ替えたときだけ） |
 | `apps:reject_registration` | 管理者が、アプリの承認の申し込みを断った | 管理者 | `not_allowed` | `key_thumbprint`・`from` |
 | `apps:withdraw_approval` | 管理者がアプリの承認を外した。鍵も消す。`on_request_by_approved_app` で許した許可は、許可を変えずに止まる（許可ごとには残さない。ADR-026 の 8） | 管理者 | `not_allowed` | `key_thumbprint`（消した鍵） |

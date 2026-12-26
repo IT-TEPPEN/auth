@@ -3,6 +3,7 @@ package usecase
 import (
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/IT-TEPPEN/auth/internal/client/domain"
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
@@ -22,6 +23,11 @@ const (
 
 	actionCreateSSO = "apps:create_sso"
 	actionUpdateSSO = "apps:update_sso"
+
+	actionIssueClientSecret   = "apps:issue_client_secret"
+	actionEnableClientSecret  = "apps:enable_client_secret"
+	actionDisableClientSecret = "apps:disable_client_secret"
+	actionRemoveClientSecret  = "apps:remove_client_secret"
 
 	actionApproveApp         = "apps:approve"
 	actionRejectRegistration = "apps:reject_registration"
@@ -167,7 +173,27 @@ func AuditEventOf(event domain.Event) (audit.Event, error) {
 				before[key], after[key] = b, a
 			}
 		}
-		return appEvent(e.By, actionUpdateSSO, e.App, map[string]any{"before": before, "after": after}), nil
+		details := map[string]any{"before": before, "after": after}
+		if len(e.ClientSecretsRemoved) > 0 {
+			removed := make([]string, len(e.ClientSecretsRemoved))
+			for i, id := range e.ClientSecretsRemoved {
+				removed[i] = id.String()
+			}
+			details["removed_client_secrets"] = removed
+		}
+		return appEvent(e.By, actionUpdateSSO, e.App, details), nil
+	case domain.ClientSecretIssued:
+		return appEvent(e.By, actionIssueClientSecret, e.App, map[string]any{
+			"client_secret_id": e.ClientSecret.String(), "name": e.Name.String(), "expires_at": e.ExpiresAt.UTC().Format(time.RFC3339),
+		}), nil
+	case domain.ClientSecretActiveSet:
+		action := actionDisableClientSecret
+		if e.Active {
+			action = actionEnableClientSecret
+		}
+		return appEvent(e.By, action, e.App, map[string]any{"client_secret_id": e.ClientSecret.String(), "name": e.Name.String()}), nil
+	case domain.ClientSecretRemoved:
+		return appEvent(e.By, actionRemoveClientSecret, e.App, map[string]any{"client_secret_id": e.ClientSecret.String(), "name": e.Name.String()}), nil
 	case domain.GrantRequested:
 		return grantEvent(e.By, actionRequestGrant, e.Grant, grantDetails(e.Grant)), nil
 	case domain.GrantApproved:

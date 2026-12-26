@@ -23,12 +23,15 @@ var (
 // as the API is.
 //
 //   - The redirect URIs' schemes fit the type (value.ClientType.RedirectSchemes), whatever changes.
-//   - The version goes up with every change.
+//   - Only a confidential app has client_secrets; making it public removes them.
+//   - The version goes up with every change of the settings, not with the client_secrets, which
+//     are issued and removed one by one without a version.
 type SSOSettings struct {
 	app                    value.AppID
 	clientType             value.ClientType
 	redirectURIs           []value.RedirectURI
 	postLogoutRedirectURIs []value.RedirectURI
+	clientSecrets          []*ClientSecret
 	version                int64
 	createdAt              time.Time
 	updatedAt              time.Time
@@ -90,6 +93,12 @@ func (s *SSOSettings) Change(by value.AccountID, version int64, change value.SSO
 	if err := checkSchemes(changed.ClientTypeAfter, settings, changed.RedirectURIsAfter, changed.PostLogoutRedirectURIsAfter); err != nil {
 		return err
 	}
+	if changed.ClientTypeAfter == value.Public {
+		for _, c := range s.clientSecrets {
+			changed.ClientSecretsRemoved = append(changed.ClientSecretsRemoved, c.id)
+		}
+		s.clientSecrets = nil
+	}
 	s.clientType = changed.ClientTypeAfter
 	s.redirectURIs = slices.Clone(changed.RedirectURIsAfter)
 	s.postLogoutRedirectURIs = slices.Clone(changed.PostLogoutRedirectURIsAfter)
@@ -116,6 +125,7 @@ type SSOSettingsSnapshot struct {
 	ClientType             value.ClientType
 	RedirectURIs           []value.RedirectURI
 	PostLogoutRedirectURIs []value.RedirectURI
+	ClientSecrets          []ClientSecretSnapshot
 	Version                int64
 	CreatedAt              time.Time
 	UpdatedAt              time.Time
@@ -123,11 +133,15 @@ type SSOSettingsSnapshot struct {
 
 // Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
 func RestoreSSOSettings(s SSOSettingsSnapshot) *SSOSettings {
-	return &SSOSettings{
+	settings := &SSOSettings{
 		app: s.App, clientType: s.ClientType,
 		redirectURIs: slices.Clone(s.RedirectURIs), postLogoutRedirectURIs: slices.Clone(s.PostLogoutRedirectURIs),
 		version: s.Version, createdAt: s.CreatedAt, updatedAt: s.UpdatedAt,
 	}
+	for _, c := range s.ClientSecrets {
+		settings.clientSecrets = append(settings.clientSecrets, restoreClientSecret(c))
+	}
+	return settings
 }
 
 // ID is the ID of the app the settings belong to, which is also the client_id.
@@ -140,6 +154,77 @@ func (s *SSOSettings) RedirectURIs() []value.RedirectURI { return slices.Clone(s
 
 func (s *SSOSettings) PostLogoutRedirectURIs() []value.RedirectURI {
 	return slices.Clone(s.postLogoutRedirectURIs)
+}
+
+// ClientSecrets are in the order they were issued, expired ones too.
+func (s *SSOSettings) ClientSecrets() []*ClientSecret { return slices.Clone(s.clientSecrets) }
+
+// ClientSecret is the client_secret of the ID, if the settings have one.
+func (s *SSOSettings) ClientSecret(id value.ClientSecretID) (*ClientSecret, bool) {
+	i := slices.IndexFunc(s.clientSecrets, func(c *ClientSecret) bool { return c.id == id })
+	if i < 0 {
+		return nil, false
+	}
+	return s.clientSecrets[i], true
+}
+
+// IssueClientSecret keeps the hash of a new client_secret; the caller made the value and shows it
+// once. A public app has none, and an app has at most MaxClientSecrets that have not expired.
+func (s *SSOSettings) IssueClientSecret(by value.AccountID, id value.ClientSecretID, values value.ClientSecretValues, hash value.ClientSecretHash, now time.Time) (*ClientSecret, error) {
+	switch {
+	case by.IsZero():
+		return nil, value.ErrInvalidAccountID
+	case id.IsZero():
+		return nil, value.ErrInvalidClientSecretID
+	case s.clientType != value.Confidential:
+		return nil, ErrPublicClientSecret
+	}
+	working := 0
+	for _, c := range s.clientSecrets {
+		if !c.IsExpired(now) {
+			working++
+		}
+	}
+	if working >= MaxClientSecrets {
+		return nil, ErrTooManyClientSecrets
+	}
+	c := &ClientSecret{
+		id: id, name: values.Name, hash: hash, active: true,
+		createdBy: by, createdAt: now, expiresAt: values.Lifetime.ExpiresAt(now),
+	}
+	s.clientSecrets = append(s.clientSecrets, c)
+	s.events = append(s.events, ClientSecretIssued{By: by, App: s.app, ClientSecret: id, Name: c.name, ExpiresAt: c.expiresAt})
+	return c, nil
+}
+
+// SetClientSecretActive turns a client_secret on or off; one already so is left as it is.
+func (s *SSOSettings) SetClientSecretActive(by value.AccountID, id value.ClientSecretID, active bool) (*ClientSecret, error) {
+	if by.IsZero() {
+		return nil, value.ErrInvalidAccountID
+	}
+	c, ok := s.ClientSecret(id)
+	if !ok {
+		return nil, ErrClientSecretNotFound
+	}
+	if c.active == active {
+		return c, nil
+	}
+	c.active = active
+	s.events = append(s.events, ClientSecretActiveSet{By: by, App: s.app, ClientSecret: id, Name: c.name, Active: active})
+	return c, nil
+}
+
+func (s *SSOSettings) RemoveClientSecret(by value.AccountID, id value.ClientSecretID) error {
+	if by.IsZero() {
+		return value.ErrInvalidAccountID
+	}
+	c, ok := s.ClientSecret(id)
+	if !ok {
+		return ErrClientSecretNotFound
+	}
+	s.clientSecrets = slices.DeleteFunc(s.clientSecrets, func(other *ClientSecret) bool { return other == c })
+	s.events = append(s.events, ClientSecretRemoved{By: by, App: s.app, ClientSecret: id, Name: c.name})
+	return nil
 }
 
 func (s *SSOSettings) Version() int64 { return s.version }

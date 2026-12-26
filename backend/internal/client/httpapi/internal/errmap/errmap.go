@@ -49,6 +49,9 @@ var errorCodes = []httpx.ErrorCode{
 	{Err: domain.ErrSSOVersionConflict, Status: http.StatusConflict, Code: "UCS003", Message: "SSO の設定がほかの操作で先に変わりました。読み直してから変えてください。"},
 	{Err: domain.ErrAppHasSSO, Status: http.StatusConflict, Code: "UCS004", Message: "このアプリには、もう SSO の設定があります。"},
 	{Err: domain.ErrHTTPRedirectForPublic, Status: http.StatusBadRequest, Code: "UCS005", Message: "public のアプリの戻り先は https にしてください。"},
+	{Err: domain.ErrClientSecretNotFound, Status: http.StatusNotFound, Code: "UCS006", Message: "指定された client_secret はありません。"},
+	{Err: domain.ErrPublicClientSecret, Status: http.StatusConflict, Code: "UCS007", Message: "public のアプリは client_secret を持てません。"},
+	{Err: domain.ErrTooManyClientSecrets, Status: http.StatusConflict, Code: "UCS008", Message: "期限の切れていない client_secret は 5 つまでです。使っていないものを消してください。"},
 
 	{Err: domain.ErrRegistrationNotFound, Status: http.StatusNotFound, Code: "UAR001", Message: "その確認コードの申し込みはありません。"},
 	{Err: app.ErrNotAllowedApproveApp, Status: http.StatusForbidden, Code: "UAR002", Message: "アプリを承認する権限がありません。"},
@@ -113,10 +116,16 @@ func inputErrors(invalid *domain.ValidationError) []httpx.InputError {
 			if lists[field.Field] {
 				e.Message = "1 つ以上入れてください。"
 			}
+			if field.Field == "expires_in_days" {
+				e.Message = strconv.Itoa(field.Min) + " 日以上にしてください。"
+			}
 		case domain.KindTooLong:
 			e.Code, e.Message = httpx.InputTooLong, strconv.Itoa(field.Max)+" 文字までにしてください。"
 			if lists[field.Field] {
 				e.Message = strconv.Itoa(field.Max) + " 個までにしてください。"
+			}
+			if field.Field == "expires_in_days" {
+				e.Message = strconv.Itoa(field.Max) + " 日までにしてください。"
 			}
 		case domain.KindDuplicate:
 			e.Code, e.Message = httpx.InputDuplicate, "同じ名前のスコープがあります。"
