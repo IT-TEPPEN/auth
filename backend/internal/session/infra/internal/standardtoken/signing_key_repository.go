@@ -1,7 +1,7 @@
-// Package signingkey stores the standard-format signing keys (ADR-021): the public halves and
-// schedules for the domain, and the private halves sealed with envelope encryption, which never
-// leave infra.
-package signingkey
+// Package standardtoken signs and verifies the standard-format tokens (ADR-020 §3) and keeps their
+// signing keys (ADR-021), which are never the legacy keys. The private halves are stored sealed with
+// envelope encryption and never leave infra.
+package standardtoken
 
 import (
 	"context"
@@ -200,8 +200,8 @@ func (r *PostgresSigningKeyRepository) generate(ctx context.Context, purpose dom
 
 var errKeyPairMismatch = errors.New("秘密鍵が公開鍵と合いません")
 
-func (r *PostgresSigningKeyRepository) OpenPrivateKey(ctx context.Context, key domain.SigningKey) (_ *rsa.PrivateKey, err error) {
-	defer derrors.Wrap(&err, "session.PostgresSigningKeyRepository.OpenPrivateKey")
+func (r *PostgresSigningKeyRepository) openPrivateKey(ctx context.Context, key domain.SigningKey) (_ *rsa.PrivateKey, err error) {
+	defer derrors.Wrap(&err, "session.PostgresSigningKeyRepository.openPrivateKey")
 	if r.envelope == nil {
 		return nil, errNoEnvelope
 	}

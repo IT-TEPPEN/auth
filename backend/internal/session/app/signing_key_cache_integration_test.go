@@ -20,13 +20,13 @@ import (
 
 // signingServer signs and verifies tokens with the keys it loaded.
 type signingServer struct {
-	keys   *infra.LoadedKeys
+	keys   *infra.SigningKeyCache
 	tokens *infra.StandardAccessTokens
 }
 
 func (f *signingKeysFixture) server(t *testing.T, repository *infra.PostgresSigningKeyRepository) signingServer {
 	t.Helper()
-	keys := infra.NewLoadedKeys(repository, domain.StandardAccessTokenKeys, func() time.Time { return f.now })
+	keys := infra.NewSigningKeyCache(repository, domain.StandardAccessTokenKeys, func() time.Time { return f.now })
 	tokens, err := infra.NewStandardAccessTokens(keys, "https://auth.example.internal")
 	if err != nil {
 		t.Fatal(err)
