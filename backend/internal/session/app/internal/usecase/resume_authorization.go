@@ -8,7 +8,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/session/domain"
 )
 
-// ResumeAuthorizationUsecase completes a kept request once the user has signed in (GET
+// ResumeAuthorizationUsecase continues a kept request after the sign-in or the consent screen (GET
 // /oauth2/authorize/callback).
 type ResumeAuthorizationUsecase struct{ authorizer }
 
@@ -21,7 +21,8 @@ func NewResumeAuthorizationUsecase(deps AuthorizationDeps) *ResumeAuthorizationU
 	return &ResumeAuthorizationUsecase{authorizer{deps: deps}}
 }
 
-// Run sends the user back to the sign-in screen if the sign-in will not do, and is
+// Run sends the user back to the sign-in or the consent screen until the request can issue its
+// code, and back to the app with Refused once the person refused it. It is
 // ErrAuthorizationRequestNotFound once the request has expired or issued its code.
 func (u *ResumeAuthorizationUsecase) Run(ctx context.Context, in ResumeAuthorizationInput) (_ Authorization, err error) {
 	defer derrors.Wrap(&err, "session.ResumeAuthorizationUsecase.Run")
@@ -35,29 +36,34 @@ func (u *ResumeAuthorizationUsecase) Run(ctx context.Context, in ResumeAuthoriza
 	}
 	var next Authorization
 	err = u.deps.AuthorizationRequestRepository.Update(ctx, id, func(r *domain.AuthorizationRequest) error {
-		if !r.IsOpen(u.now()) {
+		now := u.now()
+		if r.IsRefused(now) {
+			next = Authorization{Refused: true, RedirectURI: r.RedirectURI().String(), State: r.State().String()}
+			return errUnchanged
+		}
+		if !r.IsOpen(now) {
 			return ErrAuthorizationRequestNotFound
 		}
-		// The administrator may have withdrawn the approval meanwhile.
 		_, client, err := u.client(ctx, r.Client().String())
-		if errors.Is(err, ErrUnknownClient) || (err == nil && !client.Approved) {
-			return ErrConsentRequired
+		if errors.Is(err, ErrUnknownClient) { // the app's SSO settings were removed meanwhile
+			return ErrAuthorizationRequestNotFound
 		}
 		if err != nil {
 			return err
 		}
-		if !r.Accepts(signIn) {
-			next = Authorization{SignInFor: id.String()}
-			return errSignInFirst
+		if next, err = u.proceed(ctx, r, client, signIn); err != nil {
+			return err
 		}
-		next, err = u.issueCode(r, signIn)
-		return err
+		if next.Code == "" {
+			return errUnchanged
+		}
+		return nil
 	})
-	if errors.Is(err, errSignInFirst) {
+	if errors.Is(err, errUnchanged) {
 		return next, nil
 	}
 	return next, err
 }
 
-// errSignInFirst leaves the request as it is.
-var errSignInFirst = errors.New("sign in first")
+// errUnchanged leaves the request as it is.
+var errUnchanged = errors.New("unchanged")

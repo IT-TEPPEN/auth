@@ -1,0 +1,102 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/IT-TEPPEN/auth/internal/client/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/database"
+	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
+)
+
+// PostgresConsentRepository stores consents in consents.
+type PostgresConsentRepository struct {
+	db       *database.DB
+	auditLog AuditLogWriter
+}
+
+var _ domain.ConsentRepository = (*PostgresConsentRepository)(nil)
+
+func NewPostgresConsentRepository(db *database.DB, auditLog AuditLogWriter) *PostgresConsentRepository {
+	return &PostgresConsentRepository{db: db, auditLog: auditLog}
+}
+
+const selectConsent = `SELECT scopes, updated_at FROM consents WHERE app_id = $1 AND user_id = $2`
+
+func (r *PostgresConsentRepository) Find(ctx context.Context, id domain.ConsentID) (_ *domain.Consent, err error) {
+	defer derrors.Wrap(&err, "client.PostgresConsentRepository.Find")
+	consent, _, err := r.find(ctx, selectConsent, id)
+	return consent, err
+}
+
+// errConsentCreated: another request stored the person's first consent meanwhile; Update tries
+// again and then locks that row.
+var errConsentCreated = errors.New("consent created meanwhile")
+
+func (r *PostgresConsentRepository) Update(ctx context.Context, id domain.ConsentID, change func(*domain.Consent)) (err error) {
+	defer derrors.Wrap(&err, "client.PostgresConsentRepository.Update")
+	err = r.update(ctx, id, change)
+	if errors.Is(err, errConsentCreated) {
+		err = r.update(ctx, id, change)
+	}
+	return err
+}
+
+func (r *PostgresConsentRepository) update(ctx context.Context, id domain.ConsentID, change func(*domain.Consent)) error {
+	return r.db.WithinTx(ctx, func(ctx context.Context) error {
+		consent, stored, err := r.find(ctx, selectConsent+` FOR UPDATE`, id)
+		if err != nil {
+			return err
+		}
+		change(consent)
+		if len(consent.Events()) == 0 {
+			return nil
+		}
+		scopes := scopeStrings(consent.Scopes())
+		if stored {
+			_, err = r.db.Q(ctx).Exec(ctx, `UPDATE consents SET scopes = $3, updated_at = $4 WHERE app_id = $1 AND user_id = $2`,
+				id.App().String(), id.Account().Int64(), scopes, consent.UpdatedAt())
+		} else {
+			_, err = r.db.Q(ctx).Exec(ctx, `INSERT INTO consents (app_id, user_id, scopes, updated_at) VALUES ($1, $2, $3, $4)`,
+				id.App().String(), id.Account().Int64(), scopes, consent.UpdatedAt())
+			if constraint, ok := database.UniqueViolation(err); ok && constraint == "consents_pkey" {
+				return errConsentCreated
+			}
+		}
+		if err != nil {
+			return err
+		}
+		return record(ctx, r.auditLog, consent.Events())
+	})
+}
+
+// find reports whether the consent is stored; one that is not is domain.NoConsent.
+func (r *PostgresConsentRepository) find(ctx context.Context, sql string, id domain.ConsentID) (*domain.Consent, bool, error) {
+	var (
+		scopes  []string
+		updated time.Time
+	)
+	err := r.db.Q(ctx).QueryRow(ctx, sql, id.App().String(), id.Account().Int64()).Scan(&scopes, &updated)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.NoConsent(id), false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	s := domain.ConsentSnapshot{ID: id, UpdatedAt: updated}
+	for _, name := range scopes {
+		s.Scopes = append(s.Scopes, domain.RestoreScopeName(name))
+	}
+	return domain.RestoreConsent(s), true, nil
+}
+
+func scopeStrings(scopes []domain.ScopeName) []string {
+	names := make([]string, len(scopes))
+	for i, s := range scopes {
+		names[i] = s.String()
+	}
+	return names
+}

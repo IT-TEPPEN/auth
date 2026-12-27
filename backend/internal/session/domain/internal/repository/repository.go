@@ -40,6 +40,8 @@ type SignInRepository interface {
 // changes are not in the audit log: the token endpoint records the tokens a code is traded for.
 type AuthorizationRequestRepository interface {
 	Create(ctx context.Context, r *model.AuthorizationRequest) error
+	// Find: no such request is model.ErrAuthorizationRequestNotFound.
+	Find(ctx context.Context, id value.AuthorizationRequestID) (*model.AuthorizationRequest, error)
 	// Update calls change with the request, letting no other request change it in between, and
 	// stores it. No such request is model.ErrAuthorizationRequestNotFound, without calling change.
 	// If change fails, nothing is stored.

@@ -275,6 +275,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		SSOClientPort: ssoClients{findSignInClientUsecase: clientapp.NewFindSignInClientUsecase(clientapp.FindSignInClientDeps{
 			AppRepository: apps, SSOSettingsRepository: ssoSettings, GrantRepository: grants,
 		})},
+		ConsentPort:                    newConsents(clientinfra.NewPostgresConsentRepository(db, auditLog)),
 		AuthorizationRequestRepository: authorizationRequests, SignInRepository: signIns, SignInIdle: tc.RefreshTokenLifetime,
 	}
 	if cfg.OIDC.Enabled {
@@ -311,6 +312,11 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 			StartAuthorizationUsecase:   sessionapp.NewStartAuthorizationUsecase(authorization),
 			ResumeAuthorizationUsecase:  sessionapp.NewResumeAuthorizationUsecase(authorization),
 		},
+		authorizationRequestsHTTPUsecases: sessionhttp.AuthorizationRequestsUsecases{
+			GetAuthorizationRequestUsecase: sessionapp.NewGetAuthorizationRequestUsecase(authorization),
+			AllowAuthorizationUsecase:      sessionapp.NewAllowAuthorizationUsecase(authorization),
+			RefuseAuthorizationUsecase:     sessionapp.NewRefuseAuthorizationUsecase(authorization),
+		},
 	}), nil
 }
 
@@ -333,8 +339,10 @@ type services struct {
 	// registrationsHTTPUsecases are the app approval (ADR-026 §8).
 	registrationsHTTPUsecases clienthttp.RegistrationsUsecases
 	oidcHTTPUsecases          sessionhttp.OIDCUsecases
-	bearerGuardUsecases       sessionhttp.BearerGuardUsecases
-	ssoSettingsHTTPUsecases   clienthttp.SSOSettingsUsecases
+	// authorizationRequestsHTTPUsecases are the consent screen's (ADR-026 §5).
+	authorizationRequestsHTTPUsecases sessionhttp.AuthorizationRequestsUsecases
+	bearerGuardUsecases               sessionhttp.BearerGuardUsecases
+	ssoSettingsHTTPUsecases           clienthttp.SSOSettingsUsecases
 }
 
 func newRouter(cfg config.Config, s services) http.Handler {
@@ -381,6 +389,7 @@ func newRouter(cfg config.Config, s services) http.Handler {
 	if cfg.OIDC.Enabled {
 		oidcServer.RegisterDiscovery(groups.WellKnown)
 		oidcServer.RegisterAuthorize(groups.OAuth2)
+		sessionhttp.NewAuthorizationRequestsHandler(s.authorizationRequestsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
 		clienthttp.NewSSOSettingsHandler(s.ssoSettingsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
 	}
 	if cfg.Secrets.Enabled {

@@ -20,6 +20,8 @@ import SecretsPage from "@/app/(authed)/secrets/page";
 import ManagementSessionPage from "@/app/(authed)/management-session/page";
 import UpdatePasswordPage from "@/app/(authed)/update-password/page";
 import UpdateUserInfoPage from "@/app/(authed)/update-user-info/page";
+import ConsentPage from "@/app/(authed)/consent/page";
+import { P_Authentication_CheckSignedIn } from "@/presentation/authentication/component";
 import CompletedResetPasswordPage from "@/app/(unauthed)/completed-reset-password/page";
 import CompletedSignUpPage from "@/app/(unauthed)/completed-sign-up/page";
 import GetTokensPage from "@/app/(unauthed)/get-tokens/page";
@@ -82,6 +84,12 @@ export const routes: RouteObject[] = [
             ],
           },
         ],
+      },
+      // The consent screen of an app's sign-in (ADR-026 §5): no header, so the person decides here.
+      {
+        path: "consent",
+        element: withLayout(P_Authentication_CheckSignedIn),
+        children: [{ index: true, element: <ConsentPage /> }],
       },
       { path: "completed-reset-password", element: <CompletedResetPasswordPage /> },
       { path: "completed-sign-up", element: <CompletedSignUpPage /> },

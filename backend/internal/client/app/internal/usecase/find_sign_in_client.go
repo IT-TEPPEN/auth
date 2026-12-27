@@ -26,6 +26,9 @@ type FindSignInClientOutput struct {
 }
 
 type SSOClient struct {
+	// Name and Owners are shown on the consent screen (ADR-026 §5).
+	Name         string
+	Owners       []int64
 	Type         domain.ClientType
 	RedirectURIs []string
 	// Approved: an administrator approved the app (ADR-026 §8), so no consent screen is needed.
@@ -57,7 +60,10 @@ func (u *FindSignInClientUsecase) Run(ctx context.Context, in FindSignInClientIn
 	if err != nil {
 		return FindSignInClientOutput{}, err
 	}
-	client := &SSOClient{Type: settings.ClientType(), Approved: app.Approval() != nil}
+	client := &SSOClient{Name: app.Name().String(), Type: settings.ClientType(), Approved: app.Approval() != nil}
+	for _, owner := range app.Owners() {
+		client.Owners = append(client.Owners, owner.Int64())
+	}
 	for _, uri := range settings.RedirectURIs() {
 		client.RedirectURIs = append(client.RedirectURIs, uri.String())
 	}

@@ -199,12 +199,18 @@ type MockRegistration = (typeof fixtures)["appRegistrations"]["items"][number] &
   decided_at: string | null;
 };
 
+type MockAuthorizationRequest = { id: string; app_id: string; scopes: string[]; open: boolean };
+
 export class MockApi {
   role: MockRole;
   private fx: Fixtures;
   private switches: MockSwitches;
   private nextId = 1000;
   private registrations: MockRegistration[];
+  // The authorization requests the consent screen shows (ADR-026 §5): open until allowed or refused.
+  private authorizationRequests: MockAuthorizationRequest[] = [
+    { id: "mock-request-1", app_id: "app-a1b2c3d4", scopes: ["email", "openid", "profile", "own-organization:read"], open: true },
+  ];
   private routes: [string, RegExp, Handler][];
 
   constructor(role: MockRole = "admin", switches: MockSwitches = { secretsEnabled: true }) {
@@ -234,6 +240,11 @@ export class MockApi {
       if (match) return fn({ query: u.searchParams, params: match.slice(1), body: (body ?? {}) as Json });
     }
     return notFound();
+  }
+
+  private openAuthorizationRequest(id: string, then: (r: MockAuthorizationRequest) => MockResponse) {
+    const r = this.authorizationRequests.find((x) => x.id === id && x.open);
+    return r ? then(r) : problem(404, "UAZ001", "サインインの要求の期限が切れたか、もう使われました。アプリからやり直してください。");
   }
 
   // The filters of the API, without the period.
@@ -684,6 +695,18 @@ export class MockApi {
           }
           draft.owners = owners;
           return null;
+        }))],
+
+      // ---- the consent screen (ADR-026 §5) ----
+      ["GET", /^\/api\/v3\/authorization-requests\/([^/]+)$/, auth(({ params: [id] }) =>
+        this.openAuthorizationRequest(id, (r) => {
+          const a = fx.apps.items.find((x) => x.id === r.app_id)!;
+          return ok({ app: { id: a.id, name: a.name, owners: a.owners }, scopes: r.scopes });
+        }))],
+      ["POST", /^\/api\/v3\/authorization-requests\/([^/]+)\/(allow|refuse)$/, auth(({ params: [id] }) =>
+        this.openAuthorizationRequest(id, (r) => {
+          r.open = false;
+          return noContent;
         }))],
 
       // ---- the approval of apps (ADR-026 §8): owners request it, admins decide ----

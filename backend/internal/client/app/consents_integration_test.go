@@ -1,0 +1,66 @@
+//go:build integration
+
+package app_test
+
+import (
+	"context"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/IT-TEPPEN/auth/internal/client/app"
+	"github.com/IT-TEPPEN/auth/internal/client/infra"
+)
+
+// Two first consents at once keep both: the second waits for the first and adds to it.
+func TestConsentsAddUp(t *testing.T) {
+	f := newAPIs(t)
+	appID := f.newApp(t, "在庫")
+	consents := infra.NewPostgresConsentRepository(f.db, f.events)
+	give := app.NewGiveConsentUsecase(app.GiveConsentDeps{ConsentRepository: consents})
+	check := app.NewCheckConsentUsecase(app.CheckConsentDeps{ConsentRepository: consents})
+	given := func(scopes ...string) bool {
+		t.Helper()
+		out, err := check.Run(context.Background(), app.CheckConsentInput{AppID: appID, AccountID: 9, Scopes: scopes})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out.Given
+	}
+	if given("openid") || !given() {
+		t.Fatal("nothing is allowed before the consent")
+	}
+
+	var wg sync.WaitGroup
+	errs := make([]error, 2)
+	for i, scopes := range [][]string{{"openid", "profile"}, {"openid", "email"}} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs[i] = give.Run(context.Background(), app.GiveConsentInput{AppID: appID, AccountID: 9, Scopes: scopes})
+		}()
+	}
+	wg.Wait()
+	if errs[0] != nil || errs[1] != nil {
+		t.Fatal(errs)
+	}
+	if !given("email", "openid", "profile") || given("openid", "sites:read") {
+		t.Error("the consents did not add up")
+	}
+	if out, _ := check.Run(context.Background(), app.CheckConsentInput{AppID: appID, AccountID: 10, Scopes: []string{"openid"}}); out.Given {
+		t.Error("another person's consent")
+	}
+	if out, _ := check.Run(context.Background(), app.CheckConsentInput{AppID: appID, AccountID: 9, Scopes: []string{"Not A Scope"}}); out.Given {
+		t.Error("a scope nobody could allow")
+	}
+
+	var recorded []string
+	for _, e := range f.events.events {
+		if e.Action == "apps:consent" {
+			recorded = append(recorded, strings.Join(e.Details["added_scopes"].([]string), " "))
+		}
+	}
+	if len(recorded) != 2 || !(recorded[0] == "openid profile" && recorded[1] == "email" || recorded[0] == "email openid" && recorded[1] == "profile") {
+		t.Errorf("recorded = %v", recorded)
+	}
+}

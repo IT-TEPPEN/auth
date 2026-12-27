@@ -30,6 +30,7 @@ var errorCodes = []httpx.ErrorCode{
 	{Err: domain.ErrUnknownSigningKey, Status: http.StatusNotFound, Code: "USK004", Message: "指定された署名の鍵はありません。"},
 	{Err: domain.ErrKeyNotRevocable, Status: http.StatusConflict, Code: "USK005", Message: "退役・失効した署名の鍵は失効させられません。"},
 	{Err: domain.ErrNoNextKey, Status: http.StatusConflict, Code: "USK006", Message: "次の署名の鍵がありません。"},
+	{Err: app.ErrAuthorizationRequestNotFound, Status: http.StatusNotFound, Code: "UAZ001", Message: "サインインの要求の期限が切れたか、もう使われました。アプリからやり直してください。"},
 	{Err: app.ErrInvalidRefreshToken, Status: http.StatusUnauthorized, Code: "UTK303", Message: "Refresh Tokenのエラーが発生しました。"},
 }
 

@@ -13,9 +13,12 @@ type SSOClientPort interface {
 }
 
 type SSOClient struct {
+	// Name and Owners (account IDs) are shown on the consent screen (ADR-026 §5).
+	Name         string
+	Owners       []int64
 	Confidential bool
 	RedirectURIs []string
-	// Approved: an administrator approved the app (ADR-026 §8), so no consent screen is needed.
+	// Approved: an administrator approved the app (ADR-026 §8), so no consent screen is shown.
 	Approved bool
 	// DelegatedScopes are the auth app's own scopes it may use on behalf of a person now.
 	DelegatedScopes []string

@@ -7,12 +7,13 @@ import (
 
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 	"github.com/IT-TEPPEN/auth/internal/platform/secret"
+	"github.com/IT-TEPPEN/auth/internal/session/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/session/domain"
 )
 
 // StartAuthorizationUsecase takes an app's request to sign a person in (GET /oauth2/authorize). It
-// issues the code at once if the browser's sign-in will do; otherwise it keeps the request and sends
-// the user to the sign-in screen.
+// issues the code at once if the browser's sign-in will do and the app needs no consent; otherwise
+// it keeps the request and sends the user to the sign-in or the consent screen.
 type StartAuthorizationUsecase struct{ authorizer }
 
 type StartAuthorizationInput struct {
@@ -34,7 +35,7 @@ func NewStartAuthorizationUsecase(deps AuthorizationDeps) *StartAuthorizationUse
 
 func (u *StartAuthorizationUsecase) Run(ctx context.Context, in StartAuthorizationInput) (_ Authorization, err error) {
 	defer derrors.Wrap(&err, "session.StartAuthorizationUsecase.Run")
-	values, err := u.values(ctx, in)
+	values, client, err := u.values(ctx, in)
 	if err != nil {
 		return Authorization{}, err
 	}
@@ -54,14 +55,9 @@ func (u *StartAuthorizationUsecase) Run(ctx context.Context, in StartAuthorizati
 	if err != nil {
 		return Authorization{}, err
 	}
-	next := Authorization{SignInFor: id.String()}
-	switch {
-	case r.Accepts(signIn):
-		if next, err = u.issueCode(r, signIn); err != nil {
-			return Authorization{}, err
-		}
-	case !r.Interactive():
-		return Authorization{}, ErrLoginRequired
+	next, err := u.proceed(ctx, r, client, signIn)
+	if err != nil {
+		return Authorization{}, err
 	}
 	if err := u.deps.AuthorizationRequestRepository.Create(ctx, r); err != nil {
 		return Authorization{}, err
@@ -69,42 +65,39 @@ func (u *StartAuthorizationUsecase) Run(ctx context.Context, in StartAuthorizati
 	return next, nil
 }
 
-func (u *StartAuthorizationUsecase) values(ctx context.Context, in StartAuthorizationInput) (domain.AuthorizationRequestValues, error) {
+func (u *StartAuthorizationUsecase) values(ctx context.Context, in StartAuthorizationInput) (domain.AuthorizationRequestValues, *port.SSOClient, error) {
 	var v domain.AuthorizationRequestValues
 	clientID, client, err := u.client(ctx, in.ClientID)
 	if err != nil {
-		return v, err
+		return v, nil, err
 	}
 	if !slices.Contains(client.RedirectURIs, in.RedirectURI) {
-		return v, ErrRedirectURINotRegistered
-	}
-	if !client.Approved {
-		return v, ErrConsentRequired
+		return v, nil, ErrRedirectURINotRegistered
 	}
 	v.Client, v.Interactive = clientID, true
 	if v.RedirectURI, err = domain.NewRedirectURI(in.RedirectURI); err != nil {
-		return v, err
+		return v, nil, err
 	}
 	if v.Requested, err = requestedScopes(in.Scopes); err != nil {
-		return v, err
+		return v, nil, err
 	}
 	if v.Delegated, err = requestedScopes(client.DelegatedScopes); err != nil {
-		return v, err
+		return v, nil, err
 	}
 	if v.State, err = domain.NewState(in.State); err != nil {
-		return v, err
+		return v, nil, err
 	}
 	if v.Nonce, err = domain.NewNonce(in.Nonce); err != nil {
-		return v, err
+		return v, nil, err
 	}
 	if v.Challenge, err = domain.NewCodeChallenge(in.CodeChallenge, in.CodeChallengeMethod); err != nil {
-		return v, err
+		return v, nil, err
 	}
 	for _, p := range in.Prompt {
 		switch p {
 		case "none":
 			if len(in.Prompt) > 1 {
-				return v, ErrInvalidPrompt
+				return v, nil, ErrInvalidPrompt
 			}
 			v.Interactive = false
 		case "login":
@@ -116,7 +109,7 @@ func (u *StartAuthorizationUsecase) values(ctx context.Context, in StartAuthoriz
 		maxAge := time.Duration(*in.MaxAge) * time.Second
 		v.MaxAge = &maxAge
 	}
-	return v, nil
+	return v, client, nil
 }
 
 // requestedScopes ignores duplicates and scopes that are not scope-tokens: nothing would grant them.

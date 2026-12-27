@@ -17,11 +17,13 @@ import (
 )
 
 const (
-	// CallbackPath is where the sign-in screen sends the browser back, with the request's ID.
+	// CallbackPath is where the sign-in and the consent screens send the browser back, with the
+	// request's ID.
 	CallbackPath = AuthorizationPath + "/callback"
-	// signInScreen is the screen's path. It sends the browser to CallbackPath?id=... once the
-	// password is accepted.
-	signInScreen = "/sign-in"
+	// signInScreen and consentScreen are the screens' paths. They send the browser to
+	// CallbackPath?id=... once the password is accepted, or the person allowed or refused the app.
+	signInScreen  = "/sign-in"
+	consentScreen = "/consent"
 	// requestParam carries the authorization request's ID to the screen and back.
 	requestParam = "authorization_request"
 )
@@ -79,7 +81,9 @@ func authorizeError(ctx context.Context, err error) error {
 	case errors.Is(err, app.ErrRedirectURINotRegistered):
 		return op.AsStatusError(invalid("redirect_uri is not registered for the app."), http.StatusBadRequest)
 	case errors.Is(err, app.ErrConsentRequired):
-		return oidc.ErrAccessDenied().WithParent(err).WithDescription("The app is not approved by an administrator.")
+		// OIDC Core §3.1.2.6; the library has no constructor for it.
+		return (&oidc.Error{ErrorType: "consent_required"}).WithParent(err).
+			WithDescription("The person has not allowed the app what it asks for.")
 	case errors.Is(err, app.ErrLoginRequired):
 		return oidc.ErrLoginRequired().WithParent(err)
 	case errors.Is(err, domain.ErrOpenIDScopeRequired):
@@ -98,7 +102,7 @@ func authorizeError(ctx context.Context, err error) error {
 	return serverError(ctx, err)
 }
 
-// resume is the callback from the sign-in screen.
+// resume is the callback from the sign-in and the consent screens.
 func (s *Server) resume(c *gin.Context) {
 	output, err := s.usecases.ResumeAuthorizationUsecase.Run(c, app.ResumeAuthorizationInput{
 		RequestID: c.Query("id"), SignInKey: s.signInKey(c.Request.Header),
@@ -106,8 +110,6 @@ func (s *Server) resume(c *gin.Context) {
 	switch {
 	case errors.Is(err, app.ErrAuthorizationRequestNotFound):
 		c.String(http.StatusBadRequest, "サインインの要求の期限が切れたか、もう使われました。アプリからやり直してください。")
-	case errors.Is(err, app.ErrConsentRequired):
-		c.String(http.StatusForbidden, "管理者が承認していないアプリには、まだサインインできません。")
 	case err != nil:
 		_ = serverError(c, err)
 		c.String(http.StatusInternalServerError, "サインインを続けられません。しばらくしてから、アプリからやり直してください。")
@@ -118,13 +120,21 @@ func (s *Server) resume(c *gin.Context) {
 
 // next is the URL the browser goes to.
 func next(a app.Authorization) string {
-	if a.SignInFor != "" {
+	switch {
+	case a.SignInFor != "":
 		return signInScreen + "?" + url.Values{requestParam: {a.SignInFor}}.Encode()
+	case a.ConsentFor != "":
+		return consentScreen + "?" + url.Values{requestParam: {a.ConsentFor}}.Encode()
 	}
 	// The redirect_uri was compared exactly with a registered one, so it parses.
 	u, _ := url.Parse(a.RedirectURI)
 	q := u.Query()
-	q.Set("code", a.Code)
+	if a.Refused {
+		q.Set("error", string(oidc.AccessDenied))
+		q.Set("error_description", "The person refused the app.")
+	} else {
+		q.Set("code", a.Code)
+	}
 	if a.State != "" {
 		q.Set("state", a.State)
 	}
