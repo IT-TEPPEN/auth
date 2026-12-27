@@ -50,7 +50,7 @@ func (h *Handler) issueForApplication(c *gin.Context) {
 		return
 	}
 	output, err := h.usecases.IssueApplicationTokensUsecase.Run(c, app.IssueApplicationTokensInput{
-		AccountID: httpx.PrincipalOf(c).AccountID(), Audience: usecase, SignInKey: httpx.Cookie(c, signInCookie),
+		AccountID: httpx.PrincipalOf(c).AccountID(), Audience: usecase, SignInKey: httpx.Cookie(c, SignInCookie),
 	})
 	h.writeTokens(c, output.Tokens, err)
 }

@@ -34,4 +34,17 @@ var (
 	ErrNotAllowedListSigningKeys   = errors.New("署名の鍵の一覧を見る権限がありません")
 	ErrNotAllowedRevokeSigningKey  = errors.New("署名の鍵を失効させる権限がありません")
 	ErrNotAllowedRotateSigningKeys = errors.New("署名の鍵を入れ替える権限がありません")
+
+	// ErrUnknownClient: no app has the client_id, or it has no SSO settings. The user is not sent back
+	// to the redirect_uri, which nothing vouches for.
+	ErrUnknownClient = errors.New("client_id のアプリは SSO を使えません")
+	// ErrRedirectURINotRegistered: the app did not register the redirect_uri (compared exactly).
+	ErrRedirectURINotRegistered = errors.New("redirect_uri はアプリに登録されていません")
+	// ErrConsentRequired: the app is not approved, and the consent screen is not built yet (B3-3).
+	ErrConsentRequired = errors.New("管理者が承認していないアプリには、まだサインインできません")
+	// ErrLoginRequired: prompt=none, and the user would have to sign in.
+	ErrLoginRequired = errors.New("サインインしていません")
+	// ErrInvalidPrompt: prompt=none goes alone (OIDC Core §3.1.2.1).
+	ErrInvalidPrompt                = errors.New("prompt=none は、ほかの値と一緒に使えません")
+	ErrAuthorizationRequestNotFound = domain.ErrAuthorizationRequestNotFound
 )

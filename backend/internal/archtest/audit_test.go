@@ -30,6 +30,11 @@ var auditExempt = map[string]string{
 	"session.tokenIssuer.startSignIn": "サインインの記録（account の auth:sign_in）に含まれる",
 	"session.tokenIssuer.useSignIn":   "サインインを延ばすだけ。リフレッシュと同じく記録しない",
 	"session.SignOutUsecase.Run":      "サインアウトの記録（auth:sign_out。リフレッシュセッションのリポジトリが書く）に含まれる",
+	// Authorization codes (ADR-010 §2): the token endpoint records the tokens a code is traded for.
+	"session.StartAuthorizationUsecase.Run":                 "認可コードはトークンに換えたとき（/oauth2/token）に記録する",
+	"session.ResumeAuthorizationUsecase.Run":                "認可コードはトークンに換えたとき（/oauth2/token）に記録する",
+	"session.authorizer.currentSignIn":                      "サインインを延ばすだけ。リフレッシュと同じく記録しない",
+	"session.DeleteExpiredAuthorizationRequestsUsecase.Run": "期限が切れて誰も使えない行を消すだけ",
 }
 
 // recordingDependencies write the audit record of a change themselves, in the same transaction.

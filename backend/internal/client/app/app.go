@@ -70,7 +70,13 @@ type (
 	ListSystemUserScopesDeps    = usecase.ListSystemUserScopesDeps
 	ListSystemUserScopesInput   = usecase.ListSystemUserScopesInput
 	ListSystemUserScopesOutput  = usecase.ListSystemUserScopesOutput
-	SystemUserScope             = usecase.SystemUserScope
+
+	FindSignInClientUsecase = usecase.FindSignInClientUsecase
+	FindSignInClientDeps    = usecase.FindSignInClientDeps
+	FindSignInClientInput   = usecase.FindSignInClientInput
+	FindSignInClientOutput  = usecase.FindSignInClientOutput
+	SSOClient               = usecase.SSOClient
+	SystemUserScope         = usecase.SystemUserScope
 
 	ChangeAppUsecase = usecase.ChangeAppUsecase
 	ChangeAppDeps    = usecase.ChangeAppDeps
@@ -317,6 +323,10 @@ func NewFindAPIUsecase(d FindAPIDeps) *FindAPIUsecase {
 
 func NewListSystemUserScopesUsecase(d ListSystemUserScopesDeps) *ListSystemUserScopesUsecase {
 	return usecase.NewListSystemUserScopesUsecase(d)
+}
+
+func NewFindSignInClientUsecase(d FindSignInClientDeps) *FindSignInClientUsecase {
+	return usecase.NewFindSignInClientUsecase(d)
 }
 
 func NewChangeAppUsecase(d ChangeAppDeps) *ChangeAppUsecase { return usecase.NewChangeAppUsecase(d) }

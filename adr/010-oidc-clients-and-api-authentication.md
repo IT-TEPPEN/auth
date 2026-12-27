@@ -110,12 +110,15 @@ SSO の設定・システムユーザー・API を誰が登録・承認するか
 
 ```
 ブラウザ ── アプリ ──→ 認証アプリ /oauth2/authorize?client_id&redirect_uri&scope=openid…&state&nonce&code_challenge
-                              └ 未サインインなら /sign-in?return_to=… に送り、サインイン後に戻る
+                              └ 未サインインなら、認可リクエストを残して /sign-in?authorization_request=<ID> に送り、
+                                サインイン後に /oauth2/authorize/callback?id=<ID> で続きをする
                               └ https://app/cb?code=<1 回だけ使える短命のコード>&state=… へ戻す
 アプリ ── POST /oauth2/token（code・code_verifier・クライアント認証）→ ID トークン・アクセストークン・リフレッシュトークン
 ```
 
 - **認可コード**：1 回だけ使え、期限は 1 分。値はハッシュで保存する。PKCE（S256）は、public クライアントで必須、confidential でも必須にする。例外は、OpenID の適合性テスト（B6）のためのクライアントだけ：`APP_ENV=development` のときに限り、「PKCE を求めない」と設定できる（テストのほとんどの項目は PKCE を送らないため）。`ALLOW_HTTP_URLS=true`（http の本番）では設定できない。
+- **認可リクエスト**：サインイン画面に送るときは、認可リクエストをサーバーに 10 分だけ残し、画面には ID だけを渡す。`redirect_uri` などを画面に渡さず、`prompt=login`・`max_age` は「その要求のあとにパスワードを入れたか」で判断できるため。期限が切れた行は、1 日たってから消す。
+- **スコープ**：アプリに許されていないスコープは、外してサインインを通す（`invalid_scope` で断らない）。許可を取り消しても、そのアプリへのサインインは止まらない。`openid`・`profile`・`email` は許可なしで渡す。`openid` がなければ断る。
 - **同意画面**：出さない。アプリは社内のものだけで、同意画面が要るアプリはない（優先度は低いので、要るアプリが出てから考える）。
 - **シングルサインオン**：認証アプリのサインイン状態（Cookie）は、どのアプリからの要求でも使う。一度サインインすれば、ほかのアプリではサインイン画面を出さずにコードを返す。
 - **ID トークン**：`sub` はユーザー ID（文字列。今のユーザー ID と同じ値）。ほかのクレームと userinfo の中身は ADR-028 で決めた。社内の属性は userinfo だけで返す。

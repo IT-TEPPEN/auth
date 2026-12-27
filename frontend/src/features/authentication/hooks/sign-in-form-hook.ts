@@ -28,7 +28,13 @@ export function useHookSignInForm() {
     reqPostSignIn(data)
       .then((_res) => {
         cache.mutate().then(() => {
-          if (searchParams.has("redirect_uri")) {
+          const authorizationRequest = searchParams.get("authorization_request");
+          if (authorizationRequest) {
+            // An application asked to sign the user in (OIDC): the server resumes its request.
+            window.location.assign(
+              `/oauth2/authorize/callback?id=${encodeURIComponent(authorizationRequest)}`
+            );
+          } else if (searchParams.has("redirect_uri")) {
             router.push(
               `${pageNavigation.getPath({
                 id: "User/GetTokens",

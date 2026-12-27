@@ -41,7 +41,7 @@ func (h *Handler) authenticate(c *gin.Context, accessToken, audience string) (*a
 }
 
 func (h *Handler) refreshTokens(c *gin.Context, refreshToken string) (*app.Tokens, error) {
-	output, err := h.usecases.RefreshTokensUsecase.Run(c, app.RefreshTokensInput{RefreshToken: refreshToken, SignInKey: httpx.Cookie(c, signInCookie)})
+	output, err := h.usecases.RefreshTokensUsecase.Run(c, app.RefreshTokensInput{RefreshToken: refreshToken, SignInKey: httpx.Cookie(c, SignInCookie)})
 	return output.Tokens, err
 }
 
@@ -113,7 +113,7 @@ func (h *Handler) StartSession(c *gin.Context, accountID int64) error {
 	}
 	setTokenCookies(c, output.Tokens)
 	if output.SignInKey != "" {
-		httpx.SetCookie(c, signInCookie, output.SignInKey, time.Time{})
+		httpx.SetCookie(c, SignInCookie, output.SignInKey, time.Time{})
 	}
 	return nil
 }
@@ -136,7 +136,7 @@ func (h *Handler) signInStatus(c *gin.Context) {
 
 func (h *Handler) signOut(c *gin.Context) {
 	err := h.usecases.SignOutUsecase.Run(c, app.SignOutInput{
-		RefreshToken: httpx.Cookie(c, "refresh_token"), SignInKey: httpx.Cookie(c, signInCookie),
+		RefreshToken: httpx.Cookie(c, "refresh_token"), SignInKey: httpx.Cookie(c, SignInCookie),
 	})
 	if err != nil {
 		errmap.Write(c, err)
@@ -144,8 +144,8 @@ func (h *Handler) signOut(c *gin.Context) {
 	}
 	httpx.DeleteCookie(c, "access_token")
 	httpx.DeleteCookie(c, "refresh_token")
-	if httpx.Cookie(c, signInCookie) != "" {
-		httpx.DeleteCookie(c, signInCookie)
+	if httpx.Cookie(c, SignInCookie) != "" {
+		httpx.DeleteCookie(c, SignInCookie)
 	}
 	c.Status(http.StatusNoContent)
 }
@@ -186,9 +186,6 @@ func (h *Handler) jwks(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, gin.H{"keys": output.Keys})
 }
-
-// signInCookie points to the browser's sign-in (ADR-027 §1). Only with OIDC_ENABLED.
-const signInCookie = "sign_in"
 
 func setTokenCookies(c *gin.Context, t *app.Tokens) {
 	httpx.SetCookie(c, "access_token", t.AccessToken, time.Time{})
@@ -285,3 +282,6 @@ func number(v any) any {
 	}
 	return v
 }
+
+// SignInCookie holds the sign-in key (ADR-027 §1). Only with OIDC_ENABLED.
+const SignInCookie = "sign_in"

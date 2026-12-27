@@ -27,6 +27,13 @@ type (
 	SignInID      = value.SignInID
 	SignInKeyHash = value.SignInKeyHash
 	SignInMethod  = value.SignInMethod
+
+	AuthorizationRequestID = value.AuthorizationRequestID
+	AuthorizationCodeHash  = value.AuthorizationCodeHash
+	RedirectURI            = value.RedirectURI
+	State                  = value.State
+	Nonce                  = value.Nonce
+	CodeChallenge          = value.CodeChallenge
 )
 
 var (
@@ -39,6 +46,13 @@ var (
 	ErrInvalidSignInKeyHash       = value.ErrInvalidSignInKeyHash
 	ErrUnknownSignInMethod        = value.ErrUnknownSignInMethod
 	PasswordSignIn                = value.PasswordSignIn
+
+	ErrInvalidAuthorizationRequestID = value.ErrInvalidAuthorizationRequestID
+	ErrInvalidAuthorizationCodeHash  = value.ErrInvalidAuthorizationCodeHash
+	ErrInvalidRedirectURI            = value.ErrInvalidRedirectURI
+	ErrInvalidState                  = value.ErrInvalidState
+	ErrInvalidNonce                  = value.ErrInvalidNonce
+	ErrPKCERequired                  = value.ErrPKCERequired
 )
 
 func NewApplicationAllowlist(hosts []string) ApplicationAllowlist {
@@ -62,6 +76,25 @@ func NewSignInKeyHash(s string) (SignInKeyHash, error) { return value.NewSignInK
 
 func ParseSignInMethod(s string) (SignInMethod, error) { return value.ParseSignInMethod(s) }
 
+func NewAuthorizationRequestID(s string) (AuthorizationRequestID, error) {
+	return value.NewAuthorizationRequestID(s)
+}
+
+// NewAuthorizationCodeHash takes the SHA-256 hex of an authorization code.
+func NewAuthorizationCodeHash(s string) (AuthorizationCodeHash, error) {
+	return value.NewAuthorizationCodeHash(s)
+}
+
+func NewRedirectURI(s string) (RedirectURI, error) { return value.NewRedirectURI(s) }
+
+func NewState(s string) (State, error) { return value.NewState(s) }
+
+func NewNonce(s string) (Nonce, error) { return value.NewNonce(s) }
+
+func NewCodeChallenge(challenge, method string) (CodeChallenge, error) {
+	return value.NewCodeChallenge(challenge, method)
+}
+
 func NewRefreshSessionID(account AccountID, key SessionKey, audience Audience) (RefreshSessionID, error) {
 	return value.NewRefreshSessionID(account, key, audience)
 }
@@ -72,6 +105,10 @@ type (
 	RefreshSession = model.RefreshSession
 	SignIn         = model.SignIn
 	SignInSnapshot = model.SignInSnapshot
+
+	AuthorizationRequest         = model.AuthorizationRequest
+	AuthorizationRequestValues   = model.AuthorizationRequestValues
+	AuthorizationRequestSnapshot = model.AuthorizationRequestSnapshot
 
 	Event                 = model.Event
 	SignedOut             = model.SignedOut
@@ -84,12 +121,19 @@ type (
 const (
 	HandoffLifetime   = model.HandoffLifetime
 	MaxSignInLifetime = model.MaxSignInLifetime
+
+	AuthorizationRequestLifetime = model.AuthorizationRequestLifetime
+	AuthorizationCodeLifetime    = model.AuthorizationCodeLifetime
 )
 
 var (
 	ErrHandoffForDefaultAudience = model.ErrHandoffForDefaultAudience
 	ErrRefreshSessionNotFound    = model.ErrRefreshSessionNotFound
 	ErrSignInNotFound            = model.ErrSignInNotFound
+
+	ErrAuthorizationRequestNotFound = model.ErrAuthorizationRequestNotFound
+	ErrOpenIDScopeRequired          = model.ErrOpenIDScopeRequired
+	ErrSignInTooOld                 = model.ErrSignInTooOld
 )
 
 func NewSignIn(id SignInID, account AccountID, keyHash SignInKeyHash, method SignInMethod, now time.Time) (*SignIn, error) {
@@ -98,6 +142,14 @@ func NewSignIn(id SignInID, account AccountID, keyHash SignInKeyHash, method Sig
 
 // Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
 func RestoreSignIn(s SignInSnapshot) *SignIn { return model.RestoreSignIn(s) }
+
+func NewAuthorizationRequest(id AuthorizationRequestID, values AuthorizationRequestValues, now time.Time) (*AuthorizationRequest, error) {
+	return model.NewAuthorizationRequest(id, values, now)
+}
+
+func RestoreAuthorizationRequest(s AuthorizationRequestSnapshot) *AuthorizationRequest {
+	return model.RestoreAuthorizationRequest(s)
+}
 
 func NewRefreshSession(id RefreshSessionID, expiresAt time.Time) (RefreshSession, error) {
 	return model.NewRefreshSession(id, expiresAt)
@@ -248,6 +300,8 @@ func RestoreKeyRing(purpose KeyPurpose, keys []SigningKey) (KeyRing, error) {
 type (
 	RefreshSessionRepository = repository.RefreshSessionRepository
 	SignInRepository         = repository.SignInRepository
-	SigningKeyRepository     = repository.SigningKeyRepository
-	NewKeyPair               = repository.NewKeyPair
+
+	AuthorizationRequestRepository = repository.AuthorizationRequestRepository
+	SigningKeyRepository           = repository.SigningKeyRepository
+	NewKeyPair                     = repository.NewKeyPair
 )

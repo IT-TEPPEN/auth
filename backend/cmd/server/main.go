@@ -155,6 +155,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	apps := clientinfra.NewPostgresAppRepository(db, auditLog)
 	apis := clientinfra.NewPostgresAPIRepository(db, auditLog)
 	grants := clientinfra.NewPostgresGrantRepository(db, auditLog)
+	ssoSettings := clientinfra.NewPostgresSSOSettingsRepository(db, auditLog)
 	systemUserUsecases := newSystemUserUsecases(db, auditLog, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase},
 		appReader{findAppUsecase: clientapp.NewFindAppUsecase(clientapp.FindAppDeps{AppRepository: apps})},
 		apiReader{
@@ -269,6 +270,18 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	if err != nil {
 		return nil, fmt.Errorf("認証アプリ自身の API の識別子が正しくありません: %w", err)
 	}
+	authorizationRequests := sessioninfra.NewPostgresAuthorizationRequestRepository(db)
+	authorization := sessionapp.AuthorizationDeps{
+		SSOClientPort: ssoClients{findSignInClientUsecase: clientapp.NewFindSignInClientUsecase(clientapp.FindSignInClientDeps{
+			AppRepository: apps, SSOSettingsRepository: ssoSettings, GrantRepository: grants,
+		})},
+		AuthorizationRequestRepository: authorizationRequests, SignInRepository: signIns, SignInIdle: tc.RefreshTokenLifetime,
+	}
+	if cfg.OIDC.Enabled {
+		deleteExpiredAuthorizationRequests(ctx, sessionapp.NewDeleteExpiredAuthorizationRequestsUsecase(sessionapp.DeleteExpiredAuthorizationRequestsDeps{
+			AuthorizationRequestRepository: authorizationRequests,
+		}), deleteExpiredAuthorizationRequestsInterval)
+	}
 	apisHTTPUsecases := clienthttp.APIsUsecases{
 		ListAPIsUsecase:    clientapp.NewListAPIsUsecase(clientapp.ListAPIsDeps{APIRepository: apis}),
 		GetAPIUsecase:      clientapp.NewGetAPIUsecase(clientapp.GetAPIDeps{APIRepository: apis}),
@@ -284,7 +297,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		appsHTTPUsecases:          newAppsUsecases(apps, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase}),
 		grantsHTTPUsecases:        newGrantsUsecases(grants, apis, apps),
 		registrationsHTTPUsecases: newRegistrationsUsecases(apps, assertions),
-		ssoSettingsHTTPUsecases:   newSSOSettingsUsecases(clientinfra.NewPostgresSSOSettingsRepository(db, auditLog), apps, identifierSchemes(cfg)),
+		ssoSettingsHTTPUsecases:   newSSOSettingsUsecases(ssoSettings, apps, identifierSchemes(cfg)),
 		bearerGuardUsecases: sessionhttp.BearerGuardUsecases{
 			AuthenticateSystemUserUsecase: sessionapp.NewAuthenticateSystemUserUsecase(sessionapp.AuthenticateSystemUserDeps{
 				StandardAccessTokenCodecPort: standardTokens, ResourceAudience: selfAudience,
@@ -294,6 +307,9 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		oidcHTTPUsecases: sessionhttp.OIDCUsecases{
 			IssueSystemUserTokenUsecase: issueSystemUserTokenUsecase,
 			GetStandardJWKSUsecase:      sessionapp.NewGetStandardJWKSUsecase(sessionapp.GetStandardJWKSDeps{SigningKeyRepository: signingKeys}),
+			FindClientUsecase:           sessionapp.NewFindClientUsecase(authorization),
+			StartAuthorizationUsecase:   sessionapp.NewStartAuthorizationUsecase(authorization),
+			ResumeAuthorizationUsecase:  sessionapp.NewResumeAuthorizationUsecase(authorization),
 		},
 	}), nil
 }
@@ -359,11 +375,12 @@ func newRouter(cfg config.Config, s services) http.Handler {
 	systemuserhttp.NewHandler(s.systemUserHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
 	// The JWKS and the token endpoint are served whatever OIDC_ENABLED: system users get their tokens
 	// there, and receivers verify them with it. The discovery document advertises the OIDC routes, so it follows the switch.
-	oidcServer := sessionhttp.NewOIDCServer(s.oidcHTTPUsecases, s.issuerURL.String())
+	oidcServer := sessionhttp.NewOIDCServer(s.oidcHTTPUsecases, s.issuerURL.String(), cfg.HTTPAllowed())
 	oidcServer.RegisterJWKS(groups.WellKnown)
 	oidcServer.RegisterToken(groups.OAuth2)
 	if cfg.OIDC.Enabled {
 		oidcServer.RegisterDiscovery(groups.WellKnown)
+		oidcServer.RegisterAuthorize(groups.OAuth2)
 		clienthttp.NewSSOSettingsHandler(s.ssoSettingsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
 	}
 	if cfg.Secrets.Enabled {

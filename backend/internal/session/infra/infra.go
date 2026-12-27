@@ -47,7 +47,13 @@ type (
 	PostgresRefreshSessionRepository = postgres.PostgresRefreshSessionRepository
 	AuditLogWriter                   = postgres.AuditLogWriter
 	PostgresSignInRepository         = postgres.PostgresSignInRepository
+
+	PostgresAuthorizationRequestRepository = postgres.PostgresAuthorizationRequestRepository
 )
+
+func NewPostgresAuthorizationRequestRepository(db *database.DB) *PostgresAuthorizationRequestRepository {
+	return postgres.NewPostgresAuthorizationRequestRepository(db)
+}
 
 func NewPostgresSignInRepository(db *database.DB) *PostgresSignInRepository {
 	return postgres.NewPostgresSignInRepository(db)
