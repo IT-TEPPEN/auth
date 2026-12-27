@@ -11,7 +11,7 @@ import (
 )
 
 // registerUsers serves /api/users and the membership routes under /api/organizations,
-// which change the users' profiles. Reading needs no sign-in (docs/follow-ups.md).
+// which change the users' profiles.
 func (h *Handler) registerUsers(api *gin.RouterGroup) {
 	api.GET("/users", h.guards.ReadUsers, h.listUsers)
 	api.POST("/users", h.guards.RequireSignIn, h.registerProfile)

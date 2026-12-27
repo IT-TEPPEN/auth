@@ -28,7 +28,10 @@ type Config struct {
 	// AllowHTTPURLs (ALLOW_HTTP_URLS=true) allows http for ISSUER_URL and the API identifiers
 	// (ADR-020, ADR-025) outside development too, for a network that serves them over http.
 	AllowHTTPURLs bool
-	Port          string
+	// APIAuthRequired (API_AUTH_REQUIRED=true) refuses reading users and organizations without
+	// authentication (ADR-010 §3). Off by default: existing applications read them so.
+	APIAuthRequired bool
+	Port            string
 	// LogFormat (LOG_FORMAT) is "json" (default) or "text".
 	LogFormat string
 	// FrontendDir holds the built frontend. Empty disables static files.
@@ -120,6 +123,7 @@ func Load() Config {
 	return Config{
 		Env:                env(),
 		AllowHTTPURLs:      os.Getenv("ALLOW_HTTP_URLS") == "true",
+		APIAuthRequired:    os.Getenv("API_AUTH_REQUIRED") == "true",
 		LogFormat:          os.Getenv("LOG_FORMAT"),
 		Port:               getenv("PORT", "8080"),
 		FrontendDir:        getenv("FRONTEND_DIR", "./frontend/dist"),
