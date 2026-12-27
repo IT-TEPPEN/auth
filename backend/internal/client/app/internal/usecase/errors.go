@@ -13,7 +13,11 @@ var (
 	ErrNotAllowedRevokeGrant  = errors.New("この許可を取り消す権限がありません")
 	ErrNotAllowedReadGrants   = errors.New("許可と申し込みを見る権限がありません")
 	ErrNotAllowedApproveApp   = errors.New("アプリを承認する権限がありません")
-	ErrNotAllowedChangeSSO    = errors.New("このアプリの SSO の設定を変える権限がありません")
+	// ErrNotAllowedRequestApproval: only an owner says that a registration is their app's (ADR-026
+	// §8), not an administrator, who decides on it.
+	ErrNotAllowedRequestApproval  = errors.New("アプリの承認を申し込む権限がありません")
+	ErrNotAllowedReadRegistration = errors.New("承認の申し込みを見る権限がありません")
+	ErrNotAllowedChangeSSO        = errors.New("このアプリの SSO の設定を変える権限がありません")
 	// ErrInvalidClientAssertion: the JWT an app signed to prove itself does not hold (RFC 7523).
 	ErrInvalidClientAssertion = errors.New("アプリの署名を確かめられません")
 	// ErrRegistrationPending and ErrRegistrationRejected answer an app asking about its request

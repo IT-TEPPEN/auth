@@ -48,7 +48,9 @@ func approvedAppWithKey(t *testing.T, newClient func() *client, owner *client, n
 	if status != http.StatusOK {
 		t.Fatalf("register = %d %s", status, body)
 	}
-	signedInAdmin(newClient).ok("POST", "/api/v3/app-registrations/"+readJSON[deviceAuthorization](t, body).UserCode+"/approve", nil, nil)
+	userCode := readJSON[deviceAuthorization](t, body).UserCode
+	requestApproval(owner, userCode)
+	signedInAdmin(newClient).ok("POST", "/api/v3/app-registrations/"+userCode+"/approve", nil, nil)
 	return app
 }
 

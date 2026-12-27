@@ -100,6 +100,14 @@ function clientAssertion(appId: string, key: { publicKey: KeyObject; privateKey:
   return `${input}.${signature.toString("base64url")}`;
 }
 
+// requestApproval: the signed-in person, who owns the app, requests the approval by the code.
+async function requestApproval(page: Page, userCode: string) {
+  const requested = await page.request.post(`/api/v3/app-registrations/${userCode}/request`, {
+    data: { repository_url: "https://git.example.com/app" },
+  });
+  expect(requested.status()).toBe(200);
+}
+
 test("an app asks for the approval with its key and the admin approves it by the code", async ({ page }) => {
   await page.goto("/sign-in");
   await page.getByLabel(/メールアドレス|email/i).fill(adminEmail);
@@ -120,6 +128,7 @@ test("an app asks for the approval with its key and the admin approves it by the
   expect(asked.status()).toBe(200);
   const { device_code, user_code, verification_uri_complete } = await asked.json();
   expect(verification_uri_complete).toBe(`http://localhost:8000/admin/apps?user_code=${user_code}`);
+  await requestApproval(page, user_code);
 
   page.on("dialog", (dialog) => dialog.accept());
   await page.goto(`/admin/apps?user_code=${user_code}`);
@@ -163,6 +172,7 @@ test("an approved app gets a scope on request, which stops when the app's approv
     },
   });
   const { user_code } = await asked.json();
+  await requestApproval(page, user_code);
 
   page.on("dialog", (dialog) => dialog.accept());
   await page.goto(`/admin/apps?user_code=${user_code}`);
@@ -206,6 +216,7 @@ test("an owner of an approved app makes a system user on the app screen and stop
     },
   });
   const { user_code } = await asked.json();
+  await requestApproval(page, user_code);
   expect((await page.request.post(`/api/v3/app-registrations/${user_code}/approve`)).status()).toBe(200);
 
   await page.reload();

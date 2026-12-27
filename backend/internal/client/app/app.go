@@ -166,6 +166,18 @@ type (
 	GetRegistrationInput   = usecase.GetRegistrationInput
 	GetRegistrationOutput  = usecase.GetRegistrationOutput
 
+	RequestApprovalUsecase = usecase.RequestApprovalUsecase
+	RequestApprovalDeps    = usecase.RequestApprovalDeps
+	RequestApprovalInput   = usecase.RequestApprovalInput
+	RequestApprovalOutput  = usecase.RequestApprovalOutput
+
+	ListApprovalRequestsUsecase = usecase.ListApprovalRequestsUsecase
+	ListApprovalRequestsDeps    = usecase.ListApprovalRequestsDeps
+	ListApprovalRequestsInput   = usecase.ListApprovalRequestsInput
+	ListApprovalRequestsOutput  = usecase.ListApprovalRequestsOutput
+
+	ApprovalRequest = usecase.ApprovalRequest
+
 	ApproveAppUsecase = usecase.ApproveAppUsecase
 	ApproveAppDeps    = usecase.ApproveAppDeps
 	ApproveAppInput   = usecase.ApproveAppInput
@@ -197,11 +209,13 @@ var (
 	ErrNotAllowedRevokeGrant  = usecase.ErrNotAllowedRevokeGrant
 	ErrNotAllowedReadGrants   = usecase.ErrNotAllowedReadGrants
 
-	ErrNotAllowedApproveApp   = usecase.ErrNotAllowedApproveApp
-	ErrNotAllowedChangeSSO    = usecase.ErrNotAllowedChangeSSO
-	ErrInvalidClientAssertion = usecase.ErrInvalidClientAssertion
-	ErrRegistrationPending    = usecase.ErrRegistrationPending
-	ErrRegistrationRejected   = usecase.ErrRegistrationRejected
+	ErrNotAllowedRequestApproval  = usecase.ErrNotAllowedRequestApproval
+	ErrNotAllowedReadRegistration = usecase.ErrNotAllowedReadRegistration
+	ErrNotAllowedApproveApp       = usecase.ErrNotAllowedApproveApp
+	ErrNotAllowedChangeSSO        = usecase.ErrNotAllowedChangeSSO
+	ErrInvalidClientAssertion     = usecase.ErrInvalidClientAssertion
+	ErrRegistrationPending        = usecase.ErrRegistrationPending
+	ErrRegistrationRejected       = usecase.ErrRegistrationRejected
 )
 
 func NewCreateSSOUsecase(d CreateSSODeps) *CreateSSOUsecase {
@@ -238,6 +252,14 @@ func NewPollRegistrationUsecase(d PollRegistrationDeps) *PollRegistrationUsecase
 
 func NewGetRegistrationUsecase(d GetRegistrationDeps) *GetRegistrationUsecase {
 	return usecase.NewGetRegistrationUsecase(d)
+}
+
+func NewRequestApprovalUsecase(d RequestApprovalDeps) *RequestApprovalUsecase {
+	return usecase.NewRequestApprovalUsecase(d)
+}
+
+func NewListApprovalRequestsUsecase(d ListApprovalRequestsDeps) *ListApprovalRequestsUsecase {
+	return usecase.NewListApprovalRequestsUsecase(d)
 }
 
 func NewApproveAppUsecase(d ApproveAppDeps) *ApproveAppUsecase {

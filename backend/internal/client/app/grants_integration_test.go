@@ -391,6 +391,10 @@ func (f *grantsFixture) approveClient(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := app.NewRequestApprovalUsecase(app.RequestApprovalDeps{AppRepository: f.apps, Now: f.clock}).
+		Run(context.Background(), app.RequestApprovalInput{Actor: clientOwner, UserCode: asked.UserCode.String(), RepositoryURL: repository}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := app.NewApproveAppUsecase(app.ApproveAppDeps{AppRepository: f.apps, Now: f.clock}).
 		Run(context.Background(), app.ApproveAppInput{Actor: grantAdmin, UserCode: asked.UserCode.String()}); err != nil {
 		t.Fatal(err)

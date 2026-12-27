@@ -166,7 +166,9 @@ func TestApprovedAppsGetScopesOnRequestThroughV3(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("register = %d %s", status, body)
 	}
-	admin.ok("POST", "/api/v3/app-registrations/"+readJSON[deviceAuthorization](t, body).UserCode+"/approve", nil, nil)
+	userCode := readJSON[deviceAuthorization](t, body).UserCode
+	requestApproval(admin, userCode)
+	admin.ok("POST", "/api/v3/app-registrations/"+userCode+"/approve", nil, nil)
 	for _, mode := range []string{"delegated", "system_user"} {
 		if got := ask(mode); got.Status != "approved" || got.DecidedBy != nil || got.ApprovedBy == nil || *got.ApprovedBy != "on_request_by_approved_app" || !got.InEffect {
 			t.Errorf("%s by the approved app = %+v", mode, got)

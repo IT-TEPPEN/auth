@@ -94,6 +94,8 @@ var routeAudit = map[string]auditing{
 	"POST /api/v3/grants/:id/approve":                        records("grants:approve"),
 	"POST /api/v3/grants/:id/reject":                         records("grants:reject"),
 	"DELETE /api/v3/grants/:id":                              records("grants:revoke"),
+	"GET /api/v3/app-registrations":                          records("apps:read_registration"),
+	"POST /api/v3/app-registrations/:user_code/request":      records("apps:request_approval"),
 	"GET /api/v3/app-registrations/:user_code":               records("apps:read_registration"),
 	"POST /api/v3/app-registrations/:user_code/approve":      records("apps:approve"),
 	"POST /api/v3/app-registrations/:user_code/reject":       records("apps:reject_registration"),
