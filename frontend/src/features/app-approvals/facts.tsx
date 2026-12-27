@@ -12,7 +12,7 @@ export function Fact(props: { label: string; children: React.ReactNode }) {
   return (
     <>
       <dt className="whitespace-nowrap text-slate-500">{props.label}</dt>
-      <dd className="min-w-0">{props.children}</dd>
+      <dd className="min-w-0 wrap-anywhere">{props.children}</dd>
     </>
   );
 }
