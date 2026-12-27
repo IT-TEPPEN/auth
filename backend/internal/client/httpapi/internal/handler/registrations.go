@@ -54,23 +54,23 @@ func (h *RegistrationsHandler) RegisterV3(v3 *gin.RouterGroup) {
 // form is not one.
 func clientForm(c *gin.Context, names ...string) (map[string]string, bool) {
 	if mediaType, _, err := mime.ParseMediaType(c.GetHeader("Content-Type")); err != nil || mediaType != "application/x-www-form-urlencoded" {
-		errmap.WriteOAuthRequestError(c, "application/x-www-form-urlencoded で送ってください。")
+		errmap.WriteOAuthRequestError(c, "Send the parameters as application/x-www-form-urlencoded.")
 		return nil, false
 	}
 	if err := c.Request.ParseForm(); err != nil {
-		errmap.WriteOAuthRequestError(c, "フォームを読めません。")
+		errmap.WriteOAuthRequestError(c, "The form could not be read.")
 		return nil, false
 	}
 	values := map[string]string{}
 	for _, name := range append([]string{"client_id", "client_assertion_type", "client_assertion"}, names...) {
 		if len(c.Request.PostForm[name]) != 1 || c.Request.PostForm[name][0] == "" {
-			errmap.WriteOAuthRequestError(c, name+" を 1 つ送ってください。")
+			errmap.WriteOAuthRequestError(c, "Send exactly one "+name+".")
 			return nil, false
 		}
 		values[name] = c.Request.PostForm[name][0]
 	}
 	if values["client_assertion_type"] != clientAssertionType {
-		errmap.WriteOAuthRequestError(c, "client_assertion_type は "+clientAssertionType+" にしてください。")
+		errmap.WriteOAuthRequestError(c, "client_assertion_type must be "+clientAssertionType+".")
 		return nil, false
 	}
 	return values, true

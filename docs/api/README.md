@@ -161,7 +161,7 @@ CSV では、`=`・`+`・`-`・`@` などで始まる値の先頭に `'` を付�
 
 ### アプリの承認の申し込み（`/oauth2`）
 
-アプリが、サインインせずに呼ぶ（ADR-026 の 8。RFC 8628 の形）。本文は `application/x-www-form-urlencoded`。どちらも `client_id`（アプリの ID）・`client_assertion_type`（`urn:ietf:params:oauth:client-assertion-type:jwt-bearer`）・`client_assertion`（アプリの鍵で署名した JWT。RFC 7523）を送る。JWT は、`iss`・`sub` がアプリの ID、`aud` が `ISSUER_URL` か呼んだエンドポイントの URL、`exp` が 5 分以内。署名は `RS256`（2048 ビット以上）・`ES256`（P-256）・`EdDSA`（Ed25519）。エラーは RFC 6749 の 5.2 の形（`{"error": ..., "error_description": ...}`）で、Problem Details ではない。
+アプリが、サインインせずに呼ぶ（ADR-026 の 8。RFC 8628 の形）。本文は `application/x-www-form-urlencoded`。どちらも `client_id`（アプリの ID）・`client_assertion_type`（`urn:ietf:params:oauth:client-assertion-type:jwt-bearer`）・`client_assertion`（アプリの鍵で署名した JWT。RFC 7523）を送る。JWT は、`iss`・`sub` がアプリの ID、`aud` が `ISSUER_URL` か呼んだエンドポイントの URL、`exp` が 5 分以内。署名は `RS256`（2048 ビット以上）・`ES256`（P-256）・`EdDSA`（Ed25519）。エラーは RFC 6749 の 5.2 の形（`{"error": ..., "error_description": ...}`。説明は英語）で、Problem Details ではない。
 
 | メソッド | パス | 内容 |
 | --- | --- | --- |
@@ -181,7 +181,7 @@ CSV では、`=`・`+`・`-`・`@` などで始まる値の先頭に `'` を付�
 
 答えは `access_token`・`token_type`（`Bearer`）・`expires_in`（秒。`ACCESS_TOKEN_LIMIT` と 60 分の短いほう）・`scope`。リフレッシュトークンは返さない（期限が切れたら、もう一度取る）。トークンは標準形式（ADR-020 の 3）で、受け手は `/.well-known/jwks.json` の鍵で確かめる。発行したあとは取り消せず、割り当てや承認を外しても、期限までは使える。
 
-エラーは RFC 6749 の 5.2 の形。
+エラーは RFC 6749 の 5.2 の形（説明は英語）。
 
 | `error` | ステータス | いつ |
 | --- | --- | --- |
