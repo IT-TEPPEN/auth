@@ -167,7 +167,7 @@ CSV では、`=`・`+`・`-`・`@` などで始まる値の先頭に `'` を付�
 
 | メソッド | パス | 内容 |
 | --- | --- | --- |
-| POST | `/oauth2/device_authorization` | 承認のための登録を始める。続きは、アプリの持ち主が `verification_uri_complete` を開いて申し込む。`client_assertion` は新しい鍵で署名し、公開鍵（秘密の項目なし）を JWS のヘッダーの `jwk` に入れる。答えは `device_code`・`user_code`（確認コード）・`verification_uri`（`ISSUER_URL` の `/admin/apps`）・`verification_uri_complete`・`expires_in`（600。持ち主が申し込むまでの期限。申し込むと、管理者を 7 日待つ）・`interval`（5）。持ち主の申し込みを待つ登録は、1 つのアプリに 5 件まで。知らないアプリか、署名を確かめられなければ `invalid_client`（401）。多すぎれば `invalid_request`（400） |
+| POST | `/oauth2/device_authorization` | 承認のための登録を始める。続きは、アプリの持ち主が `verification_uri_complete` を開いて申し込む。`client_assertion` は新しい鍵で署名し、公開鍵（秘密の項目なし）を JWS のヘッダーの `jwk` に入れる。答えは `device_code`・`user_code`（確認コード）・`verification_uri`（`ISSUER_URL` の `/app-registrations`）・`verification_uri_complete`・`expires_in`（600。持ち主が申し込むまでの期限。申し込むと、管理者を 7 日待つ）・`interval`（5）。持ち主の申し込みを待つ登録は、1 つのアプリに 5 件まで。知らないアプリか、署名を確かめられなければ `invalid_client`（401）。多すぎれば `invalid_request`（400） |
 | POST | `/oauth2/device_authorization/status` | 結果を問い合わせる。`device_code` と、申し込んだ鍵で署名した `client_assertion` を送る。承認されたら 200 と `client_id`。持ち主が申し込んでいないか、管理者が決めていなければ `authorization_pending`（`expired_token` になるまで問い合わせてよい）、間隔が 5 秒より短ければ `slow_down`、断られたら `access_denied`、期限切れなら `expired_token`、知らない `device_code`（新しい申し込みで消えたものを含む）なら `invalid_grant`（どれも 400）。署名を確かめられなければ `invalid_client`（401） |
 
 ### システムユーザーのトークン（`/oauth2/token`）

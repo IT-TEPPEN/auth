@@ -167,7 +167,7 @@ func TestAdministratorApprovesAnApp(t *testing.T) {
 	oauthError("/oauth2/device_authorization", forged, http.StatusUnauthorized, "invalid_client")
 
 	pending := register(key)
-	if len(pending.DeviceCode) != 43 || len(pending.UserCode) != 9 || pending.VerificationURI != "https://auth.example/admin/apps" ||
+	if len(pending.DeviceCode) != 43 || len(pending.UserCode) != 9 || pending.VerificationURI != "https://auth.example/app-registrations" ||
 		pending.VerificationURIComplete != pending.VerificationURI+"?user_code="+pending.UserCode || pending.ExpiresIn != 600 || pending.Interval != 5 {
 		t.Errorf("registered = %+v", pending)
 	}

@@ -353,7 +353,7 @@ func newRouter(cfg config.Config, s services) http.Handler {
 	clienthttp.NewAPIsHandler(s.apisHTTPUsecases, sessionHandler.RequireSignIn(), s.issuerURL).RegisterV3(v3)
 	clienthttp.NewAppsHandler(s.appsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
 	clienthttp.NewGrantsHandler(s.grantsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
-	registrations := clienthttp.NewRegistrationsHandler(s.registrationsHTTPUsecases, sessionHandler.RequireSignIn(), s.issuerURL.String()+"/admin/apps")
+	registrations := clienthttp.NewRegistrationsHandler(s.registrationsHTTPUsecases, sessionHandler.RequireSignIn(), s.issuerURL.String()+"/app-registrations")
 	registrations.RegisterV3(v3)
 	registrations.RegisterOAuth2(groups.OAuth2)
 	systemuserhttp.NewHandler(s.systemUserHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)

@@ -209,16 +209,24 @@ test("an admin approves a request for the auth app's own API", async ({ page }) 
   await expect(requests.getByRole("row", { name: /社内 Wiki.*organizations:read/ })).toContainText("許可");
 });
 
-test("an admin opens an app's request from the link the app shows and approves it", async ({ page }) => {
-  page.on("dialog", (dialog) => dialog.accept());
-  await page.goto("/admin/apps?user_code=BCDF-GHJK&mock-role=admin");
-  const request = page.getByRole("region", { name: "申し込み BCDF-GHJK" });
-  await expect(request).toContainText("192.0.2.10");
-  await request.getByRole("button", { name: "承認する" }).click();
-  await expect(request).toContainText("承認した");
+test("an owner requests the approval from the link the app opens", async ({ page }) => {
+  await page.goto("/app-registrations?user_code=BCDF-GHJK&mock-role=user");
+  const section = page.getByRole("region", { name: "社内 Wiki の承認" });
+  await expect(section).toContainText("192.0.2.10");
+  await section.getByLabel(/リポジトリの URL/).fill("https://gitlab.example.com/tools/wiki");
+  await section.getByRole("button", { name: "申し込む" }).click();
+  await expect(section).toContainText("承認待ち");
+});
 
-  await request.getByRole("link", { name: "社内 Wiki" }).click();
-  await expect(page.getByRole("region", { name: "承認", exact: true })).toContainText("0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I");
+test("an admin approves an app an owner requested the approval of", async ({ page }) => {
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.goto("/admin/apps?mock-role=admin");
+  const requests = page.getByRole("region", { name: "アプリの承認" });
+  const request = requests.getByRole("region", { name: "社内 Wiki の申し込み" });
+  await expect(request).toContainText("https://gitlab.example.com/tools/wiki");
+  await request.getByRole("button", { name: "承認する" }).click();
+  await expect(requests.getByRole("status")).toHaveText("アプリ「社内 Wiki」を承認しました。");
+  await expect(request).toBeHidden();
 });
 
 test("an owner makes a system user of their approved app and adds a manager", async ({ page }) => {
