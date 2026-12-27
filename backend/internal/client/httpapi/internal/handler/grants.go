@@ -72,7 +72,9 @@ func (h *GrantsHandler) requestGrant(c *gin.Context) {
 	if !ok {
 		return
 	}
-	in := domain.GrantInput{
+	in := app.RequestGrantInput{
+		Actor: httpx.PrincipalOf(c),
+		AppID: c.Param("id"),
 		APIID: body.String("api_id", true),
 		Scope: body.String("scope", true),
 		Mode:  body.String("mode", true),
@@ -80,7 +82,7 @@ func (h *GrantsHandler) requestGrant(c *gin.Context) {
 	if body.Answered(c) {
 		return
 	}
-	output, err := h.usecases.RequestGrantUsecase.Run(c, app.RequestGrantInput{Actor: httpx.PrincipalOf(c), AppID: c.Param("id"), Grant: in})
+	output, err := h.usecases.RequestGrantUsecase.Run(c, in)
 	if err != nil {
 		errmap.Write(c, err)
 		return

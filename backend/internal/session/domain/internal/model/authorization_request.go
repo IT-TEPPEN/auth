@@ -1,0 +1,210 @@
+package model
+
+import (
+	"errors"
+	"time"
+
+	"github.com/IT-TEPPEN/auth/internal/session/domain/internal/value"
+)
+
+var (
+	// ErrAuthorizationRequestNotFound: no request has the ID, it has expired, or its code was issued.
+	ErrAuthorizationRequestNotFound = errors.New("認可リクエストが見つかりません")
+	// ErrOpenIDScopeRequired: the OIDC routes sign people in, so openid is always asked for.
+	ErrOpenIDScopeRequired = errors.New("scope に openid を含めてください")
+	// ErrSignInTooOld: the sign-in is older than prompt=login or max_age allow.
+	ErrSignInTooOld = errors.New("サインインし直してください")
+)
+
+const (
+	// AuthorizationRequestLifetime is how long the user has to sign in before the app must start over.
+	AuthorizationRequestLifetime = 10 * time.Minute
+	// AuthorizationCodeLifetime: a code is traded within a minute of being issued (ADR-010 §2).
+	AuthorizationCodeLifetime = time.Minute
+)
+
+// freeScopes need no grant: they release only what OIDC signs a person in with (ADR-026 §3).
+var freeScopes = []string{"openid", "profile", "email"}
+
+// AuthorizationRequestValues are what the app asked for, each already a valid value.
+type AuthorizationRequestValues struct {
+	Client      value.ClientID
+	RedirectURI value.RedirectURI
+	// Requested are the scopes the app asked for; Delegated those it may use on behalf of a person.
+	Requested value.ScopeSet
+	Delegated value.ScopeSet
+	State     value.State
+	Nonce     value.Nonce
+	Challenge value.CodeChallenge
+	// MaxAge is nil unless the app asked for a sign-in at most this old; prompt=login is zero.
+	MaxAge *time.Duration
+	// Interactive is false for prompt=none: the user is never shown a screen.
+	Interactive bool
+}
+
+// AuthorizationRequest is an app's request to sign a person in, kept while they sign in, and then
+// the authorization code issued for it (ADR-010 §2). A request issues one code.
+type AuthorizationRequest struct {
+	id          value.AuthorizationRequestID
+	client      value.ClientID
+	redirectURI value.RedirectURI
+	scopes      value.ScopeSet
+	state       value.State
+	nonce       value.Nonce
+	challenge   value.CodeChallenge
+	// signedInAfter is the oldest sign-in prompt=login or max_age accept; zero for any.
+	signedInAfter time.Time
+	interactive   bool
+	createdAt     time.Time
+
+	// Set when the code is issued.
+	codeHash     value.AuthorizationCodeHash
+	signIn       value.SignInID
+	account      value.AccountID
+	authTime     time.Time
+	codeIssuedAt time.Time
+}
+
+// NewAuthorizationRequest keeps the scopes the app may have and drops the others: a revoked grant
+// takes data away from the app without stopping its sign-ins. offline_access is dropped until the
+// consent screen asks for it (B3-3).
+func NewAuthorizationRequest(id value.AuthorizationRequestID, values AuthorizationRequestValues, now time.Time) (*AuthorizationRequest, error) {
+	switch {
+	case id.IsZero():
+		return nil, value.ErrInvalidAuthorizationRequestID
+	case values.Client.IsZero():
+		return nil, value.ErrInvalidClientID
+	case values.RedirectURI.String() == "":
+		return nil, value.ErrInvalidRedirectURI
+	case values.Challenge.String() == "":
+		return nil, value.ErrPKCERequired
+	}
+	scopes, err := grantedScopes(values.Requested, values.Delegated)
+	if err != nil {
+		return nil, err
+	}
+	now = now.Truncate(time.Microsecond) // what the database keeps
+	r := &AuthorizationRequest{
+		id: id, client: values.Client, redirectURI: values.RedirectURI, scopes: scopes,
+		state: values.State, nonce: values.Nonce, challenge: values.Challenge,
+		interactive: values.Interactive, createdAt: now,
+	}
+	if values.MaxAge != nil {
+		r.signedInAfter = now.Add(-*values.MaxAge)
+	}
+	return r, nil
+}
+
+func grantedScopes(requested, delegated value.ScopeSet) (value.ScopeSet, error) {
+	openid, _ := value.NewScope("openid")
+	if !requested.Contains(openid) {
+		return value.ScopeSet{}, ErrOpenIDScopeRequired
+	}
+	var kept []value.Scope
+	for _, s := range requested.Scopes() {
+		if isFreeScope(s) || delegated.Contains(s) {
+			kept = append(kept, s)
+		}
+	}
+	return value.NewScopeSet(kept...)
+}
+
+func isFreeScope(s value.Scope) bool {
+	for _, free := range freeScopes {
+		if s.String() == free {
+			return true
+		}
+	}
+	return false
+}
+
+type AuthorizationRequestSnapshot struct {
+	ID            value.AuthorizationRequestID
+	Client        value.ClientID
+	RedirectURI   value.RedirectURI
+	Scopes        value.ScopeSet
+	State         value.State
+	Nonce         value.Nonce
+	Challenge     value.CodeChallenge
+	SignedInAfter time.Time
+	Interactive   bool
+	CreatedAt     time.Time
+	CodeHash      value.AuthorizationCodeHash
+	SignIn        value.SignInID
+	Account       value.AccountID
+	AuthTime      time.Time
+	CodeIssuedAt  time.Time
+}
+
+// Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
+func RestoreAuthorizationRequest(s AuthorizationRequestSnapshot) *AuthorizationRequest {
+	return &AuthorizationRequest{
+		id: s.ID, client: s.Client, redirectURI: s.RedirectURI, scopes: s.Scopes, state: s.State,
+		nonce: s.Nonce, challenge: s.Challenge, signedInAfter: s.SignedInAfter, interactive: s.Interactive,
+		createdAt: s.CreatedAt, codeHash: s.CodeHash, signIn: s.SignIn, account: s.Account,
+		authTime: s.AuthTime, codeIssuedAt: s.CodeIssuedAt,
+	}
+}
+
+func (r *AuthorizationRequest) ID() value.AuthorizationRequestID { return r.id }
+
+func (r *AuthorizationRequest) Client() value.ClientID { return r.client }
+
+func (r *AuthorizationRequest) RedirectURI() value.RedirectURI { return r.redirectURI }
+
+// Scopes are those the app gets.
+func (r *AuthorizationRequest) Scopes() value.ScopeSet { return r.scopes }
+
+func (r *AuthorizationRequest) State() value.State { return r.state }
+
+func (r *AuthorizationRequest) Nonce() value.Nonce { return r.nonce }
+
+func (r *AuthorizationRequest) Challenge() value.CodeChallenge { return r.challenge }
+
+func (r *AuthorizationRequest) SignedInAfter() time.Time { return r.signedInAfter }
+
+func (r *AuthorizationRequest) Interactive() bool { return r.interactive }
+
+func (r *AuthorizationRequest) CreatedAt() time.Time { return r.createdAt }
+
+func (r *AuthorizationRequest) CodeHash() value.AuthorizationCodeHash { return r.codeHash }
+
+func (r *AuthorizationRequest) SignIn() value.SignInID { return r.signIn }
+
+func (r *AuthorizationRequest) Account() value.AccountID { return r.account }
+
+func (r *AuthorizationRequest) AuthTime() time.Time { return r.authTime }
+
+func (r *AuthorizationRequest) CodeIssuedAt() time.Time { return r.codeIssuedAt }
+
+// ExpiresAt: after it, the request can no longer be completed, and the row may go.
+func (r *AuthorizationRequest) ExpiresAt() time.Time {
+	return r.createdAt.Add(AuthorizationRequestLifetime)
+}
+
+// IsOpen: the request can still issue its code.
+func (r *AuthorizationRequest) IsOpen(now time.Time) bool {
+	return r.codeIssuedAt.IsZero() && now.Before(r.ExpiresAt())
+}
+
+// Accepts: the sign-in is recent enough for prompt=login and max_age. The caller has checked that
+// it is valid.
+func (r *AuthorizationRequest) Accepts(s *SignIn) bool {
+	return s != nil && !s.AuthTime().Before(r.signedInAfter)
+}
+
+// IssueCode completes the request with the sign-in. It is ErrAuthorizationRequestNotFound once
+// expired or completed, and ErrSignInTooOld unless Accepts.
+func (r *AuthorizationRequest) IssueCode(s *SignIn, code value.AuthorizationCodeHash, now time.Time) error {
+	switch {
+	case !r.IsOpen(now):
+		return ErrAuthorizationRequestNotFound
+	case code.IsZero():
+		return value.ErrInvalidAuthorizationCodeHash
+	case !r.Accepts(s):
+		return ErrSignInTooOld
+	}
+	r.codeHash, r.signIn, r.account, r.authTime = code, s.ID(), s.Account(), s.AuthTime()
+	r.codeIssuedAt = now.Truncate(time.Microsecond)
+	return nil
+}

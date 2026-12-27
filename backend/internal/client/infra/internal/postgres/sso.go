@@ -10,9 +10,11 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/client/domain"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
+	"github.com/IT-TEPPEN/auth/internal/platform/secret"
 )
 
-// PostgresSSOSettingsRepository stores the apps' SSO settings in app_sso_settings.
+// PostgresSSOSettingsRepository stores the apps' SSO settings in app_sso_settings, and their
+// client_secrets in app_sso_client_secrets.
 type PostgresSSOSettingsRepository struct {
 	db       *database.DB
 	auditLog AuditLogWriter
@@ -24,8 +26,22 @@ func NewPostgresSSOSettingsRepository(db *database.DB, auditLog AuditLogWriter) 
 	return &PostgresSSOSettingsRepository{db: db, auditLog: auditLog}
 }
 
+// NextClientSecretID makes a random ID. A collision fails the insert (primary key).
+func (r *PostgresSSOSettingsRepository) NextClientSecretID(_ context.Context) (_ domain.ClientSecretID, err error) {
+	defer derrors.Wrap(&err, "client.PostgresSSOSettingsRepository.NextClientSecretID")
+	random, err := secret.RandomString(domain.ClientSecretIDRandomLength)
+	if err != nil {
+		return domain.ClientSecretID{}, err
+	}
+	return domain.NewClientSecretID(domain.ClientSecretIDPrefix + random)
+}
+
 const selectSSOSettings = `
-	SELECT app_id, client_type, redirect_uris, post_logout_redirect_uris, version, created_at, updated_at
+	SELECT app_id, client_type, redirect_uris, post_logout_redirect_uris, version, created_at, updated_at,
+	       COALESCE((SELECT json_agg(json_build_object(
+	           'id', c.id, 'name', c.name, 'hash', c.hash, 'active', c.active, 'created_by', c.created_by,
+	           'created_at', c.created_at, 'expires_at', c.expires_at) ORDER BY c.created_at, c.id)
+	           FROM app_sso_client_secrets c WHERE c.app_id = app_sso_settings.app_id), '[]')
 	  FROM app_sso_settings WHERE app_id = $1`
 
 func (r *PostgresSSOSettingsRepository) Find(ctx context.Context, app domain.AppID) (_ *domain.SSOSettings, err error) {
@@ -48,7 +64,7 @@ func (r *PostgresSSOSettingsRepository) Create(ctx context.Context, settings *do
 		if err != nil {
 			return err
 		}
-		return record(ctx, r.auditLog, settings.Events())
+		return r.write(ctx, settings)
 	})
 }
 
@@ -78,8 +94,32 @@ func (r *PostgresSSOSettingsRepository) Update(ctx context.Context, app domain.A
 		if err != nil {
 			return err
 		}
-		return record(ctx, r.auditLog, settings.Events())
+		return r.write(ctx, settings)
 	})
+}
+
+// write stores the client_secrets and the audit records of the events. Only active changes once a
+// client_secret is issued.
+func (r *PostgresSSOSettingsRepository) write(ctx context.Context, settings *domain.SSOSettings) error {
+	querier := r.db.Q(ctx)
+	secrets := settings.ClientSecrets()
+	ids := make([]string, len(secrets))
+	for i, c := range secrets {
+		ids[i] = c.ID().String()
+		if _, err := querier.Exec(ctx, `
+			INSERT INTO app_sso_client_secrets (id, app_id, name, hash, active, created_by, created_at, expires_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+			ON CONFLICT (id) DO UPDATE SET active = EXCLUDED.active`,
+			c.ID().String(), settings.ID().String(), c.Name().String(), c.Hash().String(), c.IsActive(),
+			c.CreatedBy().Int64(), c.CreatedAt(), c.ExpiresAt()); err != nil {
+			return err
+		}
+	}
+	if _, err := querier.Exec(ctx, `DELETE FROM app_sso_client_secrets WHERE app_id = $1 AND NOT (id = ANY($2))`,
+		settings.ID().String(), ids); err != nil {
+		return err
+	}
+	return record(ctx, r.auditLog, settings.Events())
 }
 
 func (r *PostgresSSOSettingsRepository) find(ctx context.Context, sql string, app domain.AppID) (*domain.SSOSettings, error) {
@@ -88,9 +128,10 @@ func (r *PostgresSSOSettingsRepository) find(ctx context.Context, sql string, ap
 		redirectURIs, postLogoutRedirectURIs []string
 		version                              int64
 		created, updated                     time.Time
+		secretRows                           []clientSecretRow
 	)
 	err := r.db.Q(ctx).QueryRow(ctx, sql, app.String()).
-		Scan(&appID, &clientType, &redirectURIs, &postLogoutRedirectURIs, &version, &created, &updated)
+		Scan(&appID, &clientType, &redirectURIs, &postLogoutRedirectURIs, &version, &created, &updated, &secretRows)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -100,8 +141,31 @@ func (r *PostgresSSOSettingsRepository) find(ctx context.Context, sql string, ap
 	return domain.RestoreSSOSettings(domain.SSOSettingsSnapshot{
 		App: domain.RestoreAppID(appID), ClientType: domain.RestoreClientType(clientType),
 		RedirectURIs: restoreRedirectURIs(redirectURIs), PostLogoutRedirectURIs: restoreRedirectURIs(postLogoutRedirectURIs),
-		Version: version, CreatedAt: created, UpdatedAt: updated,
+		ClientSecrets: restoreClientSecrets(secretRows),
+		Version:       version, CreatedAt: created, UpdatedAt: updated,
 	}), nil
+}
+
+type clientSecretRow struct {
+	ID        string    `json:"id"`
+	Name      string    `json:"name"`
+	Hash      string    `json:"hash"`
+	Active    bool      `json:"active"`
+	CreatedBy int64     `json:"created_by"`
+	CreatedAt time.Time `json:"created_at"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+func restoreClientSecrets(rows []clientSecretRow) []domain.ClientSecretSnapshot {
+	out := make([]domain.ClientSecretSnapshot, len(rows))
+	for i, row := range rows {
+		out[i] = domain.ClientSecretSnapshot{
+			ID: domain.RestoreClientSecretID(row.ID), Name: domain.RestoreClientSecretName(row.Name),
+			Hash: domain.RestoreClientSecretHash(row.Hash), Active: row.Active,
+			CreatedBy: domain.RestoreAccountID(row.CreatedBy), CreatedAt: row.CreatedAt, ExpiresAt: row.ExpiresAt,
+		}
+	}
+	return out
 }
 
 func restoreRedirectURIs(uris []string) []domain.RedirectURI {

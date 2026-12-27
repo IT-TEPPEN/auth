@@ -31,8 +31,8 @@ func (r *PostgresAuditEventRepository) Find(ctx context.Context, f domain.Filter
 	if f.To != nil {
 		add("occurred_at < $%d", *f.To)
 	}
-	if f.ActorType != "" {
-		add("actor_type = $%d", f.ActorType)
+	if f.ActorType != nil {
+		add("actor_type = $%d", f.ActorType.String())
 	}
 	if f.ActorID != "" {
 		add("actor_id = $%d", f.ActorID)
@@ -49,8 +49,8 @@ func (r *PostgresAuditEventRepository) Find(ctx context.Context, f domain.Filter
 	if f.TargetID != "" {
 		add("target_id = $%d", f.TargetID)
 	}
-	if f.Result != "" {
-		add("result = $%d", f.Result)
+	if f.Result != nil {
+		add("result = $%d", f.Result.String())
 	}
 	if f.BeforeID > 0 {
 		add("id < $%d", f.BeforeID)

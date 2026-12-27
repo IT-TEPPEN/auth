@@ -15,9 +15,9 @@ type StandardAccessToken struct {
 	expiresAt time.Time
 }
 
-// StandardAccessTokenInput is used both to issue a token and to read a verified one, so that the
+// StandardAccessTokenClaims is used both to issue a token and to read a verified one, so that the
 // same rules hold on both sides.
-type StandardAccessTokenInput struct {
+type StandardAccessTokenClaims struct {
 	Subject  TokenSubject
 	Client   ClientID
 	Audience ResourceAudience
@@ -29,14 +29,9 @@ type StandardAccessTokenInput struct {
 }
 
 // NewStandardAccessToken keeps IssuedAt to the second, as iat and exp are.
-func NewStandardAccessToken(in StandardAccessTokenInput) (StandardAccessToken, error) {
+func NewStandardAccessToken(in StandardAccessTokenClaims) (StandardAccessToken, error) {
 	if in.Subject.IsZero() || in.Client.IsZero() || in.Audience.IsZero() || in.ID.IsZero() ||
 		in.IssuedAt.IsZero() || in.Lifetime.IsZero() {
-		return StandardAccessToken{}, ErrInvalidStandardAccessToken
-	}
-	// For client_credentials the client is its own subject (RFC 9068 §2.2); a token naming one
-	// client as the subject and another as client_id would be read back as a user.
-	if c, ok := in.Subject.ClientID(); ok && c != in.Client {
 		return StandardAccessToken{}, ErrInvalidStandardAccessToken
 	}
 	issuedAt := in.IssuedAt.Truncate(time.Second).UTC()

@@ -35,7 +35,9 @@ type AppRepository interface {
 	ListOwnedBy(ctx context.Context, account value.AccountID) ([]*model.App, error)
 	// Find returns nil if the app does not exist.
 	Find(ctx context.Context, id value.AppID) (*model.App, error)
-	// FindByUserCode and FindByDeviceCode return the app with the request for the approval, or nil.
+	// ListRequestingApproval returns the apps with a requested approval, expired ones included.
+	ListRequestingApproval(ctx context.Context) ([]*model.App, error)
+	// FindByUserCode and FindByDeviceCode return the app with the registration, or nil.
 	FindByUserCode(ctx context.Context, code value.UserCode) (*model.App, error)
 	FindByDeviceCode(ctx context.Context, deviceCode value.DeviceCodeHash) (*model.App, error)
 	// Create and Update store the app's events with it, in the audit log. Create returns
@@ -71,9 +73,12 @@ type GrantRepository interface {
 }
 
 type SSOSettingsRepository interface {
+	// NextClientSecretID makes an ID for a new client_secret.
+	NextClientSecretID(ctx context.Context) (value.ClientSecretID, error)
 	// Find returns nil if the app has no SSO settings.
 	Find(ctx context.Context, app value.AppID) (*model.SSOSettings, error)
-	// Create and Update store the settings' events with them, in the audit log. Create returns
+	// Create and Update store the settings and their client_secrets, and their events in the audit
+	// log. Create returns
 	// model.ErrAppHasSSO if the app has settings.
 	Create(ctx context.Context, settings *model.SSOSettings) error
 	// Update saves what change did, or nothing if change returns an error (Update returns it). It

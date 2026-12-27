@@ -66,7 +66,7 @@ SSO の設定・システムユーザー・API を誰が登録・承認するか
 | --- | --- |
 | `client_id` | 払い出す |
 | 種類 | `confidential`（サーバー側のアプリ。秘密の値を持つ）／`public`（SPA・スマホ。秘密の値を持たず、PKCE 必須） |
-| 秘密の値 | confidential のとき。システムユーザーのアクセスキーと同じ仕組み（ハッシュで保存、複数、期限、無効化） |
+| `client_secret` | confidential のとき。ハッシュで保存し、値は発行したときに 1 度だけ見せる。複数持てる（期限の切れていないものは 5 つまで）。期限は必須で 2 年まで（漏れても気付かずに使われ続けないように）。無効化と削除ができる |
 | 戻り先 | `redirect_uris`（完全一致で比べる）、`post_logout_redirect_uris` |
 
 - 登録できるのは管理者だけ。サインイン後にユーザーを送る先になるため。（ADR-026 で置き換え：アプリの持ち主が登録し、管理者が信頼していないアプリには同意画面を出す）
@@ -110,12 +110,15 @@ SSO の設定・システムユーザー・API を誰が登録・承認するか
 
 ```
 ブラウザ ── アプリ ──→ 認証アプリ /oauth2/authorize?client_id&redirect_uri&scope=openid…&state&nonce&code_challenge
-                              └ 未サインインなら /sign-in?return_to=… に送り、サインイン後に戻る
+                              └ 未サインインなら、認可リクエストを残して /sign-in?authorization_request=<ID> に送り、
+                                サインイン後に /oauth2/authorize/callback?id=<ID> で続きをする
                               └ https://app/cb?code=<1 回だけ使える短命のコード>&state=… へ戻す
 アプリ ── POST /oauth2/token（code・code_verifier・クライアント認証）→ ID トークン・アクセストークン・リフレッシュトークン
 ```
 
 - **認可コード**：1 回だけ使え、期限は 1 分。値はハッシュで保存する。PKCE（S256）は、public クライアントで必須、confidential でも必須にする。例外は、OpenID の適合性テスト（B6）のためのクライアントだけ：`APP_ENV=development` のときに限り、「PKCE を求めない」と設定できる（テストのほとんどの項目は PKCE を送らないため）。`ALLOW_HTTP_URLS=true`（http の本番）では設定できない。
+- **認可リクエスト**：サインイン画面に送るときは、認可リクエストをサーバーに 10 分だけ残し、画面には ID だけを渡す。`redirect_uri` などを画面に渡さず、`prompt=login`・`max_age` は「その要求のあとにパスワードを入れたか」で判断できるため。期限が切れた行は、1 日たってから消す。
+- **スコープ**：アプリに許されていないスコープは、外してサインインを通す（`invalid_scope` で断らない）。許可を取り消しても、そのアプリへのサインインは止まらない。`openid`・`profile`・`email` は許可なしで渡す。`openid` がなければ断る。
 - **同意画面**：出さない。アプリは社内のものだけで、同意画面が要るアプリはない（優先度は低いので、要るアプリが出てから考える）。
 - **シングルサインオン**：認証アプリのサインイン状態（Cookie）は、どのアプリからの要求でも使う。一度サインインすれば、ほかのアプリではサインイン画面を出さずにコードを返す。
 - **ID トークン**：`sub` はユーザー ID（文字列。今のユーザー ID と同じ値）。ほかのクレームと userinfo の中身は ADR-028 で決めた。社内の属性は userinfo だけで返す。
@@ -182,7 +185,7 @@ SSO の設定・システムユーザー・API を誰が登録・承認するか
 | UserInfo | `GET /oauth2/userinfo` |
 | End Session | `GET /oauth2/logout` |
 
-- 作っている間は `OIDC_ENABLED`（既定 `false`）で止める。JWKS だけはスイッチに関係なく返す。A・E の標準形式のトークンも、これで確かめるため。
+- 作っている間は `OIDC_ENABLED`（既定 `false`）で止める。JWKS と `POST /oauth2/token` は、スイッチに関係なく出す。A のシステムユーザーのトークンは、ここで取り、JWKS で確かめるため。止めている間の `/oauth2/token` は、認可コードなどの OIDC の `grant_type` を断る。
 
 ### 5. 実装
 

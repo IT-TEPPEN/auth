@@ -4,9 +4,9 @@ import { TAppAbilities } from "@/features/apps/abilities";
 import { TApp } from "@/features/apps/types";
 import { describeApiError } from "@/features/common/api-error";
 import { useAccountLabel } from "@/features/users/account-label";
+import { displayTime } from "./display-time";
+import { Fact, Facts, KeyFact, RepositoryFact } from "./facts";
 import { withdrawAppApproval } from "./requests";
-
-const displayTime = (at: string) => new Date(at).toLocaleString();
 
 // Whether an administrator approved the app, and how the app asks to be (ADR-026 §8). Only an
 // administrator withdraws the approval.
@@ -41,18 +41,16 @@ export default function F_AppApprovals_OfApp(props: { app: TApp; abilities: TApp
     <div className="flex flex-col gap-3 text-sm">
       {app.approval ? (
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
-            <dt className="text-slate-500">状態</dt>
-            <dd>
+          <Facts>
+            <Fact label="状態">
               <span className="whitespace-nowrap rounded bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">承認済み</span>
-            </dd>
-            <dt className="text-slate-500">承認した人</dt>
-            <dd>
+            </Fact>
+            <Fact label="承認した人">
               {accountLabel(app.approval.approved_by)}（{displayTime(app.approval.approved_at)}）
-            </dd>
-            <dt className="text-slate-500">鍵の指紋</dt>
-            <dd className="break-all font-mono text-xs">{app.approval.key_thumbprint}</dd>
-          </dl>
+            </Fact>
+            <RepositoryFact url={app.approval.repository_url} />
+            <KeyFact thumbprint={app.approval.key_thumbprint} />
+          </Facts>
           {abilities.admin && (
             <button
               type="button"
@@ -72,8 +70,8 @@ export default function F_AppApprovals_OfApp(props: { app: TApp; abilities: TApp
       )}
       {!app.approval && (
         <p className="text-xs text-slate-500">
-          アプリが鍵を作り、<span className="font-mono">POST /oauth2/device_authorization</span>{" "}
-          で申し込むと、確認コードが出ます。そのコードを管理者に伝えると、管理者が確かめて承認します。もう一度申し込んで承認されると、鍵が入れ替わります。
+          アプリが鍵を作り、<span className="font-mono">POST /oauth2/device_authorization</span> で送ると、持ち主が申し込む画面の URL
+          が返ります。持ち主がそこでリポジトリの URL を入れて申し込むと、管理者が決めます。
         </p>
       )}
       {message && (

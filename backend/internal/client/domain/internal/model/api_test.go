@@ -24,7 +24,7 @@ func issuerURL(t *testing.T, s string) value.IssuerURL {
 }
 
 func TestNewAPI(t *testing.T) {
-	values, err := value.ValidateAPI(value.APIInput{Name: "注文", Scopes: []value.ScopeInput{{Name: "orders:read"}}})
+	values, err := apiValuesOf(apiSpec{Name: "注文", Scopes: []scopeSpec{{Name: "orders:read"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,9 +143,9 @@ func TestKeepSelfRefusals(t *testing.T) {
 
 func registered(t *testing.T) *API {
 	t.Helper()
-	values, err := value.ValidateAPI(value.APIInput{
+	values, err := apiValuesOf(apiSpec{
 		Name: "注文", Description: "説明",
-		Scopes: []value.ScopeInput{{Name: "orders:read"}, {Name: "orders:write"}},
+		Scopes: []scopeSpec{{Name: "orders:read"}, {Name: "orders:write"}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -160,9 +160,9 @@ func registered(t *testing.T) *API {
 	})
 }
 
-func changeOf(t *testing.T, in value.APIChangeInput) value.APIChange {
+func changeOf(t *testing.T, in apiChangeSpec) value.APIChange {
 	t.Helper()
-	change, err := value.ValidateAPIChange(in)
+	change, err := apiChangeOf(in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,8 +173,8 @@ func TestChange(t *testing.T) {
 	api := registered(t)
 	by := mustAccount(t, 9)
 	name, identifier := "受注", "https://auth.example/apis/api-orders01"
-	scopes := []value.ScopeInput{{Name: "orders:read", Description: "読む"}, {Name: "orders:cancel"}}
-	if err := api.Change(by, 1, &identifier, issuerURL(t, "https://auth.example"), changeOf(t, value.APIChangeInput{Name: &name, Scopes: &scopes}), t1); err != nil {
+	scopes := []scopeSpec{{Name: "orders:read", Description: "読む"}, {Name: "orders:cancel"}}
+	if err := api.Change(by, 1, &identifier, issuerURL(t, "https://auth.example"), changeOf(t, apiChangeSpec{Name: &name, Scopes: &scopes}), t1); err != nil {
 		t.Fatal(err)
 	}
 	if api.Name().String() != "受注" || api.Description().String() != "説明" || api.Version() != 2 || api.UpdatedAt() != t1 ||
@@ -194,7 +194,7 @@ func TestChange(t *testing.T) {
 func TestChangeWithoutAChange(t *testing.T) {
 	api := registered(t)
 	same := "注文"
-	if err := api.Change(mustAccount(t, 9), 1, nil, issuerURL(t, "https://auth.example"), changeOf(t, value.APIChangeInput{Name: &same}), t1); err != nil {
+	if err := api.Change(mustAccount(t, 9), 1, nil, issuerURL(t, "https://auth.example"), changeOf(t, apiChangeSpec{Name: &same}), t1); err != nil {
 		t.Fatal(err)
 	}
 	if len(api.Events()) != 0 || api.Version() != 1 || api.UpdatedAt() != t0 {
@@ -206,7 +206,7 @@ func TestChangeRefusals(t *testing.T) {
 	// What another ISSUER_URL would build: the identifier follows the deployment, not what was sent.
 	other := "https://other.example/apis/api-orders01"
 	name := "a"
-	change := value.APIChangeInput{Name: &name}
+	change := apiChangeSpec{Name: &name}
 	self := restoredSelf(t, APISnapshot{})
 	for label, tc := range map[string]struct {
 		api        *API

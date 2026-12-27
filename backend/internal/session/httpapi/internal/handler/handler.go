@@ -17,6 +17,7 @@ import (
 )
 
 type Usecases struct {
+	StartSignInUsecase              *app.StartSignInUsecase
 	IssueTokensUsecase              *app.IssueTokensUsecase
 	AuthenticateUsecase             *app.AuthenticateUsecase
 	RefreshTokensUsecase            *app.RefreshTokensUsecase
@@ -40,7 +41,7 @@ func (h *Handler) authenticate(c *gin.Context, accessToken, audience string) (*a
 }
 
 func (h *Handler) refreshTokens(c *gin.Context, refreshToken string) (*app.Tokens, error) {
-	output, err := h.usecases.RefreshTokensUsecase.Run(c, app.RefreshTokensInput{RefreshToken: refreshToken})
+	output, err := h.usecases.RefreshTokensUsecase.Run(c, app.RefreshTokensInput{RefreshToken: refreshToken, SignInKey: httpx.Cookie(c, SignInCookie)})
 	return output.Tokens, err
 }
 
@@ -56,6 +57,7 @@ func (h *Handler) Register(api *gin.RouterGroup) {
 // RequireSignIn refreshes an expired access token with the refresh token and updates the cookies.
 func (h *Handler) RequireSignIn() gin.HandlerFunc {
 	return func(c *gin.Context) {
+		noteCookie(c)
 		access, refresh := httpx.Cookie(c, "access_token"), httpx.Cookie(c, "refresh_token")
 		if access == "" || refresh == "" {
 			errmap.Write(c, app.ErrNotSignedIn)
@@ -83,6 +85,7 @@ func (h *Handler) RequireSignIn() gin.HandlerFunc {
 // RequireAccessToken checks only the access token cookie, without auto refresh.
 func (h *Handler) RequireAccessToken() gin.HandlerFunc {
 	return func(c *gin.Context) {
+		noteCookie(c)
 		p, err := h.authenticate(c, httpx.Cookie(c, "access_token"), "")
 		if err == nil {
 			err = setPrincipal(c, p)
@@ -95,8 +98,29 @@ func (h *Handler) RequireAccessToken() gin.HandlerFunc {
 	}
 }
 
-// StartSession is used by the account context after sign-in and sign-up.
+// noteCookie names the sign-in cookie in the request log.
+func noteCookie(c *gin.Context) {
+	if httpx.Cookie(c, "access_token") != "" {
+		httpx.SetCredentials(c, httpx.CookieCredentials)
+	}
+}
+
+// StartSession is used by the account context once the password is accepted (sign-in and sign-up).
 func (h *Handler) StartSession(c *gin.Context, accountID int64) error {
+	output, err := h.usecases.StartSignInUsecase.Run(c, app.StartSignInInput{AccountID: accountID})
+	if err != nil {
+		return err
+	}
+	setTokenCookies(c, output.Tokens)
+	if output.SignInKey != "" {
+		httpx.SetCookie(c, SignInCookie, output.SignInKey, time.Time{})
+	}
+	return nil
+}
+
+// ReissueTokens is used by the account context when the tokens must carry a change of the signed-in
+// user (the verified email). The sign-in stays the same.
+func (h *Handler) ReissueTokens(c *gin.Context, accountID int64) error {
 	output, err := h.usecases.IssueTokensUsecase.Run(c, app.IssueTokensInput{AccountID: accountID})
 	if err != nil {
 		return err
@@ -111,12 +135,18 @@ func (h *Handler) signInStatus(c *gin.Context) {
 }
 
 func (h *Handler) signOut(c *gin.Context) {
-	if err := h.usecases.SignOutUsecase.Run(c, app.SignOutInput{RefreshToken: httpx.Cookie(c, "refresh_token")}); err != nil {
+	err := h.usecases.SignOutUsecase.Run(c, app.SignOutInput{
+		RefreshToken: httpx.Cookie(c, "refresh_token"), SignInKey: httpx.Cookie(c, SignInCookie),
+	})
+	if err != nil {
 		errmap.Write(c, err)
 		return
 	}
 	httpx.DeleteCookie(c, "access_token")
 	httpx.DeleteCookie(c, "refresh_token")
+	if httpx.Cookie(c, SignInCookie) != "" {
+		httpx.DeleteCookie(c, SignInCookie)
+	}
 	c.Status(http.StatusNoContent)
 }
 
@@ -252,3 +282,6 @@ func number(v any) any {
 	}
 	return v
 }
+
+// SignInCookie holds the sign-in key (ADR-027 §1). Only with OIDC_ENABLED.
+const SignInCookie = "sign_in"

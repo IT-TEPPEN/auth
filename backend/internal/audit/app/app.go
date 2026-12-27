@@ -22,6 +22,7 @@ type (
 	ListAuditEventsUsecase = usecase.ListAuditEventsUsecase
 	ListAuditEventsDeps    = usecase.ListAuditEventsDeps
 	ListAuditEventsInput   = usecase.ListAuditEventsInput
+	FilterInput            = usecase.FilterInput
 	ListAuditEventsOutput  = usecase.ListAuditEventsOutput
 
 	ExportAuditEventsUsecase = usecase.ExportAuditEventsUsecase

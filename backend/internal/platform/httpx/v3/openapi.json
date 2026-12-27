@@ -367,7 +367,7 @@
       },
       "patch": {
         "summary": "アプリの SSO の設定を変える",
-        "description": "アプリの持ち主と、管理者権限を持つユーザーが変えられる。送った項目だけを変え、一覧は丸ごと置き換える。version は読んだときの値で、そのあとほかの操作で変わっていれば 409（UCS003）。入力の誤りは、権限より先に、まとめて 400（UCM001）。変えたあと public のアプリの戻り先に http が残れば 400（UCS005）。種類を public に変えるときは、戻り先も https にする。権限がなければ 403（UCS002）、知らないアプリは 404（UCA001）、SSO の設定がなければ 404（UCS001）。何も変わらなければ、版は上がらず、監査ログにも残さない。変わったら監査ログに apps:update_sso を残す。",
+        "description": "アプリの持ち主と、管理者権限を持つユーザーが変えられる。送った項目だけを変え、一覧は丸ごと置き換える。version は読んだときの値で、そのあとほかの操作で変わっていれば 409（UCS003）。入力の誤りは、権限より先に、まとめて 400（UCM001）。変えたあと public のアプリの戻り先に http が残れば 400（UCS005）。種類を public に変えるときは、戻り先も https にする。public に変えると client_secret はすべて消える（監査ログの removed_client_secrets）。権限がなければ 403（UCS002）、知らないアプリは 404（UCA001）、SSO の設定がなければ 404（UCS001）。何も変わらなければ、版は上がらず、監査ログにも残さない。変わったら監査ログに apps:update_sso を残す。",
         "operationId": "changeSSOSettings",
         "tags": ["apps"],
         "parameters": [
@@ -384,10 +384,116 @@
         }
       }
     },
+    "/apps/{id}/sso/client-secrets": {
+      "x-switch": "OIDC_ENABLED",
+      "post": {
+        "summary": "client_secret を発行する",
+        "description": "confidential のアプリの持ち主と、管理者権限を持つユーザーができる（ADR-010 の 1.1）。値は、この答えで 1 度だけ返す（Cache-Control: no-store）。認証アプリはハッシュだけを残す。期限は必須で、730 日（2 年）まで。期限の切れていないものは 5 つまで持てる（UCS008。409）。入力の誤りは、権限より先に、まとめて 400（UCM001）。権限がなければ 403（UCS002）、知らないアプリは 404（UCA001）、SSO の設定がなければ 404（UCS001）、public のアプリは 409（UCS007）。監査ログに apps:issue_client_secret を残す（値もハッシュも残さない）。",
+        "operationId": "issueClientSecret",
+        "tags": ["apps"],
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "description": "アプリの ID", "schema": {"type": "string"}}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/NewClientSecret"}}}},
+        "responses": {
+          "201": {"description": "発行した client_secret と、その値", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/IssuedClientSecret"}}}},
+          "400": {"$ref": "#/components/responses/Problem"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/apps/{id}/sso/client-secrets/{secret_id}": {
+      "x-switch": "OIDC_ENABLED",
+      "patch": {
+        "summary": "client_secret を無効にする・有効に戻す",
+        "description": "アプリの持ち主と、管理者権限を持つユーザーができる。無効の client_secret ではトークンを取れない。今と同じなら、何も変えず、監査ログにも残さない。入力の誤りは 400（UCM001）。権限がなければ 403（UCS002）、知らないアプリは 404（UCA001）、SSO の設定がなければ 404（UCS001）、知らない client_secret は 404（UCS006）。監査ログに apps:disable_client_secret か apps:enable_client_secret を残す。",
+        "operationId": "setClientSecretActive",
+        "tags": ["apps"],
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "description": "アプリの ID", "schema": {"type": "string"}},
+          {"name": "secret_id", "in": "path", "required": true, "description": "client_secret の ID（cs- で始まる）", "schema": {"type": "string"}}
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"type": "object", "required": ["active"], "properties": {"active": {"type": "boolean"}}}}}
+        },
+        "responses": {
+          "200": {"description": "変えたあとの client_secret", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ClientSecret"}}}},
+          "400": {"$ref": "#/components/responses/Problem"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"}
+        }
+      },
+      "delete": {
+        "summary": "client_secret を消す",
+        "description": "アプリの持ち主と、管理者権限を持つユーザーができる。期限の切れたものも消せる。権限がなければ 403（UCS002）、知らないアプリは 404（UCA001）、SSO の設定がなければ 404（UCS001）、知らない client_secret は 404（UCS006）。監査ログに apps:remove_client_secret を残す。",
+        "operationId": "removeClientSecret",
+        "tags": ["apps"],
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "description": "アプリの ID", "schema": {"type": "string"}},
+          {"name": "secret_id", "in": "path", "required": true, "description": "client_secret の ID", "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "204": {"description": "消した"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/app-registrations": {
+      "get": {
+        "summary": "承認の申し込みの一覧",
+        "description": "管理者権限を持つユーザーだけができる（ADR-026 の 8）。持ち主が申し込み、管理者がまだ決めていないもの（期限切れは除く）。古い申し込みから。権限がなければ 403（UAR007。監査ログに apps:read_registration を残す）。",
+        "operationId": "listAppRegistrations",
+        "tags": ["app-registrations"],
+        "responses": {
+          "200": {
+            "description": "申し込みの一覧",
+            "content": {"application/json": {"schema": {"type": "object", "required": ["items"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/AppRegistration"}}}}}}
+          },
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/app-registrations/{user_code}/request": {
+      "post": {
+        "summary": "アプリの承認を申し込む",
+        "description": "アプリの持ち主だけができる（管理者でも、持ち主でなければできない。ADR-026 の 8）。アプリが始めた登録が自分のアプリのものだと確かめ、ソースコードの場所を付けて申し込む。管理者が決めるまで 7 日待つ。前の申し込みが待っていれば、置き換えて消す。入力の誤りは 400（UCM001）、知らないコードは 404（UAR001）、持ち主でなければ 403（UAR006）、決まったものは 409（UAR003）、期限切れは 409（UAR004）、申し込み済みは 409（UAR009）。監査ログに apps:request_approval を残す。",
+        "operationId": "requestAppApproval",
+        "tags": ["app-registrations"],
+        "parameters": [
+          {"name": "user_code", "in": "path", "required": true, "description": "確認コード。大文字・小文字とハイフンは問わない", "schema": {"type": "string"}}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {
+          "type": "object",
+          "required": ["repository_url"],
+          "properties": {
+            "repository_url": {"type": "string", "maxLength": 500, "description": "ソースコードを管理しているリポジトリの URL。社内にコードがなければ、配布元のページ。http か https で、ユーザー名は付けない"}
+          }
+        }}}},
+        "responses": {
+          "200": {
+            "description": "申し込んだあと",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AppRegistration"}}}
+          },
+          "400": {"$ref": "#/components/responses/Problem"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
     "/app-registrations/{user_code}": {
       "get": {
         "summary": "承認の申し込みを読む",
-        "description": "管理者権限を持つユーザーだけができる（ADR-026 の 8）。アプリから伝えられた確認コードで、申し込んだアプリ・持ち主・送り元・鍵の指紋を見る。知らないコードは 404（UAR001）、権限がなければ 403（UAR002。監査ログに apps:read_registration を残す）。",
+        "description": "アプリの持ち主と、管理者権限を持つユーザーができる（ADR-026 の 8）。確認コードで、アプリ・持ち主・送り元・鍵の指紋・リポジトリを見る。知らないコードは 404（UAR001）、権限がなければ 403（UAR007。監査ログに apps:read_registration を残す）。",
         "operationId": "getAppRegistration",
         "tags": ["app-registrations"],
         "parameters": [
@@ -407,7 +513,7 @@
     "/app-registrations/{user_code}/approve": {
       "post": {
         "summary": "アプリを承認する",
-        "description": "管理者権限を持つユーザーだけができる（ADR-026 の 8）。申し込みの鍵でアプリを承認する。承認済みのアプリは、鍵を入れ替える。知らないコードは 404（UAR001）、権限がなければ 403（UAR002）、決まったものは 409（UAR003）、期限切れは 409（UAR004）。監査ログに apps:approve を残す。",
+        "description": "管理者権限を持つユーザーだけができる（ADR-026 の 8）。申し込みの鍵でアプリを承認する。承認済みのアプリは、鍵を入れ替える。知らないコードは 404（UAR001）、権限がなければ 403（UAR002）、決まったものは 409（UAR003）、期限切れは 409（UAR004）、持ち主がまだ申し込んでいなければ 409（UAR008）。監査ログに apps:approve を残す。",
         "operationId": "approveApp",
         "tags": ["app-registrations"],
         "parameters": [
@@ -428,7 +534,7 @@
     "/app-registrations/{user_code}/reject": {
       "post": {
         "summary": "承認の申し込みを断る",
-        "description": "管理者権限を持つユーザーだけができる（ADR-026 の 8）。今の承認は変えない。誤りは承認と同じ。監査ログに apps:reject_registration を残す。",
+        "description": "管理者権限を持つユーザーだけができる（ADR-026 の 8）。今の承認は変えない。誤りは承認と同じ（409 の UAR008 も）。監査ログに apps:reject_registration を残す。",
         "operationId": "rejectAppRegistration",
         "tags": ["app-registrations"],
         "parameters": [
@@ -1343,25 +1449,29 @@
       },
       "AppApproval": {
         "type": "object",
-        "required": ["approved_by", "approved_at", "key_thumbprint"],
+        "required": ["approved_by", "approved_at", "key_thumbprint", "repository_url"],
         "properties": {
           "approved_by": {"type": "integer", "description": "承認した管理者のアカウントの ID"},
           "approved_at": {"type": "string", "format": "date-time"},
-          "key_thumbprint": {"type": "string", "description": "アプリの公開鍵の指紋（RFC 7638。SHA-256 の base64url）"}
+          "key_thumbprint": {"type": "string", "description": "アプリの公開鍵の指紋（RFC 7638。SHA-256 の base64url）"},
+          "repository_url": {"type": "string", "description": "承認したときの、ソースコードの場所"}
         }
       },
       "AppRegistration": {
         "type": "object",
         "description": "アプリの承認の申し込み（ADR-026 の 8）",
-        "required": ["user_code", "app", "from", "key_thumbprint", "status", "requested_at", "expires_at", "decided_by", "decided_at"],
+        "required": ["user_code", "app", "from", "key_thumbprint", "status", "started_at", "expires_at", "repository_url", "requested_by", "requested_at", "decided_by", "decided_at"],
         "properties": {
           "user_code": {"type": "string", "description": "確認コード。例：BCDF-GHJK"},
           "app": {"$ref": "#/components/schemas/App"},
           "from": {"type": "string", "description": "申し込みの送り元の IP アドレス"},
           "key_thumbprint": {"type": "string", "description": "申し込みに付いた公開鍵の指紋（RFC 7638）。アプリを動かす人に聞いて確かめられる"},
-          "status": {"type": "string", "enum": ["requested", "approved", "rejected"]},
-          "requested_at": {"type": "string", "format": "date-time"},
-          "expires_at": {"type": "string", "format": "date-time", "description": "これを過ぎると承認できない"},
+          "status": {"type": "string", "enum": ["started", "requested", "approved", "rejected"], "description": "started：アプリが鍵を送り、持ち主はまだ申し込んでいない"},
+          "started_at": {"type": "string", "format": "date-time", "description": "アプリが鍵を送ったとき"},
+          "expires_at": {"type": "string", "format": "date-time", "description": "これを過ぎると、申し込めないか、決められない。started の間は 10 分、申し込むとそこから 7 日"},
+          "repository_url": {"type": ["string", "null"], "description": "ソースコードの場所。申し込むまでは null。申し込んだ人の入力で、確かめてはいない"},
+          "requested_by": {"type": ["integer", "null"], "description": "申し込んだ持ち主のアカウントの ID"},
+          "requested_at": {"type": ["string", "null"], "format": "date-time"},
           "decided_by": {"type": ["integer", "null"], "description": "決めた管理者。決まるまでは null"},
           "decided_at": {"type": ["string", "null"], "format": "date-time"}
         }
@@ -1412,13 +1522,14 @@
       "SSOSettings": {
         "type": "object",
         "description": "アプリの SSO の設定（ADR-010 の 1.1）",
-        "required": ["client_id", "client_type", "redirect_uris", "post_logout_redirect_uris", "version", "created_at", "updated_at"],
+        "required": ["client_id", "client_type", "redirect_uris", "post_logout_redirect_uris", "client_secrets", "version", "created_at", "updated_at"],
         "properties": {
           "client_id": {"type": "string", "description": "アプリの ID。アプリが /oauth2/authorize に送る"},
           "client_type": {"$ref": "#/components/schemas/ClientType"},
           "redirect_uris": {"type": "array", "items": {"type": "string"}, "description": "サインインのあとの戻り先。入れた順"},
           "post_logout_redirect_uris": {"type": "array", "items": {"type": "string"}, "description": "ログアウトのあとの戻り先。入れた順"},
-          "version": {"type": "integer", "description": "変えるたびに 1 増える"},
+          "client_secrets": {"type": "array", "items": {"$ref": "#/components/schemas/ClientSecret"}, "description": "発行した順。期限の切れたものも含む。public のアプリは空"},
+          "version": {"type": "integer", "description": "client_type と戻り先を変えるたびに 1 増える（client_secret の操作では増えない）"},
           "created_at": {"type": "string", "format": "date-time"},
           "updated_at": {"type": "string", "format": "date-time"}
         }
@@ -1432,6 +1543,37 @@
         "type": "string",
         "maxLength": 500,
         "description": "https:// か http:// で始まる URL。ユーザー名とフラグメント（#）は付けない。クエリは付けてよい。完全一致で比べる"
+      },
+      "ClientSecret": {
+        "type": "object",
+        "description": "confidential のアプリが client_id と一緒に送る client_secret（ADR-010 の 1.1）。値もハッシュも返さない",
+        "required": ["id", "name", "active", "created_by", "created_at", "expires_at"],
+        "properties": {
+          "id": {"type": "string"},
+          "name": {"type": "string", "description": "どのサーバーに置いたかを持ち主が見分けるため"},
+          "active": {"type": "boolean", "description": "false なら無効（期限とは別）"},
+          "created_by": {"type": "integer", "description": "発行した人のアカウントの ID"},
+          "created_at": {"type": "string", "format": "date-time"},
+          "expires_at": {"type": "string", "format": "date-time", "description": "この時刻からはトークンを取れない"}
+        }
+      },
+      "NewClientSecret": {
+        "type": "object",
+        "required": ["name", "expires_in_days"],
+        "properties": {
+          "name": {"type": "string", "minLength": 1, "maxLength": 64},
+          "expires_in_days": {"type": "integer", "minimum": 1, "maximum": 730, "description": "発行から何日で切れるか"}
+        }
+      },
+      "IssuedClientSecret": {
+        "allOf": [
+          {"$ref": "#/components/schemas/ClientSecret"},
+          {
+            "type": "object",
+            "required": ["value"],
+            "properties": {"value": {"type": "string", "description": "client_secret の値。auth_cs_ で始まる。この答えでしか見られない"}}
+          }
+        ]
       },
       "NewSSOSettings": {
         "type": "object",

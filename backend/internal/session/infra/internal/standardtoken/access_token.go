@@ -1,4 +1,4 @@
-package token
+package standardtoken
 
 import (
 	"context"
@@ -25,31 +25,12 @@ const typAccessToken = "at+jwt"
 // the algorithm of its key, so that one key is never verified with another algorithm.
 var standardAlgorithms = []string{"RS256"}
 
-// Signer signs with one key. A key held in KMS never leaves it, so the signer is asked to sign
-// instead of handing out its private key.
-type Signer interface {
-	KeyID() string
-	// Algorithm is the JWS alg, e.g. "RS256".
-	Algorithm() string
-	// Sign returns the JWS signature of signingInput (RFC 7515 §5.1), not yet base64url-encoded.
-	Sign(ctx context.Context, signingInput []byte) ([]byte, error)
-}
-
-// StandardKeys holds the keys of the standard format, which are never the legacy keys
-// (ADR-020 §1). Key states and KMS come with K4.
-type StandardKeys interface {
-	Signer(ctx context.Context) (Signer, error)
-	// PublicKey returns ErrUnknownKey for a kid it does not know or no longer accepts, and the
-	// algorithm the key is for.
-	PublicKey(ctx context.Context, kid string) (crypto.PublicKey, string, error)
-}
-
 var _ app.StandardAccessTokenCodecPort = (*StandardAccessTokens)(nil)
 
 // StandardAccessTokens signs and verifies standard-format access tokens (ADR-020 §3). The JWT
 // claims are known only here: sub, client_id, aud, scope, jti, iat, exp and iss.
 type StandardAccessTokens struct {
-	keys   StandardKeys
+	keys   *SigningKeyCache
 	issuer string
 	now    func() time.Time
 }
@@ -57,7 +38,7 @@ type StandardAccessTokens struct {
 var errNoIssuer = errors.New("標準形式のトークンには ISSUER_URL が要ります")
 
 // issuer is ISSUER_URL, which config.Check has verified.
-func NewStandardAccessTokens(keys StandardKeys, issuer string) (*StandardAccessTokens, error) {
+func NewStandardAccessTokens(keys *SigningKeyCache, issuer string) (*StandardAccessTokens, error) {
 	if issuer == "" {
 		return nil, errNoIssuer
 	}
@@ -70,21 +51,24 @@ func (t *StandardAccessTokens) Issue(ctx context.Context, tok domain.StandardAcc
 	if tok.IsZero() {
 		return "", domain.ErrInvalidStandardAccessToken
 	}
-	signer, err := t.keys.Signer(ctx)
+	key, err := t.keys.signing()
 	if err != nil {
 		return "", err
 	}
-	return signJWS(ctx, signer, typAccessToken, t.claimsOf(tok))
+	return signJWS(key, typAccessToken, t.claimsOf(tok))
 }
 
 // Verify checks the signature, typ, iss, that aud includes audience, and exp, then reads the
-// claims with the domain's rules. A rejected token is domain.ErrTokenExpired,
-// domain.ErrTokenAudience or domain.ErrTokenInvalid; ErrTokenInvalid wraps the reason for the
+// claims with the domain's rules. A rejected token is domain.ErrNotStandardToken,
+// domain.ErrTokenExpired, domain.ErrTokenAudience or domain.ErrTokenInvalid; ErrTokenInvalid wraps the reason for the
 // logs. A key that cannot be read is returned as its own error.
 func (t *StandardAccessTokens) Verify(ctx context.Context, raw string, audience domain.ResourceAudience) (_ domain.StandardAccessToken, err error) {
 	defer derrors.Wrap(&err, "session.StandardAccessTokens.Verify")
 	if raw == "" {
 		return domain.StandardAccessToken{}, domain.ErrTokenMissing
+	}
+	if !isStandardAccessToken(raw) {
+		return domain.StandardAccessToken{}, domain.ErrNotStandardToken
 	}
 	if audience.IsZero() {
 		// A standard access token is accepted only by the API it is for.
@@ -99,7 +83,7 @@ func (t *StandardAccessTokens) Verify(ctx context.Context, raw string, audience 
 		jwt.WithTimeFunc(t.now),
 	)
 	claims := jwt.MapClaims{}
-	if _, err := parser.ParseWithClaims(raw, claims, func(tok *jwt.Token) (any, error) { return t.keyFor(ctx, tok) }); err != nil {
+	if _, err := parser.ParseWithClaims(raw, claims, func(tok *jwt.Token) (any, error) { return t.keyFor(tok) }); err != nil {
 		return domain.StandardAccessToken{}, rejection(err)
 	}
 	tok, err := readStandardAccessToken(claims, audience)
@@ -110,39 +94,35 @@ func (t *StandardAccessTokens) Verify(ctx context.Context, raw string, audience 
 }
 
 var (
-	errNotAccessToken    = errors.New("typ が at+jwt ではありません")
 	errNoKeyID           = errors.New("kid がありません")
 	errAlgorithmMismatch = errors.New("alg が鍵のアルゴリズムと違います")
 	errNoIssuedAt        = errors.New("iat がありません")
 )
 
-// keyReadError is a failure to read a key (e.g. the database is down), not a bad token: the
+// keyReadError means that the server has no keys to check with, not a bad token: the
 // caller answers 500, not 401. It carries the error through the parser; rejection takes it out.
 type keyReadError struct{ err error }
 
 func (e *keyReadError) Error() string { return e.err.Error() }
 
-// keyFor picks the public key that must have signed tok, after checking the header.
-func (t *StandardAccessTokens) keyFor(ctx context.Context, tok *jwt.Token) (crypto.PublicKey, error) {
-	if !isAccessTokenType(tok.Header["typ"]) {
-		return nil, invalid(errNotAccessToken)
-	}
+// keyFor picks the public key that must have signed tok.
+func (t *StandardAccessTokens) keyFor(tok *jwt.Token) (crypto.PublicKey, error) {
 	kid, _ := tok.Header["kid"].(string)
 	if kid == "" {
 		return nil, invalid(errNoKeyID)
 	}
-	public, alg, err := t.keys.PublicKey(ctx, kid)
-	if errors.Is(err, ErrUnknownKey) {
+	public, err := t.keys.verifying(kid)
+	if errors.Is(err, errUnknownKey) {
 		return nil, invalid(err)
 	}
 	if err != nil {
 		return nil, &keyReadError{err: err}
 	}
 	// Without this, an RS256 key could be used to check an HS256 MAC with the public key as secret.
-	if alg != tok.Method.Alg() {
+	if public.Algorithm() != tok.Method.Alg() {
 		return nil, invalid(errAlgorithmMismatch)
 	}
-	return public, nil
+	return public.RSA(), nil
 }
 
 // rejection turns a parser error into the domain's token errors.
@@ -165,9 +145,9 @@ func rejection(err error) error {
 
 func invalid(reason error) error { return fmt.Errorf("%w: %w", domain.ErrTokenInvalid, reason) }
 
-// signJWS builds a JWS in compact serialization (RFC 7515 §7.1) signed by signer.
-func signJWS(ctx context.Context, signer Signer, typ string, payload any) (string, error) {
-	header, err := json.Marshal(map[string]string{"alg": signer.Algorithm(), "kid": signer.KeyID(), "typ": typ})
+// signJWS builds a JWS in compact serialization (RFC 7515 §7.1) signed with key.
+func signJWS(key openedKey, typ string, payload any) (string, error) {
+	header, err := json.Marshal(map[string]string{"alg": key.algorithm, "kid": key.kid.String(), "typ": typ})
 	if err != nil {
 		return "", err
 	}
@@ -177,7 +157,7 @@ func signJWS(ctx context.Context, signer Signer, typ string, payload any) (strin
 	}
 	enc := base64.RawURLEncoding
 	input := enc.EncodeToString(header) + "." + enc.EncodeToString(body)
-	signature, err := signer.Sign(ctx, []byte(input))
+	signature, err := key.sign([]byte(input))
 	if err != nil {
 		return "", err
 	}
@@ -209,7 +189,7 @@ func readStandardAccessToken(c jwt.MapClaims, audience domain.ResourceAudience) 
 	rawClient, _ := c["client_id"].(string)
 	rawID, _ := c["jti"].(string)
 	client, errClient := domain.NewClientID(rawClient)
-	subject, errSubject := domain.ParseTokenSubject(sub, client)
+	subject, errSubject := domain.ParseTokenSubject(sub)
 	id, errID := domain.NewTokenID(rawID)
 	scopes, errScopes := readScopes(c)
 	lifetime, errLifetime := readLifetime(c)
@@ -217,7 +197,7 @@ func readStandardAccessToken(c jwt.MapClaims, audience domain.ResourceAudience) 
 		return domain.StandardAccessToken{}, err
 	}
 	iat, _ := c.GetIssuedAt() // read by readLifetime
-	return domain.NewStandardAccessToken(domain.StandardAccessTokenInput{
+	return domain.NewStandardAccessToken(domain.StandardAccessTokenClaims{
 		Subject: subject, Client: client, Audience: audience, Scopes: scopes, ID: id,
 		IssuedAt: iat.Time, Lifetime: lifetime,
 	})
@@ -255,7 +235,17 @@ func readScopes(c jwt.MapClaims) (domain.ScopeSet, error) {
 	return domain.ParseScopeSet(s)
 }
 
-func isAccessTokenType(v any) bool {
-	typ, _ := v.(string)
+// isStandardAccessToken reads only the header, which nothing has verified yet.
+func isStandardAccessToken(raw string) bool {
+	encoded, _, _ := strings.Cut(raw, ".")
+	decoded, err := base64.RawURLEncoding.DecodeString(encoded)
+	if err != nil {
+		return false
+	}
+	var header map[string]any
+	if err := json.Unmarshal(decoded, &header); err != nil {
+		return false
+	}
+	typ, _ := header["typ"].(string)
 	return strings.EqualFold(typ, typAccessToken) || strings.EqualFold(typ, "application/"+typAccessToken)
 }

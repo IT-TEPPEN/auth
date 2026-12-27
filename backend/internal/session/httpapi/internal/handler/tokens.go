@@ -32,6 +32,7 @@ func bearer(c *gin.Context) (string, bool) {
 		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"detail": "Invalid authentication credentials"})
 		return "", false
 	}
+	httpx.SetCredentials(c, httpx.BearerCredentials)
 	return credentials, true
 }
 
@@ -49,7 +50,7 @@ func (h *Handler) issueForApplication(c *gin.Context) {
 		return
 	}
 	output, err := h.usecases.IssueApplicationTokensUsecase.Run(c, app.IssueApplicationTokensInput{
-		AccountID: httpx.PrincipalOf(c).AccountID(), Audience: usecase,
+		AccountID: httpx.PrincipalOf(c).AccountID(), Audience: usecase, SignInKey: httpx.Cookie(c, SignInCookie),
 	})
 	h.writeTokens(c, output.Tokens, err)
 }

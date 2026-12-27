@@ -53,6 +53,13 @@ func (v *Violations) Add(field string, err error) {
 	}
 }
 
+// AddAll records the violations of a value that names its own fields.
+func (v *Violations) AddAll(err error) {
+	if validation, ok := err.(*ValidationError); ok {
+		v.fields = append(v.fields, validation.Fields...)
+	}
+}
+
 func (v *Violations) Err() error {
 	if len(v.fields) == 0 {
 		return nil

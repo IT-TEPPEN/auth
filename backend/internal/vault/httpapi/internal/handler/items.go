@@ -198,7 +198,8 @@ func (h *ItemsHandler) registerItem(c *gin.Context) {
 	if !ok {
 		return
 	}
-	in := domain.ItemInput{
+	in := app.RegisterItemInput{
+		Actor:   httpx.PrincipalOf(c),
 		GroupID: body.String("group_id", true), Kind: body.String("kind", true), Name: body.String("name", true),
 		Tags: body.Strings("tags"), Usage: body.String("usage", true), Attributes: body.StringMap("attributes"),
 		Secrets: body.StringMap("secrets"), ExpiresAt: body.Time("expires_at"),
@@ -206,7 +207,7 @@ func (h *ItemsHandler) registerItem(c *gin.Context) {
 	if body.Answered(c) {
 		return
 	}
-	output, err := h.usecases.RegisterItemUsecase.Run(c, app.RegisterItemInput{Actor: httpx.PrincipalOf(c), Item: in})
+	output, err := h.usecases.RegisterItemUsecase.Run(c, in)
 	if err != nil {
 		errmap.Write(c, err)
 		return

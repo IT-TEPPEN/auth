@@ -14,6 +14,7 @@ import (
 
 type SessionStarter interface {
 	StartSession(c *gin.Context, accountID int64) error
+	ReissueTokens(c *gin.Context, accountID int64) error
 }
 
 type Guards struct {
@@ -21,6 +22,9 @@ type Guards struct {
 	RequireSignIn gin.HandlerFunc
 	// RequireAccessToken checks only the access token cookie.
 	RequireAccessToken gin.HandlerFunc
+	// ReadUsers and ReadOrganizations take an access token in the Authorization header. A call without
+	// one passes unless API_AUTH_REQUIRED asks for a sign-in.
+	ReadUsers, ReadOrganizations gin.HandlerFunc
 }
 
 type Usecases struct {
@@ -120,12 +124,10 @@ func (h *Handler) createUser(c *gin.Context) {
 	}
 	out, err := h.usecases.CreateUserUsecase.Run(c, app.CreateUserInput{
 		Actor: httpx.PrincipalOf(c),
-		NewUser: domain.NewUserInput{
-			Email: body["email"],
-			ProfileInput: domain.ProfileInput{
-				EmployeeNum: body["employee_num"], LastName: body["last_name"],
-				FirstName: body["first_name"], PhsNumber: body["phs_number"],
-			},
+		Email: body["email"],
+		ProfileInput: app.ProfileInput{
+			EmployeeNum: body["employee_num"], LastName: body["last_name"],
+			FirstName: body["first_name"], PhsNumber: body["phs_number"],
 		},
 	})
 	if err != nil {
@@ -155,7 +157,7 @@ func (h *Handler) verifyEmail(c *gin.Context) {
 		return
 	}
 	// Reissue the tokens so that they carry the verified flag.
-	if err := h.sessions.StartSession(c, a.AccountID()); err != nil {
+	if err := h.sessions.ReissueTokens(c, a.AccountID()); err != nil {
 		errmap.Write(c, err)
 		return
 	}

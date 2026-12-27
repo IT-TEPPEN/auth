@@ -84,39 +84,26 @@ func RedirectURIStrings(uris []RedirectURI) []string {
 // MaxRedirectURIs per list keeps the list one a person can check.
 const MaxRedirectURIs = 10
 
-// SSOInput is an app's SSO settings as an owner enters them.
-type SSOInput struct {
-	ClientType             string
-	RedirectURIs           []string
-	PostLogoutRedirectURIs []string
-}
-
-// SSOValues are the checked values of an SSOInput.
+// SSOValues are the checked values of an app's SSO settings as an owner enters them.
 type SSOValues struct {
 	ClientType             ClientType
 	RedirectURIs           []RedirectURI
 	PostLogoutRedirectURIs []RedirectURI
 }
 
-// ValidateSSO checks every field and returns all violations at once, named after the request's
-// fields. An app needs a redirect URI to sign anyone in; it may have no post-logout one. Whether
-// the schemes fit the type is the settings' rule (model.SSOSettings).
-func ValidateSSO(in SSOInput) (SSOValues, error) {
-	var v Violations
-	var out SSOValues
-	var err error
-	out.ClientType, err = NewClientType(in.ClientType)
-	v.Add("client_type", err)
-	out.RedirectURIs = validateRedirectURIs(&v, "redirect_uris", in.RedirectURIs, 1)
-	out.PostLogoutRedirectURIs = validateRedirectURIs(&v, "post_logout_redirect_uris", in.PostLogoutRedirectURIs, 0)
-	if err := v.Err(); err != nil {
-		return SSOValues{}, err
-	}
-	return out, nil
+// NewRedirectURIs reads the redirect_uris field: an app needs a redirect URI to sign anyone in.
+// Whether the schemes fit the type is the settings' rule (model.SSOSettings).
+func NewRedirectURIs(in []string) ([]RedirectURI, error) {
+	return newRedirectURIs("redirect_uris", in, 1)
 }
 
-// validateRedirectURIs adds the violations of the field to v.
-func validateRedirectURIs(v *Violations, field string, in []string, min int) []RedirectURI {
+// NewPostLogoutRedirectURIs reads the post_logout_redirect_uris field; an app may have none.
+func NewPostLogoutRedirectURIs(in []string) ([]RedirectURI, error) {
+	return newRedirectURIs("post_logout_redirect_uris", in, 0)
+}
+
+func newRedirectURIs(field string, in []string, min int) ([]RedirectURI, error) {
+	var v Violations
 	switch {
 	case len(in) < min:
 		v.Add(field, &Violation{Kind: KindTooShort, Min: min})
@@ -135,43 +122,16 @@ func validateRedirectURIs(v *Violations, field string, in []string, min int) []R
 		seen[s] = true
 		uris = append(uris, u)
 	}
-	return uris
+	if err := v.Err(); err != nil {
+		return nil, err
+	}
+	return uris, nil
 }
 
-// SSOChangeInput is what an owner changes in the SSO settings; nil fields stay as they are. A list
-// replaces the whole list.
-type SSOChangeInput struct {
-	ClientType             *string
-	RedirectURIs           *[]string
-	PostLogoutRedirectURIs *[]string
-}
-
-// SSOChange are the checked values of an SSOChangeInput; nil fields stay as they are.
+// SSOChange are the checked values an owner changes in the SSO settings; nil fields stay as they
+// are. A list replaces the whole list.
 type SSOChange struct {
 	ClientType             *ClientType
 	RedirectURIs           *[]RedirectURI
 	PostLogoutRedirectURIs *[]RedirectURI
-}
-
-// ValidateSSOChange checks the fields that are there, as ValidateSSO does.
-func ValidateSSOChange(in SSOChangeInput) (SSOChange, error) {
-	var v Violations
-	var out SSOChange
-	if in.ClientType != nil {
-		t, err := NewClientType(*in.ClientType)
-		v.Add("client_type", err)
-		out.ClientType = &t
-	}
-	if in.RedirectURIs != nil {
-		uris := validateRedirectURIs(&v, "redirect_uris", *in.RedirectURIs, 1)
-		out.RedirectURIs = &uris
-	}
-	if in.PostLogoutRedirectURIs != nil {
-		uris := validateRedirectURIs(&v, "post_logout_redirect_uris", *in.PostLogoutRedirectURIs, 0)
-		out.PostLogoutRedirectURIs = &uris
-	}
-	if err := v.Err(); err != nil {
-		return SSOChange{}, err
-	}
-	return out, nil
 }

@@ -23,25 +23,19 @@ type (
 	ScopeName   = value.ScopeName
 	Scope       = value.Scope
 	AccountID   = value.AccountID
-	APIInput    = value.APIInput
-	ScopeInput  = value.ScopeInput
 	APIValues   = value.APIValues
 
-	APIChangeInput = value.APIChangeInput
-	APIChange      = value.APIChange
+	APIChange = value.APIChange
 
-	AppID          = value.AppID
-	AppName        = value.AppName
-	AppInput       = value.AppInput
-	AppValues      = value.AppValues
-	AppChangeInput = value.AppChangeInput
-	AppChange      = value.AppChange
+	AppID     = value.AppID
+	AppName   = value.AppName
+	AppValues = value.AppValues
+	AppChange = value.AppChange
 
 	GrantID      = value.GrantID
 	GrantMode    = value.GrantMode
 	GrantPolicy  = value.GrantPolicy
 	GrantStatus  = value.GrantStatus
-	GrantInput   = value.GrantInput
 	GrantRequest = value.GrantRequest
 
 	UserCode            = value.UserCode
@@ -49,18 +43,23 @@ type (
 	PublicKey           = value.PublicKey
 	RegistrationStatus  = value.RegistrationStatus
 	RegistrationRequest = value.RegistrationRequest
+	RepositoryURL       = value.RepositoryURL
 
-	ClientType     = value.ClientType
-	RedirectURI    = value.RedirectURI
-	SSOInput       = value.SSOInput
-	SSOValues      = value.SSOValues
-	SSOChangeInput = value.SSOChangeInput
-	SSOChange      = value.SSOChange
+	ClientType  = value.ClientType
+	RedirectURI = value.RedirectURI
+	SSOValues   = value.SSOValues
+	SSOChange   = value.SSOChange
+
+	ClientSecretID       = value.ClientSecretID
+	ClientSecretName     = value.ClientSecretName
+	ClientSecretHash     = value.ClientSecretHash
+	ClientSecretLifetime = value.ClientSecretLifetime
 
 	Kind            = value.Kind
 	Violation       = value.Violation
 	FieldViolation  = value.FieldViolation
 	ValidationError = value.ValidationError
+	Violations      = value.Violations
 )
 
 const (
@@ -71,12 +70,21 @@ const (
 	GrantIDPrefix       = value.GrantIDPrefix
 	GrantIDRandomLength = value.GrantIDRandomLength
 
-	RegistrationLifetime = value.RegistrationLifetime
-	RegistrationInterval = value.RegistrationInterval
+	RegistrationLifetime    = value.RegistrationLifetime
+	ApprovalRequestLifetime = value.ApprovalRequestLifetime
+	RegistrationInterval    = value.RegistrationInterval
 
 	MaxWaitingRegistrations = model.MaxWaitingRegistrations
 	MaxRedirectURIs         = value.MaxRedirectURIs
-	UserCodeLetters         = value.UserCodeLetters
+	MaxScopes               = value.MaxScopes
+
+	ClientSecretIDPrefix        = value.ClientSecretIDPrefix
+	ClientSecretIDRandomLength  = value.ClientSecretIDRandomLength
+	ClientSecretPrefix          = value.ClientSecretPrefix
+	ClientSecretRandomLength    = value.ClientSecretRandomLength
+	MaxClientSecretLifetimeDays = value.MaxClientSecretLifetimeDays
+	MaxClientSecrets            = model.MaxClientSecrets
+	UserCodeLetters             = value.UserCodeLetters
 
 	KindTooShort      = value.KindTooShort
 	KindTooLong       = value.KindTooLong
@@ -111,6 +119,7 @@ var (
 	Approved               = value.Approved
 	Rejected               = value.Rejected
 
+	RegistrationStarted   = value.RegistrationStarted
 	RegistrationRequested = value.RegistrationRequested
 	RegistrationApproved  = value.RegistrationApproved
 	RegistrationRejected  = value.RegistrationRejected
@@ -124,18 +133,38 @@ func NewPublicKey(jwk, thumbprint string) (PublicKey, error) {
 	return value.NewPublicKey(jwk, thumbprint)
 }
 
-// ValidateSSO returns a *ValidationError with every violation.
-func ValidateSSO(in SSOInput) (SSOValues, error) { return value.ValidateSSO(in) }
+// ValidateApprovalRequest returns a *ValidationError with every violation.
+func ValidateApprovalRequest(repositoryURL string) (RepositoryURL, error) {
+	return value.ValidateApprovalRequest(repositoryURL)
+}
 
-// ValidateSSOChange returns a *ValidationError with every violation.
-func ValidateSSOChange(in SSOChangeInput) (SSOChange, error) { return value.ValidateSSOChange(in) }
+func NewClientType(s string) (ClientType, error) { return value.NewClientType(s) }
+
+// NewRedirectURIs returns a *ValidationError that names the redirect_uris field.
+func NewRedirectURIs(in []string) ([]RedirectURI, error) { return value.NewRedirectURIs(in) }
+
+// NewPostLogoutRedirectURIs returns a *ValidationError that names the post_logout_redirect_uris field.
+func NewPostLogoutRedirectURIs(in []string) ([]RedirectURI, error) {
+	return value.NewPostLogoutRedirectURIs(in)
+}
+
+// ValidateClientSecret returns a *ValidationError with every violation.
+func ValidateClientSecret(name string, expiresInDays int64) (ClientSecretName, ClientSecretLifetime, error) {
+	return value.ValidateClientSecret(name, expiresInDays)
+}
+
+func NewClientSecretID(s string) (ClientSecretID, error) { return value.NewClientSecretID(s) }
+
+// NewClientSecretHash takes the SHA-256 hex of a client_secret.
+func NewClientSecretHash(s string) (ClientSecretHash, error) { return value.NewClientSecretHash(s) }
 
 func RedirectURIStrings(uris []RedirectURI) []string { return value.RedirectURIStrings(uris) }
 
 func NewGrantID(s string) (GrantID, error) { return value.NewGrantID(s) }
 
-// ValidateGrant returns a *ValidationError with every violation.
-func ValidateGrant(in GrantInput) (GrantRequest, error) { return value.ValidateGrant(in) }
+func NewGrantMode(s string) (GrantMode, error) { return value.NewGrantMode(s) }
+
+func NewGrantPolicy(s string) (GrantPolicy, error) { return value.NewGrantPolicy(s) }
 
 func NewAPIID(s string) (APIID, error) { return value.NewAPIID(s) }
 
@@ -147,22 +176,18 @@ func NewAccountID(v int64) (AccountID, error) { return value.NewAccountID(v) }
 
 func NewAppID(s string) (AppID, error) { return value.NewAppID(s) }
 
-// ValidateApp returns a *ValidationError with every violation.
-func ValidateApp(in AppInput) (AppValues, error) { return value.ValidateApp(in) }
+func NewAppName(s string) (AppName, error) { return value.NewAppName(s) }
 
-// ValidateAppChange returns a *ValidationError with every violation.
-func ValidateAppChange(in AppChangeInput) (AppChange, error) { return value.ValidateAppChange(in) }
+func NewAPIName(s string) (APIName, error) { return value.NewAPIName(s) }
 
-// ValidateAPI returns a *ValidationError with every violation.
-func ValidateAPI(in APIInput) (APIValues, error) { return value.ValidateAPI(in) }
+func NewDescription(s string) (Description, error) { return value.NewDescription(s) }
+
+func NewScopeName(s string) (ScopeName, error) { return value.NewScopeName(s) }
 
 // NewIssuerURL takes ISSUER_URL, the base of the API identifiers (ADR-026 §6).
 func NewIssuerURL(s string, schemes Schemes) (IssuerURL, error) {
 	return value.NewIssuerURL(s, schemes)
 }
-
-// ValidateAPIChange returns a *ValidationError with every violation.
-func ValidateAPIChange(in APIChangeInput) (APIChange, error) { return value.ValidateAPIChange(in) }
 
 func NewScope(name ScopeName, description Description, grantPolicy GrantPolicy) Scope {
 	return value.NewScope(name, description, grantPolicy)
@@ -206,9 +231,17 @@ func RestorePublicKey(jwk, thumbprint string) PublicKey {
 	return value.RestorePublicKey(jwk, thumbprint)
 }
 
+func RestoreRepositoryURL(s string) RepositoryURL { return value.RestoreRepositoryURL(s) }
+
 func RestoreClientType(s string) ClientType { return value.RestoreClientType(s) }
 
 func RestoreRedirectURI(s string) RedirectURI { return value.RestoreRedirectURI(s) }
+
+func RestoreClientSecretID(s string) ClientSecretID { return value.RestoreClientSecretID(s) }
+
+func RestoreClientSecretName(s string) ClientSecretName { return value.RestoreClientSecretName(s) }
+
+func RestoreClientSecretHash(s string) ClientSecretHash { return value.RestoreClientSecretHash(s) }
 
 func RestoreRegistrationStatus(s string) RegistrationStatus {
 	return value.RestoreRegistrationStatus(s)
@@ -235,6 +268,7 @@ type (
 
 	Approval                = model.Approval
 	Registration            = model.Registration
+	AppApprovalRequested    = model.AppApprovalRequested
 	AppApproved             = model.AppApproved
 	AppRegistrationRejected = model.AppRegistrationRejected
 	AppApprovalWithdrawn    = model.AppApprovalWithdrawn
@@ -243,6 +277,12 @@ type (
 	SSOSettingsSnapshot = model.SSOSettingsSnapshot
 	SSOSettingsCreated  = model.SSOSettingsCreated
 	SSOSettingsChanged  = model.SSOSettingsChanged
+
+	ClientSecret          = model.ClientSecret
+	ClientSecretSnapshot  = model.ClientSecretSnapshot
+	ClientSecretIssued    = model.ClientSecretIssued
+	ClientSecretActiveSet = model.ClientSecretActiveSet
+	ClientSecretRemoved   = model.ClientSecretRemoved
 
 	Grant                 = model.Grant
 	GrantSnapshot         = model.GrantSnapshot
@@ -269,18 +309,24 @@ var (
 	ErrNotOwner           = model.ErrNotOwner
 	ErrLastOwner          = model.ErrLastOwner
 
-	ErrRegistrationNotFound = model.ErrRegistrationNotFound
-	ErrTooManyRegistrations = model.ErrTooManyRegistrations
-	ErrRegistrationExpired  = model.ErrRegistrationExpired
-	ErrRegistrationDecided  = model.ErrRegistrationDecided
-	ErrNotApproved          = model.ErrNotApproved
-	ErrSlowDown             = model.ErrSlowDown
-	ErrDuplicateUserCode    = model.ErrDuplicateUserCode
+	ErrRegistrationNotFound     = model.ErrRegistrationNotFound
+	ErrTooManyRegistrations     = model.ErrTooManyRegistrations
+	ErrRegistrationExpired      = model.ErrRegistrationExpired
+	ErrRegistrationDecided      = model.ErrRegistrationDecided
+	ErrRegistrationNotRequested = model.ErrRegistrationNotRequested
+	ErrRegistrationRequested    = model.ErrRegistrationRequested
+	ErrNotApproved              = model.ErrNotApproved
+	ErrSlowDown                 = model.ErrSlowDown
+	ErrDuplicateUserCode        = model.ErrDuplicateUserCode
 
 	ErrSSONotFound           = model.ErrSSONotFound
 	ErrAppHasSSO             = model.ErrAppHasSSO
 	ErrSSOVersionConflict    = model.ErrSSOVersionConflict
 	ErrHTTPRedirectForPublic = model.ErrHTTPRedirectForPublic
+	ErrClientSecretNotFound  = model.ErrClientSecretNotFound
+	ErrPublicClientSecret    = model.ErrPublicClientSecret
+	ErrTooManyClientSecrets  = model.ErrTooManyClientSecrets
+	ErrInvalidClientSecretID = value.ErrInvalidClientSecretID
 
 	ErrGrantNotFound    = model.ErrGrantNotFound
 	ErrDuplicateGrantID = model.ErrDuplicateGrantID

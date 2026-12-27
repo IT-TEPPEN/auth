@@ -565,7 +565,8 @@
         "approval": {
           "approved_by": 1,
           "approved_at": "2026-12-04T00:00:00Z",
-          "key_thumbprint": "NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs"
+          "key_thumbprint": "NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs",
+          "repository_url": "https://gitlab.example.com/infra/monitoring"
         },
         "version": 1,
         "created_at": "2026-12-03T00:00:00Z",
@@ -581,7 +582,8 @@
         "approval": {
           "approved_by": 1,
           "approved_at": "2026-12-05T00:00:00Z",
-          "key_thumbprint": "q3Jm1hS0d6lYp1p3v0aTq0C1yEkRmvHn3cK5Pz8yQ2w"
+          "key_thumbprint": "q3Jm1hS0d6lYp1p3v0aTq0C1yEkRmvHn3cK5Pz8yQ2w",
+          "repository_url": "https://gitlab.example.com/finance/expenses"
         },
         "version": 1,
         "created_at": "2026-12-05T00:00:00Z",
@@ -596,9 +598,18 @@
         "app_id": "app-a1b2c3d4",
         "from": "192.0.2.10",
         "key_thumbprint": "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I",
+        "status": "started",
+        "repository_url": null,
+        "requested_by": null
+      },
+      {
+        "user_code": "GHJK-LMNP",
+        "app_id": "app-a1b2c3d4",
+        "from": "192.0.2.11",
+        "key_thumbprint": "Vb7sXq2nLrT0dKfWm4uYzHc9eJpAo5gRi1tMQvNk3Sw",
         "status": "requested",
-        "decided_by": null,
-        "decided_at": null
+        "repository_url": "https://gitlab.example.com/tools/wiki",
+        "requested_by": 3
       },
       {
         "user_code": "LMNP-QRST",
@@ -606,17 +617,17 @@
         "from": "192.0.2.20",
         "key_thumbprint": "kPrK_qmxVWaYVA9wwBF6Iuo3vVzz7TxHCTwXBygrS4k",
         "status": "requested",
-        "decided_by": null,
-        "decided_at": null
+        "repository_url": "https://gitlab.example.com/infra/monitoring",
+        "requested_by": 4
       },
       {
         "user_code": "VWXZ-BCDF",
         "app_id": "app-a1b2c3d4",
         "from": "192.0.2.30",
         "key_thumbprint": "hVD6BZYeO2uwpCgZ5TJOl4kbYTEwVpWb4o_gRwLkdEY",
-        "status": "requested",
-        "decided_by": null,
-        "decided_at": null
+        "status": "started",
+        "repository_url": null,
+        "requested_by": null
       }
     ]
   },

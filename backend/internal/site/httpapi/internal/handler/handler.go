@@ -19,19 +19,25 @@ type Usecases struct {
 	FetchOpenGraphUsecase *app.FetchOpenGraphUsecase
 }
 
-type Handler struct {
-	usecases      Usecases
-	requireSignIn gin.HandlerFunc
+// Guards are the middlewares from the session context.
+type Guards struct {
+	RequireSignIn gin.HandlerFunc
+	// ReadSites takes an access token in the Authorization header, or a sign-in.
+	ReadSites gin.HandlerFunc
 }
 
-// requireSignIn is the session context's middleware.
-func NewHandler(usecases Usecases, requireSignIn gin.HandlerFunc) *Handler {
-	return &Handler{usecases: usecases, requireSignIn: requireSignIn}
+type Handler struct {
+	usecases Usecases
+	guards   Guards
+}
+
+func NewHandler(usecases Usecases, guards Guards) *Handler {
+	return &Handler{usecases: usecases, guards: guards}
 }
 
 func (h *Handler) Register(api *gin.RouterGroup) {
-	signedIn := api.Group("", h.requireSignIn)
-	signedIn.GET("/sites", h.list)
+	api.GET("/sites", h.guards.ReadSites, h.list)
+	signedIn := api.Group("", h.guards.RequireSignIn)
 	signedIn.POST("/sites", h.add)
 	signedIn.DELETE("/sites/:id", h.remove)
 	signedIn.GET("/ogp", h.openGraph)

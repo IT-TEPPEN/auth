@@ -3,6 +3,7 @@ export type TAppApproval = {
   approved_by: number;
   approved_at: string;
   key_thumbprint: string;
+  repository_url: string; // as the owner requested the approval
 };
 
 // GET /api/v3/apps/{id} (ADR-026 §1). owners are account IDs, smallest first.

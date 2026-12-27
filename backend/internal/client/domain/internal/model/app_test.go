@@ -12,7 +12,7 @@ func account(v int64) value.AccountID { return value.RestoreAccountID(v) }
 
 func newTestApp(t *testing.T, creator int64) *App {
 	t.Helper()
-	values, err := value.ValidateApp(value.AppInput{Name: "経費", Description: "経費の精算"})
+	values, err := appValuesOf(appSpec{Name: "経費", Description: "経費の精算"})
 	if err != nil {
 		t.Fatal(err)
 	}

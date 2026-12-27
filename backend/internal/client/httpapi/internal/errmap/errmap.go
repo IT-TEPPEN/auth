@@ -49,30 +49,38 @@ var errorCodes = []httpx.ErrorCode{
 	{Err: domain.ErrSSOVersionConflict, Status: http.StatusConflict, Code: "UCS003", Message: "SSO の設定がほかの操作で先に変わりました。読み直してから変えてください。"},
 	{Err: domain.ErrAppHasSSO, Status: http.StatusConflict, Code: "UCS004", Message: "このアプリには、もう SSO の設定があります。"},
 	{Err: domain.ErrHTTPRedirectForPublic, Status: http.StatusBadRequest, Code: "UCS005", Message: "public のアプリの戻り先は https にしてください。"},
+	{Err: domain.ErrClientSecretNotFound, Status: http.StatusNotFound, Code: "UCS006", Message: "指定された client_secret はありません。"},
+	{Err: domain.ErrPublicClientSecret, Status: http.StatusConflict, Code: "UCS007", Message: "public のアプリは client_secret を持てません。"},
+	{Err: domain.ErrTooManyClientSecrets, Status: http.StatusConflict, Code: "UCS008", Message: "期限の切れていない client_secret は 5 つまでです。使っていないものを消してください。"},
 
 	{Err: domain.ErrRegistrationNotFound, Status: http.StatusNotFound, Code: "UAR001", Message: "その確認コードの申し込みはありません。"},
 	{Err: app.ErrNotAllowedApproveApp, Status: http.StatusForbidden, Code: "UAR002", Message: "アプリを承認する権限がありません。"},
 	{Err: domain.ErrRegistrationDecided, Status: http.StatusConflict, Code: "UAR003", Message: "この申し込みは、もう決まっています。"},
 	{Err: domain.ErrRegistrationExpired, Status: http.StatusConflict, Code: "UAR004", Message: "この申し込みは期限が切れました。アプリから申し込み直してください。"},
 	{Err: domain.ErrNotApproved, Status: http.StatusConflict, Code: "UAR005", Message: "このアプリは承認されていません。"},
+	{Err: app.ErrNotAllowedRequestApproval, Status: http.StatusForbidden, Code: "UAR006", Message: "承認を申し込めるのは、アプリの持ち主だけです。"},
+	{Err: app.ErrNotAllowedReadRegistration, Status: http.StatusForbidden, Code: "UAR007", Message: "承認の申し込みを見る権限がありません。"},
+	{Err: domain.ErrRegistrationNotRequested, Status: http.StatusConflict, Code: "UAR008", Message: "アプリの持ち主が、まだ承認を申し込んでいません。"},
+	{Err: domain.ErrRegistrationRequested, Status: http.StatusConflict, Code: "UAR009", Message: "この承認は、もう申し込まれています。"},
 }
 
 // oauthErrors are the errors of the endpoints an app calls without signing in, in the form of
-// RFC 6749 §5.2 and RFC 8628 §3.5 instead of Problem Details.
+// RFC 6749 §5.2 and RFC 8628 §3.5 instead of Problem Details. The RFC allows only ASCII in a
+// description, without double quotes and backslashes: standard clients fail on others.
 var oauthErrors = []struct {
 	err         error
 	status      int
 	code        string
 	description string
 }{
-	{domain.ErrAppNotFound, http.StatusUnauthorized, "invalid_client", "client_id のアプリはありません。"},
-	{app.ErrInvalidClientAssertion, http.StatusUnauthorized, "invalid_client", "client_assertion を確かめられません。"},
-	{domain.ErrTooManyRegistrations, http.StatusBadRequest, "invalid_request", "このアプリの申し込みが多すぎます。期限が切れるまで待つか、管理者に断ってもらってください。"},
-	{app.ErrRegistrationPending, http.StatusBadRequest, "authorization_pending", "管理者がまだ決めていません。"},
-	{domain.ErrSlowDown, http.StatusBadRequest, "slow_down", "問い合わせの間隔を空けてください。"},
-	{app.ErrRegistrationRejected, http.StatusBadRequest, "access_denied", "管理者が断りました。"},
-	{domain.ErrRegistrationExpired, http.StatusBadRequest, "expired_token", "申し込みの期限が切れました。"},
-	{domain.ErrRegistrationNotFound, http.StatusBadRequest, "invalid_grant", "device_code の申し込みはありません。"},
+	{domain.ErrAppNotFound, http.StatusUnauthorized, "invalid_client", "No app has this client_id."},
+	{app.ErrInvalidClientAssertion, http.StatusUnauthorized, "invalid_client", "The client_assertion could not be verified."},
+	{domain.ErrTooManyRegistrations, http.StatusBadRequest, "invalid_request", "The app has too many pending requests. Wait until they expire."},
+	{app.ErrRegistrationPending, http.StatusBadRequest, "authorization_pending", "The approval is not decided yet."},
+	{domain.ErrSlowDown, http.StatusBadRequest, "slow_down", "Wait longer between polls."},
+	{app.ErrRegistrationRejected, http.StatusBadRequest, "access_denied", "An administrator rejected the request."},
+	{domain.ErrRegistrationExpired, http.StatusBadRequest, "expired_token", "The request has expired."},
+	{domain.ErrRegistrationNotFound, http.StatusBadRequest, "invalid_grant", "No request has this device_code."},
 }
 
 // WriteOAuth answers an error of the endpoints an app calls without signing in; 500 for unmapped errors.
@@ -88,6 +96,7 @@ func WriteOAuth(c *gin.Context, err error) {
 }
 
 // WriteOAuthRequestError answers a request that misses or misnames a parameter (RFC 6749 §5.2).
+// description is ASCII, as in oauthErrors.
 func WriteOAuthRequestError(c *gin.Context, description string) {
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request", "error_description": description})
@@ -113,10 +122,16 @@ func inputErrors(invalid *domain.ValidationError) []httpx.InputError {
 			if lists[field.Field] {
 				e.Message = "1 つ以上入れてください。"
 			}
+			if field.Field == "expires_in_days" {
+				e.Message = strconv.Itoa(field.Min) + " 日以上にしてください。"
+			}
 		case domain.KindTooLong:
 			e.Code, e.Message = httpx.InputTooLong, strconv.Itoa(field.Max)+" 文字までにしてください。"
 			if lists[field.Field] {
 				e.Message = strconv.Itoa(field.Max) + " 個までにしてください。"
+			}
+			if field.Field == "expires_in_days" {
+				e.Message = strconv.Itoa(field.Max) + " 日までにしてください。"
 			}
 		case domain.KindDuplicate:
 			e.Code, e.Message = httpx.InputDuplicate, "同じ名前のスコープがあります。"
@@ -146,6 +161,8 @@ func formatMessage(field string) string {
 		return "https:// か http:// で始まる URL にしてください。ユーザー名とフラグメント（#）は付けません。"
 	}
 	switch field {
+	case "repository_url":
+		return "https:// か http:// で始まる URL にしてください。ユーザー名は付けません。"
 	case "api_id":
 		return "API の ID ではありません。"
 	case "mode":

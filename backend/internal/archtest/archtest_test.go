@@ -859,8 +859,8 @@ func TestKMSRuleDetectsViolations(t *testing.T) {
 	}{
 		{"cmd/server", "internal/platform/kms/local", true},
 		{"internal/platform/config", "internal/platform/kms/local", true},
-		{"internal/session/infra/internal/token", "internal/platform/kms/local", false},
-		{"internal/session/infra/internal/token", "internal/platform/kms", true},
+		{"internal/session/infra/internal/standardtoken", "internal/platform/kms/local", false},
+		{"internal/session/infra/internal/standardtoken", "internal/platform/kms", true},
 		{"internal/platform/kms", "internal/platform/kms/internal/aad", true},
 	}
 	for _, c := range cases {

@@ -10,8 +10,8 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 )
 
-// ApproveAppUsecase: an administrator approves the app with the key of the request whose user code
-// they were told (POST /api/v3/app-registrations/{user_code}/approve, ADR-026 §8).
+// ApproveAppUsecase: an administrator approves the app with the key an owner requested the approval
+// with (POST /api/v3/app-registrations/{user_code}/approve, ADR-026 §8).
 type ApproveAppUsecase struct{ deps ApproveAppDeps }
 
 type ApproveAppDeps struct {

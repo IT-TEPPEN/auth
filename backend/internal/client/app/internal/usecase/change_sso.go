@@ -29,7 +29,10 @@ type ChangeSSOInput struct {
 	Actor   principal.Principal
 	AppID   string // from the path
 	Version int64  // the version the change is based on
-	Change  domain.SSOChangeInput
+	// nil keeps the field as it is; a list replaces the whole list.
+	ClientType             *string
+	RedirectURIs           *[]string
+	PostLogoutRedirectURIs *[]string
 }
 
 type ChangeSSOOutput struct {
@@ -45,7 +48,7 @@ func NewChangeSSOUsecase(deps ChangeSSODeps) *ChangeSSOUsecase {
 
 func (u *ChangeSSOUsecase) Run(ctx context.Context, in ChangeSSOInput) (_ ChangeSSOOutput, err error) {
 	defer derrors.Wrap(&err, "client.ChangeSSOUsecase.Run")
-	change, err := domain.ValidateSSOChange(in.Change)
+	change, err := validateSSOChange(in.ClientType, in.RedirectURIs, in.PostLogoutRedirectURIs)
 	if err != nil {
 		return ChangeSSOOutput{}, err
 	}

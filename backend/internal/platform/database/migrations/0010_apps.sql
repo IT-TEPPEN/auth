@@ -23,11 +23,13 @@ CREATE TABLE app_approvals (
     app_id         text PRIMARY KEY REFERENCES apps (id),
     public_key     text        NOT NULL,
     key_thumbprint text        NOT NULL,
+    repository_url text        NOT NULL,
     approved_by    bigint      NOT NULL,
     approved_at    timestamptz NOT NULL
 );
 
--- ADR-026 §8: an app's requests for the approval, kept until they expire and the app asks again.
+-- ADR-026 §8: the keys an app wants to be approved with, kept until they expire and the app starts
+-- another. An app starts one, an owner requests the approval with it, and an administrator decides.
 -- Only the hash of the device_code is stored; the code goes to the app alone.
 CREATE TABLE app_registrations (
     user_code        text PRIMARY KEY,
@@ -36,12 +38,16 @@ CREATE TABLE app_registrations (
     public_key       text        NOT NULL,
     key_thumbprint   text        NOT NULL,
     from_ip          text        NOT NULL,
-    status           text        NOT NULL CHECK (status IN ('requested', 'approved', 'rejected')),
-    requested_at     timestamptz NOT NULL,
+    status           text        NOT NULL CHECK (status IN ('started', 'requested', 'approved', 'rejected')),
+    started_at       timestamptz NOT NULL,
     expires_at       timestamptz NOT NULL,
     polled_at        timestamptz,
+    repository_url   text,
+    requested_by     bigint,
+    requested_at     timestamptz,
     decided_by       bigint,
-    decided_at       timestamptz
+    decided_at       timestamptz,
+    CHECK (status = 'started' OR (repository_url IS NOT NULL AND requested_by IS NOT NULL AND requested_at IS NOT NULL))
 );
 
 CREATE INDEX app_registrations_app ON app_registrations (app_id);

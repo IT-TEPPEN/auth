@@ -3,6 +3,7 @@ package value
 import (
 	"errors"
 	"net/url"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -29,8 +30,7 @@ const (
 	maxTokenIDLength  = 255
 )
 
-// ClientID is a client that obtains tokens: a relying party (track B) or a system user.
-// Visible ASCII only (%x21-7E), as it appears in client_id and may be the sub.
+// ClientID is an app that obtains tokens. Visible ASCII only (%x21-7E), as it appears in client_id.
 type ClientID struct{ value string }
 
 func NewClientID(s string) (ClientID, error) {
@@ -142,13 +142,12 @@ func (s ScopeSet) IsEmpty() bool { return s.joined == "" }
 // String is the scope claim; empty for an empty set.
 func (s ScopeSet) String() string { return s.joined }
 
-// TokenSubject is whom a standard access token is about (sub): a user, or the client itself for
-// client_credentials (RFC 9068 §2.2). A client subject is always the token's client, so the two
-// kinds are told apart by comparing sub with client_id; no extra claim is needed.
-// Exactly one of account and client is set.
+// TokenSubject is whom a standard access token is about (sub): a user, or a system user of the
+// client (ADR-026 §8). Receivers tell them apart by the form of sub: digits, or "sysuser-..." (ADR-020 §3).
+// Exactly one of account and systemUser is set.
 type TokenSubject struct {
-	account AccountID
-	client  ClientID
+	account    AccountID
+	systemUser string
 }
 
 func UserSubject(id AccountID) (TokenSubject, error) {
@@ -158,18 +157,20 @@ func UserSubject(id AccountID) (TokenSubject, error) {
 	return TokenSubject{account: id}, nil
 }
 
-func ClientSubject(id ClientID) (TokenSubject, error) {
-	if id.IsZero() {
+var systemUserID = regexp.MustCompile(`^sysuser-[a-zA-Z0-9]{1,56}$`)
+
+func SystemUserSubject(id string) (TokenSubject, error) {
+	if !systemUserID.MatchString(id) {
 		return TokenSubject{}, ErrInvalidTokenSubject
 	}
-	return TokenSubject{client: id}, nil
+	return TokenSubject{systemUser: id}, nil
 }
 
-// ParseTokenSubject reads sub: the client when it equals client_id, otherwise a user ID in
-// canonical decimal (the value ID tokens use, ADR-010).
-func ParseTokenSubject(sub string, client ClientID) (TokenSubject, error) {
-	if !client.IsZero() && sub == client.value {
-		return ClientSubject(client)
+// ParseTokenSubject reads sub: a system user's ID, or a user ID in canonical decimal (the value ID
+// tokens use, ADR-010).
+func ParseTokenSubject(sub string) (TokenSubject, error) {
+	if s, err := SystemUserSubject(sub); err == nil {
+		return s, nil
 	}
 	n, err := strconv.ParseInt(sub, 10, 64)
 	if err != nil || strconv.FormatInt(n, 10) != sub {
@@ -182,28 +183,21 @@ func ParseTokenSubject(sub string, client ClientID) (TokenSubject, error) {
 	return UserSubject(id)
 }
 
-func (s TokenSubject) IsUser() bool   { return !s.account.IsZero() }
-func (s TokenSubject) IsClient() bool { return !s.client.IsZero() }
+func (s TokenSubject) IsUser() bool       { return !s.account.IsZero() }
+func (s TokenSubject) IsSystemUser() bool { return s.systemUser != "" }
 
 // AccountID reports false unless the subject is a user.
 func (s TokenSubject) AccountID() (AccountID, bool) { return s.account, s.IsUser() }
 
-// ClientID reports false unless the subject is a client.
-func (s TokenSubject) ClientID() (ClientID, bool) { return s.client, s.IsClient() }
-
 // String is the sub claim.
 func (s TokenSubject) String() string {
-	switch {
-	case s.IsUser():
+	if s.IsUser() {
 		return strconv.FormatInt(s.account.Int64(), 10)
-	case s.IsClient():
-		return s.client.value
-	default:
-		return ""
 	}
+	return s.systemUser
 }
 
-func (s TokenSubject) IsZero() bool { return !s.IsUser() && !s.IsClient() }
+func (s TokenSubject) IsZero() bool { return !s.IsUser() && !s.IsSystemUser() }
 
 // TokenID is the jti claim.
 type TokenID struct{ value string }

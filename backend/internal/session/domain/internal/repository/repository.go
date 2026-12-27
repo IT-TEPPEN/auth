@@ -24,6 +24,30 @@ type RefreshSessionRepository interface {
 	DeleteAll(ctx context.Context, account value.AccountID) (int64, error)
 }
 
+// SignInRepository stores the sign-ins (ADR-027 §1). Their changes are not in the audit log:
+// signing in and out are recorded by the account and session use cases (auth:sign_in, auth:sign_out).
+type SignInRepository interface {
+	Create(ctx context.Context, s *model.SignIn) error
+	// UpdateByKey calls change with the sign-in of the key, letting no other request change it in
+	// between, and stores it. No sign-in with the key is model.ErrSignInNotFound, without calling
+	// change. If change fails, nothing is stored.
+	UpdateByKey(ctx context.Context, key value.SignInKeyHash, change func(*model.SignIn) error) error
+	// EndAll ends every sign-in of the account and returns how many it ended.
+	EndAll(ctx context.Context, account value.AccountID) (int64, error)
+}
+
+// AuthorizationRequestRepository stores the authorization requests and their codes (ADR-010 §2). Their
+// changes are not in the audit log: the token endpoint records the tokens a code is traded for.
+type AuthorizationRequestRepository interface {
+	Create(ctx context.Context, r *model.AuthorizationRequest) error
+	// Update calls change with the request, letting no other request change it in between, and
+	// stores it. No such request is model.ErrAuthorizationRequestNotFound, without calling change.
+	// If change fails, nothing is stored.
+	Update(ctx context.Context, id value.AuthorizationRequestID, change func(*model.AuthorizationRequest) error) error
+	// DeleteExpiredBefore deletes the requests that expired before t and returns how many it deleted.
+	DeleteExpiredBefore(ctx context.Context, t time.Time) (int64, error)
+}
+
 // NewKeyPair makes a key pair for the ring being changed. The private half never leaves infra.
 type NewKeyPair func() (value.KeyID, value.SigningPublicKey, error)
 

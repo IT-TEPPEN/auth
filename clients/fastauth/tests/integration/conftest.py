@@ -29,10 +29,20 @@ def stack():
 
 
 @pytest.fixture(scope="session")
-def fastauth(stack):
+def app_id(stack, admin):
+    """An app on the auth app, which admin owns."""
+    res = admin.session.post(f"{stack.api_url}/api/v3/apps", json={"name": "fastauth"})
+    assert res.status_code == 201, res.text
+    return res.json()["id"]
+
+
+@pytest.fixture(scope="session")
+def fastauth(stack, app_id):
     # fastauth reads its settings when it is imported, so it is imported once the stack is up.
     os.environ["JWKS_ENDPOINT"] = f"{stack.api_url}/api/tokens/jwks"
     os.environ["HOST_RESOURCE_APP"] = RESOURCE_APP
+    os.environ["AUTH_ISSUER_URL"] = f"https://{stack.settings.ap_host}"
+    os.environ["AUTH_APP_ID"] = app_id
     return importlib.import_module("fastauth")
 
 

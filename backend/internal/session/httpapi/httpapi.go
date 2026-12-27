@@ -27,11 +27,22 @@ func NewSigningKeysHandler(usecases SigningKeysUsecases, requireSignIn gin.Handl
 }
 
 type (
+	BearerGuard         = handler.BearerGuard
+	BearerGuardUsecases = handler.BearerGuardUsecases
+)
+
+func NewBearerGuard(usecases BearerGuardUsecases) *BearerGuard {
+	return handler.NewBearerGuard(usecases)
+}
+
+func LetThrough(c *gin.Context) { handler.LetThrough(c) }
+
+type (
 	OIDCServer   = oidcserver.Server
 	OIDCUsecases = oidcserver.Usecases
 )
 
 // issuer is ISSUER_URL, already checked.
-func NewOIDCServer(usecases OIDCUsecases, issuer string) *OIDCServer {
-	return oidcserver.New(usecases, issuer)
+func NewOIDCServer(usecases OIDCUsecases, issuer string, allowHTTP bool) *OIDCServer {
+	return oidcserver.New(usecases, issuer, allowHTTP, handler.SignInCookie)
 }

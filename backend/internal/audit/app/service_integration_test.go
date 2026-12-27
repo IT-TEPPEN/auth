@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/IT-TEPPEN/auth/internal/audit/app"
-	"github.com/IT-TEPPEN/auth/internal/audit/domain"
 	"github.com/IT-TEPPEN/auth/internal/audit/infra"
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
@@ -60,12 +59,12 @@ type service struct {
 	export *app.ExportAuditEventsUsecase
 }
 
-func (s service) List(ctx context.Context, actor principal.Principal, f domain.Filter) (app.ListAuditEventsOutput, error) {
-	return s.list.Run(ctx, app.ListAuditEventsInput{Actor: actor, Filter: f})
+func (s service) List(ctx context.Context, actor principal.Principal, f app.FilterInput) (app.ListAuditEventsOutput, error) {
+	return s.list.Run(ctx, app.ListAuditEventsInput{Actor: actor, FilterInput: f})
 }
 
-func (s service) Export(ctx context.Context, actor principal.Principal, f domain.Filter) ([]app.Event, error) {
-	output, err := s.export.Run(ctx, app.ExportAuditEventsInput{Actor: actor, Filter: f})
+func (s service) Export(ctx context.Context, actor principal.Principal, f app.FilterInput) ([]app.Event, error) {
+	output, err := s.export.Run(ctx, app.ExportAuditEventsInput{Actor: actor, FilterInput: f})
 	return output.Events, err
 }
 
@@ -126,18 +125,18 @@ func TestFilters(t *testing.T) {
 	at := func(d int) *time.Time { v := day.AddDate(0, 0, d); return &v }
 	for _, c := range []struct {
 		name string
-		f    domain.Filter
+		f    app.FilterInput
 		want string
 	}{
-		{"all, newest first", domain.Filter{}, "sites:create 12-05,users:deactivate 12-04,users:grant_admin 12-03,auth:sign_in 12-02,auth:sign_in 12-01"},
-		{"from is inclusive, to exclusive", domain.Filter{From: at(1), To: at(3)}, "users:grant_admin 12-03,auth:sign_in 12-02"},
-		{"actor", domain.Filter{ActorType: "user", ActorID: "7"}, "users:deactivate 12-04,auth:sign_in 12-02"},
-		{"one action", domain.Filter{Action: "auth:sign_in"}, "auth:sign_in 12-02,auth:sign_in 12-01"},
-		{"every action of a resource", domain.Filter{Action: "users:"}, "users:deactivate 12-04,users:grant_admin 12-03"},
-		{"a resource is not a prefix of another", domain.Filter{Action: "user:"}, ""},
-		{"target", domain.Filter{TargetType: "users", TargetID: "7"}, "users:grant_admin 12-03,auth:sign_in 12-02,auth:sign_in 12-01"},
-		{"result", domain.Filter{Result: "denied"}, "users:deactivate 12-04"},
-		{"combined", domain.Filter{Action: "auth:", Result: "success"}, "auth:sign_in 12-02"},
+		{"all, newest first", app.FilterInput{}, "sites:create 12-05,users:deactivate 12-04,users:grant_admin 12-03,auth:sign_in 12-02,auth:sign_in 12-01"},
+		{"from is inclusive, to exclusive", app.FilterInput{From: at(1), To: at(3)}, "users:grant_admin 12-03,auth:sign_in 12-02"},
+		{"actor", app.FilterInput{ActorType: "user", ActorID: "7"}, "users:deactivate 12-04,auth:sign_in 12-02"},
+		{"one action", app.FilterInput{Action: "auth:sign_in"}, "auth:sign_in 12-02,auth:sign_in 12-01"},
+		{"every action of a resource", app.FilterInput{Action: "users:"}, "users:deactivate 12-04,users:grant_admin 12-03"},
+		{"a resource is not a prefix of another", app.FilterInput{Action: "user:"}, ""},
+		{"target", app.FilterInput{TargetType: "users", TargetID: "7"}, "users:grant_admin 12-03,auth:sign_in 12-02,auth:sign_in 12-01"},
+		{"result", app.FilterInput{Result: "denied"}, "users:deactivate 12-04"},
+		{"combined", app.FilterInput{Action: "auth:", Result: "success"}, "auth:sign_in 12-02"},
 	} {
 		page, err := svc.List(ctx, admin, c.f)
 		if err != nil {
@@ -149,7 +148,7 @@ func TestFilters(t *testing.T) {
 	}
 
 	// Users are named; the anonymous actor and the site target are not.
-	page, _ := svc.List(ctx, admin, domain.Filter{})
+	page, _ := svc.List(ctx, admin, app.FilterInput{})
 	e := page.Events[1] // users:deactivate by 7 on 1
 	if e.ActorUser == nil || e.ActorUser.Name != "山田 太郎" || e.TargetUser == nil || e.TargetUser.Email != "admin@example.com" {
 		t.Errorf("users = %+v, %+v", e.ActorUser, e.TargetUser)
@@ -170,7 +169,7 @@ func TestPages(t *testing.T) {
 		t.Fatal(err)
 	}
 	var sizes []int
-	f := domain.Filter{}
+	f := app.FilterInput{}
 	for {
 		page, err := svc.List(ctx, admin, f)
 		if err != nil {
@@ -197,7 +196,7 @@ func TestExportIsRecorded(t *testing.T) {
 	insert(t, pool, day, "user", "1", "sites:create", "sites/3", "success")
 
 	from := day.Add(-time.Hour)
-	events, err := svc.Export(ctx, admin, domain.Filter{From: &from, Action: "auth:"})
+	events, err := svc.Export(ctx, admin, app.FilterInput{From: &from, Action: "auth:"})
 	if err != nil || summary(events) != "auth:sign_in 12-01" {
 		t.Fatalf("Export = %s, %v", summary(events), err)
 	}
@@ -218,10 +217,10 @@ func TestExportIsLimited(t *testing.T) {
 		SELECT now(), 'system', 'users:lock', 'success' FROM generate_series(1, $1)`, app.ExportLimit+1); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Export(ctx, admin, domain.Filter{}); !errors.Is(err, app.ErrTooManyToExport) {
+	if _, err := svc.Export(ctx, admin, app.FilterInput{}); !errors.Is(err, app.ErrTooManyToExport) {
 		t.Errorf("err = %v", err)
 	}
-	if events, err := svc.Export(ctx, admin, domain.Filter{BeforeID: app.ExportLimit + 1}); err != nil || len(events) != app.ExportLimit {
+	if events, err := svc.Export(ctx, admin, app.FilterInput{BeforeID: app.ExportLimit + 1}); err != nil || len(events) != app.ExportLimit {
 		t.Errorf("at the limit: %d, %v", len(events), err)
 	}
 }
@@ -229,19 +228,19 @@ func TestExportIsLimited(t *testing.T) {
 func TestOnlyAdminsRead(t *testing.T) {
 	ctx := context.Background()
 	svc, _ := setup(t)
-	_, err := svc.List(ctx, notAdmin, domain.Filter{})
+	_, err := svc.List(ctx, notAdmin, app.FilterInput{})
 	if d := new(audit.Denial); !errors.As(err, &d) || !errors.Is(err, app.ErrNotAllowedList) || d.Action != "audit_events:list" {
 		t.Errorf("List: %v", err)
 	}
-	_, err = svc.Export(ctx, notAdmin, domain.Filter{})
+	_, err = svc.Export(ctx, notAdmin, app.FilterInput{})
 	if d := new(audit.Denial); !errors.As(err, &d) || !errors.Is(err, app.ErrNotAllowedExport) || d.Action != "audit_events:export" {
 		t.Errorf("Export: %v", err)
 	}
 	t1, t2 := day, day
-	if _, err := svc.List(ctx, admin, domain.Filter{From: &t1, To: &t2}); !errors.Is(err, app.ErrInvalidPeriod) {
+	if _, err := svc.List(ctx, admin, app.FilterInput{From: &t1, To: &t2}); !errors.Is(err, app.ErrInvalidPeriod) {
 		t.Errorf("List, empty period: %v", err)
 	}
-	if _, err := svc.Export(ctx, admin, domain.Filter{From: &t1, To: &t2}); !errors.Is(err, app.ErrInvalidPeriod) {
+	if _, err := svc.Export(ctx, admin, app.FilterInput{From: &t1, To: &t2}); !errors.Is(err, app.ErrInvalidPeriod) {
 		t.Errorf("Export, empty period: %v", err)
 	}
 }
@@ -255,7 +254,7 @@ func TestExportFailsWithoutItsRecord(t *testing.T) {
 		CREATE TRIGGER refuse BEFORE INSERT ON audit_events FOR EACH ROW EXECUTE FUNCTION refuse()`); err != nil {
 		t.Fatal(err)
 	}
-	if events, err := svc.Export(ctx, admin, domain.Filter{}); err == nil || events != nil {
+	if events, err := svc.Export(ctx, admin, app.FilterInput{}); err == nil || events != nil {
 		t.Errorf("events = %v, err = %v", events, err)
 	}
 }

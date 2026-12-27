@@ -206,22 +206,23 @@ const issuer = "https://auth.example"
 func (f *apisFixture) newApp(t *testing.T, name string) string {
 	t.Helper()
 	out, err := app.NewCreateAppUsecase(app.CreateAppDeps{AppRepository: f.apps}).
-		Run(context.Background(), app.CreateAppInput{Actor: apiOwner, App: domain.AppInput{Name: name}})
+		Run(context.Background(), app.CreateAppInput{Actor: apiOwner, Name: name})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return out.App.ID().String()
 }
 
-func (f *apisFixture) register(actor principal.Principal, appID string, in domain.APIInput) (*domain.API, error) {
+func (f *apisFixture) register(actor principal.Principal, appID string, in app.RegisterAPIInput) (*domain.API, error) {
 	u := app.NewRegisterAPIUsecase(app.RegisterAPIDeps{APIRepository: f.apis, AppRepository: f.apps, Now: func() time.Time { return f.now }})
-	out, err := u.Run(context.Background(), app.RegisterAPIInput{Actor: actor, AppID: appID, API: in})
+	in.Actor, in.AppID = actor, appID
+	out, err := u.Run(context.Background(), in)
 	return out.API, err
 }
 
-var ordersAPI = domain.APIInput{
+var ordersAPI = app.RegisterAPIInput{
 	Name: "注文", Description: "注文の API",
-	Scopes: []domain.ScopeInput{{Name: "orders:read", Description: "読む"}, {Name: "orders:write"}},
+	Scopes: []app.ScopeInput{{Name: "orders:read", Description: "読む"}, {Name: "orders:write"}},
 }
 
 func TestOwnersRegisterTheirAppsAPI(t *testing.T) {
@@ -253,7 +254,7 @@ func TestOwnersRegisterTheirAppsAPI(t *testing.T) {
 		t.Errorf("event = %+v", created)
 	}
 	// Administrators too, to restore apps left without an owner.
-	if _, err := f.register(apiAdmin, f.newApp(t, "在庫"), domain.APIInput{Name: "在庫"}); err != nil {
+	if _, err := f.register(apiAdmin, f.newApp(t, "在庫"), app.RegisterAPIInput{Name: "在庫"}); err != nil {
 		t.Errorf("admin: %v", err)
 	}
 }
@@ -272,20 +273,20 @@ func TestRegisterAPIRefusals(t *testing.T) {
 	var denial *audit.Denial
 	other := f.newApp(t, "在庫")
 	f.events.events = nil
-	if _, err := f.register(apiNotOwner, other, domain.APIInput{Name: "在庫"}); !errors.Is(err, app.ErrNotAllowedRegisterAPI) ||
+	if _, err := f.register(apiNotOwner, other, app.RegisterAPIInput{Name: "在庫"}); !errors.Is(err, app.ErrNotAllowedRegisterAPI) ||
 		!errors.As(err, &denial) || denial.Action != "apis:create" || denial.Target != nil || denial.Details["app_id"] != other {
 		t.Errorf("not an owner: %v", err)
 	}
 	var invalid *domain.ValidationError
-	if _, err := f.register(apiNotOwner, "app-unknown1", domain.APIInput{}); !errors.As(err, &invalid) {
+	if _, err := f.register(apiNotOwner, "app-unknown1", app.RegisterAPIInput{}); !errors.As(err, &invalid) {
 		t.Errorf("an input error comes before the rest: %v", err)
 	}
 	for _, unknown := range []string{"app-unknown1", "api-selfauth", ""} {
-		if _, err := f.register(apiOwner, unknown, domain.APIInput{Name: "a"}); !errors.Is(err, domain.ErrAppNotFound) {
+		if _, err := f.register(apiOwner, unknown, app.RegisterAPIInput{Name: "a"}); !errors.Is(err, domain.ErrAppNotFound) {
 			t.Errorf("%q: %v", unknown, err)
 		}
 	}
-	if _, err := f.register(apiOwner, appID, domain.APIInput{Name: "二つ目"}); !errors.Is(err, domain.ErrAppHasAPI) {
+	if _, err := f.register(apiOwner, appID, app.RegisterAPIInput{Name: "二つ目"}); !errors.Is(err, domain.ErrAppHasAPI) {
 		t.Errorf("a second API: %v", err)
 	}
 	if apis := f.list(t); len(apis) != 2 || len(f.events.events) != 0 {
@@ -293,11 +294,10 @@ func TestRegisterAPIRefusals(t *testing.T) {
 	}
 }
 
-func (f *apisFixture) change(actor principal.Principal, id string, version int64, identifier *string, change domain.APIChangeInput) (*domain.API, error) {
+func (f *apisFixture) change(actor principal.Principal, id string, version int64, identifier *string, change app.ChangeAPIInput) (*domain.API, error) {
 	u := app.NewChangeAPIUsecase(app.ChangeAPIDeps{APIRepository: f.apis, AppRepository: f.apps, IssuerURL: issuerURL, Now: func() time.Time { return f.now }})
-	out, err := u.Run(context.Background(), app.ChangeAPIInput{
-		Actor: actor, APIID: id, Version: version, Identifier: identifier, Change: change,
-	})
+	change.Actor, change.APIID, change.Version, change.Identifier = actor, id, version, identifier
+	out, err := u.Run(context.Background(), change)
 	return out.API, err
 }
 
@@ -313,8 +313,8 @@ func TestChangeAPI(t *testing.T) {
 	f.now = f.now.Add(time.Hour)
 
 	name, description := "受注", ""
-	scopes := []domain.ScopeInput{{Name: "orders:write", Description: "書く"}, {Name: "orders:cancel"}}
-	changed, err := f.change(apiOwner, id, 1, nil, domain.APIChangeInput{Name: &name, Description: &description, Scopes: &scopes})
+	scopes := []app.ScopeInput{{Name: "orders:write", Description: "書く"}, {Name: "orders:cancel"}}
+	changed, err := f.change(apiOwner, id, 1, nil, app.ChangeAPIInput{Name: &name, Description: &description, Scopes: &scopes})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -340,7 +340,7 @@ func TestChangeAPI(t *testing.T) {
 	}
 
 	// Sending back what was read changes nothing and records nothing.
-	if _, err := f.change(apiOwner, id, 2, &identifier, domain.APIChangeInput{Name: &name}); err != nil {
+	if _, err := f.change(apiOwner, id, 2, &identifier, app.ChangeAPIInput{Name: &name}); err != nil {
 		t.Fatal(err)
 	}
 	if stored, _ := f.get(id); stored.Version() != 2 || len(f.events.events) != 1 {
@@ -350,7 +350,7 @@ func TestChangeAPI(t *testing.T) {
 	// A description of a scope alone is a change; the audit record names no scope. Administrators
 	// change it too.
 	scopes[1].Description = "取り消す"
-	if _, err := f.change(apiAdmin, id, 2, nil, domain.APIChangeInput{Scopes: &scopes}); err != nil {
+	if _, err := f.change(apiAdmin, id, 2, nil, app.ChangeAPIInput{Scopes: &scopes}); err != nil {
 		t.Fatal(err)
 	}
 	if stored, _ := f.get(id); describe(stored) != id+" "+identifier+" v3 orders:write=書く,orders:cancel=取り消す" ||
@@ -371,7 +371,7 @@ func TestChangeAPIRefusals(t *testing.T) {
 	id := orders.ID().String()
 	f.events.events = nil
 	name, empty, other := "a", "", "https://other.example"
-	change := domain.APIChangeInput{Name: &name}
+	change := app.ChangeAPIInput{Name: &name}
 
 	var denial *audit.Denial
 	if _, err := f.change(apiNotOwner, id, 1, nil, change); !errors.Is(err, app.ErrNotAllowedChangeAPI) ||
@@ -379,7 +379,7 @@ func TestChangeAPIRefusals(t *testing.T) {
 		t.Errorf("not an owner: %v", err)
 	}
 	var invalid *domain.ValidationError
-	if _, err := f.change(apiNotOwner, id, 1, nil, domain.APIChangeInput{Name: &empty}); !errors.As(err, &invalid) {
+	if _, err := f.change(apiNotOwner, id, 1, nil, app.ChangeAPIInput{Name: &empty}); !errors.As(err, &invalid) {
 		t.Errorf("an input error comes before the permission: %v", err)
 	}
 	for label, tc := range map[string]struct {

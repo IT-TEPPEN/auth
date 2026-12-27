@@ -70,6 +70,13 @@
 | `system_users:remove_manager` | システムユーザーの管理者を外す（ADR-013）。ユーザーを削除して、管理者から外したときも残す（actor はユーザーを削除した管理者） | 管理者かシステムユーザーの管理者 | | `account_id`（外したユーザー） |
 | `system_users:delete` | システムユーザーの削除（論理削除）。ユーザーを強制で削除して、一緒に削除したときも残す | 管理者かシステムユーザーの管理者（強制のときは、ユーザーを削除した管理者） | | `name` |
 
+## システムユーザーのトークン（`system_user_tokens:`）
+
+| 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
+| --- | --- | --- | --- | --- |
+| `system_user_tokens:issue` | アプリが、システムユーザーのトークンを取った（`POST /oauth2/token`。ADR-026 の 8）。`target` は `system_users/<sysuser-…>` | そのシステムユーザー | | `jti`・`client_id`（アプリ）・`sub`・`aud`・`scope` |
+| 同上（`denied`） | アプリの署名は正しいが、断った。アプリが承認されていないときと、署名を確かめられないときは、どのアプリか分からないので残さない（リクエストログに出る） | `anonymous`（アプリが挙げたシステムユーザーが、そのアプリのものとは限らないため） | `not_allowed` | `client_id`・`sub`・`aud`・`scope`（形が正しくないものは空）・`refused`（断ったところ。`sub`・`resource`・`scope`） |
+
 ## 署名の鍵（`signing_keys:`）
 
 | 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
@@ -94,11 +101,15 @@
 | `apps:update` | 名前・説明を変えた（何も変わらなければ残さない） | 管理者かアプリの持ち主 | `not_allowed` | `before`・`after`（変わった項目だけ。`name`・`description`） |
 | `apps:add_owner`・`apps:remove_owner` | 持ち主を足した・外した（変わったときだけ） | 管理者かアプリの持ち主 | `not_allowed` | `account_id`（足した・外した人） |
 | `apps:create_sso` | アプリの SSO の設定を作った（ADR-010 の 1.1） | 管理者かアプリの持ち主 | `not_allowed` | `client_type`・`redirect_uris`・`post_logout_redirect_uris` |
-| `apps:update_sso` | SSO の設定を変えた（何も変わらなければ残さない） | 管理者かアプリの持ち主 | `not_allowed` | `before`・`after`（変わった項目だけ。`client_type`・`redirect_uris`・`post_logout_redirect_uris`） |
-| `apps:approve` | 管理者がアプリを承認した（ADR-026 の 8）。アプリの申し込みの確認コードを入れて承認する。承認済みのアプリは鍵を入れ替える | 管理者 | `not_allowed` | `key_thumbprint`（承認した鍵の指紋。RFC 7638）・`from`（申し込みの送り元の IP）・`replaced_key_thumbprint`（入れ替える前の鍵。入れ替えたときだけ） |
+| `apps:update_sso` | SSO の設定を変えた（何も変わらなければ残さない） | 管理者かアプリの持ち主 | `not_allowed` | `before`・`after`（変わった項目だけ。`client_type`・`redirect_uris`・`post_logout_redirect_uris`）・`removed_client_secrets`（public に変えて消えた client_secret の ID。あったときだけ） |
+| `apps:issue_client_secret` | client_secret を発行した（値もハッシュも残さない） | 管理者かアプリの持ち主 | `not_allowed` | `client_secret_id`・`name`・`expires_at` |
+| `apps:enable_client_secret`・`apps:disable_client_secret` | client_secret を有効に戻した・無効にした（変わったときだけ） | 管理者かアプリの持ち主 | `not_allowed` | `client_secret_id`・`name` |
+| `apps:remove_client_secret` | client_secret を消した | 管理者かアプリの持ち主 | `not_allowed` | `client_secret_id`・`name` |
+| `apps:request_approval` | 持ち主が、アプリの承認を申し込んだ（ADR-026 の 8） | アプリの持ち主 | `not_allowed` | `key_thumbprint`（申し込んだ鍵の指紋。RFC 7638）・`from`（登録を始めたアプリの送り元の IP）・`repository_url` |
+| `apps:approve` | 管理者がアプリを承認した（ADR-026 の 8）。承認済みのアプリは鍵を入れ替える | 管理者 | `not_allowed` | `key_thumbprint`（承認した鍵の指紋。RFC 7638）・`from`（登録を始めたアプリの送り元の IP）・`repository_url`・`replaced_key_thumbprint`（入れ替える前の鍵。入れ替えたときだけ） |
 | `apps:reject_registration` | 管理者が、アプリの承認の申し込みを断った | 管理者 | `not_allowed` | `key_thumbprint`・`from` |
 | `apps:withdraw_approval` | 管理者がアプリの承認を外した。鍵も消す。`on_request_by_approved_app` で許した許可は、許可を変えずに止まる（許可ごとには残さない。ADR-026 の 8） | 管理者 | `not_allowed` | `key_thumbprint`（消した鍵） |
-| `apps:read_registration` | 管理者でない人が、承認の申し込みを読もうとした（断ったときだけ残す） | 本人 | `not_allowed` | |
+| `apps:read_registration` | 持ち主でも管理者でもない人が承認の申し込みを、管理者でない人がその一覧を読もうとした（断ったときだけ残す） | 本人 | `not_allowed` | |
 | `apps:read` | 持ち主でない人が、アプリか、その SSO の設定を見ようとした（断ったときだけ残す。見たことは残さない） | 本人 | `not_allowed` | |
 
 - アプリの操作では、権限がアプリの持ち主で決まるので、アプリがあるかを先に確かめる（ないアプリは、権限がなくても 404 で、記録しない）。
@@ -154,6 +165,7 @@
 
 権限がなく 403 で断った操作は、上の操作の名前で、`result` を `denied`、`reason` を `not_allowed` にして残す。
 
+- 例外は `system_user_tokens:issue`。答えは 400（RFC 6749 の 5.2）で、ユースケースが自分で記録する。
 - 記録するのは、エラーを HTTP に変換する共通の処理（`platform/httpx` の `WriteError`）。ユースケースは、権限がないエラーを `audit.Deny` で包んで返すだけで、自分では記録しない。
 - `target` は、断った時点で分かっているもの（リクエストの ID）。まだない対象（作成）は空。システムユーザーの作成では、`details` に `app_id` を入れる。組織への割り当てでは、`details` に `organization_id` を入れる。グループのメンバー・管理者の出し入れと、アプリの持ち主の出し入れでは、`details` に `account_id` を、グループのシステムユーザーの出し入れでは `system_user_id` を入れる。API の作成では、`details` に `app_id` を入れる。
 - 断った時点で、対象があるかどうかは確かめていない（存在しない ID でも、権限がなければ断って残す）。
@@ -162,8 +174,9 @@
 | 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
 | --- | --- | --- | --- | --- |
 | `sessions:list_all` | 全員のセッションの一覧を、管理者でない人が見ようとした（断ったときだけ残す。見たことは残さない） | 本人 | `not_allowed` | |
+| `users:read`・`organizations:read`・`sites:read` | アクセストークンのスコープが足りない（`/api/users`・`/api/organizations`・`/api/sites` の GET） | そのシステムユーザー | `not_allowed` | `scope`（トークンのスコープ） |
 
-- 権限ではない 403 は残さない：認証がない（`Not authenticated`）、ユーザー情報がまだ登録されていない（他アプリ用のトークン）。前者は、Bearer を受け付けるとき（roadmap の A5）に、認証なしの呼び出しとして残す。
+- 権限ではない 403 は残さない：認証がない（`Not authenticated`）、ユーザー情報がまだ登録されていない（他アプリ用のトークン）。認証なしの呼び出しは、監査ログでなくリクエストのログの `credentials` で見る（ADR-012）。
 - 新しく権限で断るエラーは、名前を `ErrNotAllowed…` で始め、ユースケースで `audit.Deny` を使う。守っていないとテスト（`internal/archtest` の `TestRefusalsAreRecorded`）が落ちる。
 
 ## 記録しないもの

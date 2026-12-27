@@ -20,8 +20,9 @@ type CreateAppDeps struct {
 }
 
 type CreateAppInput struct {
-	Actor principal.Principal
-	App   domain.AppInput
+	Actor       principal.Principal
+	Name        string
+	Description string
 }
 
 type CreateAppOutput struct {
@@ -37,7 +38,7 @@ func NewCreateAppUsecase(deps CreateAppDeps) *CreateAppUsecase {
 
 func (u *CreateAppUsecase) Run(ctx context.Context, in CreateAppInput) (_ CreateAppOutput, err error) {
 	defer derrors.Wrap(&err, "client.CreateAppUsecase.Run")
-	values, err := domain.ValidateApp(in.App)
+	values, err := validateApp(in.Name, in.Description)
 	if err != nil {
 		return CreateAppOutput{}, err
 	}

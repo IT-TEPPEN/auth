@@ -34,7 +34,7 @@ func serve(t *testing.T, repository keyRings, path string) *httptest.ResponseRec
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
-	s := New(Usecases{GetStandardJWKSUsecase: app.NewGetStandardJWKSUsecase(app.GetStandardJWKSDeps{SigningKeyRepository: repository})}, issuer)
+	s := New(Usecases{GetStandardJWKSUsecase: app.NewGetStandardJWKSUsecase(app.GetStandardJWKSDeps{SigningKeyRepository: repository})}, issuer, false, "sign_in")
 	wellKnown := router.Group("/.well-known")
 	s.RegisterJWKS(wellKnown)
 	s.RegisterDiscovery(wellKnown)
@@ -103,7 +103,7 @@ func TestDiscovery(t *testing.T) {
 	for name, want := range map[string][]string{
 		// Only the code flow, and PKCE only with S256 (ADR-010 §2).
 		"response_types_supported":              {"code"},
-		"grant_types_supported":                 {"authorization_code", "refresh_token"},
+		"grant_types_supported":                 {"authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:jwt-bearer"},
 		"code_challenge_methods_supported":      {"S256"},
 		"subject_types_supported":               {"public"},
 		"id_token_signing_alg_values_supported": {"RS256"},

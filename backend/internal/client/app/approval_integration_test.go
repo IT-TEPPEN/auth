@@ -55,6 +55,25 @@ func (f *appsFixture) poll(appID, deviceCode, key string) error {
 		Run(context.Background(), app.PollRegistrationInput{ClientID: appID, DeviceCode: deviceCode, Assertion: appID + " " + key})
 }
 
+const repository = "https://git.example/expenses"
+
+func (f *appsFixture) requestApproval(actor principal.Principal, code string) error {
+	_, err := app.NewRequestApprovalUsecase(app.RequestApprovalDeps{AppRepository: f.apps, Now: f.clock}).
+		Run(context.Background(), app.RequestApprovalInput{Actor: actor, UserCode: code, RepositoryURL: repository})
+	return err
+}
+
+// approvalRequests are the user codes an administrator can decide on.
+func (f *appsFixture) approvalRequests(actor principal.Principal) (string, error) {
+	out, err := app.NewListApprovalRequestsUsecase(app.ListApprovalRequestsDeps{AppRepository: f.apps, Now: f.clock}).
+		Run(context.Background(), app.ListApprovalRequestsInput{Actor: actor})
+	codes := []string{}
+	for _, r := range out.Requests {
+		codes = append(codes, r.App.Name().String()+" "+r.Registration.UserCode.String())
+	}
+	return strings.Join(codes, ","), err
+}
+
 func (f *appsFixture) approveApp(actor principal.Principal, code string) (*domain.App, error) {
 	out, err := app.NewApproveAppUsecase(app.ApproveAppDeps{AppRepository: f.apps, Now: f.clock}).
 		Run(context.Background(), app.ApproveAppInput{Actor: actor, UserCode: code})
@@ -89,9 +108,9 @@ func (f *appsFixture) recordedApproval() string {
 	return strings.Join(out, ",")
 }
 
-// An app asks with a key, an administrator approves it by the code, and the app learns it by polling
-// with the same key (ADR-026 §8). Asking again replaces the key; withdrawing removes it.
-func TestAdministratorApprovesAnAppByTheCode(t *testing.T) {
+// An app starts with a key, an owner requests the approval by the code, an administrator approves it,
+// and the app learns it by polling with the same key (ADR-026 §8). Asking again replaces the key; withdrawing removes it.
+func TestAnAppIsApprovedByTheCode(t *testing.T) {
 	f := newApps(t)
 	owner := principaltest.User(21, false)
 	id := f.create(t, owner, "経費").ID().String()
@@ -123,12 +142,37 @@ func TestAdministratorApprovesAnAppByTheCode(t *testing.T) {
 		t.Errorf("another app: %v", err)
 	}
 
-	// Only administrators read and decide, by the code in any case and with or without the hyphen.
+	// Its owners and administrators read it, by the code in any case and with or without the hyphen.
 	lower := strings.ToLower(strings.ReplaceAll(code, "-", ""))
 	var denial *audit.Denial
-	if _, err := f.registration(owner, lower); !errors.Is(err, app.ErrNotAllowedApproveApp) ||
+	stranger := principaltest.User(22, false)
+	if _, err := f.registration(stranger, lower); !errors.Is(err, app.ErrNotAllowedReadRegistration) ||
 		!errors.As(err, &denial) || denial.Action != "apps:read_registration" || denial.Target.ID != id {
-		t.Errorf("owner reads: %v", err)
+		t.Errorf("stranger reads: %v", err)
+	}
+	if read, err := f.registration(owner, lower); err != nil || read.Status != domain.RegistrationStarted {
+		t.Errorf("owner reads: %+v %v", read, err)
+	}
+
+	// An administrator decides nothing until an owner requests it, and only an owner does.
+	if _, err := f.approveApp(approvalAdmin, code); !errors.Is(err, domain.ErrRegistrationNotRequested) {
+		t.Errorf("before the request: %v", err)
+	}
+	if got, err := f.approvalRequests(approvalAdmin); err != nil || got != "" {
+		t.Errorf("listed before the request: %q %v", got, err)
+	}
+	if err := f.requestApproval(approvalAdmin, code); !errors.Is(err, app.ErrNotAllowedRequestApproval) ||
+		!errors.As(err, &denial) || denial.Action != "apps:request_approval" || denial.Target.ID != id {
+		t.Errorf("administrator requests: %v", err)
+	}
+	if err := f.requestApproval(owner, lower); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.approvalRequests(approvalAdmin); err != nil || got != "経費 "+code {
+		t.Errorf("listed: %q %v", got, err)
+	}
+	if _, err := f.approvalRequests(owner); !errors.Is(err, app.ErrNotAllowedReadRegistration) {
+		t.Errorf("owner lists: %v", err)
 	}
 	if _, err := f.approveApp(owner, code); !errors.Is(err, app.ErrNotAllowedApproveApp) {
 		t.Errorf("owner approves: %v", err)
@@ -138,13 +182,14 @@ func TestAdministratorApprovesAnAppByTheCode(t *testing.T) {
 	}
 	read, err := f.registration(approvalAdmin, lower)
 	if err != nil || read.Status != domain.RegistrationRequested || read.Key != keyNamed("first") || read.From != "192.0.2.1" ||
-		!read.ExpiresAt.Equal(read.RequestedAt.Add(domain.RegistrationLifetime)) {
+		read.Repository.String() != repository || read.RequestedBy.Int64() != 21 || !read.ExpiresAt.Equal(read.RequestedAt.Add(domain.ApprovalRequestLifetime)) {
 		t.Fatalf("read = %+v %v", read, err)
 	}
 
 	f.now = f.now.Add(10 * time.Second)
 	approved, err := f.approveApp(approvalAdmin, code)
-	if err != nil || approved.Approval() == nil || approved.Approval().Key != keyNamed("first") || approved.Approval().ApprovedBy.Int64() != 1 {
+	if err != nil || approved.Approval() == nil || approved.Approval().Key != keyNamed("first") || approved.Approval().ApprovedBy.Int64() != 1 ||
+		approved.Approval().Repository.String() != repository {
 		t.Fatalf("approved = %+v %v", approved, err)
 	}
 	if _, err := f.approveApp(approvalAdmin, code); !errors.Is(err, domain.ErrRegistrationDecided) {
@@ -153,18 +198,17 @@ func TestAdministratorApprovesAnAppByTheCode(t *testing.T) {
 	if err := f.poll(id, asked.DeviceCode, "first"); err != nil {
 		t.Errorf("approved: %v", err)
 	}
-	if got, _ := f.get(owner, id); got.Approval() == nil || got.Approval().Key != keyNamed("first") {
+	if got, _ := f.get(owner, id); got.Approval() == nil || got.Approval().Key != keyNamed("first") || got.Approval().Repository.String() != repository {
 		t.Errorf("stored = %+v", got.Approval())
 	}
 
 	// A new key replaces the old one once approved; a rejected request leaves the approval as it is.
 	f.now = f.now.Add(time.Minute)
-	second, err := f.registerKey(id, "second")
+	third, err := f.registerKey(id, "third")
 	if err != nil {
 		t.Fatal(err)
 	}
-	third, err := f.registerKey(id, "third")
-	if err != nil {
+	if err := f.requestApproval(owner, third.UserCode.String()); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.rejectRegistration(approvalAdmin, third.UserCode.String()); err != nil {
@@ -172,6 +216,13 @@ func TestAdministratorApprovesAnAppByTheCode(t *testing.T) {
 	}
 	if err := f.poll(id, third.DeviceCode, "third"); !errors.Is(err, app.ErrRegistrationRejected) {
 		t.Errorf("rejected: %v", err)
+	}
+	second, err := f.registerKey(id, "second")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.requestApproval(owner, second.UserCode.String()); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := f.approveApp(approvalAdmin, second.UserCode.String()); err != nil {
 		t.Fatal(err)
@@ -185,7 +236,13 @@ func TestAdministratorApprovesAnAppByTheCode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.now = f.now.Add(domain.RegistrationLifetime)
+	if err := f.requestApproval(owner, late.UserCode.String()); err != nil {
+		t.Fatal(err)
+	}
+	f.now = f.now.Add(domain.ApprovalRequestLifetime)
+	if got, err := f.approvalRequests(approvalAdmin); err != nil || got != "" {
+		t.Errorf("late list: %q %v", got, err)
+	}
 	if _, err := f.approveApp(approvalAdmin, late.UserCode.String()); !errors.Is(err, domain.ErrRegistrationExpired) {
 		t.Errorf("late approve: %v", err)
 	}
@@ -206,16 +263,20 @@ func TestAdministratorApprovesAnAppByTheCode(t *testing.T) {
 		t.Errorf("withdrawn = %+v", got.Approval())
 	}
 
-	want := "apps:approve success thumbprint-first 192.0.2.1 <nil>," +
+	want := "apps:request_approval success thumbprint-first 192.0.2.1 <nil>," +
+		"apps:approve success thumbprint-first 192.0.2.1 <nil>," +
+		"apps:request_approval success thumbprint-third 192.0.2.1 <nil>," +
 		"apps:reject_registration success thumbprint-third 192.0.2.1 <nil>," +
+		"apps:request_approval success thumbprint-second 192.0.2.1 <nil>," +
 		"apps:approve success thumbprint-second 192.0.2.1 thumbprint-first," +
+		"apps:request_approval success thumbprint-late 192.0.2.1 <nil>," +
 		"apps:withdraw_approval success thumbprint-second <nil> <nil>"
 	if got := f.recordedApproval(); got != want {
 		t.Errorf("audit = %s\nwant %s", got, want)
 	}
 }
 
-// An app has at most domain.MaxWaitingRegistrations requests waiting; expired ones make room.
+// An app has at most domain.MaxWaitingRegistrations registrations waiting for an owner; expired ones make room.
 func TestWaitingRegistrationsAreBounded(t *testing.T) {
 	f := newApps(t)
 	id := f.create(t, principaltest.User(21, false), "経費").ID().String()

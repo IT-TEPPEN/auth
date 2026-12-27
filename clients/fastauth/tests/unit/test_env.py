@@ -43,3 +43,15 @@ def test_auth_app_is_taken_from_jwks_endpoint(reload_env):
 def test_missing_setting_fails_on_import(reload_env, missing):
     with pytest.raises(Exception, match=missing):
         reload_env(**{missing: None})
+
+
+def test_the_app_registration_is_optional(reload_env):
+    env = reload_env(AUTH_ISSUER_URL=None, AUTH_APP_ID=None)
+
+    assert (env.AUTH_ISSUER_URL, env.AUTH_APP_ID) == (None, None)
+
+
+@pytest.mark.parametrize("missing", ["AUTH_ISSUER_URL", "AUTH_APP_ID"])
+def test_half_of_the_app_registration_fails_on_import(reload_env, missing):
+    with pytest.raises(Exception, match=missing):
+        reload_env(**{missing: None})

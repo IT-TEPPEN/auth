@@ -13,11 +13,38 @@ var (
 	ErrAccessTokenExpired     = errors.New("アクセストークンの期限が切れています")
 	ErrInvalidRefreshToken    = errors.New("リフレッシュトークンが正しくありません")
 	ErrRefreshSessionNotFound = domain.ErrRefreshSessionNotFound
+	// ErrSignInEnded: with OIDC_ENABLED, the sign-in cookie is missing, or its sign-in has ended or
+	// expired (ADR-027 §2·3). The user enters the password again.
+	ErrSignInEnded = errors.New("サインインし直してください")
 	// ErrNotInitialized: tokens for other applications need a registered profile.
-	ErrNotInitialized    = errors.New("ユーザー情報が登録されていません")
-	ErrNotAllowedListAll = errors.New("すべてのリフレッシュセッションを見る権限がありません")
+	ErrNotInitialized = errors.New("ユーザー情報が登録されていません")
+	// ErrInvalidAssertion: no approved app signed the assertion with its key.
+	ErrInvalidAssertion = errors.New("assertion を確かめられません")
+	// ErrSystemUserNotUsable: it is not the app's, or it is deactivated or deleted.
+	ErrSystemUserNotUsable = errors.New("このシステムユーザーのトークンは取れません")
+	ErrUnknownResource     = errors.New("resource の API がありません")
+	// ErrScopeNotAssigned: the system user does not have the scope, or the app may not use it now.
+	ErrScopeNotAssigned = errors.New("システムユーザーが使えないスコープです")
+	// ErrNotStandardFormat: nothing about the token is checked, so the caller can treat it as before.
+	ErrNotStandardFormat = errors.New("標準形式のアクセストークンではありません")
+	// ErrNotAllowedOperation: the access token lacks the operation's scope.
+	ErrNotAllowedOperation = errors.New("アクセストークンにスコープがありません")
+	ErrNotAllowedListAll   = errors.New("すべてのリフレッシュセッションを見る権限がありません")
 	// ErrNotAllowedListSigningKeys: the signing keys are listed to administrators only.
 	ErrNotAllowedListSigningKeys   = errors.New("署名の鍵の一覧を見る権限がありません")
 	ErrNotAllowedRevokeSigningKey  = errors.New("署名の鍵を失効させる権限がありません")
 	ErrNotAllowedRotateSigningKeys = errors.New("署名の鍵を入れ替える権限がありません")
+
+	// ErrUnknownClient: no app has the client_id, or it has no SSO settings. The user is not sent back
+	// to the redirect_uri, which nothing vouches for.
+	ErrUnknownClient = errors.New("client_id のアプリは SSO を使えません")
+	// ErrRedirectURINotRegistered: the app did not register the redirect_uri (compared exactly).
+	ErrRedirectURINotRegistered = errors.New("redirect_uri はアプリに登録されていません")
+	// ErrConsentRequired: the app is not approved, and the consent screen is not built yet (B3-3).
+	ErrConsentRequired = errors.New("管理者が承認していないアプリには、まだサインインできません")
+	// ErrLoginRequired: prompt=none, and the user would have to sign in.
+	ErrLoginRequired = errors.New("サインインしていません")
+	// ErrInvalidPrompt: prompt=none goes alone (OIDC Core §3.1.2.1).
+	ErrInvalidPrompt                = errors.New("prompt=none は、ほかの値と一緒に使えません")
+	ErrAuthorizationRequestNotFound = domain.ErrAuthorizationRequestNotFound
 )

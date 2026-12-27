@@ -1,4 +1,4 @@
-// Package assertion checks the JWTs an app signs to prove itself (client_assertion, RFC 7523).
+// Package assertion checks the JWTs an app signs, to prove itself or to ask for a token (RFC 7523).
 package assertion
 
 import (
@@ -36,13 +36,17 @@ const (
 var algorithms = map[string]string{"RS256": "RSA", "ES256": "EC", "EdDSA": "OKP"}
 
 // JWTClientAssertions accepts assertions addressed to the auth app: to ISSUER_URL, or to the
-// endpoint the app called.
+// endpoint the app called. One addressed to the token endpoint asks for a token only.
 type JWTClientAssertions struct {
-	audiences []string
-	now       func() time.Time
+	approvalAudiences []string
+	tokenAudiences    []string
+	now               func() time.Time
 }
 
-var _ clientapp.ClientAssertionPort = (*JWTClientAssertions)(nil)
+var (
+	_ clientapp.ClientAssertionPort = (*JWTClientAssertions)(nil)
+	_ clientapp.TokenAssertionPort  = (*JWTClientAssertions)(nil)
+)
 
 // now defaults to time.Now; tests replace it.
 func NewJWTClientAssertions(issuer domain.IssuerURL, now func() time.Time) *JWTClientAssertions {
@@ -51,15 +55,16 @@ func NewJWTClientAssertions(issuer domain.IssuerURL, now func() time.Time) *JWTC
 	}
 	base := issuer.String()
 	return &JWTClientAssertions{
-		audiences: []string{base, base + "/oauth2/device_authorization", base + "/oauth2/device_authorization/status"},
-		now:       now,
+		approvalAudiences: []string{base, base + "/oauth2/device_authorization", base + "/oauth2/device_authorization/status"},
+		tokenAudiences:    []string{base, base + "/oauth2/token"},
+		now:               now,
 	}
 }
 
 func (a *JWTClientAssertions) KeyOf(_ context.Context, assertion string, app domain.AppID) (_ domain.PublicKey, err error) {
 	defer derrors.Wrap(&err, "client.JWTClientAssertions.KeyOf")
 	var key domain.PublicKey
-	err = a.check(assertion, app, func(token *jwt.Token) (crypto.PublicKey, error) {
+	_, err = a.check(assertion, app, a.approvalAudiences, func(token *jwt.Token) (crypto.PublicKey, error) {
 		raw, err := json.Marshal(token.Header["jwk"])
 		if err != nil || token.Header["jwk"] == nil {
 			return nil, errors.New("no jwk in the header")
@@ -70,7 +75,7 @@ func (a *JWTClientAssertions) KeyOf(_ context.Context, assertion string, app dom
 		}
 		key, err = domain.NewPublicKey(string(canonical), thumbprint(canonical))
 		return public, err
-	})
+	}, jwt.WithSubject(app.String()))
 	if err != nil {
 		return domain.PublicKey{}, err
 	}
@@ -79,22 +84,46 @@ func (a *JWTClientAssertions) KeyOf(_ context.Context, assertion string, app dom
 
 func (a *JWTClientAssertions) Check(_ context.Context, assertion string, app domain.AppID, key domain.PublicKey) (err error) {
 	defer derrors.Wrap(&err, "client.JWTClientAssertions.Check")
-	return a.check(assertion, app, func(*jwt.Token) (crypto.PublicKey, error) {
-		public, _, err := readJWK([]byte(key.JWK()))
-		return public, err
-	})
+	_, err = a.check(assertion, app, a.approvalAudiences, registered(key), jwt.WithSubject(app.String()))
+	return err
 }
 
-func (a *JWTClientAssertions) check(assertion string, app domain.AppID, keyOf func(*jwt.Token) (crypto.PublicKey, error)) error {
-	parser := jwt.NewParser(
+func (a *JWTClientAssertions) UncheckedAppOf(_ context.Context, assertion string) (_ domain.AppID, err error) {
+	defer derrors.Wrap(&err, "client.JWTClientAssertions.UncheckedAppOf")
+	claims := jwt.RegisteredClaims{}
+	if _, _, err := jwt.NewParser().ParseUnverified(assertion, &claims); err != nil {
+		return domain.AppID{}, fmt.Errorf("%w: %v", clientapp.ErrInvalidClientAssertion, err)
+	}
+	app, err := domain.NewAppID(claims.Issuer)
+	if err != nil {
+		return domain.AppID{}, fmt.Errorf("%w: iss: %v", clientapp.ErrInvalidClientAssertion, err)
+	}
+	return app, nil
+}
+
+func (a *JWTClientAssertions) SubjectOf(_ context.Context, assertion string, app domain.AppID, key domain.PublicKey) (_ string, err error) {
+	defer derrors.Wrap(&err, "client.JWTClientAssertions.SubjectOf")
+	claims, err := a.check(assertion, app, a.tokenAudiences, registered(key))
+	return claims.Subject, err
+}
+
+func registered(key domain.PublicKey) func(*jwt.Token) (crypto.PublicKey, error) {
+	return func(*jwt.Token) (crypto.PublicKey, error) {
+		public, _, err := readJWK([]byte(key.JWK()))
+		return public, err
+	}
+}
+
+func (a *JWTClientAssertions) check(assertion string, app domain.AppID, audiences []string,
+	keyOf func(*jwt.Token) (crypto.PublicKey, error), more ...jwt.ParserOption) (jwt.RegisteredClaims, error) {
+	parser := jwt.NewParser(append(more,
 		jwt.WithValidMethods(slices.Collect(maps.Keys(algorithms))),
 		jwt.WithIssuer(app.String()),
-		jwt.WithSubject(app.String()),
 		jwt.WithExpirationRequired(),
 		jwt.WithIssuedAt(),
 		jwt.WithLeeway(leeway),
 		jwt.WithTimeFunc(a.now),
-	)
+	)...)
 	claims := jwt.RegisteredClaims{}
 	_, err := parser.ParseWithClaims(assertion, &claims, func(token *jwt.Token) (any, error) {
 		public, err := keyOf(token)
@@ -108,13 +137,13 @@ func (a *JWTClientAssertions) check(assertion string, app domain.AppID, keyOf fu
 	})
 	switch {
 	case err != nil:
-		return fmt.Errorf("%w: %v", clientapp.ErrInvalidClientAssertion, err)
+		return jwt.RegisteredClaims{}, fmt.Errorf("%w: %v", clientapp.ErrInvalidClientAssertion, err)
 	case claims.ExpiresAt.Sub(a.now()) > maxLifetime+leeway:
-		return fmt.Errorf("%w: expires too late", clientapp.ErrInvalidClientAssertion)
-	case !slices.ContainsFunc(claims.Audience, func(aud string) bool { return slices.Contains(a.audiences, aud) }):
-		return fmt.Errorf("%w: not addressed to the auth app", clientapp.ErrInvalidClientAssertion)
+		return jwt.RegisteredClaims{}, fmt.Errorf("%w: expires too late", clientapp.ErrInvalidClientAssertion)
+	case !slices.ContainsFunc(claims.Audience, func(aud string) bool { return slices.Contains(audiences, aud) }):
+		return jwt.RegisteredClaims{}, fmt.Errorf("%w: not addressed to the auth app", clientapp.ErrInvalidClientAssertion)
 	}
-	return nil
+	return claims, nil
 }
 
 func keyType(public crypto.PublicKey) string {

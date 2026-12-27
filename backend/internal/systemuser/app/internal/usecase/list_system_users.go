@@ -18,12 +18,13 @@ type ListSystemUsersDeps struct {
 	AppPort              port.AppPort
 }
 
-// ListSystemUsersInput is the filter. An app ID that is empty matches nothing.
+// ListSystemUsersInput is the filter. An app ID that is empty matches nothing. Active and Deleted
+// are true, false or all.
 type ListSystemUsersInput struct {
 	Actor   principal.Principal
 	AppID   *string
-	Active  domain.TriState
-	Deleted domain.TriState
+	Active  string
+	Deleted string
 }
 
 type ListSystemUsersOutput struct {
@@ -36,7 +37,15 @@ func NewListSystemUsersUsecase(deps ListSystemUsersDeps) *ListSystemUsersUsecase
 
 func (u *ListSystemUsersUsecase) Run(ctx context.Context, input ListSystemUsersInput) (_ ListSystemUsersOutput, err error) {
 	defer derrors.Wrap(&err, "systemuser.ListSystemUsersUsecase.Run")
-	filter := domain.Filter{Active: input.Active, Deleted: input.Deleted}
+	active, err := domain.ParseTriState(input.Active)
+	if err != nil {
+		return ListSystemUsersOutput{}, err
+	}
+	deleted, err := domain.ParseTriState(input.Deleted)
+	if err != nil {
+		return ListSystemUsersOutput{}, err
+	}
+	filter := domain.Filter{Active: active, Deleted: deleted}
 	if input.AppID != nil {
 		app, err := domain.NewAppID(*input.AppID)
 		if err != nil {

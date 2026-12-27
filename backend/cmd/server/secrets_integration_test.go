@@ -256,6 +256,7 @@ func TestSecretsStayOutOfLogs(t *testing.T) {
 		t.Fatalf("no device_code: %s", body)
 	}
 	secrets.add(device.DeviceCode)
+	requestApproval(admin, device.UserCode)
 	admin.ok("POST", "/api/v3/app-registrations/"+device.UserCode+"/approve", nil, nil)
 	asked.Set("device_code", device.DeviceCode)
 	if status, _, body := anon.form("/oauth2/device_authorization/status", asked); status != http.StatusOK {
@@ -286,7 +287,7 @@ func TestSecretsStayOutOfLogs(t *testing.T) {
 		"users:verify_email failure code_mismatch", "users:verify_email success",
 		"users:change_password failure incorrect_password", "users:change_password success",
 		"users:request_password_reset success", "users:open_password_link success", "users:set_password success",
-		"apps:create success", "apps:approve success",
+		"apps:create success", "apps:request_approval success", "apps:approve success",
 		"auth:sign_out success",
 	}
 	if strings.Join(recorded, ",") != strings.Join(want, ",") {
