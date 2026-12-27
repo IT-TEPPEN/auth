@@ -17,7 +17,49 @@ type User struct {
 }
 
 // ProfileInput is a profile as sent by the user (missing values are nil).
-type ProfileInput = domain.ProfileInput
+type ProfileInput struct {
+	EmployeeNum *string
+	LastName    *string
+	FirstName   *string
+	PhsNumber   *string // optional
+}
+
+// validateProfile reports all invalid fields in one ValidationError, named after the request's fields.
+func validateProfile(in ProfileInput) (*domain.Profile, error) {
+	var v domain.Violations
+	required := func(field string, s *string) (string, bool) {
+		raw, err := domain.Required(s)
+		v.Add(field, err)
+		return raw, err == nil
+	}
+	var employeeNum domain.EmployeeNum
+	if raw, ok := required("employee_num", in.EmployeeNum); ok {
+		var err error
+		employeeNum, err = domain.NewEmployeeNum(raw)
+		v.Add("employee_num", err)
+	}
+	var lastName, firstName domain.PersonName
+	if raw, ok := required("last_name", in.LastName); ok {
+		var err error
+		lastName, err = domain.NewPersonName(raw)
+		v.Add("last_name", err)
+	}
+	if raw, ok := required("first_name", in.FirstName); ok {
+		var err error
+		firstName, err = domain.NewPersonName(raw)
+		v.Add("first_name", err)
+	}
+	var phsNumber *domain.PhsNumber
+	if in.PhsNumber != nil {
+		phs, err := domain.NewPhsNumber(*in.PhsNumber)
+		v.Add("phs_number", err)
+		phsNumber = &phs
+	}
+	if err := v.Err(); err != nil {
+		return nil, err
+	}
+	return domain.NewProfile(employeeNum, lastName, firstName, phsNumber), nil
+}
 
 // userID turns a user ID from the request into an account ID; an invalid one is ErrUserNotFound.
 func userID(id int64) (domain.ID, error) {
