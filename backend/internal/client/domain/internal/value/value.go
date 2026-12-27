@@ -110,6 +110,19 @@ func (u IssuerURL) APIIdentifier(id APIID) Identifier {
 	return Identifier{value: u.value + "/apis/" + id.String()}
 }
 
+// APIOf is the reverse of APIIdentifier; it reports false for a string that no API's identifier is.
+func (u IssuerURL) APIOf(identifier string) (APIID, bool) {
+	if identifier == u.APIIdentifier(SelfAPIID).value {
+		return SelfAPIID, true
+	}
+	rest, ok := strings.CutPrefix(identifier, u.value+"/apis/")
+	id, err := NewAPIID(rest)
+	if !ok || err != nil || u.APIIdentifier(id).value != identifier {
+		return APIID{}, false
+	}
+	return id, true
+}
+
 func (i Identifier) String() string { return i.value }
 
 func (i Identifier) IsZero() bool { return i.value == "" }

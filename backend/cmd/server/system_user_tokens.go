@@ -1,0 +1,79 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	clientapp "github.com/IT-TEPPEN/auth/internal/client/app"
+	sessionapp "github.com/IT-TEPPEN/auth/internal/session/app"
+	sessiondomain "github.com/IT-TEPPEN/auth/internal/session/domain"
+	systemuserapp "github.com/IT-TEPPEN/auth/internal/systemuser/app"
+	systemuserdomain "github.com/IT-TEPPEN/auth/internal/systemuser/domain"
+)
+
+// standardAccessTokenLifetime is ACCESS_TOKEN_LIMIT, cut to what a standard-format token may have.
+func standardAccessTokenLifetime(limit time.Duration) (sessiondomain.AccessTokenLifetime, error) {
+	return sessiondomain.NewAccessTokenLifetime(min(limit, sessiondomain.MaxAccessTokenLifetime))
+}
+
+// tokenAssertions implements session's TokenAssertionPort with the client use cases.
+type tokenAssertions struct {
+	checkTokenAssertionUsecase *clientapp.CheckTokenAssertionUsecase
+}
+
+func (a tokenAssertions) Check(ctx context.Context, assertion string) (sessionapp.TokenAssertion, error) {
+	output, err := a.checkTokenAssertionUsecase.Run(ctx, clientapp.CheckTokenAssertionInput{Assertion: assertion})
+	if errors.Is(err, clientapp.ErrInvalidClientAssertion) {
+		return sessionapp.TokenAssertion{}, fmt.Errorf("%w: %v", sessionapp.ErrInvalidAssertion, err)
+	}
+	if err != nil {
+		return sessionapp.TokenAssertion{}, err
+	}
+	client, err := sessiondomain.NewClientID(output.App.ID().String())
+	return sessionapp.TokenAssertion{App: client, Subject: output.Subject}, err
+}
+
+// apiIdentifiers implements session's APIPort with the client use cases.
+type apiIdentifiers struct {
+	findAPIUsecase *clientapp.FindAPIUsecase
+}
+
+func (r apiIdentifiers) IDOf(ctx context.Context, identifier string) (string, error) {
+	output, err := r.findAPIUsecase.Run(ctx, clientapp.FindAPIInput{Identifier: identifier})
+	if err != nil || output.API == nil {
+		return "", err
+	}
+	return output.API.ID().String(), nil
+}
+
+// tokenSystemUsers implements session's SystemUserPort with the systemuser use cases.
+type tokenSystemUsers struct {
+	findSystemUserUsecase      *systemuserapp.FindSystemUserUsecase
+	describeSystemUsersUsecase *systemuserapp.DescribeSystemUsersUsecase
+}
+
+func (r tokenSystemUsers) Find(ctx context.Context, id string) (*sessionapp.SystemUser, error) {
+	found, err := r.findSystemUserUsecase.Run(ctx, systemuserapp.FindSystemUserInput{SystemUserID: id})
+	if errors.Is(err, systemuserapp.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	systemUser := found.SystemUser
+	described, err := r.describeSystemUsersUsecase.Run(ctx, systemuserapp.DescribeSystemUsersInput{SystemUsers: []*systemuserdomain.SystemUser{systemUser}})
+	if err != nil {
+		return nil, err
+	}
+	scopes := map[string][]string{}
+	for _, scope := range described.Descriptions[systemUser.ID()].Scopes {
+		if scope.InEffect {
+			scopes[scope.APIID] = append(scopes[scope.APIID], scope.Scope)
+		}
+	}
+	return &sessionapp.SystemUser{
+		App: systemUser.App().String(), Active: systemUser.IsActive() && !systemUser.IsDeleted(), Scopes: scopes,
+	}, nil
+}

@@ -15,14 +15,14 @@ var by, _ = value.NewAccountID(7)
 
 func values(t *testing.T, expiresAt *time.Time) value.ItemValues {
 	t.Helper()
-	v, err := value.ValidateItem(value.ItemInput{
-		GroupID: "group-a", Kind: "generic", Name: "a", Usage: "mediated",
-		Secrets: map[string]string{"token": "x"}, ExpiresAt: expiresAt,
-	})
+	secrets, err := value.NewSecretFields(map[string]string{"token": "x"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return v
+	return value.ItemValues{
+		GroupID: value.RestoreGroupID("group-a"), Kind: value.ItemKindGeneric, Name: value.RestoreItemName("a"),
+		Usage: value.UsageMediated, Secrets: secrets, ExpiresAt: expiresAt,
+	}
 }
 
 func TestNewItemIsActiveWithItsFirstVersion(t *testing.T) {

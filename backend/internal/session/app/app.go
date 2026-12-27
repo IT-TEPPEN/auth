@@ -19,6 +19,12 @@ type (
 	SubjectReaderPort            = port.SubjectReaderPort
 	SessionRow                   = port.SessionRow
 	SessionListingPort           = port.SessionListingPort
+	AuditLogPort                 = port.AuditLogPort
+	TokenAssertionPort           = port.TokenAssertionPort
+	TokenAssertion               = port.TokenAssertion
+	APIPort                      = port.APIPort
+	SystemUserPort               = port.SystemUserPort
+	SystemUser                   = port.SystemUser
 )
 
 // Use cases of the tokens and refresh sessions
@@ -28,6 +34,11 @@ type (
 	Principal       = usecase.Principal
 	Tokens          = usecase.Tokens
 	SessionView     = usecase.SessionView
+
+	StartSignInUsecase = usecase.StartSignInUsecase
+	StartSignInDeps    = usecase.StartSignInDeps
+	StartSignInInput   = usecase.StartSignInInput
+	StartSignInOutput  = usecase.StartSignInOutput
 
 	IssueTokensUsecase = usecase.IssueTokensUsecase
 	IssueTokensDeps    = usecase.IssueTokensDeps
@@ -77,6 +88,10 @@ type (
 	RemoveMySessionInput   = usecase.RemoveMySessionInput
 )
 
+func NewStartSignInUsecase(deps StartSignInDeps) *StartSignInUsecase {
+	return usecase.NewStartSignInUsecase(deps)
+}
+
 func NewIssueTokensUsecase(deps IssueTokensDeps) *IssueTokensUsecase {
 	return usecase.NewIssueTokensUsecase(deps)
 }
@@ -115,6 +130,47 @@ func NewListApplicationSessionsUsecase(deps ListApplicationSessionsDeps) *ListAp
 
 func NewRemoveMySessionUsecase(deps RemoveMySessionDeps) *RemoveMySessionUsecase {
 	return usecase.NewRemoveMySessionUsecase(deps)
+}
+
+// Use cases of the standard-format tokens
+
+type (
+	IssueSystemUserTokenUsecase = usecase.IssueSystemUserTokenUsecase
+	IssueSystemUserTokenDeps    = usecase.IssueSystemUserTokenDeps
+	IssueSystemUserTokenInput   = usecase.IssueSystemUserTokenInput
+	IssueSystemUserTokenOutput  = usecase.IssueSystemUserTokenOutput
+)
+
+func NewIssueSystemUserTokenUsecase(deps IssueSystemUserTokenDeps) *IssueSystemUserTokenUsecase {
+	return usecase.NewIssueSystemUserTokenUsecase(deps)
+}
+
+// Use cases that let an access token call this app's API
+
+type (
+	Operation = usecase.Operation
+
+	AuthenticateSystemUserUsecase = usecase.AuthenticateSystemUserUsecase
+	AuthenticateSystemUserDeps    = usecase.AuthenticateSystemUserDeps
+	AuthenticateSystemUserInput   = usecase.AuthenticateSystemUserInput
+	AuthenticateSystemUserOutput  = usecase.AuthenticateSystemUserOutput
+
+	AuthorizeOperationUsecase = usecase.AuthorizeOperationUsecase
+	AuthorizeOperationInput   = usecase.AuthorizeOperationInput
+)
+
+var (
+	ReadUsers         = usecase.ReadUsers
+	ReadOrganizations = usecase.ReadOrganizations
+	ReadSites         = usecase.ReadSites
+)
+
+func NewAuthenticateSystemUserUsecase(deps AuthenticateSystemUserDeps) *AuthenticateSystemUserUsecase {
+	return usecase.NewAuthenticateSystemUserUsecase(deps)
+}
+
+func NewAuthorizeOperationUsecase() *AuthorizeOperationUsecase {
+	return usecase.NewAuthorizeOperationUsecase()
 }
 
 // Use cases of the signing keys: one type each (ADR-007).
@@ -171,8 +227,15 @@ var (
 	ErrAccessTokenExpired     = usecase.ErrAccessTokenExpired
 	ErrInvalidRefreshToken    = usecase.ErrInvalidRefreshToken
 	ErrRefreshSessionNotFound = usecase.ErrRefreshSessionNotFound
+	ErrSignInEnded            = usecase.ErrSignInEnded
 	ErrNotInitialized         = usecase.ErrNotInitialized
+	ErrInvalidAssertion       = usecase.ErrInvalidAssertion
+	ErrSystemUserNotUsable    = usecase.ErrSystemUserNotUsable
+	ErrUnknownResource        = usecase.ErrUnknownResource
+	ErrScopeNotAssigned       = usecase.ErrScopeNotAssigned
 	ErrNotAllowedListAll      = usecase.ErrNotAllowedListAll
+	ErrNotStandardFormat      = usecase.ErrNotStandardFormat
+	ErrNotAllowedOperation    = usecase.ErrNotAllowedOperation
 
 	ErrNotAllowedListSigningKeys   = usecase.ErrNotAllowedListSigningKeys
 	ErrNotAllowedRevokeSigningKey  = usecase.ErrNotAllowedRevokeSigningKey

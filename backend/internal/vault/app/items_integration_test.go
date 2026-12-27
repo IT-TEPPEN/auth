@@ -116,8 +116,8 @@ func newItems(t *testing.T, g groups) *itemsFixture {
 	return f
 }
 
-func input(group, name string) domain.ItemInput {
-	return domain.ItemInput{GroupID: group, Kind: "generic", Name: name, Usage: "system", Secrets: map[string]string{"token": "s3cret-value"}}
+func input(actor principal.Principal, group, name string) app.RegisterItemInput {
+	return app.RegisterItemInput{Actor: actor, GroupID: group, Kind: "generic", Name: name, Usage: "system", Secrets: map[string]string{"token": "s3cret-value"}}
 }
 
 func (f *itemsFixture) names(t *testing.T, actor principal.Principal, group string) string {
@@ -141,23 +141,23 @@ func TestMembersRegisterAndSeeTheirGroupsItems(t *testing.T) {
 	})
 	member, other, admin := principaltest.User(2, false), principaltest.User(3, false), principaltest.User(9, true)
 
-	a, err := f.register.Run(ctx, app.RegisterItemInput{Actor: member, Item: input("group-a", "a1")})
+	a, err := f.register.Run(ctx, input(member, "group-a", "a1"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.register.Run(ctx, app.RegisterItemInput{Actor: other, Item: input("group-b", "b1")}); err != nil {
+	if _, err := f.register.Run(ctx, input(other, "group-b", "b1")); err != nil {
 		t.Fatal(err)
 	}
 	// Administrators register in any group that exists.
-	if _, err := f.register.Run(ctx, app.RegisterItemInput{Actor: admin, Item: input("group-b", "b2")}); err != nil {
+	if _, err := f.register.Run(ctx, input(admin, "group-b", "b2")); err != nil {
 		t.Fatal(err)
 	}
 
 	var denial *audit.Denial
-	if _, err := f.register.Run(ctx, app.RegisterItemInput{Actor: other, Item: input("group-a", "x")}); !errors.Is(err, app.ErrNotAllowedRegisterItem) || !errors.As(err, &denial) || denial.Target.ID != "group-a" {
+	if _, err := f.register.Run(ctx, input(other, "group-a", "x")); !errors.Is(err, app.ErrNotAllowedRegisterItem) || !errors.As(err, &denial) || denial.Target.ID != "group-a" {
 		t.Errorf("outsider registers: %v", err)
 	}
-	if _, err := f.register.Run(ctx, app.RegisterItemInput{Actor: admin, Item: input("group-none", "x")}); !errors.Is(err, app.ErrGroupNotFound) {
+	if _, err := f.register.Run(ctx, input(admin, "group-none", "x")); !errors.Is(err, app.ErrGroupNotFound) {
 		t.Errorf("no group: %v", err)
 	}
 
@@ -200,7 +200,7 @@ func TestMembersReplaceAndManagersManageItems(t *testing.T) {
 	ctx := context.Background()
 	f := newItems(t, groups{"group-a": {1: app.Manager, 2: app.Member}, "group-b": {3: app.Manager}})
 	manager, member, other, admin := principaltest.User(1, false), principaltest.User(2, false), principaltest.User(3, false), principaltest.User(9, true)
-	out, err := f.register.Run(ctx, app.RegisterItemInput{Actor: member, Item: input("group-a", "a1")})
+	out, err := f.register.Run(ctx, input(member, "group-a", "a1"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -274,7 +274,7 @@ func TestItemsOfGroupsLeftWithoutAManagerAreSuspended(t *testing.T) {
 		actor       int64
 		group, name string
 	}{{1, "group-a", "a1"}, {1, "group-a", "a2"}, {2, "group-b", "b1"}, {3, "group-c", "c1"}} {
-		out, err := f.register.Run(ctx, app.RegisterItemInput{Actor: principaltest.User(tc.actor, false), Item: input(tc.group, tc.name)})
+		out, err := f.register.Run(ctx, input(principaltest.User(tc.actor, false), tc.group, tc.name))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -322,12 +322,12 @@ func TestManagersShareItemsWithOtherGroups(t *testing.T) {
 	})
 	ownerManager, ownerMember := principaltest.User(1, false), principaltest.User(2, false)
 	otherManager, otherMember, outsider := principaltest.User(3, false), principaltest.User(4, false), principaltest.User(5, false)
-	out, err := f.register.Run(ctx, app.RegisterItemInput{Actor: ownerMember, Item: input("group-a", "a1")})
+	out, err := f.register.Run(ctx, input(ownerMember, "group-a", "a1"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	id := out.Item.ID().String()
-	if _, err := f.register.Run(ctx, app.RegisterItemInput{Actor: otherManager, Item: input("group-b", "b1")}); err != nil {
+	if _, err := f.register.Run(ctx, input(otherManager, "group-b", "b1")); err != nil {
 		t.Fatal(err)
 	}
 

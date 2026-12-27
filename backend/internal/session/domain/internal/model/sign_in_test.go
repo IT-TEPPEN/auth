@@ -1,0 +1,78 @@
+package model
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/IT-TEPPEN/auth/internal/session/domain/internal/value"
+)
+
+func newSignIn(t *testing.T, now time.Time) *SignIn {
+	t.Helper()
+	account, _ := value.NewAccountID(7)
+	id, _ := value.NewSignInID("abc")
+	hash, _ := value.NewSignInKeyHash(strings.Repeat("0f", 32))
+	s, err := NewSignIn(id, account, hash, value.PasswordSignIn, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func TestSignInLifetime(t *testing.T) {
+	t0 := time.Date(2027, 1, 1, 9, 0, 0, 0, time.UTC)
+	idle := 7 * 24 * time.Hour
+	s := newSignIn(t, t0)
+	if s.AuthTime() != t0 || s.LastUsedAt() != t0 || s.Method() != value.PasswordSignIn || s.IsEnded() {
+		t.Fatalf("new = %+v", s)
+	}
+
+	// Each use keeps it for another idle period, up to 30 days after the password.
+	for day := 6; day <= 29; day += 6 {
+		at := t0.Add(time.Duration(day) * 24 * time.Hour)
+		if err := s.Use(at, idle); err != nil {
+			t.Fatalf("day %d: %v", day, err)
+		}
+		if s.LastUsedAt() != at || s.AuthTime() != t0 {
+			t.Fatalf("day %d: %+v", day, s)
+		}
+	}
+	if err := s.Use(t0.Add(MaxSignInLifetime), idle); !errors.Is(err, ErrSignInNotFound) {
+		t.Errorf("at 30 days: %v", err)
+	}
+
+	unused := newSignIn(t, t0)
+	if err := unused.Use(t0.Add(idle), idle); !errors.Is(err, ErrSignInNotFound) || unused.LastUsedAt() != t0 {
+		t.Errorf("idle: %v, last used %v", err, unused.LastUsedAt())
+	}
+	if !unused.IsValid(t0.Add(idle-time.Second), idle) {
+		t.Error("valid just before the idle limit")
+	}
+
+	ended := newSignIn(t, t0)
+	ended.End()
+	if err := ended.Use(t0.Add(time.Minute), idle); !errors.Is(err, ErrSignInNotFound) || !ended.IsEnded() {
+		t.Errorf("ended: %v", err)
+	}
+}
+
+func TestNewSignInRefusesMissingParts(t *testing.T) {
+	account, _ := value.NewAccountID(7)
+	id, _ := value.NewSignInID("abc")
+	hash, _ := value.NewSignInKeyHash(strings.Repeat("0f", 32))
+	now := time.Now()
+	for name, err := range map[string]error{
+		"id":      second(NewSignIn(value.SignInID{}, account, hash, value.PasswordSignIn, now)),
+		"account": second(NewSignIn(id, value.AccountID{}, hash, value.PasswordSignIn, now)),
+		"hash":    second(NewSignIn(id, account, value.SignInKeyHash{}, value.PasswordSignIn, now)),
+		"method":  second(NewSignIn(id, account, hash, value.SignInMethod{}, now)),
+	} {
+		if err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+func second(_ *SignIn, err error) error { return err }

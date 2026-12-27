@@ -24,3 +24,13 @@ type ClientAssertionPort interface {
 	// Check checks an assertion the app signed with key.
 	Check(ctx context.Context, assertion string, app domain.AppID, key domain.PublicKey) error
 }
+
+// TokenAssertionPort checks the JWTs an app signs to ask for a token (assertion, RFC 7523 §2.1); the
+// client infra implements it. Both return usecase.ErrInvalidClientAssertion for an assertion that
+// does not hold.
+type TokenAssertionPort interface {
+	// UncheckedAppOf reads which app an assertion says it is from, to find the key to check it with.
+	UncheckedAppOf(ctx context.Context, assertion string) (domain.AppID, error)
+	// SubjectOf checks an assertion the app signed with key, and returns whom it asks for (sub).
+	SubjectOf(ctx context.Context, assertion string, app domain.AppID, key domain.PublicKey) (string, error)
+}

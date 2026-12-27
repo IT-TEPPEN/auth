@@ -24,7 +24,9 @@ type ChangeGroupInput struct {
 	Actor   principal.Principal
 	GroupID string // from the path
 	Version int64  // the version the change is based on
-	Change  domain.GroupChangeInput
+	// nil keeps the field as it is.
+	Name        *string
+	Description *string
 }
 
 type ChangeGroupOutput struct {
@@ -40,7 +42,7 @@ func NewChangeGroupUsecase(deps ChangeGroupDeps) *ChangeGroupUsecase {
 
 func (u *ChangeGroupUsecase) Run(ctx context.Context, in ChangeGroupInput) (_ ChangeGroupOutput, err error) {
 	defer derrors.Wrap(&err, "group.ChangeGroupUsecase.Run")
-	change, err := domain.ValidateGroupChange(in.Change)
+	change, err := validateGroupChange(in.Name, in.Description)
 	if err != nil {
 		return ChangeGroupOutput{}, err
 	}

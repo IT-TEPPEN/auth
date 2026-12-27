@@ -101,6 +101,16 @@ func TestIssuerURLBuildsTheIdentifiers(t *testing.T) {
 		if got := issuer.APIIdentifier(tc.id); got.String() != tc.want {
 			t.Errorf("APIIdentifier(%s) = %q, want %q", tc.id, got, tc.want)
 		}
+		if id, ok := issuer.APIOf(tc.want); !ok || id != tc.id {
+			t.Errorf("APIOf(%q) = %s, %v", tc.want, id, ok)
+		}
+	}
+	issuer, _ := NewIssuerURL("https://auth.example", HTTPSOnly)
+	for _, s := range []string{"", "https://auth.example", "https://auth.example/apis/", "https://auth.example/apis/api-orders01/",
+		"https://other.example/apis/api-orders01", "api-orders01", "https://auth.example/apis/api-selfauth", "https://auth.example/api/"} {
+		if id, ok := issuer.APIOf(s); ok {
+			t.Errorf("APIOf(%q) = %s", s, id)
+		}
 	}
 }
 

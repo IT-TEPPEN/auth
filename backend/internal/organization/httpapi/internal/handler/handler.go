@@ -23,25 +23,31 @@ type Usecases struct {
 	RemoveOrganizationUsecase      *app.RemoveOrganizationUsecase
 }
 
+// Guards are the middlewares from the session context.
+type Guards struct {
+	RequireSignIn gin.HandlerFunc
+	// ReadOrganizations takes an access token in the Authorization header. A call without one passes
+	// unless API_AUTH_REQUIRED asks for a sign-in.
+	ReadOrganizations gin.HandlerFunc
+}
+
 type Handler struct {
-	usecases      Usecases
-	requireSignIn gin.HandlerFunc
+	usecases Usecases
+	guards   Guards
 }
 
-// requireSignIn is the session context's middleware.
-func NewHandler(usecases Usecases, requireSignIn gin.HandlerFunc) *Handler {
-	return &Handler{usecases: usecases, requireSignIn: requireSignIn}
+func NewHandler(usecases Usecases, guards Guards) *Handler {
+	return &Handler{usecases: usecases, guards: guards}
 }
 
-// Reading organizations needs no sign-in.
 func (h *Handler) Register(api *gin.RouterGroup) {
 	g := api.Group("/organizations")
-	g.GET("", h.list)
-	g.POST("", h.requireSignIn, h.add)
-	g.GET("/:id", h.detail)
-	g.DELETE("/:id", h.requireSignIn, h.remove)
-	g.GET("/:id/parents", h.parents)
-	g.GET("/:id/children", h.children)
+	g.GET("", h.guards.ReadOrganizations, h.list)
+	g.POST("", h.guards.RequireSignIn, h.add)
+	g.GET("/:id", h.guards.ReadOrganizations, h.detail)
+	g.DELETE("/:id", h.guards.RequireSignIn, h.remove)
+	g.GET("/:id/parents", h.guards.ReadOrganizations, h.parents)
+	g.GET("/:id/children", h.guards.ReadOrganizations, h.children)
 }
 
 func (h *Handler) list(c *gin.Context) {

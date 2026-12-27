@@ -59,13 +59,16 @@ func (t *StandardAccessTokens) Issue(ctx context.Context, tok domain.StandardAcc
 }
 
 // Verify checks the signature, typ, iss, that aud includes audience, and exp, then reads the
-// claims with the domain's rules. A rejected token is domain.ErrTokenExpired,
-// domain.ErrTokenAudience or domain.ErrTokenInvalid; ErrTokenInvalid wraps the reason for the
+// claims with the domain's rules. A rejected token is domain.ErrNotStandardToken,
+// domain.ErrTokenExpired, domain.ErrTokenAudience or domain.ErrTokenInvalid; ErrTokenInvalid wraps the reason for the
 // logs. A key that cannot be read is returned as its own error.
 func (t *StandardAccessTokens) Verify(ctx context.Context, raw string, audience domain.ResourceAudience) (_ domain.StandardAccessToken, err error) {
 	defer derrors.Wrap(&err, "session.StandardAccessTokens.Verify")
 	if raw == "" {
 		return domain.StandardAccessToken{}, domain.ErrTokenMissing
+	}
+	if !isStandardAccessToken(raw) {
+		return domain.StandardAccessToken{}, domain.ErrNotStandardToken
 	}
 	if audience.IsZero() {
 		// A standard access token is accepted only by the API it is for.
@@ -91,7 +94,6 @@ func (t *StandardAccessTokens) Verify(ctx context.Context, raw string, audience 
 }
 
 var (
-	errNotAccessToken    = errors.New("typ が at+jwt ではありません")
 	errNoKeyID           = errors.New("kid がありません")
 	errAlgorithmMismatch = errors.New("alg が鍵のアルゴリズムと違います")
 	errNoIssuedAt        = errors.New("iat がありません")
@@ -103,11 +105,8 @@ type keyReadError struct{ err error }
 
 func (e *keyReadError) Error() string { return e.err.Error() }
 
-// keyFor picks the public key that must have signed tok, after checking the header.
+// keyFor picks the public key that must have signed tok.
 func (t *StandardAccessTokens) keyFor(tok *jwt.Token) (crypto.PublicKey, error) {
-	if !isAccessTokenType(tok.Header["typ"]) {
-		return nil, invalid(errNotAccessToken)
-	}
 	kid, _ := tok.Header["kid"].(string)
 	if kid == "" {
 		return nil, invalid(errNoKeyID)
@@ -190,7 +189,7 @@ func readStandardAccessToken(c jwt.MapClaims, audience domain.ResourceAudience) 
 	rawClient, _ := c["client_id"].(string)
 	rawID, _ := c["jti"].(string)
 	client, errClient := domain.NewClientID(rawClient)
-	subject, errSubject := domain.ParseTokenSubject(sub, client)
+	subject, errSubject := domain.ParseTokenSubject(sub)
 	id, errID := domain.NewTokenID(rawID)
 	scopes, errScopes := readScopes(c)
 	lifetime, errLifetime := readLifetime(c)
@@ -236,7 +235,17 @@ func readScopes(c jwt.MapClaims) (domain.ScopeSet, error) {
 	return domain.ParseScopeSet(s)
 }
 
-func isAccessTokenType(v any) bool {
-	typ, _ := v.(string)
+// isStandardAccessToken reads only the header, which nothing has verified yet.
+func isStandardAccessToken(raw string) bool {
+	encoded, _, _ := strings.Cut(raw, ".")
+	decoded, err := base64.RawURLEncoding.DecodeString(encoded)
+	if err != nil {
+		return false
+	}
+	var header map[string]any
+	if err := json.Unmarshal(decoded, &header); err != nil {
+		return false
+	}
+	typ, _ := header["typ"].(string)
 	return strings.EqualFold(typ, typAccessToken) || strings.EqualFold(typ, "application/"+typAccessToken)
 }

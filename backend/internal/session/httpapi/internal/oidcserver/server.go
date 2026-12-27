@@ -32,7 +32,8 @@ const (
 const publicCache = "public, max-age=3600"
 
 type Usecases struct {
-	GetStandardJWKSUsecase *app.GetStandardJWKSUsecase
+	IssueSystemUserTokenUsecase *app.IssueSystemUserTokenUsecase
+	GetStandardJWKSUsecase      *app.GetStandardJWKSUsecase
 }
 
 // Server implements what is built so far; every other method answers as unimplemented and has no route.
@@ -49,7 +50,7 @@ type Server struct {
 func New(usecases Usecases, issuer string) *Server {
 	s := &Server{usecases: usecases, issuer: issuer}
 	// CORS stays with platform/httpx, the one place that answers it for every route.
-	s.routes = gin.WrapH(op.RegisterServer(s, op.Endpoints{JwksURI: op.NewEndpoint(JWKSPath)}, op.WithServerCORSOptions(nil)))
+	s.routes = gin.WrapH(op.RegisterServer(s, op.Endpoints{JwksURI: op.NewEndpoint(JWKSPath), Token: op.NewEndpoint(TokenPath)}, op.WithServerCORSOptions(nil)))
 	return s
 }
 
@@ -89,7 +90,7 @@ func (s *Server) Discovery(context.Context, *op.Request[struct{}]) (*op.Response
 		ScopesSupported:                   domain.SupportedScopes(),
 		ResponseTypesSupported:            []string{string(oidc.ResponseTypeCode)},
 		ResponseModesSupported:            []string{string(oidc.ResponseModeQuery)},
-		GrantTypesSupported:               []oidc.GrantType{oidc.GrantTypeCode, oidc.GrantTypeRefreshToken},
+		GrantTypesSupported:               []oidc.GrantType{oidc.GrantTypeCode, oidc.GrantTypeRefreshToken, oidc.GrantTypeBearer},
 		SubjectTypesSupported:             []string{"public"},
 		IDTokenSigningAlgValuesSupported:  []string{"RS256"},
 		TokenEndpointAuthMethodsSupported: []oidc.AuthMethod{oidc.AuthMethodBasic, oidc.AuthMethodPost, oidc.AuthMethodNone},
