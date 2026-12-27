@@ -38,7 +38,41 @@ def root(payload: PayloadV2 = Depends(decode_v2)):
 そのため、トークンの受け渡しのために、フロントエンド側のプログラムが必要。  
 これに関してもライブラリ化しているため、そちらを利用されたし。
 
+## アプリの承認
 
+認証アプリの API をアプリとして呼ぶには、認証アプリの管理者にアプリを承認してもらう（0.4.0 から。認証アプリは 1.4.0 の次の版から）。鍵を作ること・公開鍵を渡すこと・結果を受け取ることは、このライブラリがする。
+
+1. 認証アプリの画面でアプリを作り、アプリの ID を環境変数に設定する。
+
+   | 環境変数名 | 説明 | 例 |
+   | --- | --- | --- |
+   | AUTH_APP_ID | 認証アプリが払い出したアプリの ID | app-7Kq2mXw9 |
+   | AUTH_ISSUER_URL | 認証アプリの公開 URL（認証アプリの `ISSUER_URL` と同じ値） | https://auth.example.com |
+
+   両方を設定するか、どちらも設定しない（片方だけなら起動しない）。通信の宛先は、今までどおり `JWKS_ENDPOINT` のホスト。
+
+2. 承認の画面を足す。
+
+   ```py
+   from fastauth import auth_setup_router, file_key_store
+
+   app.include_router(auth_setup_router(key_store=file_key_store("/data/auth/app-key.json")))
+   ```
+
+3. アプリの持ち主が `/auth-setup` を開いて「承認を申し込む」を押し、移った先の認証アプリの画面で、リポジトリの URL を入れて申し込む。管理者が承認すると、鍵が使えるようになる。
+
+`/auth-setup` には、サインインは要らない。誰が申し込んだかは認証アプリが確かめ、登録されるのは、いつもこのアプリが作った鍵だけのため。
+
+### 鍵の置き場
+
+秘密の鍵を置く場所は、必ず指定する。**コンテナを作り直しても消えず、アプリのすべてのサーバーが同じものを読み書きする場所にする。** そうでないと、承認をやり直すことになる。ファイルのほか、DB などに読み書きする関数を渡せる。
+
+```py
+from fastauth import KeyStore, auth_setup_router
+
+# read は、まだなければ None を返す。write は、渡された文字列で丸ごと置き換える
+auth_setup_router(key_store=KeyStore(read=read_from_db, write=write_to_db))
+```
 
 ## 対応する Python と認証アプリの版
 
@@ -48,6 +82,10 @@ def root(payload: PayloadV2 = Depends(decode_v2)):
 | 0.2.x | 3.10 以上 | 1.x（`AuthClientV2` は 1.4.0 まで） |
 
 - 認証アプリの API の認証を必須にする（`API_AUTH_REQUIRED=true`。認証アプリの `docs/roadmap.md` の A6）と、`get_user`・`get_users`・`get_organization`・`get_organizations` は使えなくなる。それまでに、トークンを付けて呼ぶ版を出す。
+
+## 0.4.0 での変更点（未公開）
+
+- アプリの承認の画面（`auth_setup_router`）と、環境変数 `AUTH_APP_ID`・`AUTH_ISSUER_URL` を足した。設定しなければ、動きは変わらない
 
 ## 0.3.0 での変更点
 
