@@ -26,8 +26,8 @@ type Usecases struct {
 // Guards are the middlewares from the session context.
 type Guards struct {
 	RequireSignIn gin.HandlerFunc
-	// ReadOrganizations refuses an access token in the Authorization header that is not valid for it,
-	// and lets a call without one through.
+	// ReadOrganizations takes an access token in the Authorization header. A call without one passes
+	// unless API_AUTH_REQUIRED asks for a sign-in.
 	ReadOrganizations gin.HandlerFunc
 }
 
@@ -40,7 +40,6 @@ func NewHandler(usecases Usecases, guards Guards) *Handler {
 	return &Handler{usecases: usecases, guards: guards}
 }
 
-// Reading organizations needs no sign-in.
 func (h *Handler) Register(api *gin.RouterGroup) {
 	g := api.Group("/organizations")
 	g.GET("", h.guards.ReadOrganizations, h.list)

@@ -8,12 +8,14 @@ import (
 )
 
 func TestInputErrorsNameTheBound(t *testing.T) {
-	_, err := domain.ValidateItem(domain.ItemInput{
-		GroupID: "group-a", Kind: "generic", Name: strings.Repeat("a", 101), Usage: "system",
-		Tags:    []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"},
-		Secrets: map[string]string{"token": strings.Repeat("x", domain.SecretsMaxBytes+1)},
-	})
-	invalid, ok := err.(*domain.ValidationError)
+	var v domain.Violations
+	_, err := domain.NewItemName(strings.Repeat("a", 101))
+	v.Add("name", err)
+	_, err = domain.NewTags([]string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"})
+	v.AddAll(err)
+	_, err = domain.NewSecretFields(map[string]string{"token": strings.Repeat("x", domain.SecretsMaxBytes+1)})
+	v.AddAll(err)
+	invalid, ok := v.Err().(*domain.ValidationError)
 	if !ok {
 		t.Fatal(err)
 	}

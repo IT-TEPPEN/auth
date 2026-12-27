@@ -11,6 +11,7 @@
 - **Cookie**: サインイン時に発行される `access_token` と `refresh_token`（HttpOnly）
 - **Bearer**: `Authorization: Bearer <トークン>`
 - **なし**: 認証不要
+- **なし※**: 認証不要。`API_AUTH_REQUIRED=true` のときは Cookie
 - **スコープ**: 標準形式のアクセストークン（ADR-020）を `Authorization: Bearer <トークン>` で送る。受け付けるのは、認証アプリ自身の API（`<ISSUER_URL>/api`）を宛先にした、システムユーザーのトークンだけ
   - 標準形式のトークンを送ると、それだけで決まる。正しくなければ、認証不要の API でも 401 で断り、Cookie も見ない。スコープが足りなければ 403（`UTK402`）。どちらも `WWW-Authenticate` を付ける（RFC 6750）
   - 期限切れは 401（`UTK202`）。Cookie の期限切れは 400 のまま
@@ -45,8 +46,8 @@
 
 | メソッド | パス | 認証 | 内容 |
 | --- | --- | --- | --- |
-| GET | `/api/users` | なし・スコープ `users:read` | ユーザー一覧（`user_id` 複数指定、`email`、`only_before_assign`、`status`（`active`（既定）・`deactivated`・`deleted`）で絞り込み） |
-| GET | `/api/users/{id}` | なし・スコープ `users:read` | ユーザーの詳細。無効・削除したユーザーも返し、状態は `status`（`active`・`deactivated`・`deleted`） |
+| GET | `/api/users` | なし※・スコープ `users:read` | ユーザー一覧（`user_id` 複数指定、`email`、`only_before_assign`、`status`（`active`（既定）・`deactivated`・`deleted`）で絞り込み） |
+| GET | `/api/users/{id}` | なし※・スコープ `users:read` | ユーザーの詳細。無効・削除したユーザーも返し、状態は `status`（`active`・`deactivated`・`deleted`） |
 | POST | `/api/users` | Cookie | サインアップ後のユーザー情報（社員番号・氏名など）の登録 |
 | PATCH | `/api/users` | Cookie | 自分のユーザー情報の更新 |
 | PATCH | `/api/users/{id}/admin/{is_admin}` | Cookie（管理者） | 管理者権限の付与・解除 |
@@ -54,19 +55,19 @@
 | DELETE | `/api/users/{id}` | Cookie（管理者） | 削除（論理削除。ADR-013）。行と ID は残り、詳細は `status: "deleted"` で返す。メールアドレスと社員番号は空き、同じ人を新しい ID で作り直せる。戻せない。そのユーザーだけが管理する（ほかに有効な管理者のいない）システムユーザー（止まっているものも含む）やグループがあれば、無効化と同じく 409 で断る。`?force=1` で、それらのシステムユーザーも削除する。ほかのシステムユーザーからは、管理者として外す。すべてのグループから外す |
 
 ユーザーと組織の参照 API は、`teppen-fastauth`（[`clients/fastauth`](../../clients/fastauth/)）が認証なしで呼んでいる。
-認証を必須にするスイッチは、[roadmap](../roadmap.md) の A6 で足す。
+`API_AUTH_REQUIRED=true` にすると、認証なしの呼び出しを 401（`UTK102`）で断り、Cookie かスコープのあるトークンが要る。
 
 ### 組織（`/api/organizations`）
 
 | メソッド | パス | 認証 | 内容 |
 | --- | --- | --- | --- |
-| GET | `/api/organizations` | なし・スコープ `organizations:read` | 組織一覧 |
+| GET | `/api/organizations` | なし※・スコープ `organizations:read` | 組織一覧 |
 | POST | `/api/organizations` | Cookie（管理者） | 組織を追加 |
-| GET | `/api/organizations/{id}` | なし・スコープ `organizations:read` | 組織の詳細（所属ユーザーを含む） |
+| GET | `/api/organizations/{id}` | なし※・スコープ `organizations:read` | 組織の詳細（所属ユーザーを含む） |
 | DELETE | `/api/organizations/{id}` | Cookie（管理者） | 組織を削除（子組織があると不可） |
-| GET | `/api/organizations/{id}/parents` | なし・スコープ `organizations:read` | 最上位から自分自身までの組織 |
-| GET | `/api/organizations/{id}/children` | なし・スコープ `organizations:read` | 自分自身と配下のすべての組織 |
-| GET | `/api/organizations/{id}/members` | なし・スコープ `organizations:read` | 所属ユーザーの一覧 |
+| GET | `/api/organizations/{id}/parents` | なし※・スコープ `organizations:read` | 最上位から自分自身までの組織 |
+| GET | `/api/organizations/{id}/children` | なし※・スコープ `organizations:read` | 自分自身と配下のすべての組織 |
+| GET | `/api/organizations/{id}/members` | なし※・スコープ `organizations:read` | 所属ユーザーの一覧 |
 | POST | `/api/organizations/{id}/members` | Cookie（管理者） | ユーザーを所属させる |
 | DELETE | `/api/organizations/{id}/members/{user_id}` | Cookie（管理者） | 所属を解除 |
 
@@ -261,6 +262,7 @@ Go 版だけの設定:
 - `ALLOW_HTTP_URLS=true` で、本番でも `ISSUER_URL` と、そこから組み立てる API の識別子（ADR-026 の 6）に http の URL を許す（既定は https だけ）。http で動かしている社内のネットワーク向け。`ISSUER_URL` を http にすると、受け手が署名の公開鍵（JWKS）を http で取るので、途中で鍵をすり替えられないネットワークでだけ使う。OIDC のライブラリには、http の issuer を断るものがある。
 - `LOCAL_KMS_KEY` は、開発とテスト用の暗号の鍵（32 バイトを base64 で。例：`openssl rand -base64 32`）。署名の鍵や秘密を DB に暗号化して置くときに、KMS の代わりに使う（ADR-021 の 5）。鍵が暗号文と同じところに置かれるので、`APP_ENV=development` のときだけ使える。本番で設定すると起動しない。開発コンテナには設定してある。設定すると、`KMS_KEY_ID` と同じく署名の鍵を用意する。開発では、秘密の保管サービスの鍵（`SECRETS_KMS_KEY_ID` の代わり）にも使う。
 - `KMS_KEY_ID` は、本番で標準形式の署名の鍵（ADR-021）を暗号化するための AWS KMS の鍵（鍵の ID・ARN・エイリアス。例：`alias/auth`）。リージョンと資格情報は AWS の既定（ECS では `AWS_REGION` とタスクロール）を使う。タスクロールには、この鍵への `kms:GenerateDataKey` と `kms:Decrypt` だけを許す（ADR-021 の 5）。`LOCAL_KMS_KEY` と一緒には設定できない。設定すると、起動時と 1 分ごとに標準形式の署名の鍵を確かめ、足りなければ作る（ADR-021 の 3。最初の起動で 2 本）。KMS に届かないなどで用意できないときは、エラーのログを出して起動する（旧形式のトークンと画面は、この鍵を使わない）。設定しないと、システムユーザーのトークン（`POST /oauth2/token`）は取れず、`server_error`（500）を返す。秘密の保管サービス（ADR-016）は、これとは別の鍵（`SECRETS_KMS_KEY_ID`）を使う。
+- `API_AUTH_REQUIRED=true` で、認証なしで読めた API（ユーザーと組織の参照）を、認証なしなら断る（ADR-010 の 3）。既定は `false`。入れる前に、リクエストのログの `credentials` で、認証なしで呼ぶアプリがなくなったのを確かめる（探し方は [upgrade](../upgrade.md)）。
 - `SECRETS_ENABLED=true` で、秘密の保管サービスとグループ（ADR-016・022）を使えるようにする。既定は `false`。作っている途中なので、設定しない。
 - `SECRETS_KMS_KEY_ID` は、秘密の保管サービスの秘密を暗号化する AWS KMS の鍵（形は `KMS_KEY_ID` と同じ）。署名の鍵とは別の鍵にする（同じ値では起動しない）。秘密用の鍵だけを無効にすれば、サインインとトークンの発行を止めずに、秘密の取り出しだけを止められる（ADR-016 の 3）。`SECRETS_ENABLED=true` のときは必須（`APP_ENV=development` では、代わりに `LOCAL_KMS_KEY` でもよい）。`LOCAL_KMS_KEY` と一緒には設定できない。
 - `LOG_FORMAT` でログの形を選ぶ。`json`（既定）か `text`。それ以外の値では起動しない（ADR-012）。既定は 1.2.x までは `text` だった。テキストのログのままにしたい環境は `LOG_FORMAT=text` を指定する。

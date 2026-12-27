@@ -74,7 +74,7 @@ func (f *groupsFixture) clock() time.Time { return f.now }
 func (f *groupsFixture) create(t *testing.T, actor principal.Principal, name string) *domain.Group {
 	t.Helper()
 	out, err := app.NewCreateGroupUsecase(app.CreateGroupDeps{GroupRepository: f.groups, Now: f.clock}).
-		Run(context.Background(), app.CreateGroupInput{Actor: actor, Group: domain.GroupInput{Name: name}})
+		Run(context.Background(), app.CreateGroupInput{Actor: actor, Name: name})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func (f *groupsFixture) get(actor principal.Principal, id string) (*domain.Group
 
 func (f *groupsFixture) rename(actor principal.Principal, id string, version int64, name string) (*domain.Group, error) {
 	out, err := app.NewChangeGroupUsecase(app.ChangeGroupDeps{GroupRepository: f.groups, Now: f.clock}).
-		Run(context.Background(), app.ChangeGroupInput{Actor: actor, GroupID: id, Version: version, Change: domain.GroupChangeInput{Name: &name}})
+		Run(context.Background(), app.ChangeGroupInput{Actor: actor, GroupID: id, Version: version, Name: &name})
 	return out.Group, err
 }
 
@@ -228,7 +228,7 @@ func TestDeleteGroupKeepsItsID(t *testing.T) {
 	}
 
 	// The ID of a deleted group is not given to a new one.
-	values, _ := domain.ValidateGroup(domain.GroupInput{Name: "後から"})
+	values := domain.GroupValues{Name: domain.RestoreGroupName("後から")}
 	by, _ := domain.NewAccountID(7)
 	again, _ := domain.NewGroup(g.ID(), values, by, f.now)
 	if err := f.groups.Create(context.Background(), again); !errors.Is(err, domain.ErrDuplicateGroupID) {

@@ -327,11 +327,15 @@ func newRouter(cfg config.Config, s services) http.Handler {
 	sessionHandler := sessionhttp.NewHandler(s.sessionHTTPUsecases)
 	sessionHandler.Register(api)
 	bearerGuard := sessionhttp.NewBearerGuard(s.bearerGuardUsecases)
-	readOrganizations := bearerGuard.Allow(sessionapp.ReadOrganizations, sessionhttp.LetThrough)
+	withoutToken := sessionhttp.LetThrough
+	if cfg.APIAuthRequired {
+		withoutToken = sessionHandler.RequireSignIn()
+	}
+	readOrganizations := bearerGuard.Allow(sessionapp.ReadOrganizations, withoutToken)
 	accounthttp.NewHandler(s.accountHTTPUsecases, sessionHandler, accounthttp.Guards{
 		RequireSignIn:      sessionHandler.RequireSignIn(),
 		RequireAccessToken: sessionHandler.RequireAccessToken(),
-		ReadUsers:          bearerGuard.Allow(sessionapp.ReadUsers, sessionhttp.LetThrough),
+		ReadUsers:          bearerGuard.Allow(sessionapp.ReadUsers, withoutToken),
 		ReadOrganizations:  readOrganizations,
 	}).Register(api)
 	orghttp.NewHandler(s.organizationHTTPUsecases, orghttp.Guards{

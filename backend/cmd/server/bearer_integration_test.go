@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"os"
@@ -15,8 +16,17 @@ import (
 )
 
 // A system user calls the reading APIs with a token for the scope each needs; every way to call that
-// worked before still answers the same.
+// worked before still answers the same, unless API_AUTH_REQUIRED refuses those without authentication.
 func TestSystemUsersReadWithTheirTokens(t *testing.T) {
+	for _, required := range []bool{false, true} {
+		t.Run(fmt.Sprintf("API_AUTH_REQUIRED=%t", required), func(t *testing.T) {
+			t.Setenv("API_AUTH_REQUIRED", strconv.FormatBool(required))
+			testSystemUsersReadWithTheirTokens(t, required)
+		})
+	}
+}
+
+func testSystemUsersReadWithTheirTokens(t *testing.T, required bool) {
 	pool := signingKeysDB(t)
 	newClient := startServer(t, pool, testLocalKey)
 	issuer := os.Getenv("ISSUER_URL")
@@ -81,7 +91,7 @@ func TestSystemUsersReadWithTheirTokens(t *testing.T) {
 			t.Errorf("%s with a broken token and a cookie = %d %q", path, status, challenge)
 		}
 		without := http.StatusOK
-		if path == "/api/sites" {
+		if required || path == "/api/sites" {
 			without = http.StatusUnauthorized
 		}
 		if status, body := newClient().do("GET", path, nil, nil); status != without {
