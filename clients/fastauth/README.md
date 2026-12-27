@@ -54,9 +54,9 @@ def root(payload: PayloadV2 = Depends(decode_v2)):
 2. 承認の画面を足す。
 
    ```py
-   from fastauth import auth_setup_router
+   from fastauth import auth_setup_router, file_key_store
 
-   app.include_router(auth_setup_router())
+   app.include_router(auth_setup_router(key_store=file_key_store("/data/auth/app-key.json")))
    ```
 
 3. アプリの持ち主が `/auth-setup` を開いて「承認を申し込む」を押し、移った先の認証アプリの画面で、リポジトリの URL を入れて申し込む。管理者が承認すると、鍵が使えるようになる。
@@ -65,12 +65,10 @@ def root(payload: PayloadV2 = Depends(decode_v2)):
 
 ### 鍵の置き場
 
-秘密の鍵は、既定では、起動したディレクトリの `.fastauth/app-key.json` に置く。**コンテナを作り直すと消える場所や、サーバーごとに別の場所に置くと、承認をやり直すことになる。** 残る場所を選ぶか、DB などに読み書きする関数を渡す。
+秘密の鍵を置く場所は、必ず指定する。**コンテナを作り直しても消えず、アプリのすべてのサーバーが同じものを読み書きする場所にする。** そうでないと、承認をやり直すことになる。ファイルのほか、DB などに読み書きする関数を渡せる。
 
 ```py
-from fastauth import KeyStore, auth_setup_router, file_key_store
-
-auth_setup_router(key_store=file_key_store("/data/auth/app-key.json"))
+from fastauth import KeyStore, auth_setup_router
 
 # read は、まだなければ None を返す。write は、渡された文字列で丸ごと置き換える
 auth_setup_router(key_store=KeyStore(read=read_from_db, write=write_to_db))

@@ -207,4 +207,4 @@ def test_the_key_of_another_app_is_not_this_apps(client, stored):
 def test_needs_the_settings(monkeypatch):
     monkeypatch.setattr(fastauth.setup_page, "AUTH_APP_ID", None)
     with pytest.raises(Exception, match="AUTH_APP_ID"):
-        auth_setup_router()
+        auth_setup_router(key_store=KeyStore(read=lambda: None, write=lambda text: None))

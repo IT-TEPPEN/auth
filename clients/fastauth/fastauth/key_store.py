@@ -16,7 +16,7 @@ class KeyStore:
     write: Callable[[str], None]
 
 
-def file_key_store(path: Union[str, Path] = ".fastauth/app-key.json") -> KeyStore:
+def file_key_store(path: Union[str, Path]) -> KeyStore:
     file = Path(path)
 
     def read() -> Optional[str]:

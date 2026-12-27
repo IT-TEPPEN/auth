@@ -9,7 +9,7 @@ from .app_key import AppKey
 from .approval import AppApproval, ApprovalState
 from .env import AUTH_APP_ID, AUTH_ISSUER_URL
 from .exceptions import AuthenticationServerException, RefusedByAuthAppException
-from .key_store import KeyStore, file_key_store
+from .key_store import KeyStore
 
 _logger = logging.getLogger("fastauth")
 
@@ -22,7 +22,7 @@ _FAILURES = {
 _START = '<form method="post"><button{style}>{label}</button></form>'
 
 
-def auth_setup_router(key_store: Optional[KeyStore] = None) -> APIRouter:
+def auth_setup_router(key_store: KeyStore) -> APIRouter:
     """/auth-setup, where an owner of the app has its key approved by the auth app.
 
     It needs no sign-in: the auth app checks who requests the approval, and the key is always this
@@ -31,7 +31,7 @@ def auth_setup_router(key_store: Optional[KeyStore] = None) -> APIRouter:
     if AUTH_APP_ID is None or AUTH_ISSUER_URL is None:
         raise Exception("auth_setup_router には、環境変数 AUTH_ISSUER_URL と AUTH_APP_ID が必要です。")
     app_id, issuer_url = AUTH_APP_ID, AUTH_ISSUER_URL
-    approval = AppApproval(app_id, issuer_url, key_store or file_key_store())
+    approval = AppApproval(app_id, issuer_url, key_store)
     router = APIRouter(include_in_schema=False)
 
     def page(error: Optional[str] = None) -> HTMLResponse:
@@ -86,7 +86,7 @@ def _page(app_id: str, issuer_url: str, state: ApprovalState, error: Optional[st
 <p>管理者がこのアプリを承認しました。することはありません。</p>
 {_key("鍵の指紋", state.approved_key)}
 {_START.format(style=' class="secondary"', label="鍵を作り直す")}
-<p class="hint">承認を外されたときや、鍵がもれたときに使います。もう一度、承認が要ります。</p>"""
+<p class="hint">承認を外されたときに使います。もう一度、承認が要ります。鍵がもれたときは、先に認証アプリの管理者に承認を外してもらってください。外すまで、もれた鍵が使えます。</p>"""
     else:
         badge, body = ("gray", "承認前"), f"""
 <p>このアプリが認証アプリの API を呼ぶには、管理者の承認が要ります。押すと、このアプリの中で鍵を作り、公開鍵だけを認証アプリに送って、認証アプリの画面に移ります。</p>
