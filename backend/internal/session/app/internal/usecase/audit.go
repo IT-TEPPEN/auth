@@ -21,6 +21,11 @@ const (
 	actionRotateSigningKeys = "signing_keys:rotate"
 
 	actionIssueSystemUserToken = "system_user_tokens:issue"
+
+	// The operations open to an access token (operation.go) are recorded only when refused.
+	actionReadUsers         = "users:read"
+	actionReadOrganizations = "organizations:read"
+	actionReadSites         = "sites:read"
 )
 
 func signingKeyTarget(kid string) *audit.Target {

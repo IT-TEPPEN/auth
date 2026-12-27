@@ -136,6 +136,34 @@ func NewIssueSystemUserTokenUsecase(deps IssueSystemUserTokenDeps) *IssueSystemU
 	return usecase.NewIssueSystemUserTokenUsecase(deps)
 }
 
+// Use cases that let an access token call this app's API
+
+type (
+	Operation = usecase.Operation
+
+	AuthenticateSystemUserUsecase = usecase.AuthenticateSystemUserUsecase
+	AuthenticateSystemUserDeps    = usecase.AuthenticateSystemUserDeps
+	AuthenticateSystemUserInput   = usecase.AuthenticateSystemUserInput
+	AuthenticateSystemUserOutput  = usecase.AuthenticateSystemUserOutput
+
+	AuthorizeOperationUsecase = usecase.AuthorizeOperationUsecase
+	AuthorizeOperationInput   = usecase.AuthorizeOperationInput
+)
+
+var (
+	ReadUsers         = usecase.ReadUsers
+	ReadOrganizations = usecase.ReadOrganizations
+	ReadSites         = usecase.ReadSites
+)
+
+func NewAuthenticateSystemUserUsecase(deps AuthenticateSystemUserDeps) *AuthenticateSystemUserUsecase {
+	return usecase.NewAuthenticateSystemUserUsecase(deps)
+}
+
+func NewAuthorizeOperationUsecase() *AuthorizeOperationUsecase {
+	return usecase.NewAuthorizeOperationUsecase()
+}
+
 // Use cases of the signing keys: one type each (ADR-007).
 
 type (
@@ -196,6 +224,8 @@ var (
 	ErrUnknownResource        = usecase.ErrUnknownResource
 	ErrScopeNotAssigned       = usecase.ErrScopeNotAssigned
 	ErrNotAllowedListAll      = usecase.ErrNotAllowedListAll
+	ErrNotStandardFormat      = usecase.ErrNotStandardFormat
+	ErrNotAllowedOperation    = usecase.ErrNotAllowedOperation
 
 	ErrNotAllowedListSigningKeys   = usecase.ErrNotAllowedListSigningKeys
 	ErrNotAllowedRevokeSigningKey  = usecase.ErrNotAllowedRevokeSigningKey

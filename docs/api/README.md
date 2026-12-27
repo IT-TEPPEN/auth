@@ -11,6 +11,10 @@
 - **Cookie**: サインイン時に発行される `access_token` と `refresh_token`（HttpOnly）
 - **Bearer**: `Authorization: Bearer <トークン>`
 - **なし**: 認証不要
+- **スコープ**: 標準形式のアクセストークン（ADR-020）を `Authorization: Bearer <トークン>` で送る。受け付けるのは、認証アプリ自身の API（`<ISSUER_URL>/api`）を宛先にした、システムユーザーのトークンだけ
+  - 標準形式のトークンを送ると、それだけで決まる。正しくなければ、認証不要の API でも 401 で断り、Cookie も見ない。スコープが足りなければ 403（`UTK402`）。どちらも `WWW-Authenticate` を付ける（RFC 6750）
+  - 期限切れは 401（`UTK202`）。Cookie の期限切れは 400 のまま
+  - 標準形式でない Bearer は、送らなかったのと同じに扱う
 
 ### 共通
 
@@ -41,8 +45,8 @@
 
 | メソッド | パス | 認証 | 内容 |
 | --- | --- | --- | --- |
-| GET | `/api/users` | なし | ユーザー一覧（`user_id` 複数指定、`email`、`only_before_assign`、`status`（`active`（既定）・`deactivated`・`deleted`）で絞り込み） |
-| GET | `/api/users/{id}` | なし | ユーザーの詳細。無効・削除したユーザーも返し、状態は `status`（`active`・`deactivated`・`deleted`） |
+| GET | `/api/users` | なし・スコープ `users:read` | ユーザー一覧（`user_id` 複数指定、`email`、`only_before_assign`、`status`（`active`（既定）・`deactivated`・`deleted`）で絞り込み） |
+| GET | `/api/users/{id}` | なし・スコープ `users:read` | ユーザーの詳細。無効・削除したユーザーも返し、状態は `status`（`active`・`deactivated`・`deleted`） |
 | POST | `/api/users` | Cookie | サインアップ後のユーザー情報（社員番号・氏名など）の登録 |
 | PATCH | `/api/users` | Cookie | 自分のユーザー情報の更新 |
 | PATCH | `/api/users/{id}/admin/{is_admin}` | Cookie（管理者） | 管理者権限の付与・解除 |
@@ -50,19 +54,19 @@
 | DELETE | `/api/users/{id}` | Cookie（管理者） | 削除（論理削除。ADR-013）。行と ID は残り、詳細は `status: "deleted"` で返す。メールアドレスと社員番号は空き、同じ人を新しい ID で作り直せる。戻せない。そのユーザーだけが管理する（ほかに有効な管理者のいない）システムユーザー（止まっているものも含む）やグループがあれば、無効化と同じく 409 で断る。`?force=1` で、それらのシステムユーザーも削除する。ほかのシステムユーザーからは、管理者として外す。すべてのグループから外す |
 
 ユーザーと組織の参照 API は、`teppen-fastauth`（[`clients/fastauth`](../../clients/fastauth/)）が認証なしで呼んでいる。
-認証を必須にするかは保留中。
+認証を必須にするスイッチは、[roadmap](../roadmap.md) の A6 で足す。
 
 ### 組織（`/api/organizations`）
 
 | メソッド | パス | 認証 | 内容 |
 | --- | --- | --- | --- |
-| GET | `/api/organizations` | なし | 組織一覧 |
+| GET | `/api/organizations` | なし・スコープ `organizations:read` | 組織一覧 |
 | POST | `/api/organizations` | Cookie（管理者） | 組織を追加 |
-| GET | `/api/organizations/{id}` | なし | 組織の詳細（所属ユーザーを含む） |
+| GET | `/api/organizations/{id}` | なし・スコープ `organizations:read` | 組織の詳細（所属ユーザーを含む） |
 | DELETE | `/api/organizations/{id}` | Cookie（管理者） | 組織を削除（子組織があると不可） |
-| GET | `/api/organizations/{id}/parents` | なし | 最上位から自分自身までの組織 |
-| GET | `/api/organizations/{id}/children` | なし | 自分自身と配下のすべての組織 |
-| GET | `/api/organizations/{id}/members` | なし | 所属ユーザーの一覧 |
+| GET | `/api/organizations/{id}/parents` | なし・スコープ `organizations:read` | 最上位から自分自身までの組織 |
+| GET | `/api/organizations/{id}/children` | なし・スコープ `organizations:read` | 自分自身と配下のすべての組織 |
+| GET | `/api/organizations/{id}/members` | なし・スコープ `organizations:read` | 所属ユーザーの一覧 |
 | POST | `/api/organizations/{id}/members` | Cookie（管理者） | ユーザーを所属させる |
 | DELETE | `/api/organizations/{id}/members/{user_id}` | Cookie（管理者） | 所属を解除 |
 
@@ -70,7 +74,7 @@
 
 | メソッド | パス | 認証 | 内容 |
 | --- | --- | --- | --- |
-| GET | `/api/sites` | Cookie | 連携サイトの一覧 |
+| GET | `/api/sites` | Cookie・スコープ `sites:read` | 連携サイトの一覧 |
 | POST | `/api/sites` | Cookie（管理者） | 連携サイトを追加（URL は正規化して保存） |
 | DELETE | `/api/sites/{id}` | Cookie（管理者） | 連携サイトを削除 |
 | GET | `/api/ogp` | Cookie | 登録済みサイトの OGP を取得（未登録の URL は 400） |

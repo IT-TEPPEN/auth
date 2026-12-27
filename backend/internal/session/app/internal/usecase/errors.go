@@ -21,8 +21,12 @@ var (
 	ErrSystemUserNotUsable = errors.New("このシステムユーザーのトークンは取れません")
 	ErrUnknownResource     = errors.New("resource の API がありません")
 	// ErrScopeNotAssigned: the system user does not have the scope, or the app may not use it now.
-	ErrScopeNotAssigned  = errors.New("システムユーザーが使えないスコープです")
-	ErrNotAllowedListAll = errors.New("すべてのリフレッシュセッションを見る権限がありません")
+	ErrScopeNotAssigned = errors.New("システムユーザーが使えないスコープです")
+	// ErrNotStandardFormat: nothing about the token is checked, so the caller can treat it as before.
+	ErrNotStandardFormat = errors.New("標準形式のアクセストークンではありません")
+	// ErrNotAllowedOperation: the access token lacks the operation's scope.
+	ErrNotAllowedOperation = errors.New("アクセストークンにスコープがありません")
+	ErrNotAllowedListAll   = errors.New("すべてのリフレッシュセッションを見る権限がありません")
 	// ErrNotAllowedListSigningKeys: the signing keys are listed to administrators only.
 	ErrNotAllowedListSigningKeys   = errors.New("署名の鍵の一覧を見る権限がありません")
 	ErrNotAllowedRevokeSigningKey  = errors.New("署名の鍵を失効させる権限がありません")

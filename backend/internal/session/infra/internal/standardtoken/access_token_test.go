@@ -310,7 +310,7 @@ func TestStandardAccessTokenRejectionKeepsTheReason(t *testing.T) {
 	}{
 		"typ JWT": {func(t *testing.T, f *fixture) string {
 			return f.resign(t, f.issue(t), func(h map[string]any) { h["typ"] = "JWT" })
-		}, errNotAccessToken},
+		}, domain.ErrNotStandardToken},
 		"no kid": {func(t *testing.T, f *fixture) string {
 			return f.resign(t, f.issue(t), func(h map[string]any) { delete(h, "kid") })
 		}, errNoKeyID},
