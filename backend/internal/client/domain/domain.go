@@ -30,6 +30,7 @@ type (
 
 	AppID     = value.AppID
 	AppName   = value.AppName
+	AppURL    = value.AppURL
 	AppValues = value.AppValues
 	AppChange = value.AppChange
 
@@ -179,6 +180,8 @@ func NewAppID(s string) (AppID, error) { return value.NewAppID(s) }
 
 func NewAppName(s string) (AppName, error) { return value.NewAppName(s) }
 
+func NewAppURL(s string, schemes Schemes) (AppURL, error) { return value.NewAppURL(s, schemes) }
+
 func NewAPIName(s string) (APIName, error) { return value.NewAPIName(s) }
 
 func NewDescription(s string) (Description, error) { return value.NewDescription(s) }
@@ -213,6 +216,8 @@ func RestoreScopeName(s string) ScopeName { return value.RestoreScopeName(s) }
 func RestoreAppID(s string) AppID { return value.RestoreAppID(s) }
 
 func RestoreAppName(s string) AppName { return value.RestoreAppName(s) }
+
+func RestoreAppURL(s string) AppURL { return value.RestoreAppURL(s) }
 
 func RestoreAccountID(v int64) AccountID { return value.RestoreAccountID(v) }
 

@@ -86,12 +86,36 @@ describe("apps screen", () => {
     expect(await within(await openApiTab(user)).findByText(/API はまだありません/)).toBeTruthy();
   });
 
+  it("shows and changes the URL, and takes it away", async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp("/apps/app-a1b2c3d4", "user");
+    expect((await screen.findByRole("link", { name: "https://wiki.example.com" })).getAttribute("href")).toBe("https://wiki.example.com");
+
+    const save = async (url: string) => {
+      await user.click(await screen.findByRole("button", { name: "名前・説明・URL を変える" }));
+      const form = screen.getByRole("form", { name: "アプリの変更" });
+      await user.clear(within(form).getByLabelText(/^アプリの URL/));
+      if (url) await user.type(within(form).getByLabelText(/^アプリの URL/), url);
+      await user.click(within(form).getByRole("button", { name: "保存する" }));
+      return form;
+    };
+    const form = await save("http://wiki.example.com");
+    expect(await within(form).findByText(/^https:\/\/ で始まる URL にしてください/)).toBeTruthy();
+    await user.click(within(form).getByRole("button", { name: "やめる" }));
+
+    await save("https://wiki2.example.com/");
+    expect(await screen.findByRole("link", { name: "https://wiki2.example.com" })).toBeTruthy();
+    await save("");
+    await waitFor(() => expect(screen.queryByRole("link", { name: "https://wiki2.example.com" })).toBeNull());
+    expect((api.handle("GET", "/api/v3/apps/app-a1b2c3d4").body as { url: string }).url).toBe("");
+  });
+
   it("changes the name and the description", async () => {
     const user = userEvent.setup();
     renderApp("/apps/app-a1b2c3d4", "user");
     await owners();
 
-    await user.click(screen.getByRole("button", { name: "名前・説明を変える" }));
+    await user.click(screen.getByRole("button", { name: "名前・説明・URL を変える" }));
     const form = screen.getByRole("form", { name: "アプリの変更" });
     await user.clear(within(form).getByLabelText(/^名前/));
     await user.type(within(form).getByLabelText(/^名前/), "全社 Wiki");

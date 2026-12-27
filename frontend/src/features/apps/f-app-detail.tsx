@@ -52,6 +52,16 @@ function Loaded(props: { app: TApp; tab: TAppTab; systemUserId: string | null })
             </div>
             <p className="mt-1 font-mono text-xs text-slate-500">{app.id}</p>
             {app.description && <p className="mt-2 text-sm text-slate-700">{app.description}</p>}
+            {app.url && (
+              <a
+                href={app.url}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-1 inline-block break-all text-sm text-sky-700 hover:underline"
+              >
+                {app.url}
+              </a>
+            )}
           </div>
           {abilities.owns && (
             <button
@@ -59,7 +69,7 @@ function Loaded(props: { app: TApp; tab: TAppTab; systemUserId: string | null })
               className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100"
               onClick={() => setEditing(true)}
             >
-              名前・説明を変える
+              名前・説明・URL を変える
             </button>
           )}
         </div>
@@ -108,7 +118,10 @@ function PublishedApi(props: { app: TApp; abilities: TAppAbilities; apiId: strin
 function Requests(props: { apiId: string }) {
   const pending = useSWRApiGrants(props.apiId).data?.filter((g) => g.status === "requested").length ?? 0;
   return (
-    <UI_Card_Section title="ほかのアプリからの申し込み" description={pending > 0 ? `まだ決めていない申し込みが ${pending} 件あります。` : undefined}>
+    <UI_Card_Section
+      title="ほかのアプリからの申し込み"
+      description={pending > 0 ? `まだ決めていない申し込みが ${pending} 件あります。` : undefined}
+    >
       <F_Grants_OfApi apiId={props.apiId} />
     </UI_Card_Section>
   );

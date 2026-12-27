@@ -37,7 +37,7 @@ func (r *PostgresAppRepository) NextID(_ context.Context) (_ domain.AppID, err e
 }
 
 const selectApps = `
-	SELECT apps.id, apps.name, apps.description, apps.version, apps.created_at, apps.updated_at,
+	SELECT apps.id, apps.name, apps.description, apps.url, apps.version, apps.created_at, apps.updated_at,
 	       COALESCE((SELECT array_agg(o.account_id) FROM app_owners o WHERE o.app_id = apps.id), '{}'),
 	       a.public_key, a.key_thumbprint, a.repository_url, a.approved_by, a.approved_at,
 	       COALESCE((SELECT json_agg(json_build_object(
@@ -89,9 +89,9 @@ func (r *PostgresAppRepository) Create(ctx context.Context, app *domain.App) (er
 	defer derrors.Wrap(&err, "client.PostgresAppRepository.Create")
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
 		_, err := r.db.Q(ctx).Exec(ctx, `
-			INSERT INTO apps (id, name, description, version, created_at, updated_at)
-			VALUES ($1, $2, $3, $4, $5, $6)`,
-			app.ID().String(), app.Name().String(), app.Description().String(),
+			INSERT INTO apps (id, name, description, url, version, created_at, updated_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+			app.ID().String(), app.Name().String(), app.Description().String(), app.URL().String(),
 			app.Version(), app.CreatedAt(), app.UpdatedAt())
 		if constraint, _ := database.UniqueViolation(err); constraint == "apps_pkey" {
 			return domain.ErrDuplicateAppID
@@ -117,8 +117,9 @@ func (r *PostgresAppRepository) Update(ctx context.Context, id domain.AppID, cha
 			return err
 		}
 		if _, err := r.db.Q(ctx).Exec(ctx, `
-			UPDATE apps SET name = $2, description = $3, version = $4, updated_at = $5 WHERE id = $1`,
-			app.ID().String(), app.Name().String(), app.Description().String(), app.Version(), app.UpdatedAt()); err != nil {
+			UPDATE apps SET name = $2, description = $3, url = $4, version = $5, updated_at = $6 WHERE id = $1`,
+			app.ID().String(), app.Name().String(), app.Description().String(), app.URL().String(),
+			app.Version(), app.UpdatedAt()); err != nil {
 			return err
 		}
 		return r.write(ctx, app)
@@ -238,6 +239,7 @@ func (r *PostgresAppRepository) query(ctx context.Context, sql string, args ...a
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (*domain.App, error) {
 		var (
 			id, name, description string
+			url                   string
 			version               int64
 			created, updated      time.Time
 			ownerIDs              []int64
@@ -246,7 +248,7 @@ func (r *PostgresAppRepository) query(ctx context.Context, sql string, args ...a
 			approvedAt            *time.Time
 			registrationsJSON     []byte
 		)
-		if err := row.Scan(&id, &name, &description, &version, &created, &updated, &ownerIDs,
+		if err := row.Scan(&id, &name, &description, &url, &version, &created, &updated, &ownerIDs,
 			&key, &thumbprint, &repo, &approvedBy, &approvedAt, &registrationsJSON); err != nil {
 			return nil, err
 		}
@@ -271,7 +273,7 @@ func (r *PostgresAppRepository) query(ctx context.Context, sql string, args ...a
 		}
 		return domain.RestoreApp(domain.AppSnapshot{
 			ID: domain.RestoreAppID(id), Name: domain.RestoreAppName(name), Description: domain.RestoreDescription(description),
-			Owners: owners, Approval: approval, Registrations: registrations, Version: version, CreatedAt: created, UpdatedAt: updated,
+			URL: domain.RestoreAppURL(url), Owners: owners, Approval: approval, Registrations: registrations, Version: version, CreatedAt: created, UpdatedAt: updated,
 		}), nil
 	})
 }

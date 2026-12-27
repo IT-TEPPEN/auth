@@ -11,6 +11,7 @@ export type TApp = {
   id: string;
   name: string;
   description: string;
+  url: string; // "" for an app without one
   owners: number[];
   approval: TAppApproval | null;
   version: number;
@@ -22,6 +23,7 @@ export type TApp = {
 export type TNewApp = {
   name: string;
   description: string;
+  url: string;
 };
 
 // The body of PATCH /api/v3/apps/{id}.

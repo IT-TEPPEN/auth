@@ -163,6 +163,8 @@ func formatMessage(field string) string {
 	switch field {
 	case "repository_url":
 		return "https:// か http:// で始まる URL にしてください。ユーザー名は付けません。"
+	case "url":
+		return "https:// で始まる URL にしてください。ユーザー名・?・# は付けません。"
 	case "api_id":
 		return "API の ID ではありません。"
 	case "mode":

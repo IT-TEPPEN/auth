@@ -68,7 +68,10 @@ func (h *AppsHandler) createApp(c *gin.Context) {
 	if !ok {
 		return
 	}
-	in := app.CreateAppInput{Actor: httpx.PrincipalOf(c), Name: body.String("name", true), Description: body.String("description", false)}
+	in := app.CreateAppInput{
+		Actor: httpx.PrincipalOf(c), Name: body.String("name", true),
+		Description: body.String("description", false), URL: body.String("url", false),
+	}
 	if body.Answered(c) {
 		return
 	}
@@ -97,6 +100,7 @@ func (h *AppsHandler) changeApp(c *gin.Context) {
 	}
 	in.Name = optional("name")
 	in.Description = optional("description")
+	in.URL = optional("url")
 	if body.Answered(c) {
 		return
 	}
@@ -147,7 +151,8 @@ func appBody(a *domain.App) gin.H {
 		"id":          a.ID().String(),
 		"name":        a.Name().String(),
 		"description": a.Description().String(),
-		"owners":      owners, // account IDs
+		"url":         a.URL().String(), // "" for an app without one
+		"owners":      owners,           // account IDs
 		"approval":    approvalBody(a.Approval()),
 		"version":     a.Version(),
 		"created_at":  httpx.Timestamp(a.CreatedAt()),
