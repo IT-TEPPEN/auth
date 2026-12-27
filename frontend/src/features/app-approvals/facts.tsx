@@ -1,8 +1,6 @@
 import { Link } from "react-router";
 import { TApp } from "@/features/apps/types";
-
-// Where an app publishes its public key, under its URL (ADR-026 §8).
-export const keyPath = "/auth-setup/jwks.json";
+import { keyPath } from "./key-path";
 
 export function Facts(props: { children: React.ReactNode }) {
   return <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">{props.children}</dl>;

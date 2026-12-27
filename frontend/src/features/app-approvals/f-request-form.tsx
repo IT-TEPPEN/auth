@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { TApp } from "@/features/apps/types";
 import { describeApiError } from "@/features/common/api-error";
-import { keyPath, ReplacesKeyNote } from "./facts";
+import { ReplacesKeyNote } from "./facts";
+import { keyPath } from "./key-path";
 import { requestAppApproval } from "./requests";
 
 const input = "w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 font-mono text-sm";
