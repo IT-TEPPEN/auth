@@ -30,7 +30,10 @@ type ChangeAPIInput struct {
 	Version int64  // the version the change is based on
 	// Identifier is the identifier sent back, if any; it must be the current one.
 	Identifier *string
-	Change     domain.APIChangeInput
+	// nil keeps the field as it is; Scopes replace all the scopes.
+	Name        *string
+	Description *string
+	Scopes      *[]ScopeInput
 }
 
 type ChangeAPIOutput struct {
@@ -46,7 +49,7 @@ func NewChangeAPIUsecase(deps ChangeAPIDeps) *ChangeAPIUsecase {
 
 func (u *ChangeAPIUsecase) Run(ctx context.Context, in ChangeAPIInput) (_ ChangeAPIOutput, err error) {
 	defer derrors.Wrap(&err, "client.ChangeAPIUsecase.Run")
-	change, err := domain.ValidateAPIChange(in.Change)
+	change, err := validateAPIChange(in.Name, in.Description, in.Scopes)
 	if err != nil {
 		return ChangeAPIOutput{}, err
 	}

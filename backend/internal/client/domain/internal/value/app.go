@@ -53,61 +53,14 @@ func RestoreAppName(s string) AppName { return AppName{value: s} }
 
 func (n AppName) String() string { return n.value }
 
-// AppInput is an app as a person enters it.
-type AppInput struct {
-	Name        string
-	Description string
-}
-
-// AppValues are the checked values of an AppInput.
+// AppValues are the checked values of an app as a person enters it.
 type AppValues struct {
 	Name        AppName
 	Description Description
 }
 
-// ValidateApp checks every field and returns all violations at once, named after the request's fields.
-func ValidateApp(in AppInput) (AppValues, error) {
-	var v Violations
-	var out AppValues
-	var err error
-	out.Name, err = NewAppName(in.Name)
-	v.Add("name", err)
-	out.Description, err = NewDescription(in.Description)
-	v.Add("description", err)
-	if err := v.Err(); err != nil {
-		return AppValues{}, err
-	}
-	return out, nil
-}
-
-// AppChangeInput is what an owner changes in an app; nil fields stay as they are.
-type AppChangeInput struct {
-	Name        *string
-	Description *string
-}
-
-// AppChange are the checked values of an AppChangeInput; nil fields stay as they are.
+// AppChange are the checked values an owner changes in an app; nil fields stay as they are.
 type AppChange struct {
 	Name        *AppName
 	Description *Description
-}
-
-// ValidateAppChange checks the fields that are there, as ValidateApp does.
-func ValidateAppChange(in AppChangeInput) (AppChange, error) {
-	var v Violations
-	var out AppChange
-	if in.Name != nil {
-		name, err := NewAppName(*in.Name)
-		v.Add("name", err)
-		out.Name = &name
-	}
-	if in.Description != nil {
-		description, err := NewDescription(*in.Description)
-		v.Add("description", err)
-		out.Description = &description
-	}
-	if err := v.Err(); err != nil {
-		return AppChange{}, err
-	}
-	return out, nil
 }

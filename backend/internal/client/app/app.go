@@ -24,6 +24,7 @@ type (
 	RegisterAPIUsecase = usecase.RegisterAPIUsecase
 	RegisterAPIDeps    = usecase.RegisterAPIDeps
 	RegisterAPIInput   = usecase.RegisterAPIInput
+	ScopeInput         = usecase.ScopeInput
 	RegisterAPIOutput  = usecase.RegisterAPIOutput
 )
 

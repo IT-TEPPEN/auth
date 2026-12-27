@@ -55,7 +55,9 @@ func (h *SSOSettingsHandler) createSSOSettings(c *gin.Context) {
 	if !ok {
 		return
 	}
-	in := domain.SSOInput{
+	in := app.CreateSSOInput{
+		Actor:                  httpx.PrincipalOf(c),
+		AppID:                  c.Param("id"),
 		ClientType:             body.String("client_type", true),
 		RedirectURIs:           body.Strings("redirect_uris"),
 		PostLogoutRedirectURIs: body.Strings("post_logout_redirect_uris"),
@@ -63,9 +65,7 @@ func (h *SSOSettingsHandler) createSSOSettings(c *gin.Context) {
 	if body.Answered(c) {
 		return
 	}
-	output, err := h.usecases.CreateSSOUsecase.Run(c, app.CreateSSOInput{
-		Actor: httpx.PrincipalOf(c), AppID: c.Param("id"), SSO: in,
-	})
+	output, err := h.usecases.CreateSSOUsecase.Run(c, in)
 	if err != nil {
 		errmap.Write(c, err)
 		return
@@ -83,7 +83,7 @@ func (h *SSOSettingsHandler) changeSSOSettings(c *gin.Context) {
 	in := app.ChangeSSOInput{Actor: httpx.PrincipalOf(c), AppID: c.Param("id"), Version: body.Int("version", true)}
 	if body.Has("client_type") {
 		t := body.String("client_type", true)
-		in.Change.ClientType = &t
+		in.ClientType = &t
 	}
 	list := func(name string) *[]string {
 		if !body.Has(name) {
@@ -92,8 +92,8 @@ func (h *SSOSettingsHandler) changeSSOSettings(c *gin.Context) {
 		uris := body.Strings(name)
 		return &uris
 	}
-	in.Change.RedirectURIs = list("redirect_uris")
-	in.Change.PostLogoutRedirectURIs = list("post_logout_redirect_uris")
+	in.RedirectURIs = list("redirect_uris")
+	in.PostLogoutRedirectURIs = list("post_logout_redirect_uris")
 	if body.Answered(c) {
 		return
 	}

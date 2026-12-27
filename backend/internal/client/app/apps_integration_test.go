@@ -48,7 +48,7 @@ func (f *appsFixture) clock() time.Time { return f.now }
 func (f *appsFixture) create(t *testing.T, actor principal.Principal, name string) *domain.App {
 	t.Helper()
 	out, err := app.NewCreateAppUsecase(app.CreateAppDeps{AppRepository: f.apps, Now: f.clock}).
-		Run(context.Background(), app.CreateAppInput{Actor: actor, App: domain.AppInput{Name: name, Description: name + "の説明"}})
+		Run(context.Background(), app.CreateAppInput{Actor: actor, Name: name, Description: name + "の説明"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,9 +75,10 @@ func (f *appsFixture) get(actor principal.Principal, id string) (*domain.App, er
 	return out.App, err
 }
 
-func (f *appsFixture) change(actor principal.Principal, id string, version int64, change domain.AppChangeInput) (*domain.App, error) {
+func (f *appsFixture) change(actor principal.Principal, id string, version int64, change app.ChangeAppInput) (*domain.App, error) {
+	change.Actor, change.AppID, change.Version = actor, id, version
 	out, err := app.NewChangeAppUsecase(app.ChangeAppDeps{AppRepository: f.apps, Now: f.clock}).
-		Run(context.Background(), app.ChangeAppInput{Actor: actor, AppID: id, Version: version, Change: change})
+		Run(context.Background(), change)
 	return out.App, err
 }
 
@@ -150,14 +151,14 @@ func TestCreateAppMakesTheCreatorItsOwner(t *testing.T) {
 func TestCreateAppRefusals(t *testing.T) {
 	f := newApps(t)
 	_, err := app.NewCreateAppUsecase(app.CreateAppDeps{AppRepository: f.apps}).
-		Run(context.Background(), app.CreateAppInput{Actor: appCreator, App: domain.AppInput{Name: ""}})
+		Run(context.Background(), app.CreateAppInput{Actor: appCreator, Name: ""})
 	var invalid *domain.ValidationError
 	if !errors.As(err, &invalid) || len(invalid.Fields) != 1 || invalid.Fields[0].Field != "name" {
 		t.Errorf("no name: err = %v", err)
 	}
 	// The ID of an app is not given to another one.
 	a := f.create(t, appCreator, "経費")
-	values, _ := domain.ValidateApp(domain.AppInput{Name: "後から"})
+	values := domain.AppValues{Name: domain.RestoreAppName("後から")}
 	by, _ := domain.NewAccountID(8)
 	again, _ := domain.NewApp(a.ID(), values, by, f.now)
 	if err := f.apps.Create(context.Background(), again); !errors.Is(err, domain.ErrDuplicateAppID) {
@@ -198,7 +199,7 @@ func TestChangeApp(t *testing.T) {
 	a := f.create(t, appCreator, "経費")
 	f.events.events = nil
 	id := a.ID().String()
-	name := func(s string) domain.AppChangeInput { return domain.AppChangeInput{Name: &s} }
+	name := func(s string) app.ChangeAppInput { return app.ChangeAppInput{Name: &s} }
 
 	if _, err := f.change(appOther, id, 1, name("x")); !errors.Is(err, app.ErrNotAllowedChangeApp) || !deniedAs(err, "apps:update") {
 		t.Errorf("other: err = %v", err)
@@ -221,7 +222,7 @@ func TestChangeApp(t *testing.T) {
 		t.Errorf("no change: err = %v", err)
 	}
 	description := ""
-	if _, err := f.change(appAdmin, id, 2, domain.AppChangeInput{Description: &description}); err != nil {
+	if _, err := f.change(appAdmin, id, 2, app.ChangeAppInput{Description: &description}); err != nil {
 		t.Errorf("admin: err = %v", err)
 	}
 	if got, _ := f.get(appCreator, id); got.Name().String() != "経費精算" || got.Description().String() != "" || got.Version() != 3 {
