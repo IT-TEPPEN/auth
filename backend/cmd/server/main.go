@@ -234,6 +234,9 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		keepSigningKeys(ctx, sessionapp.NewKeepSigningKeysUsecase(sessionapp.KeepSigningKeysDeps{SigningKeyRepository: signingKeys}),
 			accessTokenKeys, keepSigningKeysInterval)
 	}
+	if cfg.Secrets.Enabled {
+		alertExpiringItems(ctx, vaultUsecases.alertExpiringItemsUsecase, alertExpiringItemsInterval)
+	}
 	signingKeysHTTPUsecases := sessionhttp.SigningKeysUsecases{
 		ListSigningKeysUsecase:   sessionapp.NewListSigningKeysUsecase(sessionapp.ListSigningKeysDeps{SigningKeyRepository: signingKeys}),
 		RevokeSigningKeyUsecase:  sessionapp.NewRevokeSigningKeyUsecase(sessionapp.RevokeSigningKeyDeps{SigningKeyRepository: signingKeys}),

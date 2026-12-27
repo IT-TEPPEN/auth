@@ -70,6 +70,11 @@ type (
 	GroupRole         = port.GroupRole
 	SSHKeyCheckerPort = port.SSHKeyCheckerPort
 	ExpiryNoticePort  = port.ExpiryNoticePort
+	ExpiryAlertPort   = port.ExpiryAlertPort
+	DailyJobPort      = port.DailyJobPort
+
+	AlertExpiringItemsUsecase = usecase.AlertExpiringItemsUsecase
+	AlertExpiringItemsDeps    = usecase.AlertExpiringItemsDeps
 
 	GetExpiryNoticeUsecase = usecase.GetExpiryNoticeUsecase
 	GetExpiryNoticeDeps    = usecase.GetExpiryNoticeDeps
@@ -102,6 +107,10 @@ func NewRegisterItemUsecase(deps RegisterItemDeps) *RegisterItemUsecase {
 
 func NewListItemsUsecase(deps ListItemsDeps) *ListItemsUsecase {
 	return usecase.NewListItemsUsecase(deps)
+}
+
+func NewAlertExpiringItemsUsecase(deps AlertExpiringItemsDeps) *AlertExpiringItemsUsecase {
+	return usecase.NewAlertExpiringItemsUsecase(deps)
 }
 
 func NewGetExpiryNoticeUsecase(deps GetExpiryNoticeDeps) *GetExpiryNoticeUsecase {

@@ -4,6 +4,7 @@ package infra
 import (
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/kms"
+	"github.com/IT-TEPPEN/auth/internal/vault/infra/internal/alert"
 	"github.com/IT-TEPPEN/auth/internal/vault/infra/internal/postgres"
 	"github.com/IT-TEPPEN/auth/internal/vault/infra/internal/setting"
 	"github.com/IT-TEPPEN/auth/internal/vault/infra/internal/sshkey"
@@ -14,7 +15,17 @@ type (
 	AuditLogWriter         = postgres.AuditLogWriter
 	CryptoSSHKeyChecker    = sshkey.CryptoSSHKeyChecker
 	FixedExpiryNotice      = setting.FixedExpiryNotice
+	LogExpiryAlert         = alert.LogExpiryAlert
+	PostgresDailyJobs      = postgres.PostgresDailyJobs
 )
+
+const ExpiryAlertEvent = alert.ExpiryEvent
+
+func NewLogExpiryAlert() *LogExpiryAlert { return alert.NewLogExpiryAlert() }
+
+func NewPostgresDailyJobs(db *database.DB) *PostgresDailyJobs {
+	return postgres.NewPostgresDailyJobs(db)
+}
 
 func NewFixedExpiryNotice() *FixedExpiryNotice { return setting.NewFixedExpiryNotice() }
 
