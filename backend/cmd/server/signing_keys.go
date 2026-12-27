@@ -54,7 +54,7 @@ type reloadable interface {
 // these keys, and the next run tries again.
 func keepSigningKeys(ctx context.Context, keep *sessionapp.KeepSigningKeysUsecase, keys reloadable, interval time.Duration) {
 	run := func() {
-		_, err := keep.Run(ctx, sessionapp.KeepSigningKeysInput{Purpose: sessiondomain.StandardAccessTokenKeys})
+		_, err := keep.Run(ctx, sessionapp.KeepSigningKeysInput{Purpose: sessiondomain.StandardAccessTokenKeys.String()})
 		if err != nil && ctx.Err() == nil {
 			slog.ErrorContext(ctx, "標準形式の署名の鍵を用意できません", errAttr(err))
 		}

@@ -71,7 +71,7 @@ func (u *IssueSystemUserTokenUsecase) Run(ctx context.Context, in IssueSystemUse
 	if err != nil {
 		return IssueSystemUserTokenOutput{}, err
 	}
-	token, err := domain.NewStandardAccessToken(domain.StandardAccessTokenInput{
+	token, err := domain.NewStandardAccessToken(domain.StandardAccessTokenClaims{
 		Subject: request.subject, Client: request.app, Audience: request.audience, Scopes: scopes,
 		ID: id, IssuedAt: u.deps.Now(), Lifetime: u.deps.AccessTokenLifetime,
 	})

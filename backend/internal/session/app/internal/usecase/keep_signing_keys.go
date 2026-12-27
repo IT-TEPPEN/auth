@@ -21,7 +21,7 @@ type KeepSigningKeysDeps struct {
 }
 
 type KeepSigningKeysInput struct {
-	Purpose domain.KeyPurpose
+	Purpose string
 }
 
 type KeepSigningKeysOutput struct {
@@ -37,7 +37,11 @@ func NewKeepSigningKeysUsecase(deps KeepSigningKeysDeps) *KeepSigningKeysUsecase
 
 func (u *KeepSigningKeysUsecase) Run(ctx context.Context, input KeepSigningKeysInput) (_ KeepSigningKeysOutput, err error) {
 	defer derrors.Wrap(&err, "session.KeepSigningKeysUsecase.Run")
-	ring, err := addMissingKeys(ctx, u.deps.SigningKeyRepository, input.Purpose, u.deps.Now())
+	purpose, err := domain.ParseKeyPurpose(input.Purpose)
+	if err != nil {
+		return KeepSigningKeysOutput{}, err
+	}
+	ring, err := addMissingKeys(ctx, u.deps.SigningKeyRepository, purpose, u.deps.Now())
 	if err != nil {
 		return KeepSigningKeysOutput{}, err
 	}
