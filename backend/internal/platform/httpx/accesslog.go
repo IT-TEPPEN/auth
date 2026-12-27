@@ -30,6 +30,7 @@ func requestLog(c *gin.Context) {
 		slog.String("route", route),
 		slog.Int("status", c.Writer.Status()),
 		slog.Int64("duration_ms", time.Since(start).Milliseconds()),
+		slog.String("credentials", string(credentialsOf(c))),
 		slog.String("ip", c.ClientIP()),
 		slog.String("user_agent", c.Request.UserAgent()),
 	)

@@ -104,7 +104,7 @@ func TestRequestLogFields(t *testing.T) {
 			t.Errorf("request_id / trace_id / actor: %v", l)
 		}
 	}
-	want := map[string]any{"msg": "request", "method": "GET", "route": "/api/me", "status": float64(200), "user_agent": "test-agent"}
+	want := map[string]any{"msg": "request", "method": "GET", "route": "/api/me", "status": float64(200), "credentials": "none", "user_agent": "test-agent"}
 	for k, v := range want {
 		if lines[1][k] != v {
 			t.Errorf("%s = %v, want %v (%v)", k, lines[1][k], v, lines[1])

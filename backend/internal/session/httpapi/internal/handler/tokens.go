@@ -32,6 +32,7 @@ func bearer(c *gin.Context) (string, bool) {
 		c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"detail": "Invalid authentication credentials"})
 		return "", false
 	}
+	httpx.SetCredentials(c, httpx.BearerCredentials)
 	return credentials, true
 }
 

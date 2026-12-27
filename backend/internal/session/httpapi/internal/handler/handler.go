@@ -57,6 +57,7 @@ func (h *Handler) Register(api *gin.RouterGroup) {
 // RequireSignIn refreshes an expired access token with the refresh token and updates the cookies.
 func (h *Handler) RequireSignIn() gin.HandlerFunc {
 	return func(c *gin.Context) {
+		noteCookie(c)
 		access, refresh := httpx.Cookie(c, "access_token"), httpx.Cookie(c, "refresh_token")
 		if access == "" || refresh == "" {
 			errmap.Write(c, app.ErrNotSignedIn)
@@ -84,6 +85,7 @@ func (h *Handler) RequireSignIn() gin.HandlerFunc {
 // RequireAccessToken checks only the access token cookie, without auto refresh.
 func (h *Handler) RequireAccessToken() gin.HandlerFunc {
 	return func(c *gin.Context) {
+		noteCookie(c)
 		p, err := h.authenticate(c, httpx.Cookie(c, "access_token"), "")
 		if err == nil {
 			err = setPrincipal(c, p)
@@ -93,6 +95,13 @@ func (h *Handler) RequireAccessToken() gin.HandlerFunc {
 			return
 		}
 		c.Next()
+	}
+}
+
+// noteCookie names the sign-in cookie in the request log.
+func noteCookie(c *gin.Context) {
+	if httpx.Cookie(c, "access_token") != "" {
+		httpx.SetCredentials(c, httpx.CookieCredentials)
 	}
 }
 
