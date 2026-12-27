@@ -49,7 +49,7 @@ func tokenOf(t *testing.T, sub, scopes string) domain.StandardAccessToken {
 	set, err4 := domain.ParseScopeSet(scopes)
 	id, err5 := domain.NewTokenID("jti-1")
 	lifetime, err6 := domain.NewAccessTokenLifetime(time.Hour)
-	token, err7 := domain.NewStandardAccessToken(domain.StandardAccessTokenInput{
+	token, err7 := domain.NewStandardAccessToken(domain.StandardAccessTokenClaims{
 		Subject: subject, Client: client, Audience: audience, Scopes: set, ID: id, IssuedAt: time.Now(), Lifetime: lifetime,
 	})
 	if err := errors.Join(err1, err2, err3, err4, err5, err6, err7); err != nil {
