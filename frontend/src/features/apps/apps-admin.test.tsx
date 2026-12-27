@@ -18,7 +18,7 @@ describe("admin apps tab", () => {
       ],
     });
 
-    const wiki = row(await screen.findByText("社内 Wiki").then((e) => e.textContent!));
+    const wiki = row((await screen.findByRole("cell", { name: "社内 Wiki" })).textContent!);
     expect(within(wiki).getByText(/山田 太郎（yamada@example.com）\s+佐藤 花子（sato@example.com）/)).toBeTruthy();
     expect(within(wiki).getByText("https://auth.example.com/apis/api-a1b2c3d4")).toBeTruthy();
     expect(within(wiki).getByText("pages:read pages:write pages:comment")).toBeTruthy();
