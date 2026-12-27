@@ -1,6 +1,7 @@
 // A fake /api for working on the screens without the server: npm run dev:mock, the unit tests
 // and the Playwright mock project all use it. It starts from fixtures.json, which was recorded
 // from the real API, and keeps changes in memory (until the page is reloaded).
+import type { TApp, TAppApprovalRequest } from "@/features/apps/types";
 import fixtures from "./fixtures.json";
 
 export type MockRole = "admin" | "user" | "anonymous" | "unverified" | "uninitialized";
@@ -21,7 +22,7 @@ type Grant = Omit<(typeof fixtures)["grants"]["items"][number], "decided_by" | "
   decided_at: string | null;
   approved_by_policy: string | null;
 };
-type Fixtures = Omit<typeof fixtures, "secrets" | "grants"> & { secrets: { items: Secret[] }; grants: { items: Grant[] } };
+type Fixtures = Omit<typeof fixtures, "secrets" | "grants" | "apps"> & { apps: { items: TApp[] }; secrets: { items: Secret[] }; grants: { items: Grant[] } };
 type Handler = (req: { query: URLSearchParams; params: string[]; body: Json }) => MockResponse;
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
@@ -197,16 +198,19 @@ const now = () => new Date().toISOString().replace(/\.\d+Z$/, "Z");
 // Smaller than the API's 100, so that the fixtures have a second page.
 export const mockAuditPageSize = 3;
 
+const inAWeek = () => new Date(Date.now() + 7 * 24 * 60 * 60_000).toISOString().replace(/\.\d+Z$/, "Z");
+
+function isPublicJWK(text: string): boolean {
+  try {
+    const key = JSON.parse(text);
+    return typeof key?.kty === "string" && !("d" in key);
+  } catch {
+    return false;
+  }
+}
+
 // The server's switches (config): off, their paths are not there.
 export type MockSwitches = { secretsEnabled: boolean };
-
-type MockRegistration = (typeof fixtures)["appRegistrations"]["items"][number] & {
-  started_at: string;
-  expires_at: string;
-  requested_at: string | null;
-  decided_by: number | null;
-  decided_at: string | null;
-};
 
 type MockAuthorizationRequest = { id: string; app_id: string; scopes: string[]; open: boolean };
 
@@ -215,7 +219,6 @@ export class MockApi {
   private fx: Fixtures;
   private switches: MockSwitches;
   private nextId = 1000;
-  private registrations: MockRegistration[];
   // The authorization requests the consent screen shows (ADR-026 §5): open until allowed or refused.
   private authorizationRequests: MockAuthorizationRequest[] = [
     { id: "mock-request-1", app_id: "app-a1b2c3d4", scopes: ["email", "openid", "profile", "own-organization:read"], open: true },
@@ -226,19 +229,10 @@ export class MockApi {
     this.role = role;
     this.switches = switches;
     this.fx = clone<Fixtures>(fixtures);
-    // The last started long ago and has expired, whenever the mock starts.
-    const minutes = (n: number) => new Date(Date.now() + n * 60_000).toISOString().replace(/\.\d+Z$/, "Z");
-    this.registrations = this.fx.appRegistrations.items.map((r, i, all) => {
-      const started = i < all.length - 1 ? -2 : -20;
-      return {
-        ...r,
-        started_at: minutes(started),
-        requested_at: r.requested_by === null ? null : minutes(started + 1),
-        expires_at: minutes(r.requested_by === null ? started + 10 : started + 1 + 7 * 24 * 60),
-        decided_by: null,
-        decided_at: null,
-      };
-    });
+    // The requests wait, whenever the mock starts.
+    for (const a of this.fx.apps.items) {
+      if (a.approval_request) Object.assign(a.approval_request, { requested_at: now(), expires_at: inAWeek() });
+    }
     this.routes = this.buildRoutes();
   }
 
@@ -310,20 +304,18 @@ export class MockApi {
       Object.assign(a, draft, { version: a.version + 1, updated_at: now() });
       return ok(a);
     };
-    // As the API: the code in any case, with or without the hyphen; then who may.
-    const registration = (code: string, refuse: (a: App) => MockResponse | null, answer: (r: MockRegistration, a: App) => MockResponse): MockResponse => {
-      const letters = decodeURIComponent(code).toUpperCase().replace(/[-\s]/g, "");
-      const r = this.registrations.find((x) => x.user_code === `${letters.slice(0, 4)}-${letters.slice(4)}`);
-      const a = r && fx.apps.items.find((x) => x.id === r.app_id);
-      if (!r || !a) return problem(404, "UAR001", "その確認コードの申し込みはありません。");
-      return refuse(a) ?? answer(r, a);
+    // As the API: an admin decides on the request they read, while it waits.
+    const decide = (id: string, requestId: string, change: (a: App, r: TAppApprovalRequest, me: number) => void): MockResponse => {
+      if (this.role !== "admin") return problem(403, "UAR002", "アプリを承認する権限がありません。");
+      const a = fx.apps.items.find((x) => x.id === id);
+      if (!a) return problem(404, "UCA001", "指定されたアプリはありません。");
+      const r = a.approval_request;
+      if (r?.id !== requestId) return problem(404, "UAR001", "その申し込みはありません。もう決まったか、新しい申し込みに変わりました。");
+      if (r.rejected_at) return problem(409, "UAR003", "この申し込みは、もう断られています。");
+      if (new Date(r.expires_at) <= new Date()) return problem(409, "UAR004", "この申し込みは期限が切れました。申し込み直してください。");
+      change(a, r, Number(this.claims().id));
+      return ok(a);
     };
-    const adminDecides = () => (this.role === "admin" ? null : problem(403, "UAR002", "アプリを承認する権限がありません。"));
-    const decided = (r: MockRegistration) => r.status === "approved" || r.status === "rejected";
-    const registrationExpired = (r: MockRegistration) => new Date(r.expires_at) <= new Date();
-    const alreadyDecided = () => problem(409, "UAR003", "この申し込みは、もう決まっています。");
-    const alreadyExpired = () => problem(409, "UAR004", "この申し込みは期限が切れました。アプリから申し込み直してください。");
-    const registrationBody = ({ app_id: _, ...r }: MockRegistration, a: App) => ({ ...r, app: a });
     // Admins decide on every API; the owners of the API's app on its API, but not on the auth app's own.
     const decidesOn = (api: Api) => {
       if (this.role === "admin") return true;
@@ -680,7 +672,7 @@ export class MockApi {
         const bad = appInputErrors({ name: "", ...body });
         if (bad) return bad;
         const a = { id: `app-mock${++this.nextId}`, name: String(body.name), description: String(body.description ?? ""), url: appUrlOf(body.url),
-          owners: [Number(this.claims().id)], approval: null, version: 1, created_at: now(), updated_at: now() };
+          owners: [Number(this.claims().id)], approval: null, approval_request: null, version: 1, created_at: now(), updated_at: now() };
         fx.apps.items.push(a);
         return { ...ok(a, 201), headers: { Location: `/api/v3/apps/${a.id}` } };
       })],
@@ -690,7 +682,9 @@ export class MockApi {
           if (Number(body.version) !== draft.version) return problem(409, "UCA004", "アプリがほかの操作で先に変わりました。読み直してから変えてください。");
           draft.name = String(body.name ?? draft.name);
           draft.description = String(body.description ?? draft.description);
-          draft.url = appUrlOf(body.url ?? draft.url);
+          const url = appUrlOf(body.url ?? draft.url);
+          if (url !== draft.url && !draft.approval_request?.rejected_at) draft.approval_request = null;
+          draft.url = url;
           return null;
         }))],
       ["POST", /^\/api\/v3\/apps\/([^/]+)\/owners$/, auth(({ params: [id], body }) =>
@@ -726,38 +720,42 @@ export class MockApi {
         }))],
 
       // ---- the approval of apps (ADR-026 §8): owners request it, admins decide ----
-      ["GET", /^\/api\/v3\/app-registrations$/, auth(() => {
-        if (this.role !== "admin") return problem(403, "UAR007", "承認の申し込みを見る権限がありません。");
-        const items = this.registrations.filter((r) => r.status === "requested" && !registrationExpired(r));
-        return ok({ items: items.map((r) => registrationBody(r, fx.apps.items.find((a) => a.id === r.app_id)!)) });
+      ["GET", /^\/api\/v3\/approval-requests$/, auth(() => {
+        if (this.role !== "admin") return problem(403, "UAR007", "承認の申し込みの一覧を見る権限がありません。");
+        const waits = (r: TAppApprovalRequest | null) => !!r && !r.rejected_at && new Date(r.expires_at) > new Date();
+        return ok({ items: fx.apps.items.filter((a) => waits(a.approval_request)) });
       })],
-      ["POST", /^\/api\/v3\/app-registrations\/([^/]+)\/request$/, auth(({ params: [code], body }) => {
+      ["POST", /^\/api\/v3\/apps\/([^/]+)\/approval-requests$/, auth(({ params: [id], body }) => {
         const url = String(body.repository_url ?? "");
-        const invalid = /^https?:\/\/[^/@]+(\/|$)/.test(url) ? null :
-          inputProblem([{ field: "repository_url", code: "invalid_format", message: "https:// か http:// で始まる URL にしてください。ユーザー名は付けません。" }]);
-        if (invalid) return invalid;
+        if (!/^https?:\/\/[^/@]+(\/|$)/.test(url)) {
+          return inputProblem([{ field: "repository_url", code: "invalid_format", message: "https:// か http:// で始まる URL にしてください。ユーザー名は付けません。" }])!;
+        }
+        const a = fx.apps.items.find((x) => x.id === id);
+        if (!a) return problem(404, "UCA001", "指定されたアプリはありません。");
         const me = Number(this.claims().id);
-        return registration(code, (a) => (a.owners.includes(me) ? null : problem(403, "UAR006", "承認を申し込めるのは、アプリの持ち主だけです。")), (r, a) => {
-          if (decided(r)) return alreadyDecided();
-          if (registrationExpired(r)) return alreadyExpired();
-          if (r.status === "requested") return problem(409, "UAR009", "この承認は、もう申し込まれています。");
-          this.registrations = this.registrations.filter((x) => x.app_id !== r.app_id || x.status !== "requested");
-          const week = new Date(Date.now() + 7 * 24 * 60 * 60_000).toISOString().replace(/\.\d+Z$/, "Z");
-          Object.assign(r, { status: "requested", repository_url: url, requested_by: me, requested_at: now(), expires_at: week });
-          return ok(registrationBody(r, a));
-        });
+        if (!a.owners.includes(me)) return problem(403, "UAR006", "承認を申し込めるのは、アプリの持ち主だけです。");
+        if (a.url && body.public_key) return problem(409, "UAR010", "URL のあるアプリでは、公開鍵を貼れません。認証アプリがアプリの URL から取ります。");
+        if (!a.url && !isPublicJWK(String(body.public_key ?? ""))) {
+          return inputProblem([{ field: "public_key", code: "invalid_format", message: "アプリが表示した公開鍵（JWK）を、そのまま貼ってください。秘密の鍵は貼れません。" }])!;
+        }
+        // Apps at .invalid publish no key.
+        if (/\.invalid(\/|$)/.test(a.url)) {
+          return problem(409, "UAR009", "アプリの URL の下の /auth-setup/jwks.json から、公開鍵を取れませんでした。アプリが動いていて鍵を作ってあるか、アプリの URL が合っているか確かめてください。");
+        }
+        a.approval_request = {
+          id: `apr-mock${++this.nextId}`, key_thumbprint: "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I", app_url: a.url, repository_url: url,
+          requested_by: me, requested_at: now(), expires_at: inAWeek(), rejected_by: null, rejected_at: null,
+        };
+        return ok(a);
       })],
-      ["GET", /^\/api\/v3\/app-registrations\/([^/]+)$/, auth(({ params: [code] }) =>
-        registration(code, (a) => (ownsApp(a) ? null : problem(403, "UAR007", "承認の申し込みを見る権限がありません。")), (r, a) => ok(registrationBody(r, a))))],
-      ["POST", /^\/api\/v3\/app-registrations\/([^/]+)\/(approve|reject)$/, auth(({ params: [code, decision] }) =>
-        registration(code, adminDecides, (r, a) => {
-          if (decided(r)) return alreadyDecided();
-          if (registrationExpired(r)) return alreadyExpired();
-          if (r.status === "started") return problem(409, "UAR008", "アプリの持ち主が、まだ承認を申し込んでいません。");
-          const me = Number(this.claims().id);
-          Object.assign(r, { status: decision === "approve" ? "approved" : "rejected", decided_by: me, decided_at: now() });
-          if (decision === "approve") Object.assign(a, { approval: { approved_by: me, approved_at: now(), key_thumbprint: r.key_thumbprint, repository_url: r.repository_url }, updated_at: now() });
-          return ok(registrationBody(r, a));
+      ["POST", /^\/api\/v3\/apps\/([^/]+)\/approval-requests\/([^/]+)\/approve$/, auth(({ params: [id, requestId] }) =>
+        decide(id, requestId, (a, r, me) => {
+          const { key_thumbprint, app_url, repository_url } = r;
+          Object.assign(a, { approval: { approved_by: me, approved_at: now(), key_thumbprint, app_url, repository_url }, approval_request: null, updated_at: now() });
+        }))],
+      ["POST", /^\/api\/v3\/apps\/([^/]+)\/approval-requests\/([^/]+)\/reject$/, auth(({ params: [id, requestId] }) =>
+        decide(id, requestId, (_, r, me) => {
+          Object.assign(r, { rejected_by: me, rejected_at: now() });
         }))],
       ["DELETE", /^\/api\/v3\/apps\/([^/]+)\/approval$/, auth(({ params: [id] }) => {
         const a = fx.apps.items.find((x) => x.id === id);

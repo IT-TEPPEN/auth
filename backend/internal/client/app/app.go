@@ -168,19 +168,10 @@ type (
 )
 
 type (
-	RegisterKeyUsecase = usecase.RegisterKeyUsecase
-	RegisterKeyDeps    = usecase.RegisterKeyDeps
-	RegisterKeyInput   = usecase.RegisterKeyInput
-	RegisterKeyOutput  = usecase.RegisterKeyOutput
-
-	PollRegistrationUsecase = usecase.PollRegistrationUsecase
-	PollRegistrationDeps    = usecase.PollRegistrationDeps
-	PollRegistrationInput   = usecase.PollRegistrationInput
-
-	GetRegistrationUsecase = usecase.GetRegistrationUsecase
-	GetRegistrationDeps    = usecase.GetRegistrationDeps
-	GetRegistrationInput   = usecase.GetRegistrationInput
-	GetRegistrationOutput  = usecase.GetRegistrationOutput
+	GetKeyStatusUsecase = usecase.GetKeyStatusUsecase
+	GetKeyStatusDeps    = usecase.GetKeyStatusDeps
+	GetKeyStatusInput   = usecase.GetKeyStatusInput
+	GetKeyStatusOutput  = usecase.GetKeyStatusOutput
 
 	RequestApprovalUsecase = usecase.RequestApprovalUsecase
 	RequestApprovalDeps    = usecase.RequestApprovalDeps
@@ -192,22 +183,21 @@ type (
 	ListApprovalRequestsInput   = usecase.ListApprovalRequestsInput
 	ListApprovalRequestsOutput  = usecase.ListApprovalRequestsOutput
 
-	ApprovalRequest = usecase.ApprovalRequest
-
 	ApproveAppUsecase = usecase.ApproveAppUsecase
 	ApproveAppDeps    = usecase.ApproveAppDeps
 	ApproveAppInput   = usecase.ApproveAppInput
 	ApproveAppOutput  = usecase.ApproveAppOutput
 
-	RejectRegistrationUsecase = usecase.RejectRegistrationUsecase
-	RejectRegistrationDeps    = usecase.RejectRegistrationDeps
-	RejectRegistrationInput   = usecase.RejectRegistrationInput
-	RejectRegistrationOutput  = usecase.RejectRegistrationOutput
+	RejectApprovalUsecase = usecase.RejectApprovalUsecase
+	RejectApprovalDeps    = usecase.RejectApprovalDeps
+	RejectApprovalInput   = usecase.RejectApprovalInput
+	RejectApprovalOutput  = usecase.RejectApprovalOutput
 
 	WithdrawApprovalUsecase = usecase.WithdrawApprovalUsecase
 	WithdrawApprovalDeps    = usecase.WithdrawApprovalDeps
 	WithdrawApprovalInput   = usecase.WithdrawApprovalInput
 
+	AppKeyPort          = port.AppKeyPort
 	ClientAssertionPort = port.ClientAssertionPort
 	TokenAssertionPort  = port.TokenAssertionPort
 )
@@ -225,13 +215,13 @@ var (
 	ErrNotAllowedRevokeGrant  = usecase.ErrNotAllowedRevokeGrant
 	ErrNotAllowedReadGrants   = usecase.ErrNotAllowedReadGrants
 
-	ErrNotAllowedRequestApproval  = usecase.ErrNotAllowedRequestApproval
-	ErrNotAllowedReadRegistration = usecase.ErrNotAllowedReadRegistration
-	ErrNotAllowedApproveApp       = usecase.ErrNotAllowedApproveApp
-	ErrNotAllowedChangeSSO        = usecase.ErrNotAllowedChangeSSO
-	ErrInvalidClientAssertion     = usecase.ErrInvalidClientAssertion
-	ErrRegistrationPending        = usecase.ErrRegistrationPending
-	ErrRegistrationRejected       = usecase.ErrRegistrationRejected
+	ErrNotAllowedRequestApproval      = usecase.ErrNotAllowedRequestApproval
+	ErrNotAllowedReadApprovalRequests = usecase.ErrNotAllowedReadApprovalRequests
+	ErrNotAllowedApproveApp           = usecase.ErrNotAllowedApproveApp
+	ErrNotAllowedChangeSSO            = usecase.ErrNotAllowedChangeSSO
+	ErrInvalidClientAssertion         = usecase.ErrInvalidClientAssertion
+	ErrAppKeyNotFetched               = usecase.ErrAppKeyNotFetched
+	ErrPastedKeyOfAppWithURL          = usecase.ErrPastedKeyOfAppWithURL
 )
 
 func NewCreateSSOUsecase(d CreateSSODeps) *CreateSSOUsecase {
@@ -258,16 +248,8 @@ func NewRemoveClientSecretUsecase(d RemoveClientSecretDeps) *RemoveClientSecretU
 	return usecase.NewRemoveClientSecretUsecase(d)
 }
 
-func NewRegisterKeyUsecase(d RegisterKeyDeps) *RegisterKeyUsecase {
-	return usecase.NewRegisterKeyUsecase(d)
-}
-
-func NewPollRegistrationUsecase(d PollRegistrationDeps) *PollRegistrationUsecase {
-	return usecase.NewPollRegistrationUsecase(d)
-}
-
-func NewGetRegistrationUsecase(d GetRegistrationDeps) *GetRegistrationUsecase {
-	return usecase.NewGetRegistrationUsecase(d)
+func NewGetKeyStatusUsecase(d GetKeyStatusDeps) *GetKeyStatusUsecase {
+	return usecase.NewGetKeyStatusUsecase(d)
 }
 
 func NewRequestApprovalUsecase(d RequestApprovalDeps) *RequestApprovalUsecase {
@@ -282,8 +264,8 @@ func NewApproveAppUsecase(d ApproveAppDeps) *ApproveAppUsecase {
 	return usecase.NewApproveAppUsecase(d)
 }
 
-func NewRejectRegistrationUsecase(d RejectRegistrationDeps) *RejectRegistrationUsecase {
-	return usecase.NewRejectRegistrationUsecase(d)
+func NewRejectApprovalUsecase(d RejectApprovalDeps) *RejectApprovalUsecase {
+	return usecase.NewRejectApprovalUsecase(d)
 }
 
 func NewWithdrawApprovalUsecase(d WithdrawApprovalDeps) *WithdrawApprovalUsecase {

@@ -24,34 +24,27 @@ CREATE TABLE app_approvals (
     app_id         text PRIMARY KEY REFERENCES apps (id),
     public_key     text        NOT NULL,
     key_thumbprint text        NOT NULL,
+    app_url        text        NOT NULL, -- where the key was taken from; empty if an owner pasted it
     repository_url text        NOT NULL,
     approved_by    bigint      NOT NULL,
     approved_at    timestamptz NOT NULL
 );
 
--- ADR-026 §8: the keys an app wants to be approved with, kept until they expire and the app starts
--- another. An app starts one, an owner requests the approval with it, and an administrator decides.
--- Only the hash of the device_code is stored; the code goes to the app alone.
-CREATE TABLE app_registrations (
-    user_code        text PRIMARY KEY,
-    device_code_hash text        NOT NULL UNIQUE,
-    app_id           text        NOT NULL REFERENCES apps (id),
-    public_key       text        NOT NULL,
-    key_thumbprint   text        NOT NULL,
-    from_ip          text        NOT NULL,
-    status           text        NOT NULL CHECK (status IN ('started', 'requested', 'approved', 'rejected')),
-    started_at       timestamptz NOT NULL,
-    expires_at       timestamptz NOT NULL,
-    polled_at        timestamptz,
-    repository_url   text,
-    requested_by     bigint,
-    requested_at     timestamptz,
-    decided_by       bigint,
-    decided_at       timestamptz,
-    CHECK (status = 'started' OR (repository_url IS NOT NULL AND requested_by IS NOT NULL AND requested_at IS NOT NULL))
+-- ADR-026 §8: the last request of an app's owner for the approval, until it is approved.
+CREATE TABLE app_approval_requests (
+    app_id         text PRIMARY KEY REFERENCES apps (id),
+    id             text        NOT NULL UNIQUE,
+    public_key     text        NOT NULL,
+    key_thumbprint text        NOT NULL,
+    app_url        text        NOT NULL, -- as in app_approvals
+    repository_url text        NOT NULL,
+    requested_by   bigint      NOT NULL,
+    requested_at   timestamptz NOT NULL,
+    expires_at     timestamptz NOT NULL,
+    rejected_by    bigint,
+    rejected_at    timestamptz,
+    CHECK ((rejected_by IS NULL) = (rejected_at IS NULL))
 );
-
-CREATE INDEX app_registrations_app ON app_registrations (app_id);
 
 -- ADR-025, ADR-026 §6: the APIs that receive tokens, a facet of an app (one at most). The auth
 -- app's own API belongs to no app. The identifier is built from ISSUER_URL and the ID, not stored.

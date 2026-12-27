@@ -29,6 +29,7 @@ const fieldLabels: Record<string, string> = {
   parent: "親組織",
   url: "URL",
   repository_url: "リポジトリの URL",
+  public_key: "公開鍵",
   usecase: "アプリ",
   description: "説明",
   scopes: "スコープ",

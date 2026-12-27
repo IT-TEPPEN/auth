@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"net/url"
 	"strings"
 	"testing"
 )
@@ -158,17 +157,7 @@ func TestApprovedAppsGetScopesOnRequestThroughV3(t *testing.T) {
 		t.Errorf("before the approval = %+v", waiting)
 	}
 
-	key := newAppKey(t)
-	status, _, body := newClient().form("/oauth2/device_authorization", url.Values{
-		"client_id": {clientApp}, "client_assertion": {key.assertion(clientApp)},
-		"client_assertion_type": {"urn:ietf:params:oauth:client-assertion-type:jwt-bearer"},
-	})
-	if status != http.StatusOK {
-		t.Fatalf("register = %d %s", status, body)
-	}
-	userCode := readJSON[deviceAuthorization](t, body).UserCode
-	requestApproval(admin, userCode)
-	admin.ok("POST", "/api/v3/app-registrations/"+userCode+"/approve", nil, nil)
+	admin.ok("POST", requestApproval(admin, clientApp, newAppKey(t))+"/approve", nil, nil)
 	for _, mode := range []string{"delegated", "system_user"} {
 		if got := ask(mode); got.Status != "approved" || got.DecidedBy != nil || got.ApprovedBy == nil || *got.ApprovedBy != "on_request_by_approved_app" || !got.InEffect {
 			t.Errorf("%s by the approved app = %+v", mode, got)

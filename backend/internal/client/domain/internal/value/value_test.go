@@ -138,20 +138,18 @@ func TestNewIssuerURLRefusals(t *testing.T) {
 	}
 }
 
-func TestNewUserCode(t *testing.T) {
-	for in, want := range map[string]string{"BCDF-GHJK": "BCDF-GHJK", "bcdfghjk": "BCDF-GHJK", " bcdf ghjk ": "BCDF-GHJK"} {
-		if got, err := NewUserCode(in); err != nil || got.String() != want {
-			t.Errorf("NewUserCode(%q) = %v, %v", in, got, err)
-		}
+func TestNewApprovalRequestID(t *testing.T) {
+	if id, err := NewApprovalRequestID("apr-abCD1234"); err != nil || id.String() != "apr-abCD1234" || id.IsZero() {
+		t.Errorf("id = %v, %v", id, err)
 	}
-	for _, in := range []string{"", "BCDF-GHJ", "BCDF-GHJKL", "ABCD-GHJK", "BCDF-GHJ1"} {
-		if _, err := NewUserCode(in); !errors.Is(err, ErrInvalidUserCode) {
-			t.Errorf("NewUserCode(%q) = %v", in, err)
+	for _, in := range []string{"", "apr-", "app-abCD1234", "apr-ab/../x", "apr-" + strings.Repeat("a", 61)} {
+		if _, err := NewApprovalRequestID(in); !errors.Is(err, ErrInvalidApprovalRequestID) {
+			t.Errorf("NewApprovalRequestID(%q) = %v", in, err)
 		}
 	}
 }
 
-func TestNewPublicKeyAndDeviceCodeHash(t *testing.T) {
+func TestNewPublicKey(t *testing.T) {
 	if _, err := NewPublicKey("", "t"); !errors.Is(err, ErrInvalidPublicKey) {
 		t.Errorf("no jwk: %v", err)
 	}
@@ -160,8 +158,5 @@ func TestNewPublicKeyAndDeviceCodeHash(t *testing.T) {
 	}
 	if k, err := NewPublicKey("{}", "t"); err != nil || k.JWK() != "{}" || k.Thumbprint() != "t" || k.IsZero() {
 		t.Errorf("key = %+v, %v", k, err)
-	}
-	if _, err := NewDeviceCodeHash(""); !errors.Is(err, ErrInvalidDeviceCode) {
-		t.Errorf("empty hash: %v", err)
 	}
 }

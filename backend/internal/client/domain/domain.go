@@ -40,12 +40,11 @@ type (
 	GrantStatus  = value.GrantStatus
 	GrantRequest = value.GrantRequest
 
-	UserCode            = value.UserCode
-	DeviceCodeHash      = value.DeviceCodeHash
-	PublicKey           = value.PublicKey
-	RegistrationStatus  = value.RegistrationStatus
-	RegistrationRequest = value.RegistrationRequest
-	RepositoryURL       = value.RepositoryURL
+	PublicKey             = value.PublicKey
+	ApprovalRequestID     = value.ApprovalRequestID
+	ApprovalRequestValues = value.ApprovalRequestValues
+	KeyStatus             = value.KeyStatus
+	RepositoryURL         = value.RepositoryURL
 
 	ClientType  = value.ClientType
 	RedirectURI = value.RedirectURI
@@ -72,13 +71,13 @@ const (
 	GrantIDPrefix       = value.GrantIDPrefix
 	GrantIDRandomLength = value.GrantIDRandomLength
 
-	RegistrationLifetime    = value.RegistrationLifetime
-	ApprovalRequestLifetime = value.ApprovalRequestLifetime
-	RegistrationInterval    = value.RegistrationInterval
+	ApprovalRequestLifetime       = value.ApprovalRequestLifetime
+	AppKeyPath                    = value.AppKeyPath
+	ApprovalRequestIDPrefix       = value.ApprovalRequestIDPrefix
+	ApprovalRequestIDRandomLength = value.ApprovalRequestIDRandomLength
 
-	MaxWaitingRegistrations = model.MaxWaitingRegistrations
-	MaxRedirectURIs         = value.MaxRedirectURIs
-	MaxScopes               = value.MaxScopes
+	MaxRedirectURIs = value.MaxRedirectURIs
+	MaxScopes       = value.MaxScopes
 
 	ClientSecretIDPrefix        = value.ClientSecretIDPrefix
 	ClientSecretIDRandomLength  = value.ClientSecretIDRandomLength
@@ -86,7 +85,6 @@ const (
 	ClientSecretRandomLength    = value.ClientSecretRandomLength
 	MaxClientSecretLifetimeDays = value.MaxClientSecretLifetimeDays
 	MaxClientSecrets            = model.MaxClientSecrets
-	UserCodeLetters             = value.UserCodeLetters
 
 	KindTooShort      = value.KindTooShort
 	KindTooLong       = value.KindTooLong
@@ -104,9 +102,8 @@ var (
 	ErrInvalidAccountID = value.ErrInvalidAccountID
 	ErrInvalidGrantID   = value.ErrInvalidGrantID
 
-	ErrInvalidUserCode   = value.ErrInvalidUserCode
-	ErrInvalidDeviceCode = value.ErrInvalidDeviceCode
-	ErrInvalidPublicKey  = value.ErrInvalidPublicKey
+	ErrInvalidApprovalRequestID = value.ErrInvalidApprovalRequestID
+	ErrInvalidPublicKey         = value.ErrInvalidPublicKey
 
 	Confidential = value.Confidential
 	Public       = value.Public
@@ -121,15 +118,14 @@ var (
 	Approved               = value.Approved
 	Rejected               = value.Rejected
 
-	RegistrationStarted   = value.RegistrationStarted
-	RegistrationRequested = value.RegistrationRequested
-	RegistrationApproved  = value.RegistrationApproved
-	RegistrationRejected  = value.RegistrationRejected
+	KeyApproved  = value.KeyApproved
+	KeyRequested = value.KeyRequested
+	KeyRejected  = value.KeyRejected
+	KeyExpired   = value.KeyExpired
+	KeyUnknown   = value.KeyUnknown
 )
 
-func NewUserCode(s string) (UserCode, error) { return value.NewUserCode(s) }
-
-func NewDeviceCodeHash(s string) (DeviceCodeHash, error) { return value.NewDeviceCodeHash(s) }
+func NewApprovalRequestID(s string) (ApprovalRequestID, error) { return value.NewApprovalRequestID(s) }
 
 func NewPublicKey(jwk, thumbprint string) (PublicKey, error) {
 	return value.NewPublicKey(jwk, thumbprint)
@@ -229,9 +225,7 @@ func RestoreGrantPolicy(s string) GrantPolicy { return value.RestoreGrantPolicy(
 
 func RestoreGrantStatus(s string) GrantStatus { return value.RestoreGrantStatus(s) }
 
-func RestoreUserCode(s string) UserCode { return value.RestoreUserCode(s) }
-
-func RestoreDeviceCodeHash(s string) DeviceCodeHash { return value.RestoreDeviceCodeHash(s) }
+func RestoreApprovalRequestID(s string) ApprovalRequestID { return value.RestoreApprovalRequestID(s) }
 
 func RestorePublicKey(jwk, thumbprint string) PublicKey {
 	return value.RestorePublicKey(jwk, thumbprint)
@@ -248,10 +242,6 @@ func RestoreClientSecretID(s string) ClientSecretID { return value.RestoreClient
 func RestoreClientSecretName(s string) ClientSecretName { return value.RestoreClientSecretName(s) }
 
 func RestoreClientSecretHash(s string) ClientSecretHash { return value.RestoreClientSecretHash(s) }
-
-func RestoreRegistrationStatus(s string) RegistrationStatus {
-	return value.RestoreRegistrationStatus(s)
-}
 
 // Entities (internal/model)
 
@@ -272,12 +262,12 @@ type (
 	OwnerAdded   = model.OwnerAdded
 	OwnerRemoved = model.OwnerRemoved
 
-	Approval                = model.Approval
-	Registration            = model.Registration
-	AppApprovalRequested    = model.AppApprovalRequested
-	AppApproved             = model.AppApproved
-	AppRegistrationRejected = model.AppRegistrationRejected
-	AppApprovalWithdrawn    = model.AppApprovalWithdrawn
+	Approval             = model.Approval
+	ApprovalRequest      = model.ApprovalRequest
+	AppApprovalRequested = model.AppApprovalRequested
+	AppApproved          = model.AppApproved
+	AppApprovalRejected  = model.AppApprovalRejected
+	AppApprovalWithdrawn = model.AppApprovalWithdrawn
 
 	SSOSettings         = model.SSOSettings
 	SSOSettingsSnapshot = model.SSOSettingsSnapshot
@@ -319,15 +309,12 @@ var (
 	ErrNotOwner           = model.ErrNotOwner
 	ErrLastOwner          = model.ErrLastOwner
 
-	ErrRegistrationNotFound     = model.ErrRegistrationNotFound
-	ErrTooManyRegistrations     = model.ErrTooManyRegistrations
-	ErrRegistrationExpired      = model.ErrRegistrationExpired
-	ErrRegistrationDecided      = model.ErrRegistrationDecided
-	ErrRegistrationNotRequested = model.ErrRegistrationNotRequested
-	ErrRegistrationRequested    = model.ErrRegistrationRequested
-	ErrNotApproved              = model.ErrNotApproved
-	ErrSlowDown                 = model.ErrSlowDown
-	ErrDuplicateUserCode        = model.ErrDuplicateUserCode
+	ErrApprovalRequestNotFound    = model.ErrApprovalRequestNotFound
+	ErrApprovalRequestExpired     = model.ErrApprovalRequestExpired
+	ErrApprovalRequestRejected    = model.ErrApprovalRequestRejected
+	ErrKeyAlreadyApproved         = model.ErrKeyAlreadyApproved
+	ErrNotApproved                = model.ErrNotApproved
+	ErrDuplicateApprovalRequestID = model.ErrDuplicateApprovalRequestID
 
 	ErrSSONotFound           = model.ErrSSONotFound
 	ErrAppHasSSO             = model.ErrAppHasSSO

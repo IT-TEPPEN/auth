@@ -53,20 +53,21 @@ var errorCodes = []httpx.ErrorCode{
 	{Err: domain.ErrPublicClientSecret, Status: http.StatusConflict, Code: "UCS007", Message: "public のアプリは client_secret を持てません。"},
 	{Err: domain.ErrTooManyClientSecrets, Status: http.StatusConflict, Code: "UCS008", Message: "期限の切れていない client_secret は 5 つまでです。使っていないものを消してください。"},
 
-	{Err: domain.ErrRegistrationNotFound, Status: http.StatusNotFound, Code: "UAR001", Message: "その確認コードの申し込みはありません。"},
+	{Err: domain.ErrApprovalRequestNotFound, Status: http.StatusNotFound, Code: "UAR001", Message: "その申し込みはありません。もう決まったか、新しい申し込みに変わりました。"},
 	{Err: app.ErrNotAllowedApproveApp, Status: http.StatusForbidden, Code: "UAR002", Message: "アプリを承認する権限がありません。"},
-	{Err: domain.ErrRegistrationDecided, Status: http.StatusConflict, Code: "UAR003", Message: "この申し込みは、もう決まっています。"},
-	{Err: domain.ErrRegistrationExpired, Status: http.StatusConflict, Code: "UAR004", Message: "この申し込みは期限が切れました。アプリから申し込み直してください。"},
+	{Err: domain.ErrApprovalRequestRejected, Status: http.StatusConflict, Code: "UAR003", Message: "この申し込みは、もう断られています。"},
+	{Err: domain.ErrApprovalRequestExpired, Status: http.StatusConflict, Code: "UAR004", Message: "この申し込みは期限が切れました。申し込み直してください。"},
 	{Err: domain.ErrNotApproved, Status: http.StatusConflict, Code: "UAR005", Message: "このアプリは承認されていません。"},
 	{Err: app.ErrNotAllowedRequestApproval, Status: http.StatusForbidden, Code: "UAR006", Message: "承認を申し込めるのは、アプリの持ち主だけです。"},
-	{Err: app.ErrNotAllowedReadRegistration, Status: http.StatusForbidden, Code: "UAR007", Message: "承認の申し込みを見る権限がありません。"},
-	{Err: domain.ErrRegistrationNotRequested, Status: http.StatusConflict, Code: "UAR008", Message: "アプリの持ち主が、まだ承認を申し込んでいません。"},
-	{Err: domain.ErrRegistrationRequested, Status: http.StatusConflict, Code: "UAR009", Message: "この承認は、もう申し込まれています。"},
+	{Err: app.ErrNotAllowedReadApprovalRequests, Status: http.StatusForbidden, Code: "UAR007", Message: "承認の申し込みの一覧を見る権限がありません。"},
+	{Err: domain.ErrKeyAlreadyApproved, Status: http.StatusConflict, Code: "UAR008", Message: "この鍵は、もう承認されています。鍵を入れ替えるなら、先にアプリで新しい鍵を作ってください。"},
+	{Err: app.ErrAppKeyNotFetched, Status: http.StatusConflict, Code: "UAR009", Message: "アプリの URL の下の " + domain.AppKeyPath + " から、公開鍵を取れませんでした。アプリが動いていて鍵を作ってあるか、アプリの URL が合っているか確かめてください。"},
+	{Err: app.ErrPastedKeyOfAppWithURL, Status: http.StatusConflict, Code: "UAR010", Message: "URL のあるアプリでは、公開鍵を貼れません。認証アプリがアプリの URL から取ります。"},
 }
 
 // oauthErrors are the errors of the endpoints an app calls without signing in, in the form of
-// RFC 6749 §5.2 and RFC 8628 §3.5 instead of Problem Details. The RFC allows only ASCII in a
-// description, without double quotes and backslashes: standard clients fail on others.
+// RFC 6749 §5.2 instead of Problem Details. The RFC allows only ASCII in a description, without
+// double quotes and backslashes: standard clients fail on others.
 var oauthErrors = []struct {
 	err         error
 	status      int
@@ -75,12 +76,6 @@ var oauthErrors = []struct {
 }{
 	{domain.ErrAppNotFound, http.StatusUnauthorized, "invalid_client", "No app has this client_id."},
 	{app.ErrInvalidClientAssertion, http.StatusUnauthorized, "invalid_client", "The client_assertion could not be verified."},
-	{domain.ErrTooManyRegistrations, http.StatusBadRequest, "invalid_request", "The app has too many pending requests. Wait until they expire."},
-	{app.ErrRegistrationPending, http.StatusBadRequest, "authorization_pending", "The approval is not decided yet."},
-	{domain.ErrSlowDown, http.StatusBadRequest, "slow_down", "Wait longer between polls."},
-	{app.ErrRegistrationRejected, http.StatusBadRequest, "access_denied", "An administrator rejected the request."},
-	{domain.ErrRegistrationExpired, http.StatusBadRequest, "expired_token", "The request has expired."},
-	{domain.ErrRegistrationNotFound, http.StatusBadRequest, "invalid_grant", "No request has this device_code."},
 }
 
 // WriteOAuth answers an error of the endpoints an app calls without signing in; 500 for unmapped errors.
@@ -163,6 +158,8 @@ func formatMessage(field string) string {
 	switch field {
 	case "repository_url":
 		return "https:// か http:// で始まる URL にしてください。ユーザー名は付けません。"
+	case "public_key":
+		return "アプリが表示した公開鍵（JWK）を、そのまま貼ってください。秘密の鍵は貼れません。"
 	case "url":
 		return "https:// で始まる URL にしてください。ユーザー名・?・# は付けません。"
 	case "api_id":

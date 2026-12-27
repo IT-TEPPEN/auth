@@ -1,5 +1,3 @@
-import time
-
 import pytest
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
@@ -76,27 +74,3 @@ def test_get_organization_and_organizations(fastauth, api, admin, user):
     assert detail.name == org["name"]
     assert [u.id for u in detail.users] == [user.id]
     assert org["id"] in {o.id for o in fastauth.get_organizations()}
-
-
-
-def test_the_app_is_approved_from_its_setup_page(fastauth, tmp_path, base_url, admin, app_id):
-    app = FastAPI()
-    app.include_router(fastauth.auth_setup_router(key_store=fastauth.file_key_store(tmp_path / "key.json")))
-    client = TestClient(app, follow_redirects=False)
-
-    started = client.post("/auth-setup")
-    assert started.status_code == 303, started.text
-    page, user_code = started.headers["location"].split("?user_code=")
-    assert page == "https://auth.example.com/app-registrations"
-    assert "承認待ち" in client.get("/auth-setup").text
-
-    registration = f"{base_url}/v3/app-registrations/{user_code}"
-    res = admin.session.post(f"{registration}/request", json={"repository_url": "https://git.example.com/app"})
-    assert res.status_code == 200, res.text
-    assert admin.session.post(f"{registration}/approve").status_code == 200
-
-    time.sleep(6.5)  # the interval between two questions
-    approved = client.get("/auth-setup").text
-    assert "承認済み" in approved
-    thumbprint = admin.session.get(f"{base_url}/v3/apps/{app_id}").json()["approval"]["key_thumbprint"]
-    assert thumbprint in approved
