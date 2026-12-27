@@ -13,13 +13,16 @@ CREATE TABLE authorization_requests (
     interactive     boolean     NOT NULL,
     created_at      timestamptz NOT NULL,
     expires_at      timestamptz NOT NULL,
+    -- The person refused the app on the consent screen (ADR-026 §5).
+    refused_at      timestamptz,
     code_hash       text UNIQUE,
     sign_in_id      text REFERENCES sign_ins (id) ON DELETE CASCADE,
     user_id         bigint REFERENCES users (id) ON DELETE CASCADE,
     auth_time       timestamptz,
     code_issued_at  timestamptz,
     -- The code's columns are set together.
-    CHECK (num_nulls(code_hash, sign_in_id, user_id, auth_time, code_issued_at) IN (0, 5))
+    CHECK (num_nulls(code_hash, sign_in_id, user_id, auth_time, code_issued_at) IN (0, 5)),
+    CHECK (refused_at IS NULL OR code_hash IS NULL)
 );
 
 CREATE INDEX authorization_requests_expires_at ON authorization_requests (expires_at);

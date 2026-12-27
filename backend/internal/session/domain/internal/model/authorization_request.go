@@ -56,6 +56,8 @@ type AuthorizationRequest struct {
 	signedInAfter time.Time
 	interactive   bool
 	createdAt     time.Time
+	// refusedAt: the person refused the app on the consent screen (ADR-026 §5).
+	refusedAt time.Time
 
 	// Set when the code is issued.
 	codeHash     value.AuthorizationCodeHash
@@ -129,6 +131,7 @@ type AuthorizationRequestSnapshot struct {
 	SignedInAfter time.Time
 	Interactive   bool
 	CreatedAt     time.Time
+	RefusedAt     time.Time
 	CodeHash      value.AuthorizationCodeHash
 	SignIn        value.SignInID
 	Account       value.AccountID
@@ -141,7 +144,7 @@ func RestoreAuthorizationRequest(s AuthorizationRequestSnapshot) *AuthorizationR
 	return &AuthorizationRequest{
 		id: s.ID, client: s.Client, redirectURI: s.RedirectURI, scopes: s.Scopes, state: s.State,
 		nonce: s.Nonce, challenge: s.Challenge, signedInAfter: s.SignedInAfter, interactive: s.Interactive,
-		createdAt: s.CreatedAt, codeHash: s.CodeHash, signIn: s.SignIn, account: s.Account,
+		createdAt: s.CreatedAt, refusedAt: s.RefusedAt, codeHash: s.CodeHash, signIn: s.SignIn, account: s.Account,
 		authTime: s.AuthTime, codeIssuedAt: s.CodeIssuedAt,
 	}
 }
@@ -167,6 +170,8 @@ func (r *AuthorizationRequest) Interactive() bool { return r.interactive }
 
 func (r *AuthorizationRequest) CreatedAt() time.Time { return r.createdAt }
 
+func (r *AuthorizationRequest) RefusedAt() time.Time { return r.refusedAt }
+
 func (r *AuthorizationRequest) CodeHash() value.AuthorizationCodeHash { return r.codeHash }
 
 func (r *AuthorizationRequest) SignIn() value.SignInID { return r.signIn }
@@ -184,7 +189,21 @@ func (r *AuthorizationRequest) ExpiresAt() time.Time {
 
 // IsOpen: the request can still issue its code.
 func (r *AuthorizationRequest) IsOpen(now time.Time) bool {
-	return r.codeIssuedAt.IsZero() && now.Before(r.ExpiresAt())
+	return r.codeIssuedAt.IsZero() && r.refusedAt.IsZero() && now.Before(r.ExpiresAt())
+}
+
+// IsRefused: the person refused the app, and the request has not expired; the app is told so.
+func (r *AuthorizationRequest) IsRefused(now time.Time) bool {
+	return !r.refusedAt.IsZero() && now.Before(r.ExpiresAt())
+}
+
+// Refuse closes the request without a code. It is ErrAuthorizationRequestNotFound unless IsOpen.
+func (r *AuthorizationRequest) Refuse(now time.Time) error {
+	if !r.IsOpen(now) {
+		return ErrAuthorizationRequestNotFound
+	}
+	r.refusedAt = now.Truncate(time.Microsecond)
+	return nil
 }
 
 // Accepts: the sign-in is recent enough for prompt=login and max_age. The caller has checked that

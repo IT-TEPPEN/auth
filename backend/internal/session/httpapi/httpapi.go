@@ -22,6 +22,15 @@ type (
 )
 
 // requireSignIn is Handler.RequireSignIn.
+type (
+	AuthorizationRequestsHandler  = handler.AuthorizationRequestsHandler
+	AuthorizationRequestsUsecases = handler.AuthorizationRequestsUsecases
+)
+
+func NewAuthorizationRequestsHandler(usecases AuthorizationRequestsUsecases, requireSignIn gin.HandlerFunc) *AuthorizationRequestsHandler {
+	return handler.NewAuthorizationRequestsHandler(usecases, requireSignIn)
+}
+
 func NewSigningKeysHandler(usecases SigningKeysUsecases, requireSignIn gin.HandlerFunc) *SigningKeysHandler {
 	return handler.NewSigningKeysHandler(usecases, requireSignIn)
 }

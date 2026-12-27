@@ -75,8 +75,17 @@ type (
 	FindSignInClientDeps    = usecase.FindSignInClientDeps
 	FindSignInClientInput   = usecase.FindSignInClientInput
 	FindSignInClientOutput  = usecase.FindSignInClientOutput
-	SSOClient               = usecase.SSOClient
-	SystemUserScope         = usecase.SystemUserScope
+
+	CheckConsentUsecase = usecase.CheckConsentUsecase
+	CheckConsentDeps    = usecase.CheckConsentDeps
+	CheckConsentInput   = usecase.CheckConsentInput
+	CheckConsentOutput  = usecase.CheckConsentOutput
+	GiveConsentUsecase  = usecase.GiveConsentUsecase
+	GiveConsentDeps     = usecase.GiveConsentDeps
+	GiveConsentInput    = usecase.GiveConsentInput
+
+	SSOClient       = usecase.SSOClient
+	SystemUserScope = usecase.SystemUserScope
 
 	ChangeAppUsecase = usecase.ChangeAppUsecase
 	ChangeAppDeps    = usecase.ChangeAppDeps
@@ -327,6 +336,14 @@ func NewListSystemUserScopesUsecase(d ListSystemUserScopesDeps) *ListSystemUserS
 
 func NewFindSignInClientUsecase(d FindSignInClientDeps) *FindSignInClientUsecase {
 	return usecase.NewFindSignInClientUsecase(d)
+}
+
+func NewCheckConsentUsecase(d CheckConsentDeps) *CheckConsentUsecase {
+	return usecase.NewCheckConsentUsecase(d)
+}
+
+func NewGiveConsentUsecase(d GiveConsentDeps) *GiveConsentUsecase {
+	return usecase.NewGiveConsentUsecase(d)
 }
 
 func NewChangeAppUsecase(d ChangeAppDeps) *ChangeAppUsecase { return usecase.NewChangeAppUsecase(d) }

@@ -21,6 +21,8 @@ const (
 	// actionReadApp is recorded only when refused.
 	actionReadApp = "apps:read"
 
+	actionGiveConsent = "apps:consent"
+
 	actionCreateSSO = "apps:create_sso"
 	actionUpdateSSO = "apps:update_sso"
 
@@ -158,6 +160,10 @@ func AuditEventOf(event domain.Event) (audit.Event, error) {
 		return appEvent(e.By, actionRejectRegistration, e.App, map[string]any{"key_thumbprint": e.Key.Thumbprint(), "from": e.From}), nil
 	case domain.AppApprovalWithdrawn:
 		return appEvent(e.By, actionWithdrawApproval, e.App, map[string]any{"key_thumbprint": e.Key.Thumbprint()}), nil
+	case domain.ConsentGiven:
+		return appEvent(e.Account, actionGiveConsent, e.App, map[string]any{
+			"scopes": scopeNameStrings(e.Scopes), "added_scopes": scopeNameStrings(e.Added),
+		}), nil
 	case domain.SSOSettingsCreated:
 		return appEvent(e.By, actionCreateSSO, e.App, map[string]any{
 			"client_type":               e.ClientType.String(),
@@ -226,4 +232,12 @@ func ownership(by domain.AccountID, action string, app domain.AppID, account dom
 
 func appEvent(by domain.AccountID, action string, app domain.AppID, details map[string]any) audit.Event {
 	return audit.Event{Actor: audit.UserActor(by.Int64()), Action: action, Target: appTarget(app), Result: audit.Success, Details: details}
+}
+
+func scopeNameStrings(scopes []domain.ScopeName) []string {
+	names := make([]string, len(scopes))
+	for i, s := range scopes {
+		names[i] = s.String()
+	}
+	return names
 }

@@ -26,6 +26,7 @@ type (
 	SystemUserPort               = port.SystemUserPort
 	SystemUser                   = port.SystemUser
 	SSOClient                    = port.SSOClient
+	ConsentPort                  = port.ConsentPort
 )
 
 // Use cases of the tokens and refresh sessions
@@ -50,6 +51,14 @@ type (
 	StartAuthorizationInput    = usecase.StartAuthorizationInput
 	ResumeAuthorizationUsecase = usecase.ResumeAuthorizationUsecase
 	ResumeAuthorizationInput   = usecase.ResumeAuthorizationInput
+
+	GetAuthorizationRequestUsecase = usecase.GetAuthorizationRequestUsecase
+	GetAuthorizationRequestInput   = usecase.GetAuthorizationRequestInput
+	GetAuthorizationRequestOutput  = usecase.GetAuthorizationRequestOutput
+	AllowAuthorizationUsecase      = usecase.AllowAuthorizationUsecase
+	AllowAuthorizationInput        = usecase.AllowAuthorizationInput
+	RefuseAuthorizationUsecase     = usecase.RefuseAuthorizationUsecase
+	RefuseAuthorizationInput       = usecase.RefuseAuthorizationInput
 
 	DeleteExpiredAuthorizationRequestsUsecase = usecase.DeleteExpiredAuthorizationRequestsUsecase
 	DeleteExpiredAuthorizationRequestsDeps    = usecase.DeleteExpiredAuthorizationRequestsDeps
@@ -112,6 +121,18 @@ func NewStartAuthorizationUsecase(deps AuthorizationDeps) *StartAuthorizationUse
 
 func NewResumeAuthorizationUsecase(deps AuthorizationDeps) *ResumeAuthorizationUsecase {
 	return usecase.NewResumeAuthorizationUsecase(deps)
+}
+
+func NewGetAuthorizationRequestUsecase(deps AuthorizationDeps) *GetAuthorizationRequestUsecase {
+	return usecase.NewGetAuthorizationRequestUsecase(deps)
+}
+
+func NewAllowAuthorizationUsecase(deps AuthorizationDeps) *AllowAuthorizationUsecase {
+	return usecase.NewAllowAuthorizationUsecase(deps)
+}
+
+func NewRefuseAuthorizationUsecase(deps AuthorizationDeps) *RefuseAuthorizationUsecase {
+	return usecase.NewRefuseAuthorizationUsecase(deps)
 }
 
 func NewDeleteExpiredAuthorizationRequestsUsecase(deps DeleteExpiredAuthorizationRequestsDeps) *DeleteExpiredAuthorizationRequestsUsecase {

@@ -40,8 +40,8 @@ var (
 	ErrUnknownClient = errors.New("client_id のアプリは SSO を使えません")
 	// ErrRedirectURINotRegistered: the app did not register the redirect_uri (compared exactly).
 	ErrRedirectURINotRegistered = errors.New("redirect_uri はアプリに登録されていません")
-	// ErrConsentRequired: the app is not approved, and the consent screen is not built yet (B3-3).
-	ErrConsentRequired = errors.New("管理者が承認していないアプリには、まだサインインできません")
+	// ErrConsentRequired: prompt=none, and the person would have to allow the app on the consent screen.
+	ErrConsentRequired = errors.New("アプリに渡すものを、本人がまだ許していません")
 	// ErrLoginRequired: prompt=none, and the user would have to sign in.
 	ErrLoginRequired = errors.New("サインインしていません")
 	// ErrInvalidPrompt: prompt=none goes alone (OIDC Core §3.1.2.1).

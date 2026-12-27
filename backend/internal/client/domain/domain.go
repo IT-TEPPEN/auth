@@ -21,6 +21,7 @@ type (
 	APIName     = value.APIName
 	Description = value.Description
 	ScopeName   = value.ScopeName
+	ConsentID   = value.ConsentID
 	Scope       = value.Scope
 	AccountID   = value.AccountID
 	APIValues   = value.APIValues
@@ -284,6 +285,10 @@ type (
 	ClientSecretActiveSet = model.ClientSecretActiveSet
 	ClientSecretRemoved   = model.ClientSecretRemoved
 
+	Consent         = model.Consent
+	ConsentSnapshot = model.ConsentSnapshot
+	ConsentGiven    = model.ConsentGiven
+
 	Grant                 = model.Grant
 	GrantSnapshot         = model.GrantSnapshot
 	GrantFacts            = model.GrantFacts
@@ -365,6 +370,15 @@ func NewGrant(id GrantID, app *App, api *API, request GrantRequest, by AccountID
 
 func RestoreGrant(s GrantSnapshot) *Grant { return model.RestoreGrant(s) }
 
+// NoConsent is the consent of a person who has allowed the app nothing yet.
+func NoConsent(id ConsentID) *Consent { return model.NoConsent(id) }
+
+func NewConsentID(app AppID, account AccountID) (ConsentID, error) {
+	return value.NewConsentID(app, account)
+}
+
+func RestoreConsent(s ConsentSnapshot) *Consent { return model.RestoreConsent(s) }
+
 // Repositories (internal/repository)
 
 type (
@@ -373,4 +387,5 @@ type (
 	GrantRepository = repository.GrantRepository
 
 	SSOSettingsRepository = repository.SSOSettingsRepository
+	ConsentRepository     = repository.ConsentRepository
 )

@@ -115,6 +115,60 @@
         }
       }
     },
+    "/authorization-requests/{id}": {
+      "x-switch": "OIDC_ENABLED",
+      "parameters": [
+        {"name": "id", "in": "path", "required": true, "description": "認可リクエストの ID（同意画面の URL の authorization_request）", "schema": {"type": "string"}}
+      ],
+      "get": {
+        "summary": "同意画面に見せる認可リクエスト",
+        "description": "管理者が承認していないアプリが、サインインした人に渡すものを頼んだ認可リクエスト（ADR-026 の 5）。サインインした人なら誰でも見られる。期限が切れたか、認可コードを出したか、断ったものは 404（UAZ001）。",
+        "operationId": "getAuthorizationRequest",
+        "tags": ["authorization-requests"],
+        "responses": {
+          "200": {
+            "description": "認可リクエスト",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AuthorizationRequest"}}}
+          },
+          "401": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/authorization-requests/{id}/allow": {
+      "x-switch": "OIDC_ENABLED",
+      "parameters": [
+        {"name": "id", "in": "path", "required": true, "description": "認可リクエストの ID", "schema": {"type": "string"}}
+      ],
+      "post": {
+        "summary": "同意画面で許す",
+        "description": "サインインした人が、アプリに頼まれたスコープを許したことを残す（今まで許したものに足す）。そのあと画面は /oauth2/authorize/callback?id={id} に移り、アプリに認可コードが渡る。監査ログに apps:consent を残す（足したスコープがあるときだけ）。開いていない認可リクエストは 404（UAZ001）。",
+        "operationId": "allowAuthorization",
+        "tags": ["authorization-requests"],
+        "responses": {
+          "204": {"description": "許した"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/authorization-requests/{id}/refuse": {
+      "x-switch": "OIDC_ENABLED",
+      "parameters": [
+        {"name": "id", "in": "path", "required": true, "description": "認可リクエストの ID", "schema": {"type": "string"}}
+      ],
+      "post": {
+        "summary": "同意画面で断る",
+        "description": "認可リクエストを、認可コードを出さずに閉じる。そのあと画面は /oauth2/authorize/callback?id={id} に移り、アプリに access_denied が渡る。開いていない認可リクエストは 404（UAZ001）。",
+        "operationId": "refuseAuthorization",
+        "tags": ["authorization-requests"],
+        "responses": {
+          "204": {"description": "断った"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
     "/apis": {
       "get": {
         "summary": "API（トークンの受け手）の一覧",
@@ -1455,6 +1509,23 @@
           "approved_at": {"type": "string", "format": "date-time"},
           "key_thumbprint": {"type": "string", "description": "アプリの公開鍵の指紋（RFC 7638。SHA-256 の base64url）"},
           "repository_url": {"type": "string", "description": "承認したときの、ソースコードの場所"}
+        }
+      },
+      "AuthorizationRequest": {
+        "type": "object",
+        "description": "同意画面に見せるもの（ADR-026 の 5）",
+        "required": ["app", "scopes"],
+        "properties": {
+          "app": {
+            "type": "object",
+            "required": ["id", "name", "owners"],
+            "properties": {
+              "id": {"type": "string", "description": "アプリの ID（client_id）"},
+              "name": {"type": "string"},
+              "owners": {"type": "array", "description": "持ち主のアカウントの ID。小さい順", "items": {"type": "integer"}}
+            }
+          },
+          "scopes": {"type": "array", "description": "アプリに渡すスコープ。名前の順。頼まれても許されていないものは含まない", "items": {"type": "string"}}
         }
       },
       "AppRegistration": {

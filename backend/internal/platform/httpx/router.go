@@ -27,6 +27,9 @@ func New(cfg config.Config, auditLog AuditLog) (http.Handler, Groups) {
 	// Starlette redirects with 307 and an absolute URL instead (see noRoute).
 	router.RedirectTrailingSlash = false
 	router.Use(requestID, requestLog, gin.CustomRecovery(recoverPanic), withAuditLog(auditLog), readBody)
+	if cfg.OIDC.Enabled {
+		router.Use(denyFraming) // the consent screen (ADR-026 §5)
+	}
 	// 405 for a known path with a wrong method, like FastAPI.
 	router.HandleMethodNotAllowed = true
 
