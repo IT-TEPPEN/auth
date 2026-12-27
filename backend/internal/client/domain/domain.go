@@ -49,6 +49,7 @@ type (
 	PublicKey           = value.PublicKey
 	RegistrationStatus  = value.RegistrationStatus
 	RegistrationRequest = value.RegistrationRequest
+	RepositoryURL       = value.RepositoryURL
 
 	ClientType     = value.ClientType
 	RedirectURI    = value.RedirectURI
@@ -76,8 +77,9 @@ const (
 	GrantIDPrefix       = value.GrantIDPrefix
 	GrantIDRandomLength = value.GrantIDRandomLength
 
-	RegistrationLifetime = value.RegistrationLifetime
-	RegistrationInterval = value.RegistrationInterval
+	RegistrationLifetime    = value.RegistrationLifetime
+	ApprovalRequestLifetime = value.ApprovalRequestLifetime
+	RegistrationInterval    = value.RegistrationInterval
 
 	MaxWaitingRegistrations = model.MaxWaitingRegistrations
 	MaxRedirectURIs         = value.MaxRedirectURIs
@@ -123,6 +125,7 @@ var (
 	Approved               = value.Approved
 	Rejected               = value.Rejected
 
+	RegistrationStarted   = value.RegistrationStarted
 	RegistrationRequested = value.RegistrationRequested
 	RegistrationApproved  = value.RegistrationApproved
 	RegistrationRejected  = value.RegistrationRejected
@@ -134,6 +137,11 @@ func NewDeviceCodeHash(s string) (DeviceCodeHash, error) { return value.NewDevic
 
 func NewPublicKey(jwk, thumbprint string) (PublicKey, error) {
 	return value.NewPublicKey(jwk, thumbprint)
+}
+
+// ValidateApprovalRequest returns a *ValidationError with every violation.
+func ValidateApprovalRequest(repositoryURL string) (RepositoryURL, error) {
+	return value.ValidateApprovalRequest(repositoryURL)
 }
 
 // ValidateSSO returns a *ValidationError with every violation.
@@ -228,6 +236,8 @@ func RestorePublicKey(jwk, thumbprint string) PublicKey {
 	return value.RestorePublicKey(jwk, thumbprint)
 }
 
+func RestoreRepositoryURL(s string) RepositoryURL { return value.RestoreRepositoryURL(s) }
+
 func RestoreClientType(s string) ClientType { return value.RestoreClientType(s) }
 
 func RestoreRedirectURI(s string) RedirectURI { return value.RestoreRedirectURI(s) }
@@ -263,6 +273,7 @@ type (
 
 	Approval                = model.Approval
 	Registration            = model.Registration
+	AppApprovalRequested    = model.AppApprovalRequested
 	AppApproved             = model.AppApproved
 	AppRegistrationRejected = model.AppRegistrationRejected
 	AppApprovalWithdrawn    = model.AppApprovalWithdrawn
@@ -303,13 +314,15 @@ var (
 	ErrNotOwner           = model.ErrNotOwner
 	ErrLastOwner          = model.ErrLastOwner
 
-	ErrRegistrationNotFound = model.ErrRegistrationNotFound
-	ErrTooManyRegistrations = model.ErrTooManyRegistrations
-	ErrRegistrationExpired  = model.ErrRegistrationExpired
-	ErrRegistrationDecided  = model.ErrRegistrationDecided
-	ErrNotApproved          = model.ErrNotApproved
-	ErrSlowDown             = model.ErrSlowDown
-	ErrDuplicateUserCode    = model.ErrDuplicateUserCode
+	ErrRegistrationNotFound     = model.ErrRegistrationNotFound
+	ErrTooManyRegistrations     = model.ErrTooManyRegistrations
+	ErrRegistrationExpired      = model.ErrRegistrationExpired
+	ErrRegistrationDecided      = model.ErrRegistrationDecided
+	ErrRegistrationNotRequested = model.ErrRegistrationNotRequested
+	ErrRegistrationRequested    = model.ErrRegistrationRequested
+	ErrNotApproved              = model.ErrNotApproved
+	ErrSlowDown                 = model.ErrSlowDown
+	ErrDuplicateUserCode        = model.ErrDuplicateUserCode
 
 	ErrSSONotFound           = model.ErrSSONotFound
 	ErrAppHasSSO             = model.ErrAppHasSSO

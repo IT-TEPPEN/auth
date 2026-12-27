@@ -29,6 +29,7 @@ const (
 	actionDisableClientSecret = "apps:disable_client_secret"
 	actionRemoveClientSecret  = "apps:remove_client_secret"
 
+	actionRequestApproval    = "apps:request_approval"
 	actionApproveApp         = "apps:approve"
 	actionRejectRegistration = "apps:reject_registration"
 	actionWithdrawApproval   = "apps:withdraw_approval"
@@ -143,8 +144,12 @@ func AuditEventOf(event domain.Event) (audit.Event, error) {
 		return ownership(e.By, actionAddOwner, e.App, e.Account), nil
 	case domain.OwnerRemoved:
 		return ownership(e.By, actionRemoveOwner, e.App, e.Account), nil
+	case domain.AppApprovalRequested:
+		return appEvent(e.By, actionRequestApproval, e.App, map[string]any{
+			"key_thumbprint": e.Key.Thumbprint(), "from": e.From, "repository_url": e.Repository.String(),
+		}), nil
 	case domain.AppApproved:
-		details := map[string]any{"key_thumbprint": e.Key.Thumbprint(), "from": e.From}
+		details := map[string]any{"key_thumbprint": e.Key.Thumbprint(), "from": e.From, "repository_url": e.Repository.String()}
 		if !e.Replaced.IsZero() {
 			details["replaced_key_thumbprint"] = e.Replaced.Thumbprint()
 		}

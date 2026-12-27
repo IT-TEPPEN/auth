@@ -58,6 +58,10 @@ var errorCodes = []httpx.ErrorCode{
 	{Err: domain.ErrRegistrationDecided, Status: http.StatusConflict, Code: "UAR003", Message: "この申し込みは、もう決まっています。"},
 	{Err: domain.ErrRegistrationExpired, Status: http.StatusConflict, Code: "UAR004", Message: "この申し込みは期限が切れました。アプリから申し込み直してください。"},
 	{Err: domain.ErrNotApproved, Status: http.StatusConflict, Code: "UAR005", Message: "このアプリは承認されていません。"},
+	{Err: app.ErrNotAllowedRequestApproval, Status: http.StatusForbidden, Code: "UAR006", Message: "承認を申し込めるのは、アプリの持ち主だけです。"},
+	{Err: app.ErrNotAllowedReadRegistration, Status: http.StatusForbidden, Code: "UAR007", Message: "承認の申し込みを見る権限がありません。"},
+	{Err: domain.ErrRegistrationNotRequested, Status: http.StatusConflict, Code: "UAR008", Message: "アプリの持ち主が、まだ承認を申し込んでいません。"},
+	{Err: domain.ErrRegistrationRequested, Status: http.StatusConflict, Code: "UAR009", Message: "この承認は、もう申し込まれています。"},
 }
 
 // oauthErrors are the errors of the endpoints an app calls without signing in, in the form of
@@ -71,8 +75,8 @@ var oauthErrors = []struct {
 }{
 	{domain.ErrAppNotFound, http.StatusUnauthorized, "invalid_client", "No app has this client_id."},
 	{app.ErrInvalidClientAssertion, http.StatusUnauthorized, "invalid_client", "The client_assertion could not be verified."},
-	{domain.ErrTooManyRegistrations, http.StatusBadRequest, "invalid_request", "The app has too many pending requests. Wait until they expire, or ask an administrator to reject them."},
-	{app.ErrRegistrationPending, http.StatusBadRequest, "authorization_pending", "No administrator has decided yet."},
+	{domain.ErrTooManyRegistrations, http.StatusBadRequest, "invalid_request", "The app has too many pending requests. Wait until they expire."},
+	{app.ErrRegistrationPending, http.StatusBadRequest, "authorization_pending", "The approval is not decided yet."},
 	{domain.ErrSlowDown, http.StatusBadRequest, "slow_down", "Wait longer between polls."},
 	{app.ErrRegistrationRejected, http.StatusBadRequest, "access_denied", "An administrator rejected the request."},
 	{domain.ErrRegistrationExpired, http.StatusBadRequest, "expired_token", "The request has expired."},
@@ -157,6 +161,8 @@ func formatMessage(field string) string {
 		return "https:// か http:// で始まる URL にしてください。ユーザー名とフラグメント（#）は付けません。"
 	}
 	switch field {
+	case "repository_url":
+		return "https:// か http:// で始まる URL にしてください。ユーザー名は付けません。"
 	case "api_id":
 		return "API の ID ではありません。"
 	case "mode":
