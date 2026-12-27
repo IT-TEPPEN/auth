@@ -10,13 +10,15 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 )
 
-// ChangeAppUsecase: an owner or an administrator changes an app's name or description (PATCH
-// /api/v3/apps/{id}), based on the version they read. Input errors are answered before the
+// ChangeAppUsecase: an owner or an administrator changes an app's name, description or URL
+// (PATCH /api/v3/apps/{id}), based on the version they read. Input errors are answered before the
 // permission.
 type ChangeAppUsecase struct{ deps ChangeAppDeps }
 
 type ChangeAppDeps struct {
 	AppRepository domain.AppRepository
+	// Schemes are what the server allows for the app's URL.
+	Schemes domain.Schemes
 	// Now defaults to time.Now; tests replace it.
 	Now func() time.Time
 }
@@ -28,6 +30,7 @@ type ChangeAppInput struct {
 	// nil keeps the field as it is.
 	Name        *string
 	Description *string
+	URL         *string // empty takes the URL away
 }
 
 type ChangeAppOutput struct {
@@ -43,7 +46,7 @@ func NewChangeAppUsecase(deps ChangeAppDeps) *ChangeAppUsecase {
 
 func (u *ChangeAppUsecase) Run(ctx context.Context, in ChangeAppInput) (_ ChangeAppOutput, err error) {
 	defer derrors.Wrap(&err, "client.ChangeAppUsecase.Run")
-	change, err := validateAppChange(in.Name, in.Description)
+	change, err := validateAppChange(in.Name, in.Description, in.URL, u.deps.Schemes)
 	if err != nil {
 		return ChangeAppOutput{}, err
 	}

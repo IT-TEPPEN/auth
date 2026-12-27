@@ -546,6 +546,7 @@
         "id": "app-a1b2c3d4",
         "name": "社内 Wiki",
         "description": "部署ごとのページ",
+        "url": "https://wiki.example.com",
         "owners": [
           2,
           3
@@ -559,6 +560,7 @@
         "id": "app-mockMon01",
         "name": "監視",
         "description": "",
+        "url": "",
         "owners": [
           4
         ],
@@ -576,6 +578,7 @@
         "id": "app-mockExp01",
         "name": "経費精算",
         "description": "夜間に経費を集計する",
+        "url": "https://expenses.example.com",
         "owners": [
           2
         ],

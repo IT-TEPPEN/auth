@@ -243,7 +243,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		RotateSigningKeysUsecase: sessionapp.NewRotateSigningKeysUsecase(sessionapp.RotateSigningKeysDeps{SigningKeyRepository: signingKeys}),
 	}
 
-	issuerURL, err := clientdomain.NewIssuerURL(cfg.Token.IssuerURL, identifierSchemes(cfg))
+	issuerURL, err := clientdomain.NewIssuerURL(cfg.Token.IssuerURL, urlSchemes(cfg))
 	if err != nil {
 		return nil, fmt.Errorf("ISSUER_URL から API の識別子を作れません: %w", err)
 	}
@@ -298,10 +298,10 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		auditHTTPUsecases: auditHTTPUsecases, auditLog: auditLog,
 		signingKeysHTTPUsecases: signingKeysHTTPUsecases, apisHTTPUsecases: apisHTTPUsecases, issuerURL: issuerURL,
 		groupsHTTPUsecases: groupUsecases.httpUsecases, itemsHTTPUsecases: vaultUsecases.httpUsecases,
-		appsHTTPUsecases:          newAppsUsecases(apps, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase}),
+		appsHTTPUsecases:          newAppsUsecases(apps, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase}, urlSchemes(cfg)),
 		grantsHTTPUsecases:        newGrantsUsecases(grants, apis, apps),
 		registrationsHTTPUsecases: newRegistrationsUsecases(apps, assertions),
-		ssoSettingsHTTPUsecases:   newSSOSettingsUsecases(ssoSettings, apps, identifierSchemes(cfg)),
+		ssoSettingsHTTPUsecases:   newSSOSettingsUsecases(ssoSettings, apps, urlSchemes(cfg)),
 		bearerGuardUsecases: sessionhttp.BearerGuardUsecases{
 			AuthenticateSystemUserUsecase: sessionapp.NewAuthenticateSystemUserUsecase(sessionapp.AuthenticateSystemUserDeps{
 				StandardAccessTokenCodecPort: standardTokens, ResourceAudience: selfAudience,

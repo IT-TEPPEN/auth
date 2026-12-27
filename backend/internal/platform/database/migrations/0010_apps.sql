@@ -4,6 +4,7 @@ CREATE TABLE apps (
     id          text PRIMARY KEY,
     name        text        NOT NULL,
     description text        NOT NULL,
+    url         text        NOT NULL, -- empty for an app without one
     version     bigint      NOT NULL CHECK (version >= 1),
     created_at  timestamptz NOT NULL,
     updated_at  timestamptz NOT NULL

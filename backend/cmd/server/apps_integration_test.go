@@ -17,6 +17,7 @@ type appBody struct {
 	ID          string  `json:"id"`
 	Name        string  `json:"name"`
 	Description string  `json:"description"`
+	URL         string  `json:"url"`
 	Owners      []int64 `json:"owners"`
 	Version     int64   `json:"version"`
 }
@@ -102,6 +103,20 @@ func TestUsersMakeAndOwnApps(t *testing.T) {
 	changed := readJSON[appBody](t, expect(alice, "PATCH", path, map[string]any{"version": 1, "description": "経費の精算"}, http.StatusOK))
 	if changed.String() != fmt.Sprintf("経費 経費の精算 owners=[%d] v2", aliceID) {
 		t.Errorf("changed = %s", changed)
+	}
+	expect(alice, "PATCH", path, map[string]any{"version": 2, "url": "https://user@expenses.example.com"}, http.StatusBadRequest,
+		`{"in":"body","field":"url","code":"invalid_format"`)
+	withURL := readJSON[appBody](t, expect(alice, "POST", "/api/v3/apps", map[string]any{"name": "Wiki", "url": "https://wiki.example.com/"}, http.StatusCreated))
+	if withURL.URL != "https://wiki.example.com" {
+		t.Errorf("created with a URL = %+v", withURL)
+	}
+	if noURL := readJSON[appBody](t, expect(alice, "PATCH", "/api/v3/apps/"+withURL.ID, map[string]any{"version": 1, "url": ""}, http.StatusOK)); noURL.URL != "" {
+		t.Errorf("without the URL = %+v", noURL)
+	}
+	var createdDetails string
+	if err := pool.QueryRow(context.Background(), `SELECT details->>'name' || ' ' || (details->>'url')
+		FROM audit_events WHERE action = 'apps:create' AND target_id = $1`, withURL.ID).Scan(&createdDetails); err != nil || createdDetails != "Wiki https://wiki.example.com" {
+		t.Errorf("audit of the creation = %q, %v", createdDetails, err)
 	}
 	expect(alice, "PATCH", path, map[string]any{"version": 1, "name": "x"}, http.StatusConflict, `"code":"UCA004"`)
 

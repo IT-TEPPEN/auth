@@ -43,15 +43,17 @@ type AppCreated struct {
 	By   value.AccountID
 	App  value.AppID
 	Name value.AppName
+	URL  value.AppURL
 }
 
-// AppChanged: an owner or an administrator changed the name or the description. Fields that did
-// not change are the same before and after.
+// AppChanged: an owner or an administrator changed the name, the description or the URL.
+// Fields that did not change are the same before and after.
 type AppChanged struct {
 	By                                  value.AccountID
 	App                                 value.AppID
 	NameBefore, NameAfter               value.AppName
 	DescriptionBefore, DescriptionAfter value.Description
+	URLBefore, URLAfter                 value.AppURL
 }
 
 // OwnerAdded and OwnerRemoved: an owner or an administrator changed who owns the app.
