@@ -76,13 +76,18 @@ func (a *auditEvents) Record(_ context.Context, e audit.Event) error {
 func newItem(t *testing.T, items *PostgresItemRepository, group, name string, secrets map[string]string) *domain.Item {
 	t.Helper()
 	expiresAt := now.Add(90 * 24 * time.Hour)
-	values, err := domain.ValidateItem(domain.ItemInput{
-		GroupID: group, Kind: "generic", Name: name, Tags: []string{"prod", "db"}, Usage: "system",
-		Attributes: map[string]string{"host": "db.internal", "user": "app", "port": "5432"},
-		Secrets:    secrets, ExpiresAt: &expiresAt,
-	})
+	attributes, err := domain.NewAttributes(map[string]string{"host": "db.internal", "user": "app", "port": "5432"})
 	if err != nil {
 		t.Fatal(err)
+	}
+	secretFields, err := domain.NewSecretFields(secrets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	values := domain.ItemValues{
+		GroupID: domain.RestoreGroupID(group), Kind: domain.ItemKindGeneric, Name: domain.RestoreItemName(name),
+		Tags: []domain.Tag{domain.RestoreTag("prod"), domain.RestoreTag("db")}, Usage: domain.UsageSystem,
+		Attributes: attributes, Secrets: secretFields, ExpiresAt: &expiresAt,
 	}
 	id, err := items.NextID(context.Background())
 	if err != nil {

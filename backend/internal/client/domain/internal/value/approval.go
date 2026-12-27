@@ -2,8 +2,10 @@ package value
 
 import (
 	"errors"
+	"net/url"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 var (
@@ -12,11 +14,13 @@ var (
 	ErrInvalidPublicKey  = errors.New("公開鍵が正しくありません")
 )
 
-// RegistrationLifetime is how long a request for the app approval waits for an administrator
-// (ADR-026 §8); RegistrationInterval is how often the app may ask for the answer (RFC 8628 §3.5).
+// RegistrationLifetime is how long an app's registration waits for an owner to request the approval,
+// and ApprovalRequestLifetime how long that request waits for an administrator (ADR-026 §8).
+// RegistrationInterval is how often the app may ask for the answer (RFC 8628 §3.5).
 const (
-	RegistrationLifetime = 10 * time.Minute
-	RegistrationInterval = 5 * time.Second
+	RegistrationLifetime    = 10 * time.Minute
+	ApprovalRequestLifetime = 7 * 24 * time.Hour
+	RegistrationInterval    = 5 * time.Second
 )
 
 // UserCodeLetters are the letters of a user code: consonants only, so that a code spells no word
@@ -25,7 +29,7 @@ const UserCodeLetters = "BCDFGHJKLMNPQRSTVWXZ"
 
 const userCodeLength = 8
 
-// UserCode is the code an administrator enters to approve an app (ADR-026 §8), as "BCDF-GHJK".
+// UserCode is the code by which people open an app's registration (ADR-026 §8), as "BCDF-GHJK".
 type UserCode struct{ value string }
 
 // NewUserCode accepts the code as people type it: in either case, with or without the hyphen and spaces.
@@ -87,10 +91,44 @@ func (k PublicKey) Thumbprint() string { return k.thumbprint }
 
 func (k PublicKey) IsZero() bool { return k.jwk == "" }
 
-// RegistrationStatus is where a request for the app approval stands.
+const RepositoryURLMaxLength = 500
+
+// RepositoryURL is where an administrator reads the app's source code before approving it (ADR-026
+// §8). User info is refused: it could be a password, and the URL is shown and recorded.
+type RepositoryURL struct{ value string }
+
+func NewRepositoryURL(s string) (RepositoryURL, error) {
+	if utf8.RuneCountInString(s) > RepositoryURLMaxLength {
+		return RepositoryURL{}, &Violation{Kind: KindTooLong, Max: RepositoryURLMaxLength}
+	}
+	u, err := url.Parse(s)
+	if err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Host == "" || u.User != nil {
+		return RepositoryURL{}, &Violation{Kind: KindInvalidFormat}
+	}
+	return RepositoryURL{value: s}, nil
+}
+
+// Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
+func RestoreRepositoryURL(s string) RepositoryURL { return RepositoryURL{value: s} }
+
+func (u RepositoryURL) String() string { return u.value }
+
+func (u RepositoryURL) IsZero() bool { return u.value == "" }
+
+// ValidateApprovalRequest returns a *ValidationError with every violation.
+func ValidateApprovalRequest(repositoryURL string) (RepositoryURL, error) {
+	var v Violations
+	out, err := NewRepositoryURL(repositoryURL)
+	v.Add("repository_url", err)
+	return out, v.Err()
+}
+
+// RegistrationStatus is where an app's registration stands.
 type RegistrationStatus struct{ value string }
 
 var (
+	// RegistrationStarted: the app sent its key; no owner has requested the approval with it.
+	RegistrationStarted   = RegistrationStatus{"started"}
 	RegistrationRequested = RegistrationStatus{"requested"}
 	RegistrationApproved  = RegistrationStatus{"approved"}
 	RegistrationRejected  = RegistrationStatus{"rejected"}
@@ -101,11 +139,11 @@ func RestoreRegistrationStatus(s string) RegistrationStatus { return Registratio
 
 func (s RegistrationStatus) String() string { return s.value }
 
-// RegistrationRequest is an app's checked request for the approval: the codes the repository and the
-// use case made, the key the request was signed with, and where it came from.
+// RegistrationRequest is what an app starts a registration with: the codes made for it, the key the
+// request was signed with, and where it came from.
 type RegistrationRequest struct {
 	UserCode   UserCode
 	DeviceCode DeviceCodeHash
 	Key        PublicKey
-	From       string // the IP address the request came from, for the administrator to see
+	From       string // the IP address the request came from, for people to see
 }

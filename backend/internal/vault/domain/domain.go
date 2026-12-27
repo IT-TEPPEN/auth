@@ -25,7 +25,6 @@ type (
 	FieldFormat  = value.FieldFormat
 	Attributes   = value.Attributes
 	SecretFields = value.SecretFields
-	ItemInput    = value.ItemInput
 	ItemValues   = value.ItemValues
 	Share        = value.Share
 
@@ -33,15 +32,17 @@ type (
 	Violation       = value.Violation
 	FieldViolation  = value.FieldViolation
 	ValidationError = value.ValidationError
+	Violations      = value.Violations
 )
 
 const (
-	ItemIDPrefix       = value.ItemIDPrefix
-	ItemIDRandomLength = value.ItemIDRandomLength
-	MaxTags            = value.MaxTags
-	MaxAttributes      = value.MaxAttributes
-	MaxSecretFields    = value.MaxSecretFields
-	SecretsMaxBytes    = value.SecretsMaxBytes
+	ItemIDPrefix            = value.ItemIDPrefix
+	ItemIDRandomLength      = value.ItemIDRandomLength
+	MaxTags                 = value.MaxTags
+	MaxAttributes           = value.MaxAttributes
+	MaxSecretFields         = value.MaxSecretFields
+	SecretsMaxBytes         = value.SecretsMaxBytes
+	AttributeValueMaxLength = value.AttributeValueMaxLength
 
 	KindTooShort      = value.KindTooShort
 	KindTooLong       = value.KindTooLong
@@ -96,8 +97,13 @@ func NewSecretFields(fields map[string]string) (SecretFields, error) {
 	return value.NewSecretFields(fields)
 }
 
-// ValidateItem returns a *ValidationError with every violation.
-func ValidateItem(in ItemInput) (ItemValues, error) { return value.ValidateItem(in) }
+func NewItemName(s string) (ItemName, error) { return value.NewItemName(s) }
+
+// NewTags returns a *ValidationError that names the tags field.
+func NewTags(tags []string) ([]Tag, error) { return value.NewTags(tags) }
+
+// NewAttributes returns a *ValidationError that names the attributes field.
+func NewAttributes(fields map[string]string) (Attributes, error) { return value.NewAttributes(fields) }
 
 func Tags(tags []Tag) []string { return value.Tags(tags) }
 

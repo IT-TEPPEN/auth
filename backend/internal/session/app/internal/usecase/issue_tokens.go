@@ -7,7 +7,8 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/session/domain"
 )
 
-// IssueTokensUsecase issues a user's tokens for this application after sign-in or sign-up.
+// IssueTokensUsecase issues a signed-in user's tokens for this application again, so that they
+// carry a change (the verified email). The sign-in stays the same.
 type IssueTokensUsecase struct{ deps IssueTokensDeps }
 
 type IssueTokensDeps struct{ TokenIssuerDeps }

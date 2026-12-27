@@ -56,7 +56,7 @@ func newFixtureWithKey(t *testing.T, kid string) *fixture {
 func (f *fixture) userToken(t *testing.T) domain.StandardAccessToken {
 	t.Helper()
 	client := must(domain.NewClientID("app-a"))
-	tok, err := domain.NewStandardAccessToken(domain.StandardAccessTokenInput{
+	tok, err := domain.NewStandardAccessToken(domain.StandardAccessTokenClaims{
 		Subject:  must(domain.UserSubject(must(domain.NewAccountID(123)))),
 		Client:   client,
 		Audience: testAudience,
@@ -133,13 +133,13 @@ func TestStandardAccessTokenRoundTrip(t *testing.T) {
 	}
 }
 
-// A client acting for itself (client_credentials) has sub == client_id and no scope claim when it has no scopes.
-func TestStandardAccessTokenForAClient(t *testing.T) {
+// Without scopes there is no scope claim.
+func TestStandardAccessTokenForASystemUser(t *testing.T) {
 	f := newFixture(t)
-	client := must(domain.NewClientID("batch-job"))
-	tok, err := domain.NewStandardAccessToken(domain.StandardAccessTokenInput{
-		Subject:  must(domain.ClientSubject(client)),
-		Client:   client,
+	systemUser := must(domain.SystemUserSubject("sysuser-abcd1234"))
+	tok, err := domain.NewStandardAccessToken(domain.StandardAccessTokenClaims{
+		Subject:  systemUser,
+		Client:   must(domain.NewClientID("app-a")),
 		Audience: testAudience,
 		ID:       must(domain.NewTokenID("jti-2")),
 		IssuedAt: f.now,
@@ -156,7 +156,7 @@ func TestStandardAccessTokenForAClient(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if id, ok := got.Subject().ClientID(); !ok || id != client || !got.Scopes().IsEmpty() {
+	if got != tok || got.Subject() != systemUser || !got.Scopes().IsEmpty() {
 		t.Errorf("verified = %+v", got)
 	}
 }
@@ -310,7 +310,7 @@ func TestStandardAccessTokenRejectionKeepsTheReason(t *testing.T) {
 	}{
 		"typ JWT": {func(t *testing.T, f *fixture) string {
 			return f.resign(t, f.issue(t), func(h map[string]any) { h["typ"] = "JWT" })
-		}, errNotAccessToken},
+		}, domain.ErrNotStandardToken},
 		"no kid": {func(t *testing.T, f *fixture) string {
 			return f.resign(t, f.issue(t), func(h map[string]any) { delete(h, "kid") })
 		}, errNoKeyID},

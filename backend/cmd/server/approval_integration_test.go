@@ -8,6 +8,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/url"
@@ -60,7 +61,24 @@ func (c *client) form(path string, form url.Values) (int, http.Header, []byte) {
 	}
 	defer res.Body.Close()
 	out, _ := io.ReadAll(res.Body)
+	checkErrorDescription(c.t, out)
 	return res.StatusCode, res.Header, out
+}
+
+// checkErrorDescription fails on characters RFC 6749 §5.2 does not allow: a standard client then
+// loses the error code too.
+func checkErrorDescription(t *testing.T, body []byte) {
+	t.Helper()
+	var answer struct {
+		Description string `json:"error_description"`
+	}
+	_ = json.Unmarshal(body, &answer)
+	for _, r := range answer.Description {
+		if r < 0x20 || r > 0x7e || r == '"' || r == '\\' {
+			t.Errorf("error_description has %q: %s", r, body)
+			return
+		}
+	}
 }
 
 type deviceAuthorization struct {
@@ -72,17 +90,25 @@ type deviceAuthorization struct {
 	Interval                int    `json:"interval"`
 }
 
+// requestApproval has an owner request the approval with the registration their app started.
+func requestApproval(owner *client, userCode string) {
+	owner.t.Helper()
+	owner.ok("POST", "/api/v3/app-registrations/"+userCode+"/request", map[string]any{"repository_url": "https://git.example/app"}, nil)
+}
+
 type registrationBody struct {
 	UserCode      string  `json:"user_code"`
 	App           appBody `json:"app"`
 	From          string  `json:"from"`
 	KeyThumbprint string  `json:"key_thumbprint"`
 	Status        string  `json:"status"`
+	RepositoryURL *string `json:"repository_url"`
+	RequestedBy   *int64  `json:"requested_by"`
 	DecidedBy     *int64  `json:"decided_by"`
 }
 
-// An app asks for the approval with its key at /oauth2/device_authorization, an administrator
-// approves it by the code, and the app learns it at /oauth2/device_authorization/status
+// An app starts with its key at /oauth2/device_authorization, an owner requests the approval by the
+// code, an administrator approves it, and the app learns it at /oauth2/device_authorization/status
 // (ADR-026 §8, RFC 8628).
 func TestAdministratorApprovesAnApp(t *testing.T) {
 	pool := signingKeysDB(t)
@@ -141,7 +167,7 @@ func TestAdministratorApprovesAnApp(t *testing.T) {
 	oauthError("/oauth2/device_authorization", forged, http.StatusUnauthorized, "invalid_client")
 
 	pending := register(key)
-	if len(pending.DeviceCode) != 43 || len(pending.UserCode) != 9 || pending.VerificationURI != "https://auth.example/admin/apps" ||
+	if len(pending.DeviceCode) != 43 || len(pending.UserCode) != 9 || pending.VerificationURI != "https://auth.example/app-registrations" ||
 		pending.VerificationURIComplete != pending.VerificationURI+"?user_code="+pending.UserCode || pending.ExpiresIn != 600 || pending.Interval != 5 {
 		t.Errorf("registered = %+v", pending)
 	}
@@ -150,17 +176,41 @@ func TestAdministratorApprovesAnApp(t *testing.T) {
 	oauthError("/oauth2/device_authorization/status", poll(newAppKey(t), pending.DeviceCode), http.StatusUnauthorized, "invalid_client")
 	oauthError("/oauth2/device_authorization/status", poll(key, "unknown"), http.StatusBadRequest, "invalid_grant")
 
-	// Only administrators read and decide.
+	// An owner requests the approval, and an administrator finds it in the list and decides.
 	asked := register(key)
 	path := "/api/v3/app-registrations/" + strings.ToLower(asked.UserCode)
-	if status, out := owner.do("GET", path, nil, nil); status != http.StatusForbidden || !strings.Contains(string(out), `"code":"UAR002"`) {
-		t.Errorf("owner reads = %d %s", status, out)
+	refuse := func(name string, c *client, method, path string, body map[string]any, want int, code string) {
+		t.Helper()
+		if status, out := c.do(method, path, body, nil); status != want || !strings.Contains(string(out), `"code":"`+code+`"`) {
+			t.Errorf("%s = %d %s", name, status, out)
+		}
+	}
+	stranger := newClient()
+	stranger.ok("POST", "/api/auth/sign-up", map[string]any{"email": "stranger@example.com", "password": "stranger-password"}, nil)
+	refuse("stranger reads", stranger, "GET", path, nil, http.StatusForbidden, "UAR007")
+	started := readJSON[registrationBody](t, owner.ok("GET", path, nil, nil))
+	if started.Status != "started" || started.RepositoryURL != nil || started.RequestedBy != nil || started.From != "127.0.0.1" {
+		t.Errorf("started = %+v", started)
+	}
+	repository := map[string]any{"repository_url": "https://git.example/app"}
+	refuse("approved before the request", admin, "POST", path+"/approve", nil, http.StatusConflict, "UAR008")
+	refuse("administrator requests", admin, "POST", path+"/request", repository, http.StatusForbidden, "UAR006")
+	refuse("not a URL", owner, "POST", path+"/request", map[string]any{"repository_url": "git@git.example:app"}, http.StatusBadRequest, "UCM001")
+	requestApproval(owner, asked.UserCode)
+	refuse("requested again", owner, "POST", path+"/request", repository, http.StatusConflict, "UAR009")
+	refuse("owner lists", owner, "GET", "/api/v3/app-registrations", nil, http.StatusForbidden, "UAR007")
+	type list struct {
+		Items []registrationBody `json:"items"`
+	}
+	if got := readJSON[list](t, admin.ok("GET", "/api/v3/app-registrations", nil, nil)); len(got.Items) != 1 || got.Items[0].UserCode != asked.UserCode {
+		t.Errorf("list = %+v", got)
 	}
 	if status, out := admin.do("GET", "/api/v3/app-registrations/BBBB-BBBB", nil, nil); status != http.StatusNotFound || !strings.Contains(string(out), `"code":"UAR001"`) {
 		t.Errorf("unknown = %d %s", status, out)
 	}
 	read := readJSON[registrationBody](t, admin.ok("GET", path, nil, nil))
-	if read.UserCode != asked.UserCode || read.App.Name != "経費" || read.Status != "requested" || read.From != "127.0.0.1" || read.KeyThumbprint == "" || read.DecidedBy != nil {
+	if read.UserCode != asked.UserCode || read.App.Name != "経費" || read.Status != "requested" || read.From != "127.0.0.1" || read.KeyThumbprint == "" || read.DecidedBy != nil ||
+		read.RepositoryURL == nil || *read.RepositoryURL != "https://git.example/app" || read.RequestedBy == nil {
 		t.Errorf("read = %+v", read)
 	}
 	if status, out := owner.do("POST", path+"/approve", nil, nil); status != http.StatusForbidden || !strings.Contains(string(out), `"code":"UAR002"`) {
@@ -188,6 +238,7 @@ func TestAdministratorApprovesAnApp(t *testing.T) {
 
 	refusedKey := newAppKey(t)
 	refused := register(refusedKey)
+	requestApproval(owner, refused.UserCode)
 	admin.ok("POST", "/api/v3/app-registrations/"+refused.UserCode+"/reject", nil, nil)
 	oauthError("/oauth2/device_authorization/status", poll(key, refused.DeviceCode), http.StatusUnauthorized, "invalid_client")
 	oauthError("/oauth2/device_authorization/status", poll(refusedKey, refused.DeviceCode), http.StatusBadRequest, "access_denied")
@@ -211,7 +262,8 @@ func TestAdministratorApprovesAnApp(t *testing.T) {
 		FROM audit_events WHERE action LIKE 'apps:%' AND action <> 'apps:create' AND target_id = $1`, app).Scan(&recorded); err != nil {
 		t.Fatal(err)
 	}
-	want := "apps:read_registration denied -,apps:approve denied -,apps:approve success 127.0.0.1," +
+	want := "apps:read_registration denied -,apps:request_approval denied -,apps:request_approval success 127.0.0.1," +
+		"apps:approve denied -,apps:approve success 127.0.0.1,apps:request_approval success 127.0.0.1," +
 		"apps:reject_registration success 127.0.0.1,apps:withdraw_approval denied -,apps:withdraw_approval success -"
 	if recorded != want {
 		t.Errorf("audit = %s\nwant %s", recorded, want)

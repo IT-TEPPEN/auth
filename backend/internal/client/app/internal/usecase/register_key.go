@@ -13,7 +13,7 @@ import (
 // deviceCodeLength gives a device_code of about 256 bits.
 const deviceCodeLength = 43
 
-// RegisterKeyUsecase: an app asks for the approval with a new key, without signing in
+// RegisterKeyUsecase: an app starts a registration with a new key, without signing in
 // (POST /oauth2/device_authorization, ADR-026 §8, RFC 8628 §3.1).
 type RegisterKeyUsecase struct{ deps RegisterKeyDeps }
 

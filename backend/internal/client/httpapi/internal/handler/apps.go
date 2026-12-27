@@ -164,5 +164,6 @@ func approvalBody(approval *domain.Approval) gin.H {
 		"approved_by":    approval.ApprovedBy.Int64(),
 		"approved_at":    httpx.Timestamp(approval.ApprovedAt),
 		"key_thumbprint": approval.Key.Thumbprint(),
+		"repository_url": approval.Repository.String(),
 	}
 }

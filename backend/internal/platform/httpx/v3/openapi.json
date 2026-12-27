@@ -445,10 +445,55 @@
         }
       }
     },
+    "/app-registrations": {
+      "get": {
+        "summary": "承認の申し込みの一覧",
+        "description": "管理者権限を持つユーザーだけができる（ADR-026 の 8）。持ち主が申し込み、管理者がまだ決めていないもの（期限切れは除く）。古い申し込みから。権限がなければ 403（UAR007。監査ログに apps:read_registration を残す）。",
+        "operationId": "listAppRegistrations",
+        "tags": ["app-registrations"],
+        "responses": {
+          "200": {
+            "description": "申し込みの一覧",
+            "content": {"application/json": {"schema": {"type": "object", "required": ["items"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/AppRegistration"}}}}}}
+          },
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/app-registrations/{user_code}/request": {
+      "post": {
+        "summary": "アプリの承認を申し込む",
+        "description": "アプリの持ち主だけができる（管理者でも、持ち主でなければできない。ADR-026 の 8）。アプリが始めた登録が自分のアプリのものだと確かめ、ソースコードの場所を付けて申し込む。管理者が決めるまで 7 日待つ。前の申し込みが待っていれば、置き換えて消す。入力の誤りは 400（UCM001）、知らないコードは 404（UAR001）、持ち主でなければ 403（UAR006）、決まったものは 409（UAR003）、期限切れは 409（UAR004）、申し込み済みは 409（UAR009）。監査ログに apps:request_approval を残す。",
+        "operationId": "requestAppApproval",
+        "tags": ["app-registrations"],
+        "parameters": [
+          {"name": "user_code", "in": "path", "required": true, "description": "確認コード。大文字・小文字とハイフンは問わない", "schema": {"type": "string"}}
+        ],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {
+          "type": "object",
+          "required": ["repository_url"],
+          "properties": {
+            "repository_url": {"type": "string", "maxLength": 500, "description": "ソースコードを管理しているリポジトリの URL。社内にコードがなければ、配布元のページ。http か https で、ユーザー名は付けない"}
+          }
+        }}}},
+        "responses": {
+          "200": {
+            "description": "申し込んだあと",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AppRegistration"}}}
+          },
+          "400": {"$ref": "#/components/responses/Problem"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
     "/app-registrations/{user_code}": {
       "get": {
         "summary": "承認の申し込みを読む",
-        "description": "管理者権限を持つユーザーだけができる（ADR-026 の 8）。アプリから伝えられた確認コードで、申し込んだアプリ・持ち主・送り元・鍵の指紋を見る。知らないコードは 404（UAR001）、権限がなければ 403（UAR002。監査ログに apps:read_registration を残す）。",
+        "description": "アプリの持ち主と、管理者権限を持つユーザーができる（ADR-026 の 8）。確認コードで、アプリ・持ち主・送り元・鍵の指紋・リポジトリを見る。知らないコードは 404（UAR001）、権限がなければ 403（UAR007。監査ログに apps:read_registration を残す）。",
         "operationId": "getAppRegistration",
         "tags": ["app-registrations"],
         "parameters": [
@@ -468,7 +513,7 @@
     "/app-registrations/{user_code}/approve": {
       "post": {
         "summary": "アプリを承認する",
-        "description": "管理者権限を持つユーザーだけができる（ADR-026 の 8）。申し込みの鍵でアプリを承認する。承認済みのアプリは、鍵を入れ替える。知らないコードは 404（UAR001）、権限がなければ 403（UAR002）、決まったものは 409（UAR003）、期限切れは 409（UAR004）。監査ログに apps:approve を残す。",
+        "description": "管理者権限を持つユーザーだけができる（ADR-026 の 8）。申し込みの鍵でアプリを承認する。承認済みのアプリは、鍵を入れ替える。知らないコードは 404（UAR001）、権限がなければ 403（UAR002）、決まったものは 409（UAR003）、期限切れは 409（UAR004）、持ち主がまだ申し込んでいなければ 409（UAR008）。監査ログに apps:approve を残す。",
         "operationId": "approveApp",
         "tags": ["app-registrations"],
         "parameters": [
@@ -489,7 +534,7 @@
     "/app-registrations/{user_code}/reject": {
       "post": {
         "summary": "承認の申し込みを断る",
-        "description": "管理者権限を持つユーザーだけができる（ADR-026 の 8）。今の承認は変えない。誤りは承認と同じ。監査ログに apps:reject_registration を残す。",
+        "description": "管理者権限を持つユーザーだけができる（ADR-026 の 8）。今の承認は変えない。誤りは承認と同じ（409 の UAR008 も）。監査ログに apps:reject_registration を残す。",
         "operationId": "rejectAppRegistration",
         "tags": ["app-registrations"],
         "parameters": [
@@ -1404,25 +1449,29 @@
       },
       "AppApproval": {
         "type": "object",
-        "required": ["approved_by", "approved_at", "key_thumbprint"],
+        "required": ["approved_by", "approved_at", "key_thumbprint", "repository_url"],
         "properties": {
           "approved_by": {"type": "integer", "description": "承認した管理者のアカウントの ID"},
           "approved_at": {"type": "string", "format": "date-time"},
-          "key_thumbprint": {"type": "string", "description": "アプリの公開鍵の指紋（RFC 7638。SHA-256 の base64url）"}
+          "key_thumbprint": {"type": "string", "description": "アプリの公開鍵の指紋（RFC 7638。SHA-256 の base64url）"},
+          "repository_url": {"type": "string", "description": "承認したときの、ソースコードの場所"}
         }
       },
       "AppRegistration": {
         "type": "object",
         "description": "アプリの承認の申し込み（ADR-026 の 8）",
-        "required": ["user_code", "app", "from", "key_thumbprint", "status", "requested_at", "expires_at", "decided_by", "decided_at"],
+        "required": ["user_code", "app", "from", "key_thumbprint", "status", "started_at", "expires_at", "repository_url", "requested_by", "requested_at", "decided_by", "decided_at"],
         "properties": {
           "user_code": {"type": "string", "description": "確認コード。例：BCDF-GHJK"},
           "app": {"$ref": "#/components/schemas/App"},
           "from": {"type": "string", "description": "申し込みの送り元の IP アドレス"},
           "key_thumbprint": {"type": "string", "description": "申し込みに付いた公開鍵の指紋（RFC 7638）。アプリを動かす人に聞いて確かめられる"},
-          "status": {"type": "string", "enum": ["requested", "approved", "rejected"]},
-          "requested_at": {"type": "string", "format": "date-time"},
-          "expires_at": {"type": "string", "format": "date-time", "description": "これを過ぎると承認できない"},
+          "status": {"type": "string", "enum": ["started", "requested", "approved", "rejected"], "description": "started：アプリが鍵を送り、持ち主はまだ申し込んでいない"},
+          "started_at": {"type": "string", "format": "date-time", "description": "アプリが鍵を送ったとき"},
+          "expires_at": {"type": "string", "format": "date-time", "description": "これを過ぎると、申し込めないか、決められない。started の間は 10 分、申し込むとそこから 7 日"},
+          "repository_url": {"type": ["string", "null"], "description": "ソースコードの場所。申し込むまでは null。申し込んだ人の入力で、確かめてはいない"},
+          "requested_by": {"type": ["integer", "null"], "description": "申し込んだ持ち主のアカウントの ID"},
+          "requested_at": {"type": ["string", "null"], "format": "date-time"},
           "decided_by": {"type": ["integer", "null"], "description": "決めた管理者。決まるまでは null"},
           "decided_at": {"type": ["string", "null"], "format": "date-time"}
         }

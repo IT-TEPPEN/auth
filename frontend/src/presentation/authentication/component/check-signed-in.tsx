@@ -1,11 +1,13 @@
 import { useRouter } from "@/infrastructure/share/lib/navigation";
 import { useCacheSignInUser } from "../cache";
 import { useEffect, useState } from "react";
+import { useLocation } from "react-router";
 
 export function P_Authentication_CheckSignedIn(props: {
   children: React.JSX.Element;
 }) {
   const router = useRouter();
+  const location = useLocation();
   const cache = useCacheSignInUser();
   const [redirectUrl, setRedirectUrl] = useState("");
 
@@ -25,7 +27,8 @@ export function P_Authentication_CheckSignedIn(props: {
 
   if (cache.isError) {
     if (cache.errorType === "NotSignedIn") {
-      setRedirectUrl("/sign-in");
+      const from = location.pathname + location.search;
+      setRedirectUrl(from === "/" ? "/sign-in" : `/sign-in?return_to=${encodeURIComponent(from)}`);
       return <></>;
     } else {
       return <>{cache.message}</>;

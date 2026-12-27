@@ -9,8 +9,9 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 )
 
-// GetRegistrationUsecase: an administrator reads the request for the approval whose user code they
-// were told, before approving it (GET /api/v3/app-registrations/{user_code}, ADR-026 §8).
+// GetRegistrationUsecase: an owner reads the registration their app started, before requesting the
+// approval with it, and an administrator before deciding on it
+// (GET /api/v3/app-registrations/{user_code}, ADR-026 §8).
 type GetRegistrationUsecase struct{ deps GetRegistrationDeps }
 
 type GetRegistrationDeps struct {
@@ -37,8 +38,8 @@ func (u *GetRegistrationUsecase) Run(ctx context.Context, in GetRegistrationInpu
 	if err != nil {
 		return GetRegistrationOutput{}, err
 	}
-	if !in.Actor.IsAdmin() {
-		return GetRegistrationOutput{}, audit.Deny(ErrNotAllowedApproveApp, actionReadRegistration, appTarget(app.ID()))
+	if !isOwnerOrAdmin(in.Actor, app) {
+		return GetRegistrationOutput{}, audit.Deny(ErrNotAllowedReadRegistration, actionReadRegistration, appTarget(app.ID()))
 	}
 	registration, _ := app.RegistrationOf(code)
 	return GetRegistrationOutput{App: app, Registration: registration}, nil

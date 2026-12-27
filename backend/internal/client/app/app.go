@@ -56,6 +56,16 @@ type (
 	FindAppInput   = usecase.FindAppInput
 	FindAppOutput  = usecase.FindAppOutput
 
+	CheckTokenAssertionUsecase = usecase.CheckTokenAssertionUsecase
+	CheckTokenAssertionDeps    = usecase.CheckTokenAssertionDeps
+	CheckTokenAssertionInput   = usecase.CheckTokenAssertionInput
+	CheckTokenAssertionOutput  = usecase.CheckTokenAssertionOutput
+
+	FindAPIUsecase = usecase.FindAPIUsecase
+	FindAPIDeps    = usecase.FindAPIDeps
+	FindAPIInput   = usecase.FindAPIInput
+	FindAPIOutput  = usecase.FindAPIOutput
+
 	ListSystemUserScopesUsecase = usecase.ListSystemUserScopesUsecase
 	ListSystemUserScopesDeps    = usecase.ListSystemUserScopesDeps
 	ListSystemUserScopesInput   = usecase.ListSystemUserScopesInput
@@ -157,6 +167,18 @@ type (
 	GetRegistrationInput   = usecase.GetRegistrationInput
 	GetRegistrationOutput  = usecase.GetRegistrationOutput
 
+	RequestApprovalUsecase = usecase.RequestApprovalUsecase
+	RequestApprovalDeps    = usecase.RequestApprovalDeps
+	RequestApprovalInput   = usecase.RequestApprovalInput
+	RequestApprovalOutput  = usecase.RequestApprovalOutput
+
+	ListApprovalRequestsUsecase = usecase.ListApprovalRequestsUsecase
+	ListApprovalRequestsDeps    = usecase.ListApprovalRequestsDeps
+	ListApprovalRequestsInput   = usecase.ListApprovalRequestsInput
+	ListApprovalRequestsOutput  = usecase.ListApprovalRequestsOutput
+
+	ApprovalRequest = usecase.ApprovalRequest
+
 	ApproveAppUsecase = usecase.ApproveAppUsecase
 	ApproveAppDeps    = usecase.ApproveAppDeps
 	ApproveAppInput   = usecase.ApproveAppInput
@@ -172,6 +194,7 @@ type (
 	WithdrawApprovalInput   = usecase.WithdrawApprovalInput
 
 	ClientAssertionPort = port.ClientAssertionPort
+	TokenAssertionPort  = port.TokenAssertionPort
 )
 
 var (
@@ -187,11 +210,13 @@ var (
 	ErrNotAllowedRevokeGrant  = usecase.ErrNotAllowedRevokeGrant
 	ErrNotAllowedReadGrants   = usecase.ErrNotAllowedReadGrants
 
-	ErrNotAllowedApproveApp   = usecase.ErrNotAllowedApproveApp
-	ErrNotAllowedChangeSSO    = usecase.ErrNotAllowedChangeSSO
-	ErrInvalidClientAssertion = usecase.ErrInvalidClientAssertion
-	ErrRegistrationPending    = usecase.ErrRegistrationPending
-	ErrRegistrationRejected   = usecase.ErrRegistrationRejected
+	ErrNotAllowedRequestApproval  = usecase.ErrNotAllowedRequestApproval
+	ErrNotAllowedReadRegistration = usecase.ErrNotAllowedReadRegistration
+	ErrNotAllowedApproveApp       = usecase.ErrNotAllowedApproveApp
+	ErrNotAllowedChangeSSO        = usecase.ErrNotAllowedChangeSSO
+	ErrInvalidClientAssertion     = usecase.ErrInvalidClientAssertion
+	ErrRegistrationPending        = usecase.ErrRegistrationPending
+	ErrRegistrationRejected       = usecase.ErrRegistrationRejected
 )
 
 func NewCreateSSOUsecase(d CreateSSODeps) *CreateSSOUsecase {
@@ -228,6 +253,14 @@ func NewPollRegistrationUsecase(d PollRegistrationDeps) *PollRegistrationUsecase
 
 func NewGetRegistrationUsecase(d GetRegistrationDeps) *GetRegistrationUsecase {
 	return usecase.NewGetRegistrationUsecase(d)
+}
+
+func NewRequestApprovalUsecase(d RequestApprovalDeps) *RequestApprovalUsecase {
+	return usecase.NewRequestApprovalUsecase(d)
+}
+
+func NewListApprovalRequestsUsecase(d ListApprovalRequestsDeps) *ListApprovalRequestsUsecase {
+	return usecase.NewListApprovalRequestsUsecase(d)
 }
 
 func NewApproveAppUsecase(d ApproveAppDeps) *ApproveAppUsecase {
@@ -273,6 +306,14 @@ func NewListAppsUsecase(d ListAppsDeps) *ListAppsUsecase { return usecase.NewLis
 func NewGetAppUsecase(d GetAppDeps) *GetAppUsecase { return usecase.NewGetAppUsecase(d) }
 
 func NewFindAppUsecase(d FindAppDeps) *FindAppUsecase { return usecase.NewFindAppUsecase(d) }
+
+func NewCheckTokenAssertionUsecase(d CheckTokenAssertionDeps) *CheckTokenAssertionUsecase {
+	return usecase.NewCheckTokenAssertionUsecase(d)
+}
+
+func NewFindAPIUsecase(d FindAPIDeps) *FindAPIUsecase {
+	return usecase.NewFindAPIUsecase(d)
+}
 
 func NewListSystemUserScopesUsecase(d ListSystemUserScopesDeps) *ListSystemUserScopesUsecase {
 	return usecase.NewListSystemUserScopesUsecase(d)
