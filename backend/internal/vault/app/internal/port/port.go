@@ -5,6 +5,8 @@ package port
 import (
 	"context"
 	"errors"
+
+	"github.com/IT-TEPPEN/auth/internal/vault/domain"
 )
 
 // GroupRole is how a person is in a group (ADR-022 §3).
@@ -40,4 +42,10 @@ type SSHKeyCheckerPort interface {
 	// passphrase is empty and ErrWrongPassphrase when it does not open the key. A passphrase given
 	// for a key without one is not used.
 	CheckPrivateKey(ctx context.Context, privateKey, passphrase string) error
+}
+
+// ExpiryNoticePort tells how long before its secret expires an item is told to be expiring
+// (ADR-016 §9). It is a port so that administrators can later set it.
+type ExpiryNoticePort interface {
+	ExpiryNotice(ctx context.Context) (domain.ExpiryNotice, error)
 }

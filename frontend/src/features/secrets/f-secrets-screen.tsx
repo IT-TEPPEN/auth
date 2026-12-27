@@ -15,6 +15,8 @@ export default function F_Secrets_Screen() {
   const openIn = (s: TSecret) => groupToOpenIn(s, groups.ids);
   const [query, setQuery] = useState("");
   const q = query.trim().toLowerCase();
+  // Those that need a new secret: the server tells which (ADR-016 §9).
+  const needing = (secrets ?? []).filter((s) => s.expiry === "expiring" || s.expiry === "expired");
   const shown = (secrets ?? []).filter(
     (s) => q === "" || [s.name, groups.name(openIn(s)), ...s.tags].some((t) => t.toLowerCase().includes(q))
   );
@@ -37,16 +39,29 @@ export default function F_Secrets_Screen() {
             の画面から登録できます。
           </p>
         ) : (
-          <div className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-5">
-            <input
-              type="search"
-              aria-label="秘密の項目を探す"
-              placeholder="名前・グループ・タグで探す"
-              className="w-full max-w-md rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-            <F_Secrets_List label="秘密の項目一覧" secrets={shown} openIn={openIn} showGroup />
+          <div className="flex flex-col gap-5">
+            {needing.length > 0 && (
+              <section aria-label="期限が近い・切れた項目" className="flex flex-col gap-2 rounded-lg border border-amber-300 bg-amber-50 p-5">
+                <h2 className="font-medium text-amber-900">期限が近い・切れた項目が {needing.length} 件あります</h2>
+                <p className="text-sm text-amber-900">
+                  秘密を作り直して、差し替えてください。ほかのグループから共有された項目は、持ち主のグループに知らせてください。
+                </p>
+                <div className="rounded-md bg-white">
+                  <F_Secrets_List label="期限が近い・切れた項目の一覧" secrets={needing} openIn={openIn} showGroup />
+                </div>
+              </section>
+            )}
+            <div className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-5">
+              <input
+                type="search"
+                aria-label="秘密の項目を探す"
+                placeholder="名前・グループ・タグで探す"
+                className="w-full max-w-md rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+              <F_Secrets_List label="秘密の項目一覧" secrets={shown} openIn={openIn} showGroup />
+            </div>
           </div>
         )}
       </div>

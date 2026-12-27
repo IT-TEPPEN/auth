@@ -4,8 +4,8 @@ import { describeApiError } from "@/features/common/api-error";
 import { TGroupAbilities } from "@/features/groups/abilities";
 import { TGroup } from "@/features/groups/types";
 import { UI_Card_Section } from "@/ui/card";
-import { F_Secrets_StatusBadge, F_Secrets_Tags, F_Secrets_UsageBadge } from "./badges";
-import { displayTime, usageLabel, usages } from "./usages";
+import { F_Secrets_ExpiryBadge, F_Secrets_StatusBadge, F_Secrets_Tags, F_Secrets_UsageBadge } from "./badges";
+import { daysLeft, displayTime, usageLabel, usages } from "./usages";
 import { useSecretChange } from "./change";
 import F_Secrets_ReplaceForm from "./f-secret-replace-form";
 import F_Secrets_Shares from "./f-secret-shares";
@@ -57,6 +57,7 @@ function Loaded(props: { secret: TSecret; group: TGroup; abilities: TGroupAbilit
           <h1 className="text-2xl font-bold text-slate-900">{secret.name}</h1>
           <F_Secrets_UsageBadge usage={secret.usage} />
           <F_Secrets_StatusBadge secret={secret} />
+          <F_Secrets_ExpiryBadge secret={secret} />
         </div>
         <dl className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-500">
           <div className="flex gap-1">
@@ -132,7 +133,10 @@ function Loaded(props: { secret: TSecret; group: TGroup; abilities: TGroupAbilit
               </div>
               <div className="flex gap-4">
                 <dt className="w-1/3 shrink-0 text-slate-500">期限</dt>
-                <dd>{secret.expires_at ? displayTime(secret.expires_at) : "なし"}</dd>
+                <dd>
+                  {secret.expires_at ? displayTime(secret.expires_at) : "なし"}
+                  {secret.expiry === "expiring" && secret.expires_at && <span className="ml-2 text-amber-700">あと {daysLeft(secret.expires_at)} 日</span>}
+                </dd>
               </div>
             </dl>
           )}
