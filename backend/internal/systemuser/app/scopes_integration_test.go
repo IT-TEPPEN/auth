@@ -127,7 +127,7 @@ func TestOnlyManagersAndOwnersRead(t *testing.T) {
 				t.Errorf("%s reads the assignable scopes: %v", tc.name, err)
 			}
 		}
-		listed, err := usecases.ListSystemUsersUsecase.Run(ctx, app.ListSystemUsersInput{Actor: actor, Active: domain.Both, Deleted: domain.No})
+		listed, err := usecases.ListSystemUsersUsecase.Run(ctx, app.ListSystemUsersInput{Actor: actor, Active: domain.Both.String(), Deleted: domain.No.String()})
 		if err != nil || fmt.Sprint(slices.Sorted(slices.Values(names(listed.SystemUsers)))) != tc.lists {
 			t.Errorf("%s lists %v (%v), want %s", tc.name, names(listed.SystemUsers), err, tc.lists)
 		}

@@ -31,7 +31,8 @@ func (s *Server) VerifyClient(context.Context, *op.Request[op.ClientCredentials]
 
 // JWTProfile is the JWT bearer grant (RFC 7523 §2.1), by which an app gets a token as its system
 // user (ADR-026 §8). The parameters are read here, from the body only: the library does not know
-// resource (RFC 8707), and takes them from the URL too.
+// resource (RFC 8707), and takes them from the URL too. Descriptions are ASCII (RFC 6749 §5.2):
+// standard clients fail on others.
 func (s *Server) JWTProfile(ctx context.Context, r *op.Request[oidc.JWTProfileGrantRequest]) (*op.Response, error) {
 	assertion, err := single(r.PostForm, "assertion")
 	if err != nil {
@@ -42,7 +43,7 @@ func (s *Server) JWTProfile(ctx context.Context, r *op.Request[oidc.JWTProfileGr
 		return nil, err
 	}
 	if len(r.PostForm["resource"]) > 1 {
-		return nil, oidc.ErrInvalidTarget().WithDescription("resource は 1 つだけ送ってください。")
+		return nil, oidc.ErrInvalidTarget().WithDescription("Send only one resource.")
 	}
 	output, err := s.usecases.IssueSystemUserTokenUsecase.Run(ctx, app.IssueSystemUserTokenInput{
 		Assertion: assertion, Resource: r.PostForm.Get("resource"), Scope: scope,
@@ -50,15 +51,15 @@ func (s *Server) JWTProfile(ctx context.Context, r *op.Request[oidc.JWTProfileGr
 	switch {
 	case errors.Is(err, app.ErrInvalidAssertion):
 		return nil, oidc.ErrInvalidGrant().WithParent(err).
-			WithDescription("assertion を確かめられません。承認されたアプリの鍵で署名し、iss・aud・exp を確かめてください。")
+			WithDescription("The assertion could not be verified. Sign it with the key of an approved app and check iss, aud and exp.")
 	case errors.Is(err, app.ErrSystemUserNotUsable):
 		return nil, oidc.ErrInvalidGrant().WithParent(err).
-			WithDescription("sub は、そのアプリの、止めても消してもいないシステムユーザーにしてください。")
+			WithDescription("sub must be an active system user of the app.")
 	case errors.Is(err, app.ErrUnknownResource):
-		return nil, oidc.ErrInvalidTarget().WithParent(err).WithDescription("resource は、API の識別子を 1 つ送ってください。")
+		return nil, oidc.ErrInvalidTarget().WithParent(err).WithDescription("resource must be the identifier of an API.")
 	case errors.Is(err, app.ErrScopeNotAssigned):
 		return nil, oidc.ErrInvalidScope().WithParent(err).
-			WithDescription("このシステムユーザーに割り当てられ、今使えるスコープだけを選んでください。")
+			WithDescription("Ask only for scopes that are assigned to the system user and in effect.")
 	case err != nil:
 		return nil, serverError(ctx, err)
 	}
@@ -79,7 +80,7 @@ type tokenResponse struct {
 // single reads a parameter that may be sent once (RFC 6749 §3.2).
 func single(form url.Values, name string) (string, error) {
 	if len(form[name]) > 1 {
-		return "", oidc.ErrInvalidRequest().WithDescription("%s は 1 つだけ送ってください。", name)
+		return "", oidc.ErrInvalidRequest().WithDescription("Send only one %s.", name)
 	}
 	return form.Get(name), nil
 }

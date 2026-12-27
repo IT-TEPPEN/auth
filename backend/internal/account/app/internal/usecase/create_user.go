@@ -26,8 +26,9 @@ type CreateUserDeps struct {
 }
 
 type CreateUserInput struct {
-	Actor   principal.Principal
-	NewUser domain.NewUserInput
+	Actor principal.Principal
+	Email *string
+	ProfileInput
 }
 
 type CreateUserOutput struct {
@@ -47,7 +48,7 @@ func (u *CreateUserUsecase) Run(ctx context.Context, input CreateUserInput) (_ C
 	if err != nil || !input.Actor.IsAdmin() {
 		return CreateUserOutput{}, audit.Deny(ErrNotAllowedCreateUser, actionCreate, nil)
 	}
-	email, profile, err := domain.ValidateNewUser(input.NewUser)
+	email, profile, err := validateNewUser(input)
 	if err != nil {
 		return CreateUserOutput{}, err
 	}
@@ -75,4 +76,24 @@ func (u *CreateUserUsecase) Run(ctx context.Context, input CreateUserInput) (_ C
 		return CreateUserOutput{}, err
 	}
 	return CreateUserOutput{Account: a}, nil
+}
+
+// validateNewUser does not check the profile when the email is invalid (ADR-008).
+func validateNewUser(input CreateUserInput) (domain.Email, *domain.Profile, error) {
+	var v domain.Violations
+	raw, err := domain.Required(input.Email)
+	v.Add("email", err)
+	var email domain.Email
+	if err == nil {
+		email, err = domain.NewEmail(raw)
+		v.Add("email", err)
+	}
+	if err := v.Err(); err != nil {
+		return domain.Email{}, nil, err
+	}
+	profile, err := validateProfile(input.ProfileInput)
+	if err != nil {
+		return domain.Email{}, nil, err
+	}
+	return email, profile, nil
 }

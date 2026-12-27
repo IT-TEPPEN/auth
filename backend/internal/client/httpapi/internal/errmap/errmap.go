@@ -61,21 +61,22 @@ var errorCodes = []httpx.ErrorCode{
 }
 
 // oauthErrors are the errors of the endpoints an app calls without signing in, in the form of
-// RFC 6749 §5.2 and RFC 8628 §3.5 instead of Problem Details.
+// RFC 6749 §5.2 and RFC 8628 §3.5 instead of Problem Details. The RFC allows only ASCII in a
+// description, without double quotes and backslashes: standard clients fail on others.
 var oauthErrors = []struct {
 	err         error
 	status      int
 	code        string
 	description string
 }{
-	{domain.ErrAppNotFound, http.StatusUnauthorized, "invalid_client", "client_id のアプリはありません。"},
-	{app.ErrInvalidClientAssertion, http.StatusUnauthorized, "invalid_client", "client_assertion を確かめられません。"},
-	{domain.ErrTooManyRegistrations, http.StatusBadRequest, "invalid_request", "このアプリの申し込みが多すぎます。期限が切れるまで待つか、管理者に断ってもらってください。"},
-	{app.ErrRegistrationPending, http.StatusBadRequest, "authorization_pending", "管理者がまだ決めていません。"},
-	{domain.ErrSlowDown, http.StatusBadRequest, "slow_down", "問い合わせの間隔を空けてください。"},
-	{app.ErrRegistrationRejected, http.StatusBadRequest, "access_denied", "管理者が断りました。"},
-	{domain.ErrRegistrationExpired, http.StatusBadRequest, "expired_token", "申し込みの期限が切れました。"},
-	{domain.ErrRegistrationNotFound, http.StatusBadRequest, "invalid_grant", "device_code の申し込みはありません。"},
+	{domain.ErrAppNotFound, http.StatusUnauthorized, "invalid_client", "No app has this client_id."},
+	{app.ErrInvalidClientAssertion, http.StatusUnauthorized, "invalid_client", "The client_assertion could not be verified."},
+	{domain.ErrTooManyRegistrations, http.StatusBadRequest, "invalid_request", "The app has too many pending requests. Wait until they expire, or ask an administrator to reject them."},
+	{app.ErrRegistrationPending, http.StatusBadRequest, "authorization_pending", "No administrator has decided yet."},
+	{domain.ErrSlowDown, http.StatusBadRequest, "slow_down", "Wait longer between polls."},
+	{app.ErrRegistrationRejected, http.StatusBadRequest, "access_denied", "An administrator rejected the request."},
+	{domain.ErrRegistrationExpired, http.StatusBadRequest, "expired_token", "The request has expired."},
+	{domain.ErrRegistrationNotFound, http.StatusBadRequest, "invalid_grant", "No request has this device_code."},
 }
 
 // WriteOAuth answers an error of the endpoints an app calls without signing in; 500 for unmapped errors.
@@ -91,6 +92,7 @@ func WriteOAuth(c *gin.Context, err error) {
 }
 
 // WriteOAuthRequestError answers a request that misses or misnames a parameter (RFC 6749 §5.2).
+// description is ASCII, as in oauthErrors.
 func WriteOAuthRequestError(c *gin.Context, description string) {
 	c.Header("Cache-Control", "no-store")
 	c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request", "error_description": description})

@@ -279,7 +279,7 @@ func TestOnlyAnOwnerOfAnApprovedAppCreates(t *testing.T) {
 	if _, err := usecases.CreateSystemUserUsecase.Run(ctx, app.CreateSystemUserInput{Actor: other, AppID: "app-b", Name: "x"}); err != nil {
 		t.Errorf("a second owner: %v", err)
 	}
-	if listed, _ := usecases.ListSystemUsersUsecase.Run(ctx, app.ListSystemUsersInput{Actor: admin, Active: domain.Both, Deleted: domain.Both}); len(listed.SystemUsers) != 1 {
+	if listed, _ := usecases.ListSystemUsersUsecase.Run(ctx, app.ListSystemUsersInput{Actor: admin, Active: domain.Both.String(), Deleted: domain.Both.String()}); len(listed.SystemUsers) != 1 {
 		t.Errorf("%d system users, want only the second owner's", len(listed.SystemUsers))
 	}
 }
@@ -415,12 +415,12 @@ func TestList(t *testing.T) {
 		input app.ListSystemUsersInput
 		want  string
 	}{
-		{"app-a, not deleted", app.ListSystemUsersInput{Actor: admin, AppID: ptr("app-a"), Active: domain.Both, Deleted: domain.No}, "[stopped a]"},
-		{"app-a, active", app.ListSystemUsersInput{Actor: admin, AppID: ptr("app-a"), Active: domain.Yes, Deleted: domain.No}, "[a]"},
-		{"app-a, deleted", app.ListSystemUsersInput{Actor: admin, AppID: ptr("app-a"), Active: domain.Both, Deleted: domain.Yes}, "[b]"},
-		{"app-b", app.ListSystemUsersInput{Actor: admin, AppID: ptr("app-b"), Active: domain.Both, Deleted: domain.Both}, "[c]"},
-		{"all", app.ListSystemUsersInput{Actor: admin, Active: domain.Both, Deleted: domain.Both}, "[c stopped b a]"},
-		{"empty app ID", app.ListSystemUsersInput{Actor: admin, AppID: ptr(""), Active: domain.Both, Deleted: domain.Both}, "[]"},
+		{"app-a, not deleted", app.ListSystemUsersInput{Actor: admin, AppID: ptr("app-a"), Active: domain.Both.String(), Deleted: domain.No.String()}, "[stopped a]"},
+		{"app-a, active", app.ListSystemUsersInput{Actor: admin, AppID: ptr("app-a"), Active: domain.Yes.String(), Deleted: domain.No.String()}, "[a]"},
+		{"app-a, deleted", app.ListSystemUsersInput{Actor: admin, AppID: ptr("app-a"), Active: domain.Both.String(), Deleted: domain.Yes.String()}, "[b]"},
+		{"app-b", app.ListSystemUsersInput{Actor: admin, AppID: ptr("app-b"), Active: domain.Both.String(), Deleted: domain.Both.String()}, "[c]"},
+		{"all", app.ListSystemUsersInput{Actor: admin, Active: domain.Both.String(), Deleted: domain.Both.String()}, "[c stopped b a]"},
+		{"empty app ID", app.ListSystemUsersInput{Actor: admin, AppID: ptr(""), Active: domain.Both.String(), Deleted: domain.Both.String()}, "[]"},
 	} {
 		if got := listed(tc.input); got != tc.want {
 			t.Errorf("%s: %s, want %s", tc.name, got, tc.want)

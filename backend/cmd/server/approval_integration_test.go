@@ -8,6 +8,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/url"
@@ -60,7 +61,24 @@ func (c *client) form(path string, form url.Values) (int, http.Header, []byte) {
 	}
 	defer res.Body.Close()
 	out, _ := io.ReadAll(res.Body)
+	checkErrorDescription(c.t, out)
 	return res.StatusCode, res.Header, out
+}
+
+// checkErrorDescription fails on characters RFC 6749 §5.2 does not allow: a standard client then
+// loses the error code too.
+func checkErrorDescription(t *testing.T, body []byte) {
+	t.Helper()
+	var answer struct {
+		Description string `json:"error_description"`
+	}
+	_ = json.Unmarshal(body, &answer)
+	for _, r := range answer.Description {
+		if r < 0x20 || r > 0x7e || r == '"' || r == '\\' {
+			t.Errorf("error_description has %q: %s", r, body)
+			return
+		}
+	}
 }
 
 type deviceAuthorization struct {
