@@ -108,7 +108,19 @@ async function requestApproval(page: Page, userCode: string) {
   expect(requested.status()).toBe(200);
 }
 
-test("an app asks for the approval with its key and the admin approves it by the code", async ({ page }) => {
+// approve: the signed-in admin finds the app's request in the list. Dialogs are accepted from then on.
+async function approve(page: Page, app: string) {
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.goto("/admin/apps");
+  const request = page.getByRole("region", { name: `${app} の申し込み` });
+  const toggle = request.getByRole("button", { expanded: false });
+  await expect(request).toBeVisible();
+  if (await toggle.isVisible()) await toggle.click();
+  await request.getByRole("button", { name: "承認する" }).click();
+  await expect(page.getByRole("status")).toHaveText(`アプリ「${app}」を承認しました。`);
+}
+
+test("an app asks for the approval with its key, its owner requests it and the admin approves it", async ({ page }) => {
   await page.goto("/sign-in");
   await page.getByLabel(/メールアドレス|email/i).fill(adminEmail);
   await page.getByLabel(/パスワード|password/i).fill(adminPassword);
@@ -127,15 +139,20 @@ test("an app asks for the approval with its key and the admin approves it by the
   const asked = await page.request.post("/oauth2/device_authorization", { form: form() });
   expect(asked.status()).toBe(200);
   const { device_code, user_code, verification_uri_complete } = await asked.json();
-  expect(verification_uri_complete).toBe(`http://localhost:8000/admin/apps?user_code=${user_code}`);
-  await requestApproval(page, user_code);
+  expect(verification_uri_complete).toBe(`http://localhost:8000/app-registrations?user_code=${user_code}`);
 
-  page.on("dialog", (dialog) => dialog.accept());
-  await page.goto(`/admin/apps?user_code=${user_code}`);
-  const request = page.getByRole("region", { name: `申し込み ${user_code}` });
-  await expect(request.getByRole("link", { name })).toBeVisible();
-  await request.getByRole("button", { name: "承認する" }).click();
-  await expect(request).toContainText("承認した");
+  // Signed out, the owner comes back to the link by signing in.
+  await page.context().clearCookies();
+  await page.goto(new URL(verification_uri_complete).pathname + new URL(verification_uri_complete).search);
+  await page.getByLabel(/メールアドレス|email/i).fill(adminEmail);
+  await page.getByLabel(/パスワード|password/i).fill(adminPassword);
+  await page.getByRole("button", { name: /サインイン|sign in/i }).click();
+  const section = page.getByRole("region", { name: `${name} の承認` });
+  await section.getByLabel(/リポジトリの URL/).fill("https://git.example.com/app");
+  await section.getByRole("button", { name: "申し込む" }).click();
+  await expect(section).toContainText("承認待ち");
+
+  await approve(page, name);
 
   const status = await page.request.post("/oauth2/device_authorization/status", { form: { ...form(), device_code } });
   expect(await status.json()).toEqual({ client_id: appId });
@@ -174,11 +191,7 @@ test("an approved app gets a scope on request, which stops when the app's approv
   const { user_code } = await asked.json();
   await requestApproval(page, user_code);
 
-  page.on("dialog", (dialog) => dialog.accept());
-  await page.goto(`/admin/apps?user_code=${user_code}`);
-  const request = page.getByRole("region", { name: `申し込み ${user_code}` });
-  await request.getByRole("button", { name: "承認する" }).click();
-  await expect(request).toContainText("承認した");
+  await approve(page, name);
 
   await page.goto(`/apps/${appId}/grants`);
   const using = page.getByRole("region", { name: "使う API" });

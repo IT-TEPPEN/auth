@@ -10,6 +10,7 @@ describe("every page opens at its path", () => {
     ["/admin/users", "admin", "yamada@example.com"],
     ["/admin/organizations", "admin", "大阪支社"],
     ["/admin/sites", "admin", "https://wiki.example.com/"],
+    ["/app-registrations", "user", "アプリの承認を申し込む"],
     ["/management-session", "user", "セッション管理"],
     ["/update-password", "user", "パスワード変更"],
     ["/update-user-info", "user", "ユーザ情報更新"],
@@ -50,6 +51,18 @@ describe("pages that need sign-in send the user on", () => {
 });
 
 describe("sign-in", () => {
+  it("follows return_to only within the auth app", async () => {
+    const user = userEvent.setup();
+    for (const returnTo of ["https://evil.example/", "//evil.example/", "//[", "/\\\\evil.example/"]) {
+      const { router, unmount } = renderApp(`/sign-in?return_to=${encodeURIComponent(returnTo)}`, "anonymous");
+      await user.type(await screen.findByLabelText(/メールアドレス|email/i), "yamada@example.com");
+      await user.type(screen.getByLabelText(/パスワード|password/i), "password1");
+      await user.click(screen.getByRole("button", { name: /サインイン|sign in/i }));
+      await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+      unmount();
+    }
+  });
+
   it("signs in and opens the home page", async () => {
     const { router } = renderApp("/sign-in", "anonymous");
     const user = userEvent.setup();
