@@ -9,6 +9,17 @@ import (
 
 type (
 	Filter               = value.Filter
+	ActorType            = value.ActorType
+	Result               = value.Result
 	Entry                = model.Entry
 	AuditEventRepository = repository.AuditEventRepository
 )
+
+var (
+	ErrUnknownActorType = value.ErrUnknownActorType
+	ErrUnknownResult    = value.ErrUnknownResult
+)
+
+func ParseActorType(s string) (ActorType, error) { return value.ParseActorType(s) }
+
+func ParseResult(s string) (Result, error) { return value.ParseResult(s) }
