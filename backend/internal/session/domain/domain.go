@@ -206,10 +206,21 @@ type (
 	StandardAccessToken       = value.StandardAccessToken
 	StandardAccessTokenClaims = value.StandardAccessTokenClaims
 	IDToken                   = value.IDToken
-	IDTokenValues             = value.IDTokenValues
+	AuthorizationGrant        = value.AuthorizationGrant
+	AuthorizationGrantValues  = value.AuthorizationGrantValues
+	UserTokens                = value.UserTokens
+	UserTokenSettings         = value.UserTokenSettings
 )
 
-func NewIDToken(in IDTokenValues) (IDToken, error) { return value.NewIDToken(in) }
+var ErrAccountDeactivated = value.ErrAccountDeactivated
+
+func NewAuthorizationGrant(in AuthorizationGrantValues) (AuthorizationGrant, error) {
+	return value.NewAuthorizationGrant(in)
+}
+
+func NewUserTokens(grant AuthorizationGrant, person Subject, settings UserTokenSettings, id TokenID, now time.Time) (UserTokens, error) {
+	return value.NewUserTokens(grant, person, settings, id, now)
+}
 
 // IDTokenClaims are the ID token's claims but iss (ADR-028 §1).
 func IDTokenClaims(t IDToken) map[string]any { return claims.IDToken(t) }

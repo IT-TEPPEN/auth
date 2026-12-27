@@ -161,7 +161,7 @@ func TestRefusedAuthorizationRequestIssuesNoCode(t *testing.T) {
 func TestAuthorizationCodeIsTradedOnce(t *testing.T) {
 	id, _ := value.NewAuthorizationRequestID("r1")
 	now := time.Now()
-	r, err := NewAuthorizationRequest(id, requestValues(t, "openid", ""), now)
+	r, err := NewAuthorizationRequest(id, requestValues(t, "openid profile", ""), now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,31 +174,41 @@ func TestAuthorizationCodeIsTradedOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	wrongVerifier, _ := value.NewCodeVerifier("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXj")
-	if err := r.Exchange(client, r.RedirectURI(), verifier, now); !errors.Is(err, ErrAuthorizationCodeInvalid) {
+	exchange := func(c value.ClientID, uri value.RedirectURI, v value.CodeVerifier, at time.Time) error {
+		_, err := r.Exchange(c, uri, v, at)
+		return err
+	}
+	if err := exchange(client, r.RedirectURI(), verifier, now); !errors.Is(err, ErrAuthorizationCodeInvalid) {
 		t.Errorf("before the code: %v", err)
 	}
-	if err := r.IssueCode(signInAt(t, now), codeHash, now); err != nil {
+	signIn := signInAt(t, now.Add(-time.Hour))
+	if err := r.IssueCode(signIn, codeHash, now); err != nil {
 		t.Fatal(err)
 	}
 
 	for name, err := range map[string]error{
-		"another app":          r.Exchange(other, r.RedirectURI(), verifier, now),
-		"another redirect_uri": r.Exchange(client, elsewhere, verifier, now),
-		"wrong code_verifier":  r.Exchange(client, r.RedirectURI(), wrongVerifier, now),
-		"no code_verifier":     r.Exchange(client, r.RedirectURI(), value.CodeVerifier{}, now),
-		"after a minute":       r.Exchange(client, r.RedirectURI(), verifier, now.Add(AuthorizationCodeLifetime)),
+		"another app":          exchange(other, r.RedirectURI(), verifier, now),
+		"another redirect_uri": exchange(client, elsewhere, verifier, now),
+		"wrong code_verifier":  exchange(client, r.RedirectURI(), wrongVerifier, now),
+		"no code_verifier":     exchange(client, r.RedirectURI(), value.CodeVerifier{}, now),
+		"after a minute":       exchange(client, r.RedirectURI(), verifier, now.Add(AuthorizationCodeLifetime)),
 	} {
 		if !errors.Is(err, ErrAuthorizationCodeInvalid) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if err := r.Exchange(client, r.RedirectURI(), verifier, now.Add(time.Second)); err != nil {
+	grant, err := r.Exchange(client, r.RedirectURI(), verifier, now.Add(time.Second))
+	if err != nil {
 		t.Fatal(err)
+	}
+	if grant.Client() != client || grant.Account() != signIn.Account() || grant.SignIn() != signIn.ID() ||
+		grant.Scopes().String() != "openid profile" || !grant.AuthTime().Equal(signIn.AuthTime()) || grant.Method() != value.PasswordSignIn {
+		t.Errorf("grant = %+v", grant)
 	}
 	if r.CodeUsedAt().IsZero() {
 		t.Error("the code is not marked used")
 	}
-	if err := r.Exchange(client, r.RedirectURI(), verifier, now.Add(2*time.Second)); !errors.Is(err, ErrAuthorizationCodeReused) {
+	if err := exchange(client, r.RedirectURI(), verifier, now.Add(2*time.Second)); !errors.Is(err, ErrAuthorizationCodeReused) {
 		t.Errorf("twice: %v", err)
 	}
 }

@@ -11,17 +11,24 @@ import (
 func idToken(t *testing.T, scope string, person value.Subject, nonce string) value.IDToken {
 	t.Helper()
 	client, _ := value.NewClientID("app-1")
+	signIn, _ := value.NewSignInID("s1")
 	scopes, _ := value.ParseScopeSet(scope)
 	n, _ := value.NewNonce(nonce)
-	lifetime, _ := value.NewAccessTokenLifetime(5 * time.Minute)
-	tok, err := value.NewIDToken(value.IDTokenValues{
-		Person: person, Client: client, Scopes: scopes, Nonce: n, AuthTime: time.Unix(1000, 0),
-		Method: value.PasswordSignIn, IssuedAt: time.Unix(2000, 500), Lifetime: lifetime,
+	grant, err := value.NewAuthorizationGrant(value.AuthorizationGrantValues{
+		Client: client, Account: person.AccountID, SignIn: signIn, Scopes: scopes, Nonce: n,
+		AuthTime: time.Unix(1000, 0), Method: value.PasswordSignIn,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return tok
+	audience, _ := value.NewResourceAudience("https://auth.example/api")
+	lifetime, _ := value.NewAccessTokenLifetime(5 * time.Minute)
+	id, _ := value.NewTokenID("jti-1")
+	tokens, err := value.NewUserTokens(grant, person, value.UserTokenSettings{Audience: audience, Lifetime: lifetime}, id, time.Unix(2000, 500))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tokens.IDToken()
 }
 
 func TestIDTokenReleasesWhatTheScopesAllow(t *testing.T) {

@@ -70,6 +70,7 @@ type AuthorizationRequest struct {
 	signIn       value.SignInID
 	account      value.AccountID
 	authTime     time.Time
+	authMethod   value.SignInMethod
 	codeIssuedAt time.Time
 	// codeUsedAt: the code was traded for tokens.
 	codeUsedAt time.Time
@@ -144,6 +145,7 @@ type AuthorizationRequestSnapshot struct {
 	SignIn        value.SignInID
 	Account       value.AccountID
 	AuthTime      time.Time
+	AuthMethod    value.SignInMethod
 	CodeIssuedAt  time.Time
 	CodeUsedAt    time.Time
 }
@@ -154,7 +156,7 @@ func RestoreAuthorizationRequest(s AuthorizationRequestSnapshot) *AuthorizationR
 		id: s.ID, client: s.Client, redirectURI: s.RedirectURI, scopes: s.Scopes, state: s.State,
 		nonce: s.Nonce, challenge: s.Challenge, signedInAfter: s.SignedInAfter, interactive: s.Interactive,
 		createdAt: s.CreatedAt, refusedAt: s.RefusedAt, codeHash: s.CodeHash, signIn: s.SignIn, account: s.Account,
-		authTime: s.AuthTime, codeIssuedAt: s.CodeIssuedAt, codeUsedAt: s.CodeUsedAt,
+		authTime: s.AuthTime, authMethod: s.AuthMethod, codeIssuedAt: s.CodeIssuedAt, codeUsedAt: s.CodeUsedAt,
 	}
 }
 
@@ -188,6 +190,8 @@ func (r *AuthorizationRequest) SignIn() value.SignInID { return r.signIn }
 func (r *AuthorizationRequest) Account() value.AccountID { return r.account }
 
 func (r *AuthorizationRequest) AuthTime() time.Time { return r.authTime }
+
+func (r *AuthorizationRequest) AuthMethod() value.SignInMethod { return r.authMethod }
 
 func (r *AuthorizationRequest) CodeIssuedAt() time.Time { return r.codeIssuedAt }
 
@@ -234,24 +238,32 @@ func (r *AuthorizationRequest) IssueCode(s *SignIn, code value.AuthorizationCode
 	case !r.Accepts(s):
 		return ErrSignInTooOld
 	}
-	r.codeHash, r.signIn, r.account, r.authTime = code, s.ID(), s.Account(), s.AuthTime()
+	r.codeHash, r.signIn, r.account, r.authTime, r.authMethod = code, s.ID(), s.Account(), s.AuthTime(), s.Method()
 	r.codeIssuedAt = now.Truncate(time.Microsecond)
 	return nil
 }
 
-// Exchange trades the code for tokens: once, within AuthorizationCodeLifetime, by the app it was
-// issued to, with the redirect_uri of the request and the code_verifier of its code_challenge.
-// A code traded before is ErrAuthorizationCodeReused; anything else wrong is ErrAuthorizationCodeInvalid.
-func (r *AuthorizationRequest) Exchange(client value.ClientID, redirectURI value.RedirectURI, verifier value.CodeVerifier, now time.Time) error {
+// Exchange trades the code for what the person allowed: once, within AuthorizationCodeLifetime, by
+// the app it was issued to, with the redirect_uri of the request and the code_verifier of its
+// code_challenge. A code traded before is ErrAuthorizationCodeReused; anything else wrong is
+// ErrAuthorizationCodeInvalid.
+func (r *AuthorizationRequest) Exchange(client value.ClientID, redirectURI value.RedirectURI, verifier value.CodeVerifier, now time.Time) (value.AuthorizationGrant, error) {
 	switch {
 	case r.codeIssuedAt.IsZero():
-		return ErrAuthorizationCodeInvalid
+		return value.AuthorizationGrant{}, ErrAuthorizationCodeInvalid
 	case !r.codeUsedAt.IsZero():
-		return ErrAuthorizationCodeReused
+		return value.AuthorizationGrant{}, ErrAuthorizationCodeReused
 	case !now.Before(r.codeIssuedAt.Add(AuthorizationCodeLifetime)),
 		client != r.client, redirectURI != r.redirectURI, !r.challenge.Verifies(verifier):
-		return ErrAuthorizationCodeInvalid
+		return value.AuthorizationGrant{}, ErrAuthorizationCodeInvalid
+	}
+	grant, err := value.NewAuthorizationGrant(value.AuthorizationGrantValues{
+		Client: r.client, Account: r.account, SignIn: r.signIn, Scopes: r.scopes, Nonce: r.nonce,
+		AuthTime: r.authTime, Method: r.authMethod,
+	})
+	if err != nil {
+		return value.AuthorizationGrant{}, err
 	}
 	r.codeUsedAt = now.Truncate(time.Microsecond)
-	return nil
+	return grant, nil
 }
