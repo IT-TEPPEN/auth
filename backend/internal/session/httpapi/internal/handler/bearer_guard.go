@@ -26,8 +26,9 @@ func NewBearerGuard(usecases BearerGuardUsecases) *BearerGuard {
 	return &BearerGuard{usecases: usecases}
 }
 
-// LetThrough leaves a request without an access token unauthenticated.
-func LetThrough(*gin.Context) {}
+// LetThrough leaves a request without an access token unauthenticated. The sign-in cookie, sent by
+// the screens, is not checked but noted, so that the request log tells who still calls with nothing.
+func LetThrough(c *gin.Context) { noteCookie(c) }
 
 // Allow decides by the standard-format access token in the Authorization header. A request that
 // carries none, whatever else the header holds, goes to otherwise.
@@ -38,6 +39,7 @@ func (g *BearerGuard) Allow(operation app.Operation, otherwise gin.HandlerFunc) 
 			otherwise(c)
 			return
 		}
+		httpx.SetCredentials(c, httpx.BearerCredentials)
 		if err == nil {
 			err = g.authorize(c, caller, operation)
 		}

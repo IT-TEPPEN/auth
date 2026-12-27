@@ -53,7 +53,7 @@ ADR-010（OIDC・システムユーザー・API）と ADR-011（認可）の前�
 ### 2. マスキングは「気をつける」ではなく、仕組みで守る
 
 1. **出すものを決めて、それ以外は出さない（許可リスト）。**
-   - リクエストのログは、メソッド、**ルートの型**（`/api/users/:id` のように、`c.FullPath()`。実際のパスやクエリ文字列ではない）、ステータス、時間、リクエスト ID とトレース ID、誰のリクエストか、IP、User-Agent だけを出す。クエリ文字列、本文、ヘッダーは出さない。
+   - リクエストのログは、メソッド、**ルートの型**（`/api/users/:id` のように、`c.FullPath()`。実際のパスやクエリ文字列ではない）、ステータス、時間、リクエスト ID とトレース ID、誰のリクエストか、何を付けて呼んだか（`cookie`・`bearer`・`none`。値は出さない）、IP、User-Agent だけを出す。クエリ文字列、本文、ヘッダーは出さない。
    - 監査ログの詳細（`details`）は、操作ごとに決めた型の項目だけを入れる。自由な map にしない。
 2. **秘密は専用の型で持つ。** 秘密の値を持つドメインの値（パスワード、パスワードのハッシュ、メールのコードとリンクのトークン、一時トークン、アクセスキー）は、`fmt` で表示しても、JSON にしても、`slog` に渡しても `[REDACTED]` になる（`String`・`GoString`・`MarshalJSON`・`LogValue`）。
    - 値を取り出すのは `Reveal()` だけ。ハッシュにする、照合する、持ち主に渡す（メール・応答）ときに使う。レビューでは `Reveal` を探せばよい。
@@ -148,7 +148,8 @@ ALB のアクセスログ、ブラウザの履歴、`Referer`、各アプリの�
   - **最終的には `json` を既定にする。** いきなり変えず、先に `json` を選べるようにして、開発環境・本番で試してから既定を切り替える（版は docs/roadmap.md）。
     - 既定は `json`（1.3.0 から）。開発コンテナ（`.devcontainer`）は `text` を指定している。
   - `text` は、開発のときに読みやすいので残す。
-- 項目：`time`・`level`・`msg`・`request_id`・`trace_id`・`actor_type`・`actor_id`・`method`・`route`・`status`・`duration_ms`・`ip`・`user_agent`（リクエストのログ）、`error`（エラーのとき）。
+- 項目：`time`・`level`・`msg`・`request_id`・`trace_id`・`actor_type`・`actor_id`・`method`・`route`・`status`・`duration_ms`・`credentials`・`ip`・`user_agent`（リクエストのログ）、`error`（エラーのとき）。
+  - `credentials` は、何を付けて呼んだか：`cookie`（サインインの Cookie）・`bearer`（`Authorization` ヘッダーのトークン）・`none`。**正しいかどうかは表さない**（`status` と `actor_type` で見る）。認証なしで読める API は Cookie を確かめないが、付いていれば `cookie` と出す。そこに旧形式のトークンを付けても、見ないので `none` になる。
 - **リクエスト ID とトレース ID を分ける。**
 
   | | リクエスト ID（`request_id`） | トレース ID（`trace_id`） |
