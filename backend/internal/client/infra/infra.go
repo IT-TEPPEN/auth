@@ -15,6 +15,7 @@ type (
 	PostgresAppRepository         = postgres.PostgresAppRepository
 	PostgresGrantRepository       = postgres.PostgresGrantRepository
 	PostgresSSOSettingsRepository = postgres.PostgresSSOSettingsRepository
+	PostgresConsentRepository     = postgres.PostgresConsentRepository
 	AuditLogWriter                = postgres.AuditLogWriter
 )
 
@@ -39,4 +40,8 @@ type JWTClientAssertions = assertion.JWTClientAssertions
 // NewJWTClientAssertions accepts assertions addressed to ISSUER_URL or its endpoints; now defaults to time.Now.
 func NewJWTClientAssertions(issuer domain.IssuerURL, now func() time.Time) *JWTClientAssertions {
 	return assertion.NewJWTClientAssertions(issuer, now)
+}
+
+func NewPostgresConsentRepository(db *database.DB, auditLog AuditLogWriter) *PostgresConsentRepository {
+	return postgres.NewPostgresConsentRepository(db, auditLog)
 }

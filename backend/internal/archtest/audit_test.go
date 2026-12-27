@@ -35,6 +35,7 @@ var auditExempt = map[string]string{
 	"session.ResumeAuthorizationUsecase.Run":                "認可コードはトークンに換えたとき（/oauth2/token）に記録する",
 	"session.authorizer.currentSignIn":                      "サインインを延ばすだけ。リフレッシュと同じく記録しない",
 	"session.DeleteExpiredAuthorizationRequestsUsecase.Run": "期限が切れて誰も使えない行を消すだけ",
+	"session.RefuseAuthorizationUsecase.Run":                "アプリに何も渡さずに認可リクエストを閉じるだけ",
 }
 
 // recordingDependencies write the audit record of a change themselves, in the same transaction.
@@ -44,7 +45,7 @@ var auditExempt = map[string]string{
 var recordingDependencies = map[string]bool{
 	"SystemUserRepository": true, "SiteRepository": true, "OrganizationRepository": true,
 	"RefreshSessionRepository.Delete": true, "RefreshSessionRepository.DeleteByKey": true,
-	"SigningKeyRepository.Update": true, "APIRepository": true, "AppRepository": true, "GrantRepository": true, "GroupRepository": true, "SSOSettingsRepository": true, "ItemRepository": true, "AccountRepository.Update": true, "AccountRepository.Create": true,
+	"SigningKeyRepository.Update": true, "APIRepository": true, "AppRepository": true, "GrantRepository": true, "GroupRepository": true, "SSOSettingsRepository": true, "ConsentRepository": true, "ItemRepository": true, "AccountRepository.Update": true, "AccountRepository.Create": true,
 	"ManagedSystemUsersPort": true, "ManagedGroupsPort": true,
 }
 

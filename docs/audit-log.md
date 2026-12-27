@@ -109,6 +109,7 @@
 | `apps:approve` | 管理者がアプリを承認した（ADR-026 の 8）。承認済みのアプリは鍵を入れ替える | 管理者 | `not_allowed` | `key_thumbprint`（承認した鍵の指紋。RFC 7638）・`from`（登録を始めたアプリの送り元の IP）・`repository_url`・`replaced_key_thumbprint`（入れ替える前の鍵。入れ替えたときだけ） |
 | `apps:reject_registration` | 管理者が、アプリの承認の申し込みを断った | 管理者 | `not_allowed` | `key_thumbprint`・`from` |
 | `apps:withdraw_approval` | 管理者がアプリの承認を外した。鍵も消す。`on_request_by_approved_app` で許した許可は、許可を変えずに止まる（許可ごとには残さない。ADR-026 の 8） | 管理者 | `not_allowed` | `key_thumbprint`（消した鍵） |
+| `apps:consent` | 本人が同意画面で、管理者が承認していないアプリにスコープを許した（ADR-026 の 5）。今まで許したものに足すときだけ残す | 本人 | | `scopes`（許しているすべて）・`added_scopes`（今回足したもの） |
 | `apps:read_registration` | 持ち主でも管理者でもない人が承認の申し込みを、管理者でない人がその一覧を読もうとした（断ったときだけ残す） | 本人 | `not_allowed` | |
 | `apps:read` | 持ち主でない人が、アプリか、その SSO の設定を見ようとした（断ったときだけ残す。見たことは残さない） | 本人 | `not_allowed` | |
 

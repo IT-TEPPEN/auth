@@ -13,6 +13,7 @@ import (
 // AuthorizationDeps are shared by the use cases of /oauth2/authorize (ADR-010 §2).
 type AuthorizationDeps struct {
 	SSOClientPort                  port.SSOClientPort
+	ConsentPort                    port.ConsentPort
 	AuthorizationRequestRepository domain.AuthorizationRequestRepository
 	SignInRepository               domain.SignInRepository
 	// SignInIdle is REFRESH_TOKEN_LIMIT: a sign-in ends when unused for this long (ADR-027 §2).
@@ -21,11 +22,14 @@ type AuthorizationDeps struct {
 	Now func() time.Time
 }
 
-// Authorization is where the browser goes next: to the sign-in screen with SignInFor, or else with
-// Code and State to RedirectURI.
+// Authorization is where the browser goes next: to the sign-in screen with SignInFor, to the consent
+// screen with ConsentFor, or else back to RedirectURI with State, and with Code unless the person
+// Refused the app.
 type Authorization struct {
 	SignInFor   string // the request to resume after signing in
+	ConsentFor  string // the request to resume after the consent screen
 	Code        string
+	Refused     bool
 	RedirectURI string
 	State       string
 }
@@ -80,6 +84,29 @@ func (a authorizer) currentSignIn(ctx context.Context, key string) (*domain.Sign
 		return nil, nil
 	}
 	return current, err
+}
+
+// proceed takes an open request as far as the browser's sign-in allows; the caller stores r.
+func (a authorizer) proceed(ctx context.Context, r *domain.AuthorizationRequest, client *port.SSOClient, signIn *domain.SignIn) (Authorization, error) {
+	if !r.Accepts(signIn) {
+		if !r.Interactive() {
+			return Authorization{}, ErrLoginRequired
+		}
+		return Authorization{SignInFor: r.ID().String()}, nil
+	}
+	if !client.Approved {
+		given, err := a.deps.ConsentPort.Given(ctx, r.Client(), signIn.Account(), r.Scopes())
+		if err != nil {
+			return Authorization{}, err
+		}
+		if !given {
+			if !r.Interactive() {
+				return Authorization{}, ErrConsentRequired
+			}
+			return Authorization{ConsentFor: r.ID().String()}, nil
+		}
+	}
+	return a.issueCode(r, signIn)
 }
 
 // issueCode issues r's code for the sign-in; the caller stores r.

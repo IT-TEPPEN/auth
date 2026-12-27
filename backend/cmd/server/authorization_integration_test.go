@@ -6,6 +6,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -57,8 +58,6 @@ func TestAppsSignPeopleIn(t *testing.T) {
 	owner, _ := signedUp(newClient, "owner@example.com", "A001")
 	app := approvedApp(t, newClient, owner, "経費")
 	owner.ok("POST", "/api/v3/apps/"+app+"/sso", map[string]any{"client_type": "confidential", "redirect_uris": []string{expenseCallback}}, nil)
-	unapproved := readJSON[appBody](t, owner.ok("POST", "/api/v3/apps", map[string]any{"name": "在庫"}, nil)).ID
-	owner.ok("POST", "/api/v3/apps/"+unapproved+"/sso", map[string]any{"client_type": "confidential", "redirect_uris": []string{expenseCallback}}, nil)
 
 	codeOf := func(status int, to *url.URL) string {
 		t.Helper()
@@ -130,9 +129,6 @@ func TestAppsSignPeopleIn(t *testing.T) {
 	if got := errorOf(browse(t, user, authorizePath(app, url.Values{"scope": {"profile"}}))); got != "invalid_scope" {
 		t.Errorf("without openid = %s", got)
 	}
-	if got := errorOf(browse(t, user, authorizePath(unapproved, nil))); got != "access_denied" {
-		t.Errorf("unapproved app = %s", got)
-	}
 
 	// Errors no app is sent: the request names no app, or a redirect_uri it did not register.
 	for _, path := range []string{
@@ -165,10 +161,117 @@ func TestAppsSignPeopleIn(t *testing.T) {
 }
 
 // Without OIDC_ENABLED, /oauth2/authorize is not served.
+// An app no administrator approved gets a code once the person allows it on the consent screen,
+// and access_denied if they refuse (ADR-026 §5).
+func TestUnapprovedAppsAskForConsent(t *testing.T) {
+	t.Setenv("OIDC_ENABLED", "true")
+	ctx := context.Background()
+	pool, newClient, _ := startApp(t)
+	owner, ownerID := signedUp(newClient, "owner@example.com", "A001")
+	app := readJSON[appBody](t, owner.ok("POST", "/api/v3/apps", map[string]any{"name": "在庫"}, nil)).ID
+	owner.ok("POST", "/api/v3/apps/"+app+"/sso", map[string]any{"client_type": "confidential", "redirect_uris": []string{expenseCallback}}, nil)
+	user, userID := signedUp(newClient, "user@example.com", "A002")
+	user.ok("POST", "/api/auth/sign-in", map[string]any{"email": "user@example.com", "password": "user-password"}, nil)
+
+	consentFor := func(status int, to *url.URL) string {
+		t.Helper()
+		if status != http.StatusFound || to == nil || to.Path != "/consent" || to.Query().Get("authorization_request") == "" {
+			t.Fatalf("redirect = %d %v, want the consent screen", status, to)
+		}
+		return to.Query().Get("authorization_request")
+	}
+	back := func(status int, to *url.URL) url.Values {
+		t.Helper()
+		if status != http.StatusFound || to == nil || !strings.HasPrefix(to.String(), expenseCallback+"?") || to.Query().Get("state") != "xyz" {
+			t.Fatalf("redirect = %d %v, want the app", status, to)
+		}
+		return to.Query()
+	}
+
+	// No other site may show the screens in a frame.
+	if _, header, _ := user.send("GET", "/api/health-check", nil, nil); header.Get("X-Frame-Options") != "DENY" ||
+		header.Get("Content-Security-Policy") != "frame-ancestors 'none'" {
+		t.Errorf("framing: %v", header)
+	}
+
+	// prompt=none cannot show the screen.
+	if got := back(browse(t, user, authorizePath(app, url.Values{"prompt": {"none"}}))).Get("error"); got != "consent_required" {
+		t.Errorf("prompt=none = %s", got)
+	}
+
+	// The screen shows the app, its owners and what it gets; refusing tells the app access_denied.
+	request := consentFor(browse(t, user, authorizePath(app, nil)))
+	shown := readJSON[struct {
+		App struct {
+			ID     string  `json:"id"`
+			Name   string  `json:"name"`
+			Owners []int64 `json:"owners"`
+		} `json:"app"`
+		Scopes []string `json:"scopes"`
+	}](t, user.ok("GET", "/api/v3/authorization-requests/"+request, nil, nil))
+	if shown.App.ID != app || shown.App.Name != "在庫" || len(shown.App.Owners) != 1 || shown.App.Owners[0] != ownerID ||
+		strings.Join(shown.Scopes, " ") != "openid profile" {
+		t.Errorf("shown = %+v", shown)
+	}
+	if status, _ := newClient().do("GET", "/api/v3/authorization-requests/"+request, nil, nil); status != http.StatusUnauthorized {
+		t.Errorf("not signed in = %d", status)
+	}
+	user.ok("POST", "/api/v3/authorization-requests/"+request+"/refuse", nil, nil)
+	if q := back(browse(t, user, "/oauth2/authorize/callback?id="+request)); q.Get("error") != "access_denied" || q.Get("code") != "" {
+		t.Errorf("refused = %v", q)
+	}
+	for _, path := range []string{"", "/allow", "/refuse"} {
+		method := "POST"
+		if path == "" {
+			method = "GET"
+		}
+		if status, body := user.do(method, "/api/v3/authorization-requests/"+request+path, nil, nil); status != http.StatusNotFound || !strings.Contains(string(body), "UAZ001") {
+			t.Errorf("%s %s after refusing = %d %s", method, path, status, body)
+		}
+	}
+
+	// Allowing gives a code, and the next sign-in to the app needs no screen.
+	request = consentFor(browse(t, user, authorizePath(app, nil)))
+	user.ok("POST", "/api/v3/authorization-requests/"+request+"/allow", nil, nil)
+	if q := back(browse(t, user, "/oauth2/authorize/callback?id="+request)); q.Get("code") == "" {
+		t.Errorf("allowed = %v", q)
+	}
+	if q := back(browse(t, user, authorizePath(app, url.Values{"prompt": {"none"}}))); q.Get("code") == "" {
+		t.Errorf("after allowing = %v", q)
+	}
+	var scopes []string
+	if err := pool.QueryRow(ctx, `SELECT scopes FROM consents WHERE app_id = $1 AND user_id = $2`, app, userID).Scan(&scopes); err != nil ||
+		strings.Join(scopes, " ") != "openid profile" {
+		t.Errorf("consent = %v, %v", scopes, err)
+	}
+
+	// Asking for more shows the screen again; the record keeps only what was added.
+	request = consentFor(browse(t, user, authorizePath(app, url.Values{"scope": {"openid profile email"}})))
+	user.ok("POST", "/api/v3/authorization-requests/"+request+"/allow", nil, nil)
+	back(browse(t, user, "/oauth2/authorize/callback?id="+request))
+	var added []string
+	if err := pool.QueryRow(ctx, `SELECT details->'added_scopes' FROM audit_events WHERE action = 'apps:consent' AND actor_id = $1
+		ORDER BY occurred_at DESC LIMIT 1`, strconv.FormatInt(userID, 10)).Scan(&added); err != nil || strings.Join(added, " ") != "email" {
+		t.Errorf("added = %v, %v", added, err)
+	}
+
+	// Another person sees the screen for themselves.
+	other, _ := signedUp(newClient, "other@example.com", "A003")
+	other.ok("POST", "/api/auth/sign-in", map[string]any{"email": "other@example.com", "password": "user-password"}, nil)
+	consentFor(browse(t, other, authorizePath(app, nil)))
+}
+
 func TestAuthorizeStaysOffWithoutOIDC(t *testing.T) {
 	t.Setenv("OIDC_ENABLED", "")
 	_, newClient, _ := startApp(t)
 	if status, to := browse(t, newClient(), authorizePath("app", nil)); status == http.StatusFound || to != nil {
 		t.Errorf("switched off = %d %v", status, to)
+	}
+	user, _ := signedUp(newClient, "user@example.com", "A002")
+	if status, _ := user.do("GET", "/api/v3/authorization-requests/x", nil, nil); status != http.StatusNotFound {
+		t.Errorf("consent screen's API switched off = %d", status)
+	}
+	if status, header, _ := user.send("GET", "/api/health-check", nil, nil); status != http.StatusOK || header.Get("X-Frame-Options") != "" {
+		t.Errorf("switched off: X-Frame-Options %q", header.Get("X-Frame-Options"))
 	}
 }

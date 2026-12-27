@@ -211,3 +211,14 @@ func (SSOSettingsChanged) clientEvent()    {}
 func (ClientSecretIssued) clientEvent()    {}
 func (ClientSecretActiveSet) clientEvent() {}
 func (ClientSecretRemoved) clientEvent()   {}
+
+// ConsentGiven: a person allowed an app more scopes on the consent screen (ADR-026 §5). Scopes
+// are all they have allowed it now.
+type ConsentGiven struct {
+	Account value.AccountID
+	App     value.AppID
+	Added   []value.ScopeName
+	Scopes  []value.ScopeName
+}
+
+func (ConsentGiven) clientEvent() {}

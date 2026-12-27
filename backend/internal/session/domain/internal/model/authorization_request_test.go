@@ -122,3 +122,38 @@ func TestAuthorizationRequestWantsARecentSignIn(t *testing.T) {
 		t.Error("max_age=3600")
 	}
 }
+
+func TestRefusedAuthorizationRequestIssuesNoCode(t *testing.T) {
+	id, _ := value.NewAuthorizationRequestID("r1")
+	now := time.Now()
+	r, err := NewAuthorizationRequest(id, requestValues(t, "openid", ""), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.IsRefused(now) {
+		t.Fatal("a new request is not refused")
+	}
+	if err := r.Refuse(now.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if r.IsOpen(now) || !r.IsRefused(now) {
+		t.Errorf("open = %v, refused = %v", r.IsOpen(now), r.IsRefused(now))
+	}
+	if err := r.IssueCode(signInAt(t, now), codeHash, now.Add(2*time.Second)); !errors.Is(err, ErrAuthorizationRequestNotFound) {
+		t.Errorf("code after refusing: %v", err)
+	}
+	if err := r.Refuse(now.Add(2 * time.Second)); !errors.Is(err, ErrAuthorizationRequestNotFound) {
+		t.Errorf("refused twice: %v", err)
+	}
+	if r.IsRefused(now.Add(AuthorizationRequestLifetime)) {
+		t.Error("a refusal ends with the request")
+	}
+
+	issued, _ := NewAuthorizationRequest(id, requestValues(t, "openid", ""), now)
+	if err := issued.IssueCode(signInAt(t, now), codeHash, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := issued.Refuse(now); !errors.Is(err, ErrAuthorizationRequestNotFound) {
+		t.Errorf("refused after the code: %v", err)
+	}
+}
