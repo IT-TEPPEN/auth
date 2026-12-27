@@ -5,20 +5,24 @@ import (
 	"errors"
 
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
+	"github.com/IT-TEPPEN/auth/internal/platform/secret"
 	"github.com/IT-TEPPEN/auth/internal/session/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/session/domain"
 )
 
-// SignOutUsecase deletes the refresh session of a refresh token. A token without a session deletes nothing.
+// SignOutUsecase deletes the refresh session of a refresh token, and ends the sign-in of the sign-in
+// cookie (ADR-027 §3). A token without a session, or a cookie without a sign-in, changes nothing.
 type SignOutUsecase struct{ deps SignOutDeps }
 
 type SignOutDeps struct {
 	LegacyRefreshTokenCodecPort port.LegacyRefreshTokenCodecPort
 	RefreshSessionRepository    domain.RefreshSessionRepository
+	SignInRepository            domain.SignInRepository
 }
 
 type SignOutInput struct {
 	RefreshToken string
+	SignInKey    string // the sign-in cookie's value
 }
 
 func NewSignOutUsecase(deps SignOutDeps) *SignOutUsecase {
@@ -27,6 +31,15 @@ func NewSignOutUsecase(deps SignOutDeps) *SignOutUsecase {
 
 func (u *SignOutUsecase) Run(ctx context.Context, input SignOutInput) (err error) {
 	defer derrors.Wrap(&err, "session.SignOutUsecase.Run")
+	if hash, err := domain.NewSignInKeyHash(secret.Hash(input.SignInKey)); input.SignInKey != "" && err == nil {
+		err := u.deps.SignInRepository.UpdateByKey(ctx, hash, func(s *domain.SignIn) error {
+			s.End()
+			return nil
+		})
+		if err != nil && !errors.Is(err, domain.ErrSignInNotFound) {
+			return err
+		}
+	}
 	if input.RefreshToken == "" {
 		return ErrNotSignedIn
 	}

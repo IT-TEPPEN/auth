@@ -126,8 +126,9 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	organizationUsecases := newOrganizationUsecases(db, auditLog, members)
 
 	refreshSessions := sessioninfra.NewPostgresRefreshSessionRepository(db, auditLog)
+	signIns := sessioninfra.NewPostgresSignInRepository(db)
 	revoker := sessionRevoker{revokeAllSessionsUsecase: sessionapp.NewRevokeAllSessionsUsecase(sessionapp.RevokeAllSessionsDeps{
-		RefreshSessionRepository: refreshSessions,
+		RefreshSessionRepository: refreshSessions, SignInRepository: signIns,
 	})}
 	managed := &managedSystemUsers{}
 	managedGroups := &managedGroups{}
@@ -189,8 +190,9 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	managedGroups.suspendGroupItemsUsecase = vaultUsecases.suspendGroupItemsUsecase
 
 	tc := cfg.Token
-	sessionHTTPUsecases := newSessionHTTPUsecases(tc, sessionPorts{
+	sessionHTTPUsecases := newSessionHTTPUsecases(tc, cfg.OIDC.Enabled, sessionPorts{
 		refreshSessions: refreshSessions,
+		signIns:         signIns,
 		accessKeys:      sessioninfra.NewKeys(pool, sessioninfra.AccessToken, tc.KeyLifespan, tc.AccessTokenLifetime),
 		refreshKeys:     sessioninfra.NewKeys(pool, sessioninfra.RefreshToken, tc.KeyLifespan, tc.RefreshTokenLifetime),
 		subjects:        subjectReader{getAccountUsecase: accountUsecases.getAccountUsecase, getOrganizationNamesUsecase: organizationUsecases.getOrganizationNamesUsecase},

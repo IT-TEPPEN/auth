@@ -16,6 +16,7 @@ import (
 var errorCodes = []httpx.ErrorCode{
 	{Err: app.ErrNotSignedIn, Status: http.StatusUnauthorized, Code: "UTK102", Message: "トークンがありません。"},
 	{Err: app.ErrRefreshSessionNotFound, Status: http.StatusUnauthorized, Code: "UTK104", Message: "有効なリフレッシュトークンが見つかりませんでした。"},
+	{Err: app.ErrSignInEnded, Status: http.StatusUnauthorized, Code: "UTK105", Message: "サインインの期限が切れました。もう一度サインインしてください。"},
 	{Err: app.ErrInvalidAccessToken, Status: http.StatusUnauthorized, Code: "UTK201", Message: "Access Tokenが不正です。"},
 	{Err: app.ErrAccessTokenExpired, Status: http.StatusBadRequest, Code: "UTK202", Message: "Access Tokenの期限が切れています。"},
 	{Err: domain.ErrInvalidApplicationAudience, Status: http.StatusBadRequest, Code: "UTK002", Message: "ユースケースが不正です。"},

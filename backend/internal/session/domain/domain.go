@@ -23,6 +23,10 @@ type (
 	Organization     = value.Organization
 
 	ApplicationAllowlist = value.ApplicationAllowlist
+
+	SignInID      = value.SignInID
+	SignInKeyHash = value.SignInKeyHash
+	SignInMethod  = value.SignInMethod
 )
 
 var (
@@ -31,6 +35,10 @@ var (
 	ErrInvalidAudience            = value.ErrInvalidAudience
 	ErrInvalidRefreshSessionID    = value.ErrInvalidRefreshSessionID
 	ErrInvalidApplicationAudience = value.ErrInvalidApplicationAudience
+	ErrInvalidSignInID            = value.ErrInvalidSignInID
+	ErrInvalidSignInKeyHash       = value.ErrInvalidSignInKeyHash
+	ErrUnknownSignInMethod        = value.ErrUnknownSignInMethod
+	PasswordSignIn                = value.PasswordSignIn
 )
 
 func NewApplicationAllowlist(hosts []string) ApplicationAllowlist {
@@ -47,6 +55,13 @@ func DefaultAudience() Audience { return value.DefaultAudience() }
 
 func NewApplicationAudience(s string) (Audience, error) { return value.NewApplicationAudience(s) }
 
+func NewSignInID(s string) (SignInID, error) { return value.NewSignInID(s) }
+
+// NewSignInKeyHash takes the SHA-256 hex of a sign-in cookie's value.
+func NewSignInKeyHash(s string) (SignInKeyHash, error) { return value.NewSignInKeyHash(s) }
+
+func ParseSignInMethod(s string) (SignInMethod, error) { return value.ParseSignInMethod(s) }
+
 func NewRefreshSessionID(account AccountID, key SessionKey, audience Audience) (RefreshSessionID, error) {
 	return value.NewRefreshSessionID(account, key, audience)
 }
@@ -55,6 +70,8 @@ func NewRefreshSessionID(account AccountID, key SessionKey, audience Audience) (
 
 type (
 	RefreshSession = model.RefreshSession
+	SignIn         = model.SignIn
+	SignInSnapshot = model.SignInSnapshot
 
 	Event                 = model.Event
 	SignedOut             = model.SignedOut
@@ -64,12 +81,23 @@ type (
 	SigningKeysRotated    = model.SigningKeysRotated
 )
 
-const HandoffLifetime = model.HandoffLifetime
+const (
+	HandoffLifetime   = model.HandoffLifetime
+	MaxSignInLifetime = model.MaxSignInLifetime
+)
 
 var (
 	ErrHandoffForDefaultAudience = model.ErrHandoffForDefaultAudience
 	ErrRefreshSessionNotFound    = model.ErrRefreshSessionNotFound
+	ErrSignInNotFound            = model.ErrSignInNotFound
 )
+
+func NewSignIn(id SignInID, account AccountID, keyHash SignInKeyHash, method SignInMethod, now time.Time) (*SignIn, error) {
+	return model.NewSignIn(id, account, keyHash, method, now)
+}
+
+// Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
+func RestoreSignIn(s SignInSnapshot) *SignIn { return model.RestoreSignIn(s) }
 
 func NewRefreshSession(id RefreshSessionID, expiresAt time.Time) (RefreshSession, error) {
 	return model.NewRefreshSession(id, expiresAt)
@@ -219,6 +247,7 @@ func RestoreKeyRing(purpose KeyPurpose, keys []SigningKey) (KeyRing, error) {
 
 type (
 	RefreshSessionRepository = repository.RefreshSessionRepository
+	SignInRepository         = repository.SignInRepository
 	SigningKeyRepository     = repository.SigningKeyRepository
 	NewKeyPair               = repository.NewKeyPair
 )

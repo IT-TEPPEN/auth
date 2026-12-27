@@ -14,6 +14,7 @@ import (
 
 type SessionStarter interface {
 	StartSession(c *gin.Context, accountID int64) error
+	ReissueTokens(c *gin.Context, accountID int64) error
 }
 
 type Guards struct {
@@ -158,7 +159,7 @@ func (h *Handler) verifyEmail(c *gin.Context) {
 		return
 	}
 	// Reissue the tokens so that they carry the verified flag.
-	if err := h.sessions.StartSession(c, a.AccountID()); err != nil {
+	if err := h.sessions.ReissueTokens(c, a.AccountID()); err != nil {
 		errmap.Write(c, err)
 		return
 	}

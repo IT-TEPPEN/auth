@@ -13,6 +13,9 @@ var (
 	ErrAccessTokenExpired     = errors.New("アクセストークンの期限が切れています")
 	ErrInvalidRefreshToken    = errors.New("リフレッシュトークンが正しくありません")
 	ErrRefreshSessionNotFound = domain.ErrRefreshSessionNotFound
+	// ErrSignInEnded: with OIDC_ENABLED, the sign-in cookie is missing, or its sign-in has ended or
+	// expired (ADR-027 §2·3). The user enters the password again.
+	ErrSignInEnded = errors.New("サインインし直してください")
 	// ErrNotInitialized: tokens for other applications need a registered profile.
 	ErrNotInitialized = errors.New("ユーザー情報が登録されていません")
 	// ErrInvalidAssertion: no approved app signed the assertion with its key.
