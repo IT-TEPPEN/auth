@@ -47,4 +47,10 @@ var (
 	// ErrInvalidPrompt: prompt=none goes alone (OIDC Core §3.1.2.1).
 	ErrInvalidPrompt                = errors.New("prompt=none は、ほかの値と一緒に使えません")
 	ErrAuthorizationRequestNotFound = domain.ErrAuthorizationRequestNotFound
+	// ErrClientNotAuthenticated: the client_secret is wrong, a public app sent one, or the client_id
+	// is unknown (RFC 6749 §5.2 invalid_client).
+	ErrClientNotAuthenticated = errors.New("アプリを確かめられません")
+	// ErrAuthorizationCodeInvalid: see domain; also when the person's sign-in has ended since.
+	ErrAuthorizationCodeInvalid = domain.ErrAuthorizationCodeInvalid
+	ErrAuthorizationCodeReused  = domain.ErrAuthorizationCodeReused
 )

@@ -29,11 +29,12 @@ func (r *PostgresAuthorizationRequestRepository) Create(ctx context.Context, a *
 	_, err = r.db.Q(ctx).Exec(ctx, `
 		INSERT INTO authorization_requests
 			(id, client_id, redirect_uri, scopes, state, nonce, code_challenge, signed_in_after, interactive, created_at, expires_at,
-			 refused_at, code_hash, sign_in_id, user_id, auth_time, code_issued_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
+			 refused_at, code_hash, sign_in_id, user_id, auth_time, code_issued_at, code_used_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
 		a.ID().String(), a.Client().String(), a.RedirectURI().String(), a.Scopes().String(), a.State().String(),
 		a.Nonce().String(), a.Challenge().String(), nullTime(a.SignedInAfter()), a.Interactive(), a.CreatedAt(), a.ExpiresAt(),
-		nullTime(a.RefusedAt()), nullString(a.CodeHash().String()), signIn, account, nullTime(a.AuthTime()), nullTime(a.CodeIssuedAt()))
+		nullTime(a.RefusedAt()), nullString(a.CodeHash().String()), signIn, account, nullTime(a.AuthTime()), nullTime(a.CodeIssuedAt()),
+		nullTime(a.CodeUsedAt()))
 	return err
 }
 
@@ -48,8 +49,17 @@ func codeOwner(a *domain.AuthorizationRequest) (signIn *string, account *int64) 
 
 func (r *PostgresAuthorizationRequestRepository) Update(ctx context.Context, id domain.AuthorizationRequestID, change func(*domain.AuthorizationRequest) error) (err error) {
 	defer derrors.Wrap(&err, "session.PostgresAuthorizationRequestRepository.Update")
+	return r.update(ctx, byID(id), change)
+}
+
+func (r *PostgresAuthorizationRequestRepository) UpdateByCode(ctx context.Context, code domain.AuthorizationCodeHash, change func(*domain.AuthorizationRequest) error) (err error) {
+	defer derrors.Wrap(&err, "session.PostgresAuthorizationRequestRepository.UpdateByCode")
+	return r.update(ctx, byCode(code), change)
+}
+
+func (r *PostgresAuthorizationRequestRepository) update(ctx context.Context, key rowKey, change func(*domain.AuthorizationRequest) error) error {
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
-		a, err := r.find(ctx, id, ` FOR UPDATE`)
+		a, err := r.find(ctx, key, ` FOR UPDATE`)
 		if err != nil {
 			return err
 		}
@@ -59,41 +69,59 @@ func (r *PostgresAuthorizationRequestRepository) Update(ctx context.Context, id 
 		signIn, account := codeOwner(a)
 		_, err = r.db.Q(ctx).Exec(ctx, `
 			UPDATE authorization_requests
-			SET refused_at = $2, code_hash = $3, sign_in_id = $4, user_id = $5, auth_time = $6, code_issued_at = $7
+			SET refused_at = $2, code_hash = $3, sign_in_id = $4, user_id = $5, auth_time = $6, code_issued_at = $7, code_used_at = $8
 			WHERE id = $1`,
-			id.String(), nullTime(a.RefusedAt()), nullString(a.CodeHash().String()), signIn, account, nullTime(a.AuthTime()), nullTime(a.CodeIssuedAt()))
+			a.ID().String(), nullTime(a.RefusedAt()), nullString(a.CodeHash().String()), signIn, account, nullTime(a.AuthTime()),
+			nullTime(a.CodeIssuedAt()), nullTime(a.CodeUsedAt()))
 		return err
 	})
 }
 
+// rowKey picks one request by a unique column; notFound is the error when no row has the value.
+type rowKey struct {
+	column, value string
+	notFound      error
+}
+
+func byID(id domain.AuthorizationRequestID) rowKey {
+	return rowKey{column: "id", value: id.String(), notFound: domain.ErrAuthorizationRequestNotFound}
+}
+
+func byCode(code domain.AuthorizationCodeHash) rowKey {
+	return rowKey{column: "code_hash", value: code.String(), notFound: domain.ErrAuthorizationCodeInvalid}
+}
+
 func (r *PostgresAuthorizationRequestRepository) Find(ctx context.Context, id domain.AuthorizationRequestID) (_ *domain.AuthorizationRequest, err error) {
 	defer derrors.Wrap(&err, "session.PostgresAuthorizationRequestRepository.Find")
-	return r.find(ctx, id, "")
+	return r.find(ctx, byID(id), "")
 }
 
 // find reads the request; lock is "" or " FOR UPDATE".
-func (r *PostgresAuthorizationRequestRepository) find(ctx context.Context, id domain.AuthorizationRequestID, lock string) (*domain.AuthorizationRequest, error) {
+func (r *PostgresAuthorizationRequestRepository) find(ctx context.Context, key rowKey, lock string) (*domain.AuthorizationRequest, error) {
 	var (
-		client, redirectURI, scopes, state, nonce, challenge string
-		signedInAfter, refusedAt, authTime, codeIssuedAt     *time.Time
-		interactive                                          bool
-		createdAt                                            time.Time
-		codeHash, signIn                                     *string
-		account                                              *int64
+		rawID, client, redirectURI, scopes, state, nonce, challenge  string
+		signedInAfter, refusedAt, authTime, codeIssuedAt, codeUsedAt *time.Time
+		interactive                                                  bool
+		createdAt                                                    time.Time
+		codeHash, signIn                                             *string
+		account                                                      *int64
 	)
 	err := r.db.Q(ctx).QueryRow(ctx, `
-		SELECT client_id, redirect_uri, scopes, state, nonce, code_challenge, signed_in_after, interactive, created_at,
-			refused_at, code_hash, sign_in_id, user_id, auth_time, code_issued_at
-		FROM authorization_requests WHERE id = $1`+lock, id.String()).Scan(
-		&client, &redirectURI, &scopes, &state, &nonce, &challenge, &signedInAfter, &interactive, &createdAt,
-		&refusedAt, &codeHash, &signIn, &account, &authTime, &codeIssuedAt)
+		SELECT id, client_id, redirect_uri, scopes, state, nonce, code_challenge, signed_in_after, interactive, created_at,
+			refused_at, code_hash, sign_in_id, user_id, auth_time, code_issued_at, code_used_at
+		FROM authorization_requests WHERE `+key.column+` = $1`+lock, key.value).Scan(
+		&rawID, &client, &redirectURI, &scopes, &state, &nonce, &challenge, &signedInAfter, &interactive, &createdAt,
+		&refusedAt, &codeHash, &signIn, &account, &authTime, &codeIssuedAt, &codeUsedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, domain.ErrAuthorizationRequestNotFound
+		return nil, key.notFound
 	}
 	if err != nil {
 		return nil, err
 	}
-	s := domain.AuthorizationRequestSnapshot{ID: id, Interactive: interactive, CreatedAt: createdAt}
+	s := domain.AuthorizationRequestSnapshot{Interactive: interactive, CreatedAt: createdAt}
+	if s.ID, err = domain.NewAuthorizationRequestID(rawID); err != nil {
+		return nil, err
+	}
 	if s.Client, err = domain.NewClientID(client); err != nil {
 		return nil, err
 	}
@@ -129,6 +157,9 @@ func (r *PostgresAuthorizationRequestRepository) find(ctx context.Context, id do
 			return nil, err
 		}
 		s.AuthTime, s.CodeIssuedAt = *authTime, *codeIssuedAt
+	}
+	if codeUsedAt != nil {
+		s.CodeUsedAt = *codeUsedAt
 	}
 	return domain.RestoreAuthorizationRequest(s), nil
 }

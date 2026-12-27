@@ -20,8 +20,11 @@ CREATE TABLE authorization_requests (
     user_id         bigint REFERENCES users (id) ON DELETE CASCADE,
     auth_time       timestamptz,
     code_issued_at  timestamptz,
+    -- The code was traded for tokens; a second trade is refused (ADR-010 §2).
+    code_used_at    timestamptz,
     -- The code's columns are set together.
     CHECK (num_nulls(code_hash, sign_in_id, user_id, auth_time, code_issued_at) IN (0, 5)),
+    CHECK (code_used_at IS NULL OR code_issued_at IS NOT NULL),
     CHECK (refused_at IS NULL OR code_hash IS NULL)
 );
 

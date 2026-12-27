@@ -77,6 +77,13 @@
 | `system_user_tokens:issue` | アプリが、システムユーザーのトークンを取った（`POST /oauth2/token`。ADR-026 の 8）。`target` は `system_users/<sysuser-…>` | そのシステムユーザー | | `jti`・`client_id`（アプリ）・`sub`・`aud`・`scope` |
 | 同上（`denied`） | アプリの署名は正しいが、断った。アプリが承認されていないときと、署名を確かめられないときは、どのアプリか分からないので残さない（リクエストログに出る） | `anonymous`（アプリが挙げたシステムユーザーが、そのアプリのものとは限らないため） | `not_allowed` | `client_id`・`sub`・`aud`・`scope`（形が正しくないものは空）・`refused`（断ったところ。`sub`・`resource`・`scope`） |
 
+## サインインした人のトークン（`user_tokens:`）
+
+| 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
+| --- | --- | --- | --- | --- |
+| `user_tokens:issue` | アプリが、認可コードを、サインインした人の ID トークンとアクセストークンに換えた（`POST /oauth2/token`。ADR-010 の 2）。`target` は `users/<ユーザー ID>` | 本人 | | `jti`（アクセストークン）・`client_id`（アプリ）・`aud`・`scope` |
+| 同上（`failure`） | 一度使った認可コードが、また送られてきた。断るだけで、サインインもトークンも止めない（ADR-010 の 2） | `anonymous` | `code_reused` | `client_id`（送ってきたアプリ）・`issued_to`（コードを出したアプリ） |
+
 ## 署名の鍵（`signing_keys:`）
 
 | 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |

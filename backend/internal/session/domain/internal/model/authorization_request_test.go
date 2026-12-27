@@ -157,3 +157,56 @@ func TestRefusedAuthorizationRequestIssuesNoCode(t *testing.T) {
 		t.Errorf("refused after the code: %v", err)
 	}
 }
+
+func TestAuthorizationCodeIsTradedOnce(t *testing.T) {
+	id, _ := value.NewAuthorizationRequestID("r1")
+	now := time.Now()
+	r, err := NewAuthorizationRequest(id, requestValues(t, "openid", ""), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := r.Client()
+	other, _ := value.NewClientID("app-2")
+	elsewhere, _ := value.NewRedirectURI("https://app.example.com/other")
+	// RFC 7636 Appendix B: the verifier of the challenge in requestValues.
+	verifier, err := value.NewCodeVerifier("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrongVerifier, _ := value.NewCodeVerifier("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXj")
+	if err := r.Exchange(client, r.RedirectURI(), verifier, now); !errors.Is(err, ErrAuthorizationCodeInvalid) {
+		t.Errorf("before the code: %v", err)
+	}
+	if err := r.IssueCode(signInAt(t, now), codeHash, now); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, err := range map[string]error{
+		"another app":          r.Exchange(other, r.RedirectURI(), verifier, now),
+		"another redirect_uri": r.Exchange(client, elsewhere, verifier, now),
+		"wrong code_verifier":  r.Exchange(client, r.RedirectURI(), wrongVerifier, now),
+		"no code_verifier":     r.Exchange(client, r.RedirectURI(), value.CodeVerifier{}, now),
+		"after a minute":       r.Exchange(client, r.RedirectURI(), verifier, now.Add(AuthorizationCodeLifetime)),
+	} {
+		if !errors.Is(err, ErrAuthorizationCodeInvalid) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if err := r.Exchange(client, r.RedirectURI(), verifier, now.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if r.CodeUsedAt().IsZero() {
+		t.Error("the code is not marked used")
+	}
+	if err := r.Exchange(client, r.RedirectURI(), verifier, now.Add(2*time.Second)); !errors.Is(err, ErrAuthorizationCodeReused) {
+		t.Errorf("twice: %v", err)
+	}
+}
+
+func TestCodeVerifierFollowsRFC7636(t *testing.T) {
+	for _, bad := range []string{"", "short", string(make([]byte, 129)), "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk+"} {
+		if _, err := value.NewCodeVerifier(bad); !errors.Is(err, value.ErrInvalidCodeVerifier) {
+			t.Errorf("%q: %v", bad, err)
+		}
+	}
+}

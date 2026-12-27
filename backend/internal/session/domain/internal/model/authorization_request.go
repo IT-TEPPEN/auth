@@ -14,6 +14,12 @@ var (
 	ErrOpenIDScopeRequired = errors.New("scope に openid を含めてください")
 	// ErrSignInTooOld: the sign-in is older than prompt=login or max_age allow.
 	ErrSignInTooOld = errors.New("サインインし直してください")
+	// ErrAuthorizationCodeInvalid: the code is unknown or expired, or was issued to another app or
+	// redirect_uri, or the code_verifier does not match (RFC 6749 §5.2 invalid_grant).
+	ErrAuthorizationCodeInvalid = errors.New("認可コードが正しくないか、期限が切れています")
+	// ErrAuthorizationCodeReused: the code was traded before. It is refused, and nothing else is
+	// stopped: the sign-in stays (ADR-010 §2).
+	ErrAuthorizationCodeReused = errors.New("認可コードはもう使われました")
 )
 
 const (
@@ -65,6 +71,8 @@ type AuthorizationRequest struct {
 	account      value.AccountID
 	authTime     time.Time
 	codeIssuedAt time.Time
+	// codeUsedAt: the code was traded for tokens.
+	codeUsedAt time.Time
 }
 
 // NewAuthorizationRequest keeps the scopes the app may have and drops the others: a revoked grant
@@ -137,6 +145,7 @@ type AuthorizationRequestSnapshot struct {
 	Account       value.AccountID
 	AuthTime      time.Time
 	CodeIssuedAt  time.Time
+	CodeUsedAt    time.Time
 }
 
 // Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
@@ -145,7 +154,7 @@ func RestoreAuthorizationRequest(s AuthorizationRequestSnapshot) *AuthorizationR
 		id: s.ID, client: s.Client, redirectURI: s.RedirectURI, scopes: s.Scopes, state: s.State,
 		nonce: s.Nonce, challenge: s.Challenge, signedInAfter: s.SignedInAfter, interactive: s.Interactive,
 		createdAt: s.CreatedAt, refusedAt: s.RefusedAt, codeHash: s.CodeHash, signIn: s.SignIn, account: s.Account,
-		authTime: s.AuthTime, codeIssuedAt: s.CodeIssuedAt,
+		authTime: s.AuthTime, codeIssuedAt: s.CodeIssuedAt, codeUsedAt: s.CodeUsedAt,
 	}
 }
 
@@ -181,6 +190,8 @@ func (r *AuthorizationRequest) Account() value.AccountID { return r.account }
 func (r *AuthorizationRequest) AuthTime() time.Time { return r.authTime }
 
 func (r *AuthorizationRequest) CodeIssuedAt() time.Time { return r.codeIssuedAt }
+
+func (r *AuthorizationRequest) CodeUsedAt() time.Time { return r.codeUsedAt }
 
 // ExpiresAt: after it, the request can no longer be completed, and the row may go.
 func (r *AuthorizationRequest) ExpiresAt() time.Time {
@@ -225,5 +236,22 @@ func (r *AuthorizationRequest) IssueCode(s *SignIn, code value.AuthorizationCode
 	}
 	r.codeHash, r.signIn, r.account, r.authTime = code, s.ID(), s.Account(), s.AuthTime()
 	r.codeIssuedAt = now.Truncate(time.Microsecond)
+	return nil
+}
+
+// Exchange trades the code for tokens: once, within AuthorizationCodeLifetime, by the app it was
+// issued to, with the redirect_uri of the request and the code_verifier of its code_challenge.
+// A code traded before is ErrAuthorizationCodeReused; anything else wrong is ErrAuthorizationCodeInvalid.
+func (r *AuthorizationRequest) Exchange(client value.ClientID, redirectURI value.RedirectURI, verifier value.CodeVerifier, now time.Time) error {
+	switch {
+	case r.codeIssuedAt.IsZero():
+		return ErrAuthorizationCodeInvalid
+	case !r.codeUsedAt.IsZero():
+		return ErrAuthorizationCodeReused
+	case !now.Before(r.codeIssuedAt.Add(AuthorizationCodeLifetime)),
+		client != r.client, redirectURI != r.redirectURI, !r.challenge.Verifies(verifier):
+		return ErrAuthorizationCodeInvalid
+	}
+	r.codeUsedAt = now.Truncate(time.Microsecond)
 	return nil
 }

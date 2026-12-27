@@ -168,6 +168,18 @@ func (s *SSOSettings) ClientSecret(id value.ClientSecretID) (*ClientSecret, bool
 	return s.clientSecrets[i], true
 }
 
+// Authenticates: the app may use the token endpoint with a client_secret of this hash, or with none
+// (a zero hash). A confidential app needs one that is active and has not expired; a public app sends
+// none (ADR-026 §7).
+func (s *SSOSettings) Authenticates(secret value.ClientSecretHash, now time.Time) bool {
+	if s.clientType != value.Confidential {
+		return secret.IsZero()
+	}
+	return slices.ContainsFunc(s.clientSecrets, func(c *ClientSecret) bool {
+		return !secret.IsZero() && c.hash == secret && c.active && !c.IsExpired(now)
+	})
+}
+
 // IssueClientSecret keeps the hash of a new client_secret; the caller made the value and shows it
 // once. A public app has none, and an app has at most MaxClientSecrets that have not expired.
 func (s *SSOSettings) IssueClientSecret(by value.AccountID, id value.ClientSecretID, name value.ClientSecretName, lifetime value.ClientSecretLifetime, hash value.ClientSecretHash, now time.Time) (*ClientSecret, error) {

@@ -191,12 +191,13 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	managedGroups.suspendGroupItemsUsecase = vaultUsecases.suspendGroupItemsUsecase
 
 	tc := cfg.Token
+	subjects := subjectReader{getAccountUsecase: accountUsecases.getAccountUsecase, getOrganizationNamesUsecase: organizationUsecases.getOrganizationNamesUsecase}
 	sessionHTTPUsecases := newSessionHTTPUsecases(tc, cfg.OIDC.Enabled, sessionPorts{
 		refreshSessions: refreshSessions,
 		signIns:         signIns,
 		accessKeys:      sessioninfra.NewKeys(pool, sessioninfra.AccessToken, tc.KeyLifespan, tc.AccessTokenLifetime),
 		refreshKeys:     sessioninfra.NewKeys(pool, sessioninfra.RefreshToken, tc.KeyLifespan, tc.RefreshTokenLifetime),
-		subjects:        subjectReader{getAccountUsecase: accountUsecases.getAccountUsecase, getOrganizationNamesUsecase: organizationUsecases.getOrganizationNamesUsecase},
+		subjects:        subjects,
 	})
 
 	// Startup tasks.
@@ -271,14 +272,29 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		return nil, fmt.Errorf("認証アプリ自身の API の識別子が正しくありません: %w", err)
 	}
 	authorizationRequests := sessioninfra.NewPostgresAuthorizationRequestRepository(db)
-	authorization := sessionapp.AuthorizationDeps{
-		SSOClientPort: ssoClients{findSignInClientUsecase: clientapp.NewFindSignInClientUsecase(clientapp.FindSignInClientDeps{
+	clients := ssoClients{
+		findSignInClientUsecase: clientapp.NewFindSignInClientUsecase(clientapp.FindSignInClientDeps{
 			AppRepository: apps, SSOSettingsRepository: ssoSettings, GrantRepository: grants,
-		})},
+		}),
+		authenticateClientUsecase: clientapp.NewAuthenticateClientUsecase(clientapp.AuthenticateClientDeps{SSOSettingsRepository: ssoSettings}),
+	}
+	authorization := sessionapp.AuthorizationDeps{
+		SSOClientPort:                  clients,
 		ConsentPort:                    newConsents(clientinfra.NewPostgresConsentRepository(db, auditLog)),
 		AuthorizationRequestRepository: authorizationRequests, SignInRepository: signIns, SignInIdle: tc.RefreshTokenLifetime,
 	}
+	var exchangeAuthorizationCodeUsecase *sessionapp.ExchangeAuthorizationCodeUsecase
 	if cfg.OIDC.Enabled {
+		idTokens, err := sessioninfra.NewIDTokens(accessTokenKeys, issuerURL.String())
+		if err != nil {
+			return nil, err
+		}
+		exchangeAuthorizationCodeUsecase = sessionapp.NewExchangeAuthorizationCodeUsecase(sessionapp.ExchangeAuthorizationCodeDeps{
+			SSOClientPort: clients, AuthorizationRequestRepository: authorizationRequests, SignInRepository: signIns,
+			SubjectReaderPort: subjects, StandardAccessTokenCodecPort: standardTokens, IDTokenSignerPort: idTokens,
+			AuditLogPort: auditLog, SignInIdle: tc.RefreshTokenLifetime, AccessTokenLifetime: standardLifetime,
+			ResourceAudience: selfAudience,
+		})
 		deleteExpiredAuthorizationRequests(ctx, sessionapp.NewDeleteExpiredAuthorizationRequestsUsecase(sessionapp.DeleteExpiredAuthorizationRequestsDeps{
 			AuthorizationRequestRepository: authorizationRequests,
 		}), deleteExpiredAuthorizationRequestsInterval)
@@ -306,11 +322,12 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 			AuthorizeOperationUsecase: sessionapp.NewAuthorizeOperationUsecase(),
 		},
 		oidcHTTPUsecases: sessionhttp.OIDCUsecases{
-			IssueSystemUserTokenUsecase: issueSystemUserTokenUsecase,
-			GetStandardJWKSUsecase:      sessionapp.NewGetStandardJWKSUsecase(sessionapp.GetStandardJWKSDeps{SigningKeyRepository: signingKeys}),
-			FindClientUsecase:           sessionapp.NewFindClientUsecase(authorization),
-			StartAuthorizationUsecase:   sessionapp.NewStartAuthorizationUsecase(authorization),
-			ResumeAuthorizationUsecase:  sessionapp.NewResumeAuthorizationUsecase(authorization),
+			IssueSystemUserTokenUsecase:      issueSystemUserTokenUsecase,
+			GetStandardJWKSUsecase:           sessionapp.NewGetStandardJWKSUsecase(sessionapp.GetStandardJWKSDeps{SigningKeyRepository: signingKeys}),
+			FindClientUsecase:                sessionapp.NewFindClientUsecase(authorization),
+			StartAuthorizationUsecase:        sessionapp.NewStartAuthorizationUsecase(authorization),
+			ResumeAuthorizationUsecase:       sessionapp.NewResumeAuthorizationUsecase(authorization),
+			ExchangeAuthorizationCodeUsecase: exchangeAuthorizationCodeUsecase,
 		},
 		authorizationRequestsHTTPUsecases: sessionhttp.AuthorizationRequestsUsecases{
 			GetAuthorizationRequestUsecase: sessionapp.NewGetAuthorizationRequestUsecase(authorization),

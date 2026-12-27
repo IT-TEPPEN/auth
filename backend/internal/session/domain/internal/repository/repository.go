@@ -32,6 +32,8 @@ type SignInRepository interface {
 	// between, and stores it. No sign-in with the key is model.ErrSignInNotFound, without calling
 	// change. If change fails, nothing is stored.
 	UpdateByKey(ctx context.Context, key value.SignInKeyHash, change func(*model.SignIn) error) error
+	// Find returns nil if there is no such sign-in.
+	Find(ctx context.Context, id value.SignInID) (*model.SignIn, error)
 	// EndAll ends every sign-in of the account and returns how many it ended.
 	EndAll(ctx context.Context, account value.AccountID) (int64, error)
 }
@@ -46,6 +48,9 @@ type AuthorizationRequestRepository interface {
 	// stores it. No such request is model.ErrAuthorizationRequestNotFound, without calling change.
 	// If change fails, nothing is stored.
 	Update(ctx context.Context, id value.AuthorizationRequestID, change func(*model.AuthorizationRequest) error) error
+	// UpdateByCode is Update for the request that issued the code. No such code is
+	// model.ErrAuthorizationCodeInvalid, without calling change.
+	UpdateByCode(ctx context.Context, code value.AuthorizationCodeHash, change func(*model.AuthorizationRequest) error) error
 	// DeleteExpiredBefore deletes the requests that expired before t and returns how many it deleted.
 	DeleteExpiredBefore(ctx context.Context, t time.Time) (int64, error)
 }

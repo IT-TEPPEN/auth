@@ -27,6 +27,7 @@ type (
 	SystemUser                   = port.SystemUser
 	SSOClient                    = port.SSOClient
 	ConsentPort                  = port.ConsentPort
+	IDTokenSignerPort            = port.IDTokenSignerPort
 )
 
 // Use cases of the tokens and refresh sessions
@@ -59,6 +60,11 @@ type (
 	AllowAuthorizationInput        = usecase.AllowAuthorizationInput
 	RefuseAuthorizationUsecase     = usecase.RefuseAuthorizationUsecase
 	RefuseAuthorizationInput       = usecase.RefuseAuthorizationInput
+
+	ExchangeAuthorizationCodeUsecase = usecase.ExchangeAuthorizationCodeUsecase
+	ExchangeAuthorizationCodeDeps    = usecase.ExchangeAuthorizationCodeDeps
+	ExchangeAuthorizationCodeInput   = usecase.ExchangeAuthorizationCodeInput
+	ExchangeAuthorizationCodeOutput  = usecase.ExchangeAuthorizationCodeOutput
 
 	DeleteExpiredAuthorizationRequestsUsecase = usecase.DeleteExpiredAuthorizationRequestsUsecase
 	DeleteExpiredAuthorizationRequestsDeps    = usecase.DeleteExpiredAuthorizationRequestsDeps
@@ -113,6 +119,10 @@ type (
 
 func NewFindClientUsecase(deps AuthorizationDeps) *FindClientUsecase {
 	return usecase.NewFindClientUsecase(deps)
+}
+
+func NewExchangeAuthorizationCodeUsecase(deps ExchangeAuthorizationCodeDeps) *ExchangeAuthorizationCodeUsecase {
+	return usecase.NewExchangeAuthorizationCodeUsecase(deps)
 }
 
 func NewStartAuthorizationUsecase(deps AuthorizationDeps) *StartAuthorizationUsecase {
@@ -286,6 +296,9 @@ var (
 	ErrLoginRequired                = usecase.ErrLoginRequired
 	ErrInvalidPrompt                = usecase.ErrInvalidPrompt
 	ErrAuthorizationRequestNotFound = usecase.ErrAuthorizationRequestNotFound
+	ErrClientNotAuthenticated       = usecase.ErrClientNotAuthenticated
+	ErrAuthorizationCodeInvalid     = usecase.ErrAuthorizationCodeInvalid
+	ErrAuthorizationCodeReused      = usecase.ErrAuthorizationCodeReused
 	ErrNotInitialized               = usecase.ErrNotInitialized
 	ErrInvalidAssertion             = usecase.ErrInvalidAssertion
 	ErrSystemUserNotUsable          = usecase.ErrSystemUserNotUsable

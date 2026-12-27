@@ -34,6 +34,7 @@ type (
 	State                  = value.State
 	Nonce                  = value.Nonce
 	CodeChallenge          = value.CodeChallenge
+	CodeVerifier           = value.CodeVerifier
 )
 
 var (
@@ -134,7 +135,11 @@ var (
 	ErrAuthorizationRequestNotFound = model.ErrAuthorizationRequestNotFound
 	ErrOpenIDScopeRequired          = model.ErrOpenIDScopeRequired
 	ErrSignInTooOld                 = model.ErrSignInTooOld
+	ErrAuthorizationCodeInvalid     = model.ErrAuthorizationCodeInvalid
+	ErrAuthorizationCodeReused      = model.ErrAuthorizationCodeReused
 )
+
+func NewCodeVerifier(s string) (CodeVerifier, error) { return value.NewCodeVerifier(s) }
 
 func NewSignIn(id SignInID, account AccountID, keyHash SignInKeyHash, method SignInMethod, now time.Time) (*SignIn, error) {
 	return model.NewSignIn(id, account, keyHash, method, now)
@@ -200,7 +205,14 @@ type (
 	AccessTokenLifetime       = value.AccessTokenLifetime
 	StandardAccessToken       = value.StandardAccessToken
 	StandardAccessTokenClaims = value.StandardAccessTokenClaims
+	IDToken                   = value.IDToken
+	IDTokenValues             = value.IDTokenValues
 )
+
+func NewIDToken(in IDTokenValues) (IDToken, error) { return value.NewIDToken(in) }
+
+// IDTokenClaims are the ID token's claims but iss (ADR-028 §1).
+func IDTokenClaims(t IDToken) map[string]any { return claims.IDToken(t) }
 
 const MaxAccessTokenLifetime = value.MaxAccessTokenLifetime
 

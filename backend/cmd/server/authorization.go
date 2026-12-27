@@ -13,7 +13,13 @@ import (
 
 // ssoClients implements session's SSOClientPort with the client use cases.
 type ssoClients struct {
-	findSignInClientUsecase *clientapp.FindSignInClientUsecase
+	findSignInClientUsecase   *clientapp.FindSignInClientUsecase
+	authenticateClientUsecase *clientapp.AuthenticateClientUsecase
+}
+
+func (c ssoClients) Authenticate(ctx context.Context, id sessiondomain.ClientID, clientSecret string) (bool, error) {
+	output, err := c.authenticateClientUsecase.Run(ctx, clientapp.AuthenticateClientInput{ClientID: id.String(), ClientSecret: clientSecret})
+	return output.Authenticated, err
 }
 
 func (c ssoClients) Find(ctx context.Context, id sessiondomain.ClientID) (*sessionapp.SSOClient, error) {

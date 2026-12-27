@@ -20,13 +20,76 @@ func (s *Server) RegisterToken(oauth2 *gin.RouterGroup) {
 	oauth2.POST(strings.TrimPrefix(TokenPath, "/oauth2"), func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, httpx.MaxBodyBytes)
+		if c.GetHeader("Authorization") != "" {
+			c.Writer = challenging{c.Writer}
+		}
 		s.routes(c)
 	})
 }
 
-// VerifyClient refuses the grants that begin with the client: none is served yet.
-func (s *Server) VerifyClient(context.Context, *op.Request[op.ClientCredentials]) (op.Client, error) {
-	return nil, oidc.ErrUnsupportedGrantType()
+// challenging adds the challenge to a 401 for an app that authenticated with the Authorization header
+// (RFC 6749 §5.2).
+type challenging struct{ gin.ResponseWriter }
+
+func (w challenging) WriteHeader(status int) {
+	if status == http.StatusUnauthorized {
+		w.Header().Set("WWW-Authenticate", `Basic realm="oauth2"`)
+	}
+	w.ResponseWriter.WriteHeader(status)
+}
+
+// VerifyClient only reads the client's credentials: the use case checks them, with the rest of the
+// request. Of the grants that begin with the client, only the authorization code is served, and only
+// with OIDC_ENABLED.
+func (s *Server) VerifyClient(_ context.Context, r *op.Request[op.ClientCredentials]) (op.Client, error) {
+	if oidc.GrantType(r.Form.Get("grant_type")) != oidc.GrantTypeCode || s.usecases.ExchangeAuthorizationCodeUsecase == nil {
+		return nil, oidc.ErrUnsupportedGrantType()
+	}
+	if r.Data.ClientAssertion != "" || r.Data.ClientAssertionType != "" {
+		return nil, unauthenticated(oidc.ErrInvalidClient().WithDescription("Authenticate with client_secret_basic or client_secret_post, or as a public client."))
+	}
+	return credentials{client: client{id: r.Data.ClientID, sso: &app.SSOClient{}}, secret: r.Data.ClientSecret}, nil
+}
+
+// credentials are what the app sent to authenticate. The library sees a client allowed every grant;
+// the use case decides.
+type credentials struct {
+	client
+	secret string
+}
+
+// CodeExchange trades the authorization code for the person's tokens (ADR-010 §2). Descriptions are
+// ASCII (RFC 6749 §5.2).
+func (s *Server) CodeExchange(ctx context.Context, r *op.ClientRequest[oidc.AccessTokenRequest]) (*op.Response, error) {
+	var in app.ExchangeAuthorizationCodeInput
+	for name, value := range map[string]*string{"code": &in.Code, "redirect_uri": &in.RedirectURI, "code_verifier": &in.CodeVerifier} {
+		v, err := single(r.Form, name)
+		if err != nil {
+			return nil, err
+		}
+		*value = v
+	}
+	sent := r.Client.(credentials)
+	in.ClientID, in.ClientSecret = sent.id, sent.secret
+	output, err := s.usecases.ExchangeAuthorizationCodeUsecase.Run(ctx, in)
+	switch {
+	case errors.Is(err, app.ErrClientNotAuthenticated):
+		return nil, unauthenticated(oidc.ErrInvalidClient().WithParent(err).
+			WithDescription("Send the client_id of an app that signs people in, with an active client_secret if the app is confidential."))
+	case errors.Is(err, app.ErrAuthorizationCodeReused):
+		return nil, oidc.ErrInvalidGrant().WithParent(err).WithDescription("The code was used before.")
+	case errors.Is(err, app.ErrAuthorizationCodeInvalid):
+		return nil, oidc.ErrInvalidGrant().WithParent(err).
+			WithDescription("The code is unknown or expired, was issued for another client_id or redirect_uri, or code_verifier does not match.")
+	case err != nil:
+		return nil, serverError(ctx, err)
+	}
+	token := output.Token
+	return op.NewResponse(tokenResponse{
+		AccessToken: output.AccessToken, TokenType: oidc.BearerToken,
+		ExpiresIn: int64(token.ExpiresAt().Sub(token.IssuedAt()).Seconds()), Scope: token.Scopes().String(),
+		IDToken: output.IDToken,
+	}), nil
 }
 
 // JWTProfile is the JWT bearer grant (RFC 7523 §2.1), by which an app gets a token as its system
@@ -70,11 +133,15 @@ func (s *Server) JWTProfile(ctx context.Context, r *op.Request[oidc.JWTProfileGr
 	}), nil
 }
 
+// unauthenticated answers invalid_client with 401 (RFC 6749 §5.2).
+func unauthenticated(e *oidc.Error) error { return op.AsStatusError(e, http.StatusUnauthorized) }
+
 type tokenResponse struct {
 	AccessToken string `json:"access_token"`
 	TokenType   string `json:"token_type"`
 	ExpiresIn   int64  `json:"expires_in"`
 	Scope       string `json:"scope"`
+	IDToken     string `json:"id_token,omitempty"`
 }
 
 // single reads a parameter that may be sent once (RFC 6749 §3.2).

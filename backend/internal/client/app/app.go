@@ -76,6 +76,11 @@ type (
 	FindSignInClientInput   = usecase.FindSignInClientInput
 	FindSignInClientOutput  = usecase.FindSignInClientOutput
 
+	AuthenticateClientUsecase = usecase.AuthenticateClientUsecase
+	AuthenticateClientDeps    = usecase.AuthenticateClientDeps
+	AuthenticateClientInput   = usecase.AuthenticateClientInput
+	AuthenticateClientOutput  = usecase.AuthenticateClientOutput
+
 	CheckConsentUsecase = usecase.CheckConsentUsecase
 	CheckConsentDeps    = usecase.CheckConsentDeps
 	CheckConsentInput   = usecase.CheckConsentInput
@@ -332,6 +337,10 @@ func NewFindAPIUsecase(d FindAPIDeps) *FindAPIUsecase {
 
 func NewListSystemUserScopesUsecase(d ListSystemUserScopesDeps) *ListSystemUserScopesUsecase {
 	return usecase.NewListSystemUserScopesUsecase(d)
+}
+
+func NewAuthenticateClientUsecase(d AuthenticateClientDeps) *AuthenticateClientUsecase {
+	return usecase.NewAuthenticateClientUsecase(d)
 }
 
 func NewFindSignInClientUsecase(d FindSignInClientDeps) *FindSignInClientUsecase {

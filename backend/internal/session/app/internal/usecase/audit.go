@@ -21,6 +21,8 @@ const (
 	actionRotateSigningKeys = "signing_keys:rotate"
 
 	actionIssueSystemUserToken = "system_user_tokens:issue"
+	// actionIssueUserTokens: an app traded an authorization code for a person's tokens (ADR-010 §2).
+	actionIssueUserTokens = "user_tokens:issue"
 
 	// The operations open to an access token (operation.go) are recorded only when refused.
 	actionReadUsers         = "users:read"
