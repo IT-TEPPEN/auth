@@ -43,7 +43,7 @@ func (s *Server) VerifyAuthRequest(ctx context.Context, r *op.Request[oidc.AuthR
 	}
 	output, err := s.usecases.FindClientUsecase.Run(ctx, app.FindClientInput{ClientID: r.Data.ClientID})
 	if errors.Is(err, app.ErrUnknownClient) {
-		return nil, oidc.ErrInvalidRequest().WithParent(err).WithDescription("client_id のアプリは SSO を使えません。")
+		return nil, oidc.ErrInvalidRequest().WithParent(err).WithDescription("No app signs people in with this client_id.")
 	}
 	if err != nil {
 		return nil, serverError(ctx, err)
@@ -68,21 +68,32 @@ func (s *Server) Authorize(ctx context.Context, r *op.ClientRequest[oidc.AuthReq
 	return op.NewRedirect(next(output)), nil
 }
 
+// authorizeError: descriptions are ASCII (RFC 6749 §4.1.2.1), as on the token endpoint.
 func authorizeError(ctx context.Context, err error) error {
+	invalid := func(description string) error {
+		return oidc.ErrInvalidRequest().WithParent(err).WithDescription("%s", description)
+	}
 	switch {
-	case errors.Is(err, app.ErrUnknownClient), errors.Is(err, app.ErrRedirectURINotRegistered):
-		return op.AsStatusError(oidc.ErrInvalidRequest().WithParent(err).WithDescription("%s", err.Error()), http.StatusBadRequest)
+	case errors.Is(err, app.ErrUnknownClient):
+		return op.AsStatusError(invalid("No app signs people in with this client_id."), http.StatusBadRequest)
+	case errors.Is(err, app.ErrRedirectURINotRegistered):
+		return op.AsStatusError(invalid("redirect_uri is not registered for the app."), http.StatusBadRequest)
 	case errors.Is(err, app.ErrConsentRequired):
-		return oidc.ErrAccessDenied().WithParent(err).WithDescription("管理者が承認していないアプリには、まだサインインできません。")
+		return oidc.ErrAccessDenied().WithParent(err).WithDescription("The app is not approved by an administrator.")
 	case errors.Is(err, app.ErrLoginRequired):
 		return oidc.ErrLoginRequired().WithParent(err)
 	case errors.Is(err, domain.ErrOpenIDScopeRequired):
-		return oidc.ErrInvalidScope().WithParent(err).WithDescription("scope に openid を含めてください。")
+		return oidc.ErrInvalidScope().WithParent(err).WithDescription("scope must include openid.")
 	case errors.Is(err, domain.ErrPKCERequired):
-		return oidc.ErrInvalidRequest().WithParent(err).WithDescription("PKCE（code_challenge_method=S256 と code_challenge）を付けてください。")
-	case errors.Is(err, app.ErrInvalidPrompt), errors.Is(err, domain.ErrInvalidState),
-		errors.Is(err, domain.ErrInvalidNonce), errors.Is(err, domain.ErrInvalidRedirectURI):
-		return oidc.ErrInvalidRequest().WithParent(err).WithDescription("%s", err.Error())
+		return invalid("PKCE is required: send code_challenge with code_challenge_method=S256.")
+	case errors.Is(err, app.ErrInvalidPrompt):
+		return invalid("prompt=none must be used alone.")
+	case errors.Is(err, domain.ErrInvalidState):
+		return invalid("state is too long.")
+	case errors.Is(err, domain.ErrInvalidNonce):
+		return invalid("nonce is too long.")
+	case errors.Is(err, domain.ErrInvalidRedirectURI):
+		return invalid("redirect_uri must be an absolute URI without a fragment.")
 	}
 	return serverError(ctx, err)
 }

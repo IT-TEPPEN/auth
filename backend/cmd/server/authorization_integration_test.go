@@ -86,6 +86,12 @@ func TestAppsSignPeopleIn(t *testing.T) {
 		if status != http.StatusFound || to == nil || !strings.HasPrefix(to.String(), expenseCallback+"?") || to.Query().Get("state") != "xyz" {
 			t.Fatalf("redirect = %d %v, want an error for the app", status, to)
 		}
+		for _, r := range to.Query().Get("error_description") {
+			if r < 0x20 || r > 0x7e {
+				t.Errorf("error_description %q is not ASCII (RFC 6749 §4.1.2.1)", to.Query().Get("error_description"))
+				break
+			}
+		}
 		return to.Query().Get("error")
 	}
 
