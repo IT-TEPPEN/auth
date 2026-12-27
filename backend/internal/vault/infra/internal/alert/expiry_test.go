@@ -17,11 +17,13 @@ func TestExpiryAlertsAreLinesTheAlarmsCount(t *testing.T) {
 	defer slog.SetDefault(slog.Default())
 	slog.SetDefault(slog.New(slog.NewJSONHandler(&out, nil)))
 	expiresAt := time.Date(2027, 1, 20, 0, 0, 0, 0, time.UTC)
-	values, err := domain.ValidateItem(domain.ItemInput{
-		GroupID: "group-a", Kind: "generic", Name: "API キー", Usage: "system", Secrets: map[string]string{"token": "s3cret-value"}, ExpiresAt: &expiresAt,
-	})
+	secrets, err := domain.NewSecretFields(map[string]string{"token": "s3cret-value"})
 	if err != nil {
 		t.Fatal(err)
+	}
+	values := domain.ItemValues{
+		GroupID: domain.RestoreGroupID("group-a"), Kind: domain.ItemKindGeneric, Name: domain.RestoreItemName("API キー"),
+		Usage: domain.UsageSystem, Secrets: secrets, ExpiresAt: &expiresAt,
 	}
 	id, _ := domain.NewItemID("secret-01")
 	by, _ := domain.NewAccountID(7)

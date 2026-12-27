@@ -419,9 +419,9 @@ func TestExpiringItemsAreAlertedOnceADay(t *testing.T) {
 	manager := principaltest.User(1, false)
 	// The fixture registers items on 2027-01-01.
 	expiring := func(name string, at time.Time) {
-		in := input("group-a", name)
+		in := input(manager, "group-a", name)
 		in.ExpiresAt = &at
-		if _, err := f.register.Run(ctx, app.RegisterItemInput{Actor: manager, Item: in}); err != nil {
+		if _, err := f.register.Run(ctx, in); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -431,7 +431,7 @@ func TestExpiringItemsAreAlertedOnceADay(t *testing.T) {
 	expiring("gone", start.Add(5*day))
 	expiring("later", start.Add(60*day))
 	expiring("stopped", start.Add(10*day))
-	if _, err := f.register.Run(ctx, app.RegisterItemInput{Actor: manager, Item: input("group-a", "never")}); err != nil {
+	if _, err := f.register.Run(ctx, input(manager, "group-a", "never")); err != nil {
 		t.Fatal(err)
 	}
 	out, _ := f.list.Run(ctx, app.ListItemsInput{Actor: manager, GroupID: "group-a"})
