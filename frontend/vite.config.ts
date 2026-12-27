@@ -21,7 +21,13 @@ export default defineConfig({
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   server: {
     port: 3000,
-    proxy: { "/api": { target: process.env.API_TARGET ?? "http://localhost:8080", changeOrigin: true } },
+    // The OIDC routes are the server's too: the sign-in screen sends the browser back to them.
+    proxy: Object.fromEntries(
+      ["/api", "/oauth2", "/.well-known"].map((path) => [
+        path,
+        { target: process.env.API_TARGET ?? "http://localhost:8080", changeOrigin: true },
+      ])
+    ),
   },
   test: {
     environment: "jsdom",

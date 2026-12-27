@@ -105,6 +105,8 @@ var routeAudit = map[string]auditing{
 	"POST /api/v3/apps/:id/sso/client-secrets":               records("apps:issue_client_secret"),
 	"PATCH /api/v3/apps/:id/sso/client-secrets/:secret_id":   records("apps:enable_client_secret", "apps:disable_client_secret"),
 	"DELETE /api/v3/apps/:id/sso/client-secrets/:secret_id":  records("apps:remove_client_secret"),
+	"GET /oauth2/authorize":                                  exempt("認可コードを出すだけ。トークンに換えたとき（POST /oauth2/token）に残す"),
+	"GET /oauth2/authorize/callback":                         exempt("認可コードを出すだけ。トークンに換えたとき（POST /oauth2/token）に残す"),
 	"POST /oauth2/device_authorization":                      exempt("誰でもサインインせずに申し込めるので残さない。管理者が承認・断ったときに、送り元と鍵の指紋を残す（ADR-026 の 8）"),
 	"POST /oauth2/device_authorization/status":               exempt("アプリが数秒ごとに問い合わせるので残さない。答えは承認・断りの記録で分かる"),
 	"GET /api/v3/groups":                                     readOnly,

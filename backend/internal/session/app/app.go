@@ -25,6 +25,7 @@ type (
 	APIPort                      = port.APIPort
 	SystemUserPort               = port.SystemUserPort
 	SystemUser                   = port.SystemUser
+	SSOClient                    = port.SSOClient
 )
 
 // Use cases of the tokens and refresh sessions
@@ -39,6 +40,19 @@ type (
 	StartSignInDeps    = usecase.StartSignInDeps
 	StartSignInInput   = usecase.StartSignInInput
 	StartSignInOutput  = usecase.StartSignInOutput
+
+	AuthorizationDeps          = usecase.AuthorizationDeps
+	Authorization              = usecase.Authorization
+	FindClientUsecase          = usecase.FindClientUsecase
+	FindClientInput            = usecase.FindClientInput
+	FindClientOutput           = usecase.FindClientOutput
+	StartAuthorizationUsecase  = usecase.StartAuthorizationUsecase
+	StartAuthorizationInput    = usecase.StartAuthorizationInput
+	ResumeAuthorizationUsecase = usecase.ResumeAuthorizationUsecase
+	ResumeAuthorizationInput   = usecase.ResumeAuthorizationInput
+
+	DeleteExpiredAuthorizationRequestsUsecase = usecase.DeleteExpiredAuthorizationRequestsUsecase
+	DeleteExpiredAuthorizationRequestsDeps    = usecase.DeleteExpiredAuthorizationRequestsDeps
 
 	IssueTokensUsecase = usecase.IssueTokensUsecase
 	IssueTokensDeps    = usecase.IssueTokensDeps
@@ -87,6 +101,22 @@ type (
 	RemoveMySessionDeps    = usecase.RemoveMySessionDeps
 	RemoveMySessionInput   = usecase.RemoveMySessionInput
 )
+
+func NewFindClientUsecase(deps AuthorizationDeps) *FindClientUsecase {
+	return usecase.NewFindClientUsecase(deps)
+}
+
+func NewStartAuthorizationUsecase(deps AuthorizationDeps) *StartAuthorizationUsecase {
+	return usecase.NewStartAuthorizationUsecase(deps)
+}
+
+func NewResumeAuthorizationUsecase(deps AuthorizationDeps) *ResumeAuthorizationUsecase {
+	return usecase.NewResumeAuthorizationUsecase(deps)
+}
+
+func NewDeleteExpiredAuthorizationRequestsUsecase(deps DeleteExpiredAuthorizationRequestsDeps) *DeleteExpiredAuthorizationRequestsUsecase {
+	return usecase.NewDeleteExpiredAuthorizationRequestsUsecase(deps)
+}
 
 func NewStartSignInUsecase(deps StartSignInDeps) *StartSignInUsecase {
 	return usecase.NewStartSignInUsecase(deps)
@@ -228,14 +258,21 @@ var (
 	ErrInvalidRefreshToken    = usecase.ErrInvalidRefreshToken
 	ErrRefreshSessionNotFound = usecase.ErrRefreshSessionNotFound
 	ErrSignInEnded            = usecase.ErrSignInEnded
-	ErrNotInitialized         = usecase.ErrNotInitialized
-	ErrInvalidAssertion       = usecase.ErrInvalidAssertion
-	ErrSystemUserNotUsable    = usecase.ErrSystemUserNotUsable
-	ErrUnknownResource        = usecase.ErrUnknownResource
-	ErrScopeNotAssigned       = usecase.ErrScopeNotAssigned
-	ErrNotAllowedListAll      = usecase.ErrNotAllowedListAll
-	ErrNotStandardFormat      = usecase.ErrNotStandardFormat
-	ErrNotAllowedOperation    = usecase.ErrNotAllowedOperation
+
+	ErrUnknownClient                = usecase.ErrUnknownClient
+	ErrRedirectURINotRegistered     = usecase.ErrRedirectURINotRegistered
+	ErrConsentRequired              = usecase.ErrConsentRequired
+	ErrLoginRequired                = usecase.ErrLoginRequired
+	ErrInvalidPrompt                = usecase.ErrInvalidPrompt
+	ErrAuthorizationRequestNotFound = usecase.ErrAuthorizationRequestNotFound
+	ErrNotInitialized               = usecase.ErrNotInitialized
+	ErrInvalidAssertion             = usecase.ErrInvalidAssertion
+	ErrSystemUserNotUsable          = usecase.ErrSystemUserNotUsable
+	ErrUnknownResource              = usecase.ErrUnknownResource
+	ErrScopeNotAssigned             = usecase.ErrScopeNotAssigned
+	ErrNotAllowedListAll            = usecase.ErrNotAllowedListAll
+	ErrNotStandardFormat            = usecase.ErrNotStandardFormat
+	ErrNotAllowedOperation          = usecase.ErrNotAllowedOperation
 
 	ErrNotAllowedListSigningKeys   = usecase.ErrNotAllowedListSigningKeys
 	ErrNotAllowedRevokeSigningKey  = usecase.ErrNotAllowedRevokeSigningKey

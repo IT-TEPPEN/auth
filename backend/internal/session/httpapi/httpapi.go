@@ -43,6 +43,6 @@ type (
 )
 
 // issuer is ISSUER_URL, already checked.
-func NewOIDCServer(usecases OIDCUsecases, issuer string) *OIDCServer {
-	return oidcserver.New(usecases, issuer)
+func NewOIDCServer(usecases OIDCUsecases, issuer string, allowHTTP bool) *OIDCServer {
+	return oidcserver.New(usecases, issuer, allowHTTP, handler.SignInCookie)
 }

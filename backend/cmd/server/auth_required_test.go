@@ -43,6 +43,9 @@ var openRoutes = map[string]bool{
 	"POST /oauth2/device_authorization":        true,
 	"POST /oauth2/device_authorization/status": true,
 	"POST /oauth2/token":                       true,
+	// An app sends the browser here; the user signs in on the way if needed.
+	"GET /oauth2/authorize":          true,
+	"GET /oauth2/authorize/callback": true,
 }
 
 type noLegacyToken struct {

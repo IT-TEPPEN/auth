@@ -34,7 +34,7 @@ func serve(t *testing.T, repository keyRings, path string) *httptest.ResponseRec
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
-	s := New(Usecases{GetStandardJWKSUsecase: app.NewGetStandardJWKSUsecase(app.GetStandardJWKSDeps{SigningKeyRepository: repository})}, issuer)
+	s := New(Usecases{GetStandardJWKSUsecase: app.NewGetStandardJWKSUsecase(app.GetStandardJWKSDeps{SigningKeyRepository: repository})}, issuer, false, "sign_in")
 	wellKnown := router.Group("/.well-known")
 	s.RegisterJWKS(wellKnown)
 	s.RegisterDiscovery(wellKnown)
