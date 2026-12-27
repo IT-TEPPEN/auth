@@ -19,6 +19,8 @@ type vaultUsecases struct {
 	// for the group context (secretItems) and, through it, the account context (managedGroups)
 	hasGroupItemsUsecase     *vaultapp.HasGroupItemsUsecase
 	suspendGroupItemsUsecase *vaultapp.SuspendGroupItemsUsecase
+	// run by every server, while SECRETS_ENABLED is on
+	alertExpiringItemsUsecase *vaultapp.AlertExpiringItemsUsecase
 }
 
 // newVaultUsecases: envelope is nil while SECRETS_ENABLED is off; the HTTP use cases, which seal and
@@ -29,6 +31,10 @@ func newVaultUsecases(db *database.DB, envelope *kms.Envelope, auditLog vaultinf
 		hasGroupItemsUsecase:     vaultapp.NewHasGroupItemsUsecase(vaultapp.HasGroupItemsDeps{ItemRepository: items}),
 		suspendGroupItemsUsecase: vaultapp.NewSuspendGroupItemsUsecase(vaultapp.SuspendGroupItemsDeps{ItemRepository: items}),
 		httpUsecases:             newItemsHTTPUsecases(items, groups),
+		alertExpiringItemsUsecase: vaultapp.NewAlertExpiringItemsUsecase(vaultapp.AlertExpiringItemsDeps{
+			ItemRepository: items, ExpiryNoticePort: vaultinfra.NewFixedExpiryNotice(), ExpiryAlertPort: vaultinfra.NewLogExpiryAlert(),
+			DailyJobPort: vaultinfra.NewPostgresDailyJobs(db),
+		}),
 	}
 }
 
