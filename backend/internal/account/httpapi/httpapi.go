@@ -10,7 +10,7 @@ type (
 	Usecases = handler.Usecases
 	// SessionStarter issues tokens into cookies; the session context implements it.
 	SessionStarter = handler.SessionStarter
-	// Guards are the sign-in middlewares from the session context.
+	// Guards are the middlewares from the session context.
 	Guards = handler.Guards
 )
 

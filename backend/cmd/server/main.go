@@ -263,6 +263,10 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		},
 		StandardAccessTokenCodecPort: standardTokens, AuditLogPort: auditLog, AccessTokenLifetime: standardLifetime,
 	})
+	selfAudience, err := sessiondomain.NewResourceAudience(issuerURL.APIIdentifier(clientdomain.SelfAPIID).String())
+	if err != nil {
+		return nil, fmt.Errorf("認証アプリ自身の API の識別子が正しくありません: %w", err)
+	}
 	apisHTTPUsecases := clienthttp.APIsUsecases{
 		ListAPIsUsecase:    clientapp.NewListAPIsUsecase(clientapp.ListAPIsDeps{APIRepository: apis}),
 		GetAPIUsecase:      clientapp.NewGetAPIUsecase(clientapp.GetAPIDeps{APIRepository: apis}),
@@ -279,6 +283,12 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		grantsHTTPUsecases:        newGrantsUsecases(grants, apis, apps),
 		registrationsHTTPUsecases: newRegistrationsUsecases(apps, assertions),
 		ssoSettingsHTTPUsecases:   newSSOSettingsUsecases(clientinfra.NewPostgresSSOSettingsRepository(db, auditLog), apps, identifierSchemes(cfg)),
+		bearerGuardUsecases: sessionhttp.BearerGuardUsecases{
+			AuthenticateSystemUserUsecase: sessionapp.NewAuthenticateSystemUserUsecase(sessionapp.AuthenticateSystemUserDeps{
+				StandardAccessTokenCodecPort: standardTokens, ResourceAudience: selfAudience,
+			}),
+			AuthorizeOperationUsecase: sessionapp.NewAuthorizeOperationUsecase(),
+		},
 		oidcHTTPUsecases: sessionhttp.OIDCUsecases{
 			IssueSystemUserTokenUsecase: issueSystemUserTokenUsecase,
 			GetStandardJWKSUsecase:      sessionapp.NewGetStandardJWKSUsecase(sessionapp.GetStandardJWKSDeps{SigningKeyRepository: signingKeys}),
@@ -305,6 +315,7 @@ type services struct {
 	// registrationsHTTPUsecases are the app approval (ADR-026 §8).
 	registrationsHTTPUsecases clienthttp.RegistrationsUsecases
 	oidcHTTPUsecases          sessionhttp.OIDCUsecases
+	bearerGuardUsecases       sessionhttp.BearerGuardUsecases
 	ssoSettingsHTTPUsecases   clienthttp.SSOSettingsUsecases
 }
 
@@ -313,12 +324,20 @@ func newRouter(cfg config.Config, s services) http.Handler {
 	api := groups.API
 	sessionHandler := sessionhttp.NewHandler(s.sessionHTTPUsecases)
 	sessionHandler.Register(api)
+	bearerGuard := sessionhttp.NewBearerGuard(s.bearerGuardUsecases)
+	readOrganizations := bearerGuard.Allow(sessionapp.ReadOrganizations, sessionhttp.LetThrough)
 	accounthttp.NewHandler(s.accountHTTPUsecases, sessionHandler, accounthttp.Guards{
 		RequireSignIn:      sessionHandler.RequireSignIn(),
 		RequireAccessToken: sessionHandler.RequireAccessToken(),
+		ReadUsers:          bearerGuard.Allow(sessionapp.ReadUsers, sessionhttp.LetThrough),
+		ReadOrganizations:  readOrganizations,
 	}).Register(api)
-	orghttp.NewHandler(s.organizationHTTPUsecases, sessionHandler.RequireSignIn()).Register(api)
-	sitehttp.NewHandler(s.siteHTTPUsecases, sessionHandler.RequireSignIn()).Register(api)
+	orghttp.NewHandler(s.organizationHTTPUsecases, orghttp.Guards{
+		RequireSignIn: sessionHandler.RequireSignIn(), ReadOrganizations: readOrganizations,
+	}).Register(api)
+	sitehttp.NewHandler(s.siteHTTPUsecases, sitehttp.Guards{
+		RequireSignIn: sessionHandler.RequireSignIn(), ReadSites: bearerGuard.Allow(sessionapp.ReadSites, sessionHandler.RequireSignIn()),
+	}).Register(api)
 	auditHandler := audithttp.NewHandler(s.auditHTTPUsecases, sessionHandler.RequireSignIn())
 	auditHandler.Register(api)
 	// New APIs go under /api/v3 (ADR-018).

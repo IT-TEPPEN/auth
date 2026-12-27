@@ -173,8 +173,9 @@
 | 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
 | --- | --- | --- | --- | --- |
 | `sessions:list_all` | 全員のセッションの一覧を、管理者でない人が見ようとした（断ったときだけ残す。見たことは残さない） | 本人 | `not_allowed` | |
+| `users:read`・`organizations:read`・`sites:read` | アクセストークンのスコープが足りない（`/api/users`・`/api/organizations`・`/api/sites` の GET） | そのシステムユーザー | `not_allowed` | `scope`（トークンのスコープ） |
 
-- 権限ではない 403 は残さない：認証がない（`Not authenticated`）、ユーザー情報がまだ登録されていない（他アプリ用のトークン）。前者は、Bearer を受け付けるとき（roadmap の A5）に、認証なしの呼び出しとして残す。
+- 権限ではない 403 は残さない：認証がない（`Not authenticated`）、ユーザー情報がまだ登録されていない（他アプリ用のトークン）。認証なしの呼び出しは、監査ログでなくリクエストのログで見る（roadmap の A5-2）。
 - 新しく権限で断るエラーは、名前を `ErrNotAllowed…` で始め、ユースケースで `audit.Deny` を使う。守っていないとテスト（`internal/archtest` の `TestRefusalsAreRecorded`）が落ちる。
 
 ## 記録しないもの

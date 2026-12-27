@@ -13,15 +13,15 @@ import (
 // registerUsers serves /api/users and the membership routes under /api/organizations,
 // which change the users' profiles. Reading needs no sign-in (docs/follow-ups.md).
 func (h *Handler) registerUsers(api *gin.RouterGroup) {
-	api.GET("/users", h.listUsers)
+	api.GET("/users", h.guards.ReadUsers, h.listUsers)
 	api.POST("/users", h.guards.RequireSignIn, h.registerProfile)
 	api.PATCH("/users", h.guards.RequireSignIn, h.updateProfile)
-	api.GET("/users/:id", h.getUser)
+	api.GET("/users/:id", h.guards.ReadUsers, h.getUser)
 	api.PATCH("/users/:id/admin/:is_admin", h.guards.RequireSignIn, h.setAdmin)
 	api.PATCH("/users/:id/active/:is_active", h.guards.RequireSignIn, h.setActive)
 	api.DELETE("/users/:id", h.guards.RequireSignIn, h.deleteUser)
 
-	api.GET("/organizations/:id/members", h.listMembers)
+	api.GET("/organizations/:id/members", h.guards.ReadOrganizations, h.listMembers)
 	api.POST("/organizations/:id/members", h.guards.RequireSignIn, h.assignMember)
 	api.DELETE("/organizations/:id/members/:user_id", h.guards.RequireSignIn, h.unassignMember)
 }

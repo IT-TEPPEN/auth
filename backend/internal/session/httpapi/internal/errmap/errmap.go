@@ -3,6 +3,7 @@
 package errmap
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -29,6 +30,25 @@ var errorCodes = []httpx.ErrorCode{
 	{Err: domain.ErrKeyNotRevocable, Status: http.StatusConflict, Code: "USK005", Message: "退役・失効した署名の鍵は失効させられません。"},
 	{Err: domain.ErrNoNextKey, Status: http.StatusConflict, Code: "USK006", Message: "次の署名の鍵がありません。"},
 	{Err: app.ErrInvalidRefreshToken, Status: http.StatusUnauthorized, Code: "UTK303", Message: "Refresh Tokenのエラーが発生しました。"},
+}
+
+// bearerErrorCodes answer a call with an access token in the Authorization header. An expired token
+// is 401 here (RFC 6750 §3.1); in the cookie it stays 400, on which the screens refresh it.
+var bearerErrorCodes = []httpx.ErrorCode{
+	{Err: app.ErrInvalidAccessToken, Status: http.StatusUnauthorized, Code: "UTK201", Message: "Access Tokenが不正です。"},
+	{Err: app.ErrAccessTokenExpired, Status: http.StatusUnauthorized, Code: "UTK202", Message: "Access Tokenの期限が切れています。"},
+	{Err: app.ErrNotAllowedOperation, Status: http.StatusForbidden, Code: "UTK402", Message: "Access Tokenに必要なスコープがありません。"},
+}
+
+// WriteBearer adds the challenge of RFC 6750 §3 to its 401 and 403.
+func WriteBearer(c *gin.Context, err error, operation app.Operation) {
+	switch {
+	case errors.Is(err, app.ErrInvalidAccessToken), errors.Is(err, app.ErrAccessTokenExpired):
+		c.Header("WWW-Authenticate", `Bearer error="invalid_token"`)
+	case errors.Is(err, app.ErrNotAllowedOperation):
+		c.Header("WWW-Authenticate", `Bearer error="insufficient_scope", scope="`+operation.Scope()+`"`)
+	}
+	httpx.WriteError(c, err, bearerErrorCodes)
 }
 
 // Write responds 500 for unmapped errors.

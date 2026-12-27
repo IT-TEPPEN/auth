@@ -27,6 +27,17 @@ func NewSigningKeysHandler(usecases SigningKeysUsecases, requireSignIn gin.Handl
 }
 
 type (
+	BearerGuard         = handler.BearerGuard
+	BearerGuardUsecases = handler.BearerGuardUsecases
+)
+
+func NewBearerGuard(usecases BearerGuardUsecases) *BearerGuard {
+	return handler.NewBearerGuard(usecases)
+}
+
+func LetThrough(c *gin.Context) { handler.LetThrough(c) }
+
+type (
 	OIDCServer   = oidcserver.Server
 	OIDCUsecases = oidcserver.Usecases
 )
