@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/IT-TEPPEN/auth/internal/platform/secret"
@@ -37,6 +38,10 @@ type TokenIssuerDeps struct {
 	LegacyAccessTokenCodecPort  port.LegacyAccessTokenCodecPort
 	LegacyRefreshTokenCodecPort port.LegacyRefreshTokenCodecPort
 	RefreshSessionRepository    domain.RefreshSessionRepository
+	SignInRepository            domain.SignInRepository
+	// RequireSignIns is OIDC_ENABLED: signing in also starts a sign-in, and refreshing and handing
+	// tokens to other applications need it (ADR-027 §3·4). Off, sign-ins are neither made nor checked.
+	RequireSignIns bool
 	// Now defaults to time.Now; tests replace it.
 	Now func() time.Time
 }
@@ -119,4 +124,64 @@ func (i tokenIssuer) validSession(ctx context.Context, raw string, aud domain.Au
 		return domain.RefreshSessionID{}, ErrRefreshSessionNotFound
 	}
 	return sid, nil
+}
+
+// The sign-in cookie's value and the sign-in's ID are random letters and digits.
+const (
+	signInKeyLength = 32
+	signInIDLength  = 16
+)
+
+// startSignIn starts a sign-in for the account and returns the value of its cookie; empty without
+// RequireSignIns.
+func (i tokenIssuer) startSignIn(ctx context.Context, account domain.AccountID) (string, error) {
+	if !i.deps.RequireSignIns {
+		return "", nil
+	}
+	key, err := secret.RandomString(signInKeyLength)
+	if err != nil {
+		return "", err
+	}
+	hash, err := domain.NewSignInKeyHash(secret.Hash(key))
+	if err != nil {
+		return "", err
+	}
+	rawID, err := secret.RandomString(signInIDLength)
+	if err != nil {
+		return "", err
+	}
+	id, err := domain.NewSignInID(rawID)
+	if err != nil {
+		return "", err
+	}
+	signIn, err := domain.NewSignIn(id, account, hash, domain.PasswordSignIn, i.now())
+	if err != nil {
+		return "", err
+	}
+	if err := i.deps.SignInRepository.Create(ctx, signIn); err != nil {
+		return "", err
+	}
+	return key, nil
+}
+
+// useSignIn keeps the account's sign-in of the cookie going for another idle period
+// (REFRESH_TOKEN_LIMIT, ADR-027 §2). Without RequireSignIns there is nothing to check.
+func (i tokenIssuer) useSignIn(ctx context.Context, key string, account domain.AccountID) error {
+	if !i.deps.RequireSignIns {
+		return nil
+	}
+	hash, err := domain.NewSignInKeyHash(secret.Hash(key))
+	if key == "" || err != nil {
+		return ErrSignInEnded
+	}
+	err = i.deps.SignInRepository.UpdateByKey(ctx, hash, func(s *domain.SignIn) error {
+		if s.Account() != account {
+			return domain.ErrSignInNotFound
+		}
+		return s.Use(i.now(), i.deps.LegacyRefreshTokenCodecPort.Lifetime())
+	})
+	if errors.Is(err, domain.ErrSignInNotFound) {
+		return ErrSignInEnded
+	}
+	return err
 }

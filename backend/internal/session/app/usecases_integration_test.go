@@ -140,6 +140,7 @@ func newAuditedService(t *testing.T, now func() time.Time) (usecases, *auditEven
 	db := database.NewDB(pool)
 	events := &auditEvents{}
 	sessions := infra.NewPostgresRefreshSessionRepository(db, events)
+	signIns := infra.NewPostgresSignInRepository(db)
 	subjects := subjects{
 		id7: {AccountID: id7, Email: "a@example.com", Profile: &domain.SubjectProfile{LastName: "山田", FirstName: "太郎"}},
 		id8: {AccountID: id8, Email: "b@example.com"}, // no profile yet
@@ -149,16 +150,16 @@ func newAuditedService(t *testing.T, now func() time.Time) (usecases, *auditEven
 	refreshTokens := infra.NewManager(infra.NewKeys(pool, infra.RefreshToken, time.Hour, time.Hour), "iss", time.Hour)
 	issuer := app.TokenIssuerDeps{
 		SubjectReaderPort: subjects, LegacyAccessTokenCodecPort: accessTokens, LegacyRefreshTokenCodecPort: refreshTokens,
-		RefreshSessionRepository: sessions, Now: now,
+		RefreshSessionRepository: sessions, SignInRepository: signIns, Now: now,
 	}
 	return usecases{
 		issue:        app.NewIssueTokensUsecase(app.IssueTokensDeps{TokenIssuerDeps: issuer}),
 		authenticate: app.NewAuthenticateUsecase(app.AuthenticateDeps{LegacyAccessTokenCodecPort: accessTokens}),
 		refresh:      app.NewRefreshTokensUsecase(app.RefreshTokensDeps{TokenIssuerDeps: issuer}),
 		signOut: app.NewSignOutUsecase(app.SignOutDeps{
-			LegacyRefreshTokenCodecPort: refreshTokens, RefreshSessionRepository: sessions,
+			LegacyRefreshTokenCodecPort: refreshTokens, RefreshSessionRepository: sessions, SignInRepository: signIns,
 		}),
-		revokeAll: app.NewRevokeAllSessionsUsecase(app.RevokeAllSessionsDeps{RefreshSessionRepository: sessions}),
+		revokeAll: app.NewRevokeAllSessionsUsecase(app.RevokeAllSessionsDeps{RefreshSessionRepository: sessions, SignInRepository: signIns}),
 		jwks:      app.NewGetLegacyJWKSUsecase(app.GetLegacyJWKSDeps{LegacyJWKSPort: accessKeys}),
 		issueForApplication: app.NewIssueApplicationTokensUsecase(app.IssueApplicationTokensDeps{
 			TokenIssuerDeps: issuer,

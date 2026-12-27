@@ -17,7 +17,7 @@ import (
 
 // writeMethod names the repository and port methods that change stored data. Called on the
 // use case's dependencies (u.deps.<Field>.<Method>), other than the audit log itself.
-var writeMethod = regexp.MustCompile(`^(Create|Update|Save|Delete|Record|Remove|Insert)`)
+var writeMethod = regexp.MustCompile(`^(Create|Update|Save|Delete|Record|Remove|Insert|End)`)
 
 // auditExempt lists use cases that change stored data without an audit record, with the reason.
 // Keys are "<context>.<receiver>.<method>". Entries that no longer apply fail the test, so that
@@ -25,7 +25,11 @@ var writeMethod = regexp.MustCompile(`^(Create|Update|Save|Delete|Record|Remove|
 var auditExempt = map[string]string{
 	// Tokens for users: the sign-in itself is recorded (auth:sign_in). Refreshing extends it.
 	"session.tokenIssuer.issueFor":         "サインインの記録（account の auth:sign_in）に含まれる。リフレッシュは記録しない",
-	"session.RevokeAllSessionsUsecase.Run": "ユーザーを無効にしたときの記録（account の users:deactivate）に、取り消した数を残す（ADR-013）",
+	"session.RevokeAllSessionsUsecase.Run": "ユーザーを無効にしたときの記録（account の users:deactivate）に、取り消した数を残す（ADR-013）。サインインもここで止める（ADR-027 の 5）",
+	// Sign-ins (ADR-027): starting and ending one is part of signing in and out.
+	"session.tokenIssuer.startSignIn": "サインインの記録（account の auth:sign_in）に含まれる",
+	"session.tokenIssuer.useSignIn":   "サインインを延ばすだけ。リフレッシュと同じく記録しない",
+	"session.SignOutUsecase.Run":      "サインアウトの記録（auth:sign_out。リフレッシュセッションのリポジトリが書く）に含まれる",
 }
 
 // recordingDependencies write the audit record of a change themselves, in the same transaction.

@@ -46,7 +46,12 @@ func DeleteExpiredKeys(ctx context.Context, pool *pgxpool.Pool) error {
 type (
 	PostgresRefreshSessionRepository = postgres.PostgresRefreshSessionRepository
 	AuditLogWriter                   = postgres.AuditLogWriter
+	PostgresSignInRepository         = postgres.PostgresSignInRepository
 )
+
+func NewPostgresSignInRepository(db *database.DB) *PostgresSignInRepository {
+	return postgres.NewPostgresSignInRepository(db)
+}
 
 func NewPostgresRefreshSessionRepository(db *database.DB, auditLog AuditLogWriter) *PostgresRefreshSessionRepository {
 	return postgres.NewPostgresRefreshSessionRepository(db, auditLog)

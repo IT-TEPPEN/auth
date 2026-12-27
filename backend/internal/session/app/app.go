@@ -35,6 +35,11 @@ type (
 	Tokens          = usecase.Tokens
 	SessionView     = usecase.SessionView
 
+	StartSignInUsecase = usecase.StartSignInUsecase
+	StartSignInDeps    = usecase.StartSignInDeps
+	StartSignInInput   = usecase.StartSignInInput
+	StartSignInOutput  = usecase.StartSignInOutput
+
 	IssueTokensUsecase = usecase.IssueTokensUsecase
 	IssueTokensDeps    = usecase.IssueTokensDeps
 	IssueTokensInput   = usecase.IssueTokensInput
@@ -82,6 +87,10 @@ type (
 	RemoveMySessionDeps    = usecase.RemoveMySessionDeps
 	RemoveMySessionInput   = usecase.RemoveMySessionInput
 )
+
+func NewStartSignInUsecase(deps StartSignInDeps) *StartSignInUsecase {
+	return usecase.NewStartSignInUsecase(deps)
+}
 
 func NewIssueTokensUsecase(deps IssueTokensDeps) *IssueTokensUsecase {
 	return usecase.NewIssueTokensUsecase(deps)
@@ -190,6 +199,7 @@ var (
 	ErrAccessTokenExpired     = usecase.ErrAccessTokenExpired
 	ErrInvalidRefreshToken    = usecase.ErrInvalidRefreshToken
 	ErrRefreshSessionNotFound = usecase.ErrRefreshSessionNotFound
+	ErrSignInEnded            = usecase.ErrSignInEnded
 	ErrNotInitialized         = usecase.ErrNotInitialized
 	ErrInvalidAssertion       = usecase.ErrInvalidAssertion
 	ErrSystemUserNotUsable    = usecase.ErrSystemUserNotUsable
