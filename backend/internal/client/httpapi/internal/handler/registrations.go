@@ -16,20 +16,22 @@ import (
 const clientAssertionType = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
 
 type RegistrationsUsecases struct {
-	RegisterKeyUsecase        *app.RegisterKeyUsecase
-	PollRegistrationUsecase   *app.PollRegistrationUsecase
-	GetRegistrationUsecase    *app.GetRegistrationUsecase
-	ApproveAppUsecase         *app.ApproveAppUsecase
-	RejectRegistrationUsecase *app.RejectRegistrationUsecase
-	WithdrawApprovalUsecase   *app.WithdrawApprovalUsecase
+	RegisterKeyUsecase          *app.RegisterKeyUsecase
+	PollRegistrationUsecase     *app.PollRegistrationUsecase
+	GetRegistrationUsecase      *app.GetRegistrationUsecase
+	RequestApprovalUsecase      *app.RequestApprovalUsecase
+	ListApprovalRequestsUsecase *app.ListApprovalRequestsUsecase
+	ApproveAppUsecase           *app.ApproveAppUsecase
+	RejectRegistrationUsecase   *app.RejectRegistrationUsecase
+	WithdrawApprovalUsecase     *app.WithdrawApprovalUsecase
 }
 
-// RegistrationsHandler serves the app approval (ADR-026 §8): the app asks and asks for the answer
-// under /oauth2, an administrator decides under /api/v3.
+// RegistrationsHandler serves the app approval (ADR-026 §8): the app starts and asks for the answer
+// under /oauth2; an owner requests and an administrator decides under /api/v3.
 type RegistrationsHandler struct {
 	usecases      RegistrationsUsecases
 	requireSignIn gin.HandlerFunc
-	// verificationURI is the screen where an administrator enters the user code (RFC 8628 §3.2).
+	// verificationURI is the screen where people enter the user code (RFC 8628 §3.2).
 	verificationURI string
 }
 
@@ -44,7 +46,9 @@ func (h *RegistrationsHandler) RegisterOAuth2(oauth2 *gin.RouterGroup) {
 
 func (h *RegistrationsHandler) RegisterV3(v3 *gin.RouterGroup) {
 	registrations := v3.Group("/app-registrations", h.requireSignIn)
+	registrations.GET("", h.listApprovalRequests)
 	registrations.GET("/:user_code", h.getRegistration)
+	registrations.POST("/:user_code/request", h.requestApproval)
 	registrations.POST("/:user_code/approve", h.approveApp)
 	registrations.POST("/:user_code/reject", h.rejectRegistration)
 	v3.DELETE("/apps/:id/approval", h.requireSignIn, h.withdrawApproval)
@@ -125,6 +129,36 @@ func (h *RegistrationsHandler) getRegistration(c *gin.Context) {
 	c.JSON(http.StatusOK, registrationBody(output.Registration, output.App))
 }
 
+func (h *RegistrationsHandler) listApprovalRequests(c *gin.Context) {
+	output, err := h.usecases.ListApprovalRequestsUsecase.Run(c, app.ListApprovalRequestsInput{Actor: httpx.PrincipalOf(c)})
+	if err != nil {
+		errmap.Write(c, err)
+		return
+	}
+	items := make([]gin.H, len(output.Requests))
+	for i, r := range output.Requests {
+		items[i] = registrationBody(r.Registration, r.App)
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items})
+}
+
+func (h *RegistrationsHandler) requestApproval(c *gin.Context) {
+	body, ok := httpx.ReadBody(c)
+	if !ok {
+		return
+	}
+	in := app.RequestApprovalInput{Actor: httpx.PrincipalOf(c), UserCode: c.Param("user_code"), RepositoryURL: body.String("repository_url", true)}
+	if body.Answered(c) {
+		return
+	}
+	output, err := h.usecases.RequestApprovalUsecase.Run(c, in)
+	if err != nil {
+		errmap.Write(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, registrationBody(output.Registration, output.App))
+}
+
 func (h *RegistrationsHandler) approveApp(c *gin.Context) {
 	output, err := h.usecases.ApproveAppUsecase.Run(c, app.ApproveAppInput{Actor: httpx.PrincipalOf(c), UserCode: c.Param("user_code")})
 	if err != nil {
@@ -151,8 +185,8 @@ func (h *RegistrationsHandler) withdrawApproval(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-// registrationBody shows an administrator what they approve: the app with its owners and its
-// approval, where the request came from and the key (ADR-026 §8).
+// registrationBody shows an owner and an administrator what they decide on: the app with its owners
+// and its approval, where the registration came from, the key and the source code (ADR-026 §8).
 func registrationBody(r domain.Registration, a *domain.App) gin.H {
 	body := gin.H{
 		"user_code":      r.UserCode.String(),
@@ -160,10 +194,18 @@ func registrationBody(r domain.Registration, a *domain.App) gin.H {
 		"from":           r.From,
 		"key_thumbprint": r.Key.Thumbprint(),
 		"status":         r.Status.String(),
-		"requested_at":   httpx.Timestamp(r.RequestedAt),
+		"started_at":     httpx.Timestamp(r.StartedAt),
 		"expires_at":     httpx.Timestamp(r.ExpiresAt),
+		"repository_url": nil,
+		"requested_by":   nil,
+		"requested_at":   nil,
 		"decided_by":     nil,
 		"decided_at":     nil,
+	}
+	if !r.RequestedBy.IsZero() {
+		body["repository_url"] = r.Repository.String()
+		body["requested_by"] = r.RequestedBy.Int64()
+		body["requested_at"] = httpx.Timestamp(r.RequestedAt)
 	}
 	if !r.DecidedBy.IsZero() {
 		body["decided_by"] = r.DecidedBy.Int64()
