@@ -23,33 +23,35 @@ func violations(err error) string {
 }
 
 func TestValidateApp(t *testing.T) {
-	values, err := validateApp(strings.Repeat("経", 64), strings.Repeat("費", 200))
-	if err != nil || values.Name.String() != strings.Repeat("経", 64) || values.Description.String() != strings.Repeat("費", 200) {
+	values, err := validateApp(strings.Repeat("経", 64), strings.Repeat("費", 200), "https://a.example.com", domain.HTTPSOnly)
+	if err != nil || values.Name.String() != strings.Repeat("経", 64) || values.Description.String() != strings.Repeat("費", 200) ||
+		values.URL.String() != "https://a.example.com" {
 		t.Errorf("longest: %+v, %v", values, err)
 	}
-	_, err = validateApp("", strings.Repeat("a", 201))
-	if got, want := violations(err), "name=too_short/1/0 description=too_long/0/200"; got != want {
+	_, err = validateApp("", strings.Repeat("a", 201), "http://a.example.com", domain.HTTPSOnly)
+	if got, want := violations(err), "name=too_short/1/0 description=too_long/0/200 url=invalid_format/0/0"; got != want {
 		t.Errorf("violations = %s, want %s", got, want)
 	}
-	_, err = validateApp(strings.Repeat("a", 65), "")
+	_, err = validateApp(strings.Repeat("a", 65), "", "", domain.HTTPSOnly)
 	if got, want := violations(err), "name=too_long/0/64"; got != want {
 		t.Errorf("violations = %s, want %s", got, want)
 	}
 }
 
 func TestValidateAppChange(t *testing.T) {
-	change, err := validateAppChange(nil, nil)
-	if err != nil || change.Name != nil || change.Description != nil {
+	change, err := validateAppChange(nil, nil, nil, domain.HTTPSOnly)
+	if err != nil || change.Name != nil || change.Description != nil || change.URL != nil {
 		t.Errorf("nothing: %+v, %v", change, err)
 	}
-	name, description := "経費", ""
-	change, err = validateAppChange(&name, &description)
-	if err != nil || change.Name.String() != "経費" || change.Description == nil || change.Description.String() != "" {
+	name, description, noURL := "経費", "", ""
+	change, err = validateAppChange(&name, &description, &noURL, domain.HTTPSOnly)
+	if err != nil || change.Name.String() != "経費" || change.Description == nil || change.Description.String() != "" ||
+		change.URL == nil || change.URL.String() != "" {
 		t.Errorf("everything: %+v, %v", change, err)
 	}
-	empty, long := "", strings.Repeat("a", 201)
-	_, err = validateAppChange(&empty, &long)
-	if got, want := violations(err), "name=too_short/1/0 description=too_long/0/200"; got != want {
+	empty, long, http := "", strings.Repeat("a", 201), "http://a.example.com"
+	_, err = validateAppChange(&empty, &long, &http, domain.HTTPSOnly)
+	if got, want := violations(err), "name=too_short/1/0 description=too_long/0/200 url=invalid_format/0/0"; got != want {
 		t.Errorf("violations = %s, want %s", got, want)
 	}
 }

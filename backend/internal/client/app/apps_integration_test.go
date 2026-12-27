@@ -225,10 +225,14 @@ func TestChangeApp(t *testing.T) {
 	if _, err := f.change(appAdmin, id, 2, app.ChangeAppInput{Description: &description}); err != nil {
 		t.Errorf("admin: err = %v", err)
 	}
-	if got, _ := f.get(appCreator, id); got.Name().String() != "経費精算" || got.Description().String() != "" || got.Version() != 3 {
+	url := "https://expenses.example.com"
+	if _, err := f.change(appCreator, id, 3, app.ChangeAppInput{URL: &url}); err != nil {
+		t.Errorf("URL: err = %v", err)
+	}
+	if got, _ := f.get(appCreator, id); got.Name().String() != "経費精算" || got.Description().String() != "" || got.URL().String() != url || got.Version() != 4 {
 		t.Errorf("app = %+v", got)
 	}
-	if len(f.events.events) != 2 {
+	if len(f.events.events) != 3 {
 		t.Fatalf("events = %+v", f.events.events)
 	}
 	if e := f.events.events[0]; e.Action != "apps:update" || e.Actor != audit.UserActor(7) ||
@@ -237,6 +241,9 @@ func TestChangeApp(t *testing.T) {
 	}
 	if e := f.events.events[1]; e.Actor != audit.UserActor(1) ||
 		fmt.Sprint(e.Details) != "map[after:map[description:] before:map[description:経費の説明]]" {
+		t.Errorf("event = %+v", e)
+	}
+	if e := f.events.events[2]; fmt.Sprint(e.Details) != "map[after:map[url:https://expenses.example.com] before:map[url:]]" {
 		t.Errorf("event = %+v", e)
 	}
 }

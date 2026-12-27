@@ -127,7 +127,7 @@ func AuditEventOf(event domain.Event) (audit.Event, error) {
 	case domain.AppCreated:
 		return audit.Event{
 			Actor: audit.UserActor(e.By.Int64()), Action: actionCreateApp, Target: appTarget(e.App), Result: audit.Success,
-			Details: map[string]any{"name": e.Name.String()},
+			Details: map[string]any{"name": e.Name.String(), "url": e.URL.String()},
 		}, nil
 	case domain.AppChanged:
 		// Only what changed.
@@ -137,6 +137,9 @@ func AuditEventOf(event domain.Event) (audit.Event, error) {
 		}
 		if e.DescriptionBefore != e.DescriptionAfter {
 			before["description"], after["description"] = e.DescriptionBefore.String(), e.DescriptionAfter.String()
+		}
+		if e.URLBefore != e.URLAfter {
+			before["url"], after["url"] = e.URLBefore.String(), e.URLAfter.String()
 		}
 		return audit.Event{
 			Actor: audit.UserActor(e.By.Int64()), Action: actionUpdateApp, Target: appTarget(e.App), Result: audit.Success,

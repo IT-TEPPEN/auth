@@ -23,13 +23,14 @@ var (
 // makes it is its first owner. An administrator approves it (ADR-026 §8). Each app is its own
 // aggregate, with its requests for the approval.
 //
-//   - The version goes up with every change of the name or the description.
+//   - The version goes up with every change of the name, the description or the URL.
 //   - An app keeps at least one owner.
 //   - An approved app has one key.
 type App struct {
 	id            value.AppID
 	name          value.AppName
 	description   value.Description
+	url           value.AppURL
 	owners        []value.AccountID // ordered by ID
 	approval      *Approval         // nil if not approved
 	registrations []Registration    // oldest first
@@ -47,10 +48,10 @@ func NewApp(id value.AppID, values value.AppValues, by value.AccountID, now time
 		return nil, value.ErrInvalidAccountID
 	}
 	a := &App{
-		id: id, name: values.Name, description: values.Description, owners: []value.AccountID{by},
+		id: id, name: values.Name, description: values.Description, url: values.URL, owners: []value.AccountID{by},
 		version: 1, createdAt: now, updatedAt: now,
 	}
-	a.events = []Event{AppCreated{By: by, App: id, Name: values.Name}}
+	a.events = []Event{AppCreated{By: by, App: id, Name: values.Name, URL: values.URL}}
 	return a, nil
 }
 
@@ -58,6 +59,7 @@ type AppSnapshot struct {
 	ID            value.AppID
 	Name          value.AppName
 	Description   value.Description
+	URL           value.AppURL
 	Owners        []value.AccountID
 	Approval      *Approval
 	Registrations []Registration
@@ -71,7 +73,7 @@ func RestoreApp(s AppSnapshot) *App {
 	owners := slices.Clone(s.Owners)
 	slices.SortFunc(owners, compareAccounts)
 	a := &App{
-		id: s.ID, name: s.Name, description: s.Description, owners: owners,
+		id: s.ID, name: s.Name, description: s.Description, url: s.URL, owners: owners,
 		registrations: slices.Clone(s.Registrations), version: s.Version, createdAt: s.CreatedAt, updatedAt: s.UpdatedAt,
 	}
 	if s.Approval != nil {
@@ -83,7 +85,7 @@ func RestoreApp(s AppSnapshot) *App {
 
 func compareAccounts(a, b value.AccountID) int { return cmp.Compare(a.Int64(), b.Int64()) }
 
-// Change changes the name and the description, based on the version the person read.
+// Change changes the name, the description and the URL, based on the version the person read.
 func (a *App) Change(by value.AccountID, version int64, change value.AppChange, now time.Time) error {
 	switch {
 	case by.IsZero():
@@ -95,6 +97,7 @@ func (a *App) Change(by value.AccountID, version int64, change value.AppChange, 
 		By: by, App: a.id,
 		NameBefore: a.name, NameAfter: a.name,
 		DescriptionBefore: a.description, DescriptionAfter: a.description,
+		URLBefore: a.url, URLAfter: a.url,
 	}
 	if change.Name != nil {
 		changed.NameAfter = *change.Name
@@ -102,10 +105,13 @@ func (a *App) Change(by value.AccountID, version int64, change value.AppChange, 
 	if change.Description != nil {
 		changed.DescriptionAfter = *change.Description
 	}
-	if changed.NameAfter == a.name && changed.DescriptionAfter == a.description {
+	if change.URL != nil {
+		changed.URLAfter = *change.URL
+	}
+	if changed.NameAfter == a.name && changed.DescriptionAfter == a.description && changed.URLAfter == a.url {
 		return nil
 	}
-	a.name, a.description = changed.NameAfter, changed.DescriptionAfter
+	a.name, a.description, a.url = changed.NameAfter, changed.DescriptionAfter, changed.URLAfter
 	a.version++
 	a.updatedAt = now
 	a.events = append(a.events, changed)
@@ -145,6 +151,8 @@ func (a *App) ID() value.AppID { return a.id }
 func (a *App) Name() value.AppName { return a.name }
 
 func (a *App) Description() value.Description { return a.description }
+
+func (a *App) URL() value.AppURL { return a.url }
 
 // Owners are ordered by ID.
 func (a *App) Owners() []value.AccountID { return slices.Clone(a.owners) }

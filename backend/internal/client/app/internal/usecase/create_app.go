@@ -15,6 +15,8 @@ type CreateAppUsecase struct{ deps CreateAppDeps }
 
 type CreateAppDeps struct {
 	AppRepository domain.AppRepository
+	// Schemes are what the server allows for the app's URL.
+	Schemes domain.Schemes
 	// Now defaults to time.Now; tests replace it.
 	Now func() time.Time
 }
@@ -23,6 +25,7 @@ type CreateAppInput struct {
 	Actor       principal.Principal
 	Name        string
 	Description string
+	URL         string // empty for an app without one
 }
 
 type CreateAppOutput struct {
@@ -38,7 +41,7 @@ func NewCreateAppUsecase(deps CreateAppDeps) *CreateAppUsecase {
 
 func (u *CreateAppUsecase) Run(ctx context.Context, in CreateAppInput) (_ CreateAppOutput, err error) {
 	defer derrors.Wrap(&err, "client.CreateAppUsecase.Run")
-	values, err := validateApp(in.Name, in.Description)
+	values, err := validateApp(in.Name, in.Description, in.URL, u.deps.Schemes)
 	if err != nil {
 		return CreateAppOutput{}, err
 	}

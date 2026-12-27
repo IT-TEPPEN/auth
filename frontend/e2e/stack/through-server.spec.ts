@@ -35,8 +35,10 @@ test("an owner makes an app and its API on the screen, with the identifier the s
   await page.goto("/apps?action=create");
   const appForm = page.getByRole("form", { name: "アプリの作成" });
   await appForm.getByLabel("名前").fill(name);
+  await appForm.getByLabel("アプリの URL").fill("https://app.example.com/");
   await appForm.getByRole("button", { name: "作成する" }).click();
   await expect(page.getByRole("heading", { name })).toBeVisible();
+  await expect(page.getByRole("link", { name: "https://app.example.com" })).toBeVisible();
 
   await page
     .getByRole("navigation", { name: "アプリのメニュー" })

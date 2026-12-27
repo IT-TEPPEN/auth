@@ -76,8 +76,17 @@ const nameErrors = (body: Json, max: number): InputError[] => {
 };
 const descriptionErrors = (field: string, value: unknown): InputError[] =>
   [...String(value ?? "")].length > 200 ? [tooLong(field, 200)] : [];
+const urlErrors = (value: unknown): InputError[] => {
+  const url = String(value ?? "");
+  if (!url) return [];
+  if ([...url].length > 500) return [tooLong("url", 500)];
+  return /^https:\/\/[^/?#@\s]+(\/[^?#]*)?$/.test(url)
+    ? []
+    : [{ field: "url", code: "invalid_format", message: "https:// で始まる URL にしてください。ユーザー名・?・# は付けません。" }];
+};
+const appUrlOf = (value: unknown) => String(value ?? "").replace(/\/+$/, "");
 const appInputErrors = (body: Json): MockResponse | null =>
-  inputProblem([...nameErrors(body, 64), ...descriptionErrors("description", body.description)]);
+  inputProblem([...nameErrors(body, 64), ...descriptionErrors("description", body.description), ...urlErrors(body.url)]);
 const apiInputErrors = (body: Json): MockResponse | null => {
   const errors = [...nameErrors(body, 64), ...descriptionErrors("description", body.description)];
   const seen = new Set<string>();
@@ -670,7 +679,7 @@ export class MockApi {
       ["POST", /^\/api\/v3\/apps$/, auth(({ body }) => {
         const bad = appInputErrors({ name: "", ...body });
         if (bad) return bad;
-        const a = { id: `app-mock${++this.nextId}`, name: String(body.name), description: String(body.description ?? ""),
+        const a = { id: `app-mock${++this.nextId}`, name: String(body.name), description: String(body.description ?? ""), url: appUrlOf(body.url),
           owners: [Number(this.claims().id)], approval: null, version: 1, created_at: now(), updated_at: now() };
         fx.apps.items.push(a);
         return { ...ok(a, 201), headers: { Location: `/api/v3/apps/${a.id}` } };
@@ -681,6 +690,7 @@ export class MockApi {
           if (Number(body.version) !== draft.version) return problem(409, "UCA004", "アプリがほかの操作で先に変わりました。読み直してから変えてください。");
           draft.name = String(body.name ?? draft.name);
           draft.description = String(body.description ?? draft.description);
+          draft.url = appUrlOf(body.url ?? draft.url);
           return null;
         }))],
       ["POST", /^\/api\/v3\/apps\/([^/]+)\/owners$/, auth(({ params: [id], body }) =>
