@@ -22,6 +22,9 @@ type Guards struct {
 	RequireSignIn gin.HandlerFunc
 	// RequireAccessToken checks only the access token cookie.
 	RequireAccessToken gin.HandlerFunc
+	// ReadUsers and ReadOrganizations refuse an access token in the Authorization header that is not
+	// valid for it, and let a call without one through.
+	ReadUsers, ReadOrganizations gin.HandlerFunc
 }
 
 type Usecases struct {

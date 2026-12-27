@@ -110,10 +110,11 @@ func NewHandoffSession(id RefreshSessionID, now time.Time) (RefreshSession, erro
 // Token claims and verification errors (internal/claims)
 
 var (
-	ErrTokenMissing  = claims.ErrTokenMissing
-	ErrTokenInvalid  = claims.ErrTokenInvalid
-	ErrTokenExpired  = claims.ErrTokenExpired
-	ErrTokenAudience = claims.ErrTokenAudience
+	ErrTokenMissing     = claims.ErrTokenMissing
+	ErrTokenInvalid     = claims.ErrTokenInvalid
+	ErrTokenExpired     = claims.ErrTokenExpired
+	ErrTokenAudience    = claims.ErrTokenAudience
+	ErrNotStandardToken = claims.ErrNotStandardToken
 )
 
 func AccessClaims(s Subject, audience Audience) map[string]any {
