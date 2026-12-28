@@ -6,12 +6,10 @@ from fastapi import APIRouter
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from .app_key import AppKey
-from .app_keys import AppKeyRepository
-from .approval import Approval, get_approval
-from .env import AUTH_APP_ID, AUTH_ISSUER_URL
+from .approval import Approval
 from .exceptions import AuthenticationServerException, RefusedByAuthAppException
 from .key_status import KeyStatus
-from .key_store import KeyStore
+from .registered_app import registered_app
 
 _logger = logging.getLogger("fastauth")
 
@@ -30,24 +28,21 @@ _ENDED = {
 }
 
 
-def auth_setup_router(key_store: KeyStore) -> APIRouter:
+def auth_setup_router() -> APIRouter:
     """/auth-setup, which shows whether the app is approved, and /auth-setup/jwks.json, from which the
     auth app takes the key when an owner requests the approval.
 
     They need no sign-in: they give only what is public, and no visit changes a key that is
     requested or approved.
     """
-    if AUTH_APP_ID is None or AUTH_ISSUER_URL is None:
-        raise Exception("auth_setup_router には、環境変数 AUTH_ISSUER_URL と AUTH_APP_ID が必要です。")
-    app_id, issuer_url = AUTH_APP_ID, AUTH_ISSUER_URL
-    repository = AppKeyRepository(app_id, key_store)
+    app = registered_app()
     router = APIRouter(include_in_schema=False)
 
     @router.get("/auth-setup/jwks.json")
     def publish_next_key() -> Response:
-        repository.make_next()
+        app.keys.make_next()
         return JSONResponse(
-            {"keys": [repository.next().public_jwk()]},
+            {"keys": [app.keys.next().public_jwk()]},
             headers={"Cache-Control": "no-store"},
             media_type="application/jwk-set+json",
         )
@@ -55,15 +50,13 @@ def auth_setup_router(key_store: KeyStore) -> APIRouter:
     @router.get("/auth-setup")
     def show() -> Response:
         try:
-            approval = get_approval(repository.find(), app_id, issuer_url)
-            newly_approved = approval.newly_approved()
-            if newly_approved is not None:
-                repository.approve_next(newly_approved)
-            section = _section(app_id, issuer_url, approval)
-        except (AuthenticationServerException, RefusedByAuthAppException) as e:
+            approval = app.approval()
+            app.keep(approval)
+            section = _section(app.app_id, app.issuer_url, approval)
+        except AuthenticationServerException as e:
             section = _Section("gray", "確かめられません", _note(_explain(e)), reloads=True)
         return HTMLResponse(
-            _page(app_id, issuer_url, section),
+            _page(app.app_id, app.issuer_url, section),
             headers={
                 "Cache-Control": "no-store",
                 "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",

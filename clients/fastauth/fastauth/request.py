@@ -1,21 +1,20 @@
+from functools import lru_cache
+from typing import Any, Dict, List, Optional
+
 import requests
-from .model import User, Users, Organizations, OrganizationDetail
-from .env import AUTH_APP_HOST, AUTH_APP_PROTOCOL
+
+from .env import AUTH_APP_HOST, AUTH_APP_ID, AUTH_APP_PROTOCOL, AUTH_SYSTEM_USER_ID
 from .exceptions import AuthenticationServerException
-from typing import List, Optional
+from .model import OrganizationDetail, Organizations, User, Users
+from .registered_app import registered_app
+from .system_user_token import SystemUserToken
+
+__all__ = ["get_user", "get_users", "get_organization", "get_organizations"]
 
 
 def get_user(user_id: int) -> Optional[User]:
-    url = f"{AUTH_APP_PROTOCOL}://{AUTH_APP_HOST}/api/users/{user_id}"
-    res = requests.get(url)
-
-    if res.status_code >= 500:
-        raise AuthenticationServerException("Authentication server error")
-
-    if res.status_code != 200:
-        return None
-
-    return User.model_validate(res.json())
+    res = _get(f"/users/{user_id}")
+    return None if res.status_code == 404 else User.model_validate(_body(res))
 
 
 def get_users(
@@ -23,49 +22,53 @@ def get_users(
     email: Optional[str] = None,
     only_before_assign: bool = False,
 ) -> Users:
-    url = f"{AUTH_APP_PROTOCOL}://{AUTH_APP_HOST}/api/users"
-
-    query_params = []
-
+    params: Dict[str, Any] = {}
     if user_ids is not None:
-        for user_id in user_ids:
-            query_params.append(f"user_id={user_id}")
-
+        params["user_id"] = user_ids
     if email is not None:
-        query_params.append(f"email={email}")
-
+        params["email"] = email
     if only_before_assign:
-        query_params.append("only_before_assign=True")
-
-    if len(query_params) > 0:
-        url += "?" + "&".join(query_params)
-
-    res = requests.get(url)
-
-    if res.status_code >= 500:
-        raise AuthenticationServerException("Authentication server error")
-
-    return Users.model_validate(res.json())
+        params["only_before_assign"] = "True"
+    return Users.model_validate(_body(_get("/users", params)))
 
 
-def get_organization(id: int) -> Optional[dict]:
-    url = f"{AUTH_APP_PROTOCOL}://{AUTH_APP_HOST}/api/organizations/{id}"
-    res = requests.get(url)
+def get_organization(id: int) -> Optional[OrganizationDetail]:
+    res = _get(f"/organizations/{id}")
+    return None if res.status_code == 404 else OrganizationDetail.model_validate(_body(res))
 
-    if res.status_code >= 500:
-        raise AuthenticationServerException("Authentication server error")
 
+def get_organizations() -> Organizations:
+    return Organizations.model_validate(_body(_get("/organizations")))
+
+
+@lru_cache(maxsize=None)
+def _token() -> SystemUserToken:
+    if AUTH_SYSTEM_USER_ID is None:
+        raise Exception(
+            "認証アプリの API を呼ぶには、環境変数 AUTH_SYSTEM_USER_ID が必要です。認証アプリのアプリの画面で作ったシステムユーザーの ID を設定してください。"
+        )
+    return SystemUserToken(registered_app(), AUTH_SYSTEM_USER_ID)
+
+
+def _get(path: str, params: Optional[Dict[str, Any]] = None) -> requests.Response:
+    if AUTH_APP_ID is None:
+        return _send(path, params, {})
+    # Never without the token instead: that would hide a wrong setting.
+    token = _token().get()
+    res = _send(path, params, {"Authorization": f"Bearer {token}"})
+    if res.status_code != 401:
+        return res
+    _token().discard(token)
+    return _send(path, params, {"Authorization": f"Bearer {_token().get()}"})
+
+
+def _send(path: str, params: Optional[Dict[str, Any]], headers: Dict[str, str]) -> requests.Response:
+    return requests.get(
+        f"{AUTH_APP_PROTOCOL}://{AUTH_APP_HOST}/api{path}", params=params, headers=headers, timeout=30
+    )
+
+
+def _body(res: requests.Response) -> Any:
     if res.status_code != 200:
-        return None
-
-    return OrganizationDetail.model_validate(res.json())
-
-
-def get_organizations() -> dict:
-    url = f"{AUTH_APP_PROTOCOL}://{AUTH_APP_HOST}/api/organizations"
-    res = requests.get(url)
-
-    if res.status_code >= 500:
-        raise AuthenticationServerException("Authentication server error")
-
-    return Organizations.model_validate(res.json())
+        raise AuthenticationServerException(f"Authentication server error: {res.status_code} {res.text[:200]}")
+    return res.json()

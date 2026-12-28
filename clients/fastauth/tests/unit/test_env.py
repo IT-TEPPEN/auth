@@ -40,6 +40,9 @@ def test_auth_app_is_taken_from_jwks_endpoint(reload_env):
     assert env.AUTH_APP_HOST == "auth.example.com:8443"
 
 
+NOT_REGISTERED = dict.fromkeys(("AUTH_ISSUER_URL", "AUTH_APP_ID", "AUTH_KEY_STORE", "AUTH_SYSTEM_USER_ID"))
+
+
 def test_missing_jwks_endpoint_fails_on_import(reload_env):
     with pytest.raises(Exception, match="JWKS_ENDPOINT"):
         reload_env(JWKS_ENDPOINT=None)
@@ -47,7 +50,7 @@ def test_missing_jwks_endpoint_fails_on_import(reload_env):
 
 def test_an_app_that_only_verifies_tokens_needs_its_host(reload_env):
     with pytest.raises(Exception, match="HOST_RESOURCE_APP"):
-        reload_env(HOST_RESOURCE_APP=None, AUTH_ISSUER_URL=None, AUTH_APP_ID=None)
+        reload_env(HOST_RESOURCE_APP=None, **NOT_REGISTERED)
 
 
 def test_a_registered_app_without_a_host_accepts_no_token(reload_env, monkeypatch):
@@ -61,12 +64,17 @@ def test_a_registered_app_without_a_host_accepts_no_token(reload_env, monkeypatc
 
 
 def test_the_app_registration_is_optional(reload_env):
-    env = reload_env(AUTH_ISSUER_URL=None, AUTH_APP_ID=None)
+    env = reload_env(**NOT_REGISTERED)
 
     assert (env.AUTH_ISSUER_URL, env.AUTH_APP_ID) == (None, None)
 
 
-@pytest.mark.parametrize("missing", ["AUTH_ISSUER_URL", "AUTH_APP_ID"])
-def test_half_of_the_app_registration_fails_on_import(reload_env, missing):
+@pytest.mark.parametrize("missing", ["AUTH_ISSUER_URL", "AUTH_APP_ID", "AUTH_KEY_STORE"])
+def test_a_part_of_the_app_registration_fails_on_import(reload_env, missing):
     with pytest.raises(Exception, match=missing):
         reload_env(**{missing: None})
+
+
+def test_a_system_user_needs_the_app(reload_env):
+    with pytest.raises(Exception, match="AUTH_SYSTEM_USER_ID"):
+        reload_env(**{**NOT_REGISTERED, "AUTH_SYSTEM_USER_ID": "sysuser-a1b2c3d4"})
