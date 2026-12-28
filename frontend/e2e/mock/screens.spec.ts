@@ -183,6 +183,20 @@ test("a user opens their apps from the account menu and makes one with an API", 
   await expect(api.getByRole("table", { name: "スコープ" })).toContainText("expenses:read");
 });
 
+test("an owner issues a client_secret on the SSO tab, and sees it once", async ({ page }) => {
+  await page.goto("/apps/app-a1b2c3d4?mock-role=user");
+  await page.getByRole("navigation", { name: "アプリのメニュー" }).getByRole("link", { name: "SSO", exact: true }).click();
+  await expect(page.getByRole("region", { name: "SSO の設定" })).toContainText("https://wiki.example.com/oidc/callback");
+  const secrets = page.getByRole("region", { name: "client_secret" });
+  await secrets.getByRole("button", { name: "client_secret を発行する" }).click();
+  const form = secrets.getByRole("form", { name: "client_secret の発行" });
+  await form.getByLabel(/^名前/).fill("検証");
+  await form.getByRole("button", { name: "発行する" }).click();
+  await expect(secrets.getByRole("status", { name: "発行した client_secret" })).toContainText("auth_cs_");
+  await secrets.getByRole("button", { name: "閉じる" }).click();
+  await expect(secrets.getByText(/auth_cs_/)).toHaveCount(0);
+});
+
 test("an owner asks to use the auth app's API and approves a request for their own", async ({ page }) => {
   await page.goto("/apps/app-a1b2c3d4/grants?mock-role=user");
   const using = page.getByRole("region", { name: "使う API" });
