@@ -53,6 +53,10 @@ func (g AuthorizationGrant) Nonce() Nonce         { return g.nonce }
 func (g AuthorizationGrant) AuthTime() time.Time  { return g.authTime }
 func (g AuthorizationGrant) Method() SignInMethod { return g.method }
 
+// Offline: the person allowed the app to act while they are away (offline_access). Its refresh token
+// outlives the sign-in (ADR-027 §5, §6).
+func (g AuthorizationGrant) Offline() bool { return g.scopes.Contains(OfflineAccess) }
+
 // Refreshed is the grant as a refresh token carries it: without the nonce, which belongs to the
 // sign-in that asked for it (OIDC Core §12.2).
 func (g AuthorizationGrant) Refreshed() AuthorizationGrant {

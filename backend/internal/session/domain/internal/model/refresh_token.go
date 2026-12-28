@@ -15,6 +15,10 @@ var (
 	ErrRefreshTokenReused = errors.New("入れ替えたリフレッシュトークンが、もう一度使われました")
 )
 
+// OfflineRefreshTokenIdle: an offline refresh token unused this long is taken no more (ADR-027 §6).
+// Other refresh tokens last as long as their sign-in.
+const OfflineRefreshTokenIdle = 90 * 24 * time.Hour
+
 // RefreshTokenGrace: the token just replaced is still taken this long, so that requests refreshing at
 // nearly the same time are not stopped (ADR-027 §7).
 const RefreshTokenGrace = 30 * time.Second
@@ -76,14 +80,24 @@ func (t *RefreshToken) Previous() value.RefreshTokenHash      { return t.previou
 func (t *RefreshToken) RotatedAt() time.Time                  { return t.rotatedAt }
 func (t *RefreshToken) CreatedAt() time.Time                  { return t.createdAt }
 func (t *RefreshToken) StoppedAt() time.Time                  { return t.stoppedAt }
-func (t *RefreshToken) IsStopped() bool                       { return !t.stoppedAt.IsZero() }
+
+// LastUsedAt is when the token was last replaced, or issued.
+func (t *RefreshToken) LastUsedAt() time.Time {
+	if t.rotatedAt.IsZero() {
+		return t.createdAt
+	}
+	return t.rotatedAt
+}
+
+func (t *RefreshToken) IsStopped() bool { return !t.stoppedAt.IsZero() }
 
 // Rotate replaces presented, one of this grant's tokens, with next and returns the grant. The current
 // token is taken, and the one it replaced within RefreshTokenGrace. Any older token is
 // ErrRefreshTokenReused, and nothing changes: what stops then is the sign-in's (ADR-027 §5).
 func (t *RefreshToken) Rotate(client value.ClientID, presented, next value.RefreshTokenHash, now time.Time) (value.AuthorizationGrant, error) {
 	switch {
-	case t.IsStopped(), client != t.grant.Client(), next.IsZero():
+	case t.IsStopped(), client != t.grant.Client(), next.IsZero(),
+		t.grant.Offline() && !now.Before(t.LastUsedAt().Add(OfflineRefreshTokenIdle)):
 		return value.AuthorizationGrant{}, ErrRefreshTokenInvalid
 	case presented == t.current,
 		presented == t.previous && now.Before(t.rotatedAt.Add(RefreshTokenGrace)):

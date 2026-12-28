@@ -184,6 +184,10 @@ func NewScopeName(s string) (ScopeName, error) {
 // Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
 func RestoreScopeName(s string) ScopeName { return ScopeName{value: s} }
 
+// OfflineAccess asks for a refresh token that lasts while the person is away, by which the app
+// acts on their behalf (ADR-027 §6). It is no scope of an API.
+var OfflineAccess = ScopeName{value: "offline_access"}
+
 func (n ScopeName) String() string { return n.value }
 
 // Scope is a range of an API's operations that a token may carry.

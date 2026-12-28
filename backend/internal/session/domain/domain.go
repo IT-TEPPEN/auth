@@ -129,7 +129,8 @@ const (
 	AuthorizationRequestLifetime = model.AuthorizationRequestLifetime
 	AuthorizationCodeLifetime    = model.AuthorizationCodeLifetime
 
-	RefreshTokenGrace = model.RefreshTokenGrace
+	RefreshTokenGrace       = model.RefreshTokenGrace
+	OfflineRefreshTokenIdle = model.OfflineRefreshTokenIdle
 )
 
 var (

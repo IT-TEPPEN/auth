@@ -77,8 +77,8 @@ type AuthorizationRequest struct {
 }
 
 // NewAuthorizationRequest keeps the scopes the app may have and drops the others: a revoked grant
-// takes data away from the app without stopping its sign-ins. offline_access is dropped until the
-// consent screen asks for it (B3-3).
+// takes data away from the app without stopping its sign-ins. offline_access is kept only for an app
+// that may ask for it, which the client context puts in Delegated (ADR-027 §6).
 func NewAuthorizationRequest(id value.AuthorizationRequestID, values AuthorizationRequestValues, now time.Time) (*AuthorizationRequest, error) {
 	switch {
 	case id.IsZero():

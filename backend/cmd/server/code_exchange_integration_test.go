@@ -321,3 +321,96 @@ func TestAppsRefreshTheTokens(t *testing.T) {
 		t.Errorf("after signing out = %d %+v", status, answer)
 	}
 }
+
+// offline_access: only an approved app gets it, once the person allows it on the consent screen. Its
+// refresh token outlives the sign-in; the consent lasts a year (ADR-027 §6).
+func TestApprovedAppsActWhileThePersonIsAway(t *testing.T) {
+	t.Setenv("OIDC_ENABLED", "true")
+	ctx := context.Background()
+	pool := signingKeysDB(t)
+	newClient := startServer(t, pool, testLocalKey)
+	owner, ownerNumber := signedUp(newClient, "owner@example.com", "A001")
+	approved := approvedApp(t, newClient, owner, "経費")
+	unapproved := readJSON[appBody](t, owner.ok("POST", "/api/v3/apps", map[string]any{"name": "在庫"}, nil)).ID
+	for _, app := range []string{approved, unapproved} {
+		owner.ok("POST", "/api/v3/apps/"+app+"/sso", map[string]any{"client_type": "public", "redirect_uris": []string{expenseCallback}}, nil)
+	}
+	user := newClient()
+	user.ok("POST", "/api/auth/sign-in", map[string]any{"email": "owner@example.com", "password": "user-password"}, nil)
+	app := newClient()
+	offline := url.Values{"scope": {"openid offline_access"}}
+	consentFor := func(status int, to *url.URL) string {
+		t.Helper()
+		if status != http.StatusFound || to == nil || to.Path != "/consent" {
+			t.Fatalf("redirect = %d %v, want the consent screen", status, to)
+		}
+		return to.Query().Get("authorization_request")
+	}
+	trade := func(clientID, path string) tokenAnswer {
+		t.Helper()
+		status, to := browse(t, user, path)
+		if status != http.StatusFound || to.Query().Get("code") == "" {
+			t.Fatalf("authorize = %d %v", status, to)
+		}
+		status, _, answer := exchange(t, app, codeForm(to.Query().Get("code"), url.Values{"client_id": {clientID}}), "", "")
+		if status != http.StatusOK || answer.RefreshToken == "" {
+			t.Fatalf("exchange = %d %+v", status, answer)
+		}
+		return answer
+	}
+
+	// The approved app asks for it: the consent screen first, even though the app is approved.
+	request := consentFor(browse(t, user, authorizePath(approved, offline)))
+	user.ok("POST", "/api/v3/authorization-requests/"+request+"/allow", nil, nil)
+	first := trade(approved, "/oauth2/authorize/callback?id="+request)
+	if first.Scope != "offline_access openid" {
+		t.Errorf("scope = %q", first.Scope)
+	}
+	// Allowed once, the next sign-in needs no screen.
+	trade(approved, authorizePath(approved, offline))
+
+	// An app no administrator approved does not get it: it is dropped, as other scopes are.
+	request = consentFor(browse(t, user, authorizePath(unapproved, offline)))
+	user.ok("POST", "/api/v3/authorization-requests/"+request+"/allow", nil, nil)
+	if answer := trade(unapproved, "/oauth2/authorize/callback?id="+request); answer.Scope != "openid" {
+		t.Errorf("unapproved scope = %q", answer.Scope)
+	}
+
+	// Signing out stops the others, not the offline one; nor does refreshing it keep the sign-in going.
+	var signIn string
+	var lastUsed time.Time
+	if err := pool.QueryRow(ctx, `SELECT s.id, s.last_used_at FROM sign_ins s JOIN refresh_tokens t ON t.sign_in_id = s.id
+		WHERE t.offline LIMIT 1`).Scan(&signIn, &lastUsed); err != nil {
+		t.Fatal(err)
+	}
+	user.ok("DELETE", "/api/auth/sign-in", nil, nil)
+	status, _, second := exchange(t, app, refreshForm(first.RefreshToken, approved, nil), "", "")
+	if status != http.StatusOK || second.Scope != "offline_access openid" {
+		t.Fatalf("offline refresh after signing out = %d %+v", status, second)
+	}
+	var usedNow time.Time
+	if err := pool.QueryRow(ctx, `SELECT last_used_at FROM sign_ins WHERE id = $1`, signIn).Scan(&usedNow); err != nil || !usedNow.Equal(lastUsed) {
+		t.Errorf("the sign-in was used: %v -> %v, %v", lastUsed, usedNow, err)
+	}
+
+	// A year after the consent screen, it stops, and the next sign-in shows the screen again.
+	if _, err := pool.Exec(ctx, `UPDATE consents SET offline_access_given_at = offline_access_given_at - interval '366 days'
+		WHERE app_id = $1 AND user_id = $2`, approved, ownerNumber); err != nil {
+		t.Fatal(err)
+	}
+	if status, _, answer := exchange(t, app, refreshForm(second.RefreshToken, approved, nil), "", ""); status != http.StatusBadRequest || answer.Error != "invalid_grant" {
+		t.Errorf("a year later = %d %+v", status, answer)
+	}
+	user.ok("POST", "/api/auth/sign-in", map[string]any{"email": "owner@example.com", "password": "user-password"}, nil)
+	request = consentFor(browse(t, user, authorizePath(approved, offline)))
+	user.ok("POST", "/api/v3/authorization-requests/"+request+"/allow", nil, nil)
+	renewed := trade(approved, "/oauth2/authorize/callback?id="+request)
+
+	// Unused for 90 days, it stops too.
+	if _, err := pool.Exec(ctx, `UPDATE refresh_tokens SET created_at = created_at - interval '91 days' WHERE offline AND rotated_at IS NULL`); err != nil {
+		t.Fatal(err)
+	}
+	if status, _, answer := exchange(t, app, refreshForm(renewed.RefreshToken, approved, nil), "", ""); status != http.StatusBadRequest || answer.Error != "invalid_grant" {
+		t.Errorf("unused for 90 days = %d %+v", status, answer)
+	}
+}

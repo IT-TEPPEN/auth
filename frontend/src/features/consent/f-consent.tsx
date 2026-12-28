@@ -13,10 +13,13 @@ const scopeLabels: Record<string, string> = {
   openid: "あなたがサインインしたこと（ユーザー ID）",
   profile: "氏名・社員番号・PHS 番号",
   email: "メールアドレス",
+  // ADR-027 §6: the app acts with the person's rights while they are away, for up to a year.
+  offline_access: "あなたがいないときも、あなたの権限で動くこと（最長 1 年）",
 };
 
 // /oauth2/authorize sends the browser here, with ?authorization_request=, when an app no
-// administrator approved asks for more than the person has allowed it (ADR-026 §5).
+// administrator approved asks for more than the person has allowed it (ADR-026 §5), or an approved
+// app asks for offline_access the person has not allowed this year (ADR-027 §6).
 export default function F_Consent() {
   const [params] = useSearchParams();
   const id = params.get("authorization_request") ?? "";

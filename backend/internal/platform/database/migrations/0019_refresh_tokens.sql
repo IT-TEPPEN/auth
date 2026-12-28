@@ -1,6 +1,7 @@
 -- rollback-to: 0009_standard_signing_keys
 -- ADR-027 §7: the refresh tokens of OIDC, one row per grant. Each use replaces the token; only
--- SHA-256 hex is kept. Rows go when their sign-in can no longer be used.
+-- SHA-256 hex is kept. Rows go when they can no longer be used: with their sign-in, or, for
+-- offline_access, 90 days after their last use (ADR-027 §6).
 CREATE TABLE refresh_tokens (
     id                       text PRIMARY KEY,
     sign_in_id               text        NOT NULL REFERENCES sign_ins (id) ON DELETE CASCADE,
@@ -9,6 +10,8 @@ CREATE TABLE refresh_tokens (
     -- The request whose code was traded for the first token; null once the request is deleted.
     authorization_request_id text UNIQUE REFERENCES authorization_requests (id) ON DELETE SET NULL,
     scopes                   text        NOT NULL,
+    -- offline_access: the token outlives the sign-in.
+    offline                  boolean     NOT NULL,
     auth_time                timestamptz NOT NULL,
     auth_method              text        NOT NULL,
     current_hash             text        NOT NULL,

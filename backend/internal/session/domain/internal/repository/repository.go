@@ -70,9 +70,12 @@ type RefreshTokenRepository interface {
 	StopAllOf(ctx context.Context, signIn value.SignInID, now time.Time) error
 	// StopIssuedFor stops the refresh token issued for the request's code.
 	StopIssuedFor(ctx context.Context, request value.AuthorizationRequestID, now time.Time) error
-	// DeleteOfSignInsBefore deletes the refresh tokens of the sign-ins made before t, and every token
-	// they had.
+	// DeleteOfSignInsBefore deletes the refresh tokens, but offline ones, of the sign-ins made before
+	// t, and every token they had.
 	DeleteOfSignInsBefore(ctx context.Context, t time.Time) (int64, error)
+	// DeleteOfflineUnusedSince deletes the offline refresh tokens last used before t, and every token
+	// they had.
+	DeleteOfflineUnusedSince(ctx context.Context, t time.Time) (int64, error)
 }
 
 // NewKeyPair makes a key pair for the ring being changed. The private half never leaves infra.

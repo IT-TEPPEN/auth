@@ -94,3 +94,27 @@ func grantFor(t *testing.T, client value.ClientID) value.AuthorizationGrant {
 	}
 	return g
 }
+
+func TestOfflineRefreshTokenEndsWhenUnused(t *testing.T) {
+	now := time.Now()
+	client, _ := value.NewClientID("app-1")
+	account, _ := value.NewAccountID(7)
+	signIn, _ := value.NewSignInID("s1")
+	scopes, _ := value.ParseScopeSet("openid offline_access")
+	grant, _ := value.NewAuthorizationGrant(value.AuthorizationGrantValues{
+		Client: client, Account: account, SignIn: signIn, Scopes: scopes, AuthTime: now, Method: value.PasswordSignIn,
+	})
+	id, _ := value.NewRefreshTokenID("rt-1")
+	request, _ := value.NewAuthorizationRequestID("r1")
+	token, err := NewRefreshToken(id, grant, request, refreshHash(t, "1"), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	used := now.Add(OfflineRefreshTokenIdle - time.Second)
+	if _, err := token.Rotate(client, refreshHash(t, "1"), refreshHash(t, "2"), used); err != nil {
+		t.Fatalf("used within 90 days: %v", err)
+	}
+	if _, err := token.Rotate(client, refreshHash(t, "2"), refreshHash(t, "3"), used.Add(OfflineRefreshTokenIdle)); !errors.Is(err, ErrRefreshTokenInvalid) {
+		t.Errorf("unused for 90 days: %v", err)
+	}
+}
