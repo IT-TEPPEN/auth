@@ -5,7 +5,6 @@ import (
 	"slices"
 
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
-	"github.com/IT-TEPPEN/auth/internal/systemuser/domain"
 )
 
 // DescribeSystemUsersUsecase: what the answers about system users name from the client context, for
@@ -19,11 +18,18 @@ type DescribeSystemUsersDeps struct {
 }
 
 type DescribeSystemUsersInput struct {
-	SystemUsers []*domain.SystemUser
+	SystemUsers []SystemUserInput
+}
+
+type SystemUserInput struct {
+	SystemUserID string
+	AppID        string
+	Scopes       []ScopeInput
 }
 
 type DescribeSystemUsersOutput struct {
-	Descriptions map[domain.ID]Description
+	// Descriptions are by the ID of the system user.
+	Descriptions map[string]Description
 }
 
 // Description is what a system user's answer takes from the client context.
@@ -46,40 +52,41 @@ func NewDescribeSystemUsersUsecase(deps DescribeSystemUsersDeps) *DescribeSystem
 
 func (u *DescribeSystemUsersUsecase) Run(ctx context.Context, input DescribeSystemUsersInput) (_ DescribeSystemUsersOutput, err error) {
 	defer derrors.Wrap(&err, "systemuser.DescribeSystemUsersUsecase.Run")
-	appNames := map[domain.AppID]string{}
-	assignable := map[domain.AppID][]domain.Scope{}
+	appNames := map[string]string{}
+	assignable := map[string][]APIScope{}
 	var apiNames map[string]string
-	descriptions := make(map[domain.ID]Description, len(input.SystemUsers))
+	descriptions := make(map[string]Description, len(input.SystemUsers))
 	for _, systemUser := range input.SystemUsers {
-		appID := systemUser.App()
+		appID := systemUser.AppID
 		if _, done := appNames[appID]; !done {
-			app, _, err := u.deps.AppPort.Find(ctx, appID.String())
+			app, _, err := u.deps.AppPort.Find(ctx, appID)
 			if err != nil {
 				return DescribeSystemUsersOutput{}, err
 			}
 			appNames[appID] = app.Name
 		}
-		scopes := systemUser.Scopes()
-		if _, read := assignable[appID]; len(scopes) > 0 && !read {
-			apiScopes, err := u.deps.APIPort.ScopesForSystemUsers(ctx, appID.String())
+		if _, read := assignable[appID]; len(systemUser.Scopes) > 0 && !read {
+			apiScopes, err := u.deps.APIPort.ScopesForSystemUsers(ctx, appID)
 			if err != nil {
 				return DescribeSystemUsersOutput{}, err
 			}
-			assignable[appID] = toScopes(apiScopes)
+			assignable[appID] = apiScopes
 		}
-		if len(scopes) > 0 && apiNames == nil {
+		if len(systemUser.Scopes) > 0 && apiNames == nil {
 			if apiNames, err = u.deps.APIPort.Names(ctx); err != nil {
 				return DescribeSystemUsersOutput{}, err
 			}
 		}
-		states := make([]ScopeState, len(scopes))
-		for i, scope := range scopes {
+		states := make([]ScopeState, len(systemUser.Scopes))
+		for i, scope := range systemUser.Scopes {
 			states[i] = ScopeState{
-				APIID: scope.API(), APIName: apiNames[scope.API()], Scope: scope.Name(),
-				InEffect: slices.Contains(assignable[appID], scope),
+				APIID: scope.APIID, APIName: apiNames[scope.APIID], Scope: scope.Scope,
+				InEffect: slices.ContainsFunc(assignable[appID], func(a APIScope) bool {
+					return a.APIID == scope.APIID && a.Scope == scope.Scope
+				}),
 			}
 		}
-		descriptions[systemUser.ID()] = Description{AppName: appNames[appID], Scopes: states}
+		descriptions[systemUser.SystemUserID] = Description{AppName: appNames[appID], Scopes: states}
 	}
 	return DescribeSystemUsersOutput{Descriptions: descriptions}, nil
 }

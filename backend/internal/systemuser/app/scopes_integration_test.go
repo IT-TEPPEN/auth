@@ -28,11 +28,15 @@ func scopeInputs(scopes ...app.APIScope) *[]app.ScopeInput {
 // described is the scopes of the system user as its answer gives them: "API name scope in effect".
 func described(t *testing.T, usecases *systemUserUsecases, systemUser *domain.SystemUser) string {
 	t.Helper()
-	output, err := usecases.DescribeSystemUsersUsecase.Run(context.Background(), app.DescribeSystemUsersInput{SystemUsers: []*domain.SystemUser{systemUser}})
+	input := app.SystemUserInput{SystemUserID: systemUser.ID().String(), AppID: systemUser.App().String()}
+	for _, scope := range systemUser.Scopes() {
+		input.Scopes = append(input.Scopes, app.ScopeInput{APIID: scope.API(), Scope: scope.Name()})
+	}
+	output, err := usecases.DescribeSystemUsersUsecase.Run(context.Background(), app.DescribeSystemUsersInput{SystemUsers: []app.SystemUserInput{input}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return fmt.Sprint(output.Descriptions[systemUser.ID()])
+	return fmt.Sprint(output.Descriptions[input.SystemUserID])
 }
 
 // A system user gets the scopes its app may use for system users (ADR-026 §8). One the app may no

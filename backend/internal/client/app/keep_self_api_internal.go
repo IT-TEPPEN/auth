@@ -27,25 +27,29 @@ func NewKeepSelfAPIInternalUsecase(deps KeepSelfAPIInternalDeps) *KeepSelfAPIInt
 }
 
 type KeepSelfAPIInternalInput struct {
-	API domain.APIID
+	APIID string
 }
 
 func (u *KeepSelfAPIInternalUsecase) Run(ctx context.Context, input KeepSelfAPIInternalInput) (err error) {
 	defer derrors.Wrap(&err, "client.KeepSelfAPIInternalUsecase.Run")
+	id, err := domain.NewAPIID(input.APIID)
+	if err != nil {
+		return err
+	}
 	now := u.deps.Now()
-	api, err := domain.NewSelfAPI(input.API, now)
+	api, err := domain.NewSelfAPI(id, now)
 	if err != nil {
 		return err
 	}
 	keep := func(_ context.Context, api *domain.API) error { return api.KeepSelf(now) }
-	err = u.deps.APIRepository.Update(ctx, input.API, keep)
+	err = u.deps.APIRepository.Update(ctx, id, keep)
 	if !errors.Is(err, domain.ErrAPINotFound) {
 		return err
 	}
 	err = u.deps.APIRepository.Create(ctx, api)
 	if errors.Is(err, domain.ErrDuplicateAPIID) {
 		// Another server registered it meanwhile.
-		return u.deps.APIRepository.Update(ctx, input.API, keep)
+		return u.deps.APIRepository.Update(ctx, id, keep)
 	}
 	return err
 }
