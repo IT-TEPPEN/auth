@@ -80,6 +80,11 @@ type (
 	TakeOutItemInput   = usecase.TakeOutItemInput
 	TakeOutItemOutput  = usecase.TakeOutItemOutput
 
+	TakeOutMatchingItemUsecase = usecase.TakeOutMatchingItemUsecase
+	TakeOutMatchingItemDeps    = usecase.TakeOutMatchingItemDeps
+	TakeOutMatchingItemInput   = usecase.TakeOutMatchingItemInput
+	TakeOutMatchingItemOutput  = usecase.TakeOutMatchingItemOutput
+
 	AlertExpiringItemsInternalUsecase = usecase.AlertExpiringItemsInternalUsecase
 	AlertExpiringItemsInternalDeps    = usecase.AlertExpiringItemsInternalDeps
 
@@ -120,6 +125,10 @@ func NewListItemsUsecase(deps ListItemsDeps) *ListItemsUsecase {
 
 func NewTakeOutItemUsecase(deps TakeOutItemDeps) *TakeOutItemUsecase {
 	return usecase.NewTakeOutItemUsecase(deps)
+}
+
+func NewTakeOutMatchingItemUsecase(deps TakeOutMatchingItemDeps) *TakeOutMatchingItemUsecase {
+	return usecase.NewTakeOutMatchingItemUsecase(deps)
 }
 
 func NewAlertExpiringItemsInternalUsecase(deps AlertExpiringItemsInternalDeps) *AlertExpiringItemsInternalUsecase {

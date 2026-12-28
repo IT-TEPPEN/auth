@@ -56,22 +56,30 @@ func (u *TakeOutItemUsecase) Run(ctx context.Context, in TakeOutItemInput) (_ Ta
 	if item == nil {
 		return TakeOutItemOutput{}, domain.ErrItemNotFound
 	}
-	group, err := u.groupOf(ctx, in.Actor)
+	group, err := groupOfSystemUser(ctx, u.deps.GroupPort, in.Actor)
 	if err != nil {
 		return TakeOutItemOutput{}, err
 	}
-	if group == nil || !item.UsableIn(*group, u.deps.Now()) {
+	return takeOut(ctx, u.deps.ItemRepository, u.deps.AuditLogPort, in.Actor, group, item, u.deps.Now())
+}
+
+// takeOut is the part of every take-out once the item is chosen: the checks, then the secret
+// after its record. group is nil for an actor that may use no group's items.
+func takeOut(ctx context.Context, items domain.ItemRepository, auditLog port.AuditLogPort, actor principal.Principal,
+	group *domain.GroupID, item *domain.Item, now time.Time) (TakeOutItemOutput, error) {
+	id := item.ID()
+	if group == nil || !item.UsableIn(*group, now) {
 		return TakeOutItemOutput{}, audit.Deny(ErrNotAllowedTakeOut, actionTakeOut, itemTarget(id))
 	}
 	if item.Status() != domain.StatusActive {
 		return TakeOutItemOutput{}, audit.Deny(ErrNotAllowedTakeOutSuspended, actionTakeOut, itemTarget(id))
 	}
-	secret, err := u.deps.ItemRepository.OpenSecret(ctx, id, item.Version())
+	secret, err := items.OpenSecret(ctx, id, item.Version())
 	if err != nil {
 		return TakeOutItemOutput{}, err
 	}
-	err = u.deps.AuditLogPort.Record(ctx, audit.Event{
-		Actor: in.Actor.Audit(), Action: actionTakeOut, Target: itemTarget(id), Result: audit.Success,
+	err = auditLog.Record(ctx, audit.Event{
+		Actor: actor.Audit(), Action: actionTakeOut, Target: itemTarget(id), Result: audit.Success,
 		Details: map[string]any{"version": item.Version(), "group_id": group.String()},
 	})
 	if err != nil {
@@ -81,11 +89,11 @@ func (u *TakeOutItemUsecase) Run(ctx context.Context, in TakeOutItemInput) (_ Ta
 }
 
 // groupOf is nil for an actor that is no system user, or one in no group.
-func (u *TakeOutItemUsecase) groupOf(ctx context.Context, actor principal.Principal) (*domain.GroupID, error) {
+func groupOfSystemUser(ctx context.Context, groups port.GroupPort, actor principal.Principal) (*domain.GroupID, error) {
 	if !actor.IsSystemUser() {
 		return nil, nil
 	}
-	id, found, err := u.deps.GroupPort.GroupOfSystemUser(ctx, actor.ID())
+	id, found, err := groups.GroupOfSystemUser(ctx, actor.ID())
 	if err != nil || !found {
 		return nil, err
 	}

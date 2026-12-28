@@ -1270,6 +1270,31 @@
         }
       }
     },
+    "/secrets/take-out": {
+      "x-switch": "SECRETS_ENABLED",
+      "post": {
+        "summary": "条件で選んで秘密を取り出す",
+        "description": "項目の ID の代わりに、種類と属性で項目を選んで取り出す（ADR-016 の 8）。取り出す側が項目の ID を設定に持たずに済む。選ぶ相手は、自分のグループの項目と、自分のグループに共有された項目（共有の期限の過ぎていないもの）。送った属性がすべて同じ値の項目が合う（送らない属性は見ない。値は項目の種類が保つ形で比べる）。停止中の項目は、動いている項目が合わないときだけ選ぶ（古い項目を止めて新しい項目に移れるように）。受け付けるトークン、答え、監査ログは POST /secrets/{id}/take-out と同じ。合う項目がなければ 404（USE017）、2 つ以上あれば 409（USE018。どの項目が合ったかは返さない）。この 2 つは監査ログに残さない。合うのが停止中の項目だけなら 403（USE016）。kind がない、種類や属性が正しくなければ 400。",
+        "operationId": "takeOutMatchingSecret",
+        "tags": ["secrets"],
+        "security": [{"systemUserToken": []}],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SecretTakeOutCondition"}}}
+        },
+        "responses": {
+          "200": {
+            "description": "選んだ項目の、今の版の秘密",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SecretTakenOut"}}}
+          },
+          "400": {"$ref": "#/components/responses/Problem"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
     "/secrets/{id}/take-out": {
       "x-switch": "SECRETS_ENABLED",
       "post": {
@@ -1957,6 +1982,14 @@
           "group_id": {"type": "string", "description": "共有されたグループ"},
           "expires_at": {"type": ["string", "null"], "format": "date-time", "description": "共有が使えなくなる日時。なければ null。過ぎても、管理者が外すまで残る"},
           "created_at": {"type": "string", "format": "date-time"}
+        }
+      },
+      "SecretTakeOutCondition": {
+        "type": "object",
+        "required": ["kind"],
+        "properties": {
+          "kind": {"$ref": "#/components/schemas/SecretKind"},
+          "attributes": {"type": "object", "additionalProperties": {"type": "string", "minLength": 1}, "description": "合わせる属性。送った属性がすべて同じ値の項目が合う。送らなければ種類だけで選ぶ"}
         }
       },
       "SecretTakenOut": {
