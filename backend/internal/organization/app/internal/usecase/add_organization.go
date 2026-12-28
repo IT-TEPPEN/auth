@@ -57,7 +57,7 @@ func (u *AddOrganizationUsecase) Run(ctx context.Context, input AddOrganizationI
 		return AddOrganizationOutput{}, err
 	}
 	var added *domain.Organization
-	err = u.deps.OrganizationRepository.Update(ctx, func(hierarchy *domain.Hierarchy) error {
+	err = u.deps.OrganizationRepository.Update(ctx, func(_ context.Context, hierarchy *domain.Hierarchy) error {
 		organization, err := hierarchy.Add(id, name, parentID, by)
 		added = organization
 		return err

@@ -56,7 +56,7 @@ func (r *PostgresSiteRepository) Create(ctx context.Context, site *domain.Site) 
 	})
 }
 
-func (r *PostgresSiteRepository) Delete(ctx context.Context, id domain.ID, change func(*domain.Site) error) (err error) {
+func (r *PostgresSiteRepository) Delete(ctx context.Context, id domain.ID, change func(context.Context, *domain.Site) error) (err error) {
 	defer derrors.Wrap(&err, "site.PostgresSiteRepository.Delete")
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
 		site, err := r.first(r.query(ctx, `SELECT id, url FROM sites WHERE id = $1 FOR UPDATE`, id.Int64()))
@@ -66,7 +66,7 @@ func (r *PostgresSiteRepository) Delete(ctx context.Context, id domain.ID, chang
 		if site == nil {
 			return domain.ErrNotFound
 		}
-		if err := change(site); err != nil {
+		if err := change(ctx, site); err != nil {
 			return err
 		}
 		if _, err := r.db.Q(ctx).Exec(ctx, `DELETE FROM sites WHERE id = $1`, id.Int64()); err != nil {

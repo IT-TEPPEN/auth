@@ -85,7 +85,7 @@ func (r *PostgresItemRepository) Create(ctx context.Context, item *domain.Item) 
 
 // Update compares updated_at, so that KMS is never called while the row is locked: the secret is
 // sealed before the transaction, and the change is refused if the row moved meanwhile.
-func (r *PostgresItemRepository) Update(ctx context.Context, id domain.ItemID, change func(*domain.Item) error) (err error) {
+func (r *PostgresItemRepository) Update(ctx context.Context, id domain.ItemID, change func(context.Context, *domain.Item) error) (err error) {
 	defer derrors.Wrap(&err, "vault.PostgresItemRepository.Update")
 	item, err := r.Find(ctx, id)
 	if err != nil {
@@ -95,7 +95,7 @@ func (r *PostgresItemRepository) Update(ctx context.Context, id domain.ItemID, c
 		return domain.ErrItemNotFound
 	}
 	read := item.UpdatedAt()
-	if err := change(item); err != nil {
+	if err := change(ctx, item); err != nil {
 		return err
 	}
 	if len(item.Events()) == 0 {

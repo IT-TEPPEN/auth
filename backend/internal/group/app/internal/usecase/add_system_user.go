@@ -49,7 +49,7 @@ func (u *AddSystemUserUsecase) Run(ctx context.Context, in AddSystemUserInput) (
 	}
 	details := map[string]any{"system_user_id": in.SystemUserID}
 	var changed *domain.Group
-	err = u.deps.GroupRepository.Update(ctx, id, func(group *domain.Group) error {
+	err = u.deps.GroupRepository.Update(ctx, id, func(ctx context.Context, group *domain.Group) error {
 		if !canManage(in.Actor, group) {
 			return audit.DenyWith(ErrNotAllowedChangeGroup, actionAddSystemUser, groupTarget(id), details)
 		}

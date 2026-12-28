@@ -55,7 +55,7 @@ func addMissingKeys(ctx context.Context, keys domain.SigningKeyRepository, purpo
 	if err != nil || !ring.NeedsKey(now) {
 		return ring, err
 	}
-	err = keys.Update(ctx, purpose, now, func(latest *domain.KeyRing, newKeyPair domain.NewKeyPair) error {
+	err = keys.Update(ctx, purpose, now, func(_ context.Context, latest *domain.KeyRing, newKeyPair domain.NewKeyPair) error {
 		// Another server may have added the keys in the meantime. At most two keys are missing: one
 		// that signs and one that waits.
 		for i := 0; i < 2 && latest.NeedsKey(now); i++ {

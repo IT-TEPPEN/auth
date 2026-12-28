@@ -80,7 +80,7 @@ func (r *PostgresSigningKeyRepository) LoadKeyRing(ctx context.Context, purpose 
 }
 
 func (r *PostgresSigningKeyRepository) Update(ctx context.Context, purpose domain.KeyPurpose, now time.Time,
-	change func(*domain.KeyRing, domain.NewKeyPair) error) (err error) {
+	change func(context.Context, *domain.KeyRing, domain.NewKeyPair) error) (err error) {
 	defer derrors.Wrap(&err, "session.PostgresSigningKeyRepository.Update")
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
 		if err := r.db.Lock(ctx, "signing-keys:"+purpose.String()); err != nil {
@@ -91,7 +91,7 @@ func (r *PostgresSigningKeyRepository) Update(ctx context.Context, purpose domai
 			return err
 		}
 		newKeyPair := func() (domain.KeyID, domain.SigningPublicKey, error) { return r.generate(ctx, purpose) }
-		if err := change(&ring, newKeyPair); err != nil {
+		if err := change(ctx, &ring, newKeyPair); err != nil {
 			return err
 		}
 		if err := r.save(ctx, ring); err != nil {

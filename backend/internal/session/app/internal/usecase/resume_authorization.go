@@ -35,7 +35,7 @@ func (u *ResumeAuthorizationUsecase) Run(ctx context.Context, in ResumeAuthoriza
 		return Authorization{}, err
 	}
 	var next Authorization
-	err = u.deps.AuthorizationRequestRepository.Update(ctx, id, func(r *domain.AuthorizationRequest) error {
+	err = u.deps.AuthorizationRequestRepository.Update(ctx, id, func(ctx context.Context, r *domain.AuthorizationRequest) error {
 		now := u.now()
 		if r.IsRefused(now) {
 			next = Authorization{Refused: true, RedirectURI: r.RedirectURI().String(), State: r.State().String()}

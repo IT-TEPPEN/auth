@@ -56,7 +56,7 @@ func (u *RemoveManagerFromAllSystemUsersUsecase) Run(ctx context.Context, input 
 	systemUserIDs := []string{}
 	for _, listed := range managed {
 		target := systemUserTarget(listed.ID().String())
-		if err := u.deps.SystemUserRepository.Update(ctx, listed.ID(), func(systemUser *domain.SystemUser) error {
+		if err := u.deps.SystemUserRepository.Update(ctx, listed.ID(), func(_ context.Context, systemUser *domain.SystemUser) error {
 			if systemUser.IsDeleted() {
 				return ErrNotFound
 			}

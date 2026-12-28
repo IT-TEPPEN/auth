@@ -51,7 +51,7 @@ func (u *AddOwnerUsecase) Run(ctx context.Context, in AddOwnerInput) (_ AddOwner
 		return AddOwnerOutput{}, err
 	}
 	var changed *domain.App
-	err = u.deps.AppRepository.Update(ctx, id, func(app *domain.App) error {
+	err = u.deps.AppRepository.Update(ctx, id, func(ctx context.Context, app *domain.App) error {
 		if !isOwnerOrAdmin(in.Actor, app) {
 			return audit.DenyWith(ErrNotAllowedChangeApp, actionAddOwner, appTarget(id), map[string]any{"account_id": in.AccountID})
 		}

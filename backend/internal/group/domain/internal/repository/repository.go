@@ -24,5 +24,5 @@ type GroupRepository interface {
 	// Update saves what change did (deleting the group if change deleted it), or nothing if change
 	// returns an error (Update returns it). It returns model.ErrGroupNotFound without calling change
 	// if the group does not exist. Updates of one group run one after another.
-	Update(ctx context.Context, id value.GroupID, change func(*model.Group) error) error
+	Update(ctx context.Context, id value.GroupID, change func(context.Context, *model.Group) error) error
 }

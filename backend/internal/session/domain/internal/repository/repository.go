@@ -16,10 +16,10 @@ type RefreshSessionRepository interface {
 	// Exists reports whether the session exists and has not expired.
 	Exists(ctx context.Context, id value.RefreshSessionID) (bool, error)
 	// Delete returns model.ErrRefreshSessionNotFound without calling change if there is no such session.
-	Delete(ctx context.Context, id value.RefreshSessionID, change func(*model.RefreshSession) error) error
+	Delete(ctx context.Context, id value.RefreshSessionID, change func(context.Context, *model.RefreshSession) error) error
 	// DeleteByKey deletes the account's sessions with the key, whatever their audience, calling
 	// change for each of them.
-	DeleteByKey(ctx context.Context, account value.AccountID, key value.SessionKey, change func(*model.RefreshSession) error) error
+	DeleteByKey(ctx context.Context, account value.AccountID, key value.SessionKey, change func(context.Context, *model.RefreshSession) error) error
 	// DeleteAll deletes every session of the account, whatever its audience, and returns how many it deleted.
 	DeleteAll(ctx context.Context, account value.AccountID) (int64, error)
 }
@@ -31,7 +31,7 @@ type SignInRepository interface {
 	// UpdateByKey calls change with the sign-in of the key, letting no other request change it in
 	// between, and stores it. No sign-in with the key is model.ErrSignInNotFound, without calling
 	// change. If change fails, nothing is stored.
-	UpdateByKey(ctx context.Context, key value.SignInKeyHash, change func(*model.SignIn) error) error
+	UpdateByKey(ctx context.Context, key value.SignInKeyHash, change func(context.Context, *model.SignIn) error) error
 	// Find returns nil if there is no such sign-in.
 	Find(ctx context.Context, id value.SignInID) (*model.SignIn, error)
 	// EndAll ends every sign-in of the account and returns how many it ended.
@@ -47,10 +47,10 @@ type AuthorizationRequestRepository interface {
 	// Update calls change with the request, letting no other request change it in between, and
 	// stores it. No such request is model.ErrAuthorizationRequestNotFound, without calling change.
 	// If change fails, nothing is stored.
-	Update(ctx context.Context, id value.AuthorizationRequestID, change func(*model.AuthorizationRequest) error) error
+	Update(ctx context.Context, id value.AuthorizationRequestID, change func(context.Context, *model.AuthorizationRequest) error) error
 	// UpdateByCode is Update for the request that issued the code. No such code is
 	// model.ErrAuthorizationCodeInvalid, without calling change.
-	UpdateByCode(ctx context.Context, code value.AuthorizationCodeHash, change func(*model.AuthorizationRequest) error) error
+	UpdateByCode(ctx context.Context, code value.AuthorizationCodeHash, change func(context.Context, *model.AuthorizationRequest) error) error
 	// DeleteExpiredBefore deletes the requests that expired before t and returns how many it deleted.
 	DeleteExpiredBefore(ctx context.Context, t time.Time) (int64, error)
 }
@@ -67,5 +67,5 @@ type SigningKeyRepository interface {
 	// between, and stores the ring and its events (in the audit log). A key pair made with
 	// newKeyPair must be added to the ring. Then it discards the private halves that the keys no
 	// longer need at now. If change fails, nothing is stored.
-	Update(ctx context.Context, purpose value.KeyPurpose, now time.Time, change func(ring *model.KeyRing, newKeyPair NewKeyPair) error) error
+	Update(ctx context.Context, purpose value.KeyPurpose, now time.Time, change func(ctx context.Context, ring *model.KeyRing, newKeyPair NewKeyPair) error) error
 }

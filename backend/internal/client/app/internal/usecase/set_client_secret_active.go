@@ -62,7 +62,7 @@ func (u *SetClientSecretActiveUsecase) Run(ctx context.Context, in SetClientSecr
 		return SetClientSecretActiveOutput{}, err
 	}
 	var changed *domain.ClientSecret
-	err = u.deps.SSOSettingsRepository.Update(ctx, appID, func(settings *domain.SSOSettings) error {
+	err = u.deps.SSOSettingsRepository.Update(ctx, appID, func(_ context.Context, settings *domain.SSOSettings) error {
 		changed, err = settings.SetClientSecretActive(by, id, in.Active)
 		return err
 	})

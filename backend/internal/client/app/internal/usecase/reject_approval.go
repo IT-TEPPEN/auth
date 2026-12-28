@@ -55,7 +55,7 @@ func (u *RejectApprovalUsecase) Run(ctx context.Context, in RejectApprovalInput)
 		return RejectApprovalOutput{}, err
 	}
 	var rejected *domain.App
-	err = u.deps.AppRepository.Update(ctx, appID, func(app *domain.App) error {
+	err = u.deps.AppRepository.Update(ctx, appID, func(_ context.Context, app *domain.App) error {
 		rejected = app
 		return app.RejectApproval(requestID, by, u.deps.Now())
 	})

@@ -56,7 +56,7 @@ func (r *PostgresOrganizationRepository) Load(ctx context.Context) (_ *domain.Hi
 	return domain.RestoreHierarchy(saved), nil
 }
 
-func (r *PostgresOrganizationRepository) Update(ctx context.Context, change func(*domain.Hierarchy) error) (err error) {
+func (r *PostgresOrganizationRepository) Update(ctx context.Context, change func(context.Context, *domain.Hierarchy) error) (err error) {
 	defer derrors.Wrap(&err, "organization.PostgresOrganizationRepository.Update")
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
 		if err := r.db.Lock(ctx, hierarchyLock); err != nil {
@@ -66,7 +66,7 @@ func (r *PostgresOrganizationRepository) Update(ctx context.Context, change func
 		if err != nil {
 			return err
 		}
-		if err := change(hierarchy); err != nil {
+		if err := change(ctx, hierarchy); err != nil {
 			return err
 		}
 		for _, event := range hierarchy.Events() {

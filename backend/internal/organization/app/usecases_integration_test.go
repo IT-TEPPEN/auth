@@ -258,7 +258,7 @@ func TestDatabaseRejectsDuplicateSiblings(t *testing.T) {
 	id, _ := repository.NextID(ctx)
 	other, _ := repository.NextID(ctx)
 
-	err := repository.Update(ctx, func(hierarchy *domain.Hierarchy) error {
+	err := repository.Update(ctx, func(ctx context.Context, hierarchy *domain.Hierarchy) error {
 		if _, err := hierarchy.Add(id, name, nil, by); err != nil {
 			return err
 		}

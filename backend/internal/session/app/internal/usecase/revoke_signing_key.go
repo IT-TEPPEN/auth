@@ -57,7 +57,7 @@ func (u *RevokeSigningKeyUsecase) Run(ctx context.Context, in RevokeSigningKeyIn
 	}
 	now := u.deps.Now()
 	err = u.deps.SigningKeyRepository.Update(ctx, domain.StandardAccessTokenKeys, now,
-		func(ring *domain.KeyRing, _ domain.NewKeyPair) error {
+		func(_ context.Context, ring *domain.KeyRing, _ domain.NewKeyPair) error {
 			_, err := ring.Revoke(by, id, now)
 			return err
 		})

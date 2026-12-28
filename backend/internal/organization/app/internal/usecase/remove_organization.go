@@ -39,7 +39,7 @@ func (u *RemoveOrganizationUsecase) Run(ctx context.Context, input RemoveOrganiz
 	if err != nil {
 		return err
 	}
-	return u.deps.OrganizationRepository.Update(ctx, func(hierarchy *domain.Hierarchy) error {
+	return u.deps.OrganizationRepository.Update(ctx, func(_ context.Context, hierarchy *domain.Hierarchy) error {
 		return hierarchy.Remove(id, by)
 	})
 }

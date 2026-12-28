@@ -24,7 +24,7 @@ func (r keyRings) LoadKeyRing(context.Context, domain.KeyPurpose) (domain.KeyRin
 	return domain.KeyRing{}, r.err
 }
 
-func (keyRings) Update(context.Context, domain.KeyPurpose, time.Time, func(*domain.KeyRing, domain.NewKeyPair) error) error {
+func (keyRings) Update(context.Context, domain.KeyPurpose, time.Time, func(context.Context, *domain.KeyRing, domain.NewKeyPair) error) error {
 	return errors.New("not used")
 }
 

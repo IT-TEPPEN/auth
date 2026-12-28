@@ -52,14 +52,14 @@ func (r *PostgresRefreshSessionRepository) Exists(ctx context.Context, id domain
 }
 
 func (r *PostgresRefreshSessionRepository) Delete(ctx context.Context, id domain.RefreshSessionID,
-	change func(*domain.RefreshSession) error) (err error) {
+	change func(context.Context, *domain.RefreshSession) error) (err error) {
 	defer derrors.Wrap(&err, "session.PostgresRefreshSessionRepository.Delete")
 	audience := id.Audience()
 	return r.delete(ctx, id.AccountID(), id.Key(), &audience, change)
 }
 
 func (r *PostgresRefreshSessionRepository) DeleteByKey(ctx context.Context, account domain.AccountID, key domain.SessionKey,
-	change func(*domain.RefreshSession) error) (err error) {
+	change func(context.Context, *domain.RefreshSession) error) (err error) {
 	defer derrors.Wrap(&err, "session.PostgresRefreshSessionRepository.DeleteByKey")
 	err = r.delete(ctx, account, key, nil, change)
 	if errors.Is(err, domain.ErrRefreshSessionNotFound) {
@@ -71,7 +71,7 @@ func (r *PostgresRefreshSessionRepository) DeleteByKey(ctx context.Context, acco
 // delete deletes the account's sessions with the key (and the audience, if not nil) and records the
 // events change makes on each of them. No session deleted is domain.ErrRefreshSessionNotFound.
 func (r *PostgresRefreshSessionRepository) delete(ctx context.Context, account domain.AccountID, key domain.SessionKey,
-	audience *domain.Audience, change func(*domain.RefreshSession) error) error {
+	audience *domain.Audience, change func(context.Context, *domain.RefreshSession) error) error {
 	sql := `DELETE FROM refresh_sessions WHERE user_id = $1 AND session_key = $2`
 	args := []any{account.Int64(), key.String()}
 	if audience != nil {
@@ -108,7 +108,7 @@ func (r *PostgresRefreshSessionRepository) delete(ctx context.Context, account d
 			return domain.ErrRefreshSessionNotFound
 		}
 		for _, session := range sessions {
-			if err := change(&session); err != nil {
+			if err := change(ctx, &session); err != nil {
 				return err
 			}
 			for _, event := range session.Events() {

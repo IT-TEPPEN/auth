@@ -89,7 +89,7 @@ func (r *PostgresGrantRepository) Create(ctx context.Context, grant *domain.Gran
 	})
 }
 
-func (r *PostgresGrantRepository) Update(ctx context.Context, id domain.GrantID, change func(*domain.Grant) error) (err error) {
+func (r *PostgresGrantRepository) Update(ctx context.Context, id domain.GrantID, change func(context.Context, *domain.Grant) error) (err error) {
 	defer derrors.Wrap(&err, "client.PostgresGrantRepository.Update")
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
 		grant, err := firstGrant(r.query(ctx, selectGrants+` WHERE id = $1 FOR UPDATE`, id.String()))
@@ -99,7 +99,7 @@ func (r *PostgresGrantRepository) Update(ctx context.Context, id domain.GrantID,
 		if grant == nil {
 			return domain.ErrGrantNotFound
 		}
-		if err := change(grant); err != nil {
+		if err := change(ctx, grant); err != nil {
 			return err
 		}
 		if len(grant.Events()) == 0 {
