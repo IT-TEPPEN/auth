@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/IT-TEPPEN/auth/internal/client/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/accountstatus"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 	"github.com/IT-TEPPEN/auth/internal/platform/secret"
@@ -98,6 +99,9 @@ func (r *PostgresAppRepository) Create(ctx context.Context, app *domain.App) (er
 func (r *PostgresAppRepository) Update(ctx context.Context, id domain.AppID, change func(context.Context, *domain.App) error) (err error) {
 	defer derrors.Wrap(&err, "client.PostgresAppRepository.Update")
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
+		if err := accountstatus.Hold(ctx, r.db); err != nil {
+			return err
+		}
 		app, err := firstApp(r.query(ctx, selectApps+` WHERE apps.id = $1 FOR UPDATE OF apps`, id.String()))
 		if err != nil {
 			return err

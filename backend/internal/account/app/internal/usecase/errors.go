@@ -36,10 +36,11 @@ var (
 	// ErrCantDeleteAdmin: the startup admin (APP_ADMIN_EMAIL) always stays, so that an admin remains.
 	ErrCantDeleteAdmin = errors.New("起動時の管理者は削除できません")
 	ErrUserDeleted     = errors.New("削除したユーザーは変更できません")
-	// ErrLeavesSystemUsersUnmanaged and ErrLeavesGroupsUnmanaged come as *LeavesUnmanagedError, which
-	// names them.
+	// ErrLeavesSystemUsersUnmanaged, ErrLeavesGroupsUnmanaged and ErrLeavesAppsUnowned come as
+	// *LeavesUnmanagedError, which names them.
 	ErrLeavesSystemUsersUnmanaged = errors.New("このユーザーだけが管理するシステムユーザーがあります")
 	ErrLeavesGroupsUnmanaged      = errors.New("このユーザーだけが管理するグループがあります")
+	ErrLeavesAppsUnowned          = errors.New("このユーザーだけが持ち主のアプリがあります")
 
 	ErrNoVerificationCode       = errors.New("検証用コードがありません")
 	ErrVerificationCodeMismatch = errors.New("検証用コードが違います")
@@ -48,12 +49,14 @@ var (
 )
 
 // LeavesUnmanagedError refuses to deactivate or delete the only active manager of system users
-// (ADR-013 6) or of groups (ADR-022 §3) unless forced. It names all of them at once, so that one
-// confirmation covers both. It is ErrLeavesSystemUsersUnmanaged if it names system users, else
-// ErrLeavesGroupsUnmanaged.
+// (ADR-013 6) or of groups (ADR-022 §3), or the only active owner of apps (ADR-026 §1), unless
+// forced. It names all of them at once, so that one confirmation covers them. It is
+// ErrLeavesSystemUsersUnmanaged if it names system users, else ErrLeavesGroupsUnmanaged if it names
+// groups, else ErrLeavesAppsUnowned.
 type LeavesUnmanagedError struct {
 	SystemUsers []port.SystemUserRef
 	Groups      []port.GroupRef
+	Apps        []port.AppRef
 }
 
 func (e *LeavesUnmanagedError) Error() string { return e.sentinel().Error() }
@@ -61,18 +64,21 @@ func (e *LeavesUnmanagedError) Error() string { return e.sentinel().Error() }
 func (e *LeavesUnmanagedError) Is(target error) bool { return target == e.sentinel() }
 
 func (e *LeavesUnmanagedError) sentinel() error {
-	if len(e.SystemUsers) > 0 {
+	switch {
+	case len(e.SystemUsers) > 0:
 		return ErrLeavesSystemUsersUnmanaged
+	case len(e.Groups) > 0:
+		return ErrLeavesGroupsUnmanaged
 	}
-	return ErrLeavesGroupsUnmanaged
+	return ErrLeavesAppsUnowned
 }
 
-// refuseUnmanaged is the one check of both: nil when nothing is left unmanaged or when forced.
-func refuseUnmanaged(systemUsers []port.SystemUserRef, groups []port.GroupRef, force bool) error {
-	if force || (len(systemUsers) == 0 && len(groups) == 0) {
+// refuseUnmanaged is the one check of them all: nil when nothing is left unmanaged or when forced.
+func refuseUnmanaged(systemUsers []port.SystemUserRef, groups []port.GroupRef, apps []port.AppRef, force bool) error {
+	if force || (len(systemUsers) == 0 && len(groups) == 0 && len(apps) == 0) {
 		return nil
 	}
-	return &LeavesUnmanagedError{SystemUsers: systemUsers, Groups: groups}
+	return &LeavesUnmanagedError{SystemUsers: systemUsers, Groups: groups, Apps: apps}
 }
 
 func groupIDs(groups []port.GroupRef) []string {

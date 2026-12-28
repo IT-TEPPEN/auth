@@ -16,9 +16,9 @@ import (
 // Deactivating also revokes every refresh session of the user, in the same transaction (ADR-023).
 // Access tokens already issued stay valid until they expire.
 //
-// Deactivating the only active manager of active system users or of groups is refused with
-// *LeavesUnmanagedError, unless Force: then those system users are deactivated too, and the groups
-// stay as they are, without an active manager (ADR-022 §3). Reactivating the user does not reactivate
+// Deactivating the only active manager of active system users or of groups, or the only active owner of
+// apps, is refused with *LeavesUnmanagedError, unless Force: then those system users are deactivated
+// too, and the groups and the apps stay as they are, without an active one (ADR-022 §3, ADR-026 §1). Reactivating the user does not reactivate
 // the system users; their managers do that after checking them.
 type SetUserActiveUsecase struct{ deps SetUserActiveDeps }
 
@@ -28,6 +28,7 @@ type SetUserActiveDeps struct {
 	SessionRevokerPort        port.SessionRevokerPort
 	ManagedSystemUsersPort    port.ManagedSystemUsersPort
 	ManagedGroupsPort         port.ManagedGroupsPort
+	ManagedAppsPort           port.ManagedAppsPort
 	// AdminEmail (APP_ADMIN_EMAIL) is the startup admin, who stays active.
 	AdminEmail string
 	// Now defaults to time.Now; tests replace it.
@@ -69,7 +70,7 @@ func (u *SetUserActiveUsecase) Run(ctx context.Context, input SetUserActiveInput
 		return SetUserActiveOutput{}, err
 	}
 	var account *domain.Account
-	err = u.deps.AccountRepository.Update(ctx, id, func(ctx context.Context, a *domain.Account) error {
+	err = u.deps.AccountRepository.UpdateStatus(ctx, id, func(ctx context.Context, a *domain.Account) error {
 		account = a
 		if err := checkChangeable(a); err != nil {
 			return err
@@ -110,8 +111,8 @@ func (u *SetUserActiveUsecase) Run(ctx context.Context, input SetUserActiveInput
 }
 
 // stopSolelyManaged deactivates the active system users that only the user manages, if allowed, and
-// returns their IDs. Inactive ones are already stopped and are left as they are. The groups that only
-// the user manages stay, without an active manager.
+// returns their IDs. Inactive ones are already stopped and are left as they are. The groups and the
+// apps that only the user manages stay, without an active manager.
 func (u *SetUserActiveUsecase) stopSolelyManaged(ctx context.Context, by, user domain.ID, force bool) ([]string, error) {
 	refs, err := u.deps.ManagedSystemUsersPort.SolelyManaged(ctx, user.Int64())
 	if err != nil {
@@ -127,7 +128,11 @@ func (u *SetUserActiveUsecase) stopSolelyManaged(ctx context.Context, by, user d
 	if err != nil {
 		return nil, err
 	}
-	if err := refuseUnmanaged(running, groups, force); err != nil {
+	apps, err := u.deps.ManagedAppsPort.SolelyOwned(ctx, user.Int64())
+	if err != nil {
+		return nil, err
+	}
+	if err := refuseUnmanaged(running, groups, apps, force); err != nil {
 		return nil, err
 	}
 	if len(groups) > 0 {

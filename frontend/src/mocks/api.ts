@@ -399,15 +399,18 @@ export class MockApi {
       }
       return null;
     };
-    // The refusal of deactivating or deleting the only active manager (ADR-013, ADR-022): one answer
-    // names both; groups only when there are some.
+    // The refusal of deactivating or deleting the only active manager (ADR-013, ADR-022) or owner
+    // (ADR-026): one answer names all; groups and apps only when there are some.
     const unmanaged = (systemUsers: SystemUser[], userId: number, query: URLSearchParams): MockResponse | null => {
       const groups = fx.groups.items.filter((g) => g.managers.includes(userId) && !g.managers.some((m) => m !== userId && isActive(m)));
-      if ((systemUsers.length === 0 && groups.length === 0) || query.get("force") === "1") return null;
+      const apps = fx.apps.items.filter((a) => a.owners.includes(userId) && !a.owners.some((o) => o !== userId && isActive(o)));
+      if ((systemUsers.length === 0 && groups.length === 0 && apps.length === 0) || query.get("force") === "1") return null;
       return { status: 409, body: {
-        detail: systemUsers.length > 0 ? "[UAU020] このユーザだけが管理するシステムユーザがあります。" : "[UAU024] このユーザだけが管理するグループがあります。",
+        detail: systemUsers.length > 0 ? "[UAU020] このユーザだけが管理するシステムユーザがあります。" 
+          : groups.length > 0 ? "[UAU024] このユーザだけが管理するグループがあります。" : "[UAU025] このユーザだけが持ち主のアプリがあります。",
         system_users: systemUsers.map((s) => ({ id: s.id, app_id: s.app.id, name: s.name })),
         ...(groups.length > 0 ? { groups: groups.map((g) => ({ id: g.id, name: g.name })) } : {}),
+        ...(apps.length > 0 ? { apps: apps.map((a) => ({ id: a.id, name: a.name })) } : {}),
       } };
     };
     // As the API: a live system user, then who may change it, then the change; a change answers with it.
@@ -512,8 +515,8 @@ export class MockApi {
         const u = fx.users.find((x) => String(x.id) === id);
         if (!u) return notFound("[UAU013] 指定されたユーザは存在しません。");
         if (flag === "0" && u.status === "active") {
-          // ADR-013, ADR-022: running system users and groups with no other active manager are named,
-          // or, with force=1, the system users are stopped and the groups stay.
+          // ADR-013, ADR-022: running system users, groups and apps with no one else active are named,
+          // or, with force=1, the system users are stopped and the rest stay.
           const alone = liveSystemUsers().filter((s) => s.is_active && managers(s).includes(u.id) &&
             !managers(s).some((m) => m !== u.id && isActive(m)));
           const refused = unmanaged(alone, u.id, query);
@@ -535,11 +538,12 @@ export class MockApi {
           !managers(s).some((m) => m !== u.id && isActive(m)));
         const refused = unmanaged(alone, u.id, query);
         if (refused) return refused;
-        // The user leaves every group, even as its last manager.
+        // The user leaves every group and app, even as its last manager or owner.
         for (const g of fx.groups.items) {
           g.members = g.members.filter((m) => m !== u.id);
           g.managers = g.managers.filter((m) => m !== u.id);
         }
+        for (const a of fx.apps.items) a.owners = a.owners.filter((o) => o !== u.id);
         for (const s of alone) Object.assign(s, { deleted_at: now(), is_active: false });
         for (const s of liveSystemUsers()) {
           if (managers(s).includes(u.id)) s.managers = managers(s).filter((m) => m !== u.id);

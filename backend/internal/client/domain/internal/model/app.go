@@ -154,6 +154,17 @@ func (a *App) RemoveOwner(by, account value.AccountID, now time.Time) error {
 	return nil
 }
 
+// RemoveDeletedAccount takes a deleted account off the owners, even the last one (ADR-026 §1): an
+// administrator gives such an app an owner again. It does nothing if the account is not an owner.
+func (a *App) RemoveDeletedAccount(by, account value.AccountID, now time.Time) {
+	if !a.IsOwner(account) {
+		return
+	}
+	a.owners = slices.DeleteFunc(a.owners, func(o value.AccountID) bool { return o == account })
+	a.updatedAt = now
+	a.events = append(a.events, OwnerRemoved{By: by, App: a.id, Account: account})
+}
+
 func (a *App) ID() value.AppID { return a.id }
 
 func (a *App) Name() value.AppName { return a.name }

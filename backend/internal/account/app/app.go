@@ -20,6 +20,8 @@ type (
 	SystemUserRef             = port.SystemUserRef
 	ManagedGroupsPort         = port.ManagedGroupsPort
 	GroupRef                  = port.GroupRef
+	ManagedAppsPort           = port.ManagedAppsPort
+	AppRef                    = port.AppRef
 )
 
 // Use cases
@@ -239,6 +241,7 @@ var (
 
 	ErrLeavesSystemUsersUnmanaged = usecase.ErrLeavesSystemUsersUnmanaged
 	ErrLeavesGroupsUnmanaged      = usecase.ErrLeavesGroupsUnmanaged
+	ErrLeavesAppsUnowned          = usecase.ErrLeavesAppsUnowned
 	ErrNotAllowedDelete           = usecase.ErrNotAllowedDelete
 	ErrCantDeleteSelf             = usecase.ErrCantDeleteSelf
 	ErrCantDeleteAdmin            = usecase.ErrCantDeleteAdmin

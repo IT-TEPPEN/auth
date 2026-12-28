@@ -31,12 +31,15 @@ const F_Users_DeleteButton = memo(function DeleteButton({ userId, name }: TProps
         if (!unmanaged) throw err;
         if (
           !confirm(
-            `${name}さんのほかに有効な管理者がいないものがあります。\n${unmanagedLines(unmanaged)}\n\n` +
+            `${name}さんのほかに、有効な管理者や持ち主がいないものがあります。\n${unmanagedLines(unmanaged)}\n\n` +
               (unmanaged.systemUsers.length > 0 ? "これらのシステムユーザーも削除します。元に戻せません。\n" : "") +
               (unmanaged.groups.length > 0
                 ? `${name}さんはグループから外れ、これらのグループには管理者がいなくなります。管理者権限を持つユーザーが、あとから管理者を入れられます。\n`
                 : "") +
-              `\n${name}さんを削除しますか。そうしたくない場合は、キャンセルして、先にほかの人を管理者に追加してください。`
+              (unmanaged.apps.length > 0
+                ? "これらのアプリは動いたまま、持ち主がいなくなります。管理者権限を持つユーザーが、あとから持ち主を入れられます。\n"
+                : "") +
+              `\n${name}さんを削除しますか。そうしたくない場合は、キャンセルして、先にほかの人を管理者や持ち主に追加してください。`
           )
         )
           return;
