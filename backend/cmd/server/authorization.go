@@ -41,12 +41,31 @@ func (c ssoClients) Find(ctx context.Context, id sessiondomain.ClientID) (*sessi
 	}
 	confidential := output.Client.Type == clientdomain.Confidential
 	return &sessionapp.SSOClient{
-		Name: output.Client.Name, Owners: output.Client.Owners, Approved: output.Client.Approved,
+		Name: output.Client.Name, Owners: output.Client.Owners, Approved: output.Client.Approved, Stopped: output.Client.Stopped,
 		Confidential: confidential, PKCEOptional: confidential && slices.Contains(c.pkceOptional, id.String()),
 		RedirectURIs:           output.Client.RedirectURIs,
 		PostLogoutRedirectURIs: output.Client.PostLogoutRedirectURIs,
 		DelegatedScopes:        output.Client.DelegatedScopes,
 	}, nil
+}
+
+// clientStatus implements session's ClientStatusPort with the client use case.
+type clientStatus struct {
+	findAppInternalUsecase *clientapp.FindAppInternalUsecase
+}
+
+func (s clientStatus) IsActive(ctx context.Context, id sessiondomain.ClientID) (bool, error) {
+	output, err := s.findAppInternalUsecase.Run(ctx, clientapp.FindAppInternalInput{AppID: id.String()})
+	return output.App != nil && !output.App.IsStopped(), err
+}
+
+// appTokens implements client's AppTokensPort with the session use case.
+type appTokens struct {
+	stopAppTokensInternalUsecase *sessionapp.StopAppTokensInternalUsecase
+}
+
+func (t appTokens) StopAll(ctx context.Context, app clientdomain.AppID) error {
+	return t.stopAppTokensInternalUsecase.Run(ctx, sessionapp.StopAppTokensInternalInput{ClientID: app.String()})
 }
 
 // consents implements session's ConsentPort with the client use cases.

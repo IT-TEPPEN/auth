@@ -26,6 +26,7 @@ import CompletedSignUpPage from "@/app/(unauthed)/completed-sign-up/page";
 import GetTokensPage from "@/app/(unauthed)/get-tokens/page";
 import PasswordResetPage from "@/app/(unauthed)/password-reset/page";
 import RegisterUserInfoPage from "@/app/(unauthed)/register-user-info/page";
+import StoppedAppPage from "@/app/(unauthed)/stopped-app/page";
 import SignInPage from "@/app/(unauthed)/sign-in/page";
 import SignUpPage from "@/app/(unauthed)/sign-up/page";
 import UpdatePasswordNoLoginPage from "@/app/(unauthed)/update-password-no-login/page";
@@ -95,6 +96,7 @@ export const routes: RouteObject[] = [
       { path: "password-reset", element: <PasswordResetPage /> },
       { path: "register-user-info", element: <RegisterUserInfoPage /> },
       { path: "sign-in", element: <SignInPage /> },
+      { path: "stopped-app", element: <StoppedAppPage /> },
       { path: "sign-up", element: <SignUpPage /> },
       { path: "update-password-no-login", element: <UpdatePasswordNoLoginPage /> },
       { path: "vaildate-password-reset-code", element: <ValidatePasswordResetCodePage /> },

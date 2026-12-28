@@ -395,6 +395,40 @@
         }
       }
     },
+    "/apps/{id}/stop": {
+      "post": {
+        "summary": "アプリを止める",
+        "description": "管理者権限を持つユーザーだけができる（ADR-026 の 4）。再開するまで、アプリに新しいトークンを出さない（システムユーザーのものも）。アプリのリフレッシュトークンをすべて止め、渡し済みのアクセストークンも、認証アプリ自身の API は断る。ほかのアプリの API は、アクセストークンの期限まで受け付けることがある。承認・同意・許可・client_secret は変えない。もう止まっていれば何も変えない。権限がなければ 403（UCA009）、知らないアプリは 404（UCA001）。監査ログに apps:stop を残す。",
+        "operationId": "stopApp",
+        "tags": ["apps"],
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "description": "アプリの ID", "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "204": {"description": "止めた"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/apps/{id}/resume": {
+      "post": {
+        "summary": "止めたアプリを再開する",
+        "description": "管理者権限を持つユーザーだけができる（ADR-026 の 4）。止める前のリフレッシュトークンは使えないままで、人はアプリにサインインし直す。止まっていなければ何も変えない。権限がなければ 403（UCA009）、知らないアプリは 404（UCA001）。監査ログに apps:resume を残す。",
+        "operationId": "resumeApp",
+        "tags": ["apps"],
+        "parameters": [
+          {"name": "id", "in": "path", "required": true, "description": "アプリの ID", "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "204": {"description": "再開した"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
     "/apps/{id}/approval": {
       "delete": {
         "summary": "アプリの承認を外す",
@@ -1610,11 +1644,12 @@
         "properties": {
           "app": {
             "type": "object",
-            "required": ["id", "name", "approved"],
+            "required": ["id", "name", "approved", "stopped"],
             "properties": {
               "id": {"type": "string", "description": "アプリの ID（client_id）"},
               "name": {"type": "string"},
-              "approved": {"type": "boolean", "description": "管理者が承認している"}
+              "approved": {"type": "boolean", "description": "管理者が承認している"},
+              "stopped": {"type": "boolean", "description": "管理者が止めている（ADR-026 の 4）。同意は残っているが、アプリは動けない"}
             }
           },
           "consented": {"type": "boolean", "description": "本人が同意画面で許した"},
@@ -1646,7 +1681,7 @@
       "App": {
         "type": "object",
         "description": "項目の決まりは ADR-026 の 1",
-        "required": ["id", "name", "description", "url", "owners", "approval", "approval_request", "version", "created_at", "updated_at"],
+        "required": ["id", "name", "description", "url", "owners", "approval", "approval_request", "stopped", "version", "created_at", "updated_at"],
         "properties": {
           "id": {"type": "string"},
           "name": {"type": "string", "description": "アプリどうしで重なってもよい"},
@@ -1655,6 +1690,15 @@
           "owners": {"type": "array", "description": "持ち主のアカウントの ID。小さい順。無効にしたユーザーも残る", "items": {"type": "integer"}},
           "approval": {"oneOf": [{"$ref": "#/components/schemas/AppApproval"}, {"type": "null"}], "description": "管理者の承認（ADR-026 の 8）。承認されていなければ null"},
           "approval_request": {"oneOf": [{"$ref": "#/components/schemas/ApprovalRequest"}, {"type": "null"}], "description": "最後の承認の申し込み。承認されたか、なければ null"},
+          "stopped": {
+            "type": ["object", "null"],
+            "description": "管理者がアプリを止めた記録（ADR-026 の 4）。止めていなければ null",
+            "required": ["stopped_by", "stopped_at"],
+            "properties": {
+              "stopped_by": {"type": "integer", "description": "止めた管理者のアカウントの ID"},
+              "stopped_at": {"type": "string", "format": "date-time"}
+            }
+          },
           "version": {"type": "integer", "description": "名前・説明・URL を変えるたびに 1 増える"},
           "created_at": {"type": "string", "format": "date-time"},
           "updated_at": {"type": "string", "format": "date-time"}

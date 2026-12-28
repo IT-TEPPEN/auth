@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { F_Apps_StoppedBadge } from "@/features/apps/badges";
 import { displayTime } from "@/features/app-approvals/display-time";
 import { describeApiError } from "@/features/common/api-error";
 import { shortScopeLabels } from "@/features/consent/scope-labels";
@@ -80,6 +81,7 @@ function AppRow({ app: a, onStop }: { app: TAuthorizedApp; onStop: () => void })
           ) : (
             <span className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-800">未承認</span>
           )}
+          {a.app.stopped && <F_Apps_StoppedBadge />}
         </div>
         <p className="mt-0.5 text-xs text-slate-500">
           {allowedBy(a)}が許可

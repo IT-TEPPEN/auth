@@ -11,9 +11,11 @@ import { useSWRSystemUsersOfApp } from "@/features/system-users/requests";
 import { UI_Card_Section } from "@/ui/card";
 import { UI_Tabs_Links } from "@/ui/tabs";
 import { TAppAbilities, useAppAbilities } from "./abilities";
+import { F_Apps_StoppedBadge } from "./badges";
 import F_Apps_Api from "./f-app-api";
 import F_Apps_EditForm from "./f-app-edit-form";
 import F_Apps_Overview from "./f-app-overview";
+import { F_Apps_StopButton, F_Apps_StoppedNotice } from "./f-app-stop";
 import F_Apps_Error from "./f-apps-error";
 import { useSWRApp } from "./requests";
 import { TApp } from "./types";
@@ -54,6 +56,7 @@ function Loaded(props: { app: TApp; tab: TAppTab; systemUserId: string | null })
               ) : (
                 <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">未承認</span>
               )}
+              {app.stopped && <F_Apps_StoppedBadge />}
             </div>
             <p className="mt-1 font-mono text-xs text-slate-500">{app.id}</p>
             {app.description && <p className="mt-2 text-sm text-slate-700">{app.description}</p>}
@@ -68,17 +71,22 @@ function Loaded(props: { app: TApp; tab: TAppTab; systemUserId: string | null })
               </a>
             )}
           </div>
-          {abilities.owns && (
-            <button
-              type="button"
-              className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100"
-              onClick={() => setEditing(true)}
-            >
-              名前・説明・URL を変える
-            </button>
-          )}
+          <div className="flex flex-wrap gap-2">
+            {abilities.owns && (
+              <button
+                type="button"
+                className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100"
+                onClick={() => setEditing(true)}
+              >
+                名前・説明・URL を変える
+              </button>
+            )}
+            {abilities.admin && !app.stopped && <F_Apps_StopButton app={app} />}
+          </div>
         </div>
       )}
+
+      <F_Apps_StoppedNotice app={app} abilities={abilities} />
 
       <UI_Tabs_Links
         label="アプリのメニュー"

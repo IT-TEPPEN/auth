@@ -54,6 +54,7 @@ var errorCodes = []httpx.ErrorCode{
 	{Err: domain.ErrPublicClientSecret, Status: http.StatusConflict, Code: "UCS007", Message: "public のアプリは client_secret を持てません。"},
 	{Err: domain.ErrTooManyClientSecrets, Status: http.StatusConflict, Code: "UCS008", Message: "期限の切れていない client_secret は 5 つまでです。使っていないものを消してください。"},
 
+	{Err: app.ErrNotAllowedStopApp, Status: http.StatusForbidden, Code: "UCA009", Message: "アプリを止めたり、再開したりする権限がありません。"},
 	{Err: domain.ErrApprovalRequestNotFound, Status: http.StatusNotFound, Code: "UAR001", Message: "その申し込みはありません。もう決まったか、新しい申し込みに変わりました。"},
 	{Err: app.ErrNotAllowedApproveApp, Status: http.StatusForbidden, Code: "UAR002", Message: "アプリを承認する権限がありません。"},
 	{Err: domain.ErrApprovalRequestRejected, Status: http.StatusConflict, Code: "UAR003", Message: "この申し込みは、もう断られています。"},

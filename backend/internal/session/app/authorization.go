@@ -87,6 +87,9 @@ func (a authorizer) currentSignIn(ctx context.Context, key string) (*domain.Sign
 
 // proceed takes an open request as far as the browser's sign-in allows; the caller stores r.
 func (a authorizer) proceed(ctx context.Context, r *domain.AuthorizationRequest, client *SSOClient, signIn *domain.SignIn) (Authorization, error) {
+	if client.Stopped {
+		return Authorization{}, ErrClientStopped
+	}
 	if !r.Accepts(signIn) {
 		if !r.Interactive() {
 			return Authorization{}, ErrLoginRequired

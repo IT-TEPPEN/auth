@@ -150,6 +150,13 @@ func (r *PostgresRefreshTokenRepository) StopAllForApp(ctx context.Context, clie
 	return tag.RowsAffected(), err
 }
 
+func (r *PostgresRefreshTokenRepository) StopAllOfClient(ctx context.Context, client domain.ClientID, now time.Time) (err error) {
+	defer derrors.Wrap(&err, "session.PostgresRefreshTokenRepository.StopAllOfClient")
+	_, err = r.db.Q(ctx).Exec(ctx, `UPDATE refresh_tokens SET stopped_at = $2 WHERE client_id = $1 AND stopped_at IS NULL`,
+		client.String(), now.Truncate(time.Microsecond))
+	return err
+}
+
 func (r *PostgresRefreshTokenRepository) StopAllOf(ctx context.Context, signIn domain.SignInID, now time.Time) (err error) {
 	defer derrors.Wrap(&err, "session.PostgresRefreshTokenRepository.StopAllOf")
 	_, err = r.db.Q(ctx).Exec(ctx, `UPDATE refresh_tokens SET stopped_at = $2 WHERE sign_in_id = $1 AND stopped_at IS NULL`,

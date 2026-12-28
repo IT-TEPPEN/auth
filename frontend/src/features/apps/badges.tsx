@@ -7,3 +7,7 @@ export function F_Apps_OwnerBadge() {
 export function F_Apps_ApiBadge() {
   return <span className={`${badge} bg-emerald-100 text-emerald-800`}>API</span>;
 }
+
+export function F_Apps_StoppedBadge() {
+  return <span className={`${badge} bg-red-100 text-red-800`}>停止中</span>;
+}

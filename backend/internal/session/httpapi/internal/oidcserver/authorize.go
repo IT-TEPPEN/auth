@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -25,6 +26,8 @@ const (
 	// CallbackPath?id=... once the password is accepted, or the person allowed or refused the app.
 	signInScreen  = "/sign-in"
 	consentScreen = "/consent"
+	// stoppedAppScreen tells the person that an administrator stopped the app (ADR-026 §4).
+	stoppedAppScreen = "/stopped-app"
 	// requestParam carries the authorization request's ID to the screen and back.
 	requestParam = "authorization_request"
 )
@@ -78,6 +81,10 @@ func (s *Server) Authorize(ctx context.Context, r *op.ClientRequest[oidc.AuthReq
 		CodeChallenge: data.CodeChallenge, CodeChallengeMethod: string(data.CodeChallengeMethod),
 		Prompt: data.Prompt, MaxAge: data.MaxAge, SignInKey: s.signInKey(r.Header),
 	})
+	// The person learns why here, not from an app that was stopped. prompt=none shows them nothing.
+	if errors.Is(err, app.ErrClientStopped) && !slices.Contains(data.Prompt, oidc.PromptNone) {
+		return op.NewRedirect(stoppedAppScreen), nil
+	}
 	if err != nil {
 		return nil, authorizeError(ctx, err)
 	}
@@ -94,6 +101,8 @@ func authorizeError(ctx context.Context, err error) error {
 		return op.AsStatusError(invalid("No app signs people in with this client_id."), http.StatusBadRequest)
 	case errors.Is(err, app.ErrRedirectURINotRegistered):
 		return op.AsStatusError(invalid("redirect_uri is not registered for the app."), http.StatusBadRequest)
+	case errors.Is(err, app.ErrClientStopped):
+		return oidc.ErrUnauthorizedClient().WithParent(err).WithDescription("An administrator stopped the app.")
 	case errors.Is(err, app.ErrConsentRequired):
 		// OIDC Core §3.1.2.6; the library has no constructor for it.
 		return (&oidc.Error{ErrorType: "consent_required"}).WithParent(err).
@@ -124,6 +133,8 @@ func (s *Server) resume(c *gin.Context) {
 	switch {
 	case errors.Is(err, app.ErrAuthorizationRequestNotFound):
 		c.String(http.StatusBadRequest, "サインインの要求の期限が切れたか、もう使われました。アプリからやり直してください。")
+	case errors.Is(err, app.ErrClientStopped):
+		c.Redirect(http.StatusFound, stoppedAppScreen)
 	case err != nil:
 		_ = serverError(c, err)
 		c.String(http.StatusInternalServerError, "サインインを続けられません。しばらくしてから、アプリからやり直してください。")

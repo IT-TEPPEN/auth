@@ -73,6 +73,8 @@ type RefreshTokenRepository interface {
 	ListUnstopped(ctx context.Context, account value.AccountID) ([]*model.RefreshToken, error)
 	// StopAllForApp stops every refresh token the app has of the person, and returns how many.
 	StopAllForApp(ctx context.Context, client value.ClientID, account value.AccountID, now time.Time) (int64, error)
+	// StopAllOfClient stops every refresh token the app has, whoever it is of.
+	StopAllOfClient(ctx context.Context, client value.ClientID, now time.Time) error
 	// StopIssuedFor stops the refresh token issued for the request's code.
 	StopIssuedFor(ctx context.Context, request value.AuthorizationRequestID, now time.Time) error
 	// DeleteOfSignInsBefore deletes the refresh tokens, but offline ones, of the sign-ins made before

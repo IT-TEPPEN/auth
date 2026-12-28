@@ -41,6 +41,13 @@ func (tokens) Issue(context.Context, domain.StandardAccessToken) (string, error)
 	return "", errors.New("not used")
 }
 
+// clients are all active but the stopped ones.
+type clients struct{ stopped string }
+
+func (c clients) IsActive(_ context.Context, id domain.ClientID) (bool, error) {
+	return id.String() != c.stopped, nil
+}
+
 func tokenOf(t *testing.T, sub, scopes string) domain.StandardAccessToken {
 	t.Helper()
 	subject, err1 := domain.ParseTokenSubject(sub)
@@ -74,7 +81,7 @@ func TestBearerGuard(t *testing.T) {
 	log := &auditLog{}
 	router, groups := httpx.New(config.Config{Port: "0"}, log)
 	guard := NewBearerGuard(BearerGuardUsecases{
-		AuthenticateSystemUserUsecase: app.NewAuthenticateSystemUserUsecase(app.AuthenticateSystemUserDeps{StandardAccessTokenCodecPort: codec}),
+		AuthenticateSystemUserUsecase: app.NewAuthenticateSystemUserUsecase(app.AuthenticateSystemUserDeps{StandardAccessTokenCodecPort: codec, ClientStatusPort: clients{}}),
 		AuthorizeOperationUsecase:     app.NewAuthorizeOperationUsecase(),
 	})
 	who := func(c *gin.Context) {
@@ -148,7 +155,7 @@ func TestBearerGuardRequiresATokenToTakeOutSecrets(t *testing.T) {
 	log := &auditLog{}
 	router, groups := httpx.New(config.Config{Port: "0"}, log)
 	guard := NewBearerGuard(BearerGuardUsecases{
-		AuthenticateSystemUserUsecase: app.NewAuthenticateSystemUserUsecase(app.AuthenticateSystemUserDeps{StandardAccessTokenCodecPort: codec}),
+		AuthenticateSystemUserUsecase: app.NewAuthenticateSystemUserUsecase(app.AuthenticateSystemUserDeps{StandardAccessTokenCodecPort: codec, ClientStatusPort: clients{}}),
 		AuthorizeOperationUsecase:     app.NewAuthorizeOperationUsecase(),
 	})
 	groups.API.POST("/take-out", guard.Require(app.TakeOutSecrets), func(c *gin.Context) { c.String(http.StatusOK, httpx.PrincipalOf(c).ID()) })

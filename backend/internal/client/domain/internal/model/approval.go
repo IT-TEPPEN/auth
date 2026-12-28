@@ -149,8 +149,12 @@ func (a *App) KeyStatus(key value.PublicKey, now time.Time) value.KeyStatus {
 
 // MaySignIn: the app may sign the person in with the scopes now, because an administrator approved
 // it or consent, the person's, covers them all (ADR-026 §3, §5). offline_access needs both: only an
-// approved app asks for it, and the person sees it on the consent screen (ADR-027 §6).
+// approved app asks for it, and the person sees it on the consent screen (ADR-027 §6). A stopped app
+// signs nobody in (ADR-026 §4).
 func (a *App) MaySignIn(consent *Consent, scopes []value.ScopeName, now time.Time) bool {
+	if a.IsStopped() {
+		return false
+	}
 	others := slices.DeleteFunc(slices.Clone(scopes), func(s value.ScopeName) bool { return s == value.OfflineAccess })
 	if len(others) < len(scopes) && !(a.MayUseOfflineAccess() && consent.Covers([]value.ScopeName{value.OfflineAccess}, now)) {
 		return false

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { useSWRApis } from "@/features/apis/requests";
-import { F_Apps_ApiBadge } from "./badges";
+import { F_Apps_ApiBadge, F_Apps_StoppedBadge } from "./badges";
 import { TApp } from "./types";
 
 // The list stays beside the detail, so switching between apps takes one click.
@@ -42,7 +42,10 @@ export default function F_Apps_List(props: { apps: TApp[]; selectedId: string | 
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="truncate font-medium text-slate-900">{a.name}</span>
-                    {withApi.has(a.id) && <F_Apps_ApiBadge />}
+                    <span className="flex gap-1">
+                      {a.stopped && <F_Apps_StoppedBadge />}
+                      {withApi.has(a.id) && <F_Apps_ApiBadge />}
+                    </span>
                   </div>
                   <div className="mt-0.5 text-xs text-slate-500">持ち主 {a.owners.length} 人</div>
                 </Link>

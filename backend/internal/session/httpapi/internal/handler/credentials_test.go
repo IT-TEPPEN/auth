@@ -32,7 +32,7 @@ func TestRequestLogTellsTheCredentials(t *testing.T) {
 	}
 	router, groups := httpx.New(config.Config{Port: "0"}, nil)
 	guard := NewBearerGuard(BearerGuardUsecases{
-		AuthenticateSystemUserUsecase: app.NewAuthenticateSystemUserUsecase(app.AuthenticateSystemUserDeps{StandardAccessTokenCodecPort: codec}),
+		AuthenticateSystemUserUsecase: app.NewAuthenticateSystemUserUsecase(app.AuthenticateSystemUserDeps{StandardAccessTokenCodecPort: codec, ClientStatusPort: clients{}}),
 		AuthorizeOperationUsecase:     app.NewAuthorizeOperationUsecase(),
 	})
 	answer := func(c *gin.Context) { c.Status(http.StatusOK) }
