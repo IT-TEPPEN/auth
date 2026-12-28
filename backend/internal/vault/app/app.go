@@ -56,15 +56,15 @@ type (
 	UnshareItemInput   = usecase.UnshareItemInput
 	UnshareItemOutput  = usecase.UnshareItemOutput
 
-	HasGroupItemsUsecase = usecase.HasGroupItemsUsecase
-	HasGroupItemsDeps    = usecase.HasGroupItemsDeps
-	HasGroupItemsInput   = usecase.HasGroupItemsInput
-	HasGroupItemsOutput  = usecase.HasGroupItemsOutput
+	HasGroupItemsInternalUsecase = usecase.HasGroupItemsInternalUsecase
+	HasGroupItemsInternalDeps    = usecase.HasGroupItemsInternalDeps
+	HasGroupItemsInternalInput   = usecase.HasGroupItemsInternalInput
+	HasGroupItemsInternalOutput  = usecase.HasGroupItemsInternalOutput
 
-	SuspendGroupItemsUsecase = usecase.SuspendGroupItemsUsecase
-	SuspendGroupItemsDeps    = usecase.SuspendGroupItemsDeps
-	SuspendGroupItemsInput   = usecase.SuspendGroupItemsInput
-	SuspendGroupItemsOutput  = usecase.SuspendGroupItemsOutput
+	SuspendGroupItemsInternalUsecase = usecase.SuspendGroupItemsInternalUsecase
+	SuspendGroupItemsInternalDeps    = usecase.SuspendGroupItemsInternalDeps
+	SuspendGroupItemsInternalInput   = usecase.SuspendGroupItemsInternalInput
+	SuspendGroupItemsInternalOutput  = usecase.SuspendGroupItemsInternalOutput
 
 	GroupPort         = port.GroupPort
 	GroupRole         = port.GroupRole
@@ -80,8 +80,8 @@ type (
 	TakeOutItemInput   = usecase.TakeOutItemInput
 	TakeOutItemOutput  = usecase.TakeOutItemOutput
 
-	AlertExpiringItemsUsecase = usecase.AlertExpiringItemsUsecase
-	AlertExpiringItemsDeps    = usecase.AlertExpiringItemsDeps
+	AlertExpiringItemsInternalUsecase = usecase.AlertExpiringItemsInternalUsecase
+	AlertExpiringItemsInternalDeps    = usecase.AlertExpiringItemsInternalDeps
 
 	GetExpiryNoticeUsecase = usecase.GetExpiryNoticeUsecase
 	GetExpiryNoticeDeps    = usecase.GetExpiryNoticeDeps
@@ -122,8 +122,8 @@ func NewTakeOutItemUsecase(deps TakeOutItemDeps) *TakeOutItemUsecase {
 	return usecase.NewTakeOutItemUsecase(deps)
 }
 
-func NewAlertExpiringItemsUsecase(deps AlertExpiringItemsDeps) *AlertExpiringItemsUsecase {
-	return usecase.NewAlertExpiringItemsUsecase(deps)
+func NewAlertExpiringItemsInternalUsecase(deps AlertExpiringItemsInternalDeps) *AlertExpiringItemsInternalUsecase {
+	return usecase.NewAlertExpiringItemsInternalUsecase(deps)
 }
 
 func NewGetExpiryNoticeUsecase(deps GetExpiryNoticeDeps) *GetExpiryNoticeUsecase {
@@ -150,12 +150,12 @@ func NewDeleteItemUsecase(deps DeleteItemDeps) *DeleteItemUsecase {
 	return usecase.NewDeleteItemUsecase(deps)
 }
 
-func NewHasGroupItemsUsecase(deps HasGroupItemsDeps) *HasGroupItemsUsecase {
-	return usecase.NewHasGroupItemsUsecase(deps)
+func NewHasGroupItemsInternalUsecase(deps HasGroupItemsInternalDeps) *HasGroupItemsInternalUsecase {
+	return usecase.NewHasGroupItemsInternalUsecase(deps)
 }
 
-func NewSuspendGroupItemsUsecase(deps SuspendGroupItemsDeps) *SuspendGroupItemsUsecase {
-	return usecase.NewSuspendGroupItemsUsecase(deps)
+func NewSuspendGroupItemsInternalUsecase(deps SuspendGroupItemsInternalDeps) *SuspendGroupItemsInternalUsecase {
+	return usecase.NewSuspendGroupItemsInternalUsecase(deps)
 }
 
 // AuditEventOf turns an item event into its audit log record; the repository writes it in the

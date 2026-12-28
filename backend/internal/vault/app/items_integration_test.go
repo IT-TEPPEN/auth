@@ -91,8 +91,8 @@ type itemsFixture struct {
 	change     *app.ChangeItemUsecase
 	setActive  *app.SetItemActiveUsecase
 	delete     *app.DeleteItemUsecase
-	hasItems   *app.HasGroupItemsUsecase
-	suspendAll *app.SuspendGroupItemsUsecase
+	hasItems   *app.HasGroupItemsInternalUsecase
+	suspendAll *app.SuspendGroupItemsInternalUsecase
 	share      *app.ShareItemUsecase
 	unshare    *app.UnshareItemUsecase
 }
@@ -127,8 +127,8 @@ func newItems(t *testing.T, g groups) *itemsFixture {
 	f.change = app.NewChangeItemUsecase(app.ChangeItemDeps{ItemRepository: items, GroupPort: g, Now: now})
 	f.setActive = app.NewSetItemActiveUsecase(app.SetItemActiveDeps{ItemRepository: items, GroupPort: g, Now: now})
 	f.delete = app.NewDeleteItemUsecase(app.DeleteItemDeps{ItemRepository: items, GroupPort: g})
-	f.hasItems = app.NewHasGroupItemsUsecase(app.HasGroupItemsDeps{ItemRepository: items})
-	f.suspendAll = app.NewSuspendGroupItemsUsecase(app.SuspendGroupItemsDeps{ItemRepository: items, Now: now})
+	f.hasItems = app.NewHasGroupItemsInternalUsecase(app.HasGroupItemsInternalDeps{ItemRepository: items})
+	f.suspendAll = app.NewSuspendGroupItemsInternalUsecase(app.SuspendGroupItemsInternalDeps{ItemRepository: items, Now: now})
 	f.share = app.NewShareItemUsecase(app.ShareItemDeps{ItemRepository: items, GroupPort: g, Now: now})
 	f.unshare = app.NewUnshareItemUsecase(app.UnshareItemDeps{ItemRepository: items, GroupPort: g, Now: now})
 	return f
@@ -303,7 +303,7 @@ func TestItemsOfGroupsLeftWithoutAManagerAreSuspended(t *testing.T) {
 	}
 	f.events.events = nil
 
-	out, err := f.suspendAll.Run(ctx, app.SuspendGroupItemsInput{Actor: admin, GroupIDs: []string{"group-a", "group-b"}})
+	out, err := f.suspendAll.Run(ctx, app.SuspendGroupItemsInternalInput{ActorID: admin.AccountID(), GroupIDs: []string{"group-a", "group-b"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -318,12 +318,9 @@ func TestItemsOfGroupsLeftWithoutAManagerAreSuspended(t *testing.T) {
 	if len(f.events.events) != 2 || f.events.events[0].Action != "secrets:suspend" || f.events.events[0].Actor != audit.UserActor(9) {
 		t.Errorf("events = %+v", f.events.events)
 	}
-	if _, err := f.suspendAll.Run(ctx, app.SuspendGroupItemsInput{Actor: principaltest.User(1, false), GroupIDs: []string{"group-c"}}); err == nil {
-		t.Error("a person who is not an administrator suspended them")
-	}
 
 	for group, want := range map[string]bool{"group-a": true, "group-d": false} {
-		if out, err := f.hasItems.Run(ctx, app.HasGroupItemsInput{GroupID: group}); err != nil || out.HasItems != want {
+		if out, err := f.hasItems.Run(ctx, app.HasGroupItemsInternalInput{GroupID: group}); err != nil || out.HasItems != want {
 			t.Errorf("%s has items: %v %v", group, out.HasItems, err)
 		}
 	}
@@ -383,7 +380,7 @@ func TestManagersShareItemsWithOtherGroups(t *testing.T) {
 	if _, err := f.replace.Run(ctx, app.ReplaceSecretInput{Actor: otherManager, ItemID: id, Secrets: map[string]string{"token": "x"}}); !errors.Is(err, app.ErrNotAllowedReplaceSecret) {
 		t.Errorf("the other manager replaces: %v", err)
 	}
-	if has, err := f.hasItems.Run(ctx, app.HasGroupItemsInput{GroupID: "group-b"}); err != nil || !has.HasItems {
+	if has, err := f.hasItems.Run(ctx, app.HasGroupItemsInternalInput{GroupID: "group-b"}); err != nil || !has.HasItems {
 		t.Errorf("group-b has items: %v %v", has, err)
 	}
 
@@ -448,7 +445,7 @@ func TestExpiringItemsAreAlertedOnceADay(t *testing.T) {
 
 	now := start
 	alerted := alerts{}
-	alert := app.NewAlertExpiringItemsUsecase(app.AlertExpiringItemsDeps{
+	alert := app.NewAlertExpiringItemsInternalUsecase(app.AlertExpiringItemsInternalDeps{
 		ItemRepository: f.items, ExpiryNoticePort: infra.NewFixedExpiryNotice(), ExpiryAlertPort: alerted,
 		DailyJobPort: infra.NewPostgresDailyJobs(f.db), Now: func() time.Time { return now },
 	})
@@ -481,7 +478,7 @@ func TestExpiringItemsAreAlertedOnceADay(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			server := app.NewAlertExpiringItemsUsecase(app.AlertExpiringItemsDeps{
+			server := app.NewAlertExpiringItemsInternalUsecase(app.AlertExpiringItemsInternalDeps{
 				ItemRepository: f.items, ExpiryNoticePort: infra.NewFixedExpiryNotice(), ExpiryAlertPort: counting,
 				DailyJobPort: infra.NewPostgresDailyJobs(f.db), Now: func() time.Time { return start.Add(8 * day) },
 			})

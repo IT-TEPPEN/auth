@@ -42,6 +42,7 @@ var errorCodes = []httpx.ErrorCode{
 	{Err: app.ErrUserDeleted, Status: http.StatusBadRequest, Code: "UAU023", Message: "削除されたユーザは変更できません。"},
 	{Err: app.ErrLeavesSystemUsersUnmanaged, Status: http.StatusConflict, Code: "UAU020", Message: "このユーザだけが管理するシステムユーザがあります。"},
 	{Err: app.ErrLeavesGroupsUnmanaged, Status: http.StatusConflict, Code: "UAU024", Message: "このユーザだけが管理するグループがあります。"},
+	{Err: app.ErrLeavesAppsUnowned, Status: http.StatusConflict, Code: "UAU025", Message: "このユーザだけが持ち主のアプリがあります。"},
 	{Err: domain.ErrProfileExists, Status: http.StatusConflict, Code: "UUI002", Message: "ユーザ情報は既に登録されています。"},
 	{Err: domain.ErrDuplicateEmployeeNum, Status: http.StatusConflict, Code: "UUI003", Message: "指定された社員番号は既に登録されています。"},
 }
@@ -100,8 +101,8 @@ func validationDetail(ve *domain.ValidationError) []fieldError {
 }
 
 // writeUnmanaged adds what would be left without an active manager, so that the admin can give them
-// another manager first. groups is there only when there are some, so that the answer about system
-// users alone stays as it was.
+// another manager first. groups and apps are there only when there are some, so that the answer about
+// system users alone stays as it was.
 func writeUnmanaged(c *gin.Context, e *app.LeavesUnmanagedError) {
 	users := make([]gin.H, 0, len(e.SystemUsers))
 	for _, u := range e.SystemUsers {
@@ -116,6 +117,13 @@ func writeUnmanaged(c *gin.Context, e *app.LeavesUnmanagedError) {
 					groups = append(groups, gin.H{"id": g.ID, "name": g.Name})
 				}
 				body["groups"] = groups
+			}
+			if len(e.Apps) > 0 {
+				apps := make([]gin.H, 0, len(e.Apps))
+				for _, a := range e.Apps {
+					apps = append(apps, gin.H{"id": a.ID, "name": a.Name})
+				}
+				body["apps"] = apps
 			}
 			c.AbortWithStatusJSON(code.Status, body)
 			return

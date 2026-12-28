@@ -8,29 +8,32 @@ import (
 	grouphttp "github.com/IT-TEPPEN/auth/internal/group/httpapi"
 	groupinfra "github.com/IT-TEPPEN/auth/internal/group/infra"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
-	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 	vaultapp "github.com/IT-TEPPEN/auth/internal/vault/app"
 )
 
 type groupsUsecases struct {
 	httpUsecases grouphttp.GroupsUsecases
 	// for the account context (managedGroups)
-	listSolelyManagedGroupsUsecase    *groupapp.ListSolelyManagedGroupsUsecase
-	removeAccountFromAllGroupsUsecase *groupapp.RemoveAccountFromAllGroupsUsecase
+	listSolelyManagedGroupsInternalUsecase    *groupapp.ListSolelyManagedGroupsInternalUsecase
+	removeAccountFromAllGroupsInternalUsecase *groupapp.RemoveAccountFromAllGroupsInternalUsecase
 	// for the vault context (groupRoles)
-	findGroupOfSystemUserUsecase *groupapp.FindGroupOfSystemUserUsecase
+	findGroupInternalUsecase             *groupapp.FindGroupInternalUsecase
+	listGroupsOfMemberInternalUsecase    *groupapp.ListGroupsOfMemberInternalUsecase
+	findGroupOfSystemUserInternalUsecase *groupapp.FindGroupOfSystemUserInternalUsecase
 }
 
 func newGroupsUsecases(db *database.DB, auditLog groupinfra.AuditLogWriter, accounts groupapp.AccountStatusPort,
 	systemUsers groupapp.SystemUserPort, items groupapp.SecretItemsPort) groupsUsecases {
 	groups := groupinfra.NewPostgresGroupRepository(db, auditLog)
 	return groupsUsecases{
-		listSolelyManagedGroupsUsecase: groupapp.NewListSolelyManagedGroupsUsecase(groupapp.ListSolelyManagedGroupsDeps{
+		listSolelyManagedGroupsInternalUsecase: groupapp.NewListSolelyManagedGroupsInternalUsecase(groupapp.ListSolelyManagedGroupsInternalDeps{
 			GroupRepository: groups, AccountStatusPort: accounts,
 		}),
-		removeAccountFromAllGroupsUsecase: groupapp.NewRemoveAccountFromAllGroupsUsecase(groupapp.RemoveAccountFromAllGroupsDeps{GroupRepository: groups}),
-		findGroupOfSystemUserUsecase:      groupapp.NewFindGroupOfSystemUserUsecase(groupapp.FindGroupOfSystemUserDeps{GroupRepository: groups}),
-		httpUsecases:                      newGroupsHTTPUsecases(groups, accounts, systemUsers, items),
+		removeAccountFromAllGroupsInternalUsecase: groupapp.NewRemoveAccountFromAllGroupsInternalUsecase(groupapp.RemoveAccountFromAllGroupsInternalDeps{GroupRepository: groups}),
+		findGroupInternalUsecase:                  groupapp.NewFindGroupInternalUsecase(groupapp.FindGroupInternalDeps{GroupRepository: groups}),
+		listGroupsOfMemberInternalUsecase:         groupapp.NewListGroupsOfMemberInternalUsecase(groupapp.ListGroupsOfMemberInternalDeps{GroupRepository: groups}),
+		findGroupOfSystemUserInternalUsecase:      groupapp.NewFindGroupOfSystemUserInternalUsecase(groupapp.FindGroupOfSystemUserInternalDeps{GroupRepository: groups}),
+		httpUsecases:                              newGroupsHTTPUsecases(groups, accounts, systemUsers, items),
 	}
 }
 
@@ -57,13 +60,13 @@ func newGroupsHTTPUsecases(groups *groupinfra.PostgresGroupRepository, accounts 
 // for what the groups own (the flow crosses three contexts: docs/system-overview.md §2). The use cases are set
 // after both contexts' use cases exist, because each one uses the other.
 type managedGroups struct {
-	listSolelyManagedGroupsUsecase    *groupapp.ListSolelyManagedGroupsUsecase
-	removeAccountFromAllGroupsUsecase *groupapp.RemoveAccountFromAllGroupsUsecase
-	suspendGroupItemsUsecase          *vaultapp.SuspendGroupItemsUsecase
+	listSolelyManagedGroupsInternalUsecase    *groupapp.ListSolelyManagedGroupsInternalUsecase
+	removeAccountFromAllGroupsInternalUsecase *groupapp.RemoveAccountFromAllGroupsInternalUsecase
+	suspendGroupItemsInternalUsecase          *vaultapp.SuspendGroupItemsInternalUsecase
 }
 
 func (m *managedGroups) SolelyManaged(ctx context.Context, accountID int64) ([]accountapp.GroupRef, error) {
-	output, err := m.listSolelyManagedGroupsUsecase.Run(ctx, groupapp.ListSolelyManagedGroupsInput{AccountID: accountID})
+	output, err := m.listSolelyManagedGroupsInternalUsecase.Run(ctx, groupapp.ListSolelyManagedGroupsInternalInput{AccountID: accountID})
 	if err != nil {
 		return nil, err
 	}
@@ -74,26 +77,13 @@ func (m *managedGroups) SolelyManaged(ctx context.Context, accountID int64) ([]a
 	return refs, nil
 }
 
-// RemoveAccount acts as an admin: only admins delete users.
 func (m *managedGroups) RemoveAccount(ctx context.Context, actorID, accountID int64) ([]string, error) {
-	admin, err := principal.User(actorID, true)
-	if err != nil {
-		return nil, err
-	}
-	output, err := m.removeAccountFromAllGroupsUsecase.Run(ctx, groupapp.RemoveAccountFromAllGroupsInput{Actor: admin, AccountID: accountID})
-	if err != nil {
-		return nil, err
-	}
-	return output.GroupIDs, nil
+	output, err := m.removeAccountFromAllGroupsInternalUsecase.Run(ctx, groupapp.RemoveAccountFromAllGroupsInternalInput{ActorID: actorID, AccountID: accountID})
+	return output.GroupIDs, err
 }
 
-// LeftWithoutManager suspends the groups' secret items, as the admin who forced their manager out
-// (ADR-016 §4).
+// LeftWithoutManager suspends the groups' secret items (ADR-016 §4).
 func (m *managedGroups) LeftWithoutManager(ctx context.Context, actorID int64, groupIDs []string) error {
-	admin, err := principal.User(actorID, true)
-	if err != nil {
-		return err
-	}
-	_, err = m.suspendGroupItemsUsecase.Run(ctx, vaultapp.SuspendGroupItemsInput{Actor: admin, GroupIDs: groupIDs})
+	_, err := m.suspendGroupItemsInternalUsecase.Run(ctx, vaultapp.SuspendGroupItemsInternalInput{ActorID: actorID, GroupIDs: groupIDs})
 	return err
 }

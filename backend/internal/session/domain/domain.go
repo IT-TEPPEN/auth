@@ -220,6 +220,7 @@ type (
 	StandardAccessToken       = value.StandardAccessToken
 	StandardAccessTokenClaims = value.StandardAccessTokenClaims
 	IDToken                   = value.IDToken
+	IDTokenHint               = value.IDTokenHint
 	AuthorizationGrant        = value.AuthorizationGrant
 	RefreshTokenID            = value.RefreshTokenID
 	RefreshTokenHash          = value.RefreshTokenHash
@@ -243,6 +244,11 @@ func NewAuthorizationGrant(in AuthorizationGrantValues) (AuthorizationGrant, err
 
 func NewUserTokens(grant AuthorizationGrant, person Subject, settings UserTokenSettings, id TokenID, now time.Time) (UserTokens, error) {
 	return value.NewUserTokens(grant, person, settings, id, now)
+}
+
+// UserInfoClaims are what userinfo answers for the person to a token with scopes (ADR-028 §2).
+func UserInfoClaims(person Subject, scopes ScopeSet) map[string]any {
+	return claims.UserInfo(person, scopes)
 }
 
 // IDTokenClaims are the ID token's claims but iss (ADR-028 §1).
@@ -269,6 +275,12 @@ func NewScope(s string) (Scope, error) { return value.NewScope(s) }
 func NewScopeSet(scopes ...Scope) (ScopeSet, error) { return value.NewScopeSet(scopes...) }
 
 func ParseScopeSet(claim string) (ScopeSet, error) { return value.ParseScopeSet(claim) }
+
+var OpenID = value.OpenID
+
+func NewIDTokenHint(person AccountID, client ClientID) (IDTokenHint, error) {
+	return value.NewIDTokenHint(person, client)
+}
 
 func UserSubject(id AccountID) (TokenSubject, error) { return value.UserSubject(id) }
 

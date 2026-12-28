@@ -108,6 +108,8 @@ func TestUnmanagedGroupsAreListedWithTheSystemUsers(t *testing.T) {
 	}{
 		{"groups only", &app.LeavesUnmanagedError{Groups: []app.GroupRef{{ID: "group-abcd", Name: "営業部"}}},
 			`{"detail":"[UAU024] このユーザだけが管理するグループがあります。","groups":[{"id":"group-abcd","name":"営業部"}],"system_users":[]}`},
+		{"apps only", &app.LeavesUnmanagedError{Apps: []app.AppRef{{ID: "app-abcd", Name: "経費"}}},
+			`{"apps":[{"id":"app-abcd","name":"経費"}],"detail":"[UAU025] このユーザだけが持ち主のアプリがあります。","system_users":[]}`},
 		{"both", &app.LeavesUnmanagedError{
 			SystemUsers: []app.SystemUserRef{{ID: "sysuser-abcd1234", AppID: "app-abcd", Name: "batch", Active: true}},
 			Groups:      []app.GroupRef{{ID: "group-abcd", Name: "営業部"}},

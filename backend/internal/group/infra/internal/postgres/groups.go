@@ -11,6 +11,7 @@ import (
 
 	"github.com/IT-TEPPEN/auth/internal/group/app"
 	"github.com/IT-TEPPEN/auth/internal/group/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/accountstatus"
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
@@ -100,6 +101,9 @@ func (r *PostgresGroupRepository) Create(ctx context.Context, group *domain.Grou
 func (r *PostgresGroupRepository) Update(ctx context.Context, id domain.GroupID, change func(context.Context, *domain.Group) error) (err error) {
 	defer derrors.Wrap(&err, "group.PostgresGroupRepository.Update")
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
+		if err := accountstatus.Hold(ctx, r.db); err != nil {
+			return err
+		}
 		group, err := first(r.query(ctx, selectGroups+` WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, id.String()))
 		if err != nil {
 			return err

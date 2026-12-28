@@ -20,6 +20,8 @@ type (
 	SystemUserRef             = port.SystemUserRef
 	ManagedGroupsPort         = port.ManagedGroupsPort
 	GroupRef                  = port.GroupRef
+	ManagedAppsPort           = port.ManagedAppsPort
+	AppRef                    = port.AppRef
 )
 
 // Use cases
@@ -42,10 +44,10 @@ type (
 	GetUserInput   = usecase.GetUserInput
 	GetUserOutput  = usecase.GetUserOutput
 
-	ListAccountsByIDUsecase = usecase.ListAccountsByIDUsecase
-	ListAccountsByIDDeps    = usecase.ListAccountsByIDDeps
-	ListAccountsByIDInput   = usecase.ListAccountsByIDInput
-	ListAccountsByIDOutput  = usecase.ListAccountsByIDOutput
+	ListAccountsByIDInternalUsecase = usecase.ListAccountsByIDInternalUsecase
+	ListAccountsByIDInternalDeps    = usecase.ListAccountsByIDInternalDeps
+	ListAccountsByIDInternalInput   = usecase.ListAccountsByIDInternalInput
+	ListAccountsByIDInternalOutput  = usecase.ListAccountsByIDInternalOutput
 
 	RegisterProfileUsecase = usecase.RegisterProfileUsecase
 	RegisterProfileDeps    = usecase.RegisterProfileDeps
@@ -120,23 +122,23 @@ type (
 	DeleteUserInput   = usecase.DeleteUserInput
 	DeleteUserOutput  = usecase.DeleteUserOutput
 
-	EnsureAdminUsecase = usecase.EnsureAdminUsecase
-	EnsureAdminDeps    = usecase.EnsureAdminDeps
-	EnsureAdminInput   = usecase.EnsureAdminInput
-	EnsureAdminOutput  = usecase.EnsureAdminOutput
+	EnsureAdminInternalUsecase = usecase.EnsureAdminInternalUsecase
+	EnsureAdminInternalDeps    = usecase.EnsureAdminInternalDeps
+	EnsureAdminInternalInput   = usecase.EnsureAdminInternalInput
+	EnsureAdminInternalOutput  = usecase.EnsureAdminInternalOutput
 
-	GetAccountUsecase = usecase.GetAccountUsecase
-	GetAccountDeps    = usecase.GetAccountDeps
-	GetAccountInput   = usecase.GetAccountInput
-	GetAccountOutput  = usecase.GetAccountOutput
+	GetAccountInternalUsecase = usecase.GetAccountInternalUsecase
+	GetAccountInternalDeps    = usecase.GetAccountInternalDeps
+	GetAccountInternalInput   = usecase.GetAccountInternalInput
+	GetAccountInternalOutput  = usecase.GetAccountInternalOutput
 )
 
-func NewEnsureAdminUsecase(deps EnsureAdminDeps) *EnsureAdminUsecase {
-	return usecase.NewEnsureAdminUsecase(deps)
+func NewEnsureAdminInternalUsecase(deps EnsureAdminInternalDeps) *EnsureAdminInternalUsecase {
+	return usecase.NewEnsureAdminInternalUsecase(deps)
 }
 
-func NewGetAccountUsecase(deps GetAccountDeps) *GetAccountUsecase {
-	return usecase.NewGetAccountUsecase(deps)
+func NewGetAccountInternalUsecase(deps GetAccountInternalDeps) *GetAccountInternalUsecase {
+	return usecase.NewGetAccountInternalUsecase(deps)
 }
 
 func NewListUsersUsecase(deps ListUsersDeps) *ListUsersUsecase {
@@ -147,8 +149,8 @@ func NewGetUserUsecase(deps GetUserDeps) *GetUserUsecase {
 	return usecase.NewGetUserUsecase(deps)
 }
 
-func NewListAccountsByIDUsecase(deps ListAccountsByIDDeps) *ListAccountsByIDUsecase {
-	return usecase.NewListAccountsByIDUsecase(deps)
+func NewListAccountsByIDInternalUsecase(deps ListAccountsByIDInternalDeps) *ListAccountsByIDInternalUsecase {
+	return usecase.NewListAccountsByIDInternalUsecase(deps)
 }
 
 func NewRegisterProfileUsecase(deps RegisterProfileDeps) *RegisterProfileUsecase {
@@ -239,6 +241,7 @@ var (
 
 	ErrLeavesSystemUsersUnmanaged = usecase.ErrLeavesSystemUsersUnmanaged
 	ErrLeavesGroupsUnmanaged      = usecase.ErrLeavesGroupsUnmanaged
+	ErrLeavesAppsUnowned          = usecase.ErrLeavesAppsUnowned
 	ErrNotAllowedDelete           = usecase.ErrNotAllowedDelete
 	ErrCantDeleteSelf             = usecase.ErrCantDeleteSelf
 	ErrCantDeleteAdmin            = usecase.ErrCantDeleteAdmin

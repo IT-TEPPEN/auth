@@ -54,8 +54,8 @@ export function reqPatchUserIsAdmin(userId: number, isAdmin: boolean) {
   );
 }
 
-// force also stops the system users that only this user manages (ADR-013) and leaves such groups
-// without an active manager (ADR-022); without it, the API refuses with 409 and lists them (see
+// force also stops the system users that only this user manages (ADR-013) and leaves such groups and
+// apps without an active manager or owner (ADR-022, ADR-026); without it, the API refuses with 409 and lists them (see
 // unmanagedOf).
 export function reqPatchUserIsActive(userId: number, isActive: boolean, force = false) {
   return patchRequest<undefined, TResponseUserInfo>(
@@ -64,25 +64,29 @@ export function reqPatchUserIsActive(userId: number, isActive: boolean, force = 
 }
 
 // force also deletes the system users that only this user manages (ADR-013).
-// The user leaves every group, so that groups only this user manages are left without one (ADR-022).
+// The user leaves every group and stops owning apps, so that those only this user manages or owns are
+// left without anyone (ADR-022, ADR-026).
 export function reqDeleteUser(userId: number, force = false) {
   return deleteRequest<TResponseUserInfo>(`/api/users/${userId}${force ? "?force=1" : ""}`);
 }
 
-// What a refused deactivation or deletion would leave without an active manager (ADR-013, ADR-022).
+// What a refused deactivation or deletion would leave without an active manager (ADR-013, ADR-022) or
+// owner (ADR-026).
 export type TUnmanaged = {
   systemUsers: { id: string; app_id: string; name: string }[];
   groups: { id: string; name: string }[];
+  apps: { id: string; name: string }[];
 };
 
-// The refusal names both at once (groups only where there are some); null for any other error.
+// The refusal names all of them at once (groups and apps only where there are some); null for any other error.
 export function unmanagedOf(err: unknown): TUnmanaged | null {
   if (!isAxiosError(err) || err.response?.status !== 409) return null;
-  const data = err.response.data as { system_users?: unknown; groups?: unknown };
+  const data = err.response.data as { system_users?: unknown; groups?: unknown; apps?: unknown };
   if (!Array.isArray(data?.system_users)) return null;
   return {
     systemUsers: data.system_users as TUnmanaged["systemUsers"],
     groups: Array.isArray(data.groups) ? (data.groups as TUnmanaged["groups"]) : [],
+    apps: Array.isArray(data.apps) ? (data.apps as TUnmanaged["apps"]) : [],
   };
 }
 
@@ -91,6 +95,7 @@ export function unmanagedLines(u: TUnmanaged): string {
   return [
     ...(u.systemUsers.length > 0 ? ["システムユーザー：", ...u.systemUsers.map((s) => `・${s.name}（${s.id}）`)] : []),
     ...(u.groups.length > 0 ? ["グループ：", ...u.groups.map((g) => `・${g.name}`)] : []),
+    ...(u.apps.length > 0 ? ["アプリ：", ...u.apps.map((a) => `・${a.name}（${a.id}）`)] : []),
   ].join("\n");
 }
 

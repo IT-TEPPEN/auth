@@ -2,13 +2,11 @@ package main
 
 import (
 	"context"
-	"errors"
 
 	groupapp "github.com/IT-TEPPEN/auth/internal/group/app"
 	groupdomain "github.com/IT-TEPPEN/auth/internal/group/domain"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/kms"
-	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 	vaultapp "github.com/IT-TEPPEN/auth/internal/vault/app"
 	vaulthttp "github.com/IT-TEPPEN/auth/internal/vault/httpapi"
 	vaultinfra "github.com/IT-TEPPEN/auth/internal/vault/infra"
@@ -17,10 +15,10 @@ import (
 type vaultUsecases struct {
 	httpUsecases vaulthttp.ItemsUsecases
 	// for the group context (secretItems) and, through it, the account context (managedGroups)
-	hasGroupItemsUsecase     *vaultapp.HasGroupItemsUsecase
-	suspendGroupItemsUsecase *vaultapp.SuspendGroupItemsUsecase
+	hasGroupItemsInternalUsecase     *vaultapp.HasGroupItemsInternalUsecase
+	suspendGroupItemsInternalUsecase *vaultapp.SuspendGroupItemsInternalUsecase
 	// run by every server, while SECRETS_ENABLED is on
-	alertExpiringItemsUsecase *vaultapp.AlertExpiringItemsUsecase
+	alertExpiringItemsInternalUsecase *vaultapp.AlertExpiringItemsInternalUsecase
 }
 
 // newVaultUsecases: envelope is nil while SECRETS_ENABLED is off; the HTTP use cases, which seal and
@@ -28,10 +26,10 @@ type vaultUsecases struct {
 func newVaultUsecases(db *database.DB, envelope *kms.Envelope, auditLog vaultinfra.AuditLogWriter, groups vaultapp.GroupPort) vaultUsecases {
 	items := vaultinfra.NewPostgresItemRepository(db, envelope, auditLog)
 	return vaultUsecases{
-		hasGroupItemsUsecase:     vaultapp.NewHasGroupItemsUsecase(vaultapp.HasGroupItemsDeps{ItemRepository: items}),
-		suspendGroupItemsUsecase: vaultapp.NewSuspendGroupItemsUsecase(vaultapp.SuspendGroupItemsDeps{ItemRepository: items}),
-		httpUsecases:             newItemsHTTPUsecases(items, groups, auditLog),
-		alertExpiringItemsUsecase: vaultapp.NewAlertExpiringItemsUsecase(vaultapp.AlertExpiringItemsDeps{
+		hasGroupItemsInternalUsecase:     vaultapp.NewHasGroupItemsInternalUsecase(vaultapp.HasGroupItemsInternalDeps{ItemRepository: items}),
+		suspendGroupItemsInternalUsecase: vaultapp.NewSuspendGroupItemsInternalUsecase(vaultapp.SuspendGroupItemsInternalDeps{ItemRepository: items}),
+		httpUsecases:                     newItemsHTTPUsecases(items, groups, auditLog),
+		alertExpiringItemsInternalUsecase: vaultapp.NewAlertExpiringItemsInternalUsecase(vaultapp.AlertExpiringItemsInternalDeps{
 			ItemRepository: items, ExpiryNoticePort: vaultinfra.NewFixedExpiryNotice(), ExpiryAlertPort: vaultinfra.NewLogExpiryAlert(),
 			DailyJobPort: vaultinfra.NewPostgresDailyJobs(db),
 		}),
@@ -59,23 +57,14 @@ func newItemsHTTPUsecases(items *vaultinfra.PostgresItemRepository, groups vault
 
 // groupRoles implements vault's GroupPort with the group use cases.
 type groupRoles struct {
-	getGroupUsecase              *groupapp.GetGroupUsecase
-	listGroupsUsecase            *groupapp.ListGroupsUsecase
-	findGroupOfSystemUserUsecase *groupapp.FindGroupOfSystemUserUsecase
+	findGroupInternalUsecase             *groupapp.FindGroupInternalUsecase
+	listGroupsOfMemberInternalUsecase    *groupapp.ListGroupsOfMemberInternalUsecase
+	findGroupOfSystemUserInternalUsecase *groupapp.FindGroupOfSystemUserInternalUsecase
 }
 
-// RoleOf reads the group as an admin: the question is about the account, not asked by it, so no
-// refusal is recorded.
 func (g groupRoles) RoleOf(ctx context.Context, groupID string, accountID int64) (vaultapp.GroupRole, bool, error) {
-	admin, err := principal.User(accountID, true)
-	if err != nil {
-		return vaultapp.NotInGroup, false, err
-	}
-	output, err := g.getGroupUsecase.Run(ctx, groupapp.GetGroupInput{Actor: admin, GroupID: groupID})
-	if errors.Is(err, groupdomain.ErrGroupNotFound) {
-		return vaultapp.NotInGroup, false, nil
-	}
-	if err != nil {
+	output, err := g.findGroupInternalUsecase.Run(ctx, groupapp.FindGroupInternalInput{GroupID: groupID})
+	if err != nil || output.Group == nil {
 		return vaultapp.NotInGroup, false, err
 	}
 	account, err := groupdomain.NewAccountID(accountID)
@@ -91,11 +80,7 @@ func (g groupRoles) RoleOf(ctx context.Context, groupID string, accountID int64)
 }
 
 func (g groupRoles) GroupsOf(ctx context.Context, accountID int64) ([]string, error) {
-	person, err := principal.User(accountID, false)
-	if err != nil {
-		return nil, err
-	}
-	output, err := g.listGroupsUsecase.Run(ctx, groupapp.ListGroupsInput{Actor: person})
+	output, err := g.listGroupsOfMemberInternalUsecase.Run(ctx, groupapp.ListGroupsOfMemberInternalInput{AccountID: accountID})
 	if err != nil {
 		return nil, err
 	}
@@ -107,7 +92,7 @@ func (g groupRoles) GroupsOf(ctx context.Context, accountID int64) ([]string, er
 }
 
 func (g groupRoles) GroupOfSystemUser(ctx context.Context, systemUserID string) (string, bool, error) {
-	output, err := g.findGroupOfSystemUserUsecase.Run(ctx, groupapp.FindGroupOfSystemUserInput{SystemUserID: systemUserID})
+	output, err := g.findGroupOfSystemUserInternalUsecase.Run(ctx, groupapp.FindGroupOfSystemUserInternalInput{SystemUserID: systemUserID})
 	if err != nil || output.Group == nil {
 		return "", false, err
 	}
@@ -117,10 +102,10 @@ func (g groupRoles) GroupOfSystemUser(ctx context.Context, systemUserID string) 
 // secretItems implements group's SecretItemsPort with the vault use cases. The use case is set after
 // both contexts' use cases exist, because each one uses the other.
 type secretItems struct {
-	hasGroupItemsUsecase *vaultapp.HasGroupItemsUsecase
+	hasGroupItemsInternalUsecase *vaultapp.HasGroupItemsInternalUsecase
 }
 
 func (s *secretItems) HasItems(ctx context.Context, groupID string) (bool, error) {
-	output, err := s.hasGroupItemsUsecase.Run(ctx, vaultapp.HasGroupItemsInput{GroupID: groupID})
+	output, err := s.hasGroupItemsInternalUsecase.Run(ctx, vaultapp.HasGroupItemsInternalInput{GroupID: groupID})
 	return output.HasItems, err
 }

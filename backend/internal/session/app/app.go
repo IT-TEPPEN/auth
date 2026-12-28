@@ -28,6 +28,7 @@ type (
 	SSOClient                    = port.SSOClient
 	ConsentPort                  = port.ConsentPort
 	IDTokenSignerPort            = port.IDTokenSignerPort
+	IDTokenHintReaderPort        = port.IDTokenHintReaderPort
 )
 
 // Use cases of the tokens and refresh sessions
@@ -71,11 +72,11 @@ type (
 	RefreshUserTokensInput   = usecase.RefreshUserTokensInput
 	RefreshUserTokensOutput  = usecase.RefreshUserTokensOutput
 
-	DeleteEndedRefreshTokensUsecase = usecase.DeleteEndedRefreshTokensUsecase
-	DeleteEndedRefreshTokensDeps    = usecase.DeleteEndedRefreshTokensDeps
+	DeleteEndedRefreshTokensInternalUsecase = usecase.DeleteEndedRefreshTokensInternalUsecase
+	DeleteEndedRefreshTokensInternalDeps    = usecase.DeleteEndedRefreshTokensInternalDeps
 
-	DeleteExpiredAuthorizationRequestsUsecase = usecase.DeleteExpiredAuthorizationRequestsUsecase
-	DeleteExpiredAuthorizationRequestsDeps    = usecase.DeleteExpiredAuthorizationRequestsDeps
+	DeleteExpiredAuthorizationRequestsInternalUsecase = usecase.DeleteExpiredAuthorizationRequestsInternalUsecase
+	DeleteExpiredAuthorizationRequestsInternalDeps    = usecase.DeleteExpiredAuthorizationRequestsInternalDeps
 
 	IssueTokensUsecase = usecase.IssueTokensUsecase
 	IssueTokensDeps    = usecase.IssueTokensDeps
@@ -96,10 +97,15 @@ type (
 	SignOutDeps    = usecase.SignOutDeps
 	SignOutInput   = usecase.SignOutInput
 
-	RevokeAllSessionsUsecase = usecase.RevokeAllSessionsUsecase
-	RevokeAllSessionsDeps    = usecase.RevokeAllSessionsDeps
-	RevokeAllSessionsInput   = usecase.RevokeAllSessionsInput
-	RevokeAllSessionsOutput  = usecase.RevokeAllSessionsOutput
+	EndSessionUsecase = usecase.EndSessionUsecase
+	EndSessionDeps    = usecase.EndSessionDeps
+	EndSessionInput   = usecase.EndSessionInput
+	EndSessionOutput  = usecase.EndSessionOutput
+
+	RevokeAllSessionsInternalUsecase = usecase.RevokeAllSessionsInternalUsecase
+	RevokeAllSessionsInternalDeps    = usecase.RevokeAllSessionsInternalDeps
+	RevokeAllSessionsInternalInput   = usecase.RevokeAllSessionsInternalInput
+	RevokeAllSessionsInternalOutput  = usecase.RevokeAllSessionsInternalOutput
 
 	GetLegacyJWKSUsecase = usecase.GetLegacyJWKSUsecase
 	GetLegacyJWKSDeps    = usecase.GetLegacyJWKSDeps
@@ -133,8 +139,8 @@ func NewRefreshUserTokensUsecase(deps RefreshUserTokensDeps) *RefreshUserTokensU
 	return usecase.NewRefreshUserTokensUsecase(deps)
 }
 
-func NewDeleteEndedRefreshTokensUsecase(deps DeleteEndedRefreshTokensDeps) *DeleteEndedRefreshTokensUsecase {
-	return usecase.NewDeleteEndedRefreshTokensUsecase(deps)
+func NewDeleteEndedRefreshTokensInternalUsecase(deps DeleteEndedRefreshTokensInternalDeps) *DeleteEndedRefreshTokensInternalUsecase {
+	return usecase.NewDeleteEndedRefreshTokensInternalUsecase(deps)
 }
 
 func NewExchangeAuthorizationCodeUsecase(deps ExchangeAuthorizationCodeDeps) *ExchangeAuthorizationCodeUsecase {
@@ -161,8 +167,8 @@ func NewRefuseAuthorizationUsecase(deps AuthorizationDeps) *RefuseAuthorizationU
 	return usecase.NewRefuseAuthorizationUsecase(deps)
 }
 
-func NewDeleteExpiredAuthorizationRequestsUsecase(deps DeleteExpiredAuthorizationRequestsDeps) *DeleteExpiredAuthorizationRequestsUsecase {
-	return usecase.NewDeleteExpiredAuthorizationRequestsUsecase(deps)
+func NewDeleteExpiredAuthorizationRequestsInternalUsecase(deps DeleteExpiredAuthorizationRequestsInternalDeps) *DeleteExpiredAuthorizationRequestsInternalUsecase {
+	return usecase.NewDeleteExpiredAuthorizationRequestsInternalUsecase(deps)
 }
 
 func NewStartSignInUsecase(deps StartSignInDeps) *StartSignInUsecase {
@@ -185,8 +191,12 @@ func NewSignOutUsecase(deps SignOutDeps) *SignOutUsecase {
 	return usecase.NewSignOutUsecase(deps)
 }
 
-func NewRevokeAllSessionsUsecase(deps RevokeAllSessionsDeps) *RevokeAllSessionsUsecase {
-	return usecase.NewRevokeAllSessionsUsecase(deps)
+func NewEndSessionUsecase(deps EndSessionDeps) *EndSessionUsecase {
+	return usecase.NewEndSessionUsecase(deps)
+}
+
+func NewRevokeAllSessionsInternalUsecase(deps RevokeAllSessionsInternalDeps) *RevokeAllSessionsInternalUsecase {
+	return usecase.NewRevokeAllSessionsInternalUsecase(deps)
 }
 
 func NewGetLegacyJWKSUsecase(deps GetLegacyJWKSDeps) *GetLegacyJWKSUsecase {
@@ -232,6 +242,11 @@ type (
 	AuthenticateSystemUserInput   = usecase.AuthenticateSystemUserInput
 	AuthenticateSystemUserOutput  = usecase.AuthenticateSystemUserOutput
 
+	ReadUserInfoUsecase = usecase.ReadUserInfoUsecase
+	ReadUserInfoDeps    = usecase.ReadUserInfoDeps
+	ReadUserInfoInput   = usecase.ReadUserInfoInput
+	ReadUserInfoOutput  = usecase.ReadUserInfoOutput
+
 	AuthorizeOperationUsecase = usecase.AuthorizeOperationUsecase
 	AuthorizeOperationInput   = usecase.AuthorizeOperationInput
 )
@@ -247,6 +262,10 @@ func NewAuthenticateSystemUserUsecase(deps AuthenticateSystemUserDeps) *Authenti
 	return usecase.NewAuthenticateSystemUserUsecase(deps)
 }
 
+func NewReadUserInfoUsecase(deps ReadUserInfoDeps) *ReadUserInfoUsecase {
+	return usecase.NewReadUserInfoUsecase(deps)
+}
+
 func NewAuthorizeOperationUsecase() *AuthorizeOperationUsecase {
 	return usecase.NewAuthorizeOperationUsecase()
 }
@@ -254,10 +273,10 @@ func NewAuthorizeOperationUsecase() *AuthorizeOperationUsecase {
 // Use cases of the signing keys: one type each (ADR-007).
 
 type (
-	KeepSigningKeysUsecase = usecase.KeepSigningKeysUsecase
-	KeepSigningKeysDeps    = usecase.KeepSigningKeysDeps
-	KeepSigningKeysInput   = usecase.KeepSigningKeysInput
-	KeepSigningKeysOutput  = usecase.KeepSigningKeysOutput
+	KeepSigningKeysInternalUsecase = usecase.KeepSigningKeysInternalUsecase
+	KeepSigningKeysInternalDeps    = usecase.KeepSigningKeysInternalDeps
+	KeepSigningKeysInternalInput   = usecase.KeepSigningKeysInternalInput
+	KeepSigningKeysInternalOutput  = usecase.KeepSigningKeysInternalOutput
 
 	ListSigningKeysUsecase = usecase.ListSigningKeysUsecase
 	ListSigningKeysDeps    = usecase.ListSigningKeysDeps
@@ -281,8 +300,8 @@ type (
 	PublishedKey           = usecase.PublishedKey
 )
 
-func NewKeepSigningKeysUsecase(d KeepSigningKeysDeps) *KeepSigningKeysUsecase {
-	return usecase.NewKeepSigningKeysUsecase(d)
+func NewKeepSigningKeysInternalUsecase(d KeepSigningKeysInternalDeps) *KeepSigningKeysInternalUsecase {
+	return usecase.NewKeepSigningKeysInternalUsecase(d)
 }
 func NewListSigningKeysUsecase(d ListSigningKeysDeps) *ListSigningKeysUsecase {
 	return usecase.NewListSigningKeysUsecase(d)
@@ -307,26 +326,29 @@ var (
 	ErrRefreshSessionNotFound = usecase.ErrRefreshSessionNotFound
 	ErrSignInEnded            = usecase.ErrSignInEnded
 
-	ErrUnknownClient                = usecase.ErrUnknownClient
-	ErrRedirectURINotRegistered     = usecase.ErrRedirectURINotRegistered
-	ErrConsentRequired              = usecase.ErrConsentRequired
-	ErrLoginRequired                = usecase.ErrLoginRequired
-	ErrInvalidPrompt                = usecase.ErrInvalidPrompt
-	ErrAuthorizationRequestNotFound = usecase.ErrAuthorizationRequestNotFound
-	ErrClientNotAuthenticated       = usecase.ErrClientNotAuthenticated
-	ErrAuthorizationCodeInvalid     = usecase.ErrAuthorizationCodeInvalid
-	ErrAuthorizationCodeReused      = usecase.ErrAuthorizationCodeReused
-	ErrRefreshTokenInvalid          = usecase.ErrRefreshTokenInvalid
-	ErrRefreshTokenReused           = usecase.ErrRefreshTokenReused
-	ErrScopeNotGranted              = usecase.ErrScopeNotGranted
-	ErrNotInitialized               = usecase.ErrNotInitialized
-	ErrInvalidAssertion             = usecase.ErrInvalidAssertion
-	ErrSystemUserNotUsable          = usecase.ErrSystemUserNotUsable
-	ErrUnknownResource              = usecase.ErrUnknownResource
-	ErrScopeNotAssigned             = usecase.ErrScopeNotAssigned
-	ErrNotAllowedListAll            = usecase.ErrNotAllowedListAll
-	ErrNotStandardFormat            = usecase.ErrNotStandardFormat
-	ErrNotAllowedOperation          = usecase.ErrNotAllowedOperation
+	ErrUnknownClient                      = usecase.ErrUnknownClient
+	ErrRedirectURINotRegistered           = usecase.ErrRedirectURINotRegistered
+	ErrIDTokenHintRequired                = usecase.ErrIDTokenHintRequired
+	ErrIDTokenHintInvalid                 = usecase.ErrIDTokenHintInvalid
+	ErrPostLogoutRedirectURINotRegistered = usecase.ErrPostLogoutRedirectURINotRegistered
+	ErrConsentRequired                    = usecase.ErrConsentRequired
+	ErrLoginRequired                      = usecase.ErrLoginRequired
+	ErrInvalidPrompt                      = usecase.ErrInvalidPrompt
+	ErrAuthorizationRequestNotFound       = usecase.ErrAuthorizationRequestNotFound
+	ErrClientNotAuthenticated             = usecase.ErrClientNotAuthenticated
+	ErrAuthorizationCodeInvalid           = usecase.ErrAuthorizationCodeInvalid
+	ErrAuthorizationCodeReused            = usecase.ErrAuthorizationCodeReused
+	ErrRefreshTokenInvalid                = usecase.ErrRefreshTokenInvalid
+	ErrRefreshTokenReused                 = usecase.ErrRefreshTokenReused
+	ErrScopeNotGranted                    = usecase.ErrScopeNotGranted
+	ErrNotInitialized                     = usecase.ErrNotInitialized
+	ErrInvalidAssertion                   = usecase.ErrInvalidAssertion
+	ErrSystemUserNotUsable                = usecase.ErrSystemUserNotUsable
+	ErrUnknownResource                    = usecase.ErrUnknownResource
+	ErrScopeNotAssigned                   = usecase.ErrScopeNotAssigned
+	ErrNotAllowedListAll                  = usecase.ErrNotAllowedListAll
+	ErrNotStandardFormat                  = usecase.ErrNotStandardFormat
+	ErrNotAllowedOperation                = usecase.ErrNotAllowedOperation
 
 	ErrNotAllowedListSigningKeys   = usecase.ErrNotAllowedListSigningKeys
 	ErrNotAllowedRevokeSigningKey  = usecase.ErrNotAllowedRevokeSigningKey

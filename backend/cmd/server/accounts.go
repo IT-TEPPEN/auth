@@ -9,10 +9,10 @@ import (
 // accountUsecases are the account use cases: those the handler serves, and those other contexts
 // read through cmd's adapters.
 type accountUsecases struct {
-	httpUsecases            accounthttp.Usecases
-	listAccountsByIDUsecase *accountapp.ListAccountsByIDUsecase
-	getAccountUsecase       *accountapp.GetAccountUsecase
-	ensureAdminUsecase      *accountapp.EnsureAdminUsecase
+	httpUsecases                    accounthttp.Usecases
+	listAccountsByIDInternalUsecase *accountapp.ListAccountsByIDInternalUsecase
+	getAccountInternalUsecase       *accountapp.GetAccountInternalUsecase
+	ensureAdminInternalUsecase      *accountapp.EnsureAdminInternalUsecase
 }
 
 // accountPorts are what the account use cases are built from.
@@ -26,6 +26,7 @@ type accountPorts struct {
 	sessions      accountapp.SessionRevokerPort
 	systemUsers   accountapp.ManagedSystemUsersPort
 	groups        accountapp.ManagedGroupsPort
+	apps          accountapp.ManagedAppsPort
 	adminEmail    string
 	// apHost is the host used in email links (AP_HOST).
 	apHost string
@@ -86,16 +87,16 @@ func newAccountUsecases(p accountPorts) accountUsecases {
 			}),
 			SetUserActiveUsecase: accountapp.NewSetUserActiveUsecase(accountapp.SetUserActiveDeps{
 				AccountRepository: accounts, OrganizationDirectoryPort: organizations, SessionRevokerPort: p.sessions,
-				ManagedSystemUsersPort: p.systemUsers, ManagedGroupsPort: p.groups, AdminEmail: adminEmail,
+				ManagedSystemUsersPort: p.systemUsers, ManagedGroupsPort: p.groups, ManagedAppsPort: p.apps, AdminEmail: adminEmail,
 			}),
 			DeleteUserUsecase: accountapp.NewDeleteUserUsecase(accountapp.DeleteUserDeps{
 				AccountRepository: accounts, OrganizationDirectoryPort: organizations, SessionRevokerPort: p.sessions,
-				ManagedSystemUsersPort: p.systemUsers, ManagedGroupsPort: p.groups, PasswordHasherPort: p.hasher, AdminEmail: adminEmail,
+				ManagedSystemUsersPort: p.systemUsers, ManagedGroupsPort: p.groups, ManagedAppsPort: p.apps, PasswordHasherPort: p.hasher, AdminEmail: adminEmail,
 			}),
 		},
-		listAccountsByIDUsecase: accountapp.NewListAccountsByIDUsecase(accountapp.ListAccountsByIDDeps{AccountRepository: accounts}),
-		getAccountUsecase:       accountapp.NewGetAccountUsecase(accountapp.GetAccountDeps{AccountRepository: accounts}),
-		ensureAdminUsecase: accountapp.NewEnsureAdminUsecase(accountapp.EnsureAdminDeps{
+		listAccountsByIDInternalUsecase: accountapp.NewListAccountsByIDInternalUsecase(accountapp.ListAccountsByIDInternalDeps{AccountRepository: accounts}),
+		getAccountInternalUsecase:       accountapp.NewGetAccountInternalUsecase(accountapp.GetAccountInternalDeps{AccountRepository: accounts}),
+		ensureAdminInternalUsecase: accountapp.NewEnsureAdminInternalUsecase(accountapp.EnsureAdminInternalDeps{
 			AccountRepository: accounts, PasswordHasherPort: p.hasher,
 		}),
 	}

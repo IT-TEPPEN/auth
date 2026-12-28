@@ -1,6 +1,9 @@
 package main
 
 import (
+	"context"
+
+	accountapp "github.com/IT-TEPPEN/auth/internal/account/app"
 	clientapp "github.com/IT-TEPPEN/auth/internal/client/app"
 	clientdomain "github.com/IT-TEPPEN/auth/internal/client/domain"
 	clienthttp "github.com/IT-TEPPEN/auth/internal/client/httpapi"
@@ -51,4 +54,27 @@ func newSSOSettingsUsecases(settings *clientinfra.PostgresSSOSettingsRepository,
 		SetClientSecretActiveUsecase: clientapp.NewSetClientSecretActiveUsecase(clientapp.SetClientSecretActiveDeps{SSOSettingsRepository: settings, AppRepository: apps}),
 		RemoveClientSecretUsecase:    clientapp.NewRemoveClientSecretUsecase(clientapp.RemoveClientSecretDeps{SSOSettingsRepository: settings, AppRepository: apps}),
 	}
+}
+
+// managedApps implements account's ManagedAppsPort with the client use cases. The use cases are set
+// after both contexts' use cases exist, because each one uses the other.
+type managedApps struct {
+	listSolelyOwnedAppsInternalUsecase    *clientapp.ListSolelyOwnedAppsInternalUsecase
+	removeOwnerFromAllAppsInternalUsecase *clientapp.RemoveOwnerFromAllAppsInternalUsecase
+}
+
+func (m *managedApps) SolelyOwned(ctx context.Context, accountID int64) ([]accountapp.AppRef, error) {
+	output, err := m.listSolelyOwnedAppsInternalUsecase.Run(ctx, clientapp.ListSolelyOwnedAppsInternalInput{AccountID: accountID})
+	if err != nil {
+		return nil, err
+	}
+	refs := make([]accountapp.AppRef, len(output.Apps))
+	for i, app := range output.Apps {
+		refs[i] = accountapp.AppRef{ID: app.ID().String(), Name: app.Name().String()}
+	}
+	return refs, nil
+}
+
+func (m *managedApps) RemoveOwner(ctx context.Context, actorID, accountID int64) error {
+	return m.removeOwnerFromAllAppsInternalUsecase.Run(ctx, clientapp.RemoveOwnerFromAllAppsInternalInput{ActorID: actorID, AccountID: accountID})
 }

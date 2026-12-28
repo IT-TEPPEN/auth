@@ -2,14 +2,11 @@ import logging
 import re
 
 import pytest
-import requests
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-import fastauth.request
 from conftest import response
 from fastauth import TraceIdFilter, TraceMiddleware, get_user, start_trace, trace_headers
-from fastauth.registered_app import registered_app
 from fastauth.trace import _current
 
 TRACE_ID = "0af7651916cd43dd8448eb211c80319c"
@@ -112,21 +109,11 @@ def test_a_job_starts_its_own_trace(logged):
     assert logged == ["- before", f"{trace_id} in the job"]
 
 
-def test_calls_to_the_auth_app_carry_the_trace(monkeypatch, auth_app, app_keys_module):
-    keys = registered_app().keys
-    keys.make_next()
-    key = keys.next()
-    auth_app.set(key.public_jwk(), "approved")
-    keys.approve_next(key)
-    sent = []
-
-    def get(url, params, headers, timeout):
-        sent.append(headers)
-        return response(404, {})
-
-    monkeypatch.setattr(fastauth.request.requests, "get", get)
+def test_calls_to_the_auth_app_carry_the_trace(approve, api, auth_app):
+    approve()
+    api.answers += [response(404, {})]
     start_trace()
     get_user(12)
 
     assert auth_app.headers == trace_headers()
-    assert sent == [{"Authorization": "Bearer token-1", **trace_headers()}]
+    assert api.calls[0].headers["traceparent"] == trace_headers()["traceparent"]

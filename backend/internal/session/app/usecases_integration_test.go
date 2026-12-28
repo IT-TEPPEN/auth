@@ -57,7 +57,7 @@ type usecases struct {
 	authenticate          *app.AuthenticateUsecase
 	refresh               *app.RefreshTokensUsecase
 	signOut               *app.SignOutUsecase
-	revokeAll             *app.RevokeAllSessionsUsecase
+	revokeAll             *app.RevokeAllSessionsInternalUsecase
 	jwks                  *app.GetLegacyJWKSUsecase
 	issueForApplication   *app.IssueApplicationTokensUsecase
 	refreshForApplication *app.RefreshApplicationTokensUsecase
@@ -85,7 +85,7 @@ func (u usecases) SignOut(ctx context.Context, refreshToken string) error {
 }
 
 func (u usecases) RevokeAll(ctx context.Context, accountID int64) (int64, error) {
-	output, err := u.revokeAll.Run(ctx, app.RevokeAllSessionsInput{AccountID: accountID})
+	output, err := u.revokeAll.Run(ctx, app.RevokeAllSessionsInternalInput{AccountID: accountID})
 	return output.Revoked, err
 }
 
@@ -159,7 +159,7 @@ func newAuditedService(t *testing.T, now func() time.Time) (usecases, *auditEven
 		signOut: app.NewSignOutUsecase(app.SignOutDeps{
 			LegacyRefreshTokenCodecPort: refreshTokens, RefreshSessionRepository: sessions, SignInRepository: signIns,
 		}),
-		revokeAll: app.NewRevokeAllSessionsUsecase(app.RevokeAllSessionsDeps{RefreshSessionRepository: sessions, SignInRepository: signIns}),
+		revokeAll: app.NewRevokeAllSessionsInternalUsecase(app.RevokeAllSessionsInternalDeps{RefreshSessionRepository: sessions, SignInRepository: signIns}),
 		jwks:      app.NewGetLegacyJWKSUsecase(app.GetLegacyJWKSDeps{LegacyJWKSPort: accessKeys}),
 		issueForApplication: app.NewIssueApplicationTokensUsecase(app.IssueApplicationTokensDeps{
 			TokenIssuerDeps: issuer,

@@ -148,7 +148,7 @@ func TestAppsSignPeopleIn(t *testing.T) {
 	}
 	var before, after int
 	_ = pool.QueryRow(ctx, `SELECT count(*) FROM authorization_requests`).Scan(&before)
-	cleanup := sessionapp.NewDeleteExpiredAuthorizationRequestsUsecase(sessionapp.DeleteExpiredAuthorizationRequestsDeps{
+	cleanup := sessionapp.NewDeleteExpiredAuthorizationRequestsInternalUsecase(sessionapp.DeleteExpiredAuthorizationRequestsInternalDeps{
 		AuthorizationRequestRepository: sessioninfra.NewPostgresAuthorizationRequestRepository(database.NewDB(pool)),
 	})
 	if err := cleanup.Run(ctx); err != nil {
@@ -281,5 +281,11 @@ func TestAuthorizeStaysOffWithoutOIDC(t *testing.T) {
 	status, _, answer = exchange(t, newClient(), url.Values{"grant_type": {"refresh_token"}, "refresh_token": {"x"}, "client_id": {"app"}}, "", "")
 	if status != http.StatusBadRequest || answer.Error != "unsupported_grant_type" {
 		t.Errorf("refresh switched off = %d %+v", status, answer)
+	}
+	if status, _ := newClient().do("GET", "/oauth2/userinfo", nil, nil); status != http.StatusNotFound {
+		t.Errorf("userinfo switched off = %d", status)
+	}
+	if status, _ := newClient().do("GET", "/oauth2/logout", nil, nil); status != http.StatusNotFound {
+		t.Errorf("logout switched off = %d", status)
 	}
 }

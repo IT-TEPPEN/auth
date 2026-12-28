@@ -43,6 +43,12 @@ type IDTokenSignerPort interface {
 	Sign(ctx context.Context, t domain.IDToken) (string, error)
 }
 
+// IDTokenHintReaderPort reads an id_token_hint: an ID token that IDTokenSignerPort signed, expired
+// or not. One it did not sign is domain.ErrTokenInvalid; others are failures to check it.
+type IDTokenHintReaderPort interface {
+	Read(ctx context.Context, raw string) (domain.IDTokenHint, error)
+}
+
 // SubjectReaderPort reads the token owner from the account and organization contexts.
 type SubjectReaderPort interface {
 	// Subject returns nil if the account does not exist.

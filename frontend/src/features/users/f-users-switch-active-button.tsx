@@ -26,13 +26,13 @@ const F_Users_SwitchActiveButton = memo(function SwitchActiveButton({
     setSending(true);
     switchActive(userId, !currentIsActive)
       .catch((err) => {
-        // Only this user manages some system users or groups: go on anyway, or leave it to the admin
-        // to add another manager first (ADR-013, ADR-022).
+        // Only this user manages or owns some things: go on anyway, or leave it to the admin to add
+        // another manager or owner first (ADR-013, ADR-022, ADR-026).
         const unmanaged = unmanagedOf(err);
         if (!unmanaged) throw err;
         if (
           !confirm(
-            `${name}さんのほかに有効な管理者がいないものがあります。\n${unmanagedLines(unmanaged)}\n\n` +
+            `${name}さんのほかに、有効な管理者や持ち主がいないものがあります。\n${unmanagedLines(unmanaged)}\n\n` +
               (unmanaged.systemUsers.length > 0
                 ? "これらのシステムユーザーも止めます。止めたシステムユーザーは、アクセスキーでトークンを取れなくなります。" +
                   `${name}さんを有効に戻しても、止まったままです（管理者が確かめてから動かします）。\n`
@@ -40,7 +40,10 @@ const F_Users_SwitchActiveButton = memo(function SwitchActiveButton({
               (unmanaged.groups.length > 0
                 ? "これらのグループは、有効な管理者がいないまま残ります。管理者権限を持つユーザーが、あとから管理者を入れられます。\n"
                 : "") +
-              `\n${name}さんを無効にしますか。そうしたくない場合は、キャンセルして、先にほかの人を管理者に追加してください。`
+              (unmanaged.apps.length > 0
+                ? "これらのアプリは動いたまま、有効な持ち主がいなくなります。管理者権限を持つユーザーが、あとから持ち主を入れられます。\n"
+                : "") +
+              `\n${name}さんを無効にしますか。そうしたくない場合は、キャンセルして、先にほかの人を管理者や持ち主に追加してください。`
           )
         )
           return;

@@ -70,6 +70,22 @@ type GroupRef struct {
 	Name string
 }
 
+// ManagedAppsPort reads and changes apps in the client context (ADR-026 §1). It works in the
+// transaction in ctx, so that the account and its apps change together.
+type ManagedAppsPort interface {
+	// SolelyOwned returns the apps whose only active owner is the account, oldest first. The account's
+	// own state is not looked at.
+	SolelyOwned(ctx context.Context, accountID int64) ([]AppRef, error)
+	// RemoveOwner takes the account off the owners of every app, recorded as done by the actor. The
+	// caller has asked SolelyOwned first.
+	RemoveOwner(ctx context.Context, actorID, accountID int64) error
+}
+
+type AppRef struct {
+	ID   string
+	Name string
+}
+
 // OrganizationDirectoryPort reads organizations from the organization context.
 type OrganizationDirectoryPort interface {
 	// Exists reports whether a not deleted organization has the ID.

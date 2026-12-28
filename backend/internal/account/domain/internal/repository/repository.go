@@ -26,6 +26,10 @@ type AccountRepository interface {
 	// in one transaction. An unknown ID is model.ErrAccountNotFound. change gets the transaction's ctx,
 	// for the changes other contexts make with the account's (ADR-023).
 	Update(ctx context.Context, id value.ID, change func(context.Context, *model.Account) error) error
+	// UpdateStatus is Update for a change that deactivates, reactivates or deletes the account; Update
+	// refuses those. One runs at a time, and none while something with managers changes: change can
+	// tell who else is active, and what it leaves without an active manager, until it is saved.
+	UpdateStatus(ctx context.Context, id value.ID, change func(context.Context, *model.Account) error) error
 	// List returns the accounts with a profile that match the filter, ordered by ID.
 	List(ctx context.Context, f UserFilter) ([]*model.Account, error)
 }
