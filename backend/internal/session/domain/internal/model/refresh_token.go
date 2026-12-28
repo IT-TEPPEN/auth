@@ -91,13 +91,23 @@ func (t *RefreshToken) LastUsedAt() time.Time {
 
 func (t *RefreshToken) IsStopped() bool { return !t.stoppedAt.IsZero() }
 
+// expired: an offline token went unused too long. The others expire with their sign-in.
+func (t *RefreshToken) expired(now time.Time) bool {
+	return t.grant.Offline() && !now.Before(t.LastUsedAt().Add(OfflineRefreshTokenIdle))
+}
+
+// IsUsable: the app could refresh with the token now, as far as the token and its sign-in go. idle is
+// the sign-in's (SignIn.IsValid).
+func (t *RefreshToken) IsUsable(signIn *SignIn, now time.Time, idle time.Duration) bool {
+	return !t.IsStopped() && !t.expired(now) && signIn.Allows(t.grant, now, idle)
+}
+
 // Rotate replaces presented, one of this grant's tokens, with next and returns the grant. The current
 // token is taken, and the one it replaced within RefreshTokenGrace. Any older token is
 // ErrRefreshTokenReused, and nothing changes: what stops then is the sign-in's (ADR-027 §5).
 func (t *RefreshToken) Rotate(client value.ClientID, presented, next value.RefreshTokenHash, now time.Time) (value.AuthorizationGrant, error) {
 	switch {
-	case t.IsStopped(), client != t.grant.Client(), next.IsZero(),
-		t.grant.Offline() && !now.Before(t.LastUsedAt().Add(OfflineRefreshTokenIdle)):
+	case t.IsStopped(), client != t.grant.Client(), next.IsZero(), t.expired(now):
 		return value.AuthorizationGrant{}, ErrRefreshTokenInvalid
 	case presented == t.current,
 		presented == t.previous && now.Before(t.rotatedAt.Add(RefreshTokenGrace)):

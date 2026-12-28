@@ -79,34 +79,7 @@ func (u *RefreshUserTokensUsecase) Run(ctx context.Context, in RefreshUserTokens
 		return RefreshUserTokensOutput{}, ErrScopeNotGranted
 	}
 	now := u.deps.Now()
-	grant, refreshToken, err := u.rotate(ctx, client, in.RefreshToken, now)
-	if err != nil {
-		return RefreshUserTokensOutput{}, err
-	}
-	err = u.deps.SignInRepository.Update(ctx, grant.SignIn(), func(_ context.Context, s *domain.SignIn) error {
-		return s.Refresh(grant, now, u.deps.SignInIdle)
-	})
-	if errors.Is(err, domain.ErrSignInNotFound) {
-		return RefreshUserTokensOutput{}, ErrRefreshTokenInvalid
-	}
-	if err != nil {
-		return RefreshUserTokensOutput{}, err
-	}
-	allowed, err := u.deps.SSOClientPort.MaySignIn(ctx, client, grant.Account(), grant.Scopes())
-	switch {
-	case err != nil:
-		return RefreshUserTokensOutput{}, err
-	case !allowed:
-		return RefreshUserTokensOutput{}, ErrRefreshTokenInvalid
-	}
-	person, err := u.deps.SubjectReaderPort.Subject(ctx, grant.Account())
-	switch {
-	case err != nil:
-		return RefreshUserTokensOutput{}, err
-	case person == nil:
-		return RefreshUserTokensOutput{}, ErrRefreshTokenInvalid
-	}
-	narrowed, err := grant.Narrowed(scopes)
+	refreshed, err := u.rotate(ctx, client, in.RefreshToken, scopes, now)
 	if err != nil {
 		return RefreshUserTokensOutput{}, err
 	}
@@ -118,12 +91,9 @@ func (u *RefreshUserTokensUsecase) Run(ctx context.Context, in RefreshUserTokens
 	if err != nil {
 		return RefreshUserTokensOutput{}, err
 	}
-	tokens, err := domain.NewUserTokens(narrowed, *person, domain.UserTokenSettings{
+	tokens, err := domain.NewUserTokens(refreshed.grant, refreshed.person, domain.UserTokenSettings{
 		Audience: u.deps.ResourceAudience, Lifetime: u.deps.AccessTokenLifetime,
 	}, id, now)
-	if errors.Is(err, domain.ErrAccountDeactivated) {
-		return RefreshUserTokensOutput{}, ErrRefreshTokenInvalid
-	}
 	if err != nil {
 		return RefreshUserTokensOutput{}, err
 	}
@@ -139,47 +109,91 @@ func (u *RefreshUserTokensUsecase) Run(ctx context.Context, in RefreshUserTokens
 		return RefreshUserTokensOutput{}, err
 	}
 	return RefreshUserTokensOutput{
-		AccessToken: accessToken, Token: tokens.Access(), IDToken: idToken, RefreshToken: refreshToken,
+		AccessToken: accessToken, Token: tokens.Access(), IDToken: idToken, RefreshToken: refreshed.token,
 	}, nil
 }
 
-// rotate replaces the refresh token and returns its grant and the new token. A reused token stops
-// every refresh token of its sign-in, and is recorded.
-func (u *RefreshUserTokensUsecase) rotate(ctx context.Context, client domain.ClientID, presented string, now time.Time) (domain.AuthorizationGrant, string, error) {
+// refreshedGrant is what a refresh gives: the grant with the scopes asked for, its person as they are
+// now, and the refresh token in place of the one presented.
+type refreshedGrant struct {
+	grant  domain.AuthorizationGrant
+	person domain.Subject
+	token  string
+}
+
+// rotate replaces the refresh token. A request it refuses leaves the token as it was: were it
+// replaced, the app, sending it again, would look like a thief and stop the other apps' tokens. A
+// reused token stops every refresh token of its sign-in, and is recorded.
+func (u *RefreshUserTokensUsecase) rotate(ctx context.Context, client domain.ClientID, presented string, scopes domain.ScopeSet, now time.Time) (refreshedGrant, error) {
 	hash, err := domain.NewRefreshTokenHash(secret.Hash(presented))
 	if presented == "" || err != nil {
-		return domain.AuthorizationGrant{}, "", ErrRefreshTokenInvalid
+		return refreshedGrant{}, ErrRefreshTokenInvalid
 	}
 	next, err := secret.RandomString(refreshTokenLength)
 	if err != nil {
-		return domain.AuthorizationGrant{}, "", err
+		return refreshedGrant{}, err
 	}
 	nextHash, err := domain.NewRefreshTokenHash(secret.Hash(next))
 	if err != nil {
-		return domain.AuthorizationGrant{}, "", err
+		return refreshedGrant{}, err
 	}
 	var (
-		rotated *domain.RefreshToken
-		grant   domain.AuthorizationGrant
+		rotated   *domain.RefreshToken
+		refreshed = refreshedGrant{token: next}
 	)
-	err = u.deps.RefreshTokenRepository.UpdateByHash(ctx, hash, func(_ context.Context, t *domain.RefreshToken) error {
+	err = u.deps.RefreshTokenRepository.UpdateByHash(ctx, hash, func(ctx context.Context, t *domain.RefreshToken) error {
 		rotated = t
-		var err error
-		grant, err = t.Rotate(client, hash, nextHash, now)
+		grant, err := t.Rotate(client, hash, nextHash, now)
+		if err != nil {
+			return err
+		}
+		err = u.deps.SignInRepository.Update(ctx, grant.SignIn(), func(_ context.Context, s *domain.SignIn) error {
+			return s.Refresh(grant, now, u.deps.SignInIdle)
+		})
+		if errors.Is(err, domain.ErrSignInNotFound) {
+			return ErrRefreshTokenInvalid
+		}
+		if err != nil {
+			return err
+		}
+		if refreshed.person, err = u.stillAllowed(ctx, grant); err != nil {
+			return err
+		}
+		refreshed.grant, err = grant.Narrowed(scopes)
 		return err
 	})
 	if errors.Is(err, ErrRefreshTokenReused) {
 		if err := u.deps.RefreshTokenRepository.StopAllOf(ctx, rotated.Grant().SignIn(), now); err != nil {
-			return domain.AuthorizationGrant{}, "", err
+			return refreshedGrant{}, err
 		}
 		if err := u.deps.AuditLogPort.Record(ctx, refreshTokenReused(rotated, client)); err != nil {
-			return domain.AuthorizationGrant{}, "", err
+			return refreshedGrant{}, err
 		}
 	}
 	if err != nil {
-		return domain.AuthorizationGrant{}, "", err
+		return refreshedGrant{}, err
 	}
-	return grant, next, nil
+	return refreshed, nil
+}
+
+// stillAllowed returns the person, or ErrRefreshTokenInvalid if the app may no longer sign them in,
+// or the account is gone or deactivated.
+func (u *RefreshUserTokensUsecase) stillAllowed(ctx context.Context, grant domain.AuthorizationGrant) (domain.Subject, error) {
+	allowed, err := u.deps.SSOClientPort.MaySignIn(ctx, grant.Client(), grant.Account(), grant.Scopes())
+	switch {
+	case err != nil:
+		return domain.Subject{}, err
+	case !allowed:
+		return domain.Subject{}, ErrRefreshTokenInvalid
+	}
+	person, err := u.deps.SubjectReaderPort.Subject(ctx, grant.Account())
+	switch {
+	case err != nil:
+		return domain.Subject{}, err
+	case person == nil || person.Deactivated:
+		return domain.Subject{}, ErrRefreshTokenInvalid
+	}
+	return *person, nil
 }
 
 // refreshTokenReused names the app that sent the token again, which may not be the one it was issued to.

@@ -67,6 +67,34 @@ func (c *Consent) Give(scopes []value.ScopeName, now time.Time) {
 	c.events = append(c.events, ConsentGiven{Account: c.id.Account(), App: c.id.App(), Added: added, Scopes: c.Scopes()})
 }
 
+// Revoke takes back everything the person allowed; it changes nothing if they had allowed nothing.
+func (c *Consent) Revoke(now time.Time) {
+	if c.IsEmpty() {
+		return
+	}
+	revoked := c.Scopes()
+	if !c.offlineAccessGivenAt.IsZero() {
+		revoked = append(revoked, value.OfflineAccess)
+		slices.SortFunc(revoked, compareScopeNames)
+	}
+	c.scopes, c.offlineAccessGivenAt, c.updatedAt = nil, time.Time{}, now
+	c.events = append(c.events, ConsentRevoked{Account: c.id.Account(), App: c.id.App(), Scopes: revoked})
+}
+
+// IsEmpty: the person allows the app nothing.
+func (c *Consent) IsEmpty() bool { return len(c.scopes) == 0 && c.offlineAccessGivenAt.IsZero() }
+
+// ScopesAt are what the person allows the app at now, sorted; offline_access among them while it
+// lasts.
+func (c *Consent) ScopesAt(now time.Time) []value.ScopeName {
+	scopes := c.Scopes()
+	if c.Covers([]value.ScopeName{value.OfflineAccess}, now) {
+		scopes = append(scopes, value.OfflineAccess)
+		slices.SortFunc(scopes, compareScopeNames)
+	}
+	return scopes
+}
+
 // Covers: the person has allowed the app every one of the scopes; offline_access within
 // OfflineAccessLifetime.
 func (c *Consent) Covers(scopes []value.ScopeName, now time.Time) bool {

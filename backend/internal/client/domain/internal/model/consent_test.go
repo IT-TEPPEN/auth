@@ -85,3 +85,30 @@ func TestOfflineAccessLastsAYear(t *testing.T) {
 		t.Errorf("added again = %v", added)
 	}
 }
+
+func TestRevokingTakesBackEverything(t *testing.T) {
+	id, err := value.NewConsentID(value.RestoreAppID("app_1"), mustAccount(t, 7))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t0 := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	c := NoConsent(id)
+	c.Revoke(t0)
+	if len(c.Events()) != 0 {
+		t.Fatal("nothing to take back")
+	}
+	c.Give(scopeNames(t, "openid", "offline_access"), t0)
+	if got := c.ScopesAt(t0); len(got) != 2 || got[0] != value.OfflineAccess {
+		t.Errorf("scopes = %v", got)
+	}
+	if got := c.ScopesAt(t0.Add(OfflineAccessLifetime)); len(got) != 1 {
+		t.Errorf("scopes after a year = %v", got)
+	}
+	c.Revoke(t0.Add(time.Hour))
+	if !c.IsEmpty() || c.Covers(scopeNames(t, "openid"), t0) || c.Covers([]value.ScopeName{value.OfflineAccess}, t0) {
+		t.Error("still allowed")
+	}
+	if revoked, ok := c.Events()[1].(ConsentRevoked); !ok || len(revoked.Scopes) != 2 {
+		t.Errorf("events = %+v", c.Events())
+	}
+}

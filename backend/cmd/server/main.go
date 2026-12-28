@@ -310,9 +310,11 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 			AppRepository: apps, ConsentRepository: consentRepository,
 		}),
 	}
+	personConsents := newConsents(consentRepository)
+	refreshTokens := sessioninfra.NewPostgresRefreshTokenRepository(db)
 	authorization := sessionapp.AuthorizationDeps{
 		SSOClientPort:                  clients,
-		ConsentPort:                    newConsents(consentRepository),
+		ConsentPort:                    personConsents,
 		AuthorizationRequestRepository: authorizationRequests, SignInRepository: signIns, SignInIdle: tc.RefreshTokenLifetime,
 	}
 	var (
@@ -325,7 +327,6 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		if err != nil {
 			return nil, err
 		}
-		refreshTokens := sessioninfra.NewPostgresRefreshTokenRepository(db)
 		exchangeAuthorizationCodeUsecase = sessionapp.NewExchangeAuthorizationCodeUsecase(sessionapp.ExchangeAuthorizationCodeDeps{
 			SSOClientPort: clients, AuthorizationRequestRepository: authorizationRequests, RefreshTokenRepository: refreshTokens,
 			SignInRepository: signIns, SubjectReaderPort: subjects, StandardAccessTokenCodecPort: standardTokens,
@@ -396,6 +397,14 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 			AllowAuthorizationUsecase:      sessionapp.NewAllowAuthorizationUsecase(authorization),
 			RefuseAuthorizationUsecase:     sessionapp.NewRefuseAuthorizationUsecase(authorization),
 		},
+		authorizedAppsHTTPUsecases: sessionhttp.AuthorizedAppsUsecases{
+			ListAuthorizedAppsUsecase: sessionapp.NewListAuthorizedAppsUsecase(sessionapp.ListAuthorizedAppsDeps{
+				ConsentPort: personConsents, SSOClientPort: clients, RefreshTokenRepository: refreshTokens, SignInRepository: signIns, SignInIdle: tc.RefreshTokenLifetime,
+			}),
+			StopAuthorizedAppUsecase: sessionapp.NewStopAuthorizedAppUsecase(sessionapp.StopAuthorizedAppDeps{
+				ConsentPort: personConsents, RefreshTokenRepository: refreshTokens, AuditLogPort: auditLog,
+			}),
+		},
 	}), nil
 }
 
@@ -420,6 +429,7 @@ type services struct {
 	oidcHTTPUsecases      sessionhttp.OIDCUsecases
 	// authorizationRequestsHTTPUsecases are the consent screen's (ADR-026 §5).
 	authorizationRequestsHTTPUsecases sessionhttp.AuthorizationRequestsUsecases
+	authorizedAppsHTTPUsecases        sessionhttp.AuthorizedAppsUsecases
 	bearerGuardUsecases               sessionhttp.BearerGuardUsecases
 	// secretsBearerGuardUsecases take tokens for the secrets service's API (ADR-016 §8).
 	secretsBearerGuardUsecases sessionhttp.BearerGuardUsecases
@@ -473,6 +483,7 @@ func newRouter(cfg config.Config, s services) http.Handler {
 		oidcServer.RegisterUserinfo(groups.OAuth2)
 		oidcServer.RegisterEndSession(groups.OAuth2)
 		sessionhttp.NewAuthorizationRequestsHandler(s.authorizationRequestsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
+		sessionhttp.NewAuthorizedAppsHandler(s.authorizedAppsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
 		clienthttp.NewSSOSettingsHandler(s.ssoSettingsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
 	}
 	if cfg.Secrets.Enabled {

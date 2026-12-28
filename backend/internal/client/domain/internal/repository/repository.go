@@ -89,6 +89,8 @@ type SSOSettingsRepository interface {
 type ConsentRepository interface {
 	// Find returns the person's consent to the app; model.NoConsent if they have allowed it nothing.
 	Find(ctx context.Context, id value.ConsentID) (*model.Consent, error)
+	// ListByAccount returns the person's consents, by app ID.
+	ListByAccount(ctx context.Context, account value.AccountID) ([]*model.Consent, error)
 	// Update saves what change did to the person's consent, and its events in the audit log.
 	// Updates of one consent run one after another.
 	Update(ctx context.Context, id value.ConsentID, change func(*model.Consent)) error

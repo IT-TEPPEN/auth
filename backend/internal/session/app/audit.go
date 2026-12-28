@@ -24,6 +24,9 @@ const (
 	// actionIssueUserTokens: an app traded an authorization code for a person's tokens (ADR-010 §2).
 	actionIssueUserTokens = "user_tokens:issue"
 
+	// actionStopUserTokens: the person stopped an app's refresh tokens.
+	actionStopUserTokens = "user_tokens:stop"
+
 	// The operations open to an access token (operation.go) are recorded only when refused.
 	actionReadUsers         = "users:read"
 	actionReadOrganizations = "organizations:read"

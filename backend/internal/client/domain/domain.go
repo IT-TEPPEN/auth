@@ -256,6 +256,7 @@ type (
 	Consent         = model.Consent
 	ConsentSnapshot = model.ConsentSnapshot
 	ConsentGiven    = model.ConsentGiven
+	ConsentRevoked  = model.ConsentRevoked
 
 	Grant                 = model.Grant
 	GrantSnapshot         = model.GrantSnapshot

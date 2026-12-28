@@ -29,6 +29,7 @@ type SSOClient struct {
 	// Name and Owners are shown on the consent screen (ADR-026 §5).
 	Name                   string
 	Owners                 []int64
+	Approved               bool // by an administrator (ADR-026 §8)
 	Type                   domain.ClientType
 	RedirectURIs           []string
 	PostLogoutRedirectURIs []string
@@ -60,7 +61,7 @@ func (u *FindSignInClientInternalUsecase) Run(ctx context.Context, in FindSignIn
 	if err != nil {
 		return FindSignInClientInternalOutput{}, err
 	}
-	client := &SSOClient{Name: app.Name().String(), Type: settings.ClientType()}
+	client := &SSOClient{Name: app.Name().String(), Approved: app.Approval() != nil, Type: settings.ClientType()}
 	for _, owner := range app.Owners() {
 		client.Owners = append(client.Owners, owner.Int64())
 	}

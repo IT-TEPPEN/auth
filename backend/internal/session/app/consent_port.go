@@ -11,4 +11,8 @@ import (
 type ConsentPort interface {
 	// Give adds the scopes to what the person has allowed the app.
 	Give(ctx context.Context, client domain.ClientID, account domain.AccountID, scopes domain.ScopeSet) error
+	// GivenBy returns what the person allows each app now, by client_id.
+	GivenBy(ctx context.Context, account domain.AccountID) (map[domain.ClientID]domain.ScopeSet, error)
+	// Revoke takes back everything the person allowed the app, if anything.
+	Revoke(ctx context.Context, client domain.ClientID, account domain.AccountID) error
 }
