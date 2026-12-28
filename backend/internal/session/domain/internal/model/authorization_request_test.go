@@ -157,3 +157,66 @@ func TestRefusedAuthorizationRequestIssuesNoCode(t *testing.T) {
 		t.Errorf("refused after the code: %v", err)
 	}
 }
+
+func TestAuthorizationCodeIsTradedOnce(t *testing.T) {
+	id, _ := value.NewAuthorizationRequestID("r1")
+	now := time.Now()
+	r, err := NewAuthorizationRequest(id, requestValues(t, "openid profile", ""), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := r.Client()
+	other, _ := value.NewClientID("app-2")
+	elsewhere, _ := value.NewRedirectURI("https://app.example.com/other")
+	// RFC 7636 Appendix B: the verifier of the challenge in requestValues.
+	verifier, err := value.NewCodeVerifier("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrongVerifier, _ := value.NewCodeVerifier("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXj")
+	exchange := func(c value.ClientID, uri value.RedirectURI, v value.CodeVerifier, at time.Time) error {
+		_, err := r.Exchange(c, uri, v, at)
+		return err
+	}
+	if err := exchange(client, r.RedirectURI(), verifier, now); !errors.Is(err, ErrAuthorizationCodeInvalid) {
+		t.Errorf("before the code: %v", err)
+	}
+	signIn := signInAt(t, now.Add(-time.Hour))
+	if err := r.IssueCode(signIn, codeHash, now); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, err := range map[string]error{
+		"another app":          exchange(other, r.RedirectURI(), verifier, now),
+		"another redirect_uri": exchange(client, elsewhere, verifier, now),
+		"wrong code_verifier":  exchange(client, r.RedirectURI(), wrongVerifier, now),
+		"no code_verifier":     exchange(client, r.RedirectURI(), value.CodeVerifier{}, now),
+		"after a minute":       exchange(client, r.RedirectURI(), verifier, now.Add(AuthorizationCodeLifetime)),
+	} {
+		if !errors.Is(err, ErrAuthorizationCodeInvalid) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	grant, err := r.Exchange(client, r.RedirectURI(), verifier, now.Add(time.Second))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if grant.Client() != client || grant.Account() != signIn.Account() || grant.SignIn() != signIn.ID() ||
+		grant.Scopes().String() != "openid profile" || !grant.AuthTime().Equal(signIn.AuthTime()) || grant.Method() != value.PasswordSignIn {
+		t.Errorf("grant = %+v", grant)
+	}
+	if r.CodeUsedAt().IsZero() {
+		t.Error("the code is not marked used")
+	}
+	if err := exchange(client, r.RedirectURI(), verifier, now.Add(2*time.Second)); !errors.Is(err, ErrAuthorizationCodeReused) {
+		t.Errorf("twice: %v", err)
+	}
+}
+
+func TestCodeVerifierFollowsRFC7636(t *testing.T) {
+	for _, bad := range []string{"", "short", string(make([]byte, 129)), "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk+"} {
+		if _, err := value.NewCodeVerifier(bad); !errors.Is(err, value.ErrInvalidCodeVerifier) {
+			t.Errorf("%q: %v", bad, err)
+		}
+	}
+}

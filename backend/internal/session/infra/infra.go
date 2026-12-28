@@ -49,10 +49,15 @@ type (
 	PostgresSignInRepository         = postgres.PostgresSignInRepository
 
 	PostgresAuthorizationRequestRepository = postgres.PostgresAuthorizationRequestRepository
+	PostgresRefreshTokenRepository         = postgres.PostgresRefreshTokenRepository
 )
 
 func NewPostgresAuthorizationRequestRepository(db *database.DB) *PostgresAuthorizationRequestRepository {
 	return postgres.NewPostgresAuthorizationRequestRepository(db)
+}
+
+func NewPostgresRefreshTokenRepository(db *database.DB) *PostgresRefreshTokenRepository {
+	return postgres.NewPostgresRefreshTokenRepository(db)
 }
 
 func NewPostgresSignInRepository(db *database.DB) *PostgresSignInRepository {
@@ -69,6 +74,7 @@ type (
 	PostgresSigningKeyRepository = standardtoken.PostgresSigningKeyRepository
 	SigningKeyCache              = standardtoken.SigningKeyCache
 	StandardAccessTokens         = standardtoken.StandardAccessTokens
+	IDTokens                     = standardtoken.IDTokens
 )
 
 // envelope seals the private halves of new keys and opens them to sign. Without it, keys can be
@@ -80,6 +86,10 @@ func NewPostgresSigningKeyRepository(db *database.DB, envelope *kms.Envelope, au
 // now is nil outside tests.
 func NewSigningKeyCache(repository *PostgresSigningKeyRepository, purpose domain.KeyPurpose, now func() time.Time) *SigningKeyCache {
 	return standardtoken.NewSigningKeyCache(repository, purpose, now)
+}
+
+func NewIDTokens(keys *SigningKeyCache, issuer string) (*IDTokens, error) {
+	return standardtoken.NewIDTokens(keys, issuer)
 }
 
 func NewStandardAccessTokens(keys *SigningKeyCache, issuer string) (*StandardAccessTokens, error) {

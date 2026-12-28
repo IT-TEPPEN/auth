@@ -135,3 +135,32 @@ func TestSetActiveAndRemoveClientSecret(t *testing.T) {
 		t.Errorf("public: %+v, events %+v", s.ClientSecrets(), s.Events())
 	}
 }
+
+func TestAuthenticatesWithAnActiveClientSecret(t *testing.T) {
+	s, by := confidentialSettings(t), mustAccount(t, 7)
+	other := value.RestoreClientSecretHash(strings.Repeat("cd", 32))
+	if s.Authenticates(value.ClientSecretHash{}, t1) {
+		t.Error("a confidential app sends a client_secret")
+	}
+	id := value.RestoreClientSecretID("cs-first001")
+	if _, err := s.IssueClientSecret(by, id, production, lifetime(t, 1), aHash, t1); err != nil {
+		t.Fatal(err)
+	}
+	if !s.Authenticates(aHash, t1) || s.Authenticates(other, t1) {
+		t.Error("the client_secret's own hash, and no other, authenticates")
+	}
+	if s.Authenticates(aHash, t1.Add(24*time.Hour)) {
+		t.Error("an expired client_secret authenticates")
+	}
+	if _, err := s.SetClientSecretActive(by, id, false); err != nil {
+		t.Fatal(err)
+	}
+	if s.Authenticates(aHash, t1) {
+		t.Error("a disabled client_secret authenticates")
+	}
+
+	public := RestoreSSOSettings(SSOSettingsSnapshot{App: value.RestoreAppID("app-orders01"), ClientType: value.Public})
+	if !public.Authenticates(value.ClientSecretHash{}, t1) || public.Authenticates(aHash, t1) {
+		t.Error("a public app sends no client_secret")
+	}
+}

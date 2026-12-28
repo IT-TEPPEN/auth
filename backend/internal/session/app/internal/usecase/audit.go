@@ -21,12 +21,32 @@ const (
 	actionRotateSigningKeys = "signing_keys:rotate"
 
 	actionIssueSystemUserToken = "system_user_tokens:issue"
+	// actionIssueUserTokens: an app traded an authorization code for a person's tokens (ADR-010 §2).
+	actionIssueUserTokens = "user_tokens:issue"
 
 	// The operations open to an access token (operation.go) are recorded only when refused.
 	actionReadUsers         = "users:read"
 	actionReadOrganizations = "organizations:read"
 	actionReadSites         = "sites:read"
 )
+
+// The grant_type of a person's tokens, in the details of actionIssueUserTokens.
+const (
+	grantAuthorizationCode = "authorization_code"
+	grantRefreshToken      = "refresh_token"
+)
+
+func userTokensIssued(token domain.StandardAccessToken, grantType string) audit.Event {
+	account, _ := token.Subject().AccountID()
+	return audit.Event{
+		Actor: audit.UserActor(account.Int64()), Action: actionIssueUserTokens,
+		Target: &audit.Target{Type: "users", ID: token.Subject().String()}, Result: audit.Success,
+		Details: map[string]any{
+			"grant_type": grantType, "jti": token.JWTID().String(), "client_id": token.Client().String(),
+			"aud": token.Audience().String(), "scope": token.Scopes().String(),
+		},
+	}
+}
 
 func signingKeyTarget(kid string) *audit.Target {
 	return &audit.Target{Type: "signing_keys", ID: kid}

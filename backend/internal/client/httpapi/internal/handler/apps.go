@@ -68,7 +68,10 @@ func (h *AppsHandler) createApp(c *gin.Context) {
 	if !ok {
 		return
 	}
-	in := app.CreateAppInput{Actor: httpx.PrincipalOf(c), Name: body.String("name", true), Description: body.String("description", false)}
+	in := app.CreateAppInput{
+		Actor: httpx.PrincipalOf(c), Name: body.String("name", true),
+		Description: body.String("description", false), URL: body.String("url", false),
+	}
 	if body.Answered(c) {
 		return
 	}
@@ -97,6 +100,7 @@ func (h *AppsHandler) changeApp(c *gin.Context) {
 	}
 	in.Name = optional("name")
 	in.Description = optional("description")
+	in.URL = optional("url")
 	if body.Answered(c) {
 		return
 	}
@@ -144,14 +148,16 @@ func appBody(a *domain.App) gin.H {
 		owners = append(owners, owner.Int64())
 	}
 	return gin.H{
-		"id":          a.ID().String(),
-		"name":        a.Name().String(),
-		"description": a.Description().String(),
-		"owners":      owners, // account IDs
-		"approval":    approvalBody(a.Approval()),
-		"version":     a.Version(),
-		"created_at":  httpx.Timestamp(a.CreatedAt()),
-		"updated_at":  httpx.Timestamp(a.UpdatedAt()),
+		"id":               a.ID().String(),
+		"name":             a.Name().String(),
+		"description":      a.Description().String(),
+		"url":              a.URL().String(), // "" for an app without one
+		"owners":           owners,           // account IDs
+		"approval":         approvalBody(a.Approval()),
+		"approval_request": approvalRequestBody(a.ApprovalRequest()),
+		"version":          a.Version(),
+		"created_at":       httpx.Timestamp(a.CreatedAt()),
+		"updated_at":       httpx.Timestamp(a.UpdatedAt()),
 	}
 }
 
@@ -164,6 +170,30 @@ func approvalBody(approval *domain.Approval) gin.H {
 		"approved_by":    approval.ApprovedBy.Int64(),
 		"approved_at":    httpx.Timestamp(approval.ApprovedAt),
 		"key_thumbprint": approval.Key.Thumbprint(),
+		"app_url":        approval.URL.String(), // "" if an owner pasted the key
 		"repository_url": approval.Repository.String(),
 	}
+}
+
+// approvalRequestBody is null for an app whose last request was approved, or without one (ADR-026 §8).
+func approvalRequestBody(request *domain.ApprovalRequest) gin.H {
+	if request == nil {
+		return nil
+	}
+	body := gin.H{
+		"id":             request.ID.String(),
+		"key_thumbprint": request.Key.Thumbprint(),
+		"app_url":        request.URL.String(), // "" if the owner pasted the key
+		"repository_url": request.Repository.String(),
+		"requested_by":   request.RequestedBy.Int64(),
+		"requested_at":   httpx.Timestamp(request.RequestedAt),
+		"expires_at":     httpx.Timestamp(request.ExpiresAt),
+		"rejected_by":    nil,
+		"rejected_at":    nil,
+	}
+	if request.Rejected() {
+		body["rejected_by"] = request.RejectedBy.Int64()
+		body["rejected_at"] = httpx.Timestamp(request.RejectedAt)
+	}
+	return body
 }

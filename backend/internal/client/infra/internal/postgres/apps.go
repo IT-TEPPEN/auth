@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"encoding/json"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -14,7 +13,7 @@ import (
 )
 
 // PostgresAppRepository stores apps in apps, their owners in app_owners, their approvals in
-// app_approvals and their registrations in app_registrations.
+// app_approvals and their requests for the approval in app_approval_requests.
 type PostgresAppRepository struct {
 	db       *database.DB
 	auditLog AuditLogWriter
@@ -36,18 +35,24 @@ func (r *PostgresAppRepository) NextID(_ context.Context) (_ domain.AppID, err e
 	return domain.NewAppID(domain.AppIDPrefix + random)
 }
 
+// NextApprovalRequestID makes a random ID. A collision fails the insert (unique).
+func (r *PostgresAppRepository) NextApprovalRequestID(_ context.Context) (_ domain.ApprovalRequestID, err error) {
+	defer derrors.Wrap(&err, "client.PostgresAppRepository.NextApprovalRequestID")
+	random, err := secret.RandomString(domain.ApprovalRequestIDRandomLength)
+	if err != nil {
+		return domain.ApprovalRequestID{}, err
+	}
+	return domain.NewApprovalRequestID(domain.ApprovalRequestIDPrefix + random)
+}
+
 const selectApps = `
-	SELECT apps.id, apps.name, apps.description, apps.version, apps.created_at, apps.updated_at,
+	SELECT apps.id, apps.name, apps.description, apps.url, apps.version, apps.created_at, apps.updated_at,
 	       COALESCE((SELECT array_agg(o.account_id) FROM app_owners o WHERE o.app_id = apps.id), '{}'),
-	       a.public_key, a.key_thumbprint, a.repository_url, a.approved_by, a.approved_at,
-	       COALESCE((SELECT json_agg(json_build_object(
-	           'user_code', g.user_code, 'device_code_hash', g.device_code_hash, 'public_key', g.public_key,
-	           'key_thumbprint', g.key_thumbprint, 'from_ip', g.from_ip, 'status', g.status,
-	           'started_at', g.started_at, 'expires_at', g.expires_at, 'polled_at', g.polled_at,
-	           'repository_url', g.repository_url, 'requested_by', g.requested_by, 'requested_at', g.requested_at,
-	           'decided_by', g.decided_by, 'decided_at', g.decided_at) ORDER BY g.started_at, g.user_code)
-	           FROM app_registrations g WHERE g.app_id = apps.id), '[]')
-	  FROM apps LEFT JOIN app_approvals a ON a.app_id = apps.id`
+	       a.public_key, a.key_thumbprint, a.app_url, a.repository_url, a.approved_by, a.approved_at,
+	       r.id, r.public_key, r.key_thumbprint, r.app_url, r.repository_url, r.requested_by, r.requested_at, r.expires_at,
+	       r.rejected_by, r.rejected_at
+	  FROM apps LEFT JOIN app_approvals a ON a.app_id = apps.id
+	       LEFT JOIN app_approval_requests r ON r.app_id = apps.id`
 
 func (r *PostgresAppRepository) List(ctx context.Context) (_ []*domain.App, err error) {
 	defer derrors.Wrap(&err, "client.PostgresAppRepository.List")
@@ -69,29 +74,16 @@ func (r *PostgresAppRepository) Find(ctx context.Context, id domain.AppID) (_ *d
 func (r *PostgresAppRepository) ListRequestingApproval(ctx context.Context) (_ []*domain.App, err error) {
 	defer derrors.Wrap(&err, "client.PostgresAppRepository.ListRequestingApproval")
 	return r.query(ctx, selectApps+`
-		WHERE EXISTS (SELECT 1 FROM app_registrations q WHERE q.app_id = apps.id AND q.status = $1)
-		ORDER BY apps.created_at, apps.id`, domain.RegistrationRequested.String())
-}
-
-func (r *PostgresAppRepository) FindByUserCode(ctx context.Context, code domain.UserCode) (_ *domain.App, err error) {
-	defer derrors.Wrap(&err, "client.PostgresAppRepository.FindByUserCode")
-	return firstApp(r.query(ctx, selectApps+`
-		WHERE apps.id = (SELECT app_id FROM app_registrations WHERE user_code = $1)`, code.String()))
-}
-
-func (r *PostgresAppRepository) FindByDeviceCode(ctx context.Context, deviceCode domain.DeviceCodeHash) (_ *domain.App, err error) {
-	defer derrors.Wrap(&err, "client.PostgresAppRepository.FindByDeviceCode")
-	return firstApp(r.query(ctx, selectApps+`
-		WHERE apps.id = (SELECT app_id FROM app_registrations WHERE device_code_hash = $1)`, deviceCode.String()))
+		WHERE r.id IS NOT NULL ORDER BY apps.created_at, apps.id`)
 }
 
 func (r *PostgresAppRepository) Create(ctx context.Context, app *domain.App) (err error) {
 	defer derrors.Wrap(&err, "client.PostgresAppRepository.Create")
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
 		_, err := r.db.Q(ctx).Exec(ctx, `
-			INSERT INTO apps (id, name, description, version, created_at, updated_at)
-			VALUES ($1, $2, $3, $4, $5, $6)`,
-			app.ID().String(), app.Name().String(), app.Description().String(),
+			INSERT INTO apps (id, name, description, url, version, created_at, updated_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+			app.ID().String(), app.Name().String(), app.Description().String(), app.URL().String(),
 			app.Version(), app.CreatedAt(), app.UpdatedAt())
 		if constraint, _ := database.UniqueViolation(err); constraint == "apps_pkey" {
 			return domain.ErrDuplicateAppID
@@ -117,15 +109,16 @@ func (r *PostgresAppRepository) Update(ctx context.Context, id domain.AppID, cha
 			return err
 		}
 		if _, err := r.db.Q(ctx).Exec(ctx, `
-			UPDATE apps SET name = $2, description = $3, version = $4, updated_at = $5 WHERE id = $1`,
-			app.ID().String(), app.Name().String(), app.Description().String(), app.Version(), app.UpdatedAt()); err != nil {
+			UPDATE apps SET name = $2, description = $3, url = $4, version = $5, updated_at = $6 WHERE id = $1`,
+			app.ID().String(), app.Name().String(), app.Description().String(), app.URL().String(),
+			app.Version(), app.UpdatedAt()); err != nil {
 			return err
 		}
 		return r.write(ctx, app)
 	})
 }
 
-// write stores who owns the app, its approval, its registrations and the audit records of the events.
+// write stores who owns the app, its approval, its request for it and the audit records of the events.
 func (r *PostgresAppRepository) write(ctx context.Context, app *domain.App) error {
 	querier := r.db.Q(ctx)
 	if err := r.writeApproval(ctx, app); err != nil {
@@ -150,33 +143,31 @@ func (r *PostgresAppRepository) writeApproval(ctx context.Context, app *domain.A
 	}
 	if approval := app.Approval(); approval != nil {
 		if _, err := querier.Exec(ctx, `
-			INSERT INTO app_approvals (app_id, public_key, key_thumbprint, repository_url, approved_by, approved_at)
-			VALUES ($1, $2, $3, $4, $5, $6)`,
-			app.ID().String(), approval.Key.JWK(), approval.Key.Thumbprint(), approval.Repository.String(),
+			INSERT INTO app_approvals (app_id, public_key, key_thumbprint, app_url, repository_url, approved_by, approved_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+			app.ID().String(), approval.Key.JWK(), approval.Key.Thumbprint(), approval.URL.String(), approval.Repository.String(),
 			approval.ApprovedBy.Int64(), approval.ApprovedAt); err != nil {
 			return err
 		}
 	}
-	if _, err := querier.Exec(ctx, `DELETE FROM app_registrations WHERE app_id = $1`, app.ID().String()); err != nil {
+	if _, err := querier.Exec(ctx, `DELETE FROM app_approval_requests WHERE app_id = $1`, app.ID().String()); err != nil {
 		return err
 	}
-	for _, g := range app.Registrations() {
-		_, err := querier.Exec(ctx, `
-			INSERT INTO app_registrations (user_code, device_code_hash, app_id, public_key, key_thumbprint, from_ip, status,
-			                               started_at, expires_at, polled_at, repository_url, requested_by, requested_at,
-			                               decided_by, decided_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NULLIF($11, ''), NULLIF($12, 0), $13, NULLIF($14, 0), $15)`,
-			g.UserCode.String(), g.DeviceCode.String(), app.ID().String(), g.Key.JWK(), g.Key.Thumbprint(), g.From, g.Status.String(),
-			g.StartedAt, g.ExpiresAt, nullTime(g.PolledAt), g.Repository.String(), g.RequestedBy.Int64(), nullTime(g.RequestedAt),
-			g.DecidedBy.Int64(), nullTime(g.DecidedAt))
-		if constraint, _ := database.UniqueViolation(err); constraint == "app_registrations_pkey" {
-			return domain.ErrDuplicateUserCode
-		}
-		if err != nil {
-			return err
-		}
+	request := app.ApprovalRequest()
+	if request == nil {
+		return nil
 	}
-	return nil
+	_, err := querier.Exec(ctx, `
+		INSERT INTO app_approval_requests (app_id, id, public_key, key_thumbprint, app_url, repository_url, requested_by,
+		                                   requested_at, expires_at, rejected_by, rejected_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, 0), $11)`,
+		app.ID().String(), request.ID.String(), request.Key.JWK(), request.Key.Thumbprint(), request.URL.String(),
+		request.Repository.String(), request.RequestedBy.Int64(), request.RequestedAt, request.ExpiresAt,
+		request.RejectedBy.Int64(), nullTime(request.RejectedAt))
+	if constraint, _ := database.UniqueViolation(err); constraint == "app_approval_requests_id_key" {
+		return domain.ErrDuplicateApprovalRequestID
+	}
+	return err
 }
 
 func nullTime(t time.Time) *time.Time {
@@ -186,48 +177,43 @@ func nullTime(t time.Time) *time.Time {
 	return &t
 }
 
-type registrationRow struct {
-	UserCode       string     `json:"user_code"`
-	DeviceCodeHash string     `json:"device_code_hash"`
-	PublicKey      string     `json:"public_key"`
-	KeyThumbprint  string     `json:"key_thumbprint"`
-	FromIP         string     `json:"from_ip"`
-	Status         string     `json:"status"`
-	StartedAt      time.Time  `json:"started_at"`
-	ExpiresAt      time.Time  `json:"expires_at"`
-	PolledAt       *time.Time `json:"polled_at"`
-	RepositoryURL  *string    `json:"repository_url"`
-	RequestedBy    *int64     `json:"requested_by"`
-	RequestedAt    *time.Time `json:"requested_at"`
-	DecidedBy      *int64     `json:"decided_by"`
-	DecidedAt      *time.Time `json:"decided_at"`
+// approvalRow and requestRow are of LEFT JOINs: all NULL if the app has none.
+type approvalRow struct {
+	key, thumbprint, url, repository *string
+	approvedBy                       *int64
+	approvedAt                       *time.Time
 }
 
-func (g registrationRow) registration() domain.Registration {
-	r := domain.Registration{
-		UserCode: domain.RestoreUserCode(g.UserCode), DeviceCode: domain.RestoreDeviceCodeHash(g.DeviceCodeHash),
-		Key: domain.RestorePublicKey(g.PublicKey, g.KeyThumbprint), From: g.FromIP, Status: domain.RestoreRegistrationStatus(g.Status),
-		StartedAt: g.StartedAt, ExpiresAt: g.ExpiresAt,
+func (a approvalRow) approval() *domain.Approval {
+	if a.key == nil {
+		return nil
 	}
-	if g.PolledAt != nil {
-		r.PolledAt = *g.PolledAt
+	return &domain.Approval{
+		Key: domain.RestorePublicKey(*a.key, *a.thumbprint), URL: domain.RestoreAppURL(*a.url),
+		Repository: domain.RestoreRepositoryURL(*a.repository),
+		ApprovedBy: domain.RestoreAccountID(*a.approvedBy), ApprovedAt: *a.approvedAt,
 	}
-	if g.RepositoryURL != nil {
-		r.Repository = domain.RestoreRepositoryURL(*g.RepositoryURL)
+}
+
+type requestRow struct {
+	id, key, thumbprint, url, repository *string
+	requestedBy, rejectedBy              *int64
+	requestedAt, expiresAt, rejectedAt   *time.Time
+}
+
+func (r requestRow) request() *domain.ApprovalRequest {
+	if r.id == nil {
+		return nil
 	}
-	if g.RequestedBy != nil {
-		r.RequestedBy = domain.RestoreAccountID(*g.RequestedBy)
+	request := &domain.ApprovalRequest{
+		ID: domain.RestoreApprovalRequestID(*r.id), Key: domain.RestorePublicKey(*r.key, *r.thumbprint),
+		URL: domain.RestoreAppURL(*r.url), Repository: domain.RestoreRepositoryURL(*r.repository),
+		RequestedBy: domain.RestoreAccountID(*r.requestedBy), RequestedAt: *r.requestedAt, ExpiresAt: *r.expiresAt,
 	}
-	if g.RequestedAt != nil {
-		r.RequestedAt = *g.RequestedAt
+	if r.rejectedBy != nil {
+		request.RejectedBy, request.RejectedAt = domain.RestoreAccountID(*r.rejectedBy), *r.rejectedAt
 	}
-	if g.DecidedBy != nil {
-		r.DecidedBy = domain.RestoreAccountID(*g.DecidedBy)
-	}
-	if g.DecidedAt != nil {
-		r.DecidedAt = *g.DecidedAt
-	}
-	return r
+	return request
 }
 
 func (r *PostgresAppRepository) query(ctx context.Context, sql string, args ...any) ([]*domain.App, error) {
@@ -238,32 +224,18 @@ func (r *PostgresAppRepository) query(ctx context.Context, sql string, args ...a
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (*domain.App, error) {
 		var (
 			id, name, description string
+			url                   string
 			version               int64
 			created, updated      time.Time
 			ownerIDs              []int64
-			key, thumbprint, repo *string
-			approvedBy            *int64
-			approvedAt            *time.Time
-			registrationsJSON     []byte
+			a                     approvalRow
+			q                     requestRow
 		)
-		if err := row.Scan(&id, &name, &description, &version, &created, &updated, &ownerIDs,
-			&key, &thumbprint, &repo, &approvedBy, &approvedAt, &registrationsJSON); err != nil {
+		if err := row.Scan(&id, &name, &description, &url, &version, &created, &updated, &ownerIDs,
+			&a.key, &a.thumbprint, &a.url, &a.repository, &a.approvedBy, &a.approvedAt,
+			&q.id, &q.key, &q.thumbprint, &q.url, &q.repository, &q.requestedBy, &q.requestedAt, &q.expiresAt,
+			&q.rejectedBy, &q.rejectedAt); err != nil {
 			return nil, err
-		}
-		var approval *domain.Approval
-		if key != nil {
-			approval = &domain.Approval{
-				Key: domain.RestorePublicKey(*key, *thumbprint), Repository: domain.RestoreRepositoryURL(*repo),
-				ApprovedBy: domain.RestoreAccountID(*approvedBy), ApprovedAt: *approvedAt,
-			}
-		}
-		var rows []registrationRow
-		if err := json.Unmarshal(registrationsJSON, &rows); err != nil {
-			return nil, err
-		}
-		registrations := make([]domain.Registration, len(rows))
-		for i, g := range rows {
-			registrations[i] = g.registration()
 		}
 		owners := make([]domain.AccountID, len(ownerIDs))
 		for i, owner := range ownerIDs {
@@ -271,7 +243,7 @@ func (r *PostgresAppRepository) query(ctx context.Context, sql string, args ...a
 		}
 		return domain.RestoreApp(domain.AppSnapshot{
 			ID: domain.RestoreAppID(id), Name: domain.RestoreAppName(name), Description: domain.RestoreDescription(description),
-			Owners: owners, Approval: approval, Registrations: registrations, Version: version, CreatedAt: created, UpdatedAt: updated,
+			URL: domain.RestoreAppURL(url), Owners: owners, Approval: a.approval(), ApprovalRequest: q.request(), Version: version, CreatedAt: created, UpdatedAt: updated,
 		}), nil
 	})
 }

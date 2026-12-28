@@ -7,12 +7,12 @@ import (
 	clientinfra "github.com/IT-TEPPEN/auth/internal/client/infra"
 )
 
-func newAppsUsecases(apps *clientinfra.PostgresAppRepository, accounts clientapp.AccountStatusPort) clienthttp.AppsUsecases {
+func newAppsUsecases(apps *clientinfra.PostgresAppRepository, accounts clientapp.AccountStatusPort, schemes clientdomain.Schemes) clienthttp.AppsUsecases {
 	return clienthttp.AppsUsecases{
 		ListAppsUsecase:    clientapp.NewListAppsUsecase(clientapp.ListAppsDeps{AppRepository: apps}),
 		GetAppUsecase:      clientapp.NewGetAppUsecase(clientapp.GetAppDeps{AppRepository: apps}),
-		CreateAppUsecase:   clientapp.NewCreateAppUsecase(clientapp.CreateAppDeps{AppRepository: apps}),
-		ChangeAppUsecase:   clientapp.NewChangeAppUsecase(clientapp.ChangeAppDeps{AppRepository: apps}),
+		CreateAppUsecase:   clientapp.NewCreateAppUsecase(clientapp.CreateAppDeps{AppRepository: apps, Schemes: schemes}),
+		ChangeAppUsecase:   clientapp.NewChangeAppUsecase(clientapp.ChangeAppDeps{AppRepository: apps, Schemes: schemes}),
 		AddOwnerUsecase:    clientapp.NewAddOwnerUsecase(clientapp.AddOwnerDeps{AppRepository: apps, AccountStatusPort: accounts}),
 		RemoveOwnerUsecase: clientapp.NewRemoveOwnerUsecase(clientapp.RemoveOwnerDeps{AppRepository: apps, AccountStatusPort: accounts}),
 	}
@@ -29,15 +29,13 @@ func newGrantsUsecases(grants *clientinfra.PostgresGrantRepository, apis *client
 	}
 }
 
-func newRegistrationsUsecases(apps *clientinfra.PostgresAppRepository, assertions clientapp.ClientAssertionPort) clienthttp.RegistrationsUsecases {
-	return clienthttp.RegistrationsUsecases{
-		RegisterKeyUsecase:          clientapp.NewRegisterKeyUsecase(clientapp.RegisterKeyDeps{AppRepository: apps, ClientAssertionPort: assertions}),
-		PollRegistrationUsecase:     clientapp.NewPollRegistrationUsecase(clientapp.PollRegistrationDeps{AppRepository: apps, ClientAssertionPort: assertions}),
-		GetRegistrationUsecase:      clientapp.NewGetRegistrationUsecase(clientapp.GetRegistrationDeps{AppRepository: apps}),
-		RequestApprovalUsecase:      clientapp.NewRequestApprovalUsecase(clientapp.RequestApprovalDeps{AppRepository: apps}),
+func newApprovalsUsecases(apps *clientinfra.PostgresAppRepository, assertions clientapp.ClientAssertionPort, keys clientapp.AppKeyPort) clienthttp.ApprovalsUsecases {
+	return clienthttp.ApprovalsUsecases{
+		GetKeyStatusUsecase:         clientapp.NewGetKeyStatusUsecase(clientapp.GetKeyStatusDeps{AppRepository: apps, ClientAssertionPort: assertions}),
+		RequestApprovalUsecase:      clientapp.NewRequestApprovalUsecase(clientapp.RequestApprovalDeps{AppRepository: apps, AppKeyPort: keys}),
 		ListApprovalRequestsUsecase: clientapp.NewListApprovalRequestsUsecase(clientapp.ListApprovalRequestsDeps{AppRepository: apps}),
 		ApproveAppUsecase:           clientapp.NewApproveAppUsecase(clientapp.ApproveAppDeps{AppRepository: apps}),
-		RejectRegistrationUsecase:   clientapp.NewRejectRegistrationUsecase(clientapp.RejectRegistrationDeps{AppRepository: apps}),
+		RejectApprovalUsecase:       clientapp.NewRejectApprovalUsecase(clientapp.RejectApprovalDeps{AppRepository: apps}),
 		WithdrawApprovalUsecase:     clientapp.NewWithdrawApprovalUsecase(clientapp.WithdrawApprovalDeps{AppRepository: apps}),
 	}
 }

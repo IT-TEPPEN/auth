@@ -5,7 +5,9 @@ TARGET_IMAGE picks the image (default auth:local, built from the repository root
 
 import importlib
 import os
+import subprocess
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
@@ -14,7 +16,7 @@ import requests
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "apitest"))
 
 from support.api import AuthApi, TestUser, new_employee_num  # noqa: E402
-from support.stack import AuthStack  # noqa: E402
+from support.stack import AuthStack, StackSettings  # noqa: E402
 
 # A usecase the stack allows (StackSettings.allowed_application_hosts): user tokens for it have
 # aud "other_app", and fastauth accepts "other_app", "http://other_app" and "https://other_app".
@@ -23,26 +25,93 @@ RESOURCE_APP = "other_app"
 
 @pytest.fixture(scope="session")
 def stack():
-    s = AuthStack().start()
+    s = AuthStack(StackSettings(development=True, api_auth_required=True)).start()
     yield s
     s.stop()
 
 
-@pytest.fixture(scope="session")
-def app_id(stack, admin):
-    """An app on the auth app, which admin owns."""
-    res = admin.session.post(f"{stack.api_url}/api/v3/apps", json={"name": "fastauth"})
-    assert res.status_code == 201, res.text
-    return res.json()["id"]
+@dataclass(frozen=True)
+class RegisteredApp:
+    """An app without a URL on the auth app, which admin owns, approved with the commands of fastauth."""
+
+    id: str
+    env: dict  # its settings
+    key_file: Path
+
+    def run(self, command: str) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [sys.executable, "-m", "fastauth", command],
+            env={**os.environ, **self.env}, capture_output=True, text=True, timeout=30,
+        )
+
+
+def ok(res):
+    assert res.ok, res.text
+    return res.json()
 
 
 @pytest.fixture(scope="session")
-def fastauth(stack, app_id):
-    # fastauth reads its settings when it is imported, so it is imported once the stack is up.
-    os.environ["JWKS_ENDPOINT"] = f"{stack.api_url}/api/tokens/jwks"
-    os.environ["HOST_RESOURCE_APP"] = RESOURCE_APP
-    os.environ["AUTH_ISSUER_URL"] = f"https://{stack.settings.ap_host}"
-    os.environ["AUTH_APP_ID"] = app_id
+def app(stack, admin, tmp_path_factory):
+    v3 = f"{stack.api_url}/api/v3"
+    app_id = ok(admin.session.post(f"{v3}/apps", json={"name": "fastauth"}))["id"]
+    directory = tmp_path_factory.mktemp("app")
+    key_file = directory / "app-key.json"
+    (directory / "keys_of_app.py").write_text(
+        f"from fastauth import file_key_store\nkey_store = file_key_store({str(key_file)!r})\n"
+    )
+    sys.path.insert(0, str(directory))
+    app = RegisteredApp(
+        id=app_id,
+        env={
+            "JWKS_ENDPOINT": f"{stack.api_url}/api/tokens/jwks",
+            "AUTH_ISSUER_URL": f"https://{stack.settings.ap_host}",
+            "AUTH_APP_ID": app_id,
+            "AUTH_KEY_STORE": "keys_of_app:key_store",
+            "PYTHONPATH": str(directory),
+        },
+        key_file=key_file,
+    )
+
+    assert app.run("status").returncode == 1
+    printed = app.run("public-key")
+    assert printed.returncode == 0, printed.stderr
+    requests_url = f"{v3}/apps/{app_id}/approval-requests"
+    request = ok(
+        admin.session.post(
+            requests_url, json={"repository_url": "https://git.example.com/app", "public_key": printed.stdout}
+        )
+    )
+    assert "承認待ち" in app.run("status").stdout
+    approved = ok(admin.session.post(f"{requests_url}/{request['approval_request']['id']}/approve"))
+    status = app.run("status")
+    assert status.returncode == 0, status.stderr
+    assert approved["approval"]["key_thumbprint"] in status.stdout
+    return app
+
+
+@pytest.fixture(scope="session")
+def system_user_id(stack, admin, app):
+    """A system user of the app, which may read users and organizations."""
+    v3 = f"{stack.api_url}/api/v3"
+    scopes = []
+    for scope in ("users:read", "organizations:read"):
+        grant = ok(
+            admin.session.post(
+                f"{v3}/apps/{app.id}/grants", json={"api_id": "api-selfauth", "scope": scope, "mode": "system_user"}
+            )
+        )
+        if grant["status"] == "requested":
+            assert admin.session.post(f"{v3}/grants/{grant['id']}/approve").ok
+        scopes.append({"api_id": "api-selfauth", "scope": scope})
+    user = ok(admin.session.post(f"{v3}/system-users", json={"app_id": app.id, "name": "batch"}))
+    ok(admin.session.patch(f"{v3}/system-users/{user['id']}", json={"version": user["version"], "scopes": scopes}))
+    return user["id"]
+
+
+@pytest.fixture(scope="session")
+def fastauth(app, system_user_id):
+    # fastauth reads its settings when it is imported, so it is imported once the app is registered.
+    os.environ.update(app.env, HOST_RESOURCE_APP=RESOURCE_APP, AUTH_SYSTEM_USER_ID=system_user_id)
     return importlib.import_module("fastauth")
 
 
@@ -63,7 +132,6 @@ def admin(api, stack) -> TestUser:
 
 @pytest.fixture
 def user(api, admin) -> TestUser:
-    # phs_number is set: fastauth's User and UserBase require it
     return api.new_user(admin, employee_num=new_employee_num(), phs_number="1234")
 
 

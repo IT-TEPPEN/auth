@@ -32,6 +32,10 @@ type SignInRepository interface {
 	// between, and stores it. No sign-in with the key is model.ErrSignInNotFound, without calling
 	// change. If change fails, nothing is stored.
 	UpdateByKey(ctx context.Context, key value.SignInKeyHash, change func(*model.SignIn) error) error
+	// Update is UpdateByKey for the sign-in with the ID.
+	Update(ctx context.Context, id value.SignInID, change func(*model.SignIn) error) error
+	// Find returns nil if there is no such sign-in.
+	Find(ctx context.Context, id value.SignInID) (*model.SignIn, error)
 	// EndAll ends every sign-in of the account and returns how many it ended.
 	EndAll(ctx context.Context, account value.AccountID) (int64, error)
 }
@@ -46,8 +50,29 @@ type AuthorizationRequestRepository interface {
 	// stores it. No such request is model.ErrAuthorizationRequestNotFound, without calling change.
 	// If change fails, nothing is stored.
 	Update(ctx context.Context, id value.AuthorizationRequestID, change func(*model.AuthorizationRequest) error) error
+	// UpdateByCode is Update for the request that issued the code. No such code is
+	// model.ErrAuthorizationCodeInvalid, without calling change.
+	UpdateByCode(ctx context.Context, code value.AuthorizationCodeHash, change func(*model.AuthorizationRequest) error) error
 	// DeleteExpiredBefore deletes the requests that expired before t and returns how many it deleted.
 	DeleteExpiredBefore(ctx context.Context, t time.Time) (int64, error)
+}
+
+// RefreshTokenRepository stores the refresh tokens (ADR-027 §7): each grant with every token it ever
+// had, so that an old one is recognised when it comes back. Their changes are not in the audit log:
+// the token endpoint records what it issues and refuses.
+type RefreshTokenRepository interface {
+	Create(ctx context.Context, t *model.RefreshToken) error
+	// UpdateByHash calls change with the grant that had the token, letting no other request change it
+	// in between, and stores it. A token never issued is model.ErrRefreshTokenInvalid, without calling
+	// change. If change fails, nothing is stored.
+	UpdateByHash(ctx context.Context, token value.RefreshTokenHash, change func(*model.RefreshToken) error) error
+	// StopAllOf stops every refresh token of the sign-in.
+	StopAllOf(ctx context.Context, signIn value.SignInID, now time.Time) error
+	// StopIssuedFor stops the refresh token issued for the request's code.
+	StopIssuedFor(ctx context.Context, request value.AuthorizationRequestID, now time.Time) error
+	// DeleteOfSignInsBefore deletes the refresh tokens of the sign-ins made before t, and every token
+	// they had.
+	DeleteOfSignInsBefore(ctx context.Context, t time.Time) (int64, error)
 }
 
 // NewKeyPair makes a key pair for the ring being changed. The private half never leaves infra.

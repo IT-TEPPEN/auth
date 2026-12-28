@@ -34,6 +34,7 @@ type (
 	State                  = value.State
 	Nonce                  = value.Nonce
 	CodeChallenge          = value.CodeChallenge
+	CodeVerifier           = value.CodeVerifier
 )
 
 var (
@@ -110,6 +111,9 @@ type (
 	AuthorizationRequestValues   = model.AuthorizationRequestValues
 	AuthorizationRequestSnapshot = model.AuthorizationRequestSnapshot
 
+	RefreshToken         = model.RefreshToken
+	RefreshTokenSnapshot = model.RefreshTokenSnapshot
+
 	Event                 = model.Event
 	SignedOut             = model.SignedOut
 	RefreshSessionRemoved = model.RefreshSessionRemoved
@@ -124,6 +128,8 @@ const (
 
 	AuthorizationRequestLifetime = model.AuthorizationRequestLifetime
 	AuthorizationCodeLifetime    = model.AuthorizationCodeLifetime
+
+	RefreshTokenGrace = model.RefreshTokenGrace
 )
 
 var (
@@ -134,7 +140,13 @@ var (
 	ErrAuthorizationRequestNotFound = model.ErrAuthorizationRequestNotFound
 	ErrOpenIDScopeRequired          = model.ErrOpenIDScopeRequired
 	ErrSignInTooOld                 = model.ErrSignInTooOld
+	ErrAuthorizationCodeInvalid     = model.ErrAuthorizationCodeInvalid
+	ErrAuthorizationCodeReused      = model.ErrAuthorizationCodeReused
+	ErrRefreshTokenInvalid          = model.ErrRefreshTokenInvalid
+	ErrRefreshTokenReused           = model.ErrRefreshTokenReused
 )
+
+func NewCodeVerifier(s string) (CodeVerifier, error) { return value.NewCodeVerifier(s) }
 
 func NewSignIn(id SignInID, account AccountID, keyHash SignInKeyHash, method SignInMethod, now time.Time) (*SignIn, error) {
 	return model.NewSignIn(id, account, keyHash, method, now)
@@ -146,6 +158,12 @@ func RestoreSignIn(s SignInSnapshot) *SignIn { return model.RestoreSignIn(s) }
 func NewAuthorizationRequest(id AuthorizationRequestID, values AuthorizationRequestValues, now time.Time) (*AuthorizationRequest, error) {
 	return model.NewAuthorizationRequest(id, values, now)
 }
+
+func NewRefreshToken(id RefreshTokenID, grant AuthorizationGrant, request AuthorizationRequestID, token RefreshTokenHash, now time.Time) (*RefreshToken, error) {
+	return model.NewRefreshToken(id, grant, request, token, now)
+}
+
+func RestoreRefreshToken(s RefreshTokenSnapshot) *RefreshToken { return model.RestoreRefreshToken(s) }
 
 func RestoreAuthorizationRequest(s AuthorizationRequestSnapshot) *AuthorizationRequest {
 	return model.RestoreAuthorizationRequest(s)
@@ -200,7 +218,34 @@ type (
 	AccessTokenLifetime       = value.AccessTokenLifetime
 	StandardAccessToken       = value.StandardAccessToken
 	StandardAccessTokenClaims = value.StandardAccessTokenClaims
+	IDToken                   = value.IDToken
+	AuthorizationGrant        = value.AuthorizationGrant
+	RefreshTokenID            = value.RefreshTokenID
+	RefreshTokenHash          = value.RefreshTokenHash
+	AuthorizationGrantValues  = value.AuthorizationGrantValues
+	UserTokens                = value.UserTokens
+	UserTokenSettings         = value.UserTokenSettings
 )
+
+var (
+	ErrAccountDeactivated = value.ErrAccountDeactivated
+	ErrScopeNotGranted    = value.ErrScopeNotGranted
+)
+
+func NewRefreshTokenID(s string) (RefreshTokenID, error) { return value.NewRefreshTokenID(s) }
+
+func NewRefreshTokenHash(s string) (RefreshTokenHash, error) { return value.NewRefreshTokenHash(s) }
+
+func NewAuthorizationGrant(in AuthorizationGrantValues) (AuthorizationGrant, error) {
+	return value.NewAuthorizationGrant(in)
+}
+
+func NewUserTokens(grant AuthorizationGrant, person Subject, settings UserTokenSettings, id TokenID, now time.Time) (UserTokens, error) {
+	return value.NewUserTokens(grant, person, settings, id, now)
+}
+
+// IDTokenClaims are the ID token's claims but iss (ADR-028 §1).
+func IDTokenClaims(t IDToken) map[string]any { return claims.IDToken(t) }
 
 const MaxAccessTokenLifetime = value.MaxAccessTokenLifetime
 
@@ -302,6 +347,7 @@ type (
 	SignInRepository         = repository.SignInRepository
 
 	AuthorizationRequestRepository = repository.AuthorizationRequestRepository
+	RefreshTokenRepository         = repository.RefreshTokenRepository
 	SigningKeyRepository           = repository.SigningKeyRepository
 	NewKeyPair                     = repository.NewKeyPair
 )

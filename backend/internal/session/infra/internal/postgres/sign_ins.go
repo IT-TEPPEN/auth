@@ -34,45 +34,65 @@ func (r *PostgresSignInRepository) Create(ctx context.Context, s *domain.SignIn)
 
 func (r *PostgresSignInRepository) UpdateByKey(ctx context.Context, key domain.SignInKeyHash, change func(*domain.SignIn) error) (err error) {
 	defer derrors.Wrap(&err, "session.PostgresSignInRepository.UpdateByKey")
+	return r.update(ctx, "key_hash", key.String(), change)
+}
+
+func (r *PostgresSignInRepository) Update(ctx context.Context, id domain.SignInID, change func(*domain.SignIn) error) (err error) {
+	defer derrors.Wrap(&err, "session.PostgresSignInRepository.Update")
+	return r.update(ctx, "id", id.String(), change)
+}
+
+func (r *PostgresSignInRepository) update(ctx context.Context, column, value string, change func(*domain.SignIn) error) error {
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
-		var (
-			id, method         string
-			account            int64
-			signedIn, lastUsed time.Time
-			ended              bool
-		)
-		err := r.db.Q(ctx).QueryRow(ctx, `
-			SELECT id, user_id, method, signed_in_at, last_used_at, ended FROM sign_ins WHERE key_hash = $1 FOR UPDATE`,
-			key.String()).Scan(&id, &account, &method, &signedIn, &lastUsed, &ended)
-		if errors.Is(err, pgx.ErrNoRows) {
+		signIn, err := r.find(ctx, column, value, " FOR UPDATE")
+		if err != nil {
+			return err
+		}
+		if signIn == nil {
 			return domain.ErrSignInNotFound
 		}
-		if err != nil {
-			return err
-		}
-		signInID, err := domain.NewSignInID(id)
-		if err != nil {
-			return err
-		}
-		accountID, err := domain.NewAccountID(account)
-		if err != nil {
-			return err
-		}
-		m, err := domain.ParseSignInMethod(method)
-		if err != nil {
-			return err
-		}
-		signIn := domain.RestoreSignIn(domain.SignInSnapshot{
-			ID: signInID, Account: accountID, KeyHash: key, Method: m,
-			SignedInAt: signedIn, LastUsedAt: lastUsed, Ended: ended,
-		})
 		if err := change(signIn); err != nil {
 			return err
 		}
 		_, err = r.db.Q(ctx).Exec(ctx, `UPDATE sign_ins SET last_used_at = $2, ended = $3 WHERE id = $1`,
-			id, signIn.LastUsedAt(), signIn.IsEnded())
+			signIn.ID().String(), signIn.LastUsedAt(), signIn.IsEnded())
 		return err
 	})
+}
+
+func (r *PostgresSignInRepository) Find(ctx context.Context, id domain.SignInID) (_ *domain.SignIn, err error) {
+	defer derrors.Wrap(&err, "session.PostgresSignInRepository.Find")
+	return r.find(ctx, "id", id.String(), "")
+}
+
+// find reads the sign-in whose unique column has the value, or nil; lock is "" or " FOR UPDATE".
+func (r *PostgresSignInRepository) find(ctx context.Context, column, value, lock string) (*domain.SignIn, error) {
+	var (
+		id, keyHash, method string
+		account             int64
+		signedIn, lastUsed  time.Time
+		ended               bool
+	)
+	err := r.db.Q(ctx).QueryRow(ctx, `
+		SELECT id, key_hash, user_id, method, signed_in_at, last_used_at, ended FROM sign_ins WHERE `+column+` = $1`+lock,
+		value).Scan(&id, &keyHash, &account, &method, &signedIn, &lastUsed, &ended)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	signInID, errID := domain.NewSignInID(id)
+	key, errKey := domain.NewSignInKeyHash(keyHash)
+	accountID, errAccount := domain.NewAccountID(account)
+	m, errMethod := domain.ParseSignInMethod(method)
+	if err := errors.Join(errID, errKey, errAccount, errMethod); err != nil {
+		return nil, err
+	}
+	return domain.RestoreSignIn(domain.SignInSnapshot{
+		ID: signInID, Account: accountID, KeyHash: key, Method: m,
+		SignedInAt: signedIn, LastUsedAt: lastUsed, Ended: ended,
+	}), nil
 }
 
 func (r *PostgresSignInRepository) EndAll(ctx context.Context, account domain.AccountID) (_ int64, err error) {

@@ -54,7 +54,7 @@
 | PATCH | `/api/users/{id}/active/{is_active}` | Cookie（管理者） | 無効にする（`0`）・有効に戻す（`1`）。それ以外の値は 422。ADR-013。そのユーザーだけが管理する（ほかに有効な管理者のいない）動いているシステムユーザーやグループがあれば、409 で断る（システムユーザーがあれば UAU020、グループだけなら UAU024）。`system_users`（`id`・`app_id`・`name`）と、グループがあれば `groups`（`id`・`name`）を返す。`?force=1` で、それらのシステムユーザーも止める（有効に戻しても、システムユーザーは止まったまま）。グループは、有効な管理者のいないまま残る |
 | DELETE | `/api/users/{id}` | Cookie（管理者） | 削除（論理削除。ADR-013）。行と ID は残り、詳細は `status: "deleted"` で返す。メールアドレスと社員番号は空き、同じ人を新しい ID で作り直せる。戻せない。そのユーザーだけが管理する（ほかに有効な管理者のいない）システムユーザー（止まっているものも含む）やグループがあれば、無効化と同じく 409 で断る。`?force=1` で、それらのシステムユーザーも削除する。ほかのシステムユーザーからは、管理者として外す。すべてのグループから外す |
 
-ユーザーと組織の参照 API は、`teppen-fastauth`（[`clients/fastauth`](../../clients/fastauth/)）が認証なしで呼んでいる。
+ユーザーと組織の参照 API は、`teppen-fastauth`（[`clients/fastauth`](../../clients/fastauth/)）の 0.3.x までが認証なしで呼んでいる（0.4.0 から、承認されたアプリはトークンを付ける）。
 `API_AUTH_REQUIRED=true` にすると、認証なしの呼び出しを 401（`UTK102`）で断り、Cookie かスコープのあるトークンが要る。
 
 ### 組織（`/api/organizations`）
@@ -131,10 +131,10 @@ CSV では、`=`・`+`・`-`・`@` などで始まる値の先頭に `'` を付�
 | GET | `/api/v3/apis/{id}` | Cookie | API の詳細（一覧と同じ項目）。知らない ID は `UAP001`（404） |
 | POST | `/api/v3/apis` | Cookie（アプリの持ち主か管理者） | アプリの API を作る（ADR-026 の 1。1 つのアプリに 1 つ）。本文は `app_id`・`name`・`description`（任意）・`scopes`（任意。`name`・`description`・`grant_policy`。`grant_policy` は `after_approval`・`on_request`・`on_request_by_approved_app`（ADR-026 の 4）。なければ `after_approval`）。識別子は `<ISSUER_URL>/apis/<API の ID>`（ADR-026 の 6）。答えは 201 と作った API（GET と同じ形）、`Location` ヘッダー。入力の誤りは、まとめて先に `UCM001`（400）。知らないアプリは `UCA001`（404）、権限がなければ `UAP002`（403）、アプリにもう API があれば `UAP008`（409） |
 | PATCH | `/api/v3/apis/{id}` | Cookie（アプリの持ち主か管理者） | API を変える（ADR-026 の 1）。本文の `version`（読んだときの版）は必須。`name`・`description`・`scopes` は送ったものだけ変え、`scopes` は丸ごと置き換える。`identifier` は送らなくてよく、送るなら今と同じ値。答えは変えたあとの API。入力の誤りは、権限より先にまとめて `UCM001`（400）。権限がなければ `UAP004`（403）、知らない ID は `UAP001`（404）。版が古ければ `UAP005`、識別子が違えば `UAP006`、認証アプリ自身の API は `UAP007`、許可か申し込みのあるスコープを外すと `UAP009`（どれも 409） |
-| GET | `/api/v3/apps` | Cookie | アプリの一覧（ADR-026 の 1）。自分が持ち主のアプリを返す。管理者には、すべてのアプリを返す（持ち主のいなくなったアプリを立て直すため）。作った順に、ページに分けずに返す。項目は `id`・`name`・`description`・`owners`（持ち主のアカウントの ID。小さい順）・`approval`（管理者の承認。`approved_by`・`approved_at`・`key_thumbprint`・`repository_url`。承認されていなければ `null`。ADR-026 の 8）・`version`・`created_at`・`updated_at` |
+| GET | `/api/v3/apps` | Cookie | アプリの一覧（ADR-026 の 1）。自分が持ち主のアプリを返す。管理者には、すべてのアプリを返す（持ち主のいなくなったアプリを立て直すため）。作った順に、ページに分けずに返す。項目は `id`・`name`・`description`・`url`（アプリの URL。なければ空文字）・`owners`（持ち主のアカウントの ID。小さい順）・`approval`（管理者の承認。`approved_by`・`approved_at`・`key_thumbprint`（鍵の指紋。RFC 7638）・`app_url`（鍵を取ったアプリの URL。持ち主が貼ったものは空文字）・`repository_url`。承認されていなければ `null`。ADR-026 の 8）・`approval_request`（最後の承認の申し込み。`id`・`key_thumbprint`・`app_url`・`repository_url`・`requested_by`・`requested_at`・`expires_at`・`rejected_by`・`rejected_at`。承認されたか、なければ `null`）・`version`・`created_at`・`updated_at` |
 | GET | `/api/v3/apps/{id}` | Cookie | アプリの詳細（一覧と同じ項目）。持ち主と管理者だけ。ほかの人は `UCA002`（403）、知らない ID は `UCA001`（404） |
-| POST | `/api/v3/apps` | Cookie | アプリを作る。サインインしている人なら誰でも作れ、作った人が持ち主になる。本文は `name`・`description`（任意）。答えは 201 と作ったアプリ、`Location` ヘッダー。入力の誤りは `UCM001`（400） |
-| PATCH | `/api/v3/apps/{id}` | Cookie（持ち主か管理者） | 名前・説明を変える。本文の `version` は必須で、送った項目だけ変える。入力の誤りは、権限より先にまとめて `UCM001`（400）。権限がなければ `UCA003`（403）、知らない ID は `UCA001`（404）、版が古ければ `UCA004`（409） |
+| POST | `/api/v3/apps` | Cookie | アプリを作る。サインインしている人なら誰でも作れ、作った人が持ち主になる。本文は `name`・`description`（任意）・`url`（任意。`https://` で始まる 500 文字までの URL で、ユーザー名・クエリ・フラグメントは付けない。末尾の `/` は外して保存する。`ALLOW_HTTP_URLS=true` なら http も）。答えは 201 と作ったアプリ、`Location` ヘッダー。入力の誤りは `UCM001`（400） |
+| PATCH | `/api/v3/apps/{id}` | Cookie（持ち主か管理者） | 名前・説明・URL を変える（`url` を空文字にすると、URL を消す）。本文の `version` は必須で、送った項目だけ変える。入力の誤りは、権限より先にまとめて `UCM001`（400）。権限がなければ `UCA003`（403）、知らない ID は `UCA001`（404）、版が古ければ `UCA004`（409） |
 | POST | `/api/v3/apps/{id}/owners` | Cookie（持ち主か管理者） | 持ち主を足す。本文は `account_id`。答えは変えたあとのアプリ。権限がなければ `UCA003`（403）、足す人がいないか無効なら `UCA005`（404） |
 | DELETE | `/api/v3/apps/{id}/owners/{account_id}` | Cookie（持ち主か管理者） | 持ち主から外す（自分も外せる）。答えは変えたあとのアプリ。権限がなければ `UCA003`（403）、持ち主でなければ `UCA006`（404）、最後の持ち主は `UCA007`、残る持ち主がみな無効なアカウントになるときは `UCA008`（どちらも 409） |
 | GET | `/api/v3/apps/{id}/grants` | Cookie（持ち主か管理者） | アプリが使う API のスコープ（許可と申し込み。ADR-026 の 3）。古い申し込みから、ページに分けずに返す。項目は `id`・`app`（使うアプリの `id`・`name`）・`api_id`・`scope`・`mode`（`delegated`：人の代わり、`system_user`：システムユーザー）・`status`（`requested`・`approved`・`rejected`）・`requested_by`・`requested_at`・`decided_by`・`decided_at`（申し込み中は `null`）・`approved_by_policy`（人が決めずに許した許し方。`on_request`・`on_request_by_approved_app`。ほかは `null`）・`in_effect`（アプリが今使えるか。`on_request_by_approved_app` で許したものは、アプリが承認されている間だけ `true`。ADR-026 の 8）。権限がなければ `UAG003`（403）、知らないアプリは `UCA001`（404） |
@@ -142,10 +142,9 @@ CSV では、`=`・`+`・`-`・`@` などで始まる値の先頭に `'` を付�
 | GET | `/api/v3/apis/{id}/grants` | Cookie（API のアプリの持ち主か管理者。認証アプリ自身の API は管理者だけ） | API のスコープを使うアプリの一覧（形はアプリの一覧と同じ）。権限がなければ `UAG003`（403）、知らない API は `UAP001`（404） |
 | POST | `/api/v3/grants/{id}/approve`・`/api/v3/grants/{id}/reject` | Cookie（API のアプリの持ち主か管理者。認証アプリ自身の API は管理者だけ） | 申し込みを許す・断る。断ったものも許せる。`on_request_by_approved_app` で許したものを許すと、人が許したものに変わり、アプリの承認に関わらず使える。許したものは断れず `UAG008`（409）。答えは変えたあとの許可。権限がなければ `UAG005`（403）、知らない ID は `UAG001`（404） |
 | DELETE | `/api/v3/grants/{id}` | Cookie（許す人か、使うアプリの持ち主） | 許可か申し込みを取り消す（どの状態でも消える）。答えは 204。権限がなければ `UAG006`（403）、知らない ID は `UAG001`（404） |
-| GET | `/api/v3/app-registrations` | Cookie（管理者） | 承認の申し込みの一覧（ADR-026 の 8）。持ち主が申し込み、まだ決まっていないもの（期限切れは除く）を、古い申し込みから、ページに分けずに返す。項目は次の行と同じ。管理者でなければ `UAR007`（403） |
-| POST | `/api/v3/app-registrations/{user_code}/request` | Cookie（持ち主だけ） | アプリが始めた登録で、承認を申し込む。本文は `repository_url`（ソースコードを管理しているリポジトリの URL。http か https で 500 文字まで。ユーザー名は付けない）。管理者が決めるまで 7 日待つ。前の申し込みが待っていれば消す。答えは変えたあとの申し込み。持ち主でなければ（管理者でも）`UAR006`（403）、申し込み済みは `UAR009`、決まったものは `UAR003`、期限切れは `UAR004`（どれも 409） |
-| GET | `/api/v3/app-registrations/{user_code}` | Cookie（持ち主か管理者） | アプリの承認の申し込み（ADR-026 の 8）。確認コードは大文字・小文字とハイフンを問わない。項目は `user_code`・`app`（アプリの詳細と同じ形）・`from`（送り元の IP）・`key_thumbprint`（鍵の指紋。RFC 7638）・`status`（`started`：持ち主がまだ申し込んでいない・`requested`・`approved`・`rejected`）・`started_at`・`expires_at`・`repository_url`・`requested_by`・`requested_at`（申し込むまでは `null`）・`decided_by`・`decided_at`。知らないコードは `UAR001`（404）、持ち主でも管理者でもなければ `UAR007`（403） |
-| POST | `/api/v3/app-registrations/{user_code}/approve`・`/api/v3/app-registrations/{user_code}/reject` | Cookie（管理者） | 申し込みの鍵でアプリを承認する（承認済みなら鍵を入れ替える）・断る。答えは変えたあとの申し込み。決まったものは `UAR003`、期限切れは `UAR004`、持ち主がまだ申し込んでいなければ `UAR008`（どれも 409） |
+| GET | `/api/v3/approval-requests` | Cookie（管理者） | 承認の申し込みの一覧（ADR-026 の 8）。管理者が決めるのを待つ申し込みのあるアプリ（期限切れと断ったものは除く）を、古い申し込みから、ページに分けずに返す。項目はアプリの詳細と同じ。管理者でなければ `UAR007`（403） |
+| POST | `/api/v3/apps/{id}/approval-requests` | Cookie（持ち主だけ） | アプリの承認を申し込む。認証アプリが、アプリの URL の下の `/auth-setup/jwks.json` から公開鍵を取る（JWK Set。RFC 7517。鍵は 1 つだけ置き、秘密の項目は入れない。転送には従わない。5 秒・64 KB まで）。URL のないアプリは、本文の `public_key` に公開鍵（JWK の JSON）を入れる。鍵は RSA（2048 ビット以上）・P-256・Ed25519。`repository_url` は必須（ソースコードを管理しているリポジトリの URL。http か https で 500 文字まで。ユーザー名は付けない）。管理者が決めるまで 7 日待つ。前の申し込みは置き換える。答えは 200 と変えたあとのアプリ。持ち主でなければ（管理者でも）`UAR006`（403）、その鍵がもう承認されていれば `UAR008`、公開鍵を取れなければ `UAR009`、URL のあるアプリに `public_key` を送れば `UAR010`、取っている間に URL が変われば `UCA004`（どれも 409） |
+| POST | `/api/v3/apps/{id}/approval-requests/{request_id}/approve`・`/api/v3/apps/{id}/approval-requests/{request_id}/reject` | Cookie（管理者） | 申し込みの鍵でアプリを承認する（承認済みなら鍵を入れ替える）・断る。`request_id` は読んだ申し込みの ID で、申し込み直しで変わる。答えは 200 と変えたあとのアプリ。その申し込みがもうなければ `UAR001`（404）、断ったものは `UAR003`、期限切れは `UAR004`（どちらも 409）、管理者でなければ `UAR002`（403） |
 | GET | `/api/v3/apps/{id}/sso` | Cookie（持ち主か管理者） | アプリの SSO の設定（ADR-010 の 1.1。`OIDC_ENABLED=true` のときだけ）。項目は `client_id`（アプリの ID）・`client_type`（`confidential`：サーバー側のアプリ、`public`：SPA・スマホ）・`redirect_uris`・`post_logout_redirect_uris`・`client_secrets`（`id`・`name`・`active`・`created_by`・`created_at`・`expires_at`。値は返さない）・`version`（client_secret の操作では上がらない）・`created_at`・`updated_at`。ほかの人は `UCA002`（403）、知らないアプリは `UCA001`、SSO の設定がなければ `UCS001`（どちらも 404） |
 | POST | `/api/v3/apps/{id}/sso` | Cookie（持ち主か管理者） | SSO の設定を作る（1 つのアプリに 1 つ。管理者の承認は要らない）。本文は `client_type`・`redirect_uris`（1〜10 個）・`post_logout_redirect_uris`（任意。10 個まで）。戻り先は完全一致で比べる URL で、`https://` か `http://` で始め、フラグメントは付けない。confidential のアプリは http の戻り先も使える。public のアプリは https だけ（http は `APP_ENV=development` か `ALLOW_HTTP_URLS=true` のときだけ）で、違えば `UCS005`（400）。答えは 201 と作った設定、`Location` ヘッダー。入力の誤りは、権限より先にまとめて `UCM001`（400）。権限がなければ `UCS002`（403）、もう設定があれば `UCS004`（409） |
 | PATCH | `/api/v3/apps/{id}/sso` | Cookie（持ち主か管理者） | SSO の設定を変える。本文の `version` は必須で、送った項目だけ変え、一覧は丸ごと置き換える。種類を public に変えるときは、戻り先も https にする（http が残れば `UCS005`、400）。public に変えると client_secret はすべて消える。入力の誤りは、権限より先にまとめて `UCM001`（400）。権限がなければ `UCS002`（403）、設定がなければ `UCS001`（404）、版が古ければ `UCS003`（409） |
@@ -163,14 +162,13 @@ CSV では、`=`・`+`・`-`・`@` などで始まる値の先頭に `'` を付�
 | POST | `/api/v3/system-users/{id}/managers` | Cookie（システムユーザーの管理者か管理者） | 管理者を足す。本文は `account_id`。いないか無効なら `USY009`（404） |
 | DELETE | `/api/v3/system-users/{id}/managers/{account_id}` | Cookie（システムユーザーの管理者か管理者） | 管理者から外す。最後の管理者は `USY011`（409）、有効な管理者がいなくなるなら `USY012`（409） |
 
-### アプリの承認の申し込み（`/oauth2`）
+### アプリの鍵の状態（`/oauth2/key-status`）
 
-アプリが、サインインせずに呼ぶ（ADR-026 の 8。RFC 8628 の形）。本文は `application/x-www-form-urlencoded`。どちらも `client_id`（アプリの ID）・`client_assertion_type`（`urn:ietf:params:oauth:client-assertion-type:jwt-bearer`）・`client_assertion`（アプリの鍵で署名した JWT。RFC 7523）を送る。JWT は、`iss`・`sub` がアプリの ID、`aud` が `ISSUER_URL` か呼んだエンドポイントの URL、`exp` が 5 分以内。署名は `RS256`（2048 ビット以上）・`ES256`（P-256）・`EdDSA`（Ed25519）。エラーは RFC 6749 の 5.2 の形（`{"error": ..., "error_description": ...}`。説明は英語）で、Problem Details ではない。
+アプリが、自分の鍵が承認されたかを、サインインせずに聞く（ADR-026 の 8）。何も記録しない。本文は `application/x-www-form-urlencoded` で、`client_id`（アプリの ID）・`client_assertion_type`（`urn:ietf:params:oauth:client-assertion-type:jwt-bearer`）・`client_assertion`（聞きたい鍵で署名した JWT。RFC 7523）を送る。JWT は、公開鍵（秘密の項目なし）を JWS のヘッダーの `jwk` に入れ、`iss`・`sub` がアプリの ID、`aud` が `ISSUER_URL` か呼んだエンドポイントの URL、`exp` が 5 分以内。署名は `RS256`（2048 ビット以上）・`ES256`（P-256）・`EdDSA`（Ed25519）。
 
-| メソッド | パス | 内容 |
-| --- | --- | --- |
-| POST | `/oauth2/device_authorization` | 承認のための登録を始める。続きは、アプリの持ち主が `verification_uri_complete` を開いて申し込む。`client_assertion` は新しい鍵で署名し、公開鍵（秘密の項目なし）を JWS のヘッダーの `jwk` に入れる。答えは `device_code`・`user_code`（確認コード）・`verification_uri`（`ISSUER_URL` の `/app-registrations`）・`verification_uri_complete`・`expires_in`（600。持ち主が申し込むまでの期限。申し込むと、管理者を 7 日待つ）・`interval`（5）。持ち主の申し込みを待つ登録は、1 つのアプリに 5 件まで。知らないアプリか、署名を確かめられなければ `invalid_client`（401）。多すぎれば `invalid_request`（400） |
-| POST | `/oauth2/device_authorization/status` | 結果を問い合わせる。`device_code` と、申し込んだ鍵で署名した `client_assertion` を送る。承認されたら 200 と `client_id`。持ち主が申し込んでいないか、管理者が決めていなければ `authorization_pending`（`expired_token` になるまで問い合わせてよい）、間隔が 5 秒より短ければ `slow_down`、断られたら `access_denied`、期限切れなら `expired_token`、知らない `device_code`（新しい申し込みで消えたものを含む）なら `invalid_grant`（どれも 400）。署名を確かめられなければ `invalid_client`（401） |
+答えは 200 と `status`：`approved`（この鍵で承認されている）・`requested`（管理者が決めるのを待っている）・`rejected`（断られた）・`expired`（期限までに決まらなかった）・`unknown`（この鍵の申し込みも承認もない。承認を外した・別の鍵に入れ替えた・申し込みが置き換わったか取り消されたときを含む）。
+
+エラーは RFC 6749 の 5.2 の形（`{"error": ..., "error_description": ...}`。説明は英語）で、Problem Details ではない。知らないアプリか、署名を確かめられなければ `invalid_client`（401）、項目が足りなければ `invalid_request`（400）。
 
 ### システムユーザーのトークン（`/oauth2/token`）
 
@@ -195,6 +193,59 @@ CSV では、`=`・`+`・`-`・`@` などで始まる値の先頭に `'` を付�
 | `invalid_scope` | 400 | 割り当てられていないか、許可が止まっているスコープがある。`scope` を省いたときは、その API で使えるスコープが 1 つもない |
 | `unsupported_grant_type` | 400 | ほかの `grant_type` |
 | `server_error` | 500 | 署名の鍵がない（`KMS_KEY_ID` を設定していない、KMS に届かないなど） |
+
+### 認可コードの交換（`/oauth2/token`）
+
+アプリが、`/oauth2/authorize` で受け取った認可コードを、サインインした人の ID トークンとアクセストークンに換える（ADR-010 の 2。OIDC Core の Authorization Code Flow）。`OIDC_ENABLED=true` のときだけ。`POST /oauth2/token` に、次を `application/x-www-form-urlencoded` の本文で送る。
+
+| 項目 | 内容 |
+| --- | --- |
+| `grant_type` | `authorization_code` |
+| `code` | 受け取った認可コード。1 回だけ、1 分以内に使える |
+| `redirect_uri` | 認可リクエストと同じ値 |
+| `code_verifier` | PKCE の値（RFC 7636）。認可リクエストの `code_challenge` のもと |
+| `client_id`・`client_secret` | confidential のアプリは `client_secret` を、Authorization ヘッダー（`client_secret_basic`）か本文（`client_secret_post`）で送る。public のアプリは `client_id` だけを本文で送る |
+
+答えは `access_token`・`token_type`（`Bearer`）・`expires_in`（秒）・`scope`・`id_token`・`refresh_token`。
+
+- ID トークンの `aud` はアプリの `client_id`。中身は ADR-028 の 1。
+- アクセストークンは標準形式（ADR-020 の 3）で、`aud` は認証アプリ自身の API（`<ISSUER_URL>/api`）。userinfo（B5）と、アプリに許された認証アプリの API のスコープに使う。
+
+エラーは RFC 6749 の 5.2 の形（説明は英語）。
+
+| `error` | ステータス | いつ |
+| --- | --- | --- |
+| `invalid_request` | 400 | 項目が足りない・2 つ以上ある |
+| `invalid_client` | 401 | `client_id` のアプリが SSO を使えない、`client_secret` が違う・無効・期限切れ、confidential なのに送らない、public なのに送った。Authorization ヘッダーで送ったときは `WWW-Authenticate` が付く |
+| `invalid_grant` | 400 | 認可コードが違う・期限切れ・一度使った・ほかのアプリのもの、`redirect_uri` が違う、`code_verifier` が合わない、本人がそのあとサインアウトした。一度使ったコードが送られたときは、そのコードから出したリフレッシュトークンも止める |
+| `unsupported_grant_type` | 400 | `OIDC_ENABLED=false` のとき |
+| `server_error` | 500 | 署名の鍵がない |
+
+### リフレッシュ（`/oauth2/token`）
+
+アプリが、リフレッシュトークンを、新しいトークンに換える（ADR-027 の 7）。`OIDC_ENABLED=true` のときだけ。`POST /oauth2/token` に、次を送る。
+
+| 項目 | 内容 |
+| --- | --- |
+| `grant_type` | `refresh_token` |
+| `refresh_token` | 前の答えの `refresh_token` |
+| `scope` | 省略できる。送ると、もとのスコープの一部だけに狭める（RFC 6749 の 6） |
+| `client_id`・`client_secret` | 認可コードの交換と同じ |
+
+答えは認可コードの交換と同じ形で、`refresh_token` は新しい値になる。
+
+- 使うたびに新しいリフレッシュトークンを返す。前のトークンは、30 秒だけ受け付ける。ほぼ同時のリフレッシュを止めないためで、アプリは新しいほうを使う。
+- 30 秒を過ぎた前のトークンが送られてきたら、そのサインインから出たリフレッシュトークンを、どのアプリの分もすべて止める（盗まれた疑い）。本人は、アプリからサインインし直す。
+- 使える間は、サインインも延びる（ADR-027 の 2）。サインインが終わる（期限切れ・サインアウト）と、使えなくなる。
+- ID トークンに `nonce` は入らない。`auth_time` は、サインインしたときのまま。
+
+| `error` | ステータス | いつ |
+| --- | --- | --- |
+| `invalid_request` | 400 | 項目が足りない・2 つ以上ある |
+| `invalid_client` | 401 | 認可コードの交換と同じ |
+| `invalid_grant` | 400 | リフレッシュトークンが違う・止められた・ほかのアプリのもの、サインインが終わった、本人が無効になった、アプリがもう本人をサインインさせられない（管理者の承認を取り消し、本人も同意していない）、入れ替えてから 30 秒を過ぎたトークンが送られた |
+| `invalid_scope` | 400 | もとのスコープにないスコープを送った |
+| `unsupported_grant_type` | 400 | `OIDC_ENABLED=false` のとき |
 
 ## エラーの形
 
@@ -263,7 +314,7 @@ Go 版だけの設定:
 - `SMTP_TLS_VERIFY=true` で、STARTTLS のときに SMTP サーバーの証明書を検証する（既定では検証しない）。
 - `APP_ENV` は `production`（既定）か `development`。それ以外の値では起動しない。`development` は、本番で使ってはいけない設定（http の issuer〔ADR-020〕、KMS の代わりの手元の鍵など）を許す。開発コンテナは `development`。本番と、本番に近い確かめ（`apitest`・画面の E2E）は設定しない（`production`）。
 - `ISSUER_URL` は、標準形式のトークン（ADR-020）と OIDC の `iss`。https の URL で、クエリ・フラグメント・末尾の `/` は付けない（例：`https://auth.example.internal`）。http は `APP_ENV=development` か `ALLOW_HTTP_URLS=true` のときだけ。必須で、未設定か条件に合わない値では起動しない。API の識別子は、ここから組み立てる（`<ISSUER_URL>/api`・`<ISSUER_URL>/apis/<API の ID>`。ADR-025・026）。旧形式の `iss`（`JWT_ISS`）とは別で、今のトークンには影響しない。
-- `ALLOW_HTTP_URLS=true` で、本番でも `ISSUER_URL` と、そこから組み立てる API の識別子（ADR-026 の 6）に http の URL を許す（既定は https だけ）。http で動かしている社内のネットワーク向け。`ISSUER_URL` を http にすると、受け手が署名の公開鍵（JWKS）を http で取るので、途中で鍵をすり替えられないネットワークでだけ使う。OIDC のライブラリには、http の issuer を断るものがある。
+- `ALLOW_HTTP_URLS=true` で、本番でも `ISSUER_URL` と、そこから組み立てる API の識別子（ADR-026 の 6）・アプリの URL（ADR-026 の 8）に http の URL を許す（既定は https だけ）。http で動かしている社内のネットワーク向け。`ISSUER_URL` を http にすると、受け手が署名の公開鍵（JWKS）を http で取るので、途中で鍵をすり替えられないネットワークでだけ使う。OIDC のライブラリには、http の issuer を断るものがある。
 - `LOCAL_KMS_KEY` は、開発とテスト用の暗号の鍵（32 バイトを base64 で。例：`openssl rand -base64 32`）。署名の鍵や秘密を DB に暗号化して置くときに、KMS の代わりに使う（ADR-021 の 5）。鍵が暗号文と同じところに置かれるので、`APP_ENV=development` のときだけ使える。本番で設定すると起動しない。開発コンテナには設定してある。設定すると、`KMS_KEY_ID` と同じく署名の鍵を用意する。開発では、秘密の保管サービスの鍵（`SECRETS_KMS_KEY_ID` の代わり）にも使う。
 - `KMS_KEY_ID` は、本番で標準形式の署名の鍵（ADR-021）を暗号化するための AWS KMS の鍵（鍵の ID・ARN・エイリアス。例：`alias/auth`）。リージョンと資格情報は AWS の既定（ECS では `AWS_REGION` とタスクロール）を使う。タスクロールには、この鍵への `kms:GenerateDataKey` と `kms:Decrypt` だけを許す（ADR-021 の 5）。`LOCAL_KMS_KEY` と一緒には設定できない。設定すると、起動時と 1 分ごとに標準形式の署名の鍵を確かめ、足りなければ作る（ADR-021 の 3。最初の起動で 2 本）。KMS に届かないなどで用意できないときは、エラーのログを出して起動する（旧形式のトークンと画面は、この鍵を使わない）。設定しないと、システムユーザーのトークン（`POST /oauth2/token`）は取れず、`server_error`（500）を返す。秘密の保管サービス（ADR-016）は、これとは別の鍵（`SECRETS_KMS_KEY_ID`）を使う。
 - `API_AUTH_REQUIRED=true` で、認証なしで読めた API（ユーザーと組織の参照）を、認証なしなら断る（ADR-010 の 3）。既定は `false`。入れる前に、リクエストのログの `credentials` で、認証なしで呼ぶアプリがなくなったのを確かめる（探し方は [upgrade](../upgrade.md)）。

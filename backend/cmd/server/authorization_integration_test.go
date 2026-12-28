@@ -274,4 +274,12 @@ func TestAuthorizeStaysOffWithoutOIDC(t *testing.T) {
 	if status, header, _ := user.send("GET", "/api/health-check", nil, nil); status != http.StatusOK || header.Get("X-Frame-Options") != "" {
 		t.Errorf("switched off: X-Frame-Options %q", header.Get("X-Frame-Options"))
 	}
+	status, _, answer := exchange(t, newClient(), codeForm("code", url.Values{"client_id": {"app"}}), "", "")
+	if status != http.StatusBadRequest || answer.Error != "unsupported_grant_type" {
+		t.Errorf("code exchange switched off = %d %+v", status, answer)
+	}
+	status, _, answer = exchange(t, newClient(), url.Values{"grant_type": {"refresh_token"}, "refresh_token": {"x"}, "client_id": {"app"}}, "", "")
+	if status != http.StatusBadRequest || answer.Error != "unsupported_grant_type" {
+		t.Errorf("refresh switched off = %d %+v", status, answer)
+	}
 }

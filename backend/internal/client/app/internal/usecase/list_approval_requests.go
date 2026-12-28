@@ -12,7 +12,7 @@ import (
 )
 
 // ListApprovalRequestsUsecase: an administrator lists the requests they can decide on
-// (GET /api/v3/app-registrations, ADR-026 §8).
+// (GET /api/v3/approval-requests, ADR-026 §8).
 type ListApprovalRequestsUsecase struct{ deps ListApprovalRequestsDeps }
 
 type ListApprovalRequestsDeps struct {
@@ -26,12 +26,7 @@ type ListApprovalRequestsInput struct {
 }
 
 type ListApprovalRequestsOutput struct {
-	Requests []ApprovalRequest // oldest first
-}
-
-type ApprovalRequest struct {
-	App          *domain.App
-	Registration domain.Registration
+	Apps []*domain.App // each with its request, the oldest request first
 }
 
 func NewListApprovalRequestsUsecase(deps ListApprovalRequestsDeps) *ListApprovalRequestsUsecase {
@@ -44,23 +39,16 @@ func NewListApprovalRequestsUsecase(deps ListApprovalRequestsDeps) *ListApproval
 func (u *ListApprovalRequestsUsecase) Run(ctx context.Context, in ListApprovalRequestsInput) (_ ListApprovalRequestsOutput, err error) {
 	defer derrors.Wrap(&err, "client.ListApprovalRequestsUsecase.Run")
 	if !in.Actor.IsAdmin() {
-		return ListApprovalRequestsOutput{}, audit.Deny(ErrNotAllowedReadRegistration, actionReadRegistration, nil)
+		return ListApprovalRequestsOutput{}, audit.Deny(ErrNotAllowedReadApprovalRequests, actionReadApprovalRequests, nil)
 	}
 	apps, err := u.deps.AppRepository.ListRequestingApproval(ctx)
 	if err != nil {
 		return ListApprovalRequestsOutput{}, err
 	}
 	now := u.deps.Now()
-	requests := []ApprovalRequest{}
-	for _, app := range apps {
-		for _, registration := range app.Registrations() {
-			if registration.AwaitsDecision(now) {
-				requests = append(requests, ApprovalRequest{App: app, Registration: registration})
-			}
-		}
-	}
-	slices.SortStableFunc(requests, func(a, b ApprovalRequest) int {
-		return a.Registration.RequestedAt.Compare(b.Registration.RequestedAt)
+	apps = slices.DeleteFunc(apps, func(app *domain.App) bool { return !app.ApprovalRequest().AwaitsDecision(now) })
+	slices.SortStableFunc(apps, func(a, b *domain.App) int {
+		return a.ApprovalRequest().RequestedAt.Compare(b.ApprovalRequest().RequestedAt)
 	})
-	return ListApprovalRequestsOutput{Requests: requests}, nil
+	return ListApprovalRequestsOutput{Apps: apps}, nil
 }

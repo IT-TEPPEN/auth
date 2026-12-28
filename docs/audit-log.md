@@ -77,6 +77,14 @@
 | `system_user_tokens:issue` | アプリが、システムユーザーのトークンを取った（`POST /oauth2/token`。ADR-026 の 8）。`target` は `system_users/<sysuser-…>` | そのシステムユーザー | | `jti`・`client_id`（アプリ）・`sub`・`aud`・`scope` |
 | 同上（`denied`） | アプリの署名は正しいが、断った。アプリが承認されていないときと、署名を確かめられないときは、どのアプリか分からないので残さない（リクエストログに出る） | `anonymous`（アプリが挙げたシステムユーザーが、そのアプリのものとは限らないため） | `not_allowed` | `client_id`・`sub`・`aud`・`scope`（形が正しくないものは空）・`refused`（断ったところ。`sub`・`resource`・`scope`） |
 
+## サインインした人のトークン（`user_tokens:`）
+
+| 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
+| --- | --- | --- | --- | --- |
+| `user_tokens:issue` | アプリが、認可コードかリフレッシュトークンを、サインインした人のトークンに換えた（`POST /oauth2/token`。ADR-010 の 2、ADR-027 の 7）。`target` は `users/<ユーザー ID>` | 本人 | | `grant_type`（`authorization_code` か `refresh_token`）・`jti`（アクセストークン）・`client_id`（アプリ）・`aud`・`scope` |
+| 同上（`failure`） | 一度使った認可コードが、また送られてきた。断り、そのコードから出したリフレッシュトークンを止める。サインインは止めない（ADR-010 の 2） | `anonymous` | `code_reused` | `client_id`（送ってきたアプリ）・`issued_to`（コードを出したアプリ） |
+| 同上（`failure`） | 入れ替えてから 30 秒を過ぎたリフレッシュトークンが、また送られてきた。断り、そのサインインから出たリフレッシュトークンをすべて止める。サインインは止めない（ADR-027 の 5・7） | `anonymous` | `refresh_token_reused` | `client_id`（送ってきたアプリ）・`issued_to`（トークンを出したアプリ） |
+
 ## 署名の鍵（`signing_keys:`）
 
 | 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
@@ -97,20 +105,20 @@
 
 | 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
 | --- | --- | --- | --- | --- |
-| `apps:create` | アプリを作った（ADR-026 の 1） | 作った人（最初の持ち主になる） | | `name` |
-| `apps:update` | 名前・説明を変えた（何も変わらなければ残さない） | 管理者かアプリの持ち主 | `not_allowed` | `before`・`after`（変わった項目だけ。`name`・`description`） |
+| `apps:create` | アプリを作った（ADR-026 の 1） | 作った人（最初の持ち主になる） | | `name`・`url` |
+| `apps:update` | 名前・説明・URL を変えた（何も変わらなければ残さない）。URL を変えると、待っていた承認の申し込みは取り消す（別には残さない） | 管理者かアプリの持ち主 | `not_allowed` | `before`・`after`（変わった項目だけ。`name`・`description`・`url`） |
 | `apps:add_owner`・`apps:remove_owner` | 持ち主を足した・外した（変わったときだけ） | 管理者かアプリの持ち主 | `not_allowed` | `account_id`（足した・外した人） |
 | `apps:create_sso` | アプリの SSO の設定を作った（ADR-010 の 1.1） | 管理者かアプリの持ち主 | `not_allowed` | `client_type`・`redirect_uris`・`post_logout_redirect_uris` |
 | `apps:update_sso` | SSO の設定を変えた（何も変わらなければ残さない） | 管理者かアプリの持ち主 | `not_allowed` | `before`・`after`（変わった項目だけ。`client_type`・`redirect_uris`・`post_logout_redirect_uris`）・`removed_client_secrets`（public に変えて消えた client_secret の ID。あったときだけ） |
 | `apps:issue_client_secret` | client_secret を発行した（値もハッシュも残さない） | 管理者かアプリの持ち主 | `not_allowed` | `client_secret_id`・`name`・`expires_at` |
 | `apps:enable_client_secret`・`apps:disable_client_secret` | client_secret を有効に戻した・無効にした（変わったときだけ） | 管理者かアプリの持ち主 | `not_allowed` | `client_secret_id`・`name` |
 | `apps:remove_client_secret` | client_secret を消した | 管理者かアプリの持ち主 | `not_allowed` | `client_secret_id`・`name` |
-| `apps:request_approval` | 持ち主が、アプリの承認を申し込んだ（ADR-026 の 8） | アプリの持ち主 | `not_allowed` | `key_thumbprint`（申し込んだ鍵の指紋。RFC 7638）・`from`（登録を始めたアプリの送り元の IP）・`repository_url` |
-| `apps:approve` | 管理者がアプリを承認した（ADR-026 の 8）。承認済みのアプリは鍵を入れ替える | 管理者 | `not_allowed` | `key_thumbprint`（承認した鍵の指紋。RFC 7638）・`from`（登録を始めたアプリの送り元の IP）・`repository_url`・`replaced_key_thumbprint`（入れ替える前の鍵。入れ替えたときだけ） |
-| `apps:reject_registration` | 管理者が、アプリの承認の申し込みを断った | 管理者 | `not_allowed` | `key_thumbprint`・`from` |
+| `apps:request_approval` | 持ち主が、アプリの承認を申し込んだ（ADR-026 の 8） | アプリの持ち主 | `not_allowed` | `key_thumbprint`（申し込んだ鍵の指紋。RFC 7638）・`app_url`（鍵を取ったアプリの URL。持ち主が貼ったものは空文字）・`repository_url` |
+| `apps:approve` | 管理者がアプリを承認した（ADR-026 の 8）。承認済みのアプリは鍵を入れ替える | 管理者 | `not_allowed` | `key_thumbprint`（承認した鍵の指紋。RFC 7638）・`app_url`・`repository_url`・`replaced_key_thumbprint`（入れ替える前の鍵。入れ替えたときだけ） |
+| `apps:reject_approval` | 管理者が、アプリの承認の申し込みを断った | 管理者 | `not_allowed` | `key_thumbprint`・`app_url`・`repository_url` |
 | `apps:withdraw_approval` | 管理者がアプリの承認を外した。鍵も消す。`on_request_by_approved_app` で許した許可は、許可を変えずに止まる（許可ごとには残さない。ADR-026 の 8） | 管理者 | `not_allowed` | `key_thumbprint`（消した鍵） |
 | `apps:consent` | 本人が同意画面で、管理者が承認していないアプリにスコープを許した（ADR-026 の 5）。今まで許したものに足すときだけ残す | 本人 | | `scopes`（許しているすべて）・`added_scopes`（今回足したもの） |
-| `apps:read_registration` | 持ち主でも管理者でもない人が承認の申し込みを、管理者でない人がその一覧を読もうとした（断ったときだけ残す） | 本人 | `not_allowed` | |
+| `apps:read_approval_requests` | 管理者でない人が、承認の申し込みの一覧を読もうとした（断ったときだけ残す） | 本人 | `not_allowed` | |
 | `apps:read` | 持ち主でない人が、アプリか、その SSO の設定を見ようとした（断ったときだけ残す。見たことは残さない） | 本人 | `not_allowed` | |
 
 - アプリの操作では、権限がアプリの持ち主で決まるので、アプリがあるかを先に確かめる（ないアプリは、権限がなくても 404 で、記録しない）。

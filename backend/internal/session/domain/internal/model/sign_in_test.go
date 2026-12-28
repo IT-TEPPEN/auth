@@ -76,3 +76,35 @@ func TestNewSignInRefusesMissingParts(t *testing.T) {
 }
 
 func second(_ *SignIn, err error) error { return err }
+
+func TestSignInAllowsTheTokensOfItsOwnGrants(t *testing.T) {
+	now := time.Now()
+	s := signInAt(t, now.Add(-time.Hour))
+	grantOf := func(signIn string, account int64) value.AuthorizationGrant {
+		t.Helper()
+		client, _ := value.NewClientID("app-1")
+		id, _ := value.NewSignInID(signIn)
+		a, _ := value.NewAccountID(account)
+		g, err := value.NewAuthorizationGrant(value.AuthorizationGrantValues{
+			Client: client, Account: a, SignIn: id, AuthTime: s.AuthTime(), Method: value.PasswordSignIn,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return g
+	}
+	own := grantOf(s.ID().String(), s.Account().Int64())
+	if !s.Allows(own, now, time.Hour*24) {
+		t.Error("its own grant while valid")
+	}
+	if s.Allows(grantOf("other", s.Account().Int64()), now, time.Hour*24) || s.Allows(grantOf(s.ID().String(), 99), now, time.Hour*24) {
+		t.Error("another sign-in's grant")
+	}
+	if s.Allows(own, now, time.Minute) {
+		t.Error("after the idle limit")
+	}
+	s.End()
+	if s.Allows(own, now, time.Hour*24) {
+		t.Error("after it ended")
+	}
+}

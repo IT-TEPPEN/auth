@@ -386,17 +386,13 @@ func TestOwnersChooseAScopeThatIsApprovedOnRequest(t *testing.T) {
 // approveClient has an administrator approve the client app with a new key (ADR-026 §8).
 func (f *grantsFixture) approveClient(t *testing.T) {
 	t.Helper()
-	asked, err := app.NewRegisterKeyUsecase(app.RegisterKeyDeps{AppRepository: f.apps, ClientAssertionPort: keyAssertions{}, Now: f.clock}).
-		Run(context.Background(), app.RegisterKeyInput{ClientID: f.client, Assertion: f.client + " key", From: "192.0.2.1"})
+	requested, err := app.NewRequestApprovalUsecase(app.RequestApprovalDeps{AppRepository: f.apps, AppKeyPort: appKeys{}, Now: f.clock}).
+		Run(context.Background(), app.RequestApprovalInput{Actor: clientOwner, AppID: f.client, RepositoryURL: repository, PublicKey: "key"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := app.NewRequestApprovalUsecase(app.RequestApprovalDeps{AppRepository: f.apps, Now: f.clock}).
-		Run(context.Background(), app.RequestApprovalInput{Actor: clientOwner, UserCode: asked.UserCode.String(), RepositoryURL: repository}); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := app.NewApproveAppUsecase(app.ApproveAppDeps{AppRepository: f.apps, Now: f.clock}).
-		Run(context.Background(), app.ApproveAppInput{Actor: grantAdmin, UserCode: asked.UserCode.String()}); err != nil {
+		Run(context.Background(), app.ApproveAppInput{Actor: grantAdmin, AppID: f.client, RequestID: requested.App.ApprovalRequest().ID.String()}); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -15,7 +15,7 @@ pip install teppen-fastauth
 
 | 環境変数名        | 説明                                                    | 必須 or 任意 | デフォルト値 | 例                           |
 | ----------------- | ------------------------------------------------------- | ------------ | ------------ | ---------------------------- |
-| HOST_RESOURCE_APP | リソースアプリのホスト名                                | 必須         | -            | resource-app.test.com        |
+| HOST_RESOURCE_APP | リソースアプリのホスト名。`AUTH_APP_ID` を設定し、トークンを受け取らないアプリ（バッチなど）は要らない | 必須         | -            | resource-app.test.com        |
 | JWKS_ENDPOINT     | 認証アプリが提供している JWKS の API エンドポイント URL | 必須         | -            | http://nginx/api/tokens/jwks |
 
 ### 3. プログラムに組み込む
@@ -40,52 +40,118 @@ def root(payload: PayloadV2 = Depends(decode_v2)):
 
 ## アプリの承認
 
-認証アプリの API をアプリとして呼ぶには、認証アプリの管理者にアプリを承認してもらう（0.4.0 から。認証アプリは 1.4.0 の次の版から）。鍵を作ること・公開鍵を渡すこと・結果を受け取ることは、このライブラリがする。
+認証アプリの API をアプリとして呼ぶには、認証アプリの管理者にアプリを承認してもらう（0.4.0 から。認証アプリは 1.4.0 の次の版から）。鍵を作ること・公開鍵を認証アプリに見せること・承認されたかを聞くことは、このライブラリがする。
 
-1. 認証アプリの画面でアプリを作り、アプリの ID を環境変数に設定する。
+1. 認証アプリの画面でアプリを作る。「アプリの URL」に、このアプリを開く URL を入れる。
+2. 鍵の置き場を、変数として 1 つのファイルに書く（例：`myapp/keys.py`）。
+
+   ```py
+   from fastauth import file_key_store
+
+   key_store = file_key_store("/data/auth/app-key.json")
+   ```
+
+3. 環境変数を設定する。3 つとも設定するか、どれも設定しない（一部だけなら起動しない）。
 
    | 環境変数名 | 説明 | 例 |
    | --- | --- | --- |
    | AUTH_APP_ID | 認証アプリが払い出したアプリの ID | app-7Kq2mXw9 |
-   | AUTH_ISSUER_URL | 認証アプリの公開 URL（認証アプリの `ISSUER_URL` と同じ値） | https://auth.example.com |
+   | AUTH_ISSUER_URL | 認証アプリの公開 URL（認証アプリの `ISSUER_URL` と同じ値）。通信の宛先は、今までどおり `JWKS_ENDPOINT` のホスト | https://auth.example.com |
+   | AUTH_KEY_STORE | 2 の変数。`モジュール:変数` | myapp.keys:key_store |
 
-   両方を設定するか、どちらも設定しない（片方だけなら起動しない）。通信の宛先は、今までどおり `JWKS_ENDPOINT` のホスト。
-
-2. 承認の画面を足す。
+4. 承認の画面を足す。
 
    ```py
-   from fastauth import auth_setup_router, file_key_store
+   from fastauth import auth_setup_router
 
-   app.include_router(auth_setup_router(key_store=file_key_store("/data/auth/app-key.json")))
+   app.include_router(auth_setup_router())
    ```
 
-3. アプリの持ち主が `/auth-setup` を開いて「承認を申し込む」を押し、移った先の認証アプリの画面で、リポジトリの URL を入れて申し込む。管理者が承認すると、鍵が使えるようになる。
+   アプリの URL のすぐ下で、`/auth-setup` と `/auth-setup/jwks.json` が開けるようにする。認証アプリのサーバーからつながり、サインインを求めないこと。
 
-`/auth-setup` には、サインインは要らない。誰が申し込んだかは認証アプリが確かめ、登録されるのは、いつもこのアプリが作った鍵だけのため。
+5. アプリの持ち主が、認証アプリのアプリの画面の「承認」で、リポジトリの URL を入れて申し込む。このとき認証アプリが、`/auth-setup/jwks.json` から公開鍵を取る。
+6. 管理者が承認すると、鍵が使えるようになる。`/auth-setup` に「承認済み」と出る。
+
+どちらのページも、サインインなしで誰が開いてもよい。出すのは公開してよい情報だけで、開いても、申し込んだ鍵と承認された鍵は変わらない。
+
+鍵を入れ替えるときも、認証アプリの画面で「鍵を入れ替える」を押して、同じように承認してもらう。承認されるまでは、いまの鍵を使う。
+
+### URL のないアプリ（バッチなど）
+
+画面（上の 4）の代わりに、コマンドで公開鍵を出す。鍵の置き場と環境変数の設定は同じで、認証アプリの「アプリの URL」は空けておく。
+
+1. バッチが動く環境（同じ置き場を読み書きできるところ）で、公開鍵を出す。
+
+   ```bash
+   python -m fastauth public-key
+   ```
+
+2. 持ち主が、認証アプリのアプリの画面の「承認」に、出た公開鍵とリポジトリの URL を入れて申し込む。**貼るのは、自分のアプリが出した公開鍵だけにする。** ほかの人から渡された鍵を貼ると、その人がこのアプリになりすませる。
+3. 管理者が承認したかを確かめる。承認されていれば 0、まだなら 1、認証アプリに聞けなければ 2 で終わる。
+
+   ```bash
+   python -m fastauth status
+   ```
+
+鍵を入れ替えるときは、1 からもう一度する。URL のあるアプリの一部として動くバッチには、このコマンドは要らない。アプリの鍵の置き場を共有する。
+
+### 困ったとき
+
+| こうなったら | すること |
+| --- | --- |
+| 鍵をなくした・保存した内容が壊れた | もう一度申し込む。新しい鍵は自動で作る |
+| 認証アプリでは承認待ちか承認済みなのに、`/auth-setup` は「承認前」 | サーバーごとに違う鍵を持っている。鍵の置き場を共有して、もう一度申し込む |
+| 鍵がもれた | 先に、管理者に承認を外してもらう（外すまで、もれた鍵が使える）。鍵の置き場の中身を消してから、もう一度申し込む |
 
 ### 鍵の置き場
 
 秘密の鍵を置く場所は、必ず指定する。**コンテナを作り直しても消えず、アプリのすべてのサーバーが同じものを読み書きする場所にする。** そうでないと、承認をやり直すことになる。ファイルのほか、DB などに読み書きする関数を渡せる。
 
 ```py
-from fastauth import KeyStore, auth_setup_router
+from fastauth import KeyStore
 
 # read は、まだなければ None を返す。write は、渡された文字列で丸ごと置き換える
-auth_setup_router(key_store=KeyStore(read=read_from_db, write=write_to_db))
+key_store = KeyStore(read=read_from_db, write=write_to_db)
 ```
+
+## ユーザーと組織を読む
+
+`get_user`・`get_users`・`get_organization`・`get_organizations` は、承認されたアプリでは、システムユーザーのトークンを自動で取り、付けて呼ぶ。
+
+1. アプリの承認を済ませる（上）。
+2. 持ち主が、認証アプリのアプリの画面で、認証アプリの API のスコープを「システムユーザー」として申し込む。ユーザーを読むなら `users:read`、組織を読むなら `organizations:read`。
+3. 持ち主が、システムユーザーを作り、2 のスコープを割り当てる。
+4. システムユーザーの ID を、環境変数 `AUTH_SYSTEM_USER_ID` に設定する（例：`sysuser-…`）。
+
+`AUTH_APP_ID` を設定していなければ、今までどおりトークンなしで呼ぶ。設定したら、トークンが取れないときにトークンなしへ切り替えることはない。
+
+| 結果 | 返すもの |
+| --- | --- |
+| 相手がいない（`get_user`・`get_organization`） | `None` |
+| アプリが承認されていない | `AppNotApprovedException` |
+| トークンを断られた（スコープが割り当てられていない、システムユーザーが止まっているなど） | `RefusedByAuthAppException` |
+| ほかの理由で読めない（401・403・500 など） | `AuthenticationServerException`（上の 2 つも、この一種） |
 
 ## 対応する Python と認証アプリの版
 
 | fastauth | Python | 認証アプリ（[IT-TEPPEN/auth](https://github.com/IT-TEPPEN/auth)） |
 | --- | --- | --- |
+| 0.4.x（未公開） | 3.10 以上 | 1.x（アプリの承認とトークンは、1.4.0 の次の版から） |
 | 0.3.x | 3.10 以上 | 1.x |
 | 0.2.x | 3.10 以上 | 1.x（`AuthClientV2` は 1.4.0 まで） |
 
-- 認証アプリの API の認証を必須にする（`API_AUTH_REQUIRED=true`。認証アプリの `docs/roadmap.md` の A6）と、`get_user`・`get_users`・`get_organization`・`get_organizations` は使えなくなる。それまでに、トークンを付けて呼ぶ版を出す。
+- 認証アプリの API の認証を必須にする（`API_AUTH_REQUIRED=true`。認証アプリの `docs/roadmap.md` の A6）と、`get_user`・`get_users`・`get_organization`・`get_organizations` は、0.4.0 以上で承認を受けたアプリだけが使える。
 
 ## 0.4.0 での変更点（未公開）
 
-- アプリの承認の画面（`auth_setup_router`）と、環境変数 `AUTH_APP_ID`・`AUTH_ISSUER_URL` を足した。設定しなければ、動きは変わらない
+- アプリの承認（`auth_setup_router` と、コマンド `python -m fastauth`）と、環境変数 `AUTH_APP_ID`・`AUTH_ISSUER_URL`・`AUTH_KEY_STORE`・`AUTH_SYSTEM_USER_ID` を足した
+- `get_user` などが、承認されたアプリではトークンを付けて呼ぶ
+- `AUTH_APP_ID` を設定したアプリは、`HOST_RESOURCE_APP` がなくても起動する。そのときは、どのトークンも受け付けない
+- **承認を使わないアプリでも変わること**
+  - `get_user`・`get_organization` は、断られたとき（401・403 など）に `None` ではなく例外にする。`None` は、相手がいない（404）ときだけ
+  - `get_users`・`get_organizations` は、断られたときに、型の検証エラーではなく `AuthenticationServerException` にする
+  - `phs_number`（内線番号）が空のユーザーを読めるようにした。値は `None` になる
+  - 30 秒答えがなければ、待つのをやめる
 
 ## 0.3.0 での変更点
 

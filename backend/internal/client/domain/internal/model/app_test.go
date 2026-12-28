@@ -78,9 +78,14 @@ func TestChangeApp(t *testing.T) {
 		a.Name() != name || a.Description() != description || a.Version() != 5 {
 		t.Errorf("description: err = %v, app = %+v", err, a)
 	}
+	url := value.RestoreAppURL("https://a.example.com")
+	if err := a.Change(account(8), 5, value.AppChange{URL: &url}, t1); err != nil || a.URL() != url || a.Version() != 6 {
+		t.Errorf("URL: err = %v, app = %+v", err, a)
+	}
 	want := []Event{
 		AppChanged{By: account(7), App: a.ID(), NameBefore: same, NameAfter: name, DescriptionBefore: sameDescription, DescriptionAfter: sameDescription},
 		AppChanged{By: account(8), App: a.ID(), NameBefore: name, NameAfter: name, DescriptionBefore: sameDescription, DescriptionAfter: description},
+		AppChanged{By: account(8), App: a.ID(), NameBefore: name, NameAfter: name, DescriptionBefore: description, DescriptionAfter: description, URLAfter: url},
 	}
 	if !slices.Equal(a.Events(), want) {
 		t.Errorf("events = %+v", a.Events())

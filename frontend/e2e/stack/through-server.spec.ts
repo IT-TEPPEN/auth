@@ -35,8 +35,10 @@ test("an owner makes an app and its API on the screen, with the identifier the s
   await page.goto("/apps?action=create");
   const appForm = page.getByRole("form", { name: "アプリの作成" });
   await appForm.getByLabel("名前").fill(name);
+  await appForm.getByLabel("アプリの URL").fill("https://app.example.com/");
   await appForm.getByRole("button", { name: "作成する" }).click();
   await expect(page.getByRole("heading", { name })).toBeVisible();
+  await expect(page.getByRole("link", { name: "https://app.example.com" })).toBeVisible();
 
   await page
     .getByRole("navigation", { name: "アプリのメニュー" })
@@ -100,12 +102,16 @@ function clientAssertion(appId: string, key: { publicKey: KeyObject; privateKey:
   return `${input}.${signature.toString("base64url")}`;
 }
 
-// requestApproval: the signed-in person, who owns the app, requests the approval by the code.
-async function requestApproval(page: Page, userCode: string) {
-  const requested = await page.request.post(`/api/v3/app-registrations/${userCode}/request`, {
-    data: { repository_url: "https://git.example.com/app" },
+const publicJWK = (key: { publicKey: KeyObject }) => JSON.stringify(key.publicKey.export({ format: "jwk" }));
+
+// requestApproval: the signed-in person, who owns the app, requests the approval with a new key they
+// paste (the app has no URL).
+async function requestApproval(page: Page, appId: string): Promise<{ id: string }> {
+  const requested = await page.request.post(`/api/v3/apps/${appId}/approval-requests`, {
+    data: { repository_url: "https://git.example.com/app", public_key: publicJWK(generateKeyPairSync("ec", { namedCurve: "P-256" })) },
   });
   expect(requested.status()).toBe(200);
+  return (await requested.json()).approval_request;
 }
 
 // approve: the signed-in admin finds the app's request in the list. Dialogs are accepted from then on.
@@ -120,7 +126,7 @@ async function approve(page: Page, app: string) {
   await expect(page.getByRole("status")).toHaveText(`アプリ「${app}」を承認しました。`);
 }
 
-test("an app asks for the approval with its key, its owner requests it and the admin approves it", async ({ page }) => {
+test("an owner requests the approval of their app and the admin approves it, which the app learns with its key", async ({ page }) => {
   await page.goto("/sign-in");
   await page.getByLabel(/メールアドレス|email/i).fill(adminEmail);
   await page.getByLabel(/パスワード|password/i).fill(adminPassword);
@@ -131,31 +137,31 @@ test("an app asks for the approval with its key, its owner requests it and the a
   const app = await page.request.post("/api/v3/apps", { data: { name } });
   const appId = (await app.json()).id;
   const key = generateKeyPairSync("ec", { namedCurve: "P-256" });
-  const form = () => ({
-    client_id: appId,
-    client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
-    client_assertion: clientAssertion(appId, key),
-  });
-  const asked = await page.request.post("/oauth2/device_authorization", { form: form() });
-  expect(asked.status()).toBe(200);
-  const { device_code, user_code, verification_uri_complete } = await asked.json();
-  expect(verification_uri_complete).toBe(`http://localhost:8000/app-registrations?user_code=${user_code}`);
+  const status = async () => {
+    const asked = await page.request.post("/oauth2/key-status", {
+      form: {
+        client_id: appId,
+        client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+        client_assertion: clientAssertion(appId, key),
+      },
+    });
+    return (await asked.json()).status;
+  };
+  expect(await status()).toBe("unknown");
 
-  // Signed out, the owner comes back to the link by signing in.
-  await page.context().clearCookies();
-  await page.goto(new URL(verification_uri_complete).pathname + new URL(verification_uri_complete).search);
-  await page.getByLabel(/メールアドレス|email/i).fill(adminEmail);
-  await page.getByLabel(/パスワード|password/i).fill(adminPassword);
-  await page.getByRole("button", { name: /サインイン|sign in/i }).click();
-  const section = page.getByRole("region", { name: `${name} の承認` });
-  await section.getByLabel(/リポジトリの URL/).fill("https://git.example.com/app");
-  await section.getByRole("button", { name: "申し込む" }).click();
+  await page.goto(`/apps/${appId}`);
+  const section = page.getByRole("region", { name: "承認", exact: true });
+  await section.getByRole("button", { name: "承認を申し込む" }).click();
+  const dialog = page.getByRole("dialog", { name: "承認を申し込む" });
+  await dialog.getByLabel(/公開鍵/).fill(publicJWK(key));
+  await dialog.getByLabel(/リポジトリの URL/).fill("https://git.example.com/app");
+  await dialog.getByRole("button", { name: "申し込む" }).click();
   await expect(section).toContainText("承認待ち");
+  expect(await status()).toBe("requested");
 
   await approve(page, name);
 
-  const status = await page.request.post("/oauth2/device_authorization/status", { form: { ...form(), device_code } });
-  expect(await status.json()).toEqual({ client_id: appId });
+  expect(await status()).toBe("approved");
   await page.goto(`/apps/${appId}`);
   await expect(page.getByRole("region", { name: "承認", exact: true })).toContainText("承認済み");
 });
@@ -180,16 +186,7 @@ test("an approved app gets a scope on request, which stops when the app's approv
   const name = `e2e-approved-${stamp}`;
   const app = await page.request.post("/api/v3/apps", { data: { name } });
   const appId = (await app.json()).id;
-  const key = generateKeyPairSync("ec", { namedCurve: "P-256" });
-  const asked = await page.request.post("/oauth2/device_authorization", {
-    form: {
-      client_id: appId,
-      client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
-      client_assertion: clientAssertion(appId, key),
-    },
-  });
-  const { user_code } = await asked.json();
-  await requestApproval(page, user_code);
+  await requestApproval(page, appId);
 
   await approve(page, name);
 
@@ -220,17 +217,8 @@ test("an owner of an approved app makes a system user on the app screen and stop
   const section = page.getByRole("region", { name: "システムユーザー" });
   await expect(section).toContainText("アプリが承認されると作れます。");
 
-  const key = generateKeyPairSync("ec", { namedCurve: "P-256" });
-  const asked = await page.request.post("/oauth2/device_authorization", {
-    form: {
-      client_id: appId,
-      client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
-      client_assertion: clientAssertion(appId, key),
-    },
-  });
-  const { user_code } = await asked.json();
-  await requestApproval(page, user_code);
-  expect((await page.request.post(`/api/v3/app-registrations/${user_code}/approve`)).status()).toBe(200);
+  const { id } = await requestApproval(page, appId);
+  expect((await page.request.post(`/api/v3/apps/${appId}/approval-requests/${id}/approve`)).status()).toBe(200);
 
   await page.reload();
   await section.getByRole("button", { name: "システムユーザーを作る" }).click();

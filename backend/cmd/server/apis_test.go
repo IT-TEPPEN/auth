@@ -17,7 +17,7 @@ func TestIdentifierSchemesFollowTheHTTPSetting(t *testing.T) {
 		{config.Production, true, clientdomain.HTTPOrHTTPS},
 		{config.Development, false, clientdomain.HTTPOrHTTPS},
 	} {
-		if got := identifierSchemes(config.Config{Env: tc.env, AllowHTTPURLs: tc.allowHTTP}); got != tc.want {
+		if got := urlSchemes(config.Config{Env: tc.env, AllowHTTPURLs: tc.allowHTTP}); got != tc.want {
 			t.Errorf("APP_ENV=%s ALLOW_HTTP_URLS=%v: %+v", tc.env, tc.allowHTTP, got)
 		}
 	}

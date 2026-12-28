@@ -25,8 +25,8 @@ type Config struct {
 	// in production, such as an http issuer (ADR-020) or a local key in place of KMS. Check rejects
 	// other values, so that a typo does not loosen production.
 	Env string
-	// AllowHTTPURLs (ALLOW_HTTP_URLS=true) allows http for ISSUER_URL and the API identifiers
-	// (ADR-020, ADR-025) outside development too, for a network that serves them over http.
+	// AllowHTTPURLs (ALLOW_HTTP_URLS=true) allows http for ISSUER_URL, the API identifiers and
+	// the apps' URLs (ADR-020, ADR-025, ADR-026) outside development too, for a network that serves them over http.
 	AllowHTTPURLs bool
 	// APIAuthRequired (API_AUTH_REQUIRED=true) refuses reading users and organizations without
 	// authentication (ADR-010 §3). Off by default: existing applications read them so.
@@ -173,7 +173,7 @@ func env() string {
 
 func (c Config) IsDevelopment() bool { return c.Env == Development }
 
-// HTTPAllowed reports whether ISSUER_URL and the API identifiers may be http URLs.
+// HTTPAllowed reports whether ISSUER_URL, the API identifiers and the apps' URLs may be http.
 func (c Config) HTTPAllowed() bool { return c.IsDevelopment() || c.AllowHTTPURLs }
 
 // Check reports a setting the server must not start with.

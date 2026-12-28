@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 import { TApp } from "@/features/apps/types";
+import { keyPath } from "./key-path";
 
 export function Facts(props: { children: React.ReactNode }) {
   return <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">{props.children}</dl>;
@@ -9,7 +10,7 @@ export function Fact(props: { label: string; children: React.ReactNode }) {
   return (
     <>
       <dt className="whitespace-nowrap text-slate-500">{props.label}</dt>
-      <dd className="min-w-0">{props.children}</dd>
+      <dd className="min-w-0 wrap-anywhere">{props.children}</dd>
     </>
   );
 }
@@ -35,11 +36,24 @@ export function RepositoryFact(props: { url: string }) {
   );
 }
 
-export function KeyFact(props: { thumbprint: string }) {
+// KeyFact shows the key, and where the auth app has it from: an owner could paste any.
+export function KeyFact(props: { thumbprint: string; appUrl: string }) {
   return (
-    <Fact label="鍵の指紋">
-      <span className="break-all font-mono text-xs">{props.thumbprint}</span>
-    </Fact>
+    <>
+      <Fact label="鍵の指紋">
+        <span className="break-all font-mono text-xs">{props.thumbprint}</span>
+      </Fact>
+      <Fact label="鍵の出どころ">
+        {props.appUrl ? (
+          <>
+            アプリの URL から取った（
+            <span className="break-all font-mono text-xs">{props.appUrl + keyPath}</span>）
+          </>
+        ) : (
+          "持ち主が貼った（URL のないアプリ）"
+        )}
+      </Fact>
+    </>
   );
 }
 

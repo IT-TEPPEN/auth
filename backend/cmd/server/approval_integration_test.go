@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -34,18 +35,39 @@ func newAppKey(t *testing.T) appKey {
 	return appKey{t: t, private: k}
 }
 
-// assertion signs for app with the public key in the header, as an app asking for the approval does.
+func (k appKey) jwk() map[string]any {
+	b64 := base64.RawURLEncoding.EncodeToString
+	return map[string]any{
+		"kty": "EC", "crv": "P-256",
+		"x": b64(k.private.X.FillBytes(make([]byte, 32))), "y": b64(k.private.Y.FillBytes(make([]byte, 32))),
+	}
+}
+
+// pasted is the public key as an owner pastes it.
+func (k appKey) pasted() string {
+	k.t.Helper()
+	out, err := json.Marshal(k.jwk())
+	if err != nil {
+		k.t.Fatal(err)
+	}
+	return string(out)
+}
+
+func (k appKey) statusForm(app string) url.Values {
+	return url.Values{
+		"client_id": {app}, "client_assertion": {k.assertion(app)},
+		"client_assertion_type": {"urn:ietf:params:oauth:client-assertion-type:jwt-bearer"},
+	}
+}
+
+// assertion signs for app with the public key in the header, as an app asking whether its key is approved does.
 func (k appKey) assertion(app string) string {
 	k.t.Helper()
-	b64 := base64.RawURLEncoding.EncodeToString
 	now := time.Now()
 	token := jwt.NewWithClaims(jwt.SigningMethodES256, jwt.MapClaims{
 		"iss": app, "sub": app, "aud": "https://auth.example", "iat": now.Unix(), "exp": now.Add(time.Minute).Unix(),
 	})
-	token.Header["jwk"] = map[string]any{
-		"kty": "EC", "crv": "P-256",
-		"x": b64(k.private.X.FillBytes(make([]byte, 32))), "y": b64(k.private.Y.FillBytes(make([]byte, 32))),
-	}
+	token.Header["jwk"] = k.jwk()
 	signed, err := token.SignedString(k.private)
 	if err != nil {
 		k.t.Fatal(err)
@@ -81,191 +103,159 @@ func checkErrorDescription(t *testing.T, body []byte) {
 	}
 }
 
-type deviceAuthorization struct {
-	DeviceCode              string `json:"device_code"`
-	UserCode                string `json:"user_code"`
-	VerificationURI         string `json:"verification_uri"`
-	VerificationURIComplete string `json:"verification_uri_complete"`
-	ExpiresIn               int    `json:"expires_in"`
-	Interval                int    `json:"interval"`
+type approvalApp struct {
+	ID       string `json:"id"`
+	Approval *struct {
+		KeyThumbprint string `json:"key_thumbprint"`
+		AppURL        string `json:"app_url"`
+		RepositoryURL string `json:"repository_url"`
+	} `json:"approval"`
+	Request *struct {
+		ID            string `json:"id"`
+		KeyThumbprint string `json:"key_thumbprint"`
+		AppURL        string `json:"app_url"`
+		RepositoryURL string `json:"repository_url"`
+		RejectedBy    *int64 `json:"rejected_by"`
+	} `json:"approval_request"`
 }
 
-// requestApproval has an owner request the approval with the registration their app started.
-func requestApproval(owner *client, userCode string) {
+func approvalRequestsOf(app string) string { return "/api/v3/apps/" + app + "/approval-requests" }
+
+// requestApproval has an owner request the approval of an app without a URL, and returns the path
+// of the request.
+func requestApproval(owner *client, app string, key appKey) string {
 	owner.t.Helper()
-	owner.ok("POST", "/api/v3/app-registrations/"+userCode+"/request", map[string]any{"repository_url": "https://git.example/app"}, nil)
+	got := readJSON[approvalApp](owner.t, owner.ok("POST", approvalRequestsOf(app), map[string]any{"repository_url": "https://git.example/app", "public_key": key.pasted()}, nil))
+	return approvalRequestsOf(app) + "/" + got.Request.ID
 }
 
-type registrationBody struct {
-	UserCode      string  `json:"user_code"`
-	App           appBody `json:"app"`
-	From          string  `json:"from"`
-	KeyThumbprint string  `json:"key_thumbprint"`
-	Status        string  `json:"status"`
-	RepositoryURL *string `json:"repository_url"`
-	RequestedBy   *int64  `json:"requested_by"`
-	DecidedBy     *int64  `json:"decided_by"`
-}
-
-// An app starts with its key at /oauth2/device_authorization, an owner requests the approval by the
-// code, an administrator approves it, and the app learns it at /oauth2/device_authorization/status
-// (ADR-026 §8, RFC 8628).
+// An owner requests the approval, the auth app takes the key from the app's URL, an administrator
+// approves it, and the app learns it at /oauth2/key-status (ADR-026 §8).
 func TestAdministratorApprovesAnApp(t *testing.T) {
 	pool := signingKeysDB(t)
 	newClient := startServer(t, pool, "")
 	admin := signedInAdmin(newClient)
 	owner := newClient()
 	owner.ok("POST", "/api/auth/sign-up", map[string]any{"email": "owner@example.com", "password": "owner-password"}, nil)
-	app := readJSON[appBody](t, owner.ok("POST", "/api/v3/apps", map[string]any{"name": "経費"}, nil)).ID
 	appClient := newClient() // the app signs nothing in
-	key := newAppKey(t)
-	ask := func(k appKey) url.Values {
-		return url.Values{
-			"client_id": {app}, "client_assertion": {k.assertion(app)},
-			"client_assertion_type": {"urn:ietf:params:oauth:client-assertion-type:jwt-bearer"},
-		}
-	}
-	oauthError := func(path string, form url.Values, status int, code string) {
-		t.Helper()
-		got, header, out := appClient.form(path, form)
-		if got != status || !strings.Contains(string(out), `"error":"`+code+`"`) || header.Get("Cache-Control") != "no-store" {
-			t.Errorf("%s = %d %s %v, want %d %s", path, got, out, header.Get("Cache-Control"), status, code)
-		}
-	}
-	register := func(k appKey) deviceAuthorization {
-		t.Helper()
-		status, header, out := appClient.form("/oauth2/device_authorization", ask(k))
-		if status != http.StatusOK || header.Get("Cache-Control") != "no-store" {
-			t.Fatalf("register = %d %s", status, out)
-		}
-		return readJSON[deviceAuthorization](t, out)
-	}
-	poll := func(k appKey, deviceCode string) url.Values {
-		form := ask(k)
-		form.Set("device_code", deviceCode)
-		return form
-	}
-
-	// Requests that are not the form, or not signed by the key in the header.
-	if status, out := appClient.do("POST", "/oauth2/device_authorization", map[string]any{"client_id": app}, nil); status != http.StatusBadRequest ||
-		!strings.Contains(string(out), `"error":"invalid_request"`) {
-		t.Errorf("JSON = %d %s", status, out)
-	}
-	missing := ask(key)
-	missing.Del("client_assertion")
-	oauthError("/oauth2/device_authorization", missing, http.StatusBadRequest, "invalid_request")
-	wrongType := ask(key)
-	wrongType.Set("client_assertion_type", "urn:ietf:params:oauth:client-assertion-type:saml2-bearer")
-	oauthError("/oauth2/device_authorization", wrongType, http.StatusBadRequest, "invalid_request")
-	unknown := ask(key)
-	unknown.Set("client_id", "app-unknown1")
-	oauthError("/oauth2/device_authorization", unknown, http.StatusUnauthorized, "invalid_client")
-	forged := ask(key)
-	header, _, _ := strings.Cut(newAppKey(t).assertion(app), ".")
-	_, rest, _ := strings.Cut(forged.Get("client_assertion"), ".")
-	forged.Set("client_assertion", header+"."+rest) // another key in the header
-	oauthError("/oauth2/device_authorization", forged, http.StatusUnauthorized, "invalid_client")
-
-	pending := register(key)
-	if len(pending.DeviceCode) != 43 || len(pending.UserCode) != 9 || pending.VerificationURI != "https://auth.example/app-registrations" ||
-		pending.VerificationURIComplete != pending.VerificationURI+"?user_code="+pending.UserCode || pending.ExpiresIn != 600 || pending.Interval != 5 {
-		t.Errorf("registered = %+v", pending)
-	}
-	oauthError("/oauth2/device_authorization/status", poll(key, pending.DeviceCode), http.StatusBadRequest, "authorization_pending")
-	oauthError("/oauth2/device_authorization/status", poll(key, pending.DeviceCode), http.StatusBadRequest, "slow_down")
-	oauthError("/oauth2/device_authorization/status", poll(newAppKey(t), pending.DeviceCode), http.StatusUnauthorized, "invalid_client")
-	oauthError("/oauth2/device_authorization/status", poll(key, "unknown"), http.StatusBadRequest, "invalid_grant")
-
-	// An owner requests the approval, and an administrator finds it in the list and decides.
-	asked := register(key)
-	path := "/api/v3/app-registrations/" + strings.ToLower(asked.UserCode)
 	refuse := func(name string, c *client, method, path string, body map[string]any, want int, code string) {
 		t.Helper()
 		if status, out := c.do(method, path, body, nil); status != want || !strings.Contains(string(out), `"code":"`+code+`"`) {
 			t.Errorf("%s = %d %s", name, status, out)
 		}
 	}
-	stranger := newClient()
-	stranger.ok("POST", "/api/auth/sign-up", map[string]any{"email": "stranger@example.com", "password": "stranger-password"}, nil)
-	refuse("stranger reads", stranger, "GET", path, nil, http.StatusForbidden, "UAR007")
-	started := readJSON[registrationBody](t, owner.ok("GET", path, nil, nil))
-	if started.Status != "started" || started.RepositoryURL != nil || started.RequestedBy != nil || started.From != "127.0.0.1" {
-		t.Errorf("started = %+v", started)
+
+	key := newAppKey(t)
+	published := `{"keys":[` + key.pasted() + `]}`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/auth-setup/jwks.json" {
+			_, _ = io.WriteString(w, published)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(server.Close)
+	app := readJSON[approvalApp](t, owner.ok("POST", "/api/v3/apps", map[string]any{"name": "経費", "url": server.URL}, nil)).ID
+	path := approvalRequestsOf(app)
+	keyStatus := func(k appKey, want string) {
+		t.Helper()
+		status, header, out := appClient.form("/oauth2/key-status", k.statusForm(app))
+		if status != http.StatusOK || string(out) != `{"status":"`+want+`"}` || header.Get("Cache-Control") != "no-store" {
+			t.Errorf("key status = %d %s, want %s", status, out, want)
+		}
 	}
+	keyStatus(key, "unknown")
+
 	repository := map[string]any{"repository_url": "https://git.example/app"}
-	refuse("approved before the request", admin, "POST", path+"/approve", nil, http.StatusConflict, "UAR008")
-	refuse("administrator requests", admin, "POST", path+"/request", repository, http.StatusForbidden, "UAR006")
-	refuse("not a URL", owner, "POST", path+"/request", map[string]any{"repository_url": "git@git.example:app"}, http.StatusBadRequest, "UCM001")
-	requestApproval(owner, asked.UserCode)
-	refuse("requested again", owner, "POST", path+"/request", repository, http.StatusConflict, "UAR009")
-	refuse("owner lists", owner, "GET", "/api/v3/app-registrations", nil, http.StatusForbidden, "UAR007")
-	type list struct {
-		Items []registrationBody `json:"items"`
+	refuse("administrator requests", admin, "POST", path, repository, http.StatusForbidden, "UAR006")
+	refuse("not a URL", owner, "POST", path, map[string]any{"repository_url": "git@git.example:app"}, http.StatusBadRequest, "UCM001")
+	refuse("a pasted key", owner, "POST", path, map[string]any{"repository_url": "https://git.example/app", "public_key": key.pasted()}, http.StatusConflict, "UAR010")
+	good := published
+	published = "not a key"
+	refuse("no key there", owner, "POST", path, repository, http.StatusConflict, "UAR009")
+	published = good
+	refuse("unknown app", owner, "POST", approvalRequestsOf("app-unknown1"), repository, http.StatusNotFound, "UCA001")
+
+	requested := readJSON[approvalApp](t, owner.ok("POST", path, repository, nil)).Request
+	if requested == nil || !strings.HasPrefix(requested.ID, "apr-") || requested.AppURL != server.URL || requested.KeyThumbprint == "" ||
+		requested.RepositoryURL != "https://git.example/app" || requested.RejectedBy != nil {
+		t.Fatalf("requested = %+v", requested)
 	}
-	if got := readJSON[list](t, admin.ok("GET", "/api/v3/app-registrations", nil, nil)); len(got.Items) != 1 || got.Items[0].UserCode != asked.UserCode {
-		t.Errorf("list = %+v", got)
+	keyStatus(key, "requested")
+	keyStatus(newAppKey(t), "unknown")
+	refuse("owner lists", owner, "GET", "/api/v3/approval-requests", nil, http.StatusForbidden, "UAR007")
+	listed := readJSON[struct{ Items []approvalApp }](t, admin.ok("GET", "/api/v3/approval-requests", nil, nil))
+	if len(listed.Items) != 1 || listed.Items[0].ID != app || listed.Items[0].Request.ID != requested.ID {
+		t.Errorf("list = %+v", listed)
 	}
-	if status, out := admin.do("GET", "/api/v3/app-registrations/BBBB-BBBB", nil, nil); status != http.StatusNotFound || !strings.Contains(string(out), `"code":"UAR001"`) {
-		t.Errorf("unknown = %d %s", status, out)
-	}
-	read := readJSON[registrationBody](t, admin.ok("GET", path, nil, nil))
-	if read.UserCode != asked.UserCode || read.App.Name != "経費" || read.Status != "requested" || read.From != "127.0.0.1" || read.KeyThumbprint == "" || read.DecidedBy != nil ||
-		read.RepositoryURL == nil || *read.RepositoryURL != "https://git.example/app" || read.RequestedBy == nil {
-		t.Errorf("read = %+v", read)
-	}
-	if status, out := owner.do("POST", path+"/approve", nil, nil); status != http.StatusForbidden || !strings.Contains(string(out), `"code":"UAR002"`) {
-		t.Errorf("owner approves = %d %s", status, out)
-	}
-	approved := readJSON[registrationBody](t, admin.ok("POST", path+"/approve", nil, nil))
-	if approved.Status != "approved" || approved.DecidedBy == nil {
+	refuse("owner approves", owner, "POST", path+"/"+requested.ID+"/approve", nil, http.StatusForbidden, "UAR002")
+	refuse("another request", admin, "POST", path+"/apr-unknown1/approve", nil, http.StatusNotFound, "UAR001")
+	approved := readJSON[approvalApp](t, admin.ok("POST", path+"/"+requested.ID+"/approve", nil, nil))
+	if approved.Request != nil || approved.Approval == nil || approved.Approval.KeyThumbprint != requested.KeyThumbprint || approved.Approval.AppURL != server.URL {
 		t.Errorf("approved = %+v", approved)
 	}
-	if status, out := admin.do("POST", path+"/reject", nil, nil); status != http.StatusConflict || !strings.Contains(string(out), `"code":"UAR003"`) {
-		t.Errorf("decided = %d %s", status, out)
-	}
-	status, _, out := appClient.form("/oauth2/device_authorization/status", poll(key, asked.DeviceCode))
-	if status != http.StatusOK || string(out) != `{"client_id":"`+app+`"}` {
-		t.Errorf("approved poll = %d %s", status, out)
-	}
-	type approval struct {
-		Approval *struct {
-			KeyThumbprint string `json:"key_thumbprint"`
-		} `json:"approval"`
-	}
-	if got := readJSON[approval](t, owner.ok("GET", "/api/v3/apps/"+app, nil, nil)); got.Approval == nil || got.Approval.KeyThumbprint != read.KeyThumbprint {
-		t.Errorf("app = %+v", got.Approval)
-	}
+	keyStatus(key, "approved")
+	refuse("the approved key", owner, "POST", path, repository, http.StatusConflict, "UAR008")
 
-	refusedKey := newAppKey(t)
-	refused := register(refusedKey)
-	requestApproval(owner, refused.UserCode)
-	admin.ok("POST", "/api/v3/app-registrations/"+refused.UserCode+"/reject", nil, nil)
-	oauthError("/oauth2/device_authorization/status", poll(key, refused.DeviceCode), http.StatusUnauthorized, "invalid_client")
-	oauthError("/oauth2/device_authorization/status", poll(refusedKey, refused.DeviceCode), http.StatusBadRequest, "access_denied")
+	// A rejected request leaves the approval.
+	next := newAppKey(t)
+	published = `{"keys":[` + next.pasted() + `]}`
+	second := readJSON[approvalApp](t, owner.ok("POST", path, repository, nil)).Request
+	rejected := readJSON[approvalApp](t, admin.ok("POST", path+"/"+second.ID+"/reject", nil, nil))
+	if rejected.Approval == nil || rejected.Request == nil || rejected.Request.RejectedBy == nil {
+		t.Errorf("rejected = %+v", rejected)
+	}
+	refuse("decided", admin, "POST", path+"/"+second.ID+"/approve", nil, http.StatusConflict, "UAR003")
+	keyStatus(next, "rejected")
+	keyStatus(key, "approved")
 
 	approvalPath := "/api/v3/apps/" + app + "/approval"
-	if status, out := owner.do("DELETE", approvalPath, nil, nil); status != http.StatusForbidden || !strings.Contains(string(out), `"code":"UAR002"`) {
-		t.Errorf("owner withdraws = %d %s", status, out)
-	}
-	if status, _ := admin.do("DELETE", approvalPath, nil, nil); status != http.StatusNoContent {
-		t.Errorf("withdraw = %d", status)
-	}
-	if status, out := admin.do("DELETE", approvalPath, nil, nil); status != http.StatusConflict || !strings.Contains(string(out), `"code":"UAR005"`) {
-		t.Errorf("withdraw again = %d %s", status, out)
-	}
-	if got := readJSON[approval](t, owner.ok("GET", "/api/v3/apps/"+app, nil, nil)); got.Approval != nil {
-		t.Errorf("withdrawn = %+v", got.Approval)
-	}
+	refuse("owner withdraws", owner, "DELETE", approvalPath, nil, http.StatusForbidden, "UAR002")
+	admin.ok("DELETE", approvalPath, nil, nil)
+	refuse("withdraw again", admin, "DELETE", approvalPath, nil, http.StatusConflict, "UAR005")
+	keyStatus(key, "unknown")
 
 	var recorded string
-	if err := pool.QueryRow(context.Background(), `SELECT string_agg(action || ' ' || result || ' ' || coalesce(details->>'from', '-'), ',' ORDER BY id)
+	if err := pool.QueryRow(context.Background(), `SELECT string_agg(action || ' ' || result, ',' ORDER BY id)
 		FROM audit_events WHERE action LIKE 'apps:%' AND action <> 'apps:create' AND target_id = $1`, app).Scan(&recorded); err != nil {
 		t.Fatal(err)
 	}
-	want := "apps:read_registration denied -,apps:request_approval denied -,apps:request_approval success 127.0.0.1," +
-		"apps:approve denied -,apps:approve success 127.0.0.1,apps:request_approval success 127.0.0.1," +
-		"apps:reject_registration success 127.0.0.1,apps:withdraw_approval denied -,apps:withdraw_approval success -"
+	want := "apps:request_approval denied,apps:request_approval success,apps:approve denied,apps:approve success," +
+		"apps:request_approval success,apps:reject_approval success,apps:withdraw_approval denied,apps:withdraw_approval success"
 	if recorded != want {
 		t.Errorf("audit = %s\nwant %s", recorded, want)
+	}
+}
+
+func TestKeyStatusRefusals(t *testing.T) {
+	newClient := startServer(t, signingKeysDB(t), "")
+	app := readJSON[appBody](t, signedInAdmin(newClient).ok("POST", "/api/v3/apps", map[string]any{"name": "経費"}, nil)).ID
+	appClient, key := newClient(), newAppKey(t)
+	if status, out := appClient.do("POST", "/oauth2/key-status", map[string]any{"client_id": app}, nil); status != http.StatusBadRequest ||
+		!strings.Contains(string(out), `"error":"invalid_request"`) {
+		t.Errorf("JSON = %d %s", status, out)
+	}
+	for name, tc := range map[string]struct {
+		change func(url.Values)
+		status int
+		code   string
+	}{
+		"no assertion": {func(f url.Values) { f.Del("client_assertion") }, http.StatusBadRequest, "invalid_request"},
+		"another type": {func(f url.Values) {
+			f.Set("client_assertion_type", "urn:ietf:params:oauth:client-assertion-type:saml2-bearer")
+		}, http.StatusBadRequest, "invalid_request"},
+		"unknown app": {func(f url.Values) { f.Set("client_id", "app-unknown1") }, http.StatusUnauthorized, "invalid_client"},
+		"another key's header": {func(f url.Values) {
+			header, _, _ := strings.Cut(newAppKey(t).assertion(app), ".")
+			_, rest, _ := strings.Cut(f.Get("client_assertion"), ".")
+			f.Set("client_assertion", header+"."+rest)
+		}, http.StatusUnauthorized, "invalid_client"},
+	} {
+		form := key.statusForm(app)
+		tc.change(form)
+		got, header, out := appClient.form("/oauth2/key-status", form)
+		if got != tc.status || !strings.Contains(string(out), `"error":"`+tc.code+`"`) || header.Get("Cache-Control") != "no-store" {
+			t.Errorf("%s = %d %s %q", name, got, out, header.Get("Cache-Control"))
+		}
 	}
 }

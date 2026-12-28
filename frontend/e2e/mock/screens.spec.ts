@@ -209,12 +209,13 @@ test("an admin approves a request for the auth app's own API", async ({ page }) 
   await expect(requests.getByRole("row", { name: /社内 Wiki.*organizations:read/ })).toContainText("許可");
 });
 
-test("an owner requests the approval from the link the app opens", async ({ page }) => {
-  await page.goto("/app-registrations?user_code=BCDF-GHJK&mock-role=user");
-  const section = page.getByRole("region", { name: "社内 Wiki の承認" });
-  await expect(section).toContainText("192.0.2.10");
-  await section.getByLabel(/リポジトリの URL/).fill("https://gitlab.example.com/tools/wiki");
-  await section.getByRole("button", { name: "申し込む" }).click();
+test("an owner requests the approval of a new key on the app's screen", async ({ page }) => {
+  await page.goto("/apps/app-mockExp01?mock-role=user");
+  const section = page.getByRole("region", { name: "承認", exact: true });
+  await section.getByRole("button", { name: "鍵を入れ替える" }).click();
+  const dialog = page.getByRole("dialog", { name: "承認を申し込む" });
+  await expect(dialog).toContainText("https://expenses.example.com/auth-setup/jwks.json");
+  await dialog.getByRole("button", { name: "申し込む" }).click();
   await expect(section).toContainText("承認待ち");
 });
 

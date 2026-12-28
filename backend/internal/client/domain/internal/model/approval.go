@@ -2,162 +2,118 @@ package model
 
 import (
 	"errors"
-	"slices"
 	"time"
 
 	"github.com/IT-TEPPEN/auth/internal/client/domain/internal/value"
 )
 
 var (
-	ErrRegistrationNotFound = errors.New("承認の申し込みが見つかりません")
-	// ErrTooManyRegistrations: at most MaxWaitingRegistrations of an app wait for an owner at a time,
-	// since anyone may start one without signing in.
-	ErrTooManyRegistrations = errors.New("承認の申し込みが多すぎます")
-	ErrRegistrationExpired  = errors.New("承認の申し込みの期限が切れました")
-	// ErrRegistrationNotRequested: an administrator decides only on what an owner requested.
-	ErrRegistrationNotRequested = errors.New("持ち主が、まだ承認を申し込んでいません")
-	ErrRegistrationRequested    = errors.New("承認は、もう申し込まれています")
-	// ErrRegistrationDecided: a request is approved or rejected once.
-	ErrRegistrationDecided = errors.New("承認の申し込みは、もう決まっています")
-	ErrNotApproved         = errors.New("アプリは承認されていません")
-	// ErrSlowDown: the app asked for the answer sooner than value.RegistrationInterval (RFC 8628 §3.5).
-	ErrSlowDown = errors.New("問い合わせの間隔が短すぎます")
-	// ErrDuplicateUserCode: another request has the code (two random codes met).
-	ErrDuplicateUserCode = errors.New("同じ確認コードの申し込みがあります")
+	// ErrApprovalRequestNotFound: also for one that is approved, that another took the place of, or
+	// that a change of the app's URL cancelled.
+	ErrApprovalRequestNotFound = errors.New("承認の申し込みが見つかりません")
+	ErrApprovalRequestExpired  = errors.New("承認の申し込みの期限が切れました")
+	ErrApprovalRequestRejected = errors.New("承認の申し込みは、もう断られています")
+	ErrKeyAlreadyApproved      = errors.New("この鍵は、もう承認されています")
+	ErrNotApproved             = errors.New("アプリは承認されていません")
+	// ErrDuplicateApprovalRequestID: another request has the ID (two random IDs met).
+	ErrDuplicateApprovalRequestID = errors.New("同じ ID の承認の申し込みがあります")
 )
-
-const MaxWaitingRegistrations = 5
 
 // Approval is an administrator's word that the app is safe (ADR-026 §8), with the key the app proves
 // itself with.
 type Approval struct {
 	Key        value.PublicKey
-	Repository value.RepositoryURL // as the owner requested the approval
+	URL        value.AppURL // as the approval was requested, as the next
+	Repository value.RepositoryURL
 	ApprovedBy value.AccountID
 	ApprovedAt time.Time
 }
 
-// Registration is a new key an app wants to be approved with (ADR-026 §8). The app starts it without
-// anyone signing in, an owner requests the approval with it, and an administrator decides. The app
-// asks for the answer with its device_code.
-type Registration struct {
-	UserCode    value.UserCode
-	DeviceCode  value.DeviceCodeHash
+// ApprovalRequest is an owner's request that an administrator approve the app with a key (ADR-026
+// §8). An approved one becomes the app's Approval; a rejected one stays until the next.
+type ApprovalRequest struct {
+	ID          value.ApprovalRequestID
 	Key         value.PublicKey
-	From        string
-	Status      value.RegistrationStatus
-	StartedAt   time.Time
-	ExpiresAt   time.Time           // of the wait for the owner, then of the wait for the administrator
-	PolledAt    time.Time           // zero until the app asks for the answer
-	Repository  value.RepositoryURL // zero until requested, as the next two
+	URL         value.AppURL // where the key was taken from; zero if the owner pasted it
+	Repository  value.RepositoryURL
 	RequestedBy value.AccountID
 	RequestedAt time.Time
-	DecidedBy   value.AccountID // zero until decided
-	DecidedAt   time.Time       // zero until decided
+	ExpiresAt   time.Time
+	RejectedBy  value.AccountID // zero unless rejected
+	RejectedAt  time.Time
 }
 
-func (r Registration) expired(now time.Time) bool { return !now.Before(r.ExpiresAt) }
+func (r ApprovalRequest) Rejected() bool { return !r.RejectedBy.IsZero() }
 
 // AwaitsDecision reports whether an administrator can decide on it.
-func (r Registration) AwaitsDecision(now time.Time) bool {
-	return r.Status == value.RegistrationRequested && !r.expired(now)
+func (r ApprovalRequest) AwaitsDecision(now time.Time) bool {
+	return !r.Rejected() && now.Before(r.ExpiresAt)
 }
 
-// Register starts a registration. Expired ones go.
-func (a *App) Register(request value.RegistrationRequest, now time.Time) error {
-	switch {
-	case request.UserCode.IsZero():
-		return value.ErrInvalidUserCode
-	case request.Key.IsZero():
-		return value.ErrInvalidPublicKey
-	}
-	a.registrations = slices.DeleteFunc(a.registrations, func(r Registration) bool { return r.expired(now) })
-	waiting := 0
-	for _, r := range a.registrations {
-		if r.Status == value.RegistrationStarted {
-			waiting++
-		}
-	}
-	if waiting >= MaxWaitingRegistrations {
-		return ErrTooManyRegistrations
-	}
-	a.registrations = append(a.registrations, Registration{
-		UserCode: request.UserCode, DeviceCode: request.DeviceCode, Key: request.Key, From: request.From,
-		Status: value.RegistrationStarted, StartedAt: now, ExpiresAt: now.Add(value.RegistrationLifetime),
-	})
-	return nil
-}
-
-// RequestApproval: an owner says that the registration is their app's, and where its source code is.
-// It takes the place of a request still waiting: an approved app has one key.
-func (a *App) RequestApproval(code value.UserCode, repository value.RepositoryURL, by value.AccountID, now time.Time) error {
-	i := slices.IndexFunc(a.registrations, func(r Registration) bool { return r.UserCode == code })
+// RequestApproval takes the place of the app's last request: an approved app has one key. The key
+// must have been taken from the URL the app has now.
+func (a *App) RequestApproval(request value.ApprovalRequestValues, by value.AccountID, now time.Time) error {
 	switch {
 	case !a.IsOwner(by):
 		return ErrNotOwner
-	case i < 0:
-		return ErrRegistrationNotFound
-	case a.registrations[i].Status == value.RegistrationApproved, a.registrations[i].Status == value.RegistrationRejected:
-		return ErrRegistrationDecided
-	case a.registrations[i].expired(now):
-		return ErrRegistrationExpired
-	case a.registrations[i].Status == value.RegistrationRequested:
-		return ErrRegistrationRequested
+	case request.ID.IsZero():
+		return value.ErrInvalidApprovalRequestID
+	case request.Key.IsZero():
+		return value.ErrInvalidPublicKey
+	case request.URL != a.url:
+		return ErrAppVersionConflict
+	case a.approval != nil && a.approval.Key == request.Key:
+		return ErrKeyAlreadyApproved
 	}
-	r := &a.registrations[i]
-	r.Status, r.Repository, r.RequestedBy, r.RequestedAt = value.RegistrationRequested, repository, by, now
-	r.ExpiresAt = now.Add(value.ApprovalRequestLifetime)
-	a.events = append(a.events, AppApprovalRequested{By: by, App: a.id, Key: r.Key, From: r.From, Repository: repository})
-	a.registrations = slices.DeleteFunc(a.registrations, func(other Registration) bool {
-		return other.Status == value.RegistrationRequested && other.UserCode != code
-	})
+	a.approvalRequest = &ApprovalRequest{
+		ID: request.ID, Key: request.Key, URL: request.URL, Repository: request.Repository,
+		RequestedBy: by, RequestedAt: now, ExpiresAt: now.Add(value.ApprovalRequestLifetime),
+	}
+	a.events = append(a.events, AppApprovalRequested{By: by, App: a.id, Key: request.Key, URL: request.URL, Repository: request.Repository})
 	return nil
 }
 
 // Approve approves the app with the request's key. An approved app gets the new key in place of
 // the old one (ADR-026 §8).
-func (a *App) Approve(code value.UserCode, by value.AccountID, now time.Time) error {
-	r, err := a.decide(code, by, now, value.RegistrationApproved)
+func (a *App) Approve(id value.ApprovalRequestID, by value.AccountID, now time.Time) error {
+	r, err := a.toDecide(id, by, now)
 	if err != nil {
 		return err
 	}
-	approved := AppApproved{By: by, App: a.id, Key: r.Key, From: r.From, Repository: r.Repository}
+	approved := AppApproved{By: by, App: a.id, Key: r.Key, URL: r.URL, Repository: r.Repository}
 	if a.approval != nil {
 		approved.Replaced = a.approval.Key
 	}
-	a.approval = &Approval{Key: r.Key, Repository: r.Repository, ApprovedBy: by, ApprovedAt: now}
+	a.approval = &Approval{Key: r.Key, URL: r.URL, Repository: r.Repository, ApprovedBy: by, ApprovedAt: now}
+	a.approvalRequest = nil
 	a.updatedAt = now
 	a.events = append(a.events, approved)
 	return nil
 }
 
-func (a *App) RejectRegistration(code value.UserCode, by value.AccountID, now time.Time) error {
-	r, err := a.decide(code, by, now, value.RegistrationRejected)
+func (a *App) RejectApproval(id value.ApprovalRequestID, by value.AccountID, now time.Time) error {
+	r, err := a.toDecide(id, by, now)
 	if err != nil {
 		return err
 	}
-	a.events = append(a.events, AppRegistrationRejected{By: by, App: a.id, Key: r.Key, From: r.From})
+	r.RejectedBy, r.RejectedAt = by, now
+	a.events = append(a.events, AppApprovalRejected{By: by, App: a.id, Key: r.Key, URL: r.URL, Repository: r.Repository})
 	return nil
 }
 
-func (a *App) decide(code value.UserCode, by value.AccountID, now time.Time, status value.RegistrationStatus) (Registration, error) {
-	if by.IsZero() {
-		return Registration{}, value.ErrInvalidAccountID
-	}
-	i := slices.IndexFunc(a.registrations, func(r Registration) bool { return r.UserCode == code })
+func (a *App) toDecide(id value.ApprovalRequestID, by value.AccountID, now time.Time) (*ApprovalRequest, error) {
+	r := a.approvalRequest
 	switch {
-	case i < 0:
-		return Registration{}, ErrRegistrationNotFound
-	case a.registrations[i].Status == value.RegistrationApproved, a.registrations[i].Status == value.RegistrationRejected:
-		return Registration{}, ErrRegistrationDecided
-	case a.registrations[i].expired(now):
-		return Registration{}, ErrRegistrationExpired
-	case a.registrations[i].Status == value.RegistrationStarted:
-		return Registration{}, ErrRegistrationNotRequested
+	case by.IsZero():
+		return nil, value.ErrInvalidAccountID
+	case r == nil || r.ID != id:
+		return nil, ErrApprovalRequestNotFound
+	case r.Rejected():
+		return nil, ErrApprovalRequestRejected
+	case !r.AwaitsDecision(now):
+		return nil, ErrApprovalRequestExpired
 	}
-	r := &a.registrations[i]
-	r.Status, r.DecidedBy, r.DecidedAt = status, by, now
-	return *r, nil
+	return r, nil
 }
 
 // WithdrawApproval takes the approval away with its key; approving again takes a new request
@@ -175,23 +131,25 @@ func (a *App) WithdrawApproval(by value.AccountID, now time.Time) error {
 	return nil
 }
 
-// Poll answers the app asking how its request stands, and remembers when it asked. The caller has
-// checked that the app signed the question with the request's key.
-func (a *App) Poll(deviceCode value.DeviceCodeHash, now time.Time) (value.RegistrationStatus, error) {
-	i := slices.IndexFunc(a.registrations, func(r Registration) bool { return r.DeviceCode == deviceCode })
-	if i < 0 {
-		return value.RegistrationStatus{}, ErrRegistrationNotFound
-	}
-	r := &a.registrations[i]
-	polledAt := r.PolledAt
-	r.PolledAt = now
+func (a *App) KeyStatus(key value.PublicKey, now time.Time) value.KeyStatus {
+	r := a.approvalRequest
 	switch {
-	case (r.Status == value.RegistrationStarted || r.Status == value.RegistrationRequested) && r.expired(now):
-		return value.RegistrationStatus{}, ErrRegistrationExpired
-	case !polledAt.IsZero() && now.Sub(polledAt) < value.RegistrationInterval:
-		return value.RegistrationStatus{}, ErrSlowDown
+	case a.approval != nil && a.approval.Key == key:
+		return value.KeyApproved
+	case r == nil || r.Key != key:
+		return value.KeyUnknown
+	case r.Rejected():
+		return value.KeyRejected
+	case r.AwaitsDecision(now):
+		return value.KeyRequested
 	}
-	return r.Status, nil
+	return value.KeyExpired
+}
+
+// MaySignIn: the app may sign the person in with the scopes, because an administrator approved it
+// or consent, the person's, covers them all (ADR-026 §3, §5).
+func (a *App) MaySignIn(consent *Consent, scopes []value.ScopeName) bool {
+	return a.approval != nil || consent.Covers(scopes)
 }
 
 // Approval is nil if the app is not approved.
@@ -203,23 +161,11 @@ func (a *App) Approval() *Approval {
 	return &approval
 }
 
-// Registrations are those kept, expired ones included until the app starts another.
-func (a *App) Registrations() []Registration { return slices.Clone(a.registrations) }
-
-// RegistrationOf returns the registration with the user code.
-func (a *App) RegistrationOf(code value.UserCode) (Registration, bool) {
-	i := slices.IndexFunc(a.registrations, func(r Registration) bool { return r.UserCode == code })
-	if i < 0 {
-		return Registration{}, false
+// ApprovalRequest is the last request unless it was approved, nil if there is none.
+func (a *App) ApprovalRequest() *ApprovalRequest {
+	if a.approvalRequest == nil {
+		return nil
 	}
-	return a.registrations[i], true
-}
-
-// RegistrationByDeviceCode returns the registration the app asks about.
-func (a *App) RegistrationByDeviceCode(deviceCode value.DeviceCodeHash) (Registration, bool) {
-	i := slices.IndexFunc(a.registrations, func(r Registration) bool { return r.DeviceCode == deviceCode })
-	if i < 0 {
-		return Registration{}, false
-	}
-	return a.registrations[i], true
+	request := *a.approvalRequest
+	return &request
 }

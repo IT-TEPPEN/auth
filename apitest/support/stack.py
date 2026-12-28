@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import base64
 import os
 import time
 from dataclasses import dataclass
@@ -22,6 +23,8 @@ MAILPIT_IMAGE = os.getenv("MAILPIT_IMAGE", "axllent/mailpit:v1.27")
 
 API_PORT = 8000
 STARTUP_TIMEOUT_SECONDS = int(os.getenv("STARTUP_TIMEOUT_SECONDS", "120"))
+
+LOCAL_KMS_KEY = base64.b64encode(bytes(32)).decode()
 
 DB_USER = "user"
 DB_PASSWORD = "password"
@@ -46,6 +49,10 @@ class StackSettings:
         "app3",
         "app9",
     )
+    # 開発の設定で動かす：トークンの署名の鍵を AWS KMS なしで守り、http の URL のアプリを登録できる。
+    # テストのプロセスで動かすアプリに、API から http://host.docker.internal:<ポート> でつなぐときにも使う
+    development: bool = False
+    api_auth_required: bool = False
 
     def api_env(self) -> dict[str, str]:
         # Environment variable names are the API's public settings (README "設定"); keep them stable.
@@ -68,6 +75,8 @@ class StackSettings:
             "SMTP_PORT": "1025",
             "AP_HOST": self.ap_host,
             "ALLOWED_APPLICATION_HOSTS": ",".join(self.allowed_application_hosts),
+            "API_AUTH_REQUIRED": "true" if self.api_auth_required else "",
+            **({"APP_ENV": "development", "LOCAL_KMS_KEY": LOCAL_KMS_KEY} if self.development else {}),
         }
 
 
@@ -102,6 +111,7 @@ class AuthStack:
         )
         for key, value in self.settings.api_env().items():
             self._api.with_env(key, value)
+        self._api.with_kwargs(extra_hosts={"host.docker.internal": "host-gateway"})
 
         self.api_url = ""
         self.mailbox: Mailbox | None = None

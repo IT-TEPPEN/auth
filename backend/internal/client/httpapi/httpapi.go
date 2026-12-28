@@ -19,8 +19,8 @@ type (
 	SSOSettingsHandler  = handler.SSOSettingsHandler
 	SSOSettingsUsecases = handler.SSOSettingsUsecases
 
-	RegistrationsHandler  = handler.RegistrationsHandler
-	RegistrationsUsecases = handler.RegistrationsUsecases
+	ApprovalsHandler  = handler.ApprovalsHandler
+	ApprovalsUsecases = handler.ApprovalsUsecases
 )
 
 // issuerURL is ISSUER_URL, which the identifiers in the bodies are built from.
@@ -40,7 +40,6 @@ func NewGrantsHandler(usecases GrantsUsecases, requireSignIn gin.HandlerFunc) *G
 	return handler.NewGrantsHandler(usecases, requireSignIn)
 }
 
-// verificationURI is the screen where an administrator enters the user code (RFC 8628 §3.2).
-func NewRegistrationsHandler(usecases RegistrationsUsecases, requireSignIn gin.HandlerFunc, verificationURI string) *RegistrationsHandler {
-	return handler.NewRegistrationsHandler(usecases, requireSignIn, verificationURI)
+func NewApprovalsHandler(usecases ApprovalsUsecases, requireSignIn gin.HandlerFunc) *ApprovalsHandler {
+	return handler.NewApprovalsHandler(usecases, requireSignIn)
 }

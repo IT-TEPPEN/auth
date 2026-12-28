@@ -2,6 +2,7 @@ package value
 
 import (
 	"errors"
+	"net/url"
 	"strings"
 	"unicode/utf8"
 )
@@ -53,14 +54,46 @@ func RestoreAppName(s string) AppName { return AppName{value: s} }
 
 func (n AppName) String() string { return n.value }
 
+const AppURLMaxLength = 500
+
+// AppURL is where the app is served, zero for an app without one (a batch). The app publishes its
+// public key under it (ADR-026 §8), so a path is allowed, and a query or a fragment is not.
+type AppURL struct{ value string }
+
+// NewAppURL reads "" as no URL. It drops a trailing slash, as browsers show one.
+func NewAppURL(s string, schemes Schemes) (AppURL, error) {
+	if s == "" {
+		return AppURL{}, nil
+	}
+	if utf8.RuneCountInString(s) > AppURLMaxLength {
+		return AppURL{}, &Violation{Kind: KindTooLong, Max: AppURLMaxLength}
+	}
+	u, err := url.Parse(s)
+	if err != nil ||
+		u.Scheme != "https" && !(schemes.http && u.Scheme == "http") ||
+		u.Hostname() == "" || u.User != nil || strings.ContainsAny(s, "?#") {
+		return AppURL{}, &Violation{Kind: KindInvalidFormat}
+	}
+	return AppURL{value: strings.TrimRight(u.String(), "/")}, nil
+}
+
+// Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
+func RestoreAppURL(s string) AppURL { return AppURL{value: s} }
+
+func (u AppURL) String() string { return u.value }
+
+func (u AppURL) IsZero() bool { return u.value == "" }
+
 // AppValues are the checked values of an app as a person enters it.
 type AppValues struct {
 	Name        AppName
 	Description Description
+	URL         AppURL
 }
 
 // AppChange are the checked values an owner changes in an app; nil fields stay as they are.
 type AppChange struct {
 	Name        *AppName
 	Description *Description
+	URL         *AppURL
 }

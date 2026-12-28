@@ -2,7 +2,6 @@ package model
 
 import (
 	"errors"
-	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -11,31 +10,38 @@ import (
 )
 
 var (
-	soon = t0.Add(time.Minute) // while a request waits
-	key1 = value.RestorePublicKey(`{"kty":"OKP"}`, "thumb-1")
-	key2 = value.RestorePublicKey(`{"kty":"EC"}`, "thumb-2")
-	repo = value.RestoreRepositoryURL("https://git.example/expenses")
+	soon   = t0.Add(time.Minute) // while a request waits
+	key1   = value.RestorePublicKey(`{"kty":"OKP"}`, "thumb-1")
+	key2   = value.RestorePublicKey(`{"kty":"EC"}`, "thumb-2")
+	repo   = value.RestoreRepositoryURL("https://git.example/expenses")
+	first  = value.RestoreApprovalRequestID("apr-first")
+	second = value.RestoreApprovalRequestID("apr-second")
+	admin  = account(1)
+	owner  = account(7)
 )
 
-func registration(code string, key value.PublicKey) value.RegistrationRequest {
-	return value.RegistrationRequest{
-		UserCode: value.RestoreUserCode(code), DeviceCode: value.RestoreDeviceCodeHash("hash-" + code), Key: key, From: "192.0.2.1",
-	}
+// approvalOf is a request with a key taken from the URL the app has.
+func approvalOf(a *App, id value.ApprovalRequestID, key value.PublicKey) value.ApprovalRequestValues {
+	return value.ApprovalRequestValues{ID: id, Key: key, URL: a.URL(), Repository: repo}
 }
 
-func startedApp(t *testing.T, code string) *App {
+func requestedWith(t *testing.T, a *App, id value.ApprovalRequestID, key value.PublicKey) *App {
 	t.Helper()
-	a := newTestApp(t, 7)
-	if err := a.Register(registration(code, key1), t0); err != nil {
+	if err := a.RequestApproval(approvalOf(a, id, key), owner, t0); err != nil {
 		t.Fatal(err)
 	}
 	return restoredApp(a)
 }
 
-func requestedApp(t *testing.T, code string) *App {
+func requestedApp(t *testing.T) *App {
 	t.Helper()
-	a := startedApp(t, code)
-	if err := a.RequestApproval(value.RestoreUserCode(code), repo, account(7), t0); err != nil {
+	return requestedWith(t, newTestApp(t, 7), first, key1)
+}
+
+func approvedTestApp(t *testing.T) *App {
+	t.Helper()
+	a := requestedApp(t)
+	if err := a.Approve(first, admin, t0); err != nil {
 		t.Fatal(err)
 	}
 	return restoredApp(a)
@@ -43,45 +49,79 @@ func requestedApp(t *testing.T, code string) *App {
 
 func restoredApp(a *App) *App {
 	return RestoreApp(AppSnapshot{
-		ID: a.ID(), Name: a.Name(), Description: a.Description(), Owners: a.Owners(), Approval: a.Approval(),
-		Registrations: a.Registrations(), Version: a.Version(), CreatedAt: a.CreatedAt(), UpdatedAt: a.UpdatedAt(),
+		ID: a.ID(), Name: a.Name(), Description: a.Description(), URL: a.URL(), Owners: a.Owners(), Approval: a.Approval(),
+		ApprovalRequest: a.ApprovalRequest(), Version: a.Version(), CreatedAt: a.CreatedAt(), UpdatedAt: a.UpdatedAt(),
 	})
 }
 
-func TestAnAdministratorApprovesAnAppWithTheKeyItAskedWith(t *testing.T) {
-	a, admin := requestedApp(t, "BCDF-GHJK"), account(1)
-	if a.Approval() != nil {
-		t.Fatal("approved before")
+func TestAnOwnerRequestsTheApproval(t *testing.T) {
+	a := newTestApp(t, 7)
+	elsewhere := approvalOf(a, first, key1)
+	elsewhere.URL = value.RestoreAppURL("https://elsewhere.example")
+	for name, got := range map[string]struct{ err, want error }{
+		"not an owner":         {a.RequestApproval(approvalOf(a, first, key1), admin, t0), ErrNotOwner},
+		"no ID":                {a.RequestApproval(approvalOf(a, value.ApprovalRequestID{}, key1), owner, t0), value.ErrInvalidApprovalRequestID},
+		"no key":               {a.RequestApproval(approvalOf(a, first, value.PublicKey{}), owner, t0), value.ErrInvalidPublicKey},
+		"a key of another URL": {a.RequestApproval(elsewhere, owner, t0), ErrAppVersionConflict},
+	} {
+		if !errors.Is(got.err, got.want) {
+			t.Errorf("%s: %v", name, got.err)
+		}
 	}
-	if err := a.Approve(value.RestoreUserCode("BCDF-GHJK"), admin, soon); err != nil {
+	if a.ApprovalRequest() != nil {
+		t.Fatalf("request = %+v", a.ApprovalRequest())
+	}
+	if err := a.RequestApproval(approvalOf(a, first, key1), owner, t0); err != nil {
 		t.Fatal(err)
 	}
-	if got := a.Approval(); got == nil || *got != (Approval{Key: key1, Repository: repo, ApprovedBy: admin, ApprovedAt: soon}) || !a.UpdatedAt().Equal(soon) || a.Version() != 1 {
-		t.Errorf("approval = %+v, app = %+v", got, a)
+	expires := t0.Add(value.ApprovalRequestLifetime)
+	r := a.ApprovalRequest()
+	if *r != (ApprovalRequest{ID: first, Key: key1, URL: a.URL(), Repository: repo, RequestedBy: owner, RequestedAt: t0, ExpiresAt: expires}) ||
+		!r.AwaitsDecision(expires.Add(-time.Nanosecond)) || r.AwaitsDecision(expires) || a.Approval() != nil {
+		t.Errorf("request = %+v", r)
 	}
-	if !slices.Equal(a.Events(), []Event{AppApproved{By: admin, App: a.ID(), Key: key1, From: "192.0.2.1", Repository: repo}}) {
+	if !slices.Contains(a.Events(), Event(AppApprovalRequested{By: owner, App: a.ID(), Key: key1, URL: a.URL(), Repository: repo})) {
 		t.Errorf("events = %+v", a.Events())
 	}
-	if r, ok := a.RegistrationOf(value.RestoreUserCode("BCDF-GHJK")); !ok || r.Status != value.RegistrationApproved || r.DecidedBy != admin || !r.DecidedAt.Equal(soon) {
-		t.Errorf("registration = %+v", r)
+}
+
+func TestANewRequestTakesThePlaceOfTheLast(t *testing.T) {
+	a := requestedWith(t, requestedApp(t), second, key2)
+	if err := a.Approve(first, admin, soon); !errors.Is(err, ErrApprovalRequestNotFound) {
+		t.Errorf("approve the replaced one: %v", err)
 	}
-	if err := a.Approve(value.RestoreUserCode("BCDF-GHJK"), admin, soon); !errors.Is(err, ErrRegistrationDecided) {
+	if err := a.Approve(second, admin, soon); err != nil || a.Approval().Key != key2 {
+		t.Errorf("approve the new one: %v", err)
+	}
+}
+
+func TestAnAdministratorApprovesAnAppWithTheRequestedKey(t *testing.T) {
+	a := requestedApp(t)
+	if err := a.Approve(first, admin, soon); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.Approval(); got == nil || *got != (Approval{Key: key1, URL: a.URL(), Repository: repo, ApprovedBy: admin, ApprovedAt: soon}) || !a.UpdatedAt().Equal(soon) || a.Version() != 1 {
+		t.Errorf("approval = %+v, app = %+v", got, a)
+	}
+	if !slices.Equal(a.Events(), []Event{AppApproved{By: admin, App: a.ID(), Key: key1, URL: a.URL(), Repository: repo}}) {
+		t.Errorf("events = %+v", a.Events())
+	}
+	if err := a.Approve(first, admin, soon); a.ApprovalRequest() != nil || !errors.Is(err, ErrApprovalRequestNotFound) {
 		t.Errorf("approve twice: %v", err)
 	}
 }
 
 // An app that lost its key asks again; the approval takes the new key in place of the old.
 func TestApprovingAgainReplacesTheKey(t *testing.T) {
-	a, admin := requestedApp(t, "BCDF-GHJK"), account(1)
-	_ = a.Approve(value.RestoreUserCode("BCDF-GHJK"), admin, t0)
-	if err := a.Register(registration("LMNP-QRST", key2), t0); err != nil {
-		t.Fatal(err)
+	a := approvedTestApp(t)
+	if err := a.RequestApproval(approvalOf(a, second, key1), owner, t0); !errors.Is(err, ErrKeyAlreadyApproved) {
+		t.Errorf("the approved key again: %v", err)
 	}
-	if err := a.RequestApproval(value.RestoreUserCode("LMNP-QRST"), repo, account(7), t0); err != nil {
-		t.Fatal(err)
+	a = requestedWith(t, a, second, key2)
+	if a.KeyStatus(key1, soon) != value.KeyApproved || a.KeyStatus(key2, soon) != value.KeyRequested {
+		t.Error("the old key does not hold until the new one is approved")
 	}
-	a = restoredApp(a)
-	if err := a.Approve(value.RestoreUserCode("LMNP-QRST"), account(2), soon); err != nil {
+	if err := a.Approve(second, account(2), soon); err != nil {
 		t.Fatal(err)
 	}
 	if got := a.Approval(); got.Key != key2 || got.ApprovedBy != account(2) {
@@ -93,173 +133,118 @@ func TestApprovingAgainReplacesTheKey(t *testing.T) {
 }
 
 func TestRejectingARequestLeavesTheApproval(t *testing.T) {
-	a, admin := requestedApp(t, "BCDF-GHJK"), account(1)
-	if err := a.RejectRegistration(value.RestoreUserCode("BCDF-GHJK"), admin, soon); err != nil {
+	a := requestedWith(t, approvedTestApp(t), second, key2)
+	if err := a.RejectApproval(second, admin, soon); err != nil {
 		t.Fatal(err)
 	}
-	if a.Approval() != nil || !slices.Equal(a.Events(), []Event{AppRegistrationRejected{By: admin, App: a.ID(), Key: key1, From: "192.0.2.1"}}) {
+	if a.Approval() == nil || !slices.Equal(a.Events(), []Event{AppApprovalRejected{By: admin, App: a.ID(), Key: key2, URL: a.URL(), Repository: repo}}) {
 		t.Errorf("approval = %+v, events = %+v", a.Approval(), a.Events())
 	}
-	if err := a.Approve(value.RestoreUserCode("BCDF-GHJK"), admin, soon); !errors.Is(err, ErrRegistrationDecided) {
+	a = restoredApp(a)
+	if r := a.ApprovalRequest(); !r.Rejected() || r.RejectedBy != admin || !r.RejectedAt.Equal(soon) {
+		t.Errorf("request = %+v", r)
+	}
+	if err := a.Approve(second, admin, soon); !errors.Is(err, ErrApprovalRequestRejected) {
 		t.Errorf("approve rejected: %v", err)
 	}
 }
 
 func TestDecidingRefusals(t *testing.T) {
-	a := requestedApp(t, "BCDF-GHJK")
+	a := requestedApp(t)
 	expired := t0.Add(value.ApprovalRequestLifetime)
-	for name, err := range map[string]error{
-		"unknown code": a.Approve(value.RestoreUserCode("LMNP-QRST"), account(1), soon),
-		"nobody":       a.Approve(value.RestoreUserCode("BCDF-GHJK"), value.AccountID{}, soon),
-		"expired":      a.RejectRegistration(value.RestoreUserCode("BCDF-GHJK"), account(1), expired),
+	for name, got := range map[string]struct{ err, want error }{
+		"unknown request": {a.Approve(second, admin, soon), ErrApprovalRequestNotFound},
+		"nobody":          {a.Approve(first, value.AccountID{}, soon), value.ErrInvalidAccountID},
+		"expired":         {a.RejectApproval(first, admin, expired), ErrApprovalRequestExpired},
+		"no request":      {newTestApp(t, 7).Approve(first, admin, soon), ErrApprovalRequestNotFound},
 	} {
-		want := map[string]error{"unknown code": ErrRegistrationNotFound, "nobody": value.ErrInvalidAccountID, "expired": ErrRegistrationExpired}[name]
-		if !errors.Is(err, want) {
-			t.Errorf("%s: %v", name, err)
+		if !errors.Is(got.err, got.want) {
+			t.Errorf("%s: %v", name, got.err)
 		}
 	}
 	if a.Approval() != nil || len(a.Events()) != 0 {
 		t.Errorf("app = %+v", a)
 	}
-	// Just before it expires, it is still waiting.
-	if err := a.Approve(value.RestoreUserCode("BCDF-GHJK"), account(1), expired.Add(-time.Nanosecond)); err != nil {
-		t.Errorf("before expiry: %v", err)
-	}
 }
 
 func TestWithdrawingTakesTheKeyAway(t *testing.T) {
-	a, admin := requestedApp(t, "BCDF-GHJK"), account(1)
-	if err := a.WithdrawApproval(admin, soon); !errors.Is(err, ErrNotApproved) {
+	if err := requestedApp(t).WithdrawApproval(admin, soon); !errors.Is(err, ErrNotApproved) {
 		t.Errorf("not approved: %v", err)
 	}
-	_ = a.Approve(value.RestoreUserCode("BCDF-GHJK"), admin, t0)
-	a = restoredApp(a)
+	a := approvedTestApp(t)
 	if err := a.WithdrawApproval(admin, soon); err != nil {
 		t.Fatal(err)
 	}
 	if a.Approval() != nil || !a.UpdatedAt().Equal(soon) || !slices.Equal(a.Events(), []Event{AppApprovalWithdrawn{By: admin, App: a.ID(), Key: key1}}) {
 		t.Errorf("app = %+v, events = %+v", a, a.Events())
 	}
+	if got := a.KeyStatus(key1, soon); got != value.KeyUnknown {
+		t.Errorf("status = %v", got)
+	}
 }
 
-// Anyone may ask without signing in, so an app waits for a few requests at a time. Expired ones go
-// with the next request.
-func TestAnAppWaitsForAFewRequests(t *testing.T) {
-	a := newTestApp(t, 7)
-	for i := range MaxWaitingRegistrations {
-		if err := a.Register(registration(fmt.Sprintf("BCDF-GHJ%c", "KLMNP"[i]), key1), t0); err != nil {
+// The administrator would otherwise see a URL the key was not taken from.
+func TestChangingTheURLCancelsARequestThatWaits(t *testing.T) {
+	change := func(a *App, url string) *App {
+		t.Helper()
+		to := value.RestoreAppURL(url)
+		if err := a.Change(owner, a.Version(), value.AppChange{URL: &to}, soon); err != nil {
 			t.Fatal(err)
 		}
+		return a
 	}
-	if err := a.Register(registration("QRST-VWXZ", key1), t0); !errors.Is(err, ErrTooManyRegistrations) {
-		t.Errorf("one more: %v", err)
+	if a := change(requestedWith(t, approvedTestApp(t), second, key2), "https://moved.example"); a.ApprovalRequest() != nil || a.Approval() == nil {
+		t.Errorf("request = %+v, approval = %+v", a.ApprovalRequest(), a.Approval())
 	}
-	// One an owner requested the approval with waits for the administrator, not for an owner.
-	_ = a.RequestApproval(value.RestoreUserCode("BCDF-GHJK"), repo, account(7), t0)
-	if err := a.Register(registration("QRST-VWXZ", key1), t0); err != nil {
-		t.Errorf("after a request: %v", err)
+	a := requestedApp(t)
+	name := value.RestoreAppName("別の名前")
+	if err := a.Change(owner, a.Version(), value.AppChange{Name: &name}, soon); err != nil || a.ApprovalRequest() == nil {
+		t.Errorf("a new name: %v, request = %+v", err, a.ApprovalRequest())
 	}
-	later := t0.Add(value.RegistrationLifetime)
-	if err := a.Register(registration("ZZZZ-ZZZZ", key1), later); err != nil || len(a.Registrations()) != 2 {
-		t.Errorf("after expiry: %v %+v", err, a.Registrations())
-	}
-	if err := a.Register(value.RegistrationRequest{UserCode: value.RestoreUserCode("BCDF-BCDF")}, later); !errors.Is(err, value.ErrInvalidPublicKey) {
-		t.Errorf("no key: %v", err)
+	_ = a.RejectApproval(first, admin, soon)
+	if a = change(a, "https://moved.example"); a.ApprovalRequest() == nil {
+		t.Error("the rejection is gone")
 	}
 }
 
-// The app asks how its request stands (RFC 8628 §3.5).
-func TestPoll(t *testing.T) {
-	a := startedApp(t, "BCDF-GHJK")
-	hash := value.RestoreDeviceCodeHash("hash-BCDF-GHJK")
-	at := t0.Add(time.Second)
-	if status, err := a.Poll(hash, at); err != nil || status != value.RegistrationStarted {
-		t.Errorf("first: %v %v", status, err)
-	}
-	if _, err := a.Poll(hash, at.Add(value.RegistrationInterval-time.Nanosecond)); !errors.Is(err, ErrSlowDown) {
-		t.Errorf("too soon: %v", err)
-	}
-	_ = a.RequestApproval(value.RestoreUserCode("BCDF-GHJK"), repo, account(7), at)
-	at = t0.Add(value.ApprovalRequestLifetime) // it waits longer once requested
-	if status, err := a.Poll(hash, at); err != nil || status != value.RegistrationRequested {
-		t.Errorf("requested: %v %v", status, err)
-	}
-	_ = a.Approve(value.RestoreUserCode("BCDF-GHJK"), account(1), at)
-	at = at.Add(value.RegistrationInterval)
-	if status, err := a.Poll(hash, at); err != nil || status != value.RegistrationApproved {
-		t.Errorf("approved: %v %v", status, err)
-	}
-	if r, _ := a.RegistrationByDeviceCode(hash); !r.PolledAt.Equal(at) {
-		t.Errorf("polled at = %v", r.PolledAt)
-	}
-	// The answer stays after the request would have expired.
-	if status, err := a.Poll(hash, at.Add(value.ApprovalRequestLifetime)); err != nil || status != value.RegistrationApproved {
-		t.Errorf("approved, later: %v %v", status, err)
-	}
-	if _, err := a.Poll(value.RestoreDeviceCodeHash("other"), at); !errors.Is(err, ErrRegistrationNotFound) {
-		t.Errorf("unknown: %v", err)
-	}
-
-	for name, app := range map[string]*App{"started": startedApp(t, "LMNP-QRST"), "requested": requestedApp(t, "LMNP-QRST")} {
-		if _, err := app.Poll(value.RestoreDeviceCodeHash("hash-LMNP-QRST"), t0.Add(value.ApprovalRequestLifetime)); !errors.Is(err, ErrRegistrationExpired) {
-			t.Errorf("%s, expired: %v", name, err)
-		}
-	}
-}
-
-// Anyone may start a registration, so only an owner's word makes it a request (ADR-026 §8).
-func TestAnOwnerRequestsTheApproval(t *testing.T) {
-	code, owner := value.RestoreUserCode("BCDF-GHJK"), account(7)
-	a := startedApp(t, "BCDF-GHJK")
-	expired := t0.Add(value.RegistrationLifetime)
-	for name, got := range map[string]struct{ err, want error }{
-		"approve before":   {a.Approve(code, account(1), soon), ErrRegistrationNotRequested},
-		"reject before":    {a.RejectRegistration(code, account(1), soon), ErrRegistrationNotRequested},
-		"not an owner":     {a.RequestApproval(code, repo, account(1), soon), ErrNotOwner},
-		"unknown code":     {a.RequestApproval(value.RestoreUserCode("LMNP-QRST"), repo, owner, soon), ErrRegistrationNotFound},
-		"after it expired": {a.RequestApproval(code, repo, owner, expired), ErrRegistrationExpired},
+func TestKeyStatus(t *testing.T) {
+	requested, rejected := requestedApp(t), requestedApp(t)
+	_ = rejected.RejectApproval(first, admin, soon)
+	expired := t0.Add(value.ApprovalRequestLifetime)
+	for name, got := range map[string]struct{ status, want value.KeyStatus }{
+		"no request":           {newTestApp(t, 7).KeyStatus(key1, soon), value.KeyUnknown},
+		"another key":          {requested.KeyStatus(key2, soon), value.KeyUnknown},
+		"requested":            {requested.KeyStatus(key1, soon), value.KeyRequested},
+		"expired":              {requested.KeyStatus(key1, expired), value.KeyExpired},
+		"rejected":             {rejected.KeyStatus(key1, expired), value.KeyRejected},
+		"approved, much later": {approvedTestApp(t).KeyStatus(key1, t0.AddDate(1, 0, 0)), value.KeyApproved},
 	} {
-		if !errors.Is(got.err, got.want) {
-			t.Errorf("%s: %v", name, got.err)
+		if got.status != got.want {
+			t.Errorf("%s: %v", name, got.status)
 		}
 	}
-	if err := a.RequestApproval(code, repo, owner, soon); err != nil {
+}
+
+// An approved app signs anyone in; any other app, only the people who allowed it the scopes.
+func TestAppsSignInWithApprovalOrConsent(t *testing.T) {
+	id, err := value.NewConsentID(value.RestoreAppID("app_1"), mustAccount(t, 7))
+	if err != nil {
 		t.Fatal(err)
 	}
-	r, _ := a.RegistrationOf(code)
-	if r.Status != value.RegistrationRequested || r.Repository != repo || r.RequestedBy != owner || !r.RequestedAt.Equal(soon) ||
-		!r.ExpiresAt.Equal(soon.Add(value.ApprovalRequestLifetime)) || !r.AwaitsDecision(expired) || r.AwaitsDecision(r.ExpiresAt) {
-		t.Errorf("requested = %+v", r)
+	none, given := NoConsent(id), NoConsent(id)
+	given.Give(scopeNames(t, "openid", "profile"), soon)
+	scopes := scopeNames(t, "openid", "profile")
+	if !approvedTestApp(t).MaySignIn(none, scopes) {
+		t.Error("approved")
 	}
-	if !slices.Equal(a.Events(), []Event{AppApprovalRequested{By: owner, App: a.ID(), Key: key1, From: "192.0.2.1", Repository: repo}}) {
-		t.Errorf("events = %+v", a.Events())
+	if requestedApp(t).MaySignIn(none, scopes) || requestedApp(t).MaySignIn(given, scopeNames(t, "openid", "email")) {
+		t.Error("not approved, not allowed")
 	}
-	if err := a.RequestApproval(code, repo, owner, soon); !errors.Is(err, ErrRegistrationRequested) {
-		t.Errorf("twice: %v", err)
+	if !requestedApp(t).MaySignIn(given, scopes) {
+		t.Error("not approved, allowed")
 	}
-	_ = a.RejectRegistration(code, account(1), soon)
-	if err := a.RequestApproval(code, repo, owner, soon); !errors.Is(err, ErrRegistrationDecided) {
-		t.Errorf("after the decision: %v", err)
-	}
-}
-
-// Decided registrations stay, so that the app gets its answer; one waiting for the decision goes.
-func TestANewRequestTakesThePlaceOfTheOneWaiting(t *testing.T) {
-	a := newTestApp(t, 7)
-	for i, code := range []string{"BCDF-GHJK", "BCDF-GHJL", "BCDF-GHJM"} {
-		_ = a.Register(registration(code, key1), t0)
-		if err := a.RequestApproval(value.RestoreUserCode(code), repo, account(7), t0); err != nil {
-			t.Fatal(err)
-		}
-		if i == 0 {
-			_ = a.RejectRegistration(value.RestoreUserCode(code), account(1), t0)
-		}
-	}
-	var codes []string
-	for _, r := range a.Registrations() {
-		codes = append(codes, r.UserCode.String())
-	}
-	if !slices.Equal(codes, []string{"BCDF-GHJK", "BCDF-GHJM"}) {
-		t.Errorf("registrations = %v", codes)
+	withdrawn := approvedTestApp(t)
+	if err := withdrawn.WithdrawApproval(admin, soon); err != nil || withdrawn.MaySignIn(none, scopes) {
+		t.Errorf("withdrawn: %v", err)
 	}
 }
