@@ -81,6 +81,10 @@ npm run test:e2e          # Playwright。偽の /api の上で画面を通しで
 docker compose -f e2e/compose.yaml up -d --build --wait
 npm run test:e2e:stack
 docker compose -f e2e/compose.yaml down -v
+# OpenID の適合性テスト（Basic OP・Config OP）。Conformance の CI とリリースの前にも流す
+docker compose -f e2e/conformance/compose.yaml up -d --build --wait
+npm run test:conformance
+docker compose -f e2e/conformance/compose.yaml down -v
 ```
 
 ### ほかのアプリとの約束（apitest）

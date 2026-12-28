@@ -57,6 +57,26 @@ func TestEnvRejectsOtherValues(t *testing.T) {
 	}
 }
 
+// Leaving PKCE out is for the conformance tests: neither production nor an http production starts so.
+func TestPKCEOptionalClientsOnlyInDevelopment(t *testing.T) {
+	t.Setenv("ISSUER_URL", "https://auth.example.internal") // required
+	t.Setenv("OIDC_PKCE_OPTIONAL_CLIENTS", "app-1,app-2")
+	for _, tc := range []struct {
+		env, allowHTTP string
+		ok             bool
+	}{{Production, "", false}, {Production, "true", false}, {Development, "", true}} {
+		t.Setenv("APP_ENV", tc.env)
+		t.Setenv("ALLOW_HTTP_URLS", tc.allowHTTP)
+		c := Load()
+		if got := c.OIDC.PKCEOptionalClients; len(got) != 2 || got[0] != "app-1" || got[1] != "app-2" {
+			t.Errorf("PKCEOptionalClients = %v", got)
+		}
+		if err := c.Check(); (err == nil) != tc.ok {
+			t.Errorf("APP_ENV=%s ALLOW_HTTP_URLS=%s: Check = %v", tc.env, tc.allowHTTP, err)
+		}
+	}
+}
+
 func TestIssuerURL(t *testing.T) {
 	for _, tc := range []struct {
 		env, allowHTTP, url string

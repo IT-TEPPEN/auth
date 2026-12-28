@@ -41,7 +41,9 @@ type AuthorizationRequestValues struct {
 	Delegated value.ScopeSet
 	State     value.State
 	Nonce     value.Nonce
-	Challenge value.CodeChallenge
+	// Challenge is zero if the app sent none, which only PKCEOptional allows.
+	Challenge    value.CodeChallenge
+	PKCEOptional bool
 	// MaxAge is nil unless the app asked for a sign-in at most this old; prompt=login is zero.
 	MaxAge *time.Duration
 	// Interactive is false for prompt=none: the user is never shown a screen.
@@ -87,7 +89,7 @@ func NewAuthorizationRequest(id value.AuthorizationRequestID, values Authorizati
 		return nil, value.ErrInvalidClientID
 	case values.RedirectURI.String() == "":
 		return nil, value.ErrInvalidRedirectURI
-	case values.Challenge.String() == "":
+	case values.Challenge.String() == "" && !values.PKCEOptional:
 		return nil, value.ErrPKCERequired
 	}
 	scopes, err := grantedScopes(values.Requested, values.Delegated)

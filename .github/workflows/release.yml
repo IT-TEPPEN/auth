@@ -1,6 +1,6 @@
 name: Release
 
-# Builds the image (Go server + frontend), runs apitest against that image,
+# Builds the image (Go server + frontend), runs apitest and the OpenID conformance suite against that image,
 # publishes the same image to Docker Hub (iteppen/auth) and only then tags the commit (vX.Y.Z) and
 # creates the GitHub release. A tag therefore always names a published version.
 # See README "リリース" for the versioning rules.
@@ -36,7 +36,8 @@ env:
 
 jobs:
   release:
-    runs-on: ubuntu-latest
+    # Playwright 1.56 cannot install its browser on ubuntu-latest (26.04) yet
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
       contents: write # the tag and the GitHub release
@@ -147,6 +148,12 @@ jobs:
         env:
           TARGET_IMAGE: ${{ env.IMAGE }}:${{ steps.version.outputs.version }}
         run: pytest -n 4 -q --html=report.html --self-contained-html
+
+      - name: OpenID conformance
+        if: steps.published.outputs.already == 'false'
+        uses: ./.github/actions/conformance
+        with:
+          image: ${{ env.IMAGE }}:${{ steps.version.outputs.version }}
 
       # Upgrade from the previous version, roll back by the procedure of docs/upgrade.md and upgrade
       # again; the data and the sign-ins must remain (ADR-014)

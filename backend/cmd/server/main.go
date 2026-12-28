@@ -301,6 +301,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	authorizationRequests := sessioninfra.NewPostgresAuthorizationRequestRepository(db)
 	consentRepository := clientinfra.NewPostgresConsentRepository(db, auditLog)
 	clients := ssoClients{
+		pkceOptional: cfg.OIDC.PKCEOptionalClients,
 		findSignInClientInternalUsecase: clientapp.NewFindSignInClientInternalUsecase(clientapp.FindSignInClientInternalDeps{
 			AppRepository: apps, SSOSettingsRepository: ssoSettings, GrantRepository: grants,
 		}),

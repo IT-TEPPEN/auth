@@ -619,3 +619,48 @@ func TestAppsSignPeopleOut(t *testing.T) {
 		t.Errorf("without a redirect = %d %v", status, header)
 	}
 }
+
+// OIDC_PKCE_OPTIONAL_CLIENTS lets the confidential apps it names leave PKCE out, for the OpenID
+// conformance tests; other apps and public ones still need it (ADR-010 §2).
+func TestOnlyNamedConfidentialAppsLeavePKCEOut(t *testing.T) {
+	t.Setenv("OIDC_ENABLED", "true")
+	pool := signingKeysDB(t)
+	newClient := startServer(t, pool, testLocalKey)
+	owner, _ := signedUp(newClient, "owner@example.com", "A001")
+	named, public, other := approvedApp(t, newClient, owner, "適合性"), approvedApp(t, newClient, owner, "公開"), approvedApp(t, newClient, owner, "経費")
+	for app, clientType := range map[string]string{named: "confidential", public: "public", other: "confidential"} {
+		owner.ok("POST", "/api/v3/apps/"+app+"/sso", map[string]any{"client_type": clientType, "redirect_uris": []string{expenseCallback}}, nil)
+	}
+	clientSecret := readJSON[struct {
+		Value string `json:"value"`
+	}](t, owner.ok("POST", "/api/v3/apps/"+named+"/sso/client-secrets", map[string]any{"name": "試験", "expires_in_days": 1}, nil)).Value
+
+	t.Setenv("OIDC_PKCE_OPTIONAL_CLIENTS", named+","+public)
+	newClient = startServer(t, pool, testLocalKey)
+	user := newClient()
+	user.ok("POST", "/api/auth/sign-in", map[string]any{"email": "owner@example.com", "password": "user-password"}, nil)
+	without := url.Values{"scope": {"openid"}, "code_challenge": nil, "code_challenge_method": nil}
+	codeFor := func(extra url.Values) string {
+		t.Helper()
+		_, to := browse(t, user, authorizePath(named, extra))
+		if to == nil || to.Query().Get("code") == "" {
+			t.Fatalf("authorize = %v", to)
+		}
+		return to.Query().Get("code")
+	}
+
+	if status, _, answer := exchange(t, newClient(), codeForm(codeFor(without), url.Values{"code_verifier": nil}), named, clientSecret); status != http.StatusOK {
+		t.Errorf("without PKCE = %d %+v", status, answer)
+	}
+	if status, _, answer := exchange(t, newClient(), codeForm(codeFor(without), nil), named, clientSecret); answer.Error != "invalid_grant" {
+		t.Errorf("a verifier without a challenge = %d %+v", status, answer)
+	}
+	if status, _, answer := exchange(t, newClient(), codeForm(codeFor(url.Values{"scope": {"openid"}}), url.Values{"code_verifier": nil}), named, clientSecret); answer.Error != "invalid_grant" {
+		t.Errorf("a challenge without a verifier = %d %+v", status, answer)
+	}
+	for _, app := range []string{public, other} {
+		if _, to := browse(t, user, authorizePath(app, without)); to == nil || to.Query().Get("error") != "invalid_request" {
+			t.Errorf("%s without PKCE = %v", app, to)
+		}
+	}
+}

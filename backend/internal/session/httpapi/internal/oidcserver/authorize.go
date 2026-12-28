@@ -12,6 +12,7 @@ import (
 	"github.com/zitadel/oidc/v3/pkg/oidc"
 	"github.com/zitadel/oidc/v3/pkg/op"
 
+	"github.com/IT-TEPPEN/auth/internal/platform/httpx"
 	"github.com/IT-TEPPEN/auth/internal/session/app"
 	"github.com/IT-TEPPEN/auth/internal/session/domain"
 )
@@ -31,7 +32,19 @@ const (
 // RegisterAuthorize serves /oauth2/authorize and its callback. oauth2 is the /oauth2 group.
 func (s *Server) RegisterAuthorize(oauth2 *gin.RouterGroup) {
 	oauth2.GET(strings.TrimPrefix(AuthorizationPath, "/oauth2"), noStore, s.routes)
+	oauth2.POST(strings.TrimPrefix(AuthorizationPath, "/oauth2"), noStore, authorizeByGet)
 	oauth2.GET(strings.TrimPrefix(CallbackPath, "/oauth2"), noStore, s.resume)
+}
+
+// authorizeByGet sends a request made with POST (OIDC Core §3.1.2.1) on as GET. The browser sends the
+// sign-in cookie, which is SameSite=Lax, with another site's GET but not with its POST.
+func authorizeByGet(c *gin.Context) {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, httpx.MaxBodyBytes)
+	if err := c.Request.ParseForm(); err != nil {
+		op.WriteError(c.Writer, c.Request, oidc.ErrInvalidRequest().WithParent(err).WithDescription("The form cannot be read."), nil)
+		return
+	}
+	c.Redirect(http.StatusSeeOther, AuthorizationPath+"?"+c.Request.PostForm.Encode())
 }
 
 // noStore: the answers carry codes, or depend on the browser's sign-in.
@@ -40,9 +53,6 @@ func noStore(c *gin.Context) { c.Header("Cache-Control", "no-store") }
 // VerifyAuthRequest finds the app, against which the library checks the redirect_uri before
 // anything is sent to it.
 func (s *Server) VerifyAuthRequest(ctx context.Context, r *op.Request[oidc.AuthRequest]) (*op.ClientRequest[oidc.AuthRequest], error) {
-	if r.Data.RequestParam != "" {
-		return nil, oidc.ErrRequestNotSupported()
-	}
 	output, err := s.usecases.FindClientUsecase.Run(ctx, app.FindClientInput{ClientID: r.Data.ClientID})
 	if errors.Is(err, app.ErrUnknownClient) {
 		return nil, oidc.ErrInvalidRequest().WithParent(err).WithDescription("No app signs people in with this client_id.")
@@ -59,6 +69,10 @@ func (s *Server) VerifyAuthRequest(ctx context.Context, r *op.Request[oidc.AuthR
 // they are status errors.
 func (s *Server) Authorize(ctx context.Context, r *op.ClientRequest[oidc.AuthRequest]) (*op.Redirect, error) {
 	data := r.Data
+	// Here, not in VerifyAuthRequest, so that the app is told (OIDC Core §3.1.2.6).
+	if data.RequestParam != "" {
+		return nil, oidc.ErrRequestNotSupported()
+	}
 	output, err := s.usecases.StartAuthorizationUsecase.Run(ctx, app.StartAuthorizationInput{
 		ClientID: data.ClientID, RedirectURI: data.RedirectURI, Scopes: data.Scopes, State: data.State, Nonce: data.Nonce,
 		CodeChallenge: data.CodeChallenge, CodeChallengeMethod: string(data.CodeChallengeMethod),

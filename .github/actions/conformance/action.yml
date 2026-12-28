@@ -1,0 +1,45 @@
+name: OpenID conformance
+description: Runs the OpenID Foundation's conformance suite (Config OP, Basic OP) against an image of the app
+
+inputs:
+  image:
+    description: The app's image, already built or pulled
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version-file: frontend/.nvmrc
+        cache: npm
+        cache-dependency-path: frontend/package-lock.json
+    - shell: bash
+      working-directory: frontend
+      run: |
+        npm ci
+        npx playwright install --with-deps chromium
+    - name: Conformance suite
+      shell: bash
+      working-directory: frontend
+      env:
+        E2E_IMAGE: ${{ inputs.image }}
+      run: |
+        docker compose -f e2e/conformance/compose.yaml up -d --no-build --wait
+        npm run test:conformance
+    - name: Logs
+      if: failure()
+      shell: bash
+      working-directory: frontend
+      run: docker compose -f e2e/conformance/compose.yaml logs --tail 300 app suite https
+    # What the suite logged for each test, and the screenshots it wants a person to judge
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: conformance-report
+        path: frontend/playwright-report
+    - name: Stop
+      if: always()
+      shell: bash
+      working-directory: frontend
+      run: docker compose -f e2e/conformance/compose.yaml down -v
