@@ -1,10 +1,8 @@
 from enum import Enum
 
-import requests
-
 from .app_key import AppKey
-from .env import AUTH_APP_HOST, AUTH_APP_PROTOCOL
-from .exceptions import AuthenticationServerException, RefusedByAuthAppException
+from .exceptions import AuthenticationServerException
+from .oauth2 import post_form
 
 
 class KeyStatus(Enum):
@@ -18,25 +16,15 @@ class KeyStatus(Enum):
 
 
 def get_key_status(key: AppKey, app_id: str, issuer_url: str) -> KeyStatus:
+    answer = post_form(
+        "key-status",
+        {
+            "client_id": app_id,
+            "client_assertion_type": "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+            "client_assertion": key.assertion(app_id, app_id, issuer_url),
+        },
+    )
     try:
-        res = requests.post(
-            f"{AUTH_APP_PROTOCOL}://{AUTH_APP_HOST}/oauth2/key-status",
-            data={
-                "client_id": app_id,
-                "client_assertion_type": "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
-                "client_assertion": key.client_assertion(app_id, issuer_url),
-            },
-            timeout=10,
-            allow_redirects=False,
-        )
-        answer = res.json()
-    except requests.RequestException as e:  # no answer, or not JSON
-        raise AuthenticationServerException("Authentication server error") from e
-    if res.status_code == 200:
-        try:
-            return KeyStatus(answer["status"])
-        except (KeyError, TypeError, ValueError) as e:
-            raise AuthenticationServerException("Authentication server error: not a key status") from e
-    if res.status_code < 500 and "error" in answer:
-        raise RefusedByAuthAppException(answer["error"], answer.get("error_description", ""))
-    raise AuthenticationServerException(f"Authentication server error: {res.status_code}")
+        return KeyStatus(answer["status"])
+    except (KeyError, TypeError, ValueError) as e:
+        raise AuthenticationServerException("Authentication server error: not a key status") from e

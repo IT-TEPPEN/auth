@@ -1,74 +1,21 @@
 import json
 import logging
 
-import jwt
 import pytest
-import requests
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-import fastauth.key_status
-import fastauth.setup_page
+import fastauth.registered_app
 from fastauth import KeyStore, auth_setup_router
 from fastauth.app_key import AppKey
 
 APP_ID = "app-a1b2c3d4"
 
 
-def numbers_of(jwk):
-    return jwt.PyJWK(jwk, "ES256").key.public_numbers()
-
-
-class AuthApp:
-    """Answers as the auth app. statuses: of the keys it knows, by their public numbers."""
-
-    def __init__(self):
-        self.statuses = {}
-        self.refusal = None
-        self.down = False
-
-    def set(self, jwk, status):
-        self.statuses[numbers_of(jwk)] = status
-
-    def post(self, url, data, timeout, allow_redirects):
-        if self.down:
-            raise requests.ConnectionError("refused")
-        assert url == "http://auth.example.com/oauth2/key-status"
-        jwk = jwt.get_unverified_header(data["client_assertion"])["jwk"]
-        claims = jwt.decode(
-            data["client_assertion"],
-            jwt.PyJWK(jwk, "ES256").key,
-            algorithms=["ES256"],
-            audience="https://auth.example.com",
-        )
-        assert claims["iss"] == claims["sub"] == data["client_id"] == APP_ID
-        assert set(jwk) == {"kty", "crv", "x", "y"}  # nothing of the private key
-        res = requests.Response()
-        res.status_code = 401 if self.refusal else 200
-        res._content = json.dumps(
-            self.refusal or {"status": self.statuses.get(numbers_of(jwk), "unknown")}
-        ).encode()
-        return res
-
-
 @pytest.fixture
-def auth_app(monkeypatch):
-    fake = AuthApp()
-    monkeypatch.setattr(fastauth.key_status.requests, "post", fake.post)
-    return fake
-
-
-@pytest.fixture
-def stored():
-    return {"text": None}
-
-
-@pytest.fixture
-def client(stored, auth_app):
+def client(app_keys_module, auth_app):
     app = FastAPI()
-    app.include_router(
-        auth_setup_router(key_store=KeyStore(read=lambda: stored["text"], write=lambda t: stored.update(text=t)))
-    )
+    app.include_router(auth_setup_router())
     return TestClient(app, follow_redirects=False)
 
 
@@ -183,9 +130,10 @@ def test_goes_on_with_a_new_key_when_the_stored_ones_cannot_be_used(client, auth
     assert approved_key(stored) == jwk
 
 
-def test_publishes_no_key_the_store_did_not_keep(auth_app):
+def test_publishes_no_key_the_store_did_not_keep(app_keys_module, auth_app):
+    app_keys_module.key_store = KeyStore(read=lambda: None, write=lambda text: None)
     app = FastAPI()
-    app.include_router(auth_setup_router(key_store=KeyStore(read=lambda: None, write=lambda text: None)))
+    app.include_router(auth_setup_router())
 
     res = TestClient(app, raise_server_exceptions=False).get("/auth-setup/jwks.json")
 
@@ -205,7 +153,7 @@ def test_says_what_is_wrong_when_the_auth_app_refuses_or_does_not_answer(client,
     assert stored["text"] == before
 
 
-def test_needs_the_settings(monkeypatch):
-    monkeypatch.setattr(fastauth.setup_page, "AUTH_APP_ID", None)
+def test_needs_the_settings(app_keys_module, monkeypatch):
+    monkeypatch.setattr(fastauth.registered_app, "AUTH_APP_ID", None)
     with pytest.raises(Exception, match="AUTH_APP_ID"):
-        auth_setup_router(key_store=KeyStore(read=lambda: None, write=lambda text: None))
+        auth_setup_router()

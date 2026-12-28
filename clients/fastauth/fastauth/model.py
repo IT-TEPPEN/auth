@@ -48,7 +48,7 @@ class UserBase(BaseModel):
     employee_num: str
     last_name: str
     first_name: str
-    phs_number: str
+    phs_number: Optional[str]
 
 
 class User(BaseModel):
@@ -58,7 +58,7 @@ class User(BaseModel):
     name: str
     last_name: str
     first_name: str
-    phs_number: str
+    phs_number: Optional[str]
     is_admin: bool
     organization_id: Optional[int] = None
     organization_name: Optional[str] = None
