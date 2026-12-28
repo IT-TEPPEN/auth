@@ -96,7 +96,7 @@ func TestRefusalsAreRecorded(t *testing.T) {
 		if !ok || !isContext(w.top) {
 			continue
 		}
-		useCase := w.layer == "app" && w.sub == "usecase"
+		useCase := w.layer == "app"
 		errmap := w.layer == "httpapi" && w.sub == "errmap"
 		if !useCase && !errmap {
 			continue
@@ -136,7 +136,7 @@ func TestRefusalsAreRecorded(t *testing.T) {
 
 func TestRefusalRulesDetectViolations(t *testing.T) {
 	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, "x.go", `package usecase
+	f, err := parser.ParseFile(fset, "x.go", `package app
 func (s *Service) Bare() error            { return ErrNotAllowedAdd }
 func (s *Service) Pair() (*X, error)       { return nil, app.ErrNotAllowedRemove }
 func (s *Service) Labelled() error         { return audit.Deny(ErrNotAllowedAdd, actionCreate, nil) }

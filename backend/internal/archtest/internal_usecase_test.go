@@ -79,7 +79,7 @@ func TestInternalUsecasesStayInside(t *testing.T) {
 		if !ok || !isContext(w.top) {
 			continue
 		}
-		declares := w.layer == "app" && w.sub == "usecase"
+		declares := w.layer == "app"
 		if !declares && w.layer != "httpapi" {
 			continue
 		}
@@ -118,7 +118,7 @@ func TestInternalUsecaseRuleDetectsViolations(t *testing.T) {
 		}
 		return f
 	}
-	usecases := declaredUsecases(parse(`package usecase
+	usecases := declaredUsecases(parse(`package app
 type GetUsecase struct{}
 type FindInternalUsecase struct{}
 type FindInternalInput struct{ ID string }

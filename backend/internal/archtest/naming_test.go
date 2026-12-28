@@ -14,7 +14,7 @@ import (
 )
 
 // Naming rules of ADR-007 ("名前の付け方") that a machine can check:
-//   - a port (app/internal/port) is an interface named <role>Port;
+//   - a port (app) is an interface named <role>Port;
 //   - a repository (domain/internal/repository) is an interface named <aggregate>Repository;
 //   - a field of a use case's ...Deps whose type is a port or a domain type is named after its
 //     type, with a role in front only when the struct has two fields of that type;
@@ -24,7 +24,7 @@ import (
 //   - one that nothing outside the server can reach is named ...InternalUsecase (internal_usecase_test.go).
 
 // namingViolations returns the names in f that break the rules, as "<kind> <context>.<name>".
-// layer and sub say where f is (app/port, domain/repository or app/usecase).
+// layer and sub say where f is (app or domain/repository).
 func namingViolations(context, layer, sub, file string, f *ast.File) []string {
 	var out []string
 	add := func(kind, name string) { out = append(out, fmt.Sprintf("%s %s.%s", kind, context, name)) }
@@ -36,16 +36,15 @@ func namingViolations(context, layer, sub, file string, f *ast.File) []string {
 		for _, spec := range gen.Specs {
 			ts := spec.(*ast.TypeSpec)
 			switch {
-			case layer == "app" && sub == "port":
-				if _, ok := ts.Type.(*ast.InterfaceType); ok && !strings.HasSuffix(ts.Name.Name, "Port") {
-					add("port", ts.Name.Name)
-				}
 			case layer == "domain" && sub == "repository":
 				// "Repository" alone does not say which aggregate it stores.
 				if _, ok := ts.Type.(*ast.InterfaceType); ok && (!strings.HasSuffix(ts.Name.Name, "Repository") || ts.Name.Name == "Repository") {
 					add("repository", ts.Name.Name)
 				}
-			case layer == "app" && sub == "usecase":
+			case layer == "app":
+				if _, ok := ts.Type.(*ast.InterfaceType); ok && !strings.HasSuffix(ts.Name.Name, "Port") {
+					add("port", ts.Name.Name)
+				}
 				st, ok := ts.Type.(*ast.StructType)
 				if !ok {
 					continue
@@ -87,12 +86,15 @@ func namingViolations(context, layer, sub, file string, f *ast.File) []string {
 // domain type. Other fields (Now func() time.Time, settings) are not tools and keep their names.
 func misnamedDeps(st *ast.StructType) []string {
 	typeOf := func(e ast.Expr) (string, bool) {
+		if id, ok := e.(*ast.Ident); ok {
+			return id.Name, strings.HasSuffix(id.Name, "Port")
+		}
 		sel, ok := e.(*ast.SelectorExpr)
 		if !ok {
 			return "", false
 		}
 		pkg, ok := sel.X.(*ast.Ident)
-		if !ok || (pkg.Name != "port" && pkg.Name != "domain") {
+		if !ok || pkg.Name != "domain" {
 			return "", false
 		}
 		return sel.Sel.Name, true
@@ -150,7 +152,7 @@ func TestNamesFollowTheRules(t *testing.T) {
 		if !ok || !isContext(w.top) {
 			continue
 		}
-		if !(w.layer == "app" && (w.sub == "port" || w.sub == "usecase")) && !(w.layer == "domain" && w.sub == "repository") {
+		if w.layer != "app" && (w.layer != "domain" || w.sub != "repository") {
 			continue
 		}
 		for _, name := range p.GoFiles {
@@ -177,11 +179,11 @@ func TestNamingRulesDetectViolations(t *testing.T) {
 		}
 		return f
 	}
-	ports := parse(`package port
+	ports := parse(`package app
 type AuditLogPort interface{ Record() error }
 type Notifier interface{ Send() error }
 type JWK struct{ Kid string }`)
-	if got := namingViolations("c", "app", "port", "x.go", ports); !slices.Equal(got, []string{"port c.Notifier"}) {
+	if got := namingViolations("c", "app", "", "x.go", ports); !slices.Equal(got, []string{"port c.Notifier"}) {
 		t.Errorf("ports: %v", got)
 	}
 	repositories := parse(`package repository
@@ -190,13 +192,13 @@ type Repository interface{ Find() error }`)
 	if got := namingViolations("c", "domain", "repository", "x.go", repositories); !slices.Equal(got, []string{"repository c.Repository"}) {
 		t.Errorf("repositories: %v", got)
 	}
-	usecases := parse(`package usecase
+	usecases := parse(`package app
 type XDeps struct {
 	AccountRepository     domain.AccountRepository
-	Audit                 port.AuditLogPort
-	AccessTokenCodecPort  port.TokenCodecPort
-	RefreshTokenCodecPort port.TokenCodecPort
-	Codec                 port.ClockPort
+	Audit                 AuditLogPort
+	AccessTokenCodecPort  TokenCodecPort
+	RefreshTokenCodecPort TokenCodecPort
+	Codec                 ClockPort
 	Now                   func() time.Time
 	AdminEmail            string
 }
@@ -205,7 +207,7 @@ type OtherUsecase struct{ deps XDeps }
 type helper struct{ deps XDeps }
 type Service struct{ d Deps }`)
 	want := []string{"deps c.XDeps.Audit", "deps c.XDeps.Codec", "file c.OtherUsecase", "holder c.Service.d", "usecase c.Service"}
-	if got := namingViolations("c", "app", "usecase", "x.go", usecases); !slices.Equal(got, want) {
+	if got := namingViolations("c", "app", "", "x.go", usecases); !slices.Equal(got, want) {
 		t.Errorf("use cases: %v, want %v", got, want)
 	}
 }
