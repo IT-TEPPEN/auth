@@ -2,13 +2,11 @@ package main
 
 import (
 	"context"
-	"errors"
 
 	groupapp "github.com/IT-TEPPEN/auth/internal/group/app"
 	groupdomain "github.com/IT-TEPPEN/auth/internal/group/domain"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/kms"
-	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 	vaultapp "github.com/IT-TEPPEN/auth/internal/vault/app"
 	vaulthttp "github.com/IT-TEPPEN/auth/internal/vault/httpapi"
 	vaultinfra "github.com/IT-TEPPEN/auth/internal/vault/infra"
@@ -58,22 +56,13 @@ func newItemsHTTPUsecases(items *vaultinfra.PostgresItemRepository, groups vault
 
 // groupRoles implements vault's GroupPort with the group use cases.
 type groupRoles struct {
-	getGroupUsecase   *groupapp.GetGroupUsecase
-	listGroupsUsecase *groupapp.ListGroupsUsecase
+	findGroupUsecase          *groupapp.FindGroupUsecase
+	listGroupsOfMemberUsecase *groupapp.ListGroupsOfMemberUsecase
 }
 
-// RoleOf reads the group as an admin: the question is about the account, not asked by it, so no
-// refusal is recorded.
 func (g groupRoles) RoleOf(ctx context.Context, groupID string, accountID int64) (vaultapp.GroupRole, bool, error) {
-	admin, err := principal.User(accountID, true)
-	if err != nil {
-		return vaultapp.NotInGroup, false, err
-	}
-	output, err := g.getGroupUsecase.Run(ctx, groupapp.GetGroupInput{Actor: admin, GroupID: groupID})
-	if errors.Is(err, groupdomain.ErrGroupNotFound) {
-		return vaultapp.NotInGroup, false, nil
-	}
-	if err != nil {
+	output, err := g.findGroupUsecase.Run(ctx, groupapp.FindGroupInput{GroupID: groupID})
+	if err != nil || output.Group == nil {
 		return vaultapp.NotInGroup, false, err
 	}
 	account, err := groupdomain.NewAccountID(accountID)
@@ -89,11 +78,7 @@ func (g groupRoles) RoleOf(ctx context.Context, groupID string, accountID int64)
 }
 
 func (g groupRoles) GroupsOf(ctx context.Context, accountID int64) ([]string, error) {
-	person, err := principal.User(accountID, false)
-	if err != nil {
-		return nil, err
-	}
-	output, err := g.listGroupsUsecase.Run(ctx, groupapp.ListGroupsInput{Actor: person})
+	output, err := g.listGroupsOfMemberUsecase.Run(ctx, groupapp.ListGroupsOfMemberInput{AccountID: accountID})
 	if err != nil {
 		return nil, err
 	}

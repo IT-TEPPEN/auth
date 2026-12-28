@@ -7,7 +7,6 @@ import (
 	accountapp "github.com/IT-TEPPEN/auth/internal/account/app"
 	clientapp "github.com/IT-TEPPEN/auth/internal/client/app"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
-	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 	systemuserapp "github.com/IT-TEPPEN/auth/internal/systemuser/app"
 	systemuserhttp "github.com/IT-TEPPEN/auth/internal/systemuser/httpapi"
 	systemuserinfra "github.com/IT-TEPPEN/auth/internal/systemuser/infra"
@@ -19,7 +18,8 @@ type systemUserUsecases struct {
 	httpUsecases                           systemuserhttp.Usecases
 	findSystemUserUsecase                  *systemuserapp.FindSystemUserUsecase
 	listSolelyManagedSystemUsersUsecase    *systemuserapp.ListSolelyManagedSystemUsersUsecase
-	setSystemUserActiveUsecase             *systemuserapp.SetSystemUserActiveUsecase
+	deactivateUnmanagedSystemUserUsecase   *systemuserapp.DeactivateUnmanagedSystemUserUsecase
+	deleteUnmanagedSystemUserUsecase       *systemuserapp.DeleteUnmanagedSystemUserUsecase
 	removeManagerFromAllSystemUsersUsecase *systemuserapp.RemoveManagerFromAllSystemUsersUsecase
 }
 
@@ -60,7 +60,10 @@ func newSystemUserUsecases(db *database.DB, auditLog systemuserinfra.AuditLogWri
 		listSolelyManagedSystemUsersUsecase: systemuserapp.NewListSolelyManagedSystemUsersUsecase(systemuserapp.ListSolelyManagedSystemUsersDeps{
 			SystemUserRepository: repository, AccountStatusPort: accountStatus,
 		}),
-		setSystemUserActiveUsecase: systemuserapp.NewSetSystemUserActiveUsecase(systemuserapp.SetSystemUserActiveDeps{
+		deactivateUnmanagedSystemUserUsecase: systemuserapp.NewDeactivateUnmanagedSystemUserUsecase(systemuserapp.DeactivateUnmanagedSystemUserDeps{
+			SystemUserRepository: repository,
+		}),
+		deleteUnmanagedSystemUserUsecase: systemuserapp.NewDeleteUnmanagedSystemUserUsecase(systemuserapp.DeleteUnmanagedSystemUserDeps{
 			SystemUserRepository: repository,
 		}),
 		removeManagerFromAllSystemUsersUsecase: systemuserapp.NewRemoveManagerFromAllSystemUsersUsecase(systemuserapp.RemoveManagerFromAllSystemUsersDeps{
@@ -123,8 +126,8 @@ func (r apiReader) Names(ctx context.Context) (map[string]string, error) {
 // The use cases are set after both contexts' use cases exist, because each one uses the other.
 type managedSystemUsers struct {
 	listSolelyManagedSystemUsersUsecase    *systemuserapp.ListSolelyManagedSystemUsersUsecase
-	setSystemUserActiveUsecase             *systemuserapp.SetSystemUserActiveUsecase
-	deleteSystemUserUsecase                *systemuserapp.DeleteSystemUserUsecase
+	deactivateUnmanagedSystemUserUsecase   *systemuserapp.DeactivateUnmanagedSystemUserUsecase
+	deleteUnmanagedSystemUserUsecase       *systemuserapp.DeleteUnmanagedSystemUserUsecase
 	removeManagerFromAllSystemUsersUsecase *systemuserapp.RemoveManagerFromAllSystemUsersUsecase
 }
 
@@ -140,41 +143,19 @@ func (m *managedSystemUsers) SolelyManaged(ctx context.Context, accountID int64)
 	return refs, nil
 }
 
-// The methods act as an admin: only admins deactivate and delete users, and the system user's managers
-// may all be leaving.
 func (m *managedSystemUsers) Deactivate(ctx context.Context, actorID int64, id string) error {
-	admin, err := principal.User(actorID, true)
-	if err != nil {
-		return err
-	}
-	_, err = m.setSystemUserActiveUsecase.Run(ctx, systemuserapp.SetSystemUserActiveInput{
-		Actor: admin, SystemUserID: id, Active: false,
-	})
-	return err
+	return m.deactivateUnmanagedSystemUserUsecase.Run(ctx, systemuserapp.DeactivateUnmanagedSystemUserInput{ActorID: actorID, SystemUserID: id})
 }
 
 func (m *managedSystemUsers) Delete(ctx context.Context, actorID int64, id string) error {
-	admin, err := principal.User(actorID, true)
-	if err != nil {
-		return err
-	}
-	return m.deleteSystemUserUsecase.Run(ctx, systemuserapp.DeleteSystemUserInput{
-		Actor: admin, SystemUserID: id,
-	})
+	return m.deleteUnmanagedSystemUserUsecase.Run(ctx, systemuserapp.DeleteUnmanagedSystemUserInput{ActorID: actorID, SystemUserID: id})
 }
 
 func (m *managedSystemUsers) RemoveManager(ctx context.Context, actorID, accountID int64) ([]string, error) {
-	admin, err := principal.User(actorID, true)
-	if err != nil {
-		return nil, err
-	}
 	output, err := m.removeManagerFromAllSystemUsersUsecase.Run(ctx, systemuserapp.RemoveManagerFromAllSystemUsersInput{
-		Actor: admin, AccountID: accountID,
+		ActorID: actorID, AccountID: accountID,
 	})
-	if err != nil {
-		return nil, err
-	}
-	return output.SystemUserIDs, nil
+	return output.SystemUserIDs, err
 }
 
 // systemUserManagers implements group's SystemUserPort with the systemuser use cases.

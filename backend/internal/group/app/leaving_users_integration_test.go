@@ -63,7 +63,7 @@ func TestADeletedUserLeavesEveryGroup(t *testing.T) {
 	f.events.events = nil
 
 	out, err := app.NewRemoveAccountFromAllGroupsUsecase(app.RemoveAccountFromAllGroupsDeps{GroupRepository: f.groups, Now: f.clock}).
-		Run(ctx, app.RemoveAccountFromAllGroupsInput{Actor: admin, AccountID: 7})
+		Run(ctx, app.RemoveAccountFromAllGroupsInput{ActorID: admin.AccountID(), AccountID: 7})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,5 +93,33 @@ func TestADeletedUserLeavesEveryGroup(t *testing.T) {
 	slices.Sort(actions)
 	if fmt.Sprint(actions) != "[groups:remove_manager 1 groups:remove_member 1 groups:remove_member 1]" {
 		t.Errorf("audit = %v", actions)
+	}
+}
+
+// The vault context asks who is in a group and which groups an account is in (ADR-016 §1). Being an
+// administrator does not add groups.
+func TestAnotherContextAsksWhoIsInAGroup(t *testing.T) {
+	f := newMembership(t)
+	ctx := context.Background()
+	managed := f.create(t, creator, "管理する")
+	asMember := f.create(t, other, "メンバーとして")
+	if _, err := f.addMember()(ctx, other, asMember.ID().String(), 7); err != nil {
+		t.Fatal(err)
+	}
+
+	find := app.NewFindGroupUsecase(app.FindGroupDeps{GroupRepository: f.groups})
+	if out, err := find.Run(ctx, app.FindGroupInput{GroupID: managed.ID().String()}); err != nil || out.Group == nil || len(out.Group.Managers()) != 1 {
+		t.Errorf("found = %+v, %v", out.Group, err)
+	}
+	for _, id := range []string{"group-unknown1", "x"} {
+		if out, err := find.Run(ctx, app.FindGroupInput{GroupID: id}); err != nil || out.Group != nil {
+			t.Errorf("%s: %+v, %v", id, out.Group, err)
+		}
+	}
+	list := app.NewListGroupsOfMemberUsecase(app.ListGroupsOfMemberDeps{GroupRepository: f.groups})
+	for account, want := range map[int64]int{7: 2, 8: 1, admin.AccountID(): 0} {
+		if out, err := list.Run(ctx, app.ListGroupsOfMemberInput{AccountID: account}); err != nil || len(out.Groups) != want {
+			t.Errorf("groups of %d = %d, %v, want %d", account, len(out.Groups), err, want)
+		}
 	}
 }

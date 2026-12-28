@@ -81,10 +81,13 @@ type (
 	ListSolelyManagedSystemUsersInput   = usecase.ListSolelyManagedSystemUsersInput
 	ListSolelyManagedSystemUsersOutput  = usecase.ListSolelyManagedSystemUsersOutput
 
-	SetSystemUserActiveUsecase = usecase.SetSystemUserActiveUsecase
-	SetSystemUserActiveDeps    = usecase.SetSystemUserActiveDeps
-	SetSystemUserActiveInput   = usecase.SetSystemUserActiveInput
-	SetSystemUserActiveOutput  = usecase.SetSystemUserActiveOutput
+	DeactivateUnmanagedSystemUserUsecase = usecase.DeactivateUnmanagedSystemUserUsecase
+	DeactivateUnmanagedSystemUserDeps    = usecase.DeactivateUnmanagedSystemUserDeps
+	DeactivateUnmanagedSystemUserInput   = usecase.DeactivateUnmanagedSystemUserInput
+
+	DeleteUnmanagedSystemUserUsecase = usecase.DeleteUnmanagedSystemUserUsecase
+	DeleteUnmanagedSystemUserDeps    = usecase.DeleteUnmanagedSystemUserDeps
+	DeleteUnmanagedSystemUserInput   = usecase.DeleteUnmanagedSystemUserInput
 
 	RemoveManagerFromAllSystemUsersUsecase = usecase.RemoveManagerFromAllSystemUsersUsecase
 	RemoveManagerFromAllSystemUsersDeps    = usecase.RemoveManagerFromAllSystemUsersDeps
@@ -136,8 +139,12 @@ func NewListSolelyManagedSystemUsersUsecase(deps ListSolelyManagedSystemUsersDep
 	return usecase.NewListSolelyManagedSystemUsersUsecase(deps)
 }
 
-func NewSetSystemUserActiveUsecase(deps SetSystemUserActiveDeps) *SetSystemUserActiveUsecase {
-	return usecase.NewSetSystemUserActiveUsecase(deps)
+func NewDeactivateUnmanagedSystemUserUsecase(deps DeactivateUnmanagedSystemUserDeps) *DeactivateUnmanagedSystemUserUsecase {
+	return usecase.NewDeactivateUnmanagedSystemUserUsecase(deps)
+}
+
+func NewDeleteUnmanagedSystemUserUsecase(deps DeleteUnmanagedSystemUserDeps) *DeleteUnmanagedSystemUserUsecase {
+	return usecase.NewDeleteUnmanagedSystemUserUsecase(deps)
 }
 
 func NewRemoveManagerFromAllSystemUsersUsecase(deps RemoveManagerFromAllSystemUsersDeps) *RemoveManagerFromAllSystemUsersUsecase {

@@ -5,14 +5,12 @@ import (
 	"time"
 
 	"github.com/IT-TEPPEN/auth/internal/group/domain"
-	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
-	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 )
 
 // RemoveAccountFromAllGroupsUsecase: when an admin deletes a user, the account context takes the user
 // out of every group (ADR-022 §3), recorded as groups:remove_manager and groups:remove_member. It
-// does not keep an active manager: the account context has asked first
+// checks no permission and does not keep an active manager: the caller has asked first
 // (ListSolelyManagedGroupsUsecase), and a forced deletion leaves such groups to an admin.
 type RemoveAccountFromAllGroupsUsecase struct {
 	deps RemoveAccountFromAllGroupsDeps
@@ -25,7 +23,7 @@ type RemoveAccountFromAllGroupsDeps struct {
 }
 
 type RemoveAccountFromAllGroupsInput struct {
-	Actor     principal.Principal
+	ActorID   int64 // of the admin
 	AccountID int64 // of the user being deleted
 }
 
@@ -47,7 +45,7 @@ func (u *RemoveAccountFromAllGroupsUsecase) Run(ctx context.Context, in RemoveAc
 	if err != nil {
 		return RemoveAccountFromAllGroupsOutput{GroupIDs: groupIDs}, nil
 	}
-	by, err := domain.NewAccountID(in.Actor.AccountID())
+	by, err := domain.NewAccountID(in.ActorID)
 	if err != nil {
 		return RemoveAccountFromAllGroupsOutput{}, err
 	}
@@ -55,13 +53,9 @@ func (u *RemoveAccountFromAllGroupsUsecase) Run(ctx context.Context, in RemoveAc
 	if err != nil {
 		return RemoveAccountFromAllGroupsOutput{}, err
 	}
-	details := map[string]any{"account_id": in.AccountID}
 	for _, listed := range groups {
 		id := listed.ID()
 		if err := u.deps.GroupRepository.Update(ctx, id, func(_ context.Context, group *domain.Group) error {
-			if !canManage(in.Actor, group) {
-				return audit.DenyWith(ErrNotAllowedChangeGroup, actionRemoveMember, groupTarget(id), details)
-			}
 			group.RemoveDeletedAccount(by, account, u.deps.Now())
 			return nil
 		}); err != nil {

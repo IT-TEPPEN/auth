@@ -165,8 +165,8 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 			listAPIsUsecase: clientapp.NewListAPIsUsecase(clientapp.ListAPIsDeps{APIRepository: apis}),
 		})
 	managed.listSolelyManagedSystemUsersUsecase = systemUserUsecases.listSolelyManagedSystemUsersUsecase
-	managed.setSystemUserActiveUsecase = systemUserUsecases.setSystemUserActiveUsecase
-	managed.deleteSystemUserUsecase = systemUserUsecases.httpUsecases.DeleteSystemUserUsecase
+	managed.deactivateUnmanagedSystemUserUsecase = systemUserUsecases.deactivateUnmanagedSystemUserUsecase
+	managed.deleteUnmanagedSystemUserUsecase = systemUserUsecases.deleteUnmanagedSystemUserUsecase
 	managed.removeManagerFromAllSystemUsersUsecase = systemUserUsecases.removeManagerFromAllSystemUsersUsecase
 	// Groups and their secret items are asked whatever SECRETS_ENABLED says: those made while it was on
 	// stay after it is off.
@@ -185,7 +185,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		}
 	}
 	vaultUsecases := newVaultUsecases(db, secretsEnvelope, auditLog, groupRoles{
-		getGroupUsecase: groupUsecases.httpUsecases.GetGroupUsecase, listGroupsUsecase: groupUsecases.httpUsecases.ListGroupsUsecase,
+		findGroupUsecase: groupUsecases.findGroupUsecase, listGroupsOfMemberUsecase: groupUsecases.listGroupsOfMemberUsecase,
 	})
 	items.hasGroupItemsUsecase = vaultUsecases.hasGroupItemsUsecase
 	managedGroups.suspendGroupItemsUsecase = vaultUsecases.suspendGroupItemsUsecase

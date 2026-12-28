@@ -103,7 +103,10 @@ func newUsecasesWithAccounts(t *testing.T) (*systemUserUsecases, *clock, *auditt
 		DeleteSystemUserUsecase: app.NewDeleteSystemUserUsecase(app.DeleteSystemUserDeps{
 			SystemUserRepository: repository, Now: c.Now,
 		}),
-		SetSystemUserActiveUsecase: app.NewSetSystemUserActiveUsecase(app.SetSystemUserActiveDeps{
+		DeleteUnmanagedSystemUserUsecase: app.NewDeleteUnmanagedSystemUserUsecase(app.DeleteUnmanagedSystemUserDeps{
+			SystemUserRepository: repository, Now: c.Now,
+		}),
+		DeactivateUnmanagedSystemUserUsecase: app.NewDeactivateUnmanagedSystemUserUsecase(app.DeactivateUnmanagedSystemUserDeps{
 			SystemUserRepository: repository, Now: c.Now,
 		}),
 		AddManagerUsecase: app.NewAddManagerUsecase(app.AddManagerDeps{
@@ -135,7 +138,8 @@ type systemUserUsecases struct {
 	ListAssignableScopesUsecase *app.ListAssignableScopesUsecase
 	DescribeSystemUsersUsecase  *app.DescribeSystemUsersUsecase
 	// Called by other contexts, not by the HTTP API.
-	SetSystemUserActiveUsecase             *app.SetSystemUserActiveUsecase
+	DeactivateUnmanagedSystemUserUsecase   *app.DeactivateUnmanagedSystemUserUsecase
+	DeleteUnmanagedSystemUserUsecase       *app.DeleteUnmanagedSystemUserUsecase
 	ListSolelyManagedSystemUsersUsecase    *app.ListSolelyManagedSystemUsersUsecase
 	RemoveManagerFromAllSystemUsersUsecase *app.RemoveManagerFromAllSystemUsersUsecase
 }
@@ -398,7 +402,7 @@ func TestList(t *testing.T) {
 	if err := usecases.DeleteSystemUserUsecase.Run(ctx, app.DeleteSystemUserInput{Actor: owner, SystemUserID: b.ID().String()}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := usecases.SetSystemUserActiveUsecase.Run(ctx, app.SetSystemUserActiveInput{Actor: owner, SystemUserID: stopped.ID().String(), Active: false}); err != nil {
+	if err := usecases.DeactivateUnmanagedSystemUserUsecase.Run(ctx, app.DeactivateUnmanagedSystemUserInput{ActorID: admin.AccountID(), SystemUserID: stopped.ID().String()}); err != nil {
 		t.Fatal(err)
 	}
 

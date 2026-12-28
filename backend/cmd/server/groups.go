@@ -8,7 +8,6 @@ import (
 	grouphttp "github.com/IT-TEPPEN/auth/internal/group/httpapi"
 	groupinfra "github.com/IT-TEPPEN/auth/internal/group/infra"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
-	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 	vaultapp "github.com/IT-TEPPEN/auth/internal/vault/app"
 )
 
@@ -17,6 +16,9 @@ type groupsUsecases struct {
 	// for the account context (managedGroups)
 	listSolelyManagedGroupsUsecase    *groupapp.ListSolelyManagedGroupsUsecase
 	removeAccountFromAllGroupsUsecase *groupapp.RemoveAccountFromAllGroupsUsecase
+	// for the vault context (groupRoles)
+	findGroupUsecase          *groupapp.FindGroupUsecase
+	listGroupsOfMemberUsecase *groupapp.ListGroupsOfMemberUsecase
 }
 
 func newGroupsUsecases(db *database.DB, auditLog groupinfra.AuditLogWriter, accounts groupapp.AccountStatusPort,
@@ -27,6 +29,8 @@ func newGroupsUsecases(db *database.DB, auditLog groupinfra.AuditLogWriter, acco
 			GroupRepository: groups, AccountStatusPort: accounts,
 		}),
 		removeAccountFromAllGroupsUsecase: groupapp.NewRemoveAccountFromAllGroupsUsecase(groupapp.RemoveAccountFromAllGroupsDeps{GroupRepository: groups}),
+		findGroupUsecase:                  groupapp.NewFindGroupUsecase(groupapp.FindGroupDeps{GroupRepository: groups}),
+		listGroupsOfMemberUsecase:         groupapp.NewListGroupsOfMemberUsecase(groupapp.ListGroupsOfMemberDeps{GroupRepository: groups}),
 		httpUsecases:                      newGroupsHTTPUsecases(groups, accounts, systemUsers, items),
 	}
 }
@@ -71,26 +75,13 @@ func (m *managedGroups) SolelyManaged(ctx context.Context, accountID int64) ([]a
 	return refs, nil
 }
 
-// RemoveAccount acts as an admin: only admins delete users.
 func (m *managedGroups) RemoveAccount(ctx context.Context, actorID, accountID int64) ([]string, error) {
-	admin, err := principal.User(actorID, true)
-	if err != nil {
-		return nil, err
-	}
-	output, err := m.removeAccountFromAllGroupsUsecase.Run(ctx, groupapp.RemoveAccountFromAllGroupsInput{Actor: admin, AccountID: accountID})
-	if err != nil {
-		return nil, err
-	}
-	return output.GroupIDs, nil
+	output, err := m.removeAccountFromAllGroupsUsecase.Run(ctx, groupapp.RemoveAccountFromAllGroupsInput{ActorID: actorID, AccountID: accountID})
+	return output.GroupIDs, err
 }
 
-// LeftWithoutManager suspends the groups' secret items, as the admin who forced their manager out
-// (ADR-016 §4).
+// LeftWithoutManager suspends the groups' secret items (ADR-016 §4).
 func (m *managedGroups) LeftWithoutManager(ctx context.Context, actorID int64, groupIDs []string) error {
-	admin, err := principal.User(actorID, true)
-	if err != nil {
-		return err
-	}
-	_, err = m.suspendGroupItemsUsecase.Run(ctx, vaultapp.SuspendGroupItemsInput{Actor: admin, GroupIDs: groupIDs})
+	_, err := m.suspendGroupItemsUsecase.Run(ctx, vaultapp.SuspendGroupItemsInput{ActorID: actorID, GroupIDs: groupIDs})
 	return err
 }

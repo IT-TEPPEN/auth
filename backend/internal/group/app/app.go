@@ -19,6 +19,16 @@ type (
 	ListGroupsInput   = usecase.ListGroupsInput
 	ListGroupsOutput  = usecase.ListGroupsOutput
 
+	FindGroupUsecase = usecase.FindGroupUsecase
+	FindGroupDeps    = usecase.FindGroupDeps
+	FindGroupInput   = usecase.FindGroupInput
+	FindGroupOutput  = usecase.FindGroupOutput
+
+	ListGroupsOfMemberUsecase = usecase.ListGroupsOfMemberUsecase
+	ListGroupsOfMemberDeps    = usecase.ListGroupsOfMemberDeps
+	ListGroupsOfMemberInput   = usecase.ListGroupsOfMemberInput
+	ListGroupsOfMemberOutput  = usecase.ListGroupsOfMemberOutput
+
 	GetGroupUsecase = usecase.GetGroupUsecase
 	GetGroupDeps    = usecase.GetGroupDeps
 	GetGroupInput   = usecase.GetGroupInput
@@ -97,6 +107,14 @@ func NewCreateGroupUsecase(deps CreateGroupDeps) *CreateGroupUsecase {
 
 func NewListGroupsUsecase(deps ListGroupsDeps) *ListGroupsUsecase {
 	return usecase.NewListGroupsUsecase(deps)
+}
+
+func NewFindGroupUsecase(deps FindGroupDeps) *FindGroupUsecase {
+	return usecase.NewFindGroupUsecase(deps)
+}
+
+func NewListGroupsOfMemberUsecase(deps ListGroupsOfMemberDeps) *ListGroupsOfMemberUsecase {
+	return usecase.NewListGroupsOfMemberUsecase(deps)
 }
 
 func NewGetGroupUsecase(deps GetGroupDeps) *GetGroupUsecase { return usecase.NewGetGroupUsecase(deps) }
