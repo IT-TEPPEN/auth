@@ -21,23 +21,24 @@ var (
 
 // App is one registration of an application (ADR-026 §1). Its owners manage it; the person who
 // makes it is its first owner. An administrator approves it (ADR-026 §8). Each app is its own
-// aggregate, with its requests for the approval.
+// aggregate, with its request for the approval.
 //
 //   - The version goes up with every change of the name, the description or the URL.
 //   - An app keeps at least one owner.
 //   - An approved app has one key.
+//   - Changing the URL cancels a request that waits: its key was taken from the old URL.
 type App struct {
-	id            value.AppID
-	name          value.AppName
-	description   value.Description
-	url           value.AppURL
-	owners        []value.AccountID // ordered by ID
-	approval      *Approval         // nil if not approved
-	registrations []Registration    // oldest first
-	version       int64
-	createdAt     time.Time
-	updatedAt     time.Time
-	events        []Event
+	id              value.AppID
+	name            value.AppName
+	description     value.Description
+	url             value.AppURL
+	owners          []value.AccountID // ordered by ID
+	approval        *Approval         // nil if not approved
+	approvalRequest *ApprovalRequest  // the last one, unless approved; nil if none
+	version         int64
+	createdAt       time.Time
+	updatedAt       time.Time
+	events          []Event
 }
 
 func NewApp(id value.AppID, values value.AppValues, by value.AccountID, now time.Time) (*App, error) {
@@ -56,16 +57,16 @@ func NewApp(id value.AppID, values value.AppValues, by value.AccountID, now time
 }
 
 type AppSnapshot struct {
-	ID            value.AppID
-	Name          value.AppName
-	Description   value.Description
-	URL           value.AppURL
-	Owners        []value.AccountID
-	Approval      *Approval
-	Registrations []Registration
-	Version       int64
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	ID              value.AppID
+	Name            value.AppName
+	Description     value.Description
+	URL             value.AppURL
+	Owners          []value.AccountID
+	Approval        *Approval
+	ApprovalRequest *ApprovalRequest
+	Version         int64
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
 // Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
@@ -74,11 +75,15 @@ func RestoreApp(s AppSnapshot) *App {
 	slices.SortFunc(owners, compareAccounts)
 	a := &App{
 		id: s.ID, name: s.Name, description: s.Description, url: s.URL, owners: owners,
-		registrations: slices.Clone(s.Registrations), version: s.Version, createdAt: s.CreatedAt, updatedAt: s.UpdatedAt,
+		version: s.Version, createdAt: s.CreatedAt, updatedAt: s.UpdatedAt,
 	}
 	if s.Approval != nil {
 		approval := *s.Approval
 		a.approval = &approval
+	}
+	if s.ApprovalRequest != nil {
+		request := *s.ApprovalRequest
+		a.approvalRequest = &request
 	}
 	return a
 }
@@ -110,6 +115,9 @@ func (a *App) Change(by value.AccountID, version int64, change value.AppChange, 
 	}
 	if changed.NameAfter == a.name && changed.DescriptionAfter == a.description && changed.URLAfter == a.url {
 		return nil
+	}
+	if changed.URLAfter != a.url && a.approvalRequest != nil && !a.approvalRequest.Rejected() {
+		a.approvalRequest = nil
 	}
 	a.name, a.description, a.url = changed.NameAfter, changed.DescriptionAfter, changed.URLAfter
 	a.version++

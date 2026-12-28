@@ -1,15 +1,16 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderApp } from "@/test/render";
 
 const region = (name: string) => screen.findByRole("region", { name });
+const requestIn = (container: HTMLElement) => within(container).findByRole("region", { name: "最後の申し込み" });
+
+// An owner requests the approval with the source code's URL, and an admin decides (ADR-026 §8).
 type App = { approval: { key_thumbprint: string } | null };
 const appOf = (api: { handle: (m: string, u: string) => { body?: unknown } }, id: string) =>
   api.handle("GET", `/api/v3/apps/${id}`).body as App;
 
-// An app starts with its key, an owner requests the approval with the source code's URL, and an
-// admin decides (ADR-026 §8).
 describe("app approvals", () => {
   let confirm: ReturnType<typeof vi.spyOn>;
   beforeEach(() => {
@@ -17,80 +18,119 @@ describe("app approvals", () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
-  it("lets an owner request the approval from the link the app opens, and an admin find it", async () => {
+  const openForm = async (user: ReturnType<typeof userEvent.setup>, button: string) => {
+    await user.click(within(await region("承認")).getByRole("button", { name: button }));
+    return screen.findByRole("dialog", { name: "承認を申し込む" });
+  };
+
+  it("lets an owner request the approval with the key under the app's URL", async () => {
     const user = userEvent.setup();
-    const { api } = renderApp("/app-registrations?user_code=BCDF-GHJK", "user");
+    const { api } = renderApp("/apps/app-mockExp01", "user");
 
-    const section = await region("社内 Wiki の承認");
-    expect(within(section).getByText("192.0.2.10")).toBeTruthy();
-    expect(within(section).getByText("0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I")).toBeTruthy();
-    expect(within(section).getByText(/2 分前/)).toBeTruthy();
-    expect(within(section).getByRole("note").textContent).toContain("覚えがなければ、申し込まないでください");
-    expect(within(section).getByRole<HTMLButtonElement>("button", { name: "申し込む" }).disabled).toBe(true);
-
-    const url = within(section).getByLabelText(/リポジトリの URL/);
-    await user.type(url, "git@gitlab.example.com:tools/wiki");
-    await user.click(within(section).getByRole("button", { name: "申し込む" }));
-    expect((await within(section).findByRole("alert")).textContent).toContain("https:// か http:// で始まる URL");
+    const dialog = await openForm(user, "鍵を入れ替える");
+    expect(within(dialog).getByText("https://expenses.example.com/auth-setup/jwks.json")).toBeTruthy();
+    expect(within(dialog).queryByLabelText(/公開鍵/)).toBeNull();
+    expect(within(dialog).getByRole("note").textContent).toContain("q3Jm1hS0d6lYp1p3v0aTq0C1yEkRmvHn3cK5Pz8yQ2w");
+    const url = within(dialog).getByLabelText<HTMLInputElement>(/リポジトリの URL/);
+    expect(url.value).toBe("https://gitlab.example.com/finance/expenses");
 
     await user.clear(url);
-    await user.type(url, "https://gitlab.example.com/tools/wiki-next");
-    await user.click(within(section).getByRole("button", { name: "申し込む" }));
-    expect(await within(section).findByText("承認待ち")).toBeTruthy();
-    expect(within(section).queryByRole("form")).toBeNull();
+    await user.type(url, "git@gitlab.example.com:finance/expenses");
+    await user.click(within(dialog).getByRole("button", { name: "申し込む" }));
+    expect(await within(dialog).findByText(/https:\/\/ か http:\/\/ で始まる URL/)).toBeTruthy();
 
-    // It took the place of the app's request that was waiting.
+    await user.clear(url);
+    await user.type(url, "https://gitlab.example.com/finance/expenses-next");
+    await user.click(within(dialog).getByRole("button", { name: "申し込む" }));
+    const request = await requestIn(await region("承認"));
+    expect(within(request).getByText("承認待ち")).toBeTruthy();
+    expect(within(request).getByText("0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I")).toBeTruthy();
+
     api.role = "admin";
-    const listed = api.handle("GET", "/api/v3/app-registrations").body as { items: { user_code: string }[] };
-    expect(listed.items.map((r) => r.user_code)).toEqual(["BCDF-GHJK", "LMNP-QRST"]);
+    const listed = api.handle("GET", "/api/v3/approval-requests").body as { items: { id: string }[] };
+    expect(listed.items.map((a) => a.id)).toContain("app-mockExp01");
   });
 
-  it("fills in the repository of the last approval, and warns that the key is replaced", async () => {
-    const { api } = renderApp("/app-registrations?user_code=BCDF-GHJK", "user");
-    api.role = "admin";
-    api.handle("POST", "/api/v3/app-registrations/GHJK-LMNP/approve");
-    api.role = "user";
+  it("says why the key could not be taken", async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp("/apps/app-mockExp01", "user");
+    api.handle("PATCH", "/api/v3/apps/app-mockExp01", { version: 1, url: "https://down.invalid" });
 
-    const section = await region("社内 Wiki の承認");
-    expect((within(section).getByLabelText(/リポジトリの URL/) as HTMLInputElement).value).toBe("https://gitlab.example.com/tools/wiki");
-    expect(within(section).getByText(/鍵がこの申し込みの鍵に入れ替わり/)).toBeTruthy();
+    const dialog = await openForm(user, "鍵を入れ替える");
+    await user.click(within(dialog).getByRole("button", { name: "申し込む" }));
+    expect((await within(dialog).findByRole("alert")).textContent).toContain("公開鍵を取れませんでした");
+  });
+
+  it("lets the owner of an app without a URL paste the public key", async () => {
+    const user = userEvent.setup();
+    const { api, router } = renderApp("/", "user");
+    const made = api.handle("POST", "/api/v3/apps", { name: "集計" }).body as { id: string };
+    await act(() => router.navigate(`/apps/${made.id}`));
+
+    const dialog = await openForm(user, "承認を申し込む");
+    const submit = within(dialog).getByRole<HTMLButtonElement>("button", { name: "申し込む" });
+    await user.type(within(dialog).getByLabelText(/リポジトリの URL/), "https://gitlab.example.com/tools/batch");
+    expect(submit.disabled).toBe(true);
+    const key = within(dialog).getByLabelText(/公開鍵/);
+    await user.click(key);
+    await user.paste('{"kty":"OKP","crv":"Ed25519","x":"AA","d":"AA"}');
+    await user.click(submit);
+    expect(await within(dialog).findByText(/秘密の鍵は貼れません/)).toBeTruthy();
+
+    await user.clear(key);
+    await user.click(key);
+    await user.paste('{"kty":"OKP","crv":"Ed25519","x":"AA"}');
+    await user.click(submit);
+    expect(within(await requestIn(await region("承認"))).getByText(/持ち主が貼った/)).toBeTruthy();
   });
 
   it("does not let an administrator who is no owner request it", async () => {
-    renderApp("/app-registrations?user_code=BCDF-GHJK", "admin");
+    renderApp("/apps/app-a1b2c3d4", "admin");
 
-    const section = await region("社内 Wiki の承認");
-    expect(within(section).getByText(/申し込めるのは、アプリの持ち主だけです/)).toBeTruthy();
-    expect(within(section).queryByRole("form")).toBeNull();
+    const approval = await region("承認");
+    expect(within(approval).getByText("申し込めるのは、アプリの持ち主だけです。")).toBeTruthy();
+    expect(within(approval).queryByRole("button")).toBeNull();
   });
 
-  it("asks for the code without the link, and says why one does not open", async () => {
-    const user = userEvent.setup();
-    renderApp("/app-registrations", "user");
+  it("shows an owner how the last request ended", async () => {
+    const { api } = renderApp("/apps/app-a1b2c3d4", "user");
+    // Before the screen loads the app.
+    api.role = "admin";
+    api.handle("POST", "/api/v3/apps/app-a1b2c3d4/approval-requests/apr-mockWiki/reject");
+    api.role = "user";
 
-    const open = async (code: string) => {
-      const input = await screen.findByLabelText("アプリに出ている確認コード");
-      await user.clear(input);
-      await user.type(input, code);
-      await user.click(screen.getByRole("button", { name: "開く" }));
-    };
-    await open("BBBB-BBBB");
-    expect((await screen.findByRole("alert")).textContent).toContain("その確認コードの申し込みはありません。");
-    await open("vwxzbcdf");
-    expect(within(await region("社内 Wiki の承認")).getByText("期限切れ")).toBeTruthy();
+    const approval = await region("承認");
+    expect(within(await requestIn(approval)).getByText("断られた")).toBeTruthy();
+    expect(within(approval).getByRole("button", { name: "申し込み直す" })).toBeTruthy();
   });
 
-  it("brings a signed-out owner back to the link once they signed in", async () => {
+  it("warns an owner that changing the URL cancels the request, and cancels it", async () => {
     const user = userEvent.setup();
-    const { api, router } = renderApp("/app-registrations?user_code=BCDF-GHJK", "anonymous");
+    renderApp("/apps/app-a1b2c3d4", "user");
+
+    await requestIn(await region("承認"));
+    await user.click(screen.getByRole("button", { name: /URL を変える/ }));
+    const form = screen.getByRole("form", { name: "アプリの変更" });
+    expect(within(form).queryByRole("note")).toBeNull();
+    await user.type(within(form).getByLabelText(/アプリの URL/), "/next");
+    expect(within(form).getByRole("note").textContent).toContain("申し込みは取り消されます");
+    await user.click(within(form).getByRole("button", { name: "保存する" }));
+
+    expect(await within(await region("承認")).findByRole("button", { name: "承認を申し込む" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "最後の申し込み" })).toBeNull();
+  });
+
+  it("brings a signed-out person back to the page once they signed in", async () => {
+    const user = userEvent.setup();
+    const { api, router } = renderApp("/apps/app-a1b2c3d4?from=mail", "anonymous");
 
     await user.type(await screen.findByLabelText(/メールアドレス|email/i), "yamada@example.com");
     await user.type(screen.getByLabelText(/パスワード|password/i), "password1");
     api.role = "user";
     await user.click(screen.getByRole("button", { name: /サインイン|sign in/i }));
 
-    expect(await region("社内 Wiki の承認")).toBeTruthy();
-    expect(router.state.location.search).toBe("?user_code=BCDF-GHJK");
+    expect(await region("承認")).toBeTruthy();
+    expect(router.state.location.search).toBe("?from=mail");
   });
 
   it("shows an admin what was requested, and approves it", async () => {
@@ -102,7 +142,9 @@ describe("app approvals", () => {
     expect(within(section).getByText("2")).toBeTruthy(); // waiting
     expect(within(request).getAllByText(/佐藤 花子（sato@example.com）/).length).toBeGreaterThan(0);
     expect(within(request).getByRole("link", { name: "https://gitlab.example.com/tools/wiki" })).toBeTruthy();
-    expect(within(request).getByText("192.0.2.11")).toBeTruthy();
+    expect(within(request).getByRole("link", { name: "https://wiki.example.com" })).toBeTruthy();
+    expect(within(request).getByText("https://wiki.example.com/auth-setup/jwks.json")).toBeTruthy();
+    expect(within(request).queryByRole("region", { name: "前の承認から変わったこと" })).toBeNull();
     expect(within(request).queryByRole("note")).toBeNull(); // not approved before
 
     await user.click(within(request).getByRole("button", { name: "承認する" }));
@@ -125,6 +167,11 @@ describe("app approvals", () => {
     await user.click(within(request).getByRole("button", { name: /監視/ }));
     expect(within(request).getByRole("note").textContent).toContain("NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs");
 
+    expect(within(request).getByText(/持ち主が貼った/)).toBeTruthy();
+    expect(within(request).getByRole("region", { name: "前の承認から変わったこと" }).textContent).toBe(
+      "前の承認から変わったことアプリの URL：https://monitoring.example.com → なし",
+    );
+
     confirm.mockReturnValue(false);
     await user.click(within(request).getByRole("button", { name: "承認する" }));
     expect(confirm).toHaveBeenCalledWith("アプリ「監視」を承認しますか。いまの鍵は使えなくなります。");
@@ -142,7 +189,7 @@ describe("app approvals", () => {
     const approval = await region("承認");
     expect(within(approval).getByText("承認済み")).toBeTruthy();
     expect(within(approval).getByText("NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs")).toBeTruthy();
-    expect(within(approval).getByRole("link", { name: "https://gitlab.example.com/infra/monitoring" })).toBeTruthy();
+    expect(within(approval).getByText("https://monitoring.example.com/auth-setup/jwks.json")).toBeTruthy();
     await user.click(within(approval).getByRole("button", { name: "承認を外す" }));
 
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining("アプリ「監視」の承認を外しますか。鍵も消え"));
@@ -150,23 +197,15 @@ describe("app approvals", () => {
     expect(appOf(api, "app-mockMon01").approval).toBeNull();
   });
 
-  it("shows an owner how the app asks", async () => {
-    renderApp("/apps/app-a1b2c3d4", "user");
-
-    const approval = await region("承認");
-    expect(within(approval).getByText("未承認")).toBeTruthy();
-    expect(within(approval).getByText("POST /oauth2/device_authorization")).toBeTruthy();
-  });
-
   it("shows an owner the approval without the button to withdraw it", async () => {
     const { api } = renderApp("/apps/app-a1b2c3d4", "user");
     // Approved before the screen loads the app.
     api.role = "admin";
-    api.handle("POST", "/api/v3/app-registrations/GHJK-LMNP/approve");
+    api.handle("POST", "/api/v3/apps/app-a1b2c3d4/approval-requests/apr-mockWiki/approve");
     api.role = "user";
 
     const approval = await region("承認");
     expect(await within(approval).findByText("承認済み")).toBeTruthy();
-    expect(within(approval).queryByRole("button")).toBeNull();
+    expect(within(approval).queryByRole("button", { name: "承認を外す" })).toBeNull();
   });
 });

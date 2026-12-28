@@ -17,6 +17,7 @@ export default function F_Apps_EditForm(props: { app: TApp; onClose: () => void 
     register,
     handleSubmit,
     setError,
+    watch,
     formState: { errors },
   } = useForm<TNewApp>({ defaultValues: { name: app.name, description: app.description, url: app.url } });
 
@@ -31,6 +32,11 @@ export default function F_Apps_EditForm(props: { app: TApp; onClose: () => void 
   return (
     <form aria-label="アプリの変更" className="flex flex-col gap-4 rounded-lg border border-slate-200 bg-white p-5" onSubmit={onSubmit}>
       <AppFields register={register} errors={errors} />
+      {app.approval_request && !app.approval_request.rejected_at && watch("url").trim() !== app.url && (
+        <p role="note" className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">
+          URL を変えると、待っている承認の申し込みは取り消されます。変えたあとに、申し込み直してください。
+        </p>
+      )}
       {error && (
         <p role="alert" className="text-sm text-red-600">
           {error}

@@ -73,7 +73,7 @@ func rsaSigner(t *testing.T, bits int) signer {
 
 func claims() jwt.MapClaims {
 	return jwt.MapClaims{
-		"iss": app.String(), "sub": app.String(), "aud": "https://auth.example/oauth2/device_authorization",
+		"iss": app.String(), "sub": app.String(), "aud": "https://auth.example/oauth2/key-status",
 		"iat": now.Unix(), "exp": now.Add(time.Minute).Unix(), "jti": "1",
 	}
 }
@@ -100,25 +100,6 @@ func TestAnAppProvesItHoldsTheKeyInTheHeader(t *testing.T) {
 		if key.Thumbprint() == "" {
 			t.Errorf("%s: key = %+v", name, key)
 		}
-		// Later questions are signed with the same key, which no longer needs to be in the header.
-		if err := assertions().Check(context.Background(), s.sign(t, claims(), false), app, key); err != nil {
-			t.Errorf("%s: check: %v", name, err)
-		}
-	}
-}
-
-// The thumbprint is that of RFC 7638 §3.1, and the stored JWK holds the required members only.
-func TestTheThumbprintFollowsRFC7638(t *testing.T) {
-	n := "0vx7agoebGcQSuuPiLJXZptN9nndrQmbXEps2aiAFbWhM78LhWx4cbbfAAtVT86zwu1RK7aPFFxuhDR1L6tSoc_BJECPebWKRXjBZCiFV4n3oknjhMstn64tZ_2W-5JsGY4Hc5n9yBXArwl93lqt7_RN5w6Cf0h4QyQ5v-65YGjQR0_FDW2QvzqY368QQMicAtaSqzs8KJZgnYb9c7d0zgdAZHzu6qMQvRL5hajrn1n91CbOpbISD08qNLyrdkt-bFTWhAI4vMQFh6WeZu0fM4lFd2NcRwr3XPksINHaQ-G_xBniIqbw0Ls1jF44-csFCur-kEgU8awapJzKnqDKgw"
-	public, canonical, err := readJWK([]byte(`{"kty":"RSA","n":"` + n + `","e":"AQAB","alg":"RS256","kid":"2011-04-29"}`))
-	if err != nil || public == nil {
-		t.Fatal(err)
-	}
-	if got := thumbprint(canonical); got != "NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs" {
-		t.Errorf("thumbprint = %s", got)
-	}
-	if string(canonical) != `{"e":"AQAB","kty":"RSA","n":"`+n+`"}` {
-		t.Errorf("canonical = %s", canonical)
 	}
 }
 
@@ -157,17 +138,6 @@ func TestAssertionsThatDoNotHold(t *testing.T) {
 	if _, err := assertions().KeyOf(context.Background(), with(func(c jwt.MapClaims) { c["aud"] = "https://auth.example" }), app); err != nil {
 		t.Errorf("issuer as audience: %v", err)
 	}
-
-	key, err := assertions().KeyOf(context.Background(), ec.sign(t, claims(), true), app)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := assertions().Check(context.Background(), ed.sign(t, claims(), true), app, key); !errors.Is(err, clientapp.ErrInvalidClientAssertion) {
-		t.Errorf("signed with another key: %v", err)
-	}
-	if err := assertions().Check(context.Background(), ecSigner(t).sign(t, claims(), false), app, key); !errors.Is(err, clientapp.ErrInvalidClientAssertion) {
-		t.Errorf("another EC key: %v", err)
-	}
 }
 
 // An assertion that asks for a token names whom it asks for; one that proves the app names the app.
@@ -182,7 +152,7 @@ func TestAssertionsThatAskForAToken(t *testing.T) {
 	with := func(aud, iss string) string {
 		c := claims()
 		c["iss"], c["sub"], c["aud"] = iss, "sysuser-abcd1234", aud
-		return ec.sign(t, c, false)
+		return ec.sign(t, c, true)
 	}
 	for _, aud := range []string{"https://auth.example", "https://auth.example/oauth2/token"} {
 		asking := with(aud, app.String())
@@ -192,7 +162,7 @@ func TestAssertionsThatAskForAToken(t *testing.T) {
 		if subject, err := assertions().SubjectOf(ctx, asking, app, key); err != nil || subject != "sysuser-abcd1234" {
 			t.Errorf("%s: subject = %q, %v", aud, subject, err)
 		}
-		if err := assertions().Check(ctx, asking, app, key); !errors.Is(err, clientapp.ErrInvalidClientAssertion) {
+		if _, err := assertions().KeyOf(ctx, asking, app); !errors.Is(err, clientapp.ErrInvalidClientAssertion) {
 			t.Errorf("%s: proves the app: %v", aud, err)
 		}
 	}

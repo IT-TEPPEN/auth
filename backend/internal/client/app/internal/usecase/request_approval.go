@@ -2,33 +2,37 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"time"
 
+	"github.com/IT-TEPPEN/auth/internal/client/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/client/domain"
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 )
 
-// RequestApprovalUsecase: an owner requests the approval with the registration their app started
-// (POST /api/v3/app-registrations/{user_code}/request, ADR-026 §8).
+// RequestApprovalUsecase: an owner requests the approval of their app
+// (POST /api/v3/apps/{id}/approval-requests, ADR-026 §8). The key is taken from the app's URL; the
+// owner of an app without one pastes it.
 type RequestApprovalUsecase struct{ deps RequestApprovalDeps }
 
 type RequestApprovalDeps struct {
 	AppRepository domain.AppRepository
+	AppKeyPort    port.AppKeyPort
 	// Now defaults to time.Now; tests replace it.
 	Now func() time.Time
 }
 
 type RequestApprovalInput struct {
 	Actor         principal.Principal
-	UserCode      string // from the path
+	AppID         string // from the path
 	RepositoryURL string
+	PublicKey     string // a JWK; empty for an app with a URL
 }
 
 type RequestApprovalOutput struct {
-	App          *domain.App // after the change
-	Registration domain.Registration
+	App *domain.App // after the change
 }
 
 func NewRequestApprovalUsecase(deps RequestApprovalDeps) *RequestApprovalUsecase {
@@ -44,25 +48,60 @@ func (u *RequestApprovalUsecase) Run(ctx context.Context, in RequestApprovalInpu
 	if err != nil {
 		return RequestApprovalOutput{}, err
 	}
-	found, code, err := findRegistration(ctx, u.deps.AppRepository, in.UserCode)
+	appID, err := domain.NewAppID(in.AppID)
+	if err != nil {
+		return RequestApprovalOutput{}, domain.ErrAppNotFound
+	}
+	found, err := u.deps.AppRepository.Find(ctx, appID)
 	if err != nil {
 		return RequestApprovalOutput{}, err
 	}
+	if found == nil {
+		return RequestApprovalOutput{}, domain.ErrAppNotFound
+	}
 	if !isOwner(in.Actor, found) {
-		return RequestApprovalOutput{}, audit.Deny(ErrNotAllowedRequestApproval, actionRequestApproval, appTarget(found.ID()))
+		return RequestApprovalOutput{}, audit.Deny(ErrNotAllowedRequestApproval, actionRequestApproval, appTarget(appID))
 	}
 	by, err := domain.NewAccountID(in.Actor.AccountID())
 	if err != nil {
 		return RequestApprovalOutput{}, err
 	}
+	key, err := u.keyOf(ctx, found.URL(), in.PublicKey)
+	if err != nil {
+		return RequestApprovalOutput{}, err
+	}
+	id, err := u.deps.AppRepository.NextApprovalRequestID(ctx)
+	if err != nil {
+		return RequestApprovalOutput{}, err
+	}
+	request := domain.ApprovalRequestValues{ID: id, Key: key, URL: found.URL(), Repository: repository}
 	var requested *domain.App
-	err = u.deps.AppRepository.Update(ctx, found.ID(), func(app *domain.App) error {
+	err = u.deps.AppRepository.Update(ctx, appID, func(app *domain.App) error {
 		requested = app
-		return app.RequestApproval(code, repository, by, u.deps.Now())
+		return app.RequestApproval(request, by, u.deps.Now())
 	})
 	if err != nil {
 		return RequestApprovalOutput{}, err
 	}
-	registration, _ := requested.RegistrationOf(code)
-	return RequestApprovalOutput{App: requested, Registration: registration}, nil
+	return RequestApprovalOutput{App: requested}, nil
+}
+
+func (u *RequestApprovalUsecase) keyOf(ctx context.Context, url domain.AppURL, pasted string) (domain.PublicKey, error) {
+	if !url.IsZero() {
+		if pasted != "" {
+			return domain.PublicKey{}, ErrPastedKeyOfAppWithURL
+		}
+		return u.deps.AppKeyPort.FetchFrom(ctx, url)
+	}
+	var v domain.Violations
+	if pasted == "" {
+		v.Add("public_key", &domain.Violation{Kind: domain.KindTooShort, Min: 1})
+		return domain.PublicKey{}, v.Err()
+	}
+	key, err := u.deps.AppKeyPort.Read(ctx, pasted)
+	if errors.Is(err, domain.ErrInvalidPublicKey) {
+		v.Add("public_key", &domain.Violation{Kind: domain.KindInvalidFormat})
+		return domain.PublicKey{}, v.Err()
+	}
+	return key, err
 }

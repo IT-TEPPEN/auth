@@ -314,10 +314,10 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		auditHTTPUsecases: auditHTTPUsecases, auditLog: auditLog,
 		signingKeysHTTPUsecases: signingKeysHTTPUsecases, apisHTTPUsecases: apisHTTPUsecases, issuerURL: issuerURL,
 		groupsHTTPUsecases: groupUsecases.httpUsecases, itemsHTTPUsecases: vaultUsecases.httpUsecases,
-		appsHTTPUsecases:          newAppsUsecases(apps, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase}, urlSchemes(cfg)),
-		grantsHTTPUsecases:        newGrantsUsecases(grants, apis, apps),
-		registrationsHTTPUsecases: newRegistrationsUsecases(apps, assertions),
-		ssoSettingsHTTPUsecases:   newSSOSettingsUsecases(ssoSettings, apps, urlSchemes(cfg)),
+		appsHTTPUsecases:        newAppsUsecases(apps, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase}, urlSchemes(cfg)),
+		grantsHTTPUsecases:      newGrantsUsecases(grants, apis, apps),
+		approvalsHTTPUsecases:   newApprovalsUsecases(apps, assertions, clientinfra.NewHTTPAppKeys(cfg.IsDevelopment())),
+		ssoSettingsHTTPUsecases: newSSOSettingsUsecases(ssoSettings, apps, urlSchemes(cfg)),
 		bearerGuardUsecases: sessionhttp.BearerGuardUsecases{
 			AuthenticateSystemUserUsecase: sessionapp.NewAuthenticateSystemUserUsecase(sessionapp.AuthenticateSystemUserDeps{
 				StandardAccessTokenCodecPort: standardTokens, ResourceAudience: selfAudience,
@@ -356,9 +356,9 @@ type services struct {
 	itemsHTTPUsecases        vaulthttp.ItemsUsecases
 	appsHTTPUsecases         clienthttp.AppsUsecases
 	grantsHTTPUsecases       clienthttp.GrantsUsecases
-	// registrationsHTTPUsecases are the app approval (ADR-026 §8).
-	registrationsHTTPUsecases clienthttp.RegistrationsUsecases
-	oidcHTTPUsecases          sessionhttp.OIDCUsecases
+	// approvalsHTTPUsecases are the app approval (ADR-026 §8).
+	approvalsHTTPUsecases clienthttp.ApprovalsUsecases
+	oidcHTTPUsecases      sessionhttp.OIDCUsecases
 	// authorizationRequestsHTTPUsecases are the consent screen's (ADR-026 §5).
 	authorizationRequestsHTTPUsecases sessionhttp.AuthorizationRequestsUsecases
 	bearerGuardUsecases               sessionhttp.BearerGuardUsecases
@@ -397,9 +397,9 @@ func newRouter(cfg config.Config, s services) http.Handler {
 	clienthttp.NewAPIsHandler(s.apisHTTPUsecases, sessionHandler.RequireSignIn(), s.issuerURL).RegisterV3(v3)
 	clienthttp.NewAppsHandler(s.appsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
 	clienthttp.NewGrantsHandler(s.grantsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
-	registrations := clienthttp.NewRegistrationsHandler(s.registrationsHTTPUsecases, sessionHandler.RequireSignIn(), s.issuerURL.String()+"/app-registrations")
-	registrations.RegisterV3(v3)
-	registrations.RegisterOAuth2(groups.OAuth2)
+	approvals := clienthttp.NewApprovalsHandler(s.approvalsHTTPUsecases, sessionHandler.RequireSignIn())
+	approvals.RegisterV3(v3)
+	approvals.RegisterOAuth2(groups.OAuth2)
 	systemuserhttp.NewHandler(s.systemUserHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
 	// The JWKS and the token endpoint are served whatever OIDC_ENABLED: system users get their tokens
 	// there, and receivers verify them with it. The discovery document advertises the OIDC routes, so it follows the switch.

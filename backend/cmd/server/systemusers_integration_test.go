@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"net/url"
 	"testing"
 )
 
@@ -41,16 +40,7 @@ func approvedApp(t *testing.T, newClient func() *client, owner *client, name str
 func approvedAppWithKey(t *testing.T, newClient func() *client, owner *client, name string, key appKey) string {
 	t.Helper()
 	app := readJSON[appBody](t, owner.ok("POST", "/api/v3/apps", map[string]any{"name": name}, nil)).ID
-	status, _, body := newClient().form("/oauth2/device_authorization", url.Values{
-		"client_id": {app}, "client_assertion": {key.assertion(app)},
-		"client_assertion_type": {"urn:ietf:params:oauth:client-assertion-type:jwt-bearer"},
-	})
-	if status != http.StatusOK {
-		t.Fatalf("register = %d %s", status, body)
-	}
-	userCode := readJSON[deviceAuthorization](t, body).UserCode
-	requestApproval(owner, userCode)
-	signedInAdmin(newClient).ok("POST", "/api/v3/app-registrations/"+userCode+"/approve", nil, nil)
+	signedInAdmin(newClient).ok("POST", requestApproval(owner, app, key)+"/approve", nil, nil)
 	return app
 }
 

@@ -39,10 +39,9 @@ var openRoutes = map[string]bool{
 	"GET /api/auth/validate-code":            true,
 	"POST /api/auth/reset-password":          true,
 	// These check the refresh token or the assertion in the request themselves.
-	"POST /api/auth/refresh":                   true,
-	"POST /oauth2/device_authorization":        true,
-	"POST /oauth2/device_authorization/status": true,
-	"POST /oauth2/token":                       true,
+	"POST /api/auth/refresh":  true,
+	"POST /oauth2/key-status": true,
+	"POST /oauth2/token":      true,
 	// An app sends the browser here; the user signs in on the way if needed.
 	"GET /oauth2/authorize":          true,
 	"GET /oauth2/authorize/callback": true,

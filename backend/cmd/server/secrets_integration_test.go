@@ -12,7 +12,6 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"regexp"
 	"strings"
@@ -238,32 +237,20 @@ func TestSecretsStayOutOfLogs(t *testing.T) {
 	anon.do("POST", "/api/tokens/refresh", map[string]any{"usecase": "app1"}, map[string]string{"Authorization": "Bearer " + app.RefreshToken + "x"})
 	anon.ok("POST", "/api/tokens/refresh", map[string]any{"usecase": "app1"}, map[string]string{"Authorization": "Bearer " + app.RefreshToken})
 
-	// An app asks for the approval, signed by its key, and polls with the device_code (ADR-026 §8).
+	// An app is approved, and asks about its key with an assertion it signs (ADR-026 §8).
 	var made struct {
 		ID string `json:"id"`
 	}
 	_ = json.Unmarshal(admin.ok("POST", "/api/v3/apps", map[string]any{"name": "経費"}, nil), &made)
 	appKey := newAppKey(t)
-	asked := url.Values{
-		"client_id": {made.ID}, "client_assertion": {appKey.assertion(made.ID)},
-		"client_assertion_type": {"urn:ietf:params:oauth:client-assertion-type:jwt-bearer"},
-	}
+	admin.ok("POST", requestApproval(admin, made.ID, appKey)+"/approve", nil, nil)
+	asked := appKey.statusForm(made.ID)
 	secrets.add(asked.Get("client_assertion"))
-	_, _, body := anon.form("/oauth2/device_authorization", asked)
-	var device deviceAuthorization
-	_ = json.Unmarshal(body, &device)
-	if device.DeviceCode == "" {
-		t.Fatalf("no device_code: %s", body)
-	}
-	secrets.add(device.DeviceCode)
-	requestApproval(admin, device.UserCode)
-	admin.ok("POST", "/api/v3/app-registrations/"+device.UserCode+"/approve", nil, nil)
-	asked.Set("device_code", device.DeviceCode)
-	if status, _, body := anon.form("/oauth2/device_authorization/status", asked); status != http.StatusOK {
+	if status, _, body := anon.form("/oauth2/key-status", asked); status != http.StatusOK {
 		t.Fatalf("status = %d %s", status, body)
 	}
-	asked.Set("device_code", device.DeviceCode+"x")
-	anon.form("/oauth2/device_authorization/status", asked)
+	asked.Set("client_id", "app-unknown1")
+	anon.form("/oauth2/key-status", asked)
 
 	admin.ok("DELETE", "/api/auth/sign-in", nil, nil)
 

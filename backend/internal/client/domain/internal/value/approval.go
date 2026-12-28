@@ -9,68 +9,45 @@ import (
 )
 
 var (
-	ErrInvalidUserCode   = errors.New("確認コードが正しくありません")
-	ErrInvalidDeviceCode = errors.New("device_code が正しくありません")
-	ErrInvalidPublicKey  = errors.New("公開鍵が正しくありません")
+	ErrInvalidApprovalRequestID = errors.New("承認の申し込みの ID が正しくありません")
+	ErrInvalidPublicKey         = errors.New("公開鍵が正しくありません")
 )
 
-// RegistrationLifetime is how long an app's registration waits for an owner to request the approval,
-// and ApprovalRequestLifetime how long that request waits for an administrator (ADR-026 §8).
-// RegistrationInterval is how often the app may ask for the answer (RFC 8628 §3.5).
+// ApprovalRequestLifetime is how long a request for the approval waits for an administrator (ADR-026 §8).
+const ApprovalRequestLifetime = 7 * 24 * time.Hour
+
+// AppKeyPath is where an app publishes the key it wants to be approved with, under its URL, as a JWK
+// Set with that key alone (RFC 7517 §5).
+const AppKeyPath = "/auth-setup/jwks.json"
+
+// ApprovalRequestIDPrefix and ApprovalRequestIDRandomLength give IDs of "apr-" and 8 letters or digits.
 const (
-	RegistrationLifetime    = 10 * time.Minute
-	ApprovalRequestLifetime = 7 * 24 * time.Hour
-	RegistrationInterval    = 5 * time.Second
+	ApprovalRequestIDPrefix       = "apr-"
+	ApprovalRequestIDRandomLength = 8
+	approvalRequestIDMaxLength    = 64
 )
 
-// UserCodeLetters are the letters of a user code: consonants only, so that a code spells no word
-// and reads aloud without mistakes (RFC 8628 §6.1).
-const UserCodeLetters = "BCDFGHJKLMNPQRSTVWXZ"
+// ApprovalRequestID names one request, so that an administrator decides on the one they read, not
+// on one that took its place.
+type ApprovalRequestID struct{ value string }
 
-const userCodeLength = 8
-
-// UserCode is the code by which people open an app's registration (ADR-026 §8), as "BCDF-GHJK".
-type UserCode struct{ value string }
-
-// NewUserCode accepts the code as people type it: in either case, with or without the hyphen and spaces.
-func NewUserCode(s string) (UserCode, error) {
-	letters := strings.ToUpper(strings.NewReplacer("-", "", " ", "").Replace(s))
-	if len(letters) != userCodeLength {
-		return UserCode{}, ErrInvalidUserCode
+func NewApprovalRequestID(s string) (ApprovalRequestID, error) {
+	rest, ok := strings.CutPrefix(s, ApprovalRequestIDPrefix)
+	if !ok || rest == "" || len(s) > approvalRequestIDMaxLength || !alphanumeric(rest) {
+		return ApprovalRequestID{}, ErrInvalidApprovalRequestID
 	}
-	for _, r := range letters {
-		if !strings.ContainsRune(UserCodeLetters, r) {
-			return UserCode{}, ErrInvalidUserCode
-		}
-	}
-	return UserCode{value: letters[:4] + "-" + letters[4:]}, nil
+	return ApprovalRequestID{value: s}, nil
 }
 
 // Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
-func RestoreUserCode(s string) UserCode { return UserCode{value: s} }
+func RestoreApprovalRequestID(s string) ApprovalRequestID { return ApprovalRequestID{value: s} }
 
-func (c UserCode) String() string { return c.value }
+func (id ApprovalRequestID) String() string { return id.value }
 
-func (c UserCode) IsZero() bool { return c.value == "" }
-
-// DeviceCodeHash is what is stored of the device_code an app asks for the answer with; the code
-// itself goes only to the app.
-type DeviceCodeHash struct{ value string }
-
-func NewDeviceCodeHash(s string) (DeviceCodeHash, error) {
-	if s == "" {
-		return DeviceCodeHash{}, ErrInvalidDeviceCode
-	}
-	return DeviceCodeHash{value: s}, nil
-}
-
-// Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
-func RestoreDeviceCodeHash(s string) DeviceCodeHash { return DeviceCodeHash{value: s} }
-
-func (h DeviceCodeHash) String() string { return h.value }
+func (id ApprovalRequestID) IsZero() bool { return id.value == "" }
 
 // PublicKey is an app's key: a JWK with its public members only (RFC 7517), and its thumbprint
-// (RFC 7638), which people compare. The infra reads it from a signed request and checks it.
+// (RFC 7638), which people compare. The infra reads and checks it.
 type PublicKey struct{ jwk, thumbprint string }
 
 func NewPublicKey(jwk, thumbprint string) (PublicKey, error) {
@@ -123,27 +100,24 @@ func ValidateApprovalRequest(repositoryURL string) (RepositoryURL, error) {
 	return out, v.Err()
 }
 
-// RegistrationStatus is where an app's registration stands.
-type RegistrationStatus struct{ value string }
+// ApprovalRequestValues are what an owner requests the approval with (ADR-026 §8). URL is where the
+// key was taken from, zero if the owner pasted it.
+type ApprovalRequestValues struct {
+	ID         ApprovalRequestID
+	Key        PublicKey
+	URL        AppURL
+	Repository RepositoryURL
+}
+
+// KeyStatus is what the auth app answers an app that asks about its key.
+type KeyStatus struct{ value string }
 
 var (
-	// RegistrationStarted: the app sent its key; no owner has requested the approval with it.
-	RegistrationStarted   = RegistrationStatus{"started"}
-	RegistrationRequested = RegistrationStatus{"requested"}
-	RegistrationApproved  = RegistrationStatus{"approved"}
-	RegistrationRejected  = RegistrationStatus{"rejected"}
+	KeyApproved  = KeyStatus{"approved"}
+	KeyRequested = KeyStatus{"requested"}
+	KeyRejected  = KeyStatus{"rejected"}
+	KeyExpired   = KeyStatus{"expired"} // no administrator decided in time
+	KeyUnknown   = KeyStatus{"unknown"}
 )
 
-// Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
-func RestoreRegistrationStatus(s string) RegistrationStatus { return RegistrationStatus{value: s} }
-
-func (s RegistrationStatus) String() string { return s.value }
-
-// RegistrationRequest is what an app starts a registration with: the codes made for it, the key the
-// request was signed with, and where it came from.
-type RegistrationRequest struct {
-	UserCode   UserCode
-	DeviceCode DeviceCodeHash
-	Key        PublicKey
-	From       string // the IP address the request came from, for people to see
-}
+func (s KeyStatus) String() string { return s.value }
