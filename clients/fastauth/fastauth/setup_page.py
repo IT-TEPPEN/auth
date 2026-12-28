@@ -1,16 +1,16 @@
 import logging
 from dataclasses import dataclass
 from html import escape
-from typing import Optional
 
 from fastapi import APIRouter
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from .app_key import AppKey
-from .app_keys import AppKeyRepository, AppKeys
+from .app_keys import AppKeyRepository
+from .approval import Approval, get_approval
 from .env import AUTH_APP_ID, AUTH_ISSUER_URL
 from .exceptions import AuthenticationServerException, RefusedByAuthAppException
-from .key_status import KeyStatus, get_key_status
+from .key_status import KeyStatus
 from .key_store import KeyStore
 
 _logger = logging.getLogger("fastauth")
@@ -43,17 +43,11 @@ def auth_setup_router(key_store: KeyStore) -> APIRouter:
     repository = AppKeyRepository(app_id, key_store)
     router = APIRouter(include_in_schema=False)
 
-    def status_of(key: Optional[AppKey]) -> KeyStatus:
-        return KeyStatus.UNKNOWN if key is None else get_key_status(key, app_id, issuer_url)
-
     @router.get("/auth-setup/jwks.json")
     def publish_next_key() -> Response:
         repository.make_next()
-        key = repository.find().next  # as stored, whichever process made it
-        if key is None:
-            raise Exception("アプリの鍵を保存できません。KeyStore の write で書いたものを、read で読めるか確かめてください。")
         return JSONResponse(
-            {"keys": [key.public_jwk()]},
+            {"keys": [repository.next().public_jwk()]},
             headers={"Cache-Control": "no-store"},
             media_type="application/jwk-set+json",
         )
@@ -61,12 +55,11 @@ def auth_setup_router(key_store: KeyStore) -> APIRouter:
     @router.get("/auth-setup")
     def show() -> Response:
         try:
-            keys = repository.find()
-            next_status = status_of(keys.next)
-            if keys.next is not None and next_status == KeyStatus.APPROVED:
-                repository.approve_next(keys.next)
-                keys, next_status = AppKeys(approved=keys.next), KeyStatus.UNKNOWN
-            section = _section(app_id, issuer_url, keys, status_of(keys.approved), next_status)
+            approval = get_approval(repository.find(), app_id, issuer_url)
+            newly_approved = approval.newly_approved()
+            if newly_approved is not None:
+                repository.approve_next(newly_approved)
+            section = _section(app_id, issuer_url, approval)
         except (AuthenticationServerException, RefusedByAuthAppException) as e:
             section = _Section("gray", "確かめられません", _note(_explain(e)), reloads=True)
         return HTMLResponse(
@@ -87,15 +80,14 @@ def _explain(e: Exception) -> str:
     return "認証アプリにつながりませんでした。JWKS_ENDPOINT のホストに、このアプリのサーバーからつながるか確かめてください。"
 
 
-def _section(
-    app_id: str, issuer_url: str, keys: AppKeys, approved_status: KeyStatus, next_status: KeyStatus
-) -> _Section:
+def _section(app_id: str, issuer_url: str, approval: Approval) -> _Section:
+    keys, next_status, approved = approval.keys, approval.next_status, approval.approved()
     notes = _note(_ENDED[next_status]) if next_status in _ENDED else ""
     open_app = f'<p><a class="button" href="{escape(f"{issuer_url}/apps/{app_id}")}" target="_blank" rel="noreferrer">認証アプリの画面を開く</a></p>'
-    if keys.approved is not None and approved_status == KeyStatus.APPROVED:
+    if approved is not None:
         body = f"""{notes}
 <p>管理者がこのアプリを承認しました。することはありません。</p>
-{_key("鍵の指紋", keys.approved)}"""
+{_key("鍵の指紋", approved)}"""
         if keys.next is not None and next_status == KeyStatus.REQUESTED:
             body += f"""
 <p>新しい鍵への入れ替えを、管理者が決めるのを待っています。承認されるまで、いまの鍵を使います。</p>

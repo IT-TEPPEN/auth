@@ -1,4 +1,7 @@
+import os
 import socket
+import subprocess
+import sys
 import threading
 import time
 
@@ -141,3 +144,35 @@ def test_the_app_is_approved_with_the_key_it_publishes(fastauth, tmp_path, base_
     third = request_and_approve()
 
     assert len({first, second, third}) == 3
+
+
+def test_a_batch_is_approved_with_the_key_its_owner_pastes(fastauth, tmp_path, base_url, admin):
+    res = admin.session.post(f"{base_url}/v3/apps", json={"name": "batch"})
+    assert res.status_code == 201, res.text
+    app_id = res.json()["id"]
+    (tmp_path / "batch.py").write_text("from fastauth import file_key_store\nkey_store = file_key_store('app-key.json')\n")
+    env = {**os.environ, "AUTH_APP_ID": app_id, "PYTHONPATH": str(tmp_path)}
+    del env["HOST_RESOURCE_APP"]
+
+    def run(command):
+        return subprocess.run(
+            [sys.executable, "-m", "fastauth", command, "batch:key_store"],
+            cwd=tmp_path, env=env, capture_output=True, text=True, timeout=30,
+        )
+
+    assert run("status").returncode == 1
+    printed = run("public-key")
+    assert printed.returncode == 0, printed.stderr
+    requests_url = f"{base_url}/v3/apps/{app_id}/approval-requests"
+    res = admin.session.post(
+        requests_url, json={"repository_url": "https://git.example.com/batch", "public_key": printed.stdout}
+    )
+    assert res.status_code == 200, res.text
+    assert "承認待ち" in run("status").stdout
+    res = admin.session.post(f"{requests_url}/{res.json()['approval_request']['id']}/approve")
+    assert res.status_code == 200, res.text
+
+    status = run("status")
+
+    assert status.returncode == 0, status.stderr
+    assert res.json()["approval"]["key_thumbprint"] in status.stdout

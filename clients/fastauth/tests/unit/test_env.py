@@ -2,6 +2,7 @@ import importlib
 
 import pytest
 
+import fastauth.decode
 import fastauth.env
 
 
@@ -39,10 +40,24 @@ def test_auth_app_is_taken_from_jwks_endpoint(reload_env):
     assert env.AUTH_APP_HOST == "auth.example.com:8443"
 
 
-@pytest.mark.parametrize("missing", ["JWKS_ENDPOINT", "HOST_RESOURCE_APP"])
-def test_missing_setting_fails_on_import(reload_env, missing):
-    with pytest.raises(Exception, match=missing):
-        reload_env(**{missing: None})
+def test_missing_jwks_endpoint_fails_on_import(reload_env):
+    with pytest.raises(Exception, match="JWKS_ENDPOINT"):
+        reload_env(JWKS_ENDPOINT=None)
+
+
+def test_an_app_that_only_verifies_tokens_needs_its_host(reload_env):
+    with pytest.raises(Exception, match="HOST_RESOURCE_APP"):
+        reload_env(HOST_RESOURCE_APP=None, AUTH_ISSUER_URL=None, AUTH_APP_ID=None)
+
+
+def test_a_registered_app_without_a_host_accepts_no_token(reload_env, monkeypatch):
+    env = reload_env(HOST_RESOURCE_APP=None)
+    assert env.JWT_AUDIENCE == []
+
+    monkeypatch.setattr(fastauth.decode, "JWT_AUDIENCE", env.JWT_AUDIENCE)
+    for decode in (fastauth.decode.decode_access_token_using_jwks, fastauth.decode.decode_access_token_using_jwks_v2):
+        with pytest.raises(Exception, match="HOST_RESOURCE_APP"):
+            decode("token")
 
 
 def test_the_app_registration_is_optional(reload_env):

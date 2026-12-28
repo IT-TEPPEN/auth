@@ -7,6 +7,8 @@ from .exceptions import NoTokenException
 def decode_access_token_using_jwks(token: str):
     if token is None:
         raise NoTokenException()
+    if not JWT_AUDIENCE:
+        raise Exception("トークンを確かめるには、環境変数 HOST_RESOURCE_APP が必要です。")
 
     jwks_client = jwt.PyJWKClient(JWKS_ENDPOINT)
     signing_key = jwks_client.get_signing_key_from_jwt(token)
@@ -20,6 +22,8 @@ def decode_access_token_using_jwks(token: str):
 def decode_access_token_using_jwks_v2(token: str) -> PayloadV2:
     if token is None:
         raise NoTokenException()
+    if not JWT_AUDIENCE:
+        raise Exception("トークンを確かめるには、環境変数 HOST_RESOURCE_APP が必要です。")
 
     jwks_client = jwt.PyJWKClient(JWKS_ENDPOINT)
     signing_key = jwks_client.get_signing_key_from_jwt(token)
