@@ -32,6 +32,8 @@ var errorCodes = []httpx.ErrorCode{
 	{Err: app.ErrNotAllowedUnshareItem, Status: http.StatusForbidden, Code: "USE014", Message: "この共有を外す権限がありません。持ち主のグループか、共有されたグループの管理者だけが外せます。"},
 	{Err: app.ErrNotAllowedTakeOut, Status: http.StatusForbidden, Code: "USE015", Message: "この秘密を取り出す権限がありません。持ち主のグループと、共有されたグループのシステムユーザーだけが取り出せます。"},
 	{Err: app.ErrNotAllowedTakeOutSuspended, Status: http.StatusForbidden, Code: "USE016", Message: "停止中の秘密の項目は取り出せません。持ち主のグループの管理者に再開を頼んでください。"},
+	{Err: domain.ErrNoItemMatches, Status: http.StatusNotFound, Code: "USE017", Message: "条件に合う秘密の項目がありません。種類と属性を確かめてください。使えるのは、自分のグループの項目と、共有された項目だけです。"},
+	{Err: domain.ErrItemsMatchMany, Status: http.StatusConflict, Code: "USE018", Message: "条件に合う秘密の項目が 2 つ以上あります。属性を足して、1 つに絞ってください。"},
 }
 
 // Write responds 400 for input errors and 500 for unmapped errors.

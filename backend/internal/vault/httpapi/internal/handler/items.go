@@ -29,7 +29,8 @@ type ItemsUsecases struct {
 	ShareItemUsecase   *app.ShareItemUsecase
 	UnshareItemUsecase *app.UnshareItemUsecase
 
-	TakeOutItemUsecase *app.TakeOutItemUsecase
+	TakeOutItemUsecase         *app.TakeOutItemUsecase
+	TakeOutMatchingItemUsecase *app.TakeOutMatchingItemUsecase
 }
 
 // ItemsHandler serves the items under /api/v3/secrets and their kinds (ADR-016 §1). Only a take-out
@@ -59,11 +60,29 @@ func (h *ItemsHandler) RegisterV3(v3 *gin.RouterGroup) {
 	secrets.DELETE("/:id/shares/:group_id", h.unshareItem)
 	v3.GET("/secret-kinds", h.requireSignIn, h.listItemKinds)
 	v3.POST("/secrets/:id/take-out", h.takeOut, h.takeOutItem)
+	v3.POST("/secrets/take-out", h.takeOut, h.takeOutMatchingItem)
 }
 
-// takeOutItem answers no-store: only the caller keeps the secret, for max_age seconds.
 func (h *ItemsHandler) takeOutItem(c *gin.Context) {
 	output, err := h.usecases.TakeOutItemUsecase.Run(c, app.TakeOutItemInput{Actor: httpx.PrincipalOf(c), ItemID: c.Param("id")})
+	h.respondTakenOut(c, output, err)
+}
+
+func (h *ItemsHandler) takeOutMatchingItem(c *gin.Context) {
+	body, ok := httpx.ReadBody(c)
+	if !ok {
+		return
+	}
+	in := app.TakeOutMatchingItemInput{Actor: httpx.PrincipalOf(c), Kind: body.String("kind", true), Attributes: body.StringMap("attributes")}
+	if body.Answered(c) {
+		return
+	}
+	output, err := h.usecases.TakeOutMatchingItemUsecase.Run(c, in)
+	h.respondTakenOut(c, output, err)
+}
+
+// respondTakenOut answers no-store: only the caller keeps the secret, for max_age seconds.
+func (h *ItemsHandler) respondTakenOut(c *gin.Context, output app.TakeOutItemOutput, err error) {
 	if err != nil {
 		errmap.Write(c, err)
 		return

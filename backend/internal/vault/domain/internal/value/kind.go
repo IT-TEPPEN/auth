@@ -261,7 +261,7 @@ func (k ItemKind) ValidateAttributes(attributes Attributes) (Attributes, error) 
 	if k.TakesAnyFields() {
 		return attributes, nil
 	}
-	kept, err := validateFields("attributes", k.AttributeFields(), attributes.Map())
+	kept, err := validateFields("attributes", k.AttributeFields(), attributes.Map(), true)
 	if err != nil {
 		return Attributes{}, err
 	}
@@ -274,17 +274,17 @@ func (k ItemKind) CheckSecrets(secrets SecretFields) error {
 	if k.TakesAnyFields() {
 		return nil
 	}
-	_, err := validateFields("secrets", k.SecretFields(), secrets.Reveal())
+	_, err := validateFields("secrets", k.SecretFields(), secrets.Reveal(), true)
 	return err
 }
 
-func validateFields(list string, fields []KindField, given map[string]string) (map[string]string, error) {
+func validateFields(list string, fields []KindField, given map[string]string, requireAll bool) (map[string]string, error) {
 	var v validation.Violations
 	kept := map[string]string{}
 	for _, field := range fields {
 		value := given[field.name]
 		if value == "" {
-			if field.Required() {
+			if requireAll && field.Required() {
 				v.Add(list+"."+field.name, &validation.Violation{Kind: validation.KindTooShort, Min: 1})
 			}
 			continue
