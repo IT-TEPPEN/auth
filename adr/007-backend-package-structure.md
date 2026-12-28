@@ -47,8 +47,11 @@ backend/
 
 ### 1.1 層の中（入り口と internal）
 
-どの層（`domain`・`app`・`infra`・`httpapi`）も同じ形にする。層の中は、役割ごとに `<層>/internal/` の下のパッケージに分け、
+`domain`・`infra`・`httpapi` は同じ形にする。層の中は、役割ごとに `<層>/internal/` の下のパッケージに分け、
 外に公開するものだけを層の直下（入り口）から公開する。
+
+`app` だけは分けず、ユースケースとポートを層の直下に置く。どちらも、ほぼすべてが外（`httpapi`・`infra`・`cmd/server`）で使うものなので、
+入り口を分けても中身を隠せず、ユースケースを足すたびに同じ名前を書き写すだけになるため。外に見せないものは、小文字で始まる名前にする。
 
 ```
 <ctx>/<層>/
@@ -60,14 +63,13 @@ backend/
 | 層 | internal の下 | 中の依存の向き |
 | --- | --- | --- |
 | `domain` | `value`（値オブジェクト、入力の確かめ方と入力の誤り。ID もここ）、`model`（エンティティ）、`policy`（ドメインサービス）、`notification`（知らせの文面）、`repository`（リポジトリのインターフェース）、必要に応じて足す（例: session の `claims`） | `value` ← `model` ← それ以外 |
-| `app` | `port`（外部サービスのポート）、`usecase`（ユースケースとエラー） | `port` ← `usecase` |
 | `infra` | 外部の仕組みごと（`postgres`・`token`・`password`・`mail` など） | 互いに import しない |
 | `httpapi` | `handler`（エンドポイント）、`errmap`（エラーを API の契約に変換） | `errmap` ← `handler` |
 
 - **Go の `internal` の決まりで強制する。** `<層>/internal/` の下は、その層の外からは import できない（コンパイルエラーになる）。ほかの層は、入り口だけを使う。
 - **入り口は、外で使うものだけを公開する。** 型は型エイリアス（`type Account = model.Account`）、関数は中の関数を呼ぶだけの関数、定数とエラーはそのまま引き出す。その層が外に見せるものの一覧は、入り口のファイルで分かる。
 - **中の依存の向き（archtest で確かめる）**
-  - 表の「土台」（`domain` の `value`・`model`、`app` の `port`、`httpapi` の `errmap`）は、自分より下の土台だけを import してよい。
+  - 表の「土台」（`domain` の `value`・`model`、`httpapi` の `errmap`）は、自分より下の土台だけを import してよい。
   - 土台でないパッケージは、土台だけを import してよい（土台でないものどうしは import しない）。
   - 中のパッケージは、入り口を import しない。
   - 層の中のパッケージは、入り口か `internal/<名前>` のどちらかに置く（それ以外の場所や、さらに深い入れ子は置かない）。
@@ -96,7 +98,7 @@ backend/
 #### app（ユースケース）について
 
 - **1 つのユースケースを 1 つの型にする。** 型を見れば「誰が何をするか」「何を受け取り、何を返すか」「何の道具（ポート・リポジトリ）が要るか」が分かるようにする。道具を 1 つの箱にまとめると、どのユースケースが何を使うかが読めなくなる。
-  - 名前は「何をするか」に `Usecase` を付ける（例：`ListSigningKeysUsecase`）。`app` の入り口には、ポート・エラー・入力と出力の型も並ぶので、ユースケースだと名前で分かるようにする。`usecase` パッケージは `internal` なので、外からは `app.ListSigningKeysUsecase` と読む（`usecase.ListSigningKeysUsecase` と書くのは入り口のファイルだけ）。
+  - 名前は「何をするか」に `Usecase` を付ける（例：`ListSigningKeysUsecase`）。`app` には、ポート・エラー・入力と出力の型も並ぶので、ユースケースだと名前で分かるようにする。
   - 受け取るものは `...Input`、返すものは `...Output`、要る道具は `...Deps` にする。`Deps` は `deps` というフィールドに持つ（監査ログの archtest が `<受け手>.deps.<道具>.<メソッド>` の形で書き込みを見つけるため。今は `d`。下の「名前の付け方」）。
   - メソッドは `Run` 1 つ。返すものがなければ `error` だけ、受け取るものがなければ `ctx` だけにする。
   - 1 つのファイルに 1 つのユースケースを置く。
@@ -124,7 +126,7 @@ backend/
   - リポジトリを `Repository` だけ、または `SignInAttempts` のような名詞だけにしない（コンテキストの外から見て、何のリポジトリか分からないため）。
   - infra の実装の名前に `Port` は付けない。実装しているのが何かは、後ろの契約の名前で分かる。
 - **道具を持つフィールドの名前は、型の名前と同じにする。**
-  - ユースケースの `...Deps`：`SigningKeyRepository domain.SigningKeyRepository`、`AuditLogPort port.AuditLogPort`。同じ型を 2 つ持つときだけ、頭に役割を付ける（例：`AccessTokenCodecPort`・`RefreshTokenCodecPort`）。
+  - ユースケースの `...Deps`：`SigningKeyRepository domain.SigningKeyRepository`、`AuditLogPort AuditLogPort`。同じ型を 2 つ持つときだけ、頭に役割を付ける（例：`AccessTokenCodecPort`・`RefreshTokenCodecPort`）。
   - ユースケースが `...Deps` を持つフィールドは `deps`（`u.deps.SigningKeyRepository.LoadKeyRing(...)` と読む）。
   - httpapi のハンドラーが持つユースケースも、型の名前にする（例：`listSigningKeysUsecase`）。
   - archtest で確かめる（`...Deps` のフィールド名と型の名前、`deps`）。

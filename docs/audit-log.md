@@ -3,7 +3,7 @@
 監査ログ（`audit_events`）に残す操作と、それぞれの中身。決まりは [ADR-012](../adr/012-audit-log-logging-and-masking.md) の 4。
 
 - どの API がどの操作を残すかは、`backend/cmd/server/routes_audit_test.go` の `routeAudit` にある。
-- 操作の名前は、各コンテキストのユースケース（`internal/*/app/internal/usecase/audit.go`）で定義する。この一覧に載っていない操作をコードに足すと、テスト（`TestAuditActionsAreDocumented`）が落ちる。
+- 操作の名前は、各コンテキストのユースケース（`internal/*/app/audit.go`）で定義する。この一覧に載っていない操作をコードに足すと、テスト（`TestAuditActionsAreDocumented`）が落ちる。
 - 管理者は、管理者メニューの「監査ログ」で見られる（期間・誰が・何に対して・操作・結果で絞り込み、CSV で書き出す）。API は `GET /api/v3/audit-events` と `GET /api/v3/audit-events/export`（`docs/api` を参照。旧 `/api/audit-events` はやめる予定）。
 
 ## 共通

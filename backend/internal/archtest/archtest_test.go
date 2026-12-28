@@ -110,12 +110,12 @@ func allowed(from, to where, toPath string) bool {
 // A base may import only lower bases; any other package may import only bases.
 //
 //	domain:  value <- model <- others (policy, notification, repository, claims, ...)
-//	app:     port <- others (usecase)
 //	infra:   none (postgres, token, password, mail, ... never import each other)
 //	httpapi: errmap <- others (handler)
+//
+// app is one package and has no internal/.
 var layerBases = map[string][]string{
 	"domain":  {"value", "model"},
-	"app":     {"port"},
 	"infra":   {},
 	"httpapi": {"errmap"},
 }
@@ -181,8 +181,8 @@ func TestDependencyRules(t *testing.T) {
 			t.Errorf("%s: コンテキストの中は domain・app・infra・httpapi のどれかに置いてください", p.ImportPath)
 			continue
 		}
-		if isContext(from.top) && !(from.depth == 2 || (from.depth == 4 && from.sub != "")) {
-			t.Errorf("%s: 層の中は、入り口（層の直下）か internal/<名前> に置いてください", p.ImportPath)
+		if isContext(from.top) && from.depth != 2 && (from.depth != 4 || from.sub == "" || from.layer == "app") {
+			t.Errorf("%s: 層の中は、入り口（層の直下）か internal/<名前> に置いてください（app は直下だけ）", p.ImportPath)
 			continue
 		}
 		for _, imp := range p.Imports {
@@ -254,17 +254,10 @@ func TestRulesDetectViolations(t *testing.T) {
 	}{
 		{"account/app", "account/domain", true},
 		{"account/app", "account/infra", false},
-		{"account/app/internal/usecase", "account/domain", true},
-		{"account/app/internal/usecase", "account/app/internal/port", true},
-		{"account/app/internal/port", "account/app/internal/usecase", false},
-		{"account/app", "account/app/internal/usecase", true},
-		{"account/app/internal/usecase", "account/app", false},
 		{"account/infra/internal/postgres", "account/infra/internal/password", false},
 		{"account/infra/internal/mail", "account/app", true},
-		{"account/infra/internal/mail", "account/app/internal/port", false},
 		{"account/httpapi/internal/handler", "account/httpapi/internal/errmap", true},
 		{"account/httpapi/internal/errmap", "account/httpapi/internal/handler", false},
-		{"account/httpapi", "account/app/internal/usecase", false},
 		{"account/domain", "account/app", false},
 		{"account/infra", "account/app", true},
 		{"account/httpapi", "account/infra", false},
@@ -273,11 +266,10 @@ func TestRulesDetectViolations(t *testing.T) {
 		{"account/app", "platform/secret", true},
 		{"account/app", "platform/database", false},
 		{"account/app", "platform/derrors", true},
-		{"account/app/internal/usecase", "platform/derrors", true},
-		{"account/app/internal/usecase", "platform/principal", true},
+		{"account/app", "platform/principal", true},
 		{"account/domain", "platform/principal", false},
 		{"account/domain/internal/value", "platform/validation", true},
-		{"account/app/internal/usecase", "platform/validation", true},
+		{"account/app", "platform/validation", true},
 		{"account/domain", "platform/database", false},
 		{"platform/mail", "account/domain", false},
 		{"account/app", "account/domain/internal/model", false},
@@ -673,10 +665,10 @@ func TestExternalRuleDetectsViolations(t *testing.T) {
 		imp  string
 		want bool
 	}{
-		{"account/app/internal/usecase", "github.com/jackc/pgx/v5", false},
+		{"account/app", "github.com/jackc/pgx/v5", false},
 		{"account/domain/internal/value", "github.com/google/uuid", false},
 		{"account/infra/internal/postgres", "github.com/jackc/pgx/v5", true},
-		{"account/app/internal/usecase", "errors", true},
+		{"account/app", "errors", true},
 		{"platform/database", "github.com/jackc/pgx/v5", true},
 	}
 	for _, c := range cases {
@@ -727,7 +719,7 @@ func startsWithWrap(body *ast.BlockStmt) bool {
 func TestFailuresCarryTheirOperation(t *testing.T) {
 	for _, p := range listPackages(t) {
 		w, ok := locate(p.ImportPath)
-		if !ok || !isContext(w.top) || !((w.layer == "infra" && w.sub != "") || (w.layer == "app" && w.sub == "usecase")) {
+		if !ok || !isContext(w.top) || (w.layer != "app" && (w.layer != "infra" || w.sub == "")) {
 			continue
 		}
 		for _, name := range p.GoFiles {
@@ -812,11 +804,11 @@ func firstParamIsContext(fn *ast.FuncType) bool {
 	return ok && pkg.Name == "context" && sel.Sel.Name == "Context"
 }
 
-// TestPortsTakeContext checks the ports (app/internal/port) and repositories (domain/internal/repository).
+// TestPortsTakeContext checks the ports (app) and repositories (domain/internal/repository).
 func TestPortsTakeContext(t *testing.T) {
 	for _, p := range listPackages(t) {
 		w, ok := locate(p.ImportPath)
-		if !ok || !isContext(w.top) || !((w.layer == "app" && w.sub == "port") || (w.layer == "domain" && w.sub == "repository")) {
+		if !ok || !isContext(w.top) || (w.layer != "app" && (w.layer != "domain" || w.sub != "repository")) {
 			continue
 		}
 		for _, name := range p.GoFiles {
@@ -894,7 +886,7 @@ func TestFunctionsUseTheContextTheyAreHanded(t *testing.T) {
 
 func TestOuterContextRuleDetectsViolations(t *testing.T) {
 	fset := token.NewFileSet()
-	f, err := parser.ParseFile(fset, "x.go", `package usecase
+	f, err := parser.ParseFile(fset, "x.go", `package app
 func run(ctx context.Context) {
 	update(ctx, func(ctx context.Context, t *T) error { return read(ctx) })
 	update(ctx, func(_ context.Context, t *T) error { return t.Change() })
