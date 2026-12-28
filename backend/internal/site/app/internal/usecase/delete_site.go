@@ -38,7 +38,7 @@ func (u *DeleteSiteUsecase) Run(ctx context.Context, input DeleteSiteInput) (err
 	if err != nil {
 		return err
 	}
-	return u.deps.SiteRepository.Delete(ctx, id, func(site *domain.Site) error {
+	return u.deps.SiteRepository.Delete(ctx, id, func(_ context.Context, site *domain.Site) error {
 		site.Delete(by)
 		return nil
 	})

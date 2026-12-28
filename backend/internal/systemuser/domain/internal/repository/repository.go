@@ -22,5 +22,5 @@ type SystemUserRepository interface {
 	// Update saves what change did, or nothing if change returns an error (Update returns it). It returns
 	// model.ErrNotFound without calling change if the system user does not exist. Updates of one system
 	// user run one after another.
-	Update(ctx context.Context, id value.ID, change func(*model.SystemUser) error) error
+	Update(ctx context.Context, id value.ID, change func(context.Context, *model.SystemUser) error) error
 }

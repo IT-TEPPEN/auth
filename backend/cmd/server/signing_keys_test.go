@@ -20,7 +20,7 @@ func (k *unreadableKeys) LoadKeyRing(context.Context, sessiondomain.KeyPurpose) 
 }
 
 func (k *unreadableKeys) Update(context.Context, sessiondomain.KeyPurpose, time.Time,
-	func(*sessiondomain.KeyRing, sessiondomain.NewKeyPair) error) error {
+	func(context.Context, *sessiondomain.KeyRing, sessiondomain.NewKeyPair) error) error {
 	return errors.New("unreadable")
 }
 

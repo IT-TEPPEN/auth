@@ -29,7 +29,7 @@ func (u *RefuseAuthorizationUsecase) Run(ctx context.Context, in RefuseAuthoriza
 	if err != nil {
 		return err
 	}
-	return u.deps.AuthorizationRequestRepository.Update(ctx, r.ID(), func(r *domain.AuthorizationRequest) error {
+	return u.deps.AuthorizationRequestRepository.Update(ctx, r.ID(), func(_ context.Context, r *domain.AuthorizationRequest) error {
 		return r.Refuse(u.now())
 	})
 }

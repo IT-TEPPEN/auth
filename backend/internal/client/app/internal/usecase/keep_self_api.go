@@ -30,7 +30,7 @@ func NewKeepSelfAPIUsecase(deps KeepSelfAPIDeps) *KeepSelfAPIUsecase {
 func (u *KeepSelfAPIUsecase) Run(ctx context.Context) (err error) {
 	defer derrors.Wrap(&err, "client.KeepSelfAPIUsecase.Run")
 	now := u.deps.Now()
-	keep := func(api *domain.API) error { return api.KeepSelf(now) }
+	keep := func(_ context.Context, api *domain.API) error { return api.KeepSelf(now) }
 	err = u.deps.APIRepository.Update(ctx, domain.SelfAPIID, keep)
 	if !errors.Is(err, domain.ErrAPINotFound) {
 		return err

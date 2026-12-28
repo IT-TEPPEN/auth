@@ -57,7 +57,7 @@ func (u *ReplaceSecretUsecase) Run(ctx context.Context, in ReplaceSecretInput) (
 		return ReplaceSecretOutput{}, domain.ErrItemNotFound
 	}
 	var changed *domain.Item
-	err = u.deps.ItemRepository.Update(ctx, id, func(item *domain.Item) error {
+	err = u.deps.ItemRepository.Update(ctx, id, func(ctx context.Context, item *domain.Item) error {
 		by, err := mayChange(ctx, u.deps.GroupPort, in.Actor, item, port.Member, ErrNotAllowedReplaceSecret, actionReplaceSecret)
 		if err != nil {
 			return err

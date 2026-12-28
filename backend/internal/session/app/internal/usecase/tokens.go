@@ -174,7 +174,7 @@ func (i tokenIssuer) useSignIn(ctx context.Context, key string, account domain.A
 	if key == "" || err != nil {
 		return ErrSignInEnded
 	}
-	err = i.deps.SignInRepository.UpdateByKey(ctx, hash, func(s *domain.SignIn) error {
+	err = i.deps.SignInRepository.UpdateByKey(ctx, hash, func(_ context.Context, s *domain.SignIn) error {
 		if s.Account() != account {
 			return domain.ErrSignInNotFound
 		}

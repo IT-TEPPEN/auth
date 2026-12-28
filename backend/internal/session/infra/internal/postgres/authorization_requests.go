@@ -47,23 +47,23 @@ func codeOwner(a *domain.AuthorizationRequest) (signIn *string, account *int64) 
 	return &s, &u
 }
 
-func (r *PostgresAuthorizationRequestRepository) Update(ctx context.Context, id domain.AuthorizationRequestID, change func(*domain.AuthorizationRequest) error) (err error) {
+func (r *PostgresAuthorizationRequestRepository) Update(ctx context.Context, id domain.AuthorizationRequestID, change func(context.Context, *domain.AuthorizationRequest) error) (err error) {
 	defer derrors.Wrap(&err, "session.PostgresAuthorizationRequestRepository.Update")
 	return r.update(ctx, byID(id), change)
 }
 
-func (r *PostgresAuthorizationRequestRepository) UpdateByCode(ctx context.Context, code domain.AuthorizationCodeHash, change func(*domain.AuthorizationRequest) error) (err error) {
+func (r *PostgresAuthorizationRequestRepository) UpdateByCode(ctx context.Context, code domain.AuthorizationCodeHash, change func(context.Context, *domain.AuthorizationRequest) error) (err error) {
 	defer derrors.Wrap(&err, "session.PostgresAuthorizationRequestRepository.UpdateByCode")
 	return r.update(ctx, byCode(code), change)
 }
 
-func (r *PostgresAuthorizationRequestRepository) update(ctx context.Context, key rowKey, change func(*domain.AuthorizationRequest) error) error {
+func (r *PostgresAuthorizationRequestRepository) update(ctx context.Context, key rowKey, change func(context.Context, *domain.AuthorizationRequest) error) error {
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
 		a, err := r.find(ctx, key, ` FOR UPDATE`)
 		if err != nil {
 			return err
 		}
-		if err := change(a); err != nil {
+		if err := change(ctx, a); err != nil {
 			return err
 		}
 		signIn, account := codeOwner(a)

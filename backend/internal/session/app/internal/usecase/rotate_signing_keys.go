@@ -49,7 +49,7 @@ func (u *RotateSigningKeysUsecase) Run(ctx context.Context, in RotateSigningKeys
 	}
 	now := u.deps.Now()
 	err = u.deps.SigningKeyRepository.Update(ctx, domain.StandardAccessTokenKeys, now,
-		func(ring *domain.KeyRing, _ domain.NewKeyPair) error { return ring.Rotate(by, now) })
+		func(_ context.Context, ring *domain.KeyRing, _ domain.NewKeyPair) error { return ring.Rotate(by, now) })
 	if err != nil {
 		return RotateSigningKeysOutput{}, err
 	}

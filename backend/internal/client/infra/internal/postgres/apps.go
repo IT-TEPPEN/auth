@@ -95,7 +95,7 @@ func (r *PostgresAppRepository) Create(ctx context.Context, app *domain.App) (er
 	})
 }
 
-func (r *PostgresAppRepository) Update(ctx context.Context, id domain.AppID, change func(*domain.App) error) (err error) {
+func (r *PostgresAppRepository) Update(ctx context.Context, id domain.AppID, change func(context.Context, *domain.App) error) (err error) {
 	defer derrors.Wrap(&err, "client.PostgresAppRepository.Update")
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
 		app, err := firstApp(r.query(ctx, selectApps+` WHERE apps.id = $1 FOR UPDATE OF apps`, id.String()))
@@ -105,7 +105,7 @@ func (r *PostgresAppRepository) Update(ctx context.Context, id domain.AppID, cha
 		if app == nil {
 			return domain.ErrAppNotFound
 		}
-		if err := change(app); err != nil {
+		if err := change(ctx, app); err != nil {
 			return err
 		}
 		if _, err := r.db.Q(ctx).Exec(ctx, `

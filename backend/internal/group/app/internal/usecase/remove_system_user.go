@@ -51,7 +51,7 @@ func (u *RemoveSystemUserUsecase) Run(ctx context.Context, in RemoveSystemUserIn
 	}
 	details := map[string]any{"system_user_id": in.SystemUserID}
 	var changed *domain.Group
-	err = u.deps.GroupRepository.Update(ctx, id, func(group *domain.Group) error {
+	err = u.deps.GroupRepository.Update(ctx, id, func(ctx context.Context, group *domain.Group) error {
 		if !canManage(in.Actor, group) {
 			managers, _, err := u.deps.SystemUserPort.ManagersOf(ctx, in.SystemUserID)
 			if err != nil {

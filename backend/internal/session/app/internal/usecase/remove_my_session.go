@@ -35,7 +35,7 @@ func (u *RemoveMySessionUsecase) Run(ctx context.Context, input RemoveMySessionI
 	if err != nil {
 		return nil
 	}
-	return u.deps.RefreshSessionRepository.DeleteByKey(ctx, id, key, func(session *domain.RefreshSession) error {
+	return u.deps.RefreshSessionRepository.DeleteByKey(ctx, id, key, func(_ context.Context, session *domain.RefreshSession) error {
 		session.Remove(id)
 		return nil
 	})

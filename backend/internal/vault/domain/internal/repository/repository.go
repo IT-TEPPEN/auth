@@ -23,12 +23,12 @@ type ItemRepository interface {
 	// ListOwnedOrSharedWith returns the items the groups own or are shared with (expired shares too), oldest
 	// first. It never opens the secrets.
 	ListOwnedOrSharedWith(ctx context.Context, groups []value.GroupID) ([]*model.Item, error)
-	// Update reads the item, applies change and stores the result with the audit records of its
+	// Update reads the item, applies change (before the transaction, unlike others) and stores the result with the audit records of its
 	// events: a new version of the secret is sealed, and only the version before it is kept; a
 	// deleted item goes with every version and its shares. It returns model.ErrItemNotFound, or
 	// model.ErrItemChanged if another request changed the item meanwhile. Nothing is stored if change
 	// fails or makes no event.
-	Update(ctx context.Context, id value.ItemID, change func(*model.Item) error) error
+	Update(ctx context.Context, id value.ItemID, change func(context.Context, *model.Item) error) error
 	// Find returns nil if the item does not exist. It never opens the secret.
 	Find(ctx context.Context, id value.ItemID) (*model.Item, error)
 	// OpenSecret opens a version of the item's secret, asking the master key each time (ADR-016 §3).

@@ -90,7 +90,7 @@ func (r *PostgresGroupRepository) Create(ctx context.Context, group *domain.Grou
 	})
 }
 
-func (r *PostgresGroupRepository) Update(ctx context.Context, id domain.GroupID, change func(*domain.Group) error) (err error) {
+func (r *PostgresGroupRepository) Update(ctx context.Context, id domain.GroupID, change func(context.Context, *domain.Group) error) (err error) {
 	defer derrors.Wrap(&err, "group.PostgresGroupRepository.Update")
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
 		group, err := first(r.query(ctx, selectGroups+` WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, id.String()))
@@ -100,7 +100,7 @@ func (r *PostgresGroupRepository) Update(ctx context.Context, id domain.GroupID,
 		if group == nil {
 			return domain.ErrGroupNotFound
 		}
-		if err := change(group); err != nil {
+		if err := change(ctx, group); err != nil {
 			return err
 		}
 		if len(group.Events()) == 0 {

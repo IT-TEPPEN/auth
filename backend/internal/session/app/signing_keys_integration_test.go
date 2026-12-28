@@ -97,7 +97,7 @@ func (f *signingKeysFixture) revokeOnly(t *testing.T, id domain.KeyID) {
 		t.Fatal(err)
 	}
 	err = f.repository().Update(context.Background(), domain.StandardAccessTokenKeys, f.now,
-		func(ring *domain.KeyRing, _ domain.NewKeyPair) error {
+		func(_ context.Context, ring *domain.KeyRing, _ domain.NewKeyPair) error {
 			_, err := ring.Revoke(by, id, f.now)
 			return err
 		})
@@ -248,7 +248,7 @@ func TestPrivateKeyWithoutItsKeyIsRefused(t *testing.T) {
 	ctx := context.Background()
 	f := newSigningKeys(t)
 	err := f.repository().Update(ctx, domain.StandardAccessTokenKeys, f.now,
-		func(_ *domain.KeyRing, newKeyPair domain.NewKeyPair) error {
+		func(_ context.Context, _ *domain.KeyRing, newKeyPair domain.NewKeyPair) error {
 			_, _, err := newKeyPair()
 			return err
 		})

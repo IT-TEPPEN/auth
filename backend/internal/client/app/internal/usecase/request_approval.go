@@ -76,7 +76,7 @@ func (u *RequestApprovalUsecase) Run(ctx context.Context, in RequestApprovalInpu
 	}
 	request := domain.ApprovalRequestValues{ID: id, Key: key, URL: found.URL(), Repository: repository}
 	var requested *domain.App
-	err = u.deps.AppRepository.Update(ctx, appID, func(app *domain.App) error {
+	err = u.deps.AppRepository.Update(ctx, appID, func(_ context.Context, app *domain.App) error {
 		requested = app
 		return app.RequestApproval(request, by, u.deps.Now())
 	})

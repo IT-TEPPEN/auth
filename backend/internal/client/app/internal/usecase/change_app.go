@@ -59,7 +59,7 @@ func (u *ChangeAppUsecase) Run(ctx context.Context, in ChangeAppInput) (_ Change
 		return ChangeAppOutput{}, err
 	}
 	var changed *domain.App
-	err = u.deps.AppRepository.Update(ctx, id, func(app *domain.App) error {
+	err = u.deps.AppRepository.Update(ctx, id, func(_ context.Context, app *domain.App) error {
 		if !isOwnerOrAdmin(in.Actor, app) {
 			return audit.Deny(ErrNotAllowedChangeApp, actionUpdateApp, appTarget(id))
 		}

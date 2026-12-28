@@ -755,6 +755,8 @@ func (r *R) private() error { return nil }`, parser.SkipObjectResolution)
 
 // methodsWithoutContext returns interface methods that return an error but do not take
 // context.Context first. Ports may be implemented by remote services, so they must accept cancellation.
+// A function they are given is held to the same: a repository runs change in its transaction, which
+// only the ctx it hands over carries.
 func methodsWithoutContext(file *ast.File) []string {
 	var names []string
 	ast.Inspect(file, func(n ast.Node) bool {
@@ -768,20 +770,30 @@ func methodsWithoutContext(file *ast.File) []string {
 		}
 		for _, m := range it.Methods.List {
 			fn, ok := m.Type.(*ast.FuncType)
-			if !ok || len(m.Names) == 0 || fn.Results == nil {
+			if !ok || len(m.Names) == 0 {
 				continue
 			}
-			last := fn.Results.List[len(fn.Results.List)-1]
-			if id, ok := last.Type.(*ast.Ident); !ok || id.Name != "error" {
-				continue
+			name := ts.Name.Name + "." + m.Names[0].Name
+			if returnsError(fn) && !firstParamIsContext(fn) {
+				names = append(names, name)
 			}
-			if !firstParamIsContext(fn) {
-				names = append(names, ts.Name.Name+"."+m.Names[0].Name)
+			for _, param := range fn.Params.List {
+				if given, ok := param.Type.(*ast.FuncType); ok && returnsError(given) && !firstParamIsContext(given) {
+					names = append(names, name+" の引数の関数")
+				}
 			}
 		}
 		return false
 	})
 	return names
+}
+
+func returnsError(fn *ast.FuncType) bool {
+	if fn.Results == nil {
+		return false
+	}
+	id, ok := fn.Results.List[len(fn.Results.List)-1].Type.(*ast.Ident)
+	return ok && id.Name == "error"
 }
 
 func firstParamIsContext(fn *ast.FuncType) bool {
@@ -822,12 +834,75 @@ type P interface {
 	WithCtx(ctx context.Context, s string) error
 	Missing(s string) (int, error)
 	NoError() time.Duration
+	Update(ctx context.Context, change func(context.Context, *T) error) error
+	Outside(ctx context.Context, change func(*T) error) error
 }`, parser.SkipObjectResolution)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := methodsWithoutContext(f); !slices.Equal(got, []string{"P.Missing"}) {
+	if got := methodsWithoutContext(f); !slices.Equal(got, []string{"P.Missing", "P.Outside の引数の関数"}) {
 		t.Errorf("methodsWithoutContext = %v", got)
+	}
+}
+
+// outerContextUses returns the lines where a function literal that is handed a ctx uses the one around
+// it instead. In a repository's change, that one is outside the transaction: what it reads takes a
+// second connection while the first holds a lock, and enough of them at once use up the pool.
+func outerContextUses(fset *token.FileSet, file *ast.File) []int {
+	var lines []int
+	ast.Inspect(file, func(n ast.Node) bool {
+		lit, ok := n.(*ast.FuncLit)
+		if !ok || !firstParamIsContext(lit.Type) {
+			return true
+		}
+		if names := lit.Type.Params.List[0].Names; len(names) == 1 && names[0].Name == "ctx" {
+			return true
+		}
+		ast.Inspect(lit.Body, func(n ast.Node) bool {
+			if inner, ok := n.(*ast.FuncLit); ok && firstParamIsContext(inner.Type) {
+				return false // looked at by itself
+			}
+			if id, ok := n.(*ast.Ident); ok && id.Name == "ctx" {
+				lines = append(lines, fset.Position(id.Pos()).Line)
+			}
+			return true
+		})
+		return true
+	})
+	return lines
+}
+
+func TestFunctionsUseTheContextTheyAreHanded(t *testing.T) {
+	for _, p := range listPackages(t) {
+		for _, name := range p.GoFiles {
+			path := filepath.Join(p.Dir, name)
+			fset := token.NewFileSet()
+			f, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, line := range outerContextUses(fset, f) {
+				t.Errorf("%s:%d は、渡された ctx ではなく外側の ctx を使っています（トランザクションの外で動きます。ADR-023）", path, line)
+			}
+		}
+	}
+}
+
+func TestOuterContextRuleDetectsViolations(t *testing.T) {
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "x.go", `package usecase
+func run(ctx context.Context) {
+	update(ctx, func(ctx context.Context, t *T) error { return read(ctx) })
+	update(ctx, func(_ context.Context, t *T) error { return t.Change() })
+	update(ctx, func(_ context.Context, t *T) error { return read(ctx) })
+	update(ctx, func(tx context.Context, t *T) error { return read(ctx) })
+	each(func(t *T) error { return read(ctx) })
+}`, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := outerContextUses(fset, f); !slices.Equal(got, []int{5, 6}) {
+		t.Errorf("outerContextUses = %v", got)
 	}
 }
 

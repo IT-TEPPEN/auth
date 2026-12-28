@@ -49,7 +49,7 @@ func (u *SetItemActiveUsecase) Run(ctx context.Context, in SetItemActiveInput) (
 		return SetItemActiveOutput{}, domain.ErrItemNotFound
 	}
 	var changed *domain.Item
-	err = u.deps.ItemRepository.Update(ctx, id, func(item *domain.Item) error {
+	err = u.deps.ItemRepository.Update(ctx, id, func(ctx context.Context, item *domain.Item) error {
 		by, err := mayChange(ctx, u.deps.GroupPort, in.Actor, item, port.Manager, ErrNotAllowedChangeItem, action)
 		if err != nil {
 			return err

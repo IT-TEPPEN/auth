@@ -45,5 +45,5 @@ func (u *WithdrawApprovalUsecase) Run(ctx context.Context, in WithdrawApprovalIn
 	if err != nil {
 		return err
 	}
-	return u.deps.AppRepository.Update(ctx, id, func(app *domain.App) error { return app.WithdrawApproval(by, u.deps.Now()) })
+	return u.deps.AppRepository.Update(ctx, id, func(_ context.Context, app *domain.App) error { return app.WithdrawApproval(by, u.deps.Now()) })
 }
