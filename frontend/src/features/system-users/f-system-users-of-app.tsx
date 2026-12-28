@@ -16,7 +16,7 @@ const displayDate = (at: string) => new Date(at).toLocaleDateString();
 export default function F_SystemUsers_OfApp(props: { app: TApp; abilities: TAppAbilities }) {
   const { app, abilities } = props;
   const { data: systemUsers } = useSWRSystemUsersOfApp(app.id);
-  const accountLabel = useAccountLabel();
+  const accountLabel = useAccountLabel((systemUsers ?? []).flatMap((s) => s.managers));
   const [creating, setCreating] = useState(false);
   const owner = abilities.me !== null && app.owners.includes(abilities.me);
   const base = `/apps/${encodeURIComponent(app.id)}/system-users`;

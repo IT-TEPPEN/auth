@@ -129,7 +129,7 @@ function Managers(props: {
   sending: boolean;
 }) {
   const { systemUser: s, run, sending } = props;
-  const accountLabel = useAccountLabel();
+  const accountLabel = useAccountLabel(s.managers);
   const users = useSWRUsers();
   const [selected, setSelected] = useState("");
   const candidates = (users.data ?? []).filter((u) => !s.managers.includes(u.id));
