@@ -127,7 +127,7 @@ SSO の設定・システムユーザー・API を誰が登録・承認するか
 - **リフレッシュトークン**：すべてのクライアントで、使うたびに入れ替える（rotation）。サインインにぶら下げ、止まるきっかけと `offline_access` の扱いは ADR-027 で決めた。
 - **鍵**：標準形式の鍵と JWKS（`/.well-known/jwks.json`）を使う。旧形式の鍵（`/api/tokens/jwks`）とは分ける（ADR-020 の 1、ADR-021）。
 - **認証の方法**：パスワードだけ（多要素認証は入れる予定がない）。ID トークンの `amr` は `["pwd"]`、`acr` は出さない。あとで多要素認証などを足すときに、ここで表す。
-- **ログアウト**：RP-Initiated Logout（`end_session_endpoint`）。戻り先は `post_logout_redirect_uris` に登録したものだけ。
+- **ログアウト**：RP-Initiated Logout（`end_session_endpoint`）。戻り先は `post_logout_redirect_uris` に登録したものだけ。`id_token_hint` は必須（ADR-027 の 5）。
 
 ### 2.1 ユーザーの代わりにほかのアプリの API を呼ぶ（③）
 

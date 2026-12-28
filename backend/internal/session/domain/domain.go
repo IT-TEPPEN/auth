@@ -220,6 +220,7 @@ type (
 	StandardAccessToken       = value.StandardAccessToken
 	StandardAccessTokenClaims = value.StandardAccessTokenClaims
 	IDToken                   = value.IDToken
+	IDTokenHint               = value.IDTokenHint
 	AuthorizationGrant        = value.AuthorizationGrant
 	RefreshTokenID            = value.RefreshTokenID
 	RefreshTokenHash          = value.RefreshTokenHash
@@ -276,6 +277,10 @@ func NewScopeSet(scopes ...Scope) (ScopeSet, error) { return value.NewScopeSet(s
 func ParseScopeSet(claim string) (ScopeSet, error) { return value.ParseScopeSet(claim) }
 
 var OpenID = value.OpenID
+
+func NewIDTokenHint(person AccountID, client ClientID) (IDTokenHint, error) {
+	return value.NewIDTokenHint(person, client)
+}
 
 func UserSubject(id AccountID) (TokenSubject, error) { return value.UserSubject(id) }
 

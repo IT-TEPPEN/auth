@@ -285,4 +285,7 @@ func TestAuthorizeStaysOffWithoutOIDC(t *testing.T) {
 	if status, _ := newClient().do("GET", "/oauth2/userinfo", nil, nil); status != http.StatusNotFound {
 		t.Errorf("userinfo switched off = %d", status)
 	}
+	if status, _ := newClient().do("GET", "/oauth2/logout", nil, nil); status != http.StatusNotFound {
+		t.Errorf("logout switched off = %d", status)
+	}
 }

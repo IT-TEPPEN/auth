@@ -38,7 +38,8 @@ func (c ssoClients) Find(ctx context.Context, id sessiondomain.ClientID) (*sessi
 	return &sessionapp.SSOClient{
 		Name: output.Client.Name, Owners: output.Client.Owners,
 		Confidential: output.Client.Type == clientdomain.Confidential, RedirectURIs: output.Client.RedirectURIs,
-		DelegatedScopes: output.Client.DelegatedScopes,
+		PostLogoutRedirectURIs: output.Client.PostLogoutRedirectURIs,
+		DelegatedScopes:        output.Client.DelegatedScopes,
 	}, nil
 }
 

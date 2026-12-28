@@ -198,11 +198,12 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 
 	tc := cfg.Token
 	subjects := subjectReader{getAccountInternalUsecase: accountUsecases.getAccountInternalUsecase, getOrganizationNamesInternalUsecase: organizationUsecases.getOrganizationNamesInternalUsecase}
+	legacyRefreshKeys := sessioninfra.NewKeys(pool, sessioninfra.RefreshToken, tc.KeyLifespan, tc.RefreshTokenLifetime)
 	sessionHTTPUsecases := newSessionHTTPUsecases(tc, cfg.OIDC.Enabled, sessionPorts{
 		refreshSessions: refreshSessions,
 		signIns:         signIns,
 		accessKeys:      sessioninfra.NewKeys(pool, sessioninfra.AccessToken, tc.KeyLifespan, tc.AccessTokenLifetime),
-		refreshKeys:     sessioninfra.NewKeys(pool, sessioninfra.RefreshToken, tc.KeyLifespan, tc.RefreshTokenLifetime),
+		refreshKeys:     legacyRefreshKeys,
 		subjects:        subjects,
 	})
 
@@ -299,6 +300,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	var (
 		exchangeAuthorizationCodeUsecase *sessionapp.ExchangeAuthorizationCodeUsecase
 		refreshUserTokensUsecase         *sessionapp.RefreshUserTokensUsecase
+		endSessionUsecase                *sessionapp.EndSessionUsecase
 	)
 	if cfg.OIDC.Enabled {
 		idTokens, err := sessioninfra.NewIDTokens(accessTokenKeys, issuerURL.String())
@@ -317,6 +319,11 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 			SubjectReaderPort: subjects, StandardAccessTokenCodecPort: standardTokens, IDTokenSignerPort: idTokens,
 			AuditLogPort: auditLog, SignInIdle: tc.RefreshTokenLifetime, AccessTokenLifetime: standardLifetime,
 			ResourceAudience: selfAudience,
+		})
+		endSessionUsecase = sessionapp.NewEndSessionUsecase(sessionapp.EndSessionDeps{
+			IDTokenHintReaderPort: idTokens, SSOClientPort: clients, SignInRepository: signIns,
+			LegacyRefreshTokenCodecPort: sessioninfra.NewManager(legacyRefreshKeys, tc.Issuer, tc.RefreshTokenLifetime),
+			RefreshSessionRepository:    refreshSessions, AuditLogPort: auditLog,
 		})
 		every(ctx, cleanUpInterval, sessionapp.NewDeleteExpiredAuthorizationRequestsInternalUsecase(sessionapp.DeleteExpiredAuthorizationRequestsInternalDeps{
 			AuthorizationRequestRepository: authorizationRequests,
@@ -355,6 +362,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 			ResumeAuthorizationUsecase:       sessionapp.NewResumeAuthorizationUsecase(authorization),
 			ExchangeAuthorizationCodeUsecase: exchangeAuthorizationCodeUsecase,
 			RefreshUserTokensUsecase:         refreshUserTokensUsecase,
+			EndSessionUsecase:                endSessionUsecase,
 			ReadUserInfoUsecase: sessionapp.NewReadUserInfoUsecase(sessionapp.ReadUserInfoDeps{
 				StandardAccessTokenCodecPort: standardTokens, SubjectReaderPort: subjects, ResourceAudience: selfAudience,
 			}),
@@ -437,6 +445,7 @@ func newRouter(cfg config.Config, s services) http.Handler {
 		oidcServer.RegisterDiscovery(groups.WellKnown)
 		oidcServer.RegisterAuthorize(groups.OAuth2)
 		oidcServer.RegisterUserinfo(groups.OAuth2)
+		oidcServer.RegisterEndSession(groups.OAuth2)
 		sessionhttp.NewAuthorizationRequestsHandler(s.authorizationRequestsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
 		clienthttp.NewSSOSettingsHandler(s.ssoSettingsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
 	}

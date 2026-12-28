@@ -83,7 +83,7 @@ func (t *StandardAccessTokens) Verify(ctx context.Context, raw string, audience 
 		jwt.WithTimeFunc(t.now),
 	)
 	claims := jwt.MapClaims{}
-	if _, err := parser.ParseWithClaims(raw, claims, func(tok *jwt.Token) (any, error) { return t.keyFor(tok) }); err != nil {
+	if _, err := parser.ParseWithClaims(raw, claims, func(tok *jwt.Token) (any, error) { return keyFor(t.keys, tok) }); err != nil {
 		return domain.StandardAccessToken{}, rejection(err)
 	}
 	tok, err := readStandardAccessToken(claims, audience)
@@ -106,12 +106,12 @@ type keyReadError struct{ err error }
 func (e *keyReadError) Error() string { return e.err.Error() }
 
 // keyFor picks the public key that must have signed tok.
-func (t *StandardAccessTokens) keyFor(tok *jwt.Token) (crypto.PublicKey, error) {
+func keyFor(keys *SigningKeyCache, tok *jwt.Token) (crypto.PublicKey, error) {
 	kid, _ := tok.Header["kid"].(string)
 	if kid == "" {
 		return nil, invalid(errNoKeyID)
 	}
-	public, err := t.keys.verifying(kid)
+	public, err := keys.verifying(kid)
 	if errors.Is(err, errUnknownKey) {
 		return nil, invalid(err)
 	}
