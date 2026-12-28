@@ -69,7 +69,7 @@ func (u *SuspendGroupItemsUsecase) Run(ctx context.Context, in SuspendGroupItems
 		if item.Status() == domain.StatusSuspended {
 			continue
 		}
-		err := u.deps.ItemRepository.Update(ctx, item.ID(), func(item *domain.Item) error {
+		err := u.deps.ItemRepository.Update(ctx, item.ID(), func(_ context.Context, item *domain.Item) error {
 			item.SetActive(by, false, u.deps.Now())
 			return nil
 		})

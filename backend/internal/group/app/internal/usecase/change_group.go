@@ -55,7 +55,7 @@ func (u *ChangeGroupUsecase) Run(ctx context.Context, in ChangeGroupInput) (_ Ch
 		return ChangeGroupOutput{}, err
 	}
 	var changed *domain.Group
-	err = u.deps.GroupRepository.Update(ctx, id, func(group *domain.Group) error {
+	err = u.deps.GroupRepository.Update(ctx, id, func(_ context.Context, group *domain.Group) error {
 		if !canManage(in.Actor, group) {
 			return audit.Deny(ErrNotAllowedChangeGroup, actionUpdateGroup, groupTarget(id))
 		}

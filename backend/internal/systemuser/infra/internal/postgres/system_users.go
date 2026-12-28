@@ -69,7 +69,7 @@ func (r *PostgresSystemUserRepository) Create(ctx context.Context, systemUser *d
 	return r.db.WithinTx(ctx, func(ctx context.Context) error { return r.write(ctx, systemUser) })
 }
 
-func (r *PostgresSystemUserRepository) Update(ctx context.Context, id domain.ID, change func(*domain.SystemUser) error) (err error) {
+func (r *PostgresSystemUserRepository) Update(ctx context.Context, id domain.ID, change func(context.Context, *domain.SystemUser) error) (err error) {
 	defer derrors.Wrap(&err, "systemuser.PostgresSystemUserRepository.Update")
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
 		systemUser, err := r.first(r.query(ctx, selectUsers+` WHERE id = $1 FOR UPDATE`, id.String()))
@@ -79,7 +79,7 @@ func (r *PostgresSystemUserRepository) Update(ctx context.Context, id domain.ID,
 		if systemUser == nil {
 			return domain.ErrNotFound
 		}
-		if err := change(systemUser); err != nil {
+		if err := change(ctx, systemUser); err != nil {
 			return err
 		}
 		return r.write(ctx, systemUser)

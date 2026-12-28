@@ -83,7 +83,7 @@ func (u *RefreshUserTokensUsecase) Run(ctx context.Context, in RefreshUserTokens
 	if err != nil {
 		return RefreshUserTokensOutput{}, err
 	}
-	err = u.deps.SignInRepository.Update(ctx, grant.SignIn(), func(s *domain.SignIn) error {
+	err = u.deps.SignInRepository.Update(ctx, grant.SignIn(), func(_ context.Context, s *domain.SignIn) error {
 		if !s.Allows(grant, now, u.deps.SignInIdle) {
 			return ErrRefreshTokenInvalid
 		}
@@ -165,7 +165,7 @@ func (u *RefreshUserTokensUsecase) rotate(ctx context.Context, client domain.Cli
 		rotated *domain.RefreshToken
 		grant   domain.AuthorizationGrant
 	)
-	err = u.deps.RefreshTokenRepository.UpdateByHash(ctx, hash, func(t *domain.RefreshToken) error {
+	err = u.deps.RefreshTokenRepository.UpdateByHash(ctx, hash, func(_ context.Context, t *domain.RefreshToken) error {
 		rotated = t
 		var err error
 		grant, err = t.Rotate(client, hash, nextHash, now)

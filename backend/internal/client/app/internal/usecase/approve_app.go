@@ -55,7 +55,7 @@ func (u *ApproveAppUsecase) Run(ctx context.Context, in ApproveAppInput) (_ Appr
 		return ApproveAppOutput{}, err
 	}
 	var approved *domain.App
-	err = u.deps.AppRepository.Update(ctx, appID, func(app *domain.App) error {
+	err = u.deps.AppRepository.Update(ctx, appID, func(_ context.Context, app *domain.App) error {
 		approved = app
 		return app.Approve(requestID, by, u.deps.Now())
 	})

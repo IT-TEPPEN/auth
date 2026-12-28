@@ -73,7 +73,7 @@ func (a authorizer) currentSignIn(ctx context.Context, key string) (*domain.Sign
 		return nil, nil
 	}
 	var current *domain.SignIn
-	err = a.deps.SignInRepository.UpdateByKey(ctx, hash, func(s *domain.SignIn) error {
+	err = a.deps.SignInRepository.UpdateByKey(ctx, hash, func(_ context.Context, s *domain.SignIn) error {
 		if err := s.Use(a.now(), a.deps.SignInIdle); err != nil {
 			return err
 		}

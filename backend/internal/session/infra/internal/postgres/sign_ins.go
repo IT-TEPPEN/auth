@@ -32,17 +32,17 @@ func (r *PostgresSignInRepository) Create(ctx context.Context, s *domain.SignIn)
 	return err
 }
 
-func (r *PostgresSignInRepository) UpdateByKey(ctx context.Context, key domain.SignInKeyHash, change func(*domain.SignIn) error) (err error) {
+func (r *PostgresSignInRepository) UpdateByKey(ctx context.Context, key domain.SignInKeyHash, change func(context.Context, *domain.SignIn) error) (err error) {
 	defer derrors.Wrap(&err, "session.PostgresSignInRepository.UpdateByKey")
 	return r.update(ctx, "key_hash", key.String(), change)
 }
 
-func (r *PostgresSignInRepository) Update(ctx context.Context, id domain.SignInID, change func(*domain.SignIn) error) (err error) {
+func (r *PostgresSignInRepository) Update(ctx context.Context, id domain.SignInID, change func(context.Context, *domain.SignIn) error) (err error) {
 	defer derrors.Wrap(&err, "session.PostgresSignInRepository.Update")
 	return r.update(ctx, "id", id.String(), change)
 }
 
-func (r *PostgresSignInRepository) update(ctx context.Context, column, value string, change func(*domain.SignIn) error) error {
+func (r *PostgresSignInRepository) update(ctx context.Context, column, value string, change func(context.Context, *domain.SignIn) error) error {
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
 		signIn, err := r.find(ctx, column, value, " FOR UPDATE")
 		if err != nil {
@@ -51,7 +51,7 @@ func (r *PostgresSignInRepository) update(ctx context.Context, column, value str
 		if signIn == nil {
 			return domain.ErrSignInNotFound
 		}
-		if err := change(signIn); err != nil {
+		if err := change(ctx, signIn); err != nil {
 			return err
 		}
 		_, err = r.db.Q(ctx).Exec(ctx, `UPDATE sign_ins SET last_used_at = $2, ended = $3 WHERE id = $1`,

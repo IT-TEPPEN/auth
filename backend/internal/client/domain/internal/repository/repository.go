@@ -23,7 +23,7 @@ type APIRepository interface {
 	// Update saves what change did, or nothing if change returns an error (Update returns it). It
 	// returns model.ErrAPINotFound without calling change if the API does not exist. Updates of one
 	// API run one after another.
-	Update(ctx context.Context, id value.APIID, change func(*model.API) error) error
+	Update(ctx context.Context, id value.APIID, change func(context.Context, *model.API) error) error
 }
 
 type AppRepository interface {
@@ -46,7 +46,7 @@ type AppRepository interface {
 	// Update saves what change did, or nothing if change returns an error (Update returns it). It
 	// returns model.ErrAppNotFound without calling change if the app does not exist. Updates of one
 	// app run one after another.
-	Update(ctx context.Context, id value.AppID, change func(*model.App) error) error
+	Update(ctx context.Context, id value.AppID, change func(context.Context, *model.App) error) error
 }
 
 type GrantRepository interface {
@@ -68,7 +68,7 @@ type GrantRepository interface {
 	// Update saves what change did, removing a revoked grant, or nothing if change returns an error
 	// (Update returns it). It returns model.ErrGrantNotFound without calling change if the grant
 	// does not exist. Updates of one grant run one after another.
-	Update(ctx context.Context, id value.GrantID, change func(*model.Grant) error) error
+	Update(ctx context.Context, id value.GrantID, change func(context.Context, *model.Grant) error) error
 }
 
 type SSOSettingsRepository interface {
@@ -83,7 +83,7 @@ type SSOSettingsRepository interface {
 	// Update saves what change did, or nothing if change returns an error (Update returns it). It
 	// returns model.ErrSSONotFound without calling change if the app has no settings. Updates of one
 	// app's settings run one after another.
-	Update(ctx context.Context, app value.AppID, change func(*model.SSOSettings) error) error
+	Update(ctx context.Context, app value.AppID, change func(context.Context, *model.SSOSettings) error) error
 }
 
 type ConsentRepository interface {

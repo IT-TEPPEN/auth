@@ -228,7 +228,7 @@ func TestUpdateKeepsOnlyThePreviousVersion(t *testing.T) {
 	for i, token := range []string{"v2", "v3"} {
 		secret, _ := domain.NewSecretFields(map[string]string{"token": token})
 		at := now.Add(time.Duration(i+1) * time.Minute)
-		if err := items.Update(ctx, item.ID(), func(item *domain.Item) error { return item.Replace(by, secret, nil, at) }); err != nil {
+		if err := items.Update(ctx, item.ID(), func(_ context.Context, item *domain.Item) error { return item.Replace(by, secret, nil, at) }); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -246,10 +246,10 @@ func TestUpdateKeepsOnlyThePreviousVersion(t *testing.T) {
 	}
 
 	// A change that changes nothing stores nothing.
-	if err := items.Update(ctx, item.ID(), func(item *domain.Item) error { item.SetActive(by, true, now); return nil }); err != nil {
+	if err := items.Update(ctx, item.ID(), func(_ context.Context, item *domain.Item) error { item.SetActive(by, true, now); return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if err := items.Update(ctx, item.ID(), func(item *domain.Item) error { item.Delete(by); return nil }); err != nil {
+	if err := items.Update(ctx, item.ID(), func(_ context.Context, item *domain.Item) error { item.Delete(by); return nil }); err != nil {
 		t.Fatal(err)
 	}
 	var left int
@@ -259,7 +259,7 @@ func TestUpdateKeepsOnlyThePreviousVersion(t *testing.T) {
 	if found, err := items.Find(ctx, item.ID()); found != nil || err != nil {
 		t.Errorf("deleted item: %v %v", found, err)
 	}
-	if err := items.Update(ctx, item.ID(), func(*domain.Item) error { return nil }); !errors.Is(err, domain.ErrItemNotFound) {
+	if err := items.Update(ctx, item.ID(), func(_ context.Context, _ *domain.Item) error { return nil }); !errors.Is(err, domain.ErrItemNotFound) {
 		t.Errorf("update a deleted item: %v", err)
 	}
 	if len(events.events) != 4 {
@@ -275,9 +275,12 @@ func TestUpdateRefusesAnItemChangedMeanwhile(t *testing.T) {
 		t.Fatal(err)
 	}
 	by, _ := domain.NewAccountID(7)
-	err := items.Update(ctx, item.ID(), func(item *domain.Item) error {
+	err := items.Update(ctx, item.ID(), func(ctx context.Context, item *domain.Item) error {
 		// Another request suspends it first.
-		if err := items.Update(ctx, item.ID(), func(other *domain.Item) error { other.SetActive(by, false, now.Add(time.Second)); return nil }); err != nil {
+		if err := items.Update(ctx, item.ID(), func(_ context.Context, other *domain.Item) error {
+			other.SetActive(by, false, now.Add(time.Second))
+			return nil
+		}); err != nil {
 			t.Fatal(err)
 		}
 		item.ChangeUsage(by, domain.UsageShown, now.Add(2*time.Second))
@@ -306,7 +309,7 @@ func TestSharesAreStoredWithTheItemAndGoWithIt(t *testing.T) {
 	until := now.Add(24 * time.Hour)
 	share := func(group domain.GroupID, expiresAt *time.Time, at time.Time) {
 		t.Helper()
-		if err := items.Update(ctx, shared.ID(), func(item *domain.Item) error { return item.Share(by, group, expiresAt, at) }); err != nil {
+		if err := items.Update(ctx, shared.ID(), func(_ context.Context, item *domain.Item) error { return item.Share(by, group, expiresAt, at) }); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -329,13 +332,15 @@ func TestSharesAreStoredWithTheItemAndGoWithIt(t *testing.T) {
 		t.Errorf("ListOf = %v, %v", owns, err)
 	}
 
-	if err := items.Update(ctx, shared.ID(), func(item *domain.Item) error { return item.Unshare(by, groupB, now.Add(3*time.Minute)) }); err != nil {
+	if err := items.Update(ctx, shared.ID(), func(_ context.Context, item *domain.Item) error {
+		return item.Unshare(by, groupB, now.Add(3*time.Minute))
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if found, _ := items.Find(ctx, shared.ID()); len(found.Shares()) != 1 || found.Shares()[0].Group() != groupC {
 		t.Errorf("after unshare: %+v", found.Shares())
 	}
-	if err := items.Update(ctx, shared.ID(), func(item *domain.Item) error { item.Delete(by); return nil }); err != nil {
+	if err := items.Update(ctx, shared.ID(), func(_ context.Context, item *domain.Item) error { item.Delete(by); return nil }); err != nil {
 		t.Fatal(err)
 	}
 	var left int

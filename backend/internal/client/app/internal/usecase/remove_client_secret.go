@@ -52,7 +52,7 @@ func (u *RemoveClientSecretUsecase) Run(ctx context.Context, in RemoveClientSecr
 	if err != nil {
 		return err
 	}
-	return u.deps.SSOSettingsRepository.Update(ctx, appID, func(settings *domain.SSOSettings) error {
+	return u.deps.SSOSettingsRepository.Update(ctx, appID, func(_ context.Context, settings *domain.SSOSettings) error {
 		return settings.RemoveClientSecret(by, id)
 	})
 }

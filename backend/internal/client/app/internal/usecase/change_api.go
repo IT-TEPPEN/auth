@@ -62,7 +62,7 @@ func (u *ChangeAPIUsecase) Run(ctx context.Context, in ChangeAPIInput) (_ Change
 		return ChangeAPIOutput{}, err
 	}
 	var changed *domain.API
-	err = u.deps.APIRepository.Update(ctx, id, func(api *domain.API) error {
+	err = u.deps.APIRepository.Update(ctx, id, func(ctx context.Context, api *domain.API) error {
 		if !api.IsSelf() {
 			app, err := u.deps.AppRepository.Find(ctx, api.App())
 			if err != nil {

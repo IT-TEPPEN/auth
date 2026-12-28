@@ -71,7 +71,7 @@ func (u *ChangeSSOUsecase) Run(ctx context.Context, in ChangeSSOInput) (_ Change
 		return ChangeSSOOutput{}, err
 	}
 	var changed *domain.SSOSettings
-	err = u.deps.SSOSettingsRepository.Update(ctx, appID, func(settings *domain.SSOSettings) error {
+	err = u.deps.SSOSettingsRepository.Update(ctx, appID, func(_ context.Context, settings *domain.SSOSettings) error {
 		changed = settings
 		return settings.Change(by, in.Version, change, u.deps.Schemes, u.deps.Now())
 	})

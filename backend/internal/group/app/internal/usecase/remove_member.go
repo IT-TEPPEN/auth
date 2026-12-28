@@ -48,7 +48,7 @@ func (u *RemoveMemberUsecase) Run(ctx context.Context, in RemoveMemberInput) (_ 
 	}
 	details := map[string]any{"account_id": in.AccountID}
 	var changed *domain.Group
-	err = u.deps.GroupRepository.Update(ctx, id, func(group *domain.Group) error {
+	err = u.deps.GroupRepository.Update(ctx, id, func(ctx context.Context, group *domain.Group) error {
 		if !canManage(in.Actor, group) && !isSelf(in.Actor, in.AccountID) {
 			return audit.DenyWith(ErrNotAllowedChangeGroup, actionRemoveMember, groupTarget(id), details)
 		}

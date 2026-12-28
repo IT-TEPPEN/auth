@@ -68,7 +68,7 @@ func (r *PostgresSSOSettingsRepository) Create(ctx context.Context, settings *do
 	})
 }
 
-func (r *PostgresSSOSettingsRepository) Update(ctx context.Context, app domain.AppID, change func(*domain.SSOSettings) error) (err error) {
+func (r *PostgresSSOSettingsRepository) Update(ctx context.Context, app domain.AppID, change func(context.Context, *domain.SSOSettings) error) (err error) {
 	defer derrors.Wrap(&err, "client.PostgresSSOSettingsRepository.Update")
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
 		settings, err := r.find(ctx, selectSSOSettings+` FOR UPDATE`, app)
@@ -78,7 +78,7 @@ func (r *PostgresSSOSettingsRepository) Update(ctx context.Context, app domain.A
 		if settings == nil {
 			return domain.ErrSSONotFound
 		}
-		if err := change(settings); err != nil {
+		if err := change(ctx, settings); err != nil {
 			return err
 		}
 		if len(settings.Events()) == 0 {
