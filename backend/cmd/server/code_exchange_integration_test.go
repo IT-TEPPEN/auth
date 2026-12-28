@@ -508,7 +508,7 @@ func TestAppsReadUserInfo(t *testing.T) {
 	}
 	admin := newClient()
 	admin.ok("POST", "/api/auth/sign-in", map[string]any{"email": "admin@example.com", "password": "admin-password"}, nil)
-	admin.ok("PATCH", "/api/users/"+ownerID+"/active/0", nil, nil)
+	admin.ok("PATCH", "/api/users/"+ownerID+"/active/0?force=1", nil, nil) // the app's only owner
 	if status, _, claims := read("GET", answer.AccessToken); status != http.StatusUnauthorized || claims["error"] != "invalid_token" {
 		t.Errorf("deactivated = %d %v", status, claims)
 	}
