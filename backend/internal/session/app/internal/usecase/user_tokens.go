@@ -10,7 +10,7 @@ import (
 )
 
 // The steps that the grants of a person's tokens share: the authorization code and the refresh token
-// (POST /oauth2/token). Each takes the ports it uses.
+// (POST /oauth2/token), and the authorization request. Each takes the ports it uses.
 
 // The grant_type of a person's tokens, in the audit log.
 const (
@@ -40,6 +40,16 @@ func authenticateClient(ctx context.Context, clients port.SSOClientPort, rawID, 
 		return domain.ClientID{}, ErrClientNotAuthenticated
 	}
 	return id, nil
+}
+
+// allowedToSignIn: the app may sign the person in with the scopes, because an administrator approved
+// it or the person allowed it every one of them (ADR-026 §3, §5). The authorization request and the
+// refresh token both ask, so that withdrawing either stops the app at its next refresh.
+func allowedToSignIn(ctx context.Context, consents port.ConsentPort, client *port.SSOClient, id domain.ClientID, account domain.AccountID, scopes domain.ScopeSet) (bool, error) {
+	if client.Approved {
+		return true, nil
+	}
+	return consents.Given(ctx, id, account, scopes)
 }
 
 func newTokenID() (domain.TokenID, error) {

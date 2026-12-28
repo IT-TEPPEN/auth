@@ -94,17 +94,14 @@ func (a authorizer) proceed(ctx context.Context, r *domain.AuthorizationRequest,
 		}
 		return Authorization{SignInFor: r.ID().String()}, nil
 	}
-	if !client.Approved {
-		given, err := a.deps.ConsentPort.Given(ctx, r.Client(), signIn.Account(), r.Scopes())
-		if err != nil {
-			return Authorization{}, err
-		}
-		if !given {
-			if !r.Interactive() {
-				return Authorization{}, ErrConsentRequired
-			}
-			return Authorization{ConsentFor: r.ID().String()}, nil
-		}
+	allowed, err := allowedToSignIn(ctx, a.deps.ConsentPort, client, r.Client(), signIn.Account(), r.Scopes())
+	switch {
+	case err != nil:
+		return Authorization{}, err
+	case !allowed && !r.Interactive():
+		return Authorization{}, ErrConsentRequired
+	case !allowed:
+		return Authorization{ConsentFor: r.ID().String()}, nil
 	}
 	return a.issueCode(r, signIn)
 }

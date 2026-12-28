@@ -281,9 +281,10 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		}),
 		authenticateClientUsecase: clientapp.NewAuthenticateClientUsecase(clientapp.AuthenticateClientDeps{SSOSettingsRepository: ssoSettings}),
 	}
+	consents := newConsents(clientinfra.NewPostgresConsentRepository(db, auditLog))
 	authorization := sessionapp.AuthorizationDeps{
 		SSOClientPort:                  clients,
-		ConsentPort:                    newConsents(clientinfra.NewPostgresConsentRepository(db, auditLog)),
+		ConsentPort:                    consents,
 		AuthorizationRequestRepository: authorizationRequests, SignInRepository: signIns, SignInIdle: tc.RefreshTokenLifetime,
 	}
 	var (
@@ -303,7 +304,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 			AccessTokenLifetime: standardLifetime, ResourceAudience: selfAudience,
 		})
 		refreshUserTokensUsecase = sessionapp.NewRefreshUserTokensUsecase(sessionapp.RefreshUserTokensDeps{
-			SSOClientPort: clients, RefreshTokenRepository: refreshTokens, SignInRepository: signIns,
+			SSOClientPort: clients, ConsentPort: consents, RefreshTokenRepository: refreshTokens, SignInRepository: signIns,
 			SubjectReaderPort: subjects, StandardAccessTokenCodecPort: standardTokens, IDTokenSignerPort: idTokens,
 			AuditLogPort: auditLog, SignInIdle: tc.RefreshTokenLifetime, AccessTokenLifetime: standardLifetime,
 			ResourceAudience: selfAudience,

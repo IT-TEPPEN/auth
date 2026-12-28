@@ -19,6 +19,7 @@ type RefreshUserTokensUsecase struct{ deps RefreshUserTokensDeps }
 
 type RefreshUserTokensDeps struct {
 	SSOClientPort                port.SSOClientPort
+	ConsentPort                  port.ConsentPort
 	RefreshTokenRepository       domain.RefreshTokenRepository
 	SignInRepository             domain.SignInRepository
 	SubjectReaderPort            port.SubjectReaderPort
@@ -60,6 +61,7 @@ func NewRefreshUserTokensUsecase(deps RefreshUserTokensDeps) *RefreshUserTokensU
 // Run is ErrClientNotAuthenticated, ErrRefreshTokenInvalid, ErrRefreshTokenReused or ErrScopeNotGranted
 // for a request it refuses. A reused token stops every refresh token of its sign-in, and is recorded
 // (ADR-027 §5). Using the refresh token uses the sign-in, which lasts another idle period (ADR-027 §2).
+// An app that may no longer sign the person in gets ErrRefreshTokenInvalid (ADR-027 §5).
 func (u *RefreshUserTokensUsecase) Run(ctx context.Context, in RefreshUserTokensInput) (_ RefreshUserTokensOutput, err error) {
 	defer derrors.Wrap(&err, "session.RefreshUserTokensUsecase.Run")
 	client, err := authenticateClient(ctx, u.deps.SSOClientPort, in.ClientID, in.ClientSecret)
@@ -86,6 +88,20 @@ func (u *RefreshUserTokensUsecase) Run(ctx context.Context, in RefreshUserTokens
 	}
 	if err != nil {
 		return RefreshUserTokensOutput{}, err
+	}
+	app, err := u.deps.SSOClientPort.Find(ctx, client)
+	switch {
+	case err != nil:
+		return RefreshUserTokensOutput{}, err
+	case app == nil:
+		return RefreshUserTokensOutput{}, ErrRefreshTokenInvalid
+	}
+	allowed, err := allowedToSignIn(ctx, u.deps.ConsentPort, app, client, grant.Account(), grant.Scopes())
+	switch {
+	case err != nil:
+		return RefreshUserTokensOutput{}, err
+	case !allowed:
+		return RefreshUserTokensOutput{}, ErrRefreshTokenInvalid
 	}
 	person, err := u.deps.SubjectReaderPort.Subject(ctx, grant.Account())
 	switch {

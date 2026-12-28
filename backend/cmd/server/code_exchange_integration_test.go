@@ -307,10 +307,17 @@ func TestAppsRefreshTheTokens(t *testing.T) {
 		t.Errorf("after the code was reused = %d %+v", status, answer)
 	}
 
+	// An app whose approval is withdrawn stops at its next refresh.
+	_, approved := traded(public, nil)
+	signedInAdmin(newClient).ok("DELETE", "/api/v3/apps/"+public+"/approval", nil, nil)
+	if status, _, answer := exchange(t, app, refreshForm(approved.RefreshToken, public, nil), "", ""); status != http.StatusBadRequest || answer.Error != "invalid_grant" {
+		t.Errorf("approval withdrawn = %d %+v", status, answer)
+	}
+
 	// Signing out stops them too.
-	_, last := traded(public, nil)
+	_, last := traded(confidential, url.Values{"client_secret": {clientSecret}})
 	user.ok("DELETE", "/api/auth/sign-in", nil, nil)
-	if status, _, answer := exchange(t, app, refreshForm(last.RefreshToken, public, nil), "", ""); status != http.StatusBadRequest || answer.Error != "invalid_grant" {
+	if status, _, answer := exchange(t, app, refreshForm(last.RefreshToken, confidential, nil), confidential, clientSecret); status != http.StatusBadRequest || answer.Error != "invalid_grant" {
 		t.Errorf("after signing out = %d %+v", status, answer)
 	}
 }
