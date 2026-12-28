@@ -154,11 +154,11 @@ func RestoreAuthorizationRequest(s AuthorizationRequestSnapshot) *AuthorizationR
 	return model.RestoreAuthorizationRequest(s)
 }
 
-func NewRefreshSession(id RefreshSessionID, expiresAt time.Time) (RefreshSession, error) {
+func NewRefreshSession(id RefreshSessionID, expiresAt time.Time) (*RefreshSession, error) {
 	return model.NewRefreshSession(id, expiresAt)
 }
 
-func NewHandoffSession(id RefreshSessionID, now time.Time) (RefreshSession, error) {
+func NewHandoffSession(id RefreshSessionID, now time.Time) (*RefreshSession, error) {
 	return model.NewHandoffSession(id, now)
 }
 
@@ -183,7 +183,7 @@ func SupportedScopes() []string { return claims.SupportedScopes() }
 
 func SupportedClaims() []string { return claims.SupportedClaims() }
 
-func RefreshClaims(s RefreshSession) map[string]any { return claims.RefreshClaims(s) }
+func RefreshClaims(s *RefreshSession) map[string]any { return claims.RefreshClaims(s) }
 
 func ParseRefreshClaims(c map[string]any, audience Audience) (RefreshSessionID, bool) {
 	return claims.ParseRefreshClaims(c, audience)
@@ -319,7 +319,7 @@ func RestoreSigningKey(id KeyID, purpose KeyPurpose, public SigningPublicKey,
 	return model.RestoreSigningKey(id, purpose, public, publishedAt, signingFrom, signingUntil, revokedAt)
 }
 
-func RestoreKeyRing(purpose KeyPurpose, keys []SigningKey) (KeyRing, error) {
+func RestoreKeyRing(purpose KeyPurpose, keys []SigningKey) (*KeyRing, error) {
 	return model.RestoreKeyRing(purpose, keys)
 }
 

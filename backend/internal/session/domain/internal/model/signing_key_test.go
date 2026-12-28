@@ -49,7 +49,7 @@ const day = 24 * time.Hour
 // ring adds keys named k1, k2, ... while the ring needs them, as the use case does.
 type ringFixture struct {
 	t    *testing.T
-	ring KeyRing
+	ring *KeyRing
 	n    int
 }
 

@@ -25,7 +25,7 @@ type SigningKeyCache struct {
 	// reloading keeps an older ring from replacing a newer one.
 	reloading sync.Mutex
 	mu        sync.RWMutex
-	ring      domain.KeyRing
+	ring      *domain.KeyRing // nil until the first Reload
 	opened    map[domain.KeyID]*rsa.PrivateKey
 }
 
@@ -88,6 +88,9 @@ type openedKey struct {
 func (c *SigningKeyCache) signing() (openedKey, error) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
+	if c.ring == nil {
+		return openedKey{}, errNoSigningKey
+	}
 	key, ok := c.ring.Signing(c.now())
 	if !ok {
 		return openedKey{}, errNoSigningKey
@@ -104,7 +107,7 @@ func (c *SigningKeyCache) signing() (openedKey, error) {
 func (c *SigningKeyCache) verifying(kid string) (domain.SigningPublicKey, error) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	if c.ring.ID().IsZero() {
+	if c.ring == nil {
 		return domain.SigningPublicKey{}, errKeysNotLoaded
 	}
 	id, err := domain.NewKeyID(kid)
