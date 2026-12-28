@@ -95,6 +95,7 @@ jobs:
             exit 1
           fi
 
+      # With teppen-auth-core from PyPI: publish that first.
       - name: Install
         run: pip install -e . -r requirements-test.txt -r ../../apitest/requirements.txt
 

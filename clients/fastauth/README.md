@@ -307,7 +307,7 @@ logging.basicConfig(level=logging.INFO, handlers=[handler])
 
 ## 0.4.0 での変更点（未公開）
 
-- シングルサインオンでサインインする仕組み（`sign_in_router`・`get_signed_in_user`）と、環境変数 `AUTH_CLIENT_SECRET`・`AUTH_APP_URL`・`AUTH_SESSION_STORE` を足した。依存に Authlib が増えた
+- シングルサインオンでサインインする仕組み（`sign_in_router`・`get_signed_in_user`）と、環境変数 `AUTH_CLIENT_SECRET`・`AUTH_APP_URL`・`AUTH_SESSION_STORE` を足した。依存に `teppen-auth-core` が増えた
 - アプリの承認（`auth_setup_router` と、コマンド `python -m fastauth`）と、環境変数 `AUTH_APP_ID`・`AUTH_ISSUER_URL`・`AUTH_KEY_STORE`・`AUTH_SYSTEM_USER_ID` を足した
 - `get_user` などが、承認されたアプリではトークンを付けて呼ぶ
 - ほかのアプリの API を呼ぶ仕組み（`ApiAuth`）を足した
@@ -333,7 +333,7 @@ logging.basicConfig(level=logging.INFO, handlers=[handler])
 
 ```bash
 cd clients/fastauth
-pip install -e . -r requirements-test.txt
+pip install -e ../auth-core -e . -r requirements-test.txt
 
 pytest tests/unit         # 単体テスト（認証アプリは要らない）
 

@@ -11,7 +11,7 @@ from .exceptions import AuthenticationServerException, RefusedByAuthAppException
 from .oidc import OidcClient, Tokens
 from .session_store import SessionStore
 
-_logger = logging.getLogger("fastauth")
+_logger = logging.getLogger("teppen_auth")
 
 # As long as a sign-in of the auth app lasts at most (its ADR-027 §2).
 SESSION_SECONDS = 30 * 24 * 3600

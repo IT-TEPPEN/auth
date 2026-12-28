@@ -71,6 +71,26 @@ jobs:
       # What npm would publish: the built files only
       - run: npm pack --workspaces --dry-run
 
+  auth-core-unit:
+    name: auth-core unit test (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # the oldest supported (requires-python) and the newest
+        python: ["3.10", "3.13"]
+    defaults:
+      run:
+        working-directory: clients/auth-core
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -e . -r requirements-test.txt
+      - run: pytest
+
   fastauth-unit:
     name: fastauth unit test (Python ${{ matrix.python }})
     runs-on: ubuntu-latest
@@ -88,7 +108,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - run: pip install -e . -r requirements-test.txt
+      - run: pip install -e ../auth-core -e . -r requirements-test.txt
       - run: pytest tests/unit
 
   fastauth-integration:
@@ -104,7 +124,7 @@ jobs:
           python-version: "3.12"
       - name: Install
         working-directory: clients/fastauth
-        run: pip install -e . -r requirements-test.txt -r ../../apitest/requirements.txt
+        run: pip install -e ../auth-core -e . -r requirements-test.txt -r ../../apitest/requirements.txt
       - name: Test
         working-directory: clients/fastauth
         env:
@@ -130,7 +150,7 @@ jobs:
           python-version: "3.12"
       - name: Install
         working-directory: clients/contract
-        run: pip install -r requirements.txt -e ../fastauth
+        run: pip install -r requirements.txt -e ../auth-core -e ../fastauth
       - name: Test
         working-directory: clients/contract
         env:

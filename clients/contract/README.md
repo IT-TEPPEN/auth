@@ -50,6 +50,6 @@
 ```bash
 docker build -t auth:local .   # リポジトリの一番上で
 cd clients/contract
-pip install -r requirements.txt -e ../fastauth
+pip install -r requirements.txt -e ../auth-core -e ../fastauth
 SAMPLE=fastapi pytest
 ```

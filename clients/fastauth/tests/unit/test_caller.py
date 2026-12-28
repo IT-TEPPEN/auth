@@ -10,7 +10,7 @@ from fastapi import Depends, FastAPI, Security
 from fastapi.testclient import TestClient
 
 import fastauth.caller
-import fastauth.issuer_keys
+import teppen_auth_core.issuer_keys
 from conftest import response
 from fastauth import Caller, get_caller
 from fastauth.issuer_keys import issuer_keys
@@ -38,8 +38,8 @@ def issuer(monkeypatch):
             raise requests.ConnectionError("refused")
         return response(200, {"keys": issuer.keys})
 
-    monkeypatch.setattr(fastauth.issuer_keys.requests, "get", get)
-    monkeypatch.setattr(fastauth.issuer_keys, "time", SimpleNamespace(monotonic=lambda: clock.now))
+    monkeypatch.setattr(teppen_auth_core.issuer_keys.requests, "get", get)
+    monkeypatch.setattr(teppen_auth_core.issuer_keys, "time", SimpleNamespace(monotonic=lambda: clock.now))
     issuer_keys.cache_clear()
     yield issuer
     issuer_keys.cache_clear()

@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "teppen-auth-core"
+version = "0.1.0"
+description = "What teppen-fastauth and teppen-flask-auth share. Install one of those instead."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENCE"]
+authors = [{ name = "Yasufumi Kamiyama" }]
+requires-python = ">=3.10"
+# Unpinned as in teppen-fastauth: the app chooses the versions.
+dependencies = [
+    "PyJWT",
+    "cryptography",
+    "requests",
+    "Authlib",
+]
+
+[project.urls]
+Homepage = "https://github.com/IT-TEPPEN/auth/tree/main/clients/auth-core"
+Repository = "https://github.com/IT-TEPPEN/auth"
+
+[tool.setuptools]
+packages = ["teppen_auth_core"]
+
+[tool.pytest.ini_options]
+addopts = "-ra --strict-markers"

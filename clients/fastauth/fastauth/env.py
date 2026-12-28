@@ -1,5 +1,4 @@
 import os
-from urllib.parse import urlsplit
 
 JWKS_ENDPOINT = os.getenv("JWKS_ENDPOINT")
 JWT_ALGORITHM = "RS256"
@@ -44,11 +43,6 @@ if AUTH_SYSTEM_USER_ID is not None and AUTH_KEY_STORE is None:
 
 if AUTH_ISSUER_URL is None and (AUTH_APP_ID is not None or AUTH_API_IDENTIFIER is not None):
     raise Exception("環境変数 AUTH_APP_ID と AUTH_API_IDENTIFIER には、AUTH_ISSUER_URL も必要です。")
-
-if AUTH_APP_URL is not None:
-    _url = urlsplit(AUTH_APP_URL)
-    if _url.scheme not in ("http", "https") or not _url.hostname or _url.query or _url.fragment or AUTH_APP_URL.endswith("/"):
-        raise Exception(f"環境変数 AUTH_APP_URL は、http か https の URL を、末尾の / なしで設定してください: {AUTH_APP_URL}")
 
 # The audiences decode_v2 accepts tokens for. An app that receives none of those tokens, such as a
 # batch, has none.
