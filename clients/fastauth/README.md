@@ -170,6 +170,30 @@ key_store = KeyStore(read=read_from_db, write=write_to_db)
 - 自分のアプリの画面からの呼び出しは、`decode_v2` で確かめる。トークンの形が違うので、画面用とほかのアプリ用で、API の入口を分ける。
 - トークンが正しくなければ 401、スコープが足りなければ 403、認証アプリから鍵を取れなければ 503 を返す。`scopes` を書かない API は、だれも通さず 500 を返す。
 
+## アプリをまたいでログをたどる
+
+1 回の操作で複数のアプリが動いたとき、各アプリのログを同じ ID（トレース ID）で探せるようにする。
+
+```py
+import logging
+from fastauth import TraceIdFilter, TraceMiddleware, trace_headers
+
+app.add_middleware(TraceMiddleware)
+
+handler = logging.StreamHandler()
+handler.addFilter(TraceIdFilter())
+handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s trace_id=%(trace_id)s %(message)s"))
+logging.basicConfig(level=logging.INFO, handlers=[handler])
+```
+
+- `TraceMiddleware` は、呼んできたアプリのトレース ID を受け継ぐ。なければ、リクエストごとに新しく作る。ほかの `add_middleware` より後に書くと、ほかのミドルウェアのログにも付く。
+- `get_user` など、このライブラリから認証アプリへの呼び出しには自動で付く。
+- ほかの社内のアプリを呼ぶときは、自分で付ける：`requests.get(url, headers=trace_headers())`。社外のサイトには付けない。
+- バッチでは、処理の始めに `start_trace()` を呼ぶ。
+- 自分で作ったスレッドには引き継がれない。`contextvars.copy_context().run` で渡す。
+- トレース ID は外から来るので、偽れる。ログを結ぶことにだけ使い、認証・認可には使わない。
+- uvicorn が自分で出すログ（アクセスログと、捕まえなかった例外）は、uvicorn のログの設定で同じフィルターを付ける。
+
 ## 対応する Python と認証アプリの版
 
 | fastauth | Python | 認証アプリ（[IT-TEPPEN/auth](https://github.com/IT-TEPPEN/auth)） |
@@ -185,6 +209,7 @@ key_store = KeyStore(read=read_from_db, write=write_to_db)
 - アプリの承認（`auth_setup_router` と、コマンド `python -m fastauth`）と、環境変数 `AUTH_APP_ID`・`AUTH_ISSUER_URL`・`AUTH_KEY_STORE`・`AUTH_SYSTEM_USER_ID` を足した
 - `get_user` などが、承認されたアプリではトークンを付けて呼ぶ
 - ほかのアプリに API を提供する仕組み（`get_caller`）と、環境変数 `AUTH_API_IDENTIFIER` を足した
+- アプリをまたいでログをたどる仕組み（`TraceMiddleware`・`TraceIdFilter`・`trace_headers`・`start_trace`）を足した
 - `AUTH_APP_ID` か `AUTH_API_IDENTIFIER` を設定したアプリは、`HOST_RESOURCE_APP` がなくても起動する。そのときは、`decode_v2` などはどのトークンも受け付けない
 - **承認を使わないアプリでも変わること**
   - `get_user`・`get_organization` は、断られたとき（401・403 など）に `None` ではなく例外にする。`None` は、相手がいない（404）ときだけ
