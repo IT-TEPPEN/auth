@@ -24,6 +24,10 @@ class IssuerKeys:
         self._expire_at = float("-inf")
         self._ask_again_at = float("-inf")
 
+    @classmethod
+    def of(cls, auth_app_url: str) -> "IssuerKeys":
+        return cls(f"{auth_app_url}/.well-known/jwks.json")
+
     def find(self, key_id: str) -> Optional[jwt.PyJWK]:
         """Raises AuthenticationServerException if there are no keys to check with."""
         with self._lock:

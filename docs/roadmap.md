@@ -305,6 +305,7 @@ G7 ──→ B・V・E のスイッチを本番で入れる
 | L3 | サーバーのライブラリの決まりと共通のテスト | `clients/contract/`。今の `fastauth` に流す（ADR-017 の 5） | B5 | ✅ #223 |
 | L4a | Python の中心 | `fastauth` から、FastAPI によらない部分を `auth-core`（`teppen-auth-core`）に分ける | L3 | ✅ #225 |
 | L4b | Flask と Dash | `teppen-flask-auth`。`teppen-auth-core` と一緒に公開できるワークフローも作る | L4a | ✅ #226 |
+| L4c | ほかのアプリから来たトークンの確認 | `fastauth` の `get_caller` を `auth-core` に移し、Flask と共通のテストに足す | L4b | ✅ #230 |
 | L5 | Node.js と Vue.js | Express・Hono・Nest.js。画面は Vue.js | L3 | |
 | L6 | Go | Gin・Echo | L3 | |
 | L7 | .NET | ASP.NET Core | L3 | |

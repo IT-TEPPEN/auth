@@ -15,7 +15,7 @@ from .exceptions import AuthenticationServerException, RefusedByAuthAppException
 from .issuer_keys import IssuerKeys
 from .oidc import OidcClient, SignInRequest
 from .session_store import SessionStore
-from .web import RequestRefused, Route, WebAnswer, WebRequest
+from .web import RequestRefused, Route, WebAnswer, WebRequest, json_answer
 
 _logger = logging.getLogger("teppen_auth")
 
@@ -103,7 +103,7 @@ class SignIn:
         if refused.status == 401 and request.method == "GET" and request.shows_a_page():
             return_to = f"{request.path}?{request.query}" if request.query else request.path
             return _redirect(f"{self._app_url}/auth/sign-in?{urlencode({'return_to': return_to})}")
-        return _refusal(refused)
+        return refused.answer()
 
     def _refuse_other_pages(self, request: WebRequest) -> None:
         """The browser sends the cookie also with what a page of another app on the domain makes it send."""
@@ -154,9 +154,9 @@ class SignIn:
 
     def _me(self, request: WebRequest) -> WebAnswer:
         try:
-            return _json(200, asdict(self.signed_in_user(request)))
+            return json_answer(200, asdict(self.signed_in_user(request)))
         except RequestRefused as e:
-            return _refusal(e)
+            return e.answer()
 
     def _sign_out(self, request: WebRequest) -> WebAnswer:
         """Ends the session, and tells where the page goes to sign out of the auth app too: else the
@@ -164,7 +164,7 @@ class SignIn:
         try:
             self._refuse_other_pages(request)
         except RequestRefused as e:
-            return _refusal(e)
+            return e.answer()
         next_url = f"{self._app_url}/"
         session_id = request.cookies.get(self._session_cookie)
         if session_id:
@@ -173,7 +173,7 @@ class SignIn:
             if id_token is not None:
                 next_url = self._client.sign_out_url(id_token, next_url)
         forget = self._cookie(self._session_cookie, "", 0)
-        return _redirect(next_url, forget) if request.shows_a_page() else _json(200, {"next_url": next_url}, forget)
+        return _redirect(next_url, forget) if request.shows_a_page() else json_answer(200, {"next_url": next_url}, forget)
 
     def _request_cookie(self, state: str) -> str:
         """One for each sign-in under way, such as those of two tabs."""
@@ -211,18 +211,6 @@ class SignIn:
 
 def _parameters(request: WebRequest) -> Dict[str, str]:
     return dict(parse_qsl(request.query, keep_blank_values=True))
-
-
-def _json(status: int, value: dict, *headers: Tuple[str, str]) -> WebAnswer:
-    return WebAnswer(
-        status,
-        (("Content-Type", "application/json"), ("Cache-Control", "no-store"), *headers),
-        json.dumps(value, ensure_ascii=False),
-    )
-
-
-def _refusal(refused: RequestRefused) -> WebAnswer:
-    return _json(refused.status, {"detail": refused.message})
 
 
 def _redirect(url: str, *headers: Tuple[str, str]) -> WebAnswer:

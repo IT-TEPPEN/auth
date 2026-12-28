@@ -1,6 +1,6 @@
 from flask import Flask
 from sessions import session_store
-from teppen_flask_auth import add_sign_in, get_signed_in_user, require_sign_in
+from teppen_flask_auth import add_sign_in, get_caller, get_signed_in_user, require_scopes, require_sign_in
 
 server = Flask(__name__)
 add_sign_in(server, session_store)
@@ -16,3 +16,20 @@ def top():
 @server.route("/orders", methods=["GET", "POST"])
 def orders():
     return {"user_id": get_signed_in_user().id}
+
+
+@server.get("/api/orders")
+@require_scopes("orders:read")
+def read_orders():
+    return show_caller()
+
+
+@server.post("/api/orders")
+@require_scopes("orders:read", "orders:write")
+def add_order():
+    return show_caller()
+
+
+def show_caller():
+    caller = get_caller()
+    return {**vars(caller), "scopes": list(caller.scopes)}
