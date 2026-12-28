@@ -18,6 +18,7 @@ dependencies = [
     "PyJWT",
     "cryptography",
     "requests",
+    "Authlib",
 ]
 
 [project.urls]

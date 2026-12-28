@@ -38,6 +38,80 @@ def root(payload: PayloadV2 = Depends(decode_v2)):
 そのため、トークンの受け渡しのために、フロントエンド側のプログラムが必要。  
 これに関してもライブラリ化しているため、そちらを利用されたし。
 
+## シングルサインオンでサインインする
+
+認証アプリの `OIDC_ENABLED=true` のときに使える。トークンはアプリのサーバーだけが持ち、ブラウザには、JavaScript から読めない Cookie だけを渡す。管理者の承認は要らない。
+
+1. 持ち主が、認証アプリで SSO の設定を作り（`client_type` は `confidential`、戻り先は `<アプリの URL>/auth/callback`）、`client_secret` を発行する。
+2. 環境変数を設定する。
+
+   | 環境変数名 | 説明 | 例 |
+   | --- | --- | --- |
+   | AUTH_ISSUER_URL | 認証アプリの公開 URL（「アプリの承認」と同じ） | https://auth.example.com |
+   | AUTH_APP_ID | 認証アプリでの、アプリの ID | app-3Fq9LmT2 |
+   | AUTH_CLIENT_SECRET | 1 で発行した値。秘密なので、リポジトリに入れない | auth_cs_… |
+   | AUTH_APP_URL | ブラウザから見た、このアプリの URL（末尾の `/` なし） | https://orders.example.com |
+   | AUTH_SESSION_STORE | サインイン状態の置き場（3）。`モジュール:変数` | app.sessions:session_store |
+
+3. サインイン状態の置き場を用意する。アプリのすべてのプロセスから同じ場所を使う。中身は秘密。
+
+   ```sql
+   CREATE TABLE app_sessions (key text PRIMARY KEY, value text NOT NULL, expires_at timestamptz NOT NULL);
+   ```
+
+   ```py
+   # app/sessions.py（SQLAlchemy の例）
+   from fastauth import SessionStore
+   from sqlalchemy import text
+   from app.db import engine
+
+   def read(key):
+       with engine.connect() as c:
+           return c.execute(text("SELECT value FROM app_sessions WHERE key = :key"), {"key": key}).scalar()
+
+   def add(key, value, expires_at):
+       with engine.begin() as c:
+           c.execute(text("DELETE FROM app_sessions WHERE expires_at < CURRENT_TIMESTAMP"))
+           c.execute(
+               text("INSERT INTO app_sessions (key, value, expires_at) VALUES (:key, :value, :expires_at)"),
+               {"key": key, "value": value, "expires_at": expires_at},
+           )
+
+   def replace(key, old, new):
+       with engine.begin() as c:
+           return c.execute(
+               text("UPDATE app_sessions SET value = :new WHERE key = :key AND value = :old"),
+               {"key": key, "old": old, "new": new},
+           ).rowcount == 1
+
+   def delete(key):
+       with engine.begin() as c:
+           c.execute(text("DELETE FROM app_sessions WHERE key = :key"), {"key": key})
+
+   session_store = SessionStore(read=read, add=add, replace=replace, delete=delete)
+   ```
+
+   `replace` は、値が `old` のままのときだけ書き換え、書き換えたかを返す。**読んでから書く 2 つの文に分けない。** 同じリフレッシュトークンを 2 回使うと、認証アプリは盗まれたとみなし、その人のサインインをすべてのアプリで止めるため。
+
+4. プログラムに組み込む。
+
+   ```py
+   from fastauth import SignedInUser, get_signed_in_user, sign_in_router
+
+   app.include_router(sign_in_router())
+
+   @app.get("/me")
+   def me(user: SignedInUser = Depends(get_signed_in_user)):
+       return user.name
+   ```
+
+画面は、401 が返ったら `/auth/sign-in?return_to=<戻りたいパス>` に移る。認証アプリにサインイン済みなら、画面を出さずに戻ってくる。
+
+- `SignedInUser` は `id`・`email`・`name`・`last_name`・`first_name`・`employee_num`・`phs_number`。認証アプリでプロフィールを登録していない人は、氏名と番号が `None`。
+- 5 分ごとに認証アプリへ確かめる。無効になった人や、認証アプリでサインアウトした人は、5 分以内に 401 になる。認証アプリに確かめられない間は 503 を返す。
+- GET・HEAD・OPTIONS 以外は、このアプリの画面からの呼び出し（`Origin` ヘッダーが `AUTH_APP_URL` と同じ）だけを通す。ほかは 403。
+- 同じホスト名でポートだけが違うアプリとは、Cookie が共有される。アプリごとにホスト名を分ける。
+
 ## アプリの承認
 
 認証アプリの API をアプリとして呼ぶには、認証アプリの管理者にアプリを承認してもらう（0.4.0 から。認証アプリは 1.4.0 の次の版から）。鍵を作ること・公開鍵を認証アプリに見せること・承認されたかを聞くことは、このライブラリがする。
@@ -51,7 +125,7 @@ def root(payload: PayloadV2 = Depends(decode_v2)):
    key_store = file_key_store("/data/auth/app-key.json")
    ```
 
-3. 環境変数を設定する。`AUTH_APP_ID` と `AUTH_KEY_STORE` は、両方を設定するか、どちらも設定しない（片方だけなら起動しない）。
+3. 環境変数を設定する。`AUTH_KEY_STORE` には `AUTH_APP_ID` も要る（足りなければ起動しない）。
 
    | 環境変数名 | 説明 | 例 |
    | --- | --- | --- |
@@ -123,7 +197,7 @@ key_store = KeyStore(read=read_from_db, write=write_to_db)
 3. 持ち主が、システムユーザーを作り、2 のスコープを割り当てる。
 4. システムユーザーの ID を、環境変数 `AUTH_SYSTEM_USER_ID` に設定する（例：`sysuser-…`）。
 
-`AUTH_APP_ID` を設定していなければ、今までどおりトークンなしで呼ぶ。設定したら、トークンが取れないときにトークンなしへ切り替えることはない。
+`AUTH_KEY_STORE` を設定していなければ、今までどおりトークンなしで呼ぶ。設定したら、トークンが取れないときにトークンなしへ切り替えることはない。
 
 | 結果 | 返すもの |
 | --- | --- |
@@ -225,6 +299,7 @@ logging.basicConfig(level=logging.INFO, handlers=[handler])
 
 ## 0.4.0 での変更点（未公開）
 
+- シングルサインオンでサインインする仕組み（`sign_in_router`・`get_signed_in_user`）と、環境変数 `AUTH_CLIENT_SECRET`・`AUTH_APP_URL`・`AUTH_SESSION_STORE` を足した。依存に Authlib が増えた
 - アプリの承認（`auth_setup_router` と、コマンド `python -m fastauth`）と、環境変数 `AUTH_APP_ID`・`AUTH_ISSUER_URL`・`AUTH_KEY_STORE`・`AUTH_SYSTEM_USER_ID` を足した
 - `get_user` などが、承認されたアプリではトークンを付けて呼ぶ
 - ほかのアプリの API を呼ぶ仕組み（`ApiAuth`）を足した

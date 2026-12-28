@@ -3,7 +3,7 @@ from typing import Any, Dict, List, Optional
 import requests
 
 from .api_auth import ApiAuth
-from .env import AUTH_APP_HOST, AUTH_APP_ID, AUTH_APP_PROTOCOL, AUTH_ISSUER_URL
+from .env import AUTH_APP_HOST, AUTH_APP_PROTOCOL, AUTH_ISSUER_URL, AUTH_KEY_STORE
 from .exceptions import AuthenticationServerException
 from .model import OrganizationDetail, Organizations, User, Users
 from .trace import trace_headers
@@ -45,7 +45,7 @@ def _get(path: str, params: Optional[Dict[str, Any]] = None) -> requests.Respons
         f"{AUTH_APP_PROTOCOL}://{AUTH_APP_HOST}/api{path}",
         params=params,
         headers=trace_headers(),
-        auth=None if AUTH_APP_ID is None else ApiAuth(f"{AUTH_ISSUER_URL}/api"),
+        auth=None if AUTH_KEY_STORE is None else ApiAuth(f"{AUTH_ISSUER_URL}/api"),
         timeout=30,
     )
 

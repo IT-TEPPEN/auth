@@ -21,13 +21,35 @@ from support.stack import AuthStack, StackSettings  # noqa: E402
 # A usecase the stack allows (StackSettings.allowed_application_hosts): user tokens for it have
 # aud "other_app", and fastauth accepts "other_app", "http://other_app" and "https://other_app".
 RESOURCE_APP = "other_app"
+# Where browsers reach the app that people sign in to.
+APP_URL = "http://app.example.com"
 
 
 @pytest.fixture(scope="session")
 def stack():
-    s = AuthStack(StackSettings(development=True, api_auth_required=True)).start()
+    s = AuthStack(StackSettings(development=True, api_auth_required=True, oidc_enabled=True)).start()
     yield s
     s.stop()
+
+
+SESSIONS_OF_APP = """
+from fastauth import SessionStore
+
+texts = {}
+
+def replace(key, old, new):
+    if texts.get(key) != old:
+        return False
+    texts[key] = new
+    return True
+
+session_store = SessionStore(
+    read=texts.get,
+    add=lambda key, text, expires_at: texts.update({key: text}),
+    replace=replace,
+    delete=lambda key: texts.pop(key, None),
+)
+"""
 
 
 @dataclass(frozen=True)
@@ -59,6 +81,7 @@ def app(stack, admin, tmp_path_factory):
     (directory / "keys_of_app.py").write_text(
         f"from fastauth import file_key_store\nkey_store = file_key_store({str(key_file)!r})\n"
     )
+    (directory / "sessions_of_app.py").write_text(SESSIONS_OF_APP)
     sys.path.insert(0, str(directory))
     app = RegisteredApp(
         id=app_id,
@@ -120,7 +143,15 @@ def orders_api(stack, admin):
 
 
 @pytest.fixture(scope="session")
-def fastauth(app, system_user_id, orders_api):
+def client_secret(stack, admin, app):
+    """The app's single sign-on, set up by its owner."""
+    sso = f"{stack.api_url}/api/v3/apps/{app.id}/sso"
+    ok(admin.session.post(sso, json={"client_type": "confidential", "redirect_uris": [f"{APP_URL}/auth/callback"]}))
+    return ok(admin.session.post(f"{sso}/client-secrets", json={"name": "test", "expires_in_days": 1}))["value"]
+
+
+@pytest.fixture(scope="session")
+def fastauth(app, system_user_id, orders_api, client_secret):
     # fastauth reads its settings when it is imported, so it is imported once the app is registered.
     # The process is both apps: the one that calls, and the one that serves orders_api.
     os.environ.update(
@@ -128,6 +159,9 @@ def fastauth(app, system_user_id, orders_api):
         HOST_RESOURCE_APP=RESOURCE_APP,
         AUTH_SYSTEM_USER_ID=system_user_id,
         AUTH_API_IDENTIFIER=orders_api["identifier"],
+        AUTH_CLIENT_SECRET=client_secret,
+        AUTH_APP_URL=APP_URL,
+        AUTH_SESSION_STORE="sessions_of_app:session_store",
     )
     return importlib.import_module("fastauth")
 
