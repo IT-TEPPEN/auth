@@ -18,7 +18,7 @@ dependencies = [
     "PyJWT",
     "cryptography",
     "requests",
-    "Authlib",
+    "teppen-auth-core>=0.1.0",
 ]
 
 [project.urls]

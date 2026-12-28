@@ -7,6 +7,7 @@ import time
 
 import pytest
 import requests
+import teppen_auth_core.app_session
 import uvicorn
 from fastapi import Depends, FastAPI, Response, Security
 from fastapi.testclient import TestClient
@@ -264,7 +265,7 @@ def test_a_person_signs_in_to_the_app(fastauth, stack, api, admin, user, monkeyp
     assert [o["id"] for o in signed_in["organizations"]] == [org["id"]]
 
     # Asked again at each request now: the app follows what happens at the auth app.
-    monkeypatch.setattr(fastauth.app_session, "_CHECK_AFTER_SECONDS", 0)
+    monkeypatch.setattr(teppen_auth_core.app_session, "_CHECK_AFTER_SECONDS", 0)
     for _ in range(2):
         assert browser.get("/auth/me").json() == signed_in
     assert user.session.delete(f"{stack.api_url}/api/auth/sign-in").ok

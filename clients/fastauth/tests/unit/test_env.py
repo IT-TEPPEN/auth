@@ -108,9 +108,3 @@ def test_an_app_that_only_signs_people_in_needs_no_key(reload_env):
 def test_a_part_of_the_sign_in_settings_fails_on_import(reload_env, missing):
     with pytest.raises(Exception, match=missing):
         reload_env(**{**NOT_REGISTERED, **SIGN_IN, missing: None})
-
-
-@pytest.mark.parametrize("url", ["app.example.com", "https://app.example.com/", "https://app.example.com?a=b", "ftp://app"])
-def test_the_url_of_the_app_is_a_url(reload_env, url):
-    with pytest.raises(Exception, match="AUTH_APP_URL"):
-        reload_env(AUTH_APP_URL=url)

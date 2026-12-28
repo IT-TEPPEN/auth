@@ -303,7 +303,8 @@ G7 ──→ B・V・E のスイッチを本番で入れる
 | L1 | `@teppen/token-grant-receiver` と `@teppen/token-grant-mcp` | ADR-015 の 7。適合テストも出す。E に合わせて PR を分ける | L0・L2・E2（以降、E4・E5） | |
 | L2 | `@teppen/secrets-client` | トークンを取る、取り出し、キャッシュ、一度だけの取り直し（ADR-016 の 6・8）、エラーの形 | L0・V7 | |
 | L3 | サーバーのライブラリの決まりと共通のテスト | `clients/contract/`。今の `fastauth` に流す（ADR-017 の 5） | B5 | ✅ #223 |
-| L4 | Python | `fastauth` から、FastAPI によらない部分を分け、Flask と Dash を足す | L3 | |
+| L4a | Python の中心 | `fastauth` から、FastAPI によらない部分を `auth-core`（`teppen-auth-core`）に分ける | L3 | ✅ #225 |
+| L4b | Flask と Dash | `teppen-flask-auth`。Python のライブラリをまとめて公開できるワークフローも作る | L4a | |
 | L5 | Node.js と Vue.js | Express・Hono・Nest.js。画面は Vue.js | L3 | |
 | L6 | Go | Gin・Echo | L3 | |
 | L7 | .NET | ASP.NET Core | L3 | |
