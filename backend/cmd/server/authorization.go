@@ -68,12 +68,12 @@ func scopeStrings(scopes sessiondomain.ScopeSet) []string {
 	return names
 }
 
-// deleteExpiredAuthorizationRequestsInterval: the rows are small, and a few hours more do no harm.
-const deleteExpiredAuthorizationRequestsInterval = time.Hour
+// cleanUpInterval: the rows are small, and a few hours more do no harm.
+const cleanUpInterval = time.Hour
 
-// deleteExpiredAuthorizationRequests runs the use case every interval until ctx ends. Failures are
-// logged, and the next run tries again.
-func deleteExpiredAuthorizationRequests(ctx context.Context, u *sessionapp.DeleteExpiredAuthorizationRequestsUsecase, interval time.Duration) {
+// every runs run every interval until ctx ends. Failures are logged as failure, and the next run
+// tries again.
+func every(ctx context.Context, interval time.Duration, run func(context.Context) error, failure string) {
 	go func() {
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
@@ -82,8 +82,8 @@ func deleteExpiredAuthorizationRequests(ctx context.Context, u *sessionapp.Delet
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				if err := u.Run(ctx); err != nil && ctx.Err() == nil {
-					slog.ErrorContext(ctx, "期限の切れた認可リクエストを消せません", errAttr(err))
+				if err := run(ctx); err != nil && ctx.Err() == nil {
+					slog.ErrorContext(ctx, failure, errAttr(err))
 				}
 			}
 		}

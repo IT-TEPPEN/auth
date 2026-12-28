@@ -286,21 +286,34 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		ConsentPort:                    newConsents(clientinfra.NewPostgresConsentRepository(db, auditLog)),
 		AuthorizationRequestRepository: authorizationRequests, SignInRepository: signIns, SignInIdle: tc.RefreshTokenLifetime,
 	}
-	var exchangeAuthorizationCodeUsecase *sessionapp.ExchangeAuthorizationCodeUsecase
+	var (
+		exchangeAuthorizationCodeUsecase *sessionapp.ExchangeAuthorizationCodeUsecase
+		refreshUserTokensUsecase         *sessionapp.RefreshUserTokensUsecase
+	)
 	if cfg.OIDC.Enabled {
 		idTokens, err := sessioninfra.NewIDTokens(accessTokenKeys, issuerURL.String())
 		if err != nil {
 			return nil, err
 		}
+		refreshTokens := sessioninfra.NewPostgresRefreshTokenRepository(db)
 		exchangeAuthorizationCodeUsecase = sessionapp.NewExchangeAuthorizationCodeUsecase(sessionapp.ExchangeAuthorizationCodeDeps{
-			SSOClientPort: clients, AuthorizationRequestRepository: authorizationRequests, SignInRepository: signIns,
+			SSOClientPort: clients, AuthorizationRequestRepository: authorizationRequests, RefreshTokenRepository: refreshTokens,
+			SignInRepository: signIns, SubjectReaderPort: subjects, StandardAccessTokenCodecPort: standardTokens,
+			IDTokenSignerPort: idTokens, AuditLogPort: auditLog, SignInIdle: tc.RefreshTokenLifetime,
+			AccessTokenLifetime: standardLifetime, ResourceAudience: selfAudience,
+		})
+		refreshUserTokensUsecase = sessionapp.NewRefreshUserTokensUsecase(sessionapp.RefreshUserTokensDeps{
+			SSOClientPort: clients, RefreshTokenRepository: refreshTokens, SignInRepository: signIns,
 			SubjectReaderPort: subjects, StandardAccessTokenCodecPort: standardTokens, IDTokenSignerPort: idTokens,
 			AuditLogPort: auditLog, SignInIdle: tc.RefreshTokenLifetime, AccessTokenLifetime: standardLifetime,
 			ResourceAudience: selfAudience,
 		})
-		deleteExpiredAuthorizationRequests(ctx, sessionapp.NewDeleteExpiredAuthorizationRequestsUsecase(sessionapp.DeleteExpiredAuthorizationRequestsDeps{
+		every(ctx, cleanUpInterval, sessionapp.NewDeleteExpiredAuthorizationRequestsUsecase(sessionapp.DeleteExpiredAuthorizationRequestsDeps{
 			AuthorizationRequestRepository: authorizationRequests,
-		}), deleteExpiredAuthorizationRequestsInterval)
+		}).Run, "期限の切れた認可リクエストを消せません")
+		every(ctx, cleanUpInterval, sessionapp.NewDeleteEndedRefreshTokensUsecase(sessionapp.DeleteEndedRefreshTokensDeps{
+			RefreshTokenRepository: refreshTokens,
+		}).Run, "使えなくなったリフレッシュトークンを消せません")
 	}
 	apisHTTPUsecases := clienthttp.APIsUsecases{
 		ListAPIsUsecase:    clientapp.NewListAPIsUsecase(clientapp.ListAPIsDeps{APIRepository: apis}),
@@ -331,6 +344,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 			StartAuthorizationUsecase:        sessionapp.NewStartAuthorizationUsecase(authorization),
 			ResumeAuthorizationUsecase:       sessionapp.NewResumeAuthorizationUsecase(authorization),
 			ExchangeAuthorizationCodeUsecase: exchangeAuthorizationCodeUsecase,
+			RefreshUserTokensUsecase:         refreshUserTokensUsecase,
 		},
 		authorizationRequestsHTTPUsecases: sessionhttp.AuthorizationRequestsUsecases{
 			GetAuthorizationRequestUsecase: sessionapp.NewGetAuthorizationRequestUsecase(authorization),

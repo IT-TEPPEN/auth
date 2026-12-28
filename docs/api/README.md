@@ -208,7 +208,7 @@ CSV では、`=`・`+`・`-`・`@` などで始まる値の先頭に `'` を付�
 | `code_verifier` | PKCE の値（RFC 7636）。認可リクエストの `code_challenge` のもと |
 | `client_id`・`client_secret` | confidential のアプリは `client_secret` を、Authorization ヘッダー（`client_secret_basic`）か本文（`client_secret_post`）で送る。public のアプリは `client_id` だけを本文で送る |
 
-答えは `access_token`・`token_type`（`Bearer`）・`expires_in`（秒）・`scope`・`id_token`。リフレッシュトークンは、まだ返さない（B4-2）。
+答えは `access_token`・`token_type`（`Bearer`）・`expires_in`（秒）・`scope`・`id_token`・`refresh_token`。
 
 - ID トークンの `aud` はアプリの `client_id`。中身は ADR-028 の 1。
 - アクセストークンは標準形式（ADR-020 の 3）で、`aud` は認証アプリ自身の API（`<ISSUER_URL>/api`）。userinfo（B5）と、アプリに許された認証アプリの API のスコープに使う。
@@ -219,9 +219,35 @@ CSV では、`=`・`+`・`-`・`@` などで始まる値の先頭に `'` を付�
 | --- | --- | --- |
 | `invalid_request` | 400 | 項目が足りない・2 つ以上ある |
 | `invalid_client` | 401 | `client_id` のアプリが SSO を使えない、`client_secret` が違う・無効・期限切れ、confidential なのに送らない、public なのに送った。Authorization ヘッダーで送ったときは `WWW-Authenticate` が付く |
-| `invalid_grant` | 400 | 認可コードが違う・期限切れ・一度使った・ほかのアプリのもの、`redirect_uri` が違う、`code_verifier` が合わない、本人がそのあとサインアウトした |
+| `invalid_grant` | 400 | 認可コードが違う・期限切れ・一度使った・ほかのアプリのもの、`redirect_uri` が違う、`code_verifier` が合わない、本人がそのあとサインアウトした。一度使ったコードが送られたときは、そのコードから出したリフレッシュトークンも止める |
 | `unsupported_grant_type` | 400 | `OIDC_ENABLED=false` のとき |
 | `server_error` | 500 | 署名の鍵がない |
+
+### リフレッシュ（`/oauth2/token`）
+
+アプリが、リフレッシュトークンを、新しいトークンに換える（ADR-027 の 7）。`OIDC_ENABLED=true` のときだけ。`POST /oauth2/token` に、次を送る。
+
+| 項目 | 内容 |
+| --- | --- |
+| `grant_type` | `refresh_token` |
+| `refresh_token` | 前の答えの `refresh_token` |
+| `scope` | 省略できる。送ると、もとのスコープの一部だけに狭める（RFC 6749 の 6） |
+| `client_id`・`client_secret` | 認可コードの交換と同じ |
+
+答えは認可コードの交換と同じ形で、`refresh_token` は新しい値になる。
+
+- 使うたびに新しいリフレッシュトークンを返す。前のトークンは、30 秒だけ受け付ける。ほぼ同時のリフレッシュを止めないためで、アプリは新しいほうを使う。
+- 30 秒を過ぎた前のトークンが送られてきたら、そのサインインから出たリフレッシュトークンを、どのアプリの分もすべて止める（盗まれた疑い）。本人は、アプリからサインインし直す。
+- 使える間は、サインインも延びる（ADR-027 の 2）。サインインが終わる（期限切れ・サインアウト）と、使えなくなる。
+- ID トークンに `nonce` は入らない。`auth_time` は、サインインしたときのまま。
+
+| `error` | ステータス | いつ |
+| --- | --- | --- |
+| `invalid_request` | 400 | 項目が足りない・2 つ以上ある |
+| `invalid_client` | 401 | 認可コードの交換と同じ |
+| `invalid_grant` | 400 | リフレッシュトークンが違う・止められた・ほかのアプリのもの、サインインが終わった、本人が無効になった、入れ替えてから 30 秒を過ぎたトークンが送られた |
+| `invalid_scope` | 400 | もとのスコープにないスコープを送った |
+| `unsupported_grant_type` | 400 | `OIDC_ENABLED=false` のとき |
 
 ## エラーの形
 
