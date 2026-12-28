@@ -40,9 +40,6 @@ func noStore(c *gin.Context) { c.Header("Cache-Control", "no-store") }
 // VerifyAuthRequest finds the app, against which the library checks the redirect_uri before
 // anything is sent to it.
 func (s *Server) VerifyAuthRequest(ctx context.Context, r *op.Request[oidc.AuthRequest]) (*op.ClientRequest[oidc.AuthRequest], error) {
-	if r.Data.RequestParam != "" {
-		return nil, oidc.ErrRequestNotSupported()
-	}
 	output, err := s.usecases.FindClientUsecase.Run(ctx, app.FindClientInput{ClientID: r.Data.ClientID})
 	if errors.Is(err, app.ErrUnknownClient) {
 		return nil, oidc.ErrInvalidRequest().WithParent(err).WithDescription("No app signs people in with this client_id.")
@@ -59,6 +56,10 @@ func (s *Server) VerifyAuthRequest(ctx context.Context, r *op.Request[oidc.AuthR
 // they are status errors.
 func (s *Server) Authorize(ctx context.Context, r *op.ClientRequest[oidc.AuthRequest]) (*op.Redirect, error) {
 	data := r.Data
+	// Here, not in VerifyAuthRequest, so that the app is told (OIDC Core §3.1.2.6).
+	if data.RequestParam != "" {
+		return nil, oidc.ErrRequestNotSupported()
+	}
 	output, err := s.usecases.StartAuthorizationUsecase.Run(ctx, app.StartAuthorizationInput{
 		ClientID: data.ClientID, RedirectURI: data.RedirectURI, Scopes: data.Scopes, State: data.State, Nonce: data.Nonce,
 		CodeChallenge: data.CodeChallenge, CodeChallengeMethod: string(data.CodeChallengeMethod),

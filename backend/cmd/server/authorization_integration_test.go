@@ -126,6 +126,9 @@ func TestAppsSignPeopleIn(t *testing.T) {
 	if got := errorOf(browse(t, user, authorizePath(app, url.Values{"code_challenge_method": {"plain"}}))); got != "invalid_request" {
 		t.Errorf("plain PKCE = %s", got)
 	}
+	if got := errorOf(browse(t, user, authorizePath(app, url.Values{"request": {"eyJhbGciOiJub25lIn0.e30."}}))); got != "request_not_supported" {
+		t.Errorf("request object = %s", got)
+	}
 	if got := errorOf(browse(t, user, authorizePath(app, url.Values{"scope": {"profile"}}))); got != "invalid_scope" {
 		t.Errorf("without openid = %s", got)
 	}
@@ -134,6 +137,7 @@ func TestAppsSignPeopleIn(t *testing.T) {
 	for _, path := range []string{
 		authorizePath("no-such-app", nil),
 		authorizePath(app, url.Values{"redirect_uri": {"https://evil.example/cb"}}),
+		authorizePath(app, url.Values{"redirect_uri": {"https://evil.example/cb"}, "request": {"eyJhbGciOiJub25lIn0.e30."}}),
 		"/oauth2/authorize/callback?id=no-such-request",
 	} {
 		if status, to := browse(t, user, path); status != http.StatusBadRequest || to != nil {

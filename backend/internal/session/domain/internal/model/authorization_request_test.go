@@ -213,6 +213,28 @@ func TestAuthorizationCodeIsTradedOnce(t *testing.T) {
 	}
 }
 
+// A client of the conformance tests may leave PKCE out; a verifier for such a request is refused.
+func TestAuthorizationRequestWithoutPKCE(t *testing.T) {
+	id, _ := value.NewAuthorizationRequestID("r1")
+	now := time.Now()
+	values := requestValues(t, "openid", "")
+	values.Challenge, values.PKCEOptional = value.CodeChallenge{}, true
+	r, err := NewAuthorizationRequest(id, values, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.IssueCode(signInAt(t, now), codeHash, now); err != nil {
+		t.Fatal(err)
+	}
+	verifier, _ := value.NewCodeVerifier("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")
+	if _, err := r.Exchange(r.Client(), r.RedirectURI(), verifier, now); !errors.Is(err, ErrAuthorizationCodeInvalid) {
+		t.Errorf("with a verifier: %v", err)
+	}
+	if _, err := r.Exchange(r.Client(), r.RedirectURI(), value.CodeVerifier{}, now); err != nil {
+		t.Errorf("without one: %v", err)
+	}
+}
+
 func TestCodeVerifierFollowsRFC7636(t *testing.T) {
 	for _, bad := range []string{"", "short", string(make([]byte, 129)), "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk+"} {
 		if _, err := value.NewCodeVerifier(bad); !errors.Is(err, value.ErrInvalidCodeVerifier) {

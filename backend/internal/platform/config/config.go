@@ -60,6 +60,10 @@ type OIDCConfig struct {
 	// Enabled (OIDC_ENABLED=true) serves the OIDC routes. Off by default: while they are being
 	// built, no route of theirs is served.
 	Enabled bool
+	// PKCEOptionalClients (OIDC_PKCE_OPTIONAL_CLIENTS, comma-separated client_ids) are the
+	// confidential apps that may leave PKCE out: the clients of the OpenID conformance tests, most
+	// of which send none (ADR-010 §2). Check refuses it outside development.
+	PKCEOptionalClients []string
 }
 
 // KMSConfig chooses the master key of envelope encryption (ADR-021 §5). With none set, nothing
@@ -159,7 +163,10 @@ func Load() Config {
 				LocalKey: os.Getenv("LOCAL_KMS_KEY"),
 			},
 		},
-		OIDC: OIDCConfig{Enabled: os.Getenv("OIDC_ENABLED") == "true"},
+		OIDC: OIDCConfig{
+			Enabled:             os.Getenv("OIDC_ENABLED") == "true",
+			PKCEOptionalClients: list("OIDC_PKCE_OPTIONAL_CLIENTS"),
+		},
 	}
 }
 
@@ -198,6 +205,9 @@ func (c Config) Check() error {
 		if _, err := local.ParseKey(c.KMS.LocalKey); err != nil {
 			return fmt.Errorf("LOCAL_KMS_KEY が正しくありません: %w", err)
 		}
+	}
+	if len(c.OIDC.PKCEOptionalClients) > 0 && !c.IsDevelopment() {
+		return errors.New("OIDC_PKCE_OPTIONAL_CLIENTS は APP_ENV=development のときだけ使えます")
 	}
 	return c.checkSecrets()
 }
