@@ -1,6 +1,8 @@
 package value
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"errors"
 	"net/url"
 	"strings"
@@ -106,3 +108,23 @@ func NewCodeChallenge(challenge, method string) (CodeChallenge, error) {
 }
 
 func (c CodeChallenge) String() string { return c.value }
+
+// ErrInvalidCodeVerifier: not a PKCE code_verifier (RFC 7636 §4.1).
+var ErrInvalidCodeVerifier = errors.New("code_verifier が正しくありません")
+
+// CodeVerifier is PKCE's code_verifier: 43 to 128 unreserved characters (RFC 7636 §4.1).
+type CodeVerifier struct{ value string }
+
+func NewCodeVerifier(s string) (CodeVerifier, error) {
+	if len(s) < 43 || len(s) > 128 ||
+		strings.Trim(s, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~") != "" {
+		return CodeVerifier{}, ErrInvalidCodeVerifier
+	}
+	return CodeVerifier{value: s}, nil
+}
+
+// Verifies: BASE64URL(SHA-256(v)) is the challenge (RFC 7636 §4.6).
+func (c CodeChallenge) Verifies(v CodeVerifier) bool {
+	sum := sha256.Sum256([]byte(v.value))
+	return v.value != "" && base64.RawURLEncoding.EncodeToString(sum[:]) == c.value
+}

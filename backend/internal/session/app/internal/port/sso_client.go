@@ -10,6 +10,9 @@ import (
 type SSOClientPort interface {
 	// Find returns nil unless the app exists and has SSO settings.
 	Find(ctx context.Context, id domain.ClientID) (*SSOClient, error)
+	// Authenticate: the app may use the token endpoint with the client_secret it sent ("" for none).
+	// A confidential app needs an active client_secret that has not expired; a public app sends none.
+	Authenticate(ctx context.Context, id domain.ClientID, clientSecret string) (bool, error)
 }
 
 type SSOClient struct {

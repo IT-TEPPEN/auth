@@ -76,6 +76,8 @@ func RestoreClientSecretHash(s string) ClientSecretHash { return ClientSecretHas
 
 func (h ClientSecretHash) String() string { return h.value }
 
+func (h ClientSecretHash) IsZero() bool { return h.value == "" }
+
 // MaxClientSecretLifetimeDays: every client_secret expires, within two years, so that one leaked
 // unnoticed stops working.
 const MaxClientSecretLifetimeDays = 730

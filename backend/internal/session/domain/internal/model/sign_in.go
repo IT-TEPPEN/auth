@@ -81,6 +81,12 @@ func (s *SignIn) IsValid(now time.Time, idle time.Duration) bool {
 	return !s.ended && now.Before(s.lastUsedAt.Add(idle)) && now.Before(s.signedInAt.Add(MaxSignInLifetime))
 }
 
+// Allows: tokens of grant may be issued now. The grant must come from this sign-in, which must be
+// valid (ADR-027 §5).
+func (s *SignIn) Allows(grant value.AuthorizationGrant, now time.Time, idle time.Duration) bool {
+	return grant.SignIn() == s.id && grant.Account() == s.account && s.IsValid(now, idle)
+}
+
 // Use keeps a valid sign-in going for another idle period; one that is no longer valid is
 // ErrSignInNotFound, and the user signs in again.
 func (s *SignIn) Use(now time.Time, idle time.Duration) error {
