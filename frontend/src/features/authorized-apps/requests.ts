@@ -9,7 +9,7 @@ export function useSWRAuthorizedApps() {
   return useSWR<TAuthorizedApp[] | "off">(listUrl, (url: string) =>
     getRequest<{ items: TAuthorizedApp[] }>(url)
       .then((res): TAuthorizedApp[] | "off" => res.data.items)
-      .catch((err) => {
+      .catch((err): "off" => {
         const res = (err as { response?: { status?: number; data?: { code?: unknown } } })?.response;
         if (res?.status === 404 && res.data?.code === "UCM002") return "off";
         throw err;
