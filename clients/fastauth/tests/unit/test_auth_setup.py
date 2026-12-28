@@ -1,6 +1,5 @@
 import json
-import time
-from types import SimpleNamespace
+import logging
 
 import jwt
 import pytest
@@ -8,26 +7,33 @@ import requests
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-import fastauth.approval
+import fastauth.key_status
 import fastauth.setup_page
 from fastauth import KeyStore, auth_setup_router
+from fastauth.app_key import AppKey
 
-URL = "http://auth.example.com/oauth2/device_authorization"
-VERIFICATION = "https://auth.example.com/app-registrations?user_code=BCDF-GHJK"
+APP_ID = "app-a1b2c3d4"
+
+
+def numbers_of(jwk):
+    return jwt.PyJWK(jwk, "ES256").key.public_numbers()
 
 
 class AuthApp:
-    """Answers as the auth app, and keeps what it was sent: (url, form, the key that signed)."""
+    """Answers as the auth app. statuses: of the keys it knows, by their public numbers."""
 
     def __init__(self):
-        self.sent = []
-        self.status = (400, {"error": "authorization_pending", "error_description": "not decided"})
-        self.start = (200, None)
+        self.statuses = {}
+        self.refusal = None
         self.down = False
+
+    def set(self, jwk, status):
+        self.statuses[numbers_of(jwk)] = status
 
     def post(self, url, data, timeout, allow_redirects):
         if self.down:
             raise requests.ConnectionError("refused")
+        assert url == "http://auth.example.com/oauth2/key-status"
         jwk = jwt.get_unverified_header(data["client_assertion"])["jwk"]
         claims = jwt.decode(
             data["client_assertion"],
@@ -35,37 +41,21 @@ class AuthApp:
             algorithms=["ES256"],
             audience="https://auth.example.com",
         )
-        assert claims["iss"] == claims["sub"] == data["client_id"] == "app-a1b2c3d4"
+        assert claims["iss"] == claims["sub"] == data["client_id"] == APP_ID
         assert set(jwk) == {"kty", "crv", "x", "y"}  # nothing of the private key
-        self.sent.append((url, data, jwk))
-        code, body = self.status if url.endswith("/status") else self.start
-        body = body or {
-            "device_code": f"device-{len(self.sent)}",
-            "user_code": "BCDF-GHJK",
-            "verification_uri": VERIFICATION.split("?")[0],
-            "verification_uri_complete": VERIFICATION,
-            "expires_in": 600,
-            "interval": 5,
-        }
         res = requests.Response()
-        res.status_code = code
-        res._content = json.dumps(body).encode()
+        res.status_code = 401 if self.refusal else 200
+        res._content = json.dumps(
+            self.refusal or {"status": self.statuses.get(numbers_of(jwk), "unknown")}
+        ).encode()
         return res
 
 
 @pytest.fixture
 def auth_app(monkeypatch):
     fake = AuthApp()
-    monkeypatch.setattr(fastauth.approval.requests, "post", fake.post)
+    monkeypatch.setattr(fastauth.key_status.requests, "post", fake.post)
     return fake
-
-
-@pytest.fixture
-def clock(monkeypatch):
-    # Only of when to ask: the assertions are checked with the real time.
-    clock = SimpleNamespace(now=time.time())
-    monkeypatch.setattr(fastauth.approval, "time", SimpleNamespace(time=lambda: clock.now))
-    return clock
 
 
 @pytest.fixture
@@ -73,7 +63,8 @@ def stored():
     return {"text": None}
 
 
-def app_with(stored):
+@pytest.fixture
+def client(stored, auth_app):
     app = FastAPI()
     app.include_router(
         auth_setup_router(key_store=KeyStore(read=lambda: stored["text"], write=lambda t: stored.update(text=t)))
@@ -81,127 +72,137 @@ def app_with(stored):
     return TestClient(app, follow_redirects=False)
 
 
-@pytest.fixture
-def client(stored, auth_app, clock):
-    return app_with(stored)
+def published(client):
+    res = client.get("/auth-setup/jwks.json")
+    assert res.status_code == 200
+    (jwk,) = res.json()["keys"]
+    assert set(jwk) == {"kty", "crv", "x", "y"}
+    return jwk
+
+
+def approve(client, auth_app):
+    jwk = published(client)
+    auth_app.set(jwk, "approved")
+    client.get("/auth-setup")
+    return jwk
 
 
 def approved_key(stored):
-    return json.loads(stored["text"])["approved_key"]
+    return AppKey.from_pem(json.loads(stored["text"])["approved_key"]).public_jwk()
 
 
-def test_starting_sends_the_owner_to_the_auth_app(client, auth_app):
-    assert "承認を申し込む" in client.get("/auth-setup").text
-    assert auth_app.sent == []
-
-    res = client.post("/auth-setup")
-
-    assert (res.status_code, res.headers["location"]) == (303, VERIFICATION)
-    assert [url for url, _, _ in auth_app.sent] == [URL]
-
-
-def test_the_page_waits_and_then_has_the_key_approved(client, auth_app, clock, stored):
-    client.post("/auth-setup")
+def test_before_the_request_it_leads_to_the_auth_app(client):
     page = client.get("/auth-setup").text
-    assert "承認待ち" in page and VERIFICATION in page and 'http-equiv="refresh"' in page
-    assert approved_key(stored) is None
 
-    auth_app.status = (200, {"client_id": "app-a1b2c3d4"})
-    clock.now += 10
+    assert "承認前" in page and f"https://auth.example.com/apps/{APP_ID}" in page
+
+
+def test_the_page_waits_and_then_the_key_is_approved(client, auth_app, stored):
+    jwk = published(client)
+    auth_app.set(jwk, "requested")
+    page = client.get("/auth-setup").text
+    assert "承認待ち" in page and 'http-equiv="refresh"' in page
+    assert json.loads(stored["text"])["approved_key"] is None
+
+    auth_app.set(jwk, "approved")
     page = client.get("/auth-setup").text
 
     assert "承認済み" in page and 'http-equiv="refresh"' not in page
-    (_, _, started), (url, form, asked) = auth_app.sent[0], auth_app.sent[-1]
-    assert (url, form["device_code"]) == (URL + "/status", "device-1")
-    assert started == asked
-    assert "PRIVATE KEY" in approved_key(stored)
-    assert "PRIVATE KEY" not in page and "device-1" not in page
+    assert approved_key(stored) == jwk
+    assert "PRIVATE KEY" not in page
 
 
-def test_processes_together_ask_no_sooner_than_the_interval(client, auth_app, clock, stored):
-    client.post("/auth-setup")
-    other = app_with(stored)
-    for c in (client, other, client):
-        c.get("/auth-setup")
-    assert len(auth_app.sent) == 2  # the start and one question
+@pytest.mark.parametrize("status", ["unknown", "requested", "rejected", "expired"])
+def test_visits_do_not_change_the_key_to_be_approved(client, auth_app, status):
+    jwk = published(client)
+    auth_app.set(jwk, status)
 
-    clock.now += 6
-    other.get("/auth-setup")
-    assert len(auth_app.sent) == 3
+    client.get("/auth-setup")
+
+    assert published(client) == jwk
 
 
-def test_starting_again_goes_on_with_the_one_that_waits(client, auth_app):
-    client.post("/auth-setup")
+@pytest.mark.parametrize("status, says", [("rejected", "断りました"), ("expired", "期限が切れました")])
+def test_says_how_the_request_ended(client, auth_app, status, says):
+    auth_app.set(published(client), status)
 
-    res = client.post("/auth-setup")
+    page = client.get("/auth-setup").text
 
-    assert res.headers["location"] == VERIFICATION
-    assert len(auth_app.sent) == 1
+    assert says in page and "承認前" in page
+
+
+def test_the_approved_key_stays_until_another_is_approved(client, auth_app, stored):
+    first = approve(client, auth_app)
+
+    second = published(client)
+    assert second != first
+    for status, says in (("requested", "待っています"), ("rejected", "断りました")):
+        auth_app.set(second, status)
+        page = client.get("/auth-setup").text
+        assert "承認済み" in page and says in page
+        assert approved_key(stored) == first
+
+    approve(client, auth_app)
+    assert approved_key(stored) == second
+
+
+def test_after_the_approval_is_withdrawn_a_new_key_is_requested(client, auth_app):
+    first = approve(client, auth_app)
+    auth_app.statuses.clear()
+
+    page = client.get("/auth-setup").text
+
+    assert "承認前" in page and "使えなくなっています" in page
+    assert published(client) != first
+
+
+SECRET = "-----BEGIN PRIVATE KEY----- broken"
 
 
 @pytest.mark.parametrize(
-    "error, says",
-    [("access_denied", "断りました"), ("expired_token", "期限が切れました"), ("invalid_grant", "残っていません")],
+    "text",
+    [
+        "",
+        "{",
+        "[]",
+        "{}",
+        json.dumps({"app_id": APP_ID, "approved_key": SECRET, "next_key": None}),
+        json.dumps({"app_id": APP_ID, "approved_key": 1, "next_key": None}),
+        json.dumps({"app_id": "app-other000", "approved_key": None, "next_key": None}),
+    ],
 )
-def test_an_ended_registration_can_be_started_again(client, auth_app, error, says):
-    client.post("/auth-setup")
-    auth_app.status = (400, {"error": error, "error_description": "ended"})
+def test_goes_on_with_a_new_key_when_the_stored_ones_cannot_be_used(client, auth_app, stored, text, caplog):
+    stored["text"] = text
+    with caplog.at_level(logging.ERROR):
+        assert "承認前" in client.get("/auth-setup").text
+    assert bool(caplog.records) == bool(text)
+    assert SECRET not in caplog.text
 
-    page = client.get("/auth-setup").text
-    assert says in page and "承認を申し込む" in page
+    jwk = approve(client, auth_app)
 
-    auth_app.status = (400, {"error": "authorization_pending", "error_description": "not decided"})
-    assert client.post("/auth-setup").status_code == 303
-    assert says not in client.get("/auth-setup").text
+    assert approved_key(stored) == jwk
 
 
-def test_the_approved_key_stays_until_another_is_approved(client, auth_app, clock, stored):
-    client.post("/auth-setup")
-    auth_app.status = (200, {"client_id": "app-a1b2c3d4"})
-    client.get("/auth-setup")
-    first = approved_key(stored)
+def test_publishes_no_key_the_store_did_not_keep(auth_app):
+    app = FastAPI()
+    app.include_router(auth_setup_router(key_store=KeyStore(read=lambda: None, write=lambda text: None)))
 
-    auth_app.status = (400, {"error": "access_denied", "error_description": "rejected"})
-    client.post("/auth-setup")
-    assert approved_key(stored) == first
-    page = client.get("/auth-setup").text
-    assert "断りました" in page and "承認済み" in page
-    assert approved_key(stored) == first
+    res = TestClient(app, raise_server_exceptions=False).get("/auth-setup/jwks.json")
 
-    auth_app.status = (200, {"client_id": "app-a1b2c3d4"})
-    client.post("/auth-setup")
-    client.get("/auth-setup")
-    assert approved_key(stored) != first
+    assert res.status_code == 500
 
 
 def test_says_what_is_wrong_when_the_auth_app_refuses_or_does_not_answer(client, auth_app, stored):
-    auth_app.start = (401, {"error": "invalid_client", "error_description": "<unknown>"})
-    res = client.post("/auth-setup")
-    assert res.status_code == 502
-    assert "AUTH_APP_ID" in res.text and "invalid_client: &lt;unknown&gt;" in res.text
+    published(client)
+    before = stored["text"]
+    auth_app.refusal = {"error": "invalid_client", "error_description": "<unknown>"}
+    page = client.get("/auth-setup").text
+    assert "AUTH_APP_ID" in page and "invalid_client: &lt;unknown&gt;" in page
 
+    auth_app.refusal = None
     auth_app.down = True
-    res = client.post("/auth-setup")
-    assert res.status_code == 502 and "つながりませんでした" in res.text
-    assert stored["text"] is None
-
-
-def test_a_registration_outlives_an_auth_app_that_is_down(client, auth_app, clock):
-    client.post("/auth-setup")
-    auth_app.down = True
-    res = client.get("/auth-setup")
-    assert "つながりませんでした" in res.text and "承認待ち" in res.text
-
-    auth_app.down = False
-    auth_app.status = (200, {"client_id": "app-a1b2c3d4"})
-    clock.now += 10
-    assert "承認済み" in client.get("/auth-setup").text
-
-
-def test_the_key_of_another_app_is_not_this_apps(client, stored):
-    stored["text"] = json.dumps({"app_id": "app-other000", "approved_key": "x"})
-
-    assert "承認前" in client.get("/auth-setup").text
+    assert "つながりませんでした" in client.get("/auth-setup").text
+    assert stored["text"] == before
 
 
 def test_needs_the_settings(monkeypatch):
