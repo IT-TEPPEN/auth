@@ -163,7 +163,12 @@ func SetCookie(c *gin.Context, name, value string, expires time.Time) {
 
 // DeleteCookie writes Starlette's delete_cookie: an empty value that expires now (without HttpOnly).
 func DeleteCookie(c *gin.Context, name string) {
-	c.Writer.Header().Add("Set-Cookie", name+`=""; expires=`+time.Now().UTC().Format(http.TimeFormat)+"; Max-Age=0; Path=/; SameSite=lax")
+	c.Writer.Header().Add("Set-Cookie", DeletedCookie(name))
+}
+
+// DeletedCookie is the Set-Cookie value that DeleteCookie adds, for a response written elsewhere.
+func DeletedCookie(name string) string {
+	return name + `=""; expires=` + time.Now().UTC().Format(http.TimeFormat) + "; Max-Age=0; Path=/; SameSite=lax"
 }
 
 func Cookie(c *gin.Context, name string) string {

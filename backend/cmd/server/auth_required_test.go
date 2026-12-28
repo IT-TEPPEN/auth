@@ -45,6 +45,8 @@ var openRoutes = map[string]bool{
 	// An app sends the browser here; the user signs in on the way if needed.
 	"GET /oauth2/authorize":          true,
 	"GET /oauth2/authorize/callback": true,
+	// An app sends the browser here with the ID token it got, which proves the request.
+	"GET /oauth2/logout": true,
 }
 
 type noLegacyToken struct {

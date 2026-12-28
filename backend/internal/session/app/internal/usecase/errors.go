@@ -40,6 +40,12 @@ var (
 	ErrUnknownClient = errors.New("client_id のアプリは SSO を使えません")
 	// ErrRedirectURINotRegistered: the app did not register the redirect_uri (compared exactly).
 	ErrRedirectURINotRegistered = errors.New("redirect_uri はアプリに登録されていません")
+	// ErrIDTokenHintRequired, ErrIDTokenHintInvalid: the sign-out request names no ID token this
+	// server gave the app, so nothing vouches that the app sent it (RP-Initiated Logout).
+	ErrIDTokenHintRequired = errors.New("id_token_hint を送ってください")
+	ErrIDTokenHintInvalid  = errors.New("id_token_hint が正しくありません")
+	// ErrPostLogoutRedirectURINotRegistered: compared exactly, as redirect_uri is.
+	ErrPostLogoutRedirectURINotRegistered = errors.New("post_logout_redirect_uri はアプリに登録されていません")
 	// ErrConsentRequired: prompt=none, and the person would have to allow the app on the consent screen.
 	ErrConsentRequired = errors.New("アプリに渡すものを、本人がまだ許していません")
 	// ErrLoginRequired: prompt=none, and the user would have to sign in.

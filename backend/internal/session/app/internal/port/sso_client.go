@@ -24,6 +24,8 @@ type SSOClient struct {
 	Owners       []int64
 	Confidential bool
 	RedirectURIs []string
+	// PostLogoutRedirectURIs are where the app may send the person back after signing out.
+	PostLogoutRedirectURIs []string
 	// DelegatedScopes are the auth app's own scopes it may use on behalf of a person now.
 	DelegatedScopes []string
 }

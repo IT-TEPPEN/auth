@@ -20,7 +20,7 @@
 | 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
 | --- | --- | --- | --- | --- |
 | `auth:sign_in` | サインイン | 成功は本人、失敗は `anonymous` | `email_not_found`・`incorrect_password`・`account_locked`・`account_deactivated` | 失敗のとき `email` |
-| `auth:sign_out` | サインアウト（セッションが消えたときだけ） | 本人 | | |
+| `auth:sign_out` | サインアウト（画面からは、セッションが消えたときだけ。アプリから（`/oauth2/logout`）は、ブラウザーが本人のもので、サインインを止めたとき。`target` は `users/<ユーザー ID>`） | 本人 | | アプリからのとき `client_id` |
 
 ## ユーザー（`users:`）
 

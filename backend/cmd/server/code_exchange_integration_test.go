@@ -513,3 +513,109 @@ func TestAppsReadUserInfo(t *testing.T) {
 		t.Errorf("deactivated = %d %v", status, claims)
 	}
 }
+
+// An app signs the person out with the ID token it got for them (RP-Initiated Logout). The browser's
+// sign-in and the screen's session both stop, as the screen's sign-out does (ADR-027 §3, §5).
+func TestAppsSignPeopleOut(t *testing.T) {
+	t.Setenv("OIDC_ENABLED", "true")
+	ctx := context.Background()
+	pool := signingKeysDB(t)
+	newClient := startServer(t, pool, testLocalKey)
+	owner, ownerNumber := signedUp(newClient, "owner@example.com", "A001")
+	_, _ = signedUp(newClient, "other@example.com", "A002")
+	signedOut := "https://expense.example/signed-out"
+	app := approvedApp(t, newClient, owner, "経費")
+	owner.ok("POST", "/api/v3/apps/"+app+"/sso", map[string]any{
+		"client_type": "public", "redirect_uris": []string{expenseCallback}, "post_logout_redirect_uris": []string{signedOut},
+	}, nil)
+	caller := newClient()
+	signIn := func(email string) (*client, tokenAnswer) {
+		t.Helper()
+		browser := newClient()
+		browser.ok("POST", "/api/auth/sign-in", map[string]any{"email": email, "password": "user-password"}, nil)
+		status, to := browse(t, browser, authorizePath(app, nil))
+		if status != http.StatusFound || to.Query().Get("code") == "" {
+			t.Fatalf("authorize = %d %v", status, to)
+		}
+		status, _, answer := exchange(t, caller, codeForm(to.Query().Get("code"), url.Values{"client_id": {app}}), "", "")
+		if status != http.StatusOK {
+			t.Fatalf("exchange = %d %+v", status, answer)
+		}
+		return browser, answer
+	}
+	logout := func(browser *client, q url.Values) (int, http.Header, string) {
+		t.Helper()
+		noFollow := &http.Client{Jar: browser.http.Jar, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		res, err := noFollow.Get(browser.base + "/oauth2/logout?" + q.Encode())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		body, _ := io.ReadAll(res.Body)
+		return res.StatusCode, res.Header, string(body)
+	}
+	stillSignedIn := func(browser *client) bool {
+		t.Helper()
+		status, to := browse(t, browser, authorizePath(app, url.Values{"prompt": {"none"}}))
+		return status == http.StatusFound && to.Query().Get("code") != ""
+	}
+	user, tokens := signIn("owner@example.com")
+	_, others := signIn("other@example.com")
+
+	// Refused before anything changes: no ID token, a broken one, another app's client_id, a
+	// post_logout_redirect_uri the app did not register.
+	for name, q := range map[string]url.Values{
+		"no id_token_hint":  {"post_logout_redirect_uri": {signedOut}},
+		"broken":            {"id_token_hint": {tokens.IDToken + "x"}},
+		"another client_id": {"id_token_hint": {tokens.IDToken}, "client_id": {"app-other"}},
+		"unregistered":      {"id_token_hint": {tokens.IDToken}, "post_logout_redirect_uri": {"https://evil.example/"}},
+	} {
+		if status, header, body := logout(user, q); status != http.StatusBadRequest || header.Get("Location") != "" || !strings.Contains(body, "invalid_request") {
+			t.Errorf("%s = %d %v %s", name, status, header, body)
+		}
+	}
+	if !stillSignedIn(user) {
+		t.Fatal("signed out by a refused request")
+	}
+
+	// Another person's ID token signs nobody out of this browser, and still goes back to the app.
+	status, header, _ := logout(user, url.Values{"id_token_hint": {others.IDToken}, "post_logout_redirect_uri": {signedOut}})
+	if status != http.StatusFound || header.Get("Location") != signedOut || header.Get("Set-Cookie") != "" || !stillSignedIn(user) {
+		t.Errorf("another person's = %d %v", status, header)
+	}
+
+	// The person's: back to the app with the state, the cookies deleted, the refresh token stopped,
+	// the screen's session of this browser gone (the owner's other browser keeps its own).
+	screenSessions := func() int {
+		t.Helper()
+		var n int
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM refresh_sessions WHERE user_id = $1`, ownerNumber).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	before := screenSessions()
+	status, header, _ = logout(user, url.Values{"id_token_hint": {tokens.IDToken}, "post_logout_redirect_uri": {signedOut}, "state": {"s-1"}})
+	if status != http.StatusFound || header.Get("Location") != signedOut+"?state=s-1" || len(header.Values("Set-Cookie")) != 3 {
+		t.Errorf("logout = %d %v", status, header)
+	}
+	if stillSignedIn(user) {
+		t.Error("still signed in")
+	}
+	if status, _, answer := exchange(t, caller, refreshForm(tokens.RefreshToken, app, nil), "", ""); status != http.StatusBadRequest || answer.Error != "invalid_grant" {
+		t.Errorf("refresh after logout = %d %+v", status, answer)
+	}
+	if after := screenSessions(); after != before-1 {
+		t.Errorf("the screen's sessions = %d -> %d", before, after)
+	}
+	var recorded int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM audit_events WHERE action = 'auth:sign_out' AND actor_id = $1
+		AND target_type = 'users' AND details->>'client_id' = $2`, strconv.FormatInt(ownerNumber, 10), app).Scan(&recorded); err != nil || recorded != 1 {
+		t.Errorf("recorded = %d, %v", recorded, err)
+	}
+
+	// Without post_logout_redirect_uri, to the screen. The ID token works after the sign-out too.
+	if status, header, _ := logout(user, url.Values{"id_token_hint": {tokens.IDToken}}); status != http.StatusFound || header.Get("Location") != os.Getenv("ISSUER_URL")+"/" {
+		t.Errorf("without a redirect = %d %v", status, header)
+	}
+}

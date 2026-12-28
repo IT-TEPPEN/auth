@@ -27,10 +27,11 @@ type FindSignInClientOutput struct {
 
 type SSOClient struct {
 	// Name and Owners are shown on the consent screen (ADR-026 §5).
-	Name         string
-	Owners       []int64
-	Type         domain.ClientType
-	RedirectURIs []string
+	Name                   string
+	Owners                 []int64
+	Type                   domain.ClientType
+	RedirectURIs           []string
+	PostLogoutRedirectURIs []string
 	// DelegatedScopes are the auth app's own scopes the app may use on behalf of a person now, and
 	// offline_access if it may ask for it (ADR-027 §6)
 	// (ADR-026 §3・§4).
@@ -65,6 +66,9 @@ func (u *FindSignInClientUsecase) Run(ctx context.Context, in FindSignInClientIn
 	}
 	for _, uri := range settings.RedirectURIs() {
 		client.RedirectURIs = append(client.RedirectURIs, uri.String())
+	}
+	for _, uri := range settings.PostLogoutRedirectURIs() {
+		client.PostLogoutRedirectURIs = append(client.PostLogoutRedirectURIs, uri.String())
 	}
 	for _, grant := range grants {
 		if grant.API() == domain.SelfAPIID && grant.Mode() == domain.Delegated && grant.InEffect(app) {

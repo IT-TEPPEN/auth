@@ -28,6 +28,7 @@ type (
 	SSOClient                    = port.SSOClient
 	ConsentPort                  = port.ConsentPort
 	IDTokenSignerPort            = port.IDTokenSignerPort
+	IDTokenHintReaderPort        = port.IDTokenHintReaderPort
 )
 
 // Use cases of the tokens and refresh sessions
@@ -95,6 +96,11 @@ type (
 	SignOutUsecase = usecase.SignOutUsecase
 	SignOutDeps    = usecase.SignOutDeps
 	SignOutInput   = usecase.SignOutInput
+
+	EndSessionUsecase = usecase.EndSessionUsecase
+	EndSessionDeps    = usecase.EndSessionDeps
+	EndSessionInput   = usecase.EndSessionInput
+	EndSessionOutput  = usecase.EndSessionOutput
 
 	RevokeAllSessionsUsecase = usecase.RevokeAllSessionsUsecase
 	RevokeAllSessionsDeps    = usecase.RevokeAllSessionsDeps
@@ -183,6 +189,10 @@ func NewRefreshTokensUsecase(deps RefreshTokensDeps) *RefreshTokensUsecase {
 
 func NewSignOutUsecase(deps SignOutDeps) *SignOutUsecase {
 	return usecase.NewSignOutUsecase(deps)
+}
+
+func NewEndSessionUsecase(deps EndSessionDeps) *EndSessionUsecase {
+	return usecase.NewEndSessionUsecase(deps)
 }
 
 func NewRevokeAllSessionsUsecase(deps RevokeAllSessionsDeps) *RevokeAllSessionsUsecase {
@@ -315,26 +325,29 @@ var (
 	ErrRefreshSessionNotFound = usecase.ErrRefreshSessionNotFound
 	ErrSignInEnded            = usecase.ErrSignInEnded
 
-	ErrUnknownClient                = usecase.ErrUnknownClient
-	ErrRedirectURINotRegistered     = usecase.ErrRedirectURINotRegistered
-	ErrConsentRequired              = usecase.ErrConsentRequired
-	ErrLoginRequired                = usecase.ErrLoginRequired
-	ErrInvalidPrompt                = usecase.ErrInvalidPrompt
-	ErrAuthorizationRequestNotFound = usecase.ErrAuthorizationRequestNotFound
-	ErrClientNotAuthenticated       = usecase.ErrClientNotAuthenticated
-	ErrAuthorizationCodeInvalid     = usecase.ErrAuthorizationCodeInvalid
-	ErrAuthorizationCodeReused      = usecase.ErrAuthorizationCodeReused
-	ErrRefreshTokenInvalid          = usecase.ErrRefreshTokenInvalid
-	ErrRefreshTokenReused           = usecase.ErrRefreshTokenReused
-	ErrScopeNotGranted              = usecase.ErrScopeNotGranted
-	ErrNotInitialized               = usecase.ErrNotInitialized
-	ErrInvalidAssertion             = usecase.ErrInvalidAssertion
-	ErrSystemUserNotUsable          = usecase.ErrSystemUserNotUsable
-	ErrUnknownResource              = usecase.ErrUnknownResource
-	ErrScopeNotAssigned             = usecase.ErrScopeNotAssigned
-	ErrNotAllowedListAll            = usecase.ErrNotAllowedListAll
-	ErrNotStandardFormat            = usecase.ErrNotStandardFormat
-	ErrNotAllowedOperation          = usecase.ErrNotAllowedOperation
+	ErrUnknownClient                      = usecase.ErrUnknownClient
+	ErrRedirectURINotRegistered           = usecase.ErrRedirectURINotRegistered
+	ErrIDTokenHintRequired                = usecase.ErrIDTokenHintRequired
+	ErrIDTokenHintInvalid                 = usecase.ErrIDTokenHintInvalid
+	ErrPostLogoutRedirectURINotRegistered = usecase.ErrPostLogoutRedirectURINotRegistered
+	ErrConsentRequired                    = usecase.ErrConsentRequired
+	ErrLoginRequired                      = usecase.ErrLoginRequired
+	ErrInvalidPrompt                      = usecase.ErrInvalidPrompt
+	ErrAuthorizationRequestNotFound       = usecase.ErrAuthorizationRequestNotFound
+	ErrClientNotAuthenticated             = usecase.ErrClientNotAuthenticated
+	ErrAuthorizationCodeInvalid           = usecase.ErrAuthorizationCodeInvalid
+	ErrAuthorizationCodeReused            = usecase.ErrAuthorizationCodeReused
+	ErrRefreshTokenInvalid                = usecase.ErrRefreshTokenInvalid
+	ErrRefreshTokenReused                 = usecase.ErrRefreshTokenReused
+	ErrScopeNotGranted                    = usecase.ErrScopeNotGranted
+	ErrNotInitialized                     = usecase.ErrNotInitialized
+	ErrInvalidAssertion                   = usecase.ErrInvalidAssertion
+	ErrSystemUserNotUsable                = usecase.ErrSystemUserNotUsable
+	ErrUnknownResource                    = usecase.ErrUnknownResource
+	ErrScopeNotAssigned                   = usecase.ErrScopeNotAssigned
+	ErrNotAllowedListAll                  = usecase.ErrNotAllowedListAll
+	ErrNotStandardFormat                  = usecase.ErrNotStandardFormat
+	ErrNotAllowedOperation                = usecase.ErrNotAllowedOperation
 
 	ErrNotAllowedListSigningKeys   = usecase.ErrNotAllowedListSigningKeys
 	ErrNotAllowedRevokeSigningKey  = usecase.ErrNotAllowedRevokeSigningKey
