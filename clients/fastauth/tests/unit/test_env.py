@@ -40,7 +40,9 @@ def test_auth_app_is_taken_from_jwks_endpoint(reload_env):
     assert env.AUTH_APP_HOST == "auth.example.com:8443"
 
 
-NOT_REGISTERED = dict.fromkeys(("AUTH_ISSUER_URL", "AUTH_APP_ID", "AUTH_KEY_STORE", "AUTH_SYSTEM_USER_ID"))
+NOT_REGISTERED = dict.fromkeys(
+    ("AUTH_ISSUER_URL", "AUTH_APP_ID", "AUTH_KEY_STORE", "AUTH_SYSTEM_USER_ID", "AUTH_API_IDENTIFIER")
+)
 
 
 def test_missing_jwks_endpoint_fails_on_import(reload_env):
@@ -78,3 +80,11 @@ def test_a_part_of_the_app_registration_fails_on_import(reload_env, missing):
 def test_a_system_user_needs_the_app(reload_env):
     with pytest.raises(Exception, match="AUTH_SYSTEM_USER_ID"):
         reload_env(**{**NOT_REGISTERED, "AUTH_SYSTEM_USER_ID": "sysuser-a1b2c3d4"})
+
+
+def test_an_app_that_only_serves_an_api_needs_no_approval(reload_env):
+    api = {"AUTH_API_IDENTIFIER": "https://auth.example.com/apis/api-a1b2c3d4"}
+    reload_env(HOST_RESOURCE_APP=None, **{**NOT_REGISTERED, "AUTH_ISSUER_URL": "https://auth.example.com", **api})
+
+    with pytest.raises(Exception, match="AUTH_ISSUER_URL"):
+        reload_env(**{**NOT_REGISTERED, **api})
