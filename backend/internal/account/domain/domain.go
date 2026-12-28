@@ -102,14 +102,8 @@ func FailedAttempt(email string, reason FailureReason, from Origin) SignInAttemp
 	return value.FailedAttempt(email, reason, from)
 }
 
-// Validation errors (internal/value)
-
-type ()
-
 // Required reports KindMissing for a value that was not sent.
 func Required(s *string) (string, error) { return value.Required(s) }
-
-const ()
 
 // Entities (internal/model)
 
