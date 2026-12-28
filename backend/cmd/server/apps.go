@@ -56,14 +56,13 @@ func newSSOSettingsUsecases(settings *clientinfra.PostgresSSOSettingsRepository,
 	}
 }
 
-// managedApps implements account's ManagedAppsPort with the client use cases. The use cases are set
-// after both contexts' use cases exist, because each one uses the other.
+// managedApps implements account's ManagedAppsPort with the client use cases.
 type managedApps struct {
 	listSolelyOwnedAppsInternalUsecase    *clientapp.ListSolelyOwnedAppsInternalUsecase
 	removeOwnerFromAllAppsInternalUsecase *clientapp.RemoveOwnerFromAllAppsInternalUsecase
 }
 
-func (m *managedApps) SolelyOwned(ctx context.Context, accountID int64) ([]accountapp.AppRef, error) {
+func (m managedApps) SolelyOwned(ctx context.Context, accountID int64) ([]accountapp.AppRef, error) {
 	output, err := m.listSolelyOwnedAppsInternalUsecase.Run(ctx, clientapp.ListSolelyOwnedAppsInternalInput{AccountID: accountID})
 	if err != nil {
 		return nil, err
@@ -75,6 +74,6 @@ func (m *managedApps) SolelyOwned(ctx context.Context, accountID int64) ([]accou
 	return refs, nil
 }
 
-func (m *managedApps) RemoveOwner(ctx context.Context, actorID, accountID int64) error {
+func (m managedApps) RemoveOwner(ctx context.Context, actorID, accountID int64) error {
 	return m.removeOwnerFromAllAppsInternalUsecase.Run(ctx, clientapp.RemoveOwnerFromAllAppsInternalInput{ActorID: actorID, AccountID: accountID})
 }

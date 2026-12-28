@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"time"
 
 	clientapp "github.com/IT-TEPPEN/auth/internal/client/app"
@@ -16,6 +17,8 @@ type ssoClients struct {
 	findSignInClientInternalUsecase   *clientapp.FindSignInClientInternalUsecase
 	authenticateClientInternalUsecase *clientapp.AuthenticateClientInternalUsecase
 	checkSignInAllowedInternalUsecase *clientapp.CheckSignInAllowedInternalUsecase
+	// pkceOptional are the client_ids of OIDC_PKCE_OPTIONAL_CLIENTS.
+	pkceOptional []string
 }
 
 func (c ssoClients) MaySignIn(ctx context.Context, id sessiondomain.ClientID, account sessiondomain.AccountID, scopes sessiondomain.ScopeSet) (bool, error) {
@@ -35,9 +38,11 @@ func (c ssoClients) Find(ctx context.Context, id sessiondomain.ClientID) (*sessi
 	if err != nil || output.Client == nil {
 		return nil, err
 	}
+	confidential := output.Client.Type == clientdomain.Confidential
 	return &sessionapp.SSOClient{
 		Name: output.Client.Name, Owners: output.Client.Owners,
-		Confidential: output.Client.Type == clientdomain.Confidential, RedirectURIs: output.Client.RedirectURIs,
+		Confidential: confidential, PKCEOptional: confidential && slices.Contains(c.pkceOptional, id.String()),
+		RedirectURIs:           output.Client.RedirectURIs,
 		PostLogoutRedirectURIs: output.Client.PostLogoutRedirectURIs,
 		DelegatedScopes:        output.Client.DelegatedScopes,
 	}, nil

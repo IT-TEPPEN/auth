@@ -136,7 +136,13 @@ func (u *ExchangeAuthorizationCodeUsecase) Run(ctx context.Context, in ExchangeA
 func (u *ExchangeAuthorizationCodeUsecase) exchange(ctx context.Context, client domain.ClientID, in ExchangeAuthorizationCodeInput) (domain.AuthorizationRequestID, domain.AuthorizationGrant, error) {
 	code, errCode := domain.NewAuthorizationCodeHash(secret.Hash(in.Code))
 	redirectURI, errURI := domain.NewRedirectURI(in.RedirectURI)
-	verifier, errVerifier := domain.NewCodeVerifier(in.CodeVerifier)
+	var (
+		verifier    domain.CodeVerifier
+		errVerifier error
+	)
+	if in.CodeVerifier != "" {
+		verifier, errVerifier = domain.NewCodeVerifier(in.CodeVerifier)
+	}
 	if in.Code == "" || errors.Join(errCode, errURI, errVerifier) != nil {
 		return domain.AuthorizationRequestID{}, domain.AuthorizationGrant{}, ErrAuthorizationCodeInvalid
 	}

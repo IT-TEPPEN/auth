@@ -111,6 +111,33 @@ jobs:
           TARGET_IMAGE: auth:local
         run: pytest tests/integration
 
+  # clients/contract/README.md: what every library for the servers of apps does, checked over HTTP
+  # on the sample app of each framework.
+  server-library-contract:
+    name: Contract of the server libraries (${{ matrix.sample }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        sample: [fastapi]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the auth app image
+        run: docker build -t auth:local .
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        working-directory: clients/contract
+        run: pip install -r requirements.txt -e ../fastauth
+      - name: Test
+        working-directory: clients/contract
+        env:
+          TARGET_IMAGE: auth:local
+          SAMPLE: ${{ matrix.sample }}
+        run: pytest
+
   secrets-client-integration:
     name: secrets-client against the auth app
     runs-on: ubuntu-latest

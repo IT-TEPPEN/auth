@@ -23,6 +23,8 @@ type SSOClient struct {
 	Name         string
 	Owners       []int64
 	Confidential bool
+	// PKCEOptional: the app may leave PKCE out (ADR-010 §2).
+	PKCEOptional bool
 	RedirectURIs []string
 	// PostLogoutRedirectURIs are where the app may send the person back after signing out.
 	PostLogoutRedirectURIs []string

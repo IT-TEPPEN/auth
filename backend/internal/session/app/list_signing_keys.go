@@ -55,7 +55,7 @@ func (u *ListSigningKeysUsecase) Run(ctx context.Context, in ListSigningKeysInpu
 }
 
 // listed are the ring's keys with their states at now.
-func listed(ring domain.KeyRing, now time.Time) []ListedSigningKey {
+func listed(ring *domain.KeyRing, now time.Time) []ListedSigningKey {
 	keys := make([]ListedSigningKey, 0, len(ring.Keys()))
 	for _, key := range ring.Keys() {
 		keys = append(keys, ListedSigningKey{Key: key, State: key.State(now)})

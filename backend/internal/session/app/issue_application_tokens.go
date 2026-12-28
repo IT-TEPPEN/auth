@@ -57,7 +57,7 @@ func (u *IssueApplicationTokensUsecase) Run(ctx context.Context, input IssueAppl
 	if err := issuer.useSignIn(ctx, input.SignInKey, id); err != nil {
 		return IssueApplicationTokensOutput{}, err
 	}
-	tokens, err := issuer.issueFor(ctx, id, aud, func(sid domain.RefreshSessionID) (domain.RefreshSession, error) {
+	tokens, err := issuer.issueFor(ctx, id, aud, func(sid domain.RefreshSessionID) (*domain.RefreshSession, error) {
 		return domain.NewHandoffSession(sid, issuer.now())
 	})
 	if err != nil {

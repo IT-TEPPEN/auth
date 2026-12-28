@@ -11,7 +11,7 @@
 Actions の「Release」を `main` で実行し（「Run workflow」でバージョンを指定）、公開する（[`.github/workflows/release.yml`](../.github/workflows/release.yml)）。
 
 1. イメージを 1 回だけビルドする
-2. そのイメージで、[apitest](../apitest/)（ほかのアプリとの約束を HTTP で確かめるテスト）と、1 つ前の版への切り戻しの確認（[ADR-014](../adr/014-rollback-to-previous-version.md)）を流す
+2. そのイメージで、[apitest](../apitest/)（ほかのアプリとの約束を HTTP で確かめるテスト）、OpenID の適合性テスト（[`frontend/e2e/conformance`](../frontend/e2e/conformance/)）、1 つ前の版への切り戻しの確認（[ADR-014](../adr/014-rollback-to-previous-version.md)）を流す
 3. 通ったら、同じイメージを Docker Hub の `iteppen/auth` に公開する
 4. 公開できたら、そのコミットに git タグ `vX.Y.Z` を付け、GitHub のリリースを作る
 

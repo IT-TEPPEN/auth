@@ -18,7 +18,7 @@ const scopesOf = (api: TApi, policy: TGrantPolicy) =>
 export default function F_Apps_AdminTable() {
   const apps = useSWRApps();
   const apis = useSWRApis();
-  const accountLabel = useAccountLabel();
+  const accountLabel = useAccountLabel((apps.data ?? []).flatMap((app) => app.owners));
 
   const error = apps.error ?? apis.error;
   if (error) {

@@ -17,7 +17,7 @@ const badge = "whitespace-nowrap rounded px-2 py-0.5 text-xs font-medium";
 // requests the approval, and only an administrator withdraws it.
 export default function F_AppApprovals_OfApp(props: { app: TApp; abilities: TAppAbilities }) {
   const { app, abilities } = props;
-  const accountLabel = useAccountLabel();
+  const accountLabel = useAccountLabel(app.approval ? [app.approval.approved_by] : []);
   const { mutate } = useSWRConfig();
   const [message, setMessage] = useState("");
   const [sending, setSending] = useState(false);
@@ -109,7 +109,7 @@ export default function F_AppApprovals_OfApp(props: { app: TApp; abilities: TApp
 
 function LastRequest(props: { request: TAppApprovalRequest }) {
   const r = props.request;
-  const accountLabel = useAccountLabel();
+  const accountLabel = useAccountLabel([r.requested_by]);
   const [label, color, text] = r.rejected_at
     ? ["断られた", "bg-red-100 text-red-800", `管理者が ${displayTime(r.rejected_at)} に断りました。`]
     : new Date(r.expires_at) <= new Date()

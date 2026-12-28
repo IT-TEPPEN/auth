@@ -11,7 +11,7 @@ const smallButton = "shrink-0 whitespace-nowrap text-xs hover:underline disabled
 
 export default function F_Apps_Owners(props: { app: TApp; abilities: TAppAbilities }) {
   const { app, abilities } = props;
-  const accountLabel = useAccountLabel();
+  const accountLabel = useAccountLabel(app.owners);
   const users = useSWRUsers();
   const navigate = useNavigate();
   const { run, error, sending } = useAppChange(app.id);

@@ -28,7 +28,7 @@ func NewPostgresRefreshSessionRepository(db *database.DB, auditLog audit.Log) *P
 	return &PostgresRefreshSessionRepository{db: db, recorder: audit.NewRecorder(auditLog, app.AuditEventOf)}
 }
 
-func (r *PostgresRefreshSessionRepository) Save(ctx context.Context, s domain.RefreshSession) (err error) {
+func (r *PostgresRefreshSessionRepository) Save(ctx context.Context, s *domain.RefreshSession) (err error) {
 	defer derrors.Wrap(&err, "session.PostgresRefreshSessionRepository.Save")
 	_, err = r.db.Q(ctx).Exec(ctx,
 		`INSERT INTO refresh_sessions (user_id, session_key, audience, expires_at) VALUES ($1, $2, $3, $4)
@@ -79,21 +79,21 @@ func (r *PostgresRefreshSessionRepository) delete(ctx context.Context, account d
 		if err != nil {
 			return err
 		}
-		sessions, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.RefreshSession, error) {
+		sessions, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (*domain.RefreshSession, error) {
 			var (
 				audience  string
 				expiresAt time.Time
 			)
 			if err := row.Scan(&audience, &expiresAt); err != nil {
-				return domain.RefreshSession{}, err
+				return nil, err
 			}
 			aud, err := domain.NewAudience(audience)
 			if err != nil {
-				return domain.RefreshSession{}, err
+				return nil, err
 			}
 			id, err := domain.NewRefreshSessionID(account, key, aud)
 			if err != nil {
-				return domain.RefreshSession{}, err
+				return nil, err
 			}
 			return domain.NewRefreshSession(id, expiresAt)
 		})
@@ -104,7 +104,7 @@ func (r *PostgresRefreshSessionRepository) delete(ctx context.Context, account d
 			return domain.ErrRefreshSessionNotFound
 		}
 		for _, session := range sessions {
-			if err := change(ctx, &session); err != nil {
+			if err := change(ctx, session); err != nil {
 				return err
 			}
 			if err := r.recorder.Record(ctx, session.Events()...); err != nil {

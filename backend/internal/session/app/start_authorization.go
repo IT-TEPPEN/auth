@@ -89,8 +89,11 @@ func (u *StartAuthorizationUsecase) values(ctx context.Context, in StartAuthoriz
 	if v.Nonce, err = domain.NewNonce(in.Nonce); err != nil {
 		return v, nil, err
 	}
-	if v.Challenge, err = domain.NewCodeChallenge(in.CodeChallenge, in.CodeChallengeMethod); err != nil {
-		return v, nil, err
+	v.PKCEOptional = client.PKCEOptional
+	if in.CodeChallenge != "" || in.CodeChallengeMethod != "" {
+		if v.Challenge, err = domain.NewCodeChallenge(in.CodeChallenge, in.CodeChallengeMethod); err != nil {
+			return v, nil, err
+		}
 	}
 	for _, p := range in.Prompt {
 		switch p {

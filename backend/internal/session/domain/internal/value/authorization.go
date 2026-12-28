@@ -123,8 +123,12 @@ func NewCodeVerifier(s string) (CodeVerifier, error) {
 	return CodeVerifier{value: s}, nil
 }
 
-// Verifies: BASE64URL(SHA-256(v)) is the challenge (RFC 7636 §4.6).
+// Verifies: BASE64URL(SHA-256(v)) is the challenge (RFC 7636 §4.6). A request without a challenge
+// is traded only without a verifier, so that nobody can strip the challenge unnoticed (RFC 9700 §4.8.2).
 func (c CodeChallenge) Verifies(v CodeVerifier) bool {
+	if c.value == "" {
+		return v.value == ""
+	}
 	sum := sha256.Sum256([]byte(v.value))
 	return v.value != "" && base64.RawURLEncoding.EncodeToString(sum[:]) == c.value
 }

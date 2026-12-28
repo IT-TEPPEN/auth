@@ -138,8 +138,10 @@ func (r *PostgresAuthorizationRequestRepository) find(ctx context.Context, key r
 	if s.Nonce, err = domain.NewNonce(nonce); err != nil {
 		return nil, err
 	}
-	if s.Challenge, err = domain.NewCodeChallenge(challenge, "S256"); err != nil {
-		return nil, err
+	if challenge != "" { // the app may leave PKCE out (PKCEOptional)
+		if s.Challenge, err = domain.NewCodeChallenge(challenge, "S256"); err != nil {
+			return nil, err
+		}
 	}
 	if signedInAfter != nil {
 		s.SignedInAfter = *signedInAfter

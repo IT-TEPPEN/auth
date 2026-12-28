@@ -102,33 +102,33 @@ var (
 )
 
 // RestoreKeyRing rebuilds a stored ring. Only infra and domain may call it (ADR-007).
-func RestoreKeyRing(purpose value.KeyPurpose, keys []SigningKey) (KeyRing, error) {
+func RestoreKeyRing(purpose value.KeyPurpose, keys []SigningKey) (*KeyRing, error) {
 	if purpose.IsZero() {
-		return KeyRing{}, ErrInvalidKeyRing
+		return nil, ErrInvalidKeyRing
 	}
 	seen := map[value.KeyID]bool{}
 	for _, k := range keys {
 		if k.purpose != purpose || seen[k.id] {
-			return KeyRing{}, ErrInvalidKeyRing
+			return nil, ErrInvalidKeyRing
 		}
 		seen[k.id] = true
 	}
-	return KeyRing{purpose: purpose, keys: slices.Clone(keys)}, nil
+	return &KeyRing{purpose: purpose, keys: slices.Clone(keys)}, nil
 }
 
-func (r KeyRing) ID() value.KeyPurpose { return r.purpose }
+func (r *KeyRing) ID() value.KeyPurpose { return r.purpose }
 
 // Events are the changes made since the ring was restored.
-func (r KeyRing) Events() []Event { return slices.Clone(r.events) }
+func (r *KeyRing) Events() []Event { return slices.Clone(r.events) }
 
 // Keys returns every key, retired and revoked included, oldest first.
-func (r KeyRing) Keys() []SigningKey {
+func (r *KeyRing) Keys() []SigningKey {
 	keys := slices.Clone(r.keys)
 	slices.SortStableFunc(keys, func(a, b SigningKey) int { return a.publishedAt.Compare(b.publishedAt) })
 	return keys
 }
 
-func (r KeyRing) find(state value.KeyState, now time.Time) (int, bool) {
+func (r *KeyRing) find(state value.KeyState, now time.Time) (int, bool) {
 	for i, k := range r.keys {
 		if k.State(now) == state {
 			return i, true
@@ -138,7 +138,7 @@ func (r KeyRing) find(state value.KeyState, now time.Time) (int, bool) {
 }
 
 // Signing is the key to sign with now.
-func (r KeyRing) Signing(now time.Time) (SigningKey, bool) {
+func (r *KeyRing) Signing(now time.Time) (SigningKey, bool) {
 	i, ok := r.find(value.KeySigning, now)
 	if !ok {
 		return SigningKey{}, false
@@ -146,7 +146,7 @@ func (r KeyRing) Signing(now time.Time) (SigningKey, bool) {
 	return r.keys[i], true
 }
 
-func (r KeyRing) Next(now time.Time) (SigningKey, bool) {
+func (r *KeyRing) Next(now time.Time) (SigningKey, bool) {
 	i, ok := r.find(value.KeyNext, now)
 	if !ok {
 		return SigningKey{}, false
@@ -155,7 +155,7 @@ func (r KeyRing) Next(now time.Time) (SigningKey, bool) {
 }
 
 // Published are the keys in the JWKS, which also verify tokens.
-func (r KeyRing) Published(now time.Time) []SigningKey {
+func (r *KeyRing) Published(now time.Time) []SigningKey {
 	var keys []SigningKey
 	for _, k := range r.Keys() {
 		if k.IsPublished(now) {
@@ -166,7 +166,7 @@ func (r KeyRing) Published(now time.Time) []SigningKey {
 }
 
 // Verifier is the key that verifies tokens with kid, if any.
-func (r KeyRing) Verifier(kid value.KeyID, now time.Time) (SigningKey, bool) {
+func (r *KeyRing) Verifier(kid value.KeyID, now time.Time) (SigningKey, bool) {
 	for _, k := range r.keys {
 		if k.id == kid && k.IsPublished(now) {
 			return k, true
@@ -176,7 +176,7 @@ func (r KeyRing) Verifier(kid value.KeyID, now time.Time) (SigningKey, bool) {
 }
 
 // NeedsKey reports whether AddKey must be called: no key signs, or no next key waits.
-func (r KeyRing) NeedsKey(now time.Time) bool {
+func (r *KeyRing) NeedsKey(now time.Time) bool {
 	_, signing := r.find(value.KeySigning, now)
 	_, next := r.find(value.KeyNext, now)
 	return !signing || !next
