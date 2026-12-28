@@ -26,7 +26,7 @@ func keepSelfAPIs(ctx context.Context, keep *clientapp.KeepSelfAPIInternalUsecas
 		apis = append(apis, clientdomain.SecretsAPIID)
 	}
 	for _, api := range apis {
-		if err := keep.Run(ctx, clientapp.KeepSelfAPIInternalInput{API: api}); err != nil {
+		if err := keep.Run(ctx, clientapp.KeepSelfAPIInternalInput{APIID: api.String()}); err != nil {
 			slog.ErrorContext(ctx, "認証アプリ自身の API を登録できません", slog.String("api_id", api.String()), errAttr(err))
 		}
 	}

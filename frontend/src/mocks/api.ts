@@ -541,7 +541,8 @@ export class MockApi {
         return ok(query.get("only_before_assign") ? listed.filter((u) => !u.organization_id) : listed);
       }],
       ["GET", /^\/api\/users\/(\d+)$/, ({ params: [id] }) => {
-        const u = fx.users.find((x) => String(x.id) === id);
+        // As in the server, the list above leaves out the startup admin.
+        const u = [{ ...fx.signInAdmin, status: "active" }, ...fx.users].find((x) => String(x.id) === id);
         return u ? ok(u) : notFound("[UAU013] 指定されたユーザは存在しません。");
       }],
       ["POST", /^\/api\/users$/, auth(({ body }) => {

@@ -185,13 +185,20 @@ func (h *Handler) respond(c *gin.Context, systemUser *domain.SystemUser, err err
 // bodies writes the system users with the names of their apps and of their scopes' APIs, which their
 // readers may not read otherwise.
 func (h *Handler) bodies(c *gin.Context, systemUsers ...*domain.SystemUser) ([]gin.H, error) {
-	described, err := h.usecases.DescribeSystemUsersUsecase.Run(c, app.DescribeSystemUsersInput{SystemUsers: systemUsers})
+	inputs := make([]app.SystemUserInput, len(systemUsers))
+	for i, systemUser := range systemUsers {
+		inputs[i] = app.SystemUserInput{SystemUserID: systemUser.ID().String(), AppID: systemUser.App().String()}
+		for _, scope := range systemUser.Scopes() {
+			inputs[i].Scopes = append(inputs[i].Scopes, app.ScopeInput{APIID: scope.API(), Scope: scope.Name()})
+		}
+	}
+	described, err := h.usecases.DescribeSystemUsersUsecase.Run(c, app.DescribeSystemUsersInput{SystemUsers: inputs})
 	if err != nil {
 		return nil, err
 	}
 	bodies := make([]gin.H, len(systemUsers))
 	for i, systemUser := range systemUsers {
-		bodies[i] = systemUserBody(systemUser, described.Descriptions[systemUser.ID()])
+		bodies[i] = systemUserBody(systemUser, described.Descriptions[systemUser.ID().String()])
 	}
 	return bodies, nil
 }

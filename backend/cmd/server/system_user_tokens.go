@@ -10,7 +10,6 @@ import (
 	sessionapp "github.com/IT-TEPPEN/auth/internal/session/app"
 	sessiondomain "github.com/IT-TEPPEN/auth/internal/session/domain"
 	systemuserapp "github.com/IT-TEPPEN/auth/internal/systemuser/app"
-	systemuserdomain "github.com/IT-TEPPEN/auth/internal/systemuser/domain"
 )
 
 // standardAccessTokenLifetime is ACCESS_TOKEN_LIMIT, cut to what a standard-format token may have.
@@ -63,12 +62,16 @@ func (r tokenSystemUsers) Find(ctx context.Context, id string) (*sessionapp.Syst
 		return nil, err
 	}
 	systemUser := found.SystemUser
-	described, err := r.describeSystemUsersUsecase.Run(ctx, systemuserapp.DescribeSystemUsersInput{SystemUsers: []*systemuserdomain.SystemUser{systemUser}})
+	input := systemuserapp.SystemUserInput{SystemUserID: systemUser.ID().String(), AppID: systemUser.App().String()}
+	for _, scope := range systemUser.Scopes() {
+		input.Scopes = append(input.Scopes, systemuserapp.ScopeInput{APIID: scope.API(), Scope: scope.Name()})
+	}
+	described, err := r.describeSystemUsersUsecase.Run(ctx, systemuserapp.DescribeSystemUsersInput{SystemUsers: []systemuserapp.SystemUserInput{input}})
 	if err != nil {
 		return nil, err
 	}
 	scopes := map[string][]string{}
-	for _, scope := range described.Descriptions[systemUser.ID()].Scopes {
+	for _, scope := range described.Descriptions[input.SystemUserID].Scopes {
 		if scope.InEffect {
 			scopes[scope.APIID] = append(scopes[scope.APIID], scope.Scope)
 		}

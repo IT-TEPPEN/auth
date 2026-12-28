@@ -6,17 +6,14 @@ import (
 
 	accountapp "github.com/IT-TEPPEN/auth/internal/account/app"
 	clientapp "github.com/IT-TEPPEN/auth/internal/client/app"
-	"github.com/IT-TEPPEN/auth/internal/platform/audit"
-	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	systemuserapp "github.com/IT-TEPPEN/auth/internal/systemuser/app"
 	systemuserhttp "github.com/IT-TEPPEN/auth/internal/systemuser/httpapi"
 	systemuserinfra "github.com/IT-TEPPEN/auth/internal/systemuser/infra"
 )
 
-// systemUserUsecases are the system user use cases: those the HTTP API runs, and those only other
-// contexts call through the adapters below.
-type systemUserUsecases struct {
-	httpUsecases                                   systemuserhttp.Usecases
+// systemUserInternalUsecases are the system user use cases that only other contexts call, through the
+// adapters below.
+type systemUserInternalUsecases struct {
 	findSystemUserInternalUsecase                  *systemuserapp.FindSystemUserInternalUsecase
 	listSolelyManagedSystemUsersInternalUsecase    *systemuserapp.ListSolelyManagedSystemUsersInternalUsecase
 	deactivateUnmanagedSystemUserInternalUsecase   *systemuserapp.DeactivateUnmanagedSystemUserInternalUsecase
@@ -24,39 +21,8 @@ type systemUserUsecases struct {
 	removeManagerFromAllSystemUsersInternalUsecase *systemuserapp.RemoveManagerFromAllSystemUsersInternalUsecase
 }
 
-func newSystemUserUsecases(db *database.DB, auditLog audit.Log,
-	accountStatus systemuserapp.AccountStatusPort, apps systemuserapp.AppPort, apis systemuserapp.APIPort) systemUserUsecases {
-	repository := systemuserinfra.NewPostgresSystemUserRepository(db, auditLog)
-	return systemUserUsecases{
-		httpUsecases: systemuserhttp.Usecases{
-			ListSystemUsersUsecase: systemuserapp.NewListSystemUsersUsecase(systemuserapp.ListSystemUsersDeps{
-				SystemUserRepository: repository, AppPort: apps,
-			}),
-			GetSystemUserUsecase: systemuserapp.NewGetSystemUserUsecase(systemuserapp.GetSystemUserDeps{
-				SystemUserRepository: repository, AppPort: apps,
-			}),
-			CreateSystemUserUsecase: systemuserapp.NewCreateSystemUserUsecase(systemuserapp.CreateSystemUserDeps{
-				SystemUserRepository: repository, AppPort: apps,
-			}),
-			ChangeSystemUserUsecase: systemuserapp.NewChangeSystemUserUsecase(systemuserapp.ChangeSystemUserDeps{
-				SystemUserRepository: repository, APIPort: apis,
-			}),
-			DeleteSystemUserUsecase: systemuserapp.NewDeleteSystemUserUsecase(systemuserapp.DeleteSystemUserDeps{
-				SystemUserRepository: repository,
-			}),
-			AddManagerUsecase: systemuserapp.NewAddManagerUsecase(systemuserapp.AddManagerDeps{
-				SystemUserRepository: repository, AccountStatusPort: accountStatus,
-			}),
-			RemoveManagerUsecase: systemuserapp.NewRemoveManagerUsecase(systemuserapp.RemoveManagerDeps{
-				SystemUserRepository: repository, AccountStatusPort: accountStatus,
-			}),
-			DescribeSystemUsersUsecase: systemuserapp.NewDescribeSystemUsersUsecase(systemuserapp.DescribeSystemUsersDeps{
-				AppPort: apps, APIPort: apis,
-			}),
-			ListAssignableScopesUsecase: systemuserapp.NewListAssignableScopesUsecase(systemuserapp.ListAssignableScopesDeps{
-				SystemUserRepository: repository, AppPort: apps, APIPort: apis,
-			}),
-		},
+func newSystemUserInternalUsecases(repository *systemuserinfra.PostgresSystemUserRepository, accountStatus systemuserapp.AccountStatusPort) systemUserInternalUsecases {
+	return systemUserInternalUsecases{
 		findSystemUserInternalUsecase: systemuserapp.NewFindSystemUserInternalUsecase(systemuserapp.FindSystemUserInternalDeps{SystemUserRepository: repository}),
 		listSolelyManagedSystemUsersInternalUsecase: systemuserapp.NewListSolelyManagedSystemUsersInternalUsecase(systemuserapp.ListSolelyManagedSystemUsersInternalDeps{
 			SystemUserRepository: repository, AccountStatusPort: accountStatus,
@@ -69,6 +35,39 @@ func newSystemUserUsecases(db *database.DB, auditLog audit.Log,
 		}),
 		removeManagerFromAllSystemUsersInternalUsecase: systemuserapp.NewRemoveManagerFromAllSystemUsersInternalUsecase(systemuserapp.RemoveManagerFromAllSystemUsersInternalDeps{
 			SystemUserRepository: repository,
+		}),
+	}
+}
+
+func newSystemUserHTTPUsecases(repository *systemuserinfra.PostgresSystemUserRepository, accountStatus systemuserapp.AccountStatusPort,
+	apps systemuserapp.AppPort, apis systemuserapp.APIPort) systemuserhttp.Usecases {
+	return systemuserhttp.Usecases{
+		ListSystemUsersUsecase: systemuserapp.NewListSystemUsersUsecase(systemuserapp.ListSystemUsersDeps{
+			SystemUserRepository: repository, AppPort: apps,
+		}),
+		GetSystemUserUsecase: systemuserapp.NewGetSystemUserUsecase(systemuserapp.GetSystemUserDeps{
+			SystemUserRepository: repository, AppPort: apps,
+		}),
+		CreateSystemUserUsecase: systemuserapp.NewCreateSystemUserUsecase(systemuserapp.CreateSystemUserDeps{
+			SystemUserRepository: repository, AppPort: apps,
+		}),
+		ChangeSystemUserUsecase: systemuserapp.NewChangeSystemUserUsecase(systemuserapp.ChangeSystemUserDeps{
+			SystemUserRepository: repository, APIPort: apis,
+		}),
+		DeleteSystemUserUsecase: systemuserapp.NewDeleteSystemUserUsecase(systemuserapp.DeleteSystemUserDeps{
+			SystemUserRepository: repository,
+		}),
+		AddManagerUsecase: systemuserapp.NewAddManagerUsecase(systemuserapp.AddManagerDeps{
+			SystemUserRepository: repository, AccountStatusPort: accountStatus,
+		}),
+		RemoveManagerUsecase: systemuserapp.NewRemoveManagerUsecase(systemuserapp.RemoveManagerDeps{
+			SystemUserRepository: repository, AccountStatusPort: accountStatus,
+		}),
+		DescribeSystemUsersUsecase: systemuserapp.NewDescribeSystemUsersUsecase(systemuserapp.DescribeSystemUsersDeps{
+			AppPort: apps, APIPort: apis,
+		}),
+		ListAssignableScopesUsecase: systemuserapp.NewListAssignableScopesUsecase(systemuserapp.ListAssignableScopesDeps{
+			SystemUserRepository: repository, AppPort: apps, APIPort: apis,
 		}),
 	}
 }
@@ -124,7 +123,6 @@ func (r apiReader) Names(ctx context.Context) (map[string]string, error) {
 }
 
 // managedSystemUsers implements account's SystemUsers port with the system user use cases.
-// The use cases are set after both contexts' use cases exist, because each one uses the other.
 type managedSystemUsers struct {
 	listSolelyManagedSystemUsersInternalUsecase    *systemuserapp.ListSolelyManagedSystemUsersInternalUsecase
 	deactivateUnmanagedSystemUserInternalUsecase   *systemuserapp.DeactivateUnmanagedSystemUserInternalUsecase
@@ -132,7 +130,7 @@ type managedSystemUsers struct {
 	removeManagerFromAllSystemUsersInternalUsecase *systemuserapp.RemoveManagerFromAllSystemUsersInternalUsecase
 }
 
-func (m *managedSystemUsers) SolelyManaged(ctx context.Context, accountID int64) ([]accountapp.SystemUserRef, error) {
+func (m managedSystemUsers) SolelyManaged(ctx context.Context, accountID int64) ([]accountapp.SystemUserRef, error) {
 	output, err := m.listSolelyManagedSystemUsersInternalUsecase.Run(ctx, systemuserapp.ListSolelyManagedSystemUsersInternalInput{AccountID: accountID})
 	if err != nil {
 		return nil, err
@@ -144,15 +142,15 @@ func (m *managedSystemUsers) SolelyManaged(ctx context.Context, accountID int64)
 	return refs, nil
 }
 
-func (m *managedSystemUsers) Deactivate(ctx context.Context, actorID int64, id string) error {
+func (m managedSystemUsers) Deactivate(ctx context.Context, actorID int64, id string) error {
 	return m.deactivateUnmanagedSystemUserInternalUsecase.Run(ctx, systemuserapp.DeactivateUnmanagedSystemUserInternalInput{ActorID: actorID, SystemUserID: id})
 }
 
-func (m *managedSystemUsers) Delete(ctx context.Context, actorID int64, id string) error {
+func (m managedSystemUsers) Delete(ctx context.Context, actorID int64, id string) error {
 	return m.deleteUnmanagedSystemUserInternalUsecase.Run(ctx, systemuserapp.DeleteUnmanagedSystemUserInternalInput{ActorID: actorID, SystemUserID: id})
 }
 
-func (m *managedSystemUsers) RemoveManager(ctx context.Context, actorID, accountID int64) ([]string, error) {
+func (m managedSystemUsers) RemoveManager(ctx context.Context, actorID, accountID int64) ([]string, error) {
 	output, err := m.removeManagerFromAllSystemUsersInternalUsecase.Run(ctx, systemuserapp.RemoveManagerFromAllSystemUsersInternalInput{
 		ActorID: actorID, AccountID: accountID,
 	})

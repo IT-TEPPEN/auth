@@ -34,7 +34,7 @@ func (r *racingAPIs) Create(context.Context, *domain.API) error {
 
 func TestKeepSelfAPIUpdatesWhatAnotherServerRegistered(t *testing.T) {
 	apis := &racingAPIs{}
-	err := NewKeepSelfAPIInternalUsecase(KeepSelfAPIInternalDeps{APIRepository: apis}).Run(context.Background(), KeepSelfAPIInternalInput{API: domain.SelfAPIID})
+	err := NewKeepSelfAPIInternalUsecase(KeepSelfAPIInternalDeps{APIRepository: apis}).Run(context.Background(), KeepSelfAPIInternalInput{APIID: domain.SelfAPIID.String()})
 	if err != nil || apis.updates != 2 {
 		t.Errorf("err = %v, updates = %d", err, apis.updates)
 	}

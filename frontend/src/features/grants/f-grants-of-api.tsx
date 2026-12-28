@@ -12,7 +12,7 @@ const displayDate = (at: string) => new Date(at).toLocaleDateString();
 // The apps that asked for the API's scopes, for those who decide on them (ADR-026 §3).
 export default function F_Grants_OfApi(props: { apiId: string }) {
   const { data: grants, error: loadError, mutate } = useSWRApiGrants(props.apiId);
-  const accountLabel = useAccountLabel();
+  const accountLabel = useAccountLabel((grants ?? []).map((g) => g.requested_by));
   const { run, error, sending } = useGrantAction(mutate);
 
   if (loadError) {

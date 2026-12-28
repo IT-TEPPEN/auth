@@ -5,16 +5,14 @@ import (
 
 	groupapp "github.com/IT-TEPPEN/auth/internal/group/app"
 	groupdomain "github.com/IT-TEPPEN/auth/internal/group/domain"
-	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
-	"github.com/IT-TEPPEN/auth/internal/platform/kms"
 	vaultapp "github.com/IT-TEPPEN/auth/internal/vault/app"
 	vaulthttp "github.com/IT-TEPPEN/auth/internal/vault/httpapi"
 	vaultinfra "github.com/IT-TEPPEN/auth/internal/vault/infra"
 )
 
-type vaultUsecases struct {
-	httpUsecases vaulthttp.ItemsUsecases
+// vaultInternalUsecases are the vault use cases that the HTTP API does not run.
+type vaultInternalUsecases struct {
 	// for the group context (secretItems) and, through it, the account context (managedGroups)
 	hasGroupItemsInternalUsecase     *vaultapp.HasGroupItemsInternalUsecase
 	suspendGroupItemsInternalUsecase *vaultapp.SuspendGroupItemsInternalUsecase
@@ -22,14 +20,10 @@ type vaultUsecases struct {
 	alertExpiringItemsInternalUsecase *vaultapp.AlertExpiringItemsInternalUsecase
 }
 
-// newVaultUsecases: envelope is nil while SECRETS_ENABLED is off; the HTTP use cases, which seal and
-// open, are then not served.
-func newVaultUsecases(db *database.DB, envelope *kms.Envelope, auditLog audit.Log, groups vaultapp.GroupPort) vaultUsecases {
-	items := vaultinfra.NewPostgresItemRepository(db, envelope, auditLog)
-	return vaultUsecases{
+func newVaultInternalUsecases(db *database.DB, items *vaultinfra.PostgresItemRepository) vaultInternalUsecases {
+	return vaultInternalUsecases{
 		hasGroupItemsInternalUsecase:     vaultapp.NewHasGroupItemsInternalUsecase(vaultapp.HasGroupItemsInternalDeps{ItemRepository: items}),
 		suspendGroupItemsInternalUsecase: vaultapp.NewSuspendGroupItemsInternalUsecase(vaultapp.SuspendGroupItemsInternalDeps{ItemRepository: items}),
-		httpUsecases:                     newItemsHTTPUsecases(items, groups, auditLog),
 		alertExpiringItemsInternalUsecase: vaultapp.NewAlertExpiringItemsInternalUsecase(vaultapp.AlertExpiringItemsInternalDeps{
 			ItemRepository: items, ExpiryNoticePort: vaultinfra.NewFixedExpiryNotice(), ExpiryAlertPort: vaultinfra.NewLogExpiryAlert(),
 			DailyJobPort: vaultinfra.NewPostgresDailyJobs(db),
@@ -53,6 +47,9 @@ func newItemsHTTPUsecases(items *vaultinfra.PostgresItemRepository, groups vault
 		ShareItemUsecase:     vaultapp.NewShareItemUsecase(vaultapp.ShareItemDeps{ItemRepository: items, GroupPort: groups}),
 		UnshareItemUsecase:   vaultapp.NewUnshareItemUsecase(vaultapp.UnshareItemDeps{ItemRepository: items, GroupPort: groups}),
 		TakeOutItemUsecase:   vaultapp.NewTakeOutItemUsecase(vaultapp.TakeOutItemDeps{ItemRepository: items, GroupPort: groups, AuditLogPort: auditLog}),
+		TakeOutMatchingItemUsecase: vaultapp.NewTakeOutMatchingItemUsecase(vaultapp.TakeOutMatchingItemDeps{
+			ItemRepository: items, GroupPort: groups, AuditLogPort: auditLog,
+		}),
 	}
 }
 
@@ -100,13 +97,12 @@ func (g groupRoles) GroupOfSystemUser(ctx context.Context, systemUserID string) 
 	return output.Group.ID().String(), true, nil
 }
 
-// secretItems implements group's SecretItemsPort with the vault use cases. The use case is set after
-// both contexts' use cases exist, because each one uses the other.
+// secretItems implements group's SecretItemsPort with the vault use cases.
 type secretItems struct {
 	hasGroupItemsInternalUsecase *vaultapp.HasGroupItemsInternalUsecase
 }
 
-func (s *secretItems) HasItems(ctx context.Context, groupID string) (bool, error) {
+func (s secretItems) HasItems(ctx context.Context, groupID string) (bool, error) {
 	output, err := s.hasGroupItemsInternalUsecase.Run(ctx, vaultapp.HasGroupItemsInternalInput{GroupID: groupID})
 	return output.HasItems, err
 }

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/IT-TEPPEN/auth/internal/vault/domain/internal/model"
+	"github.com/IT-TEPPEN/auth/internal/vault/domain/internal/policy"
 	"github.com/IT-TEPPEN/auth/internal/vault/domain/internal/repository"
 	"github.com/IT-TEPPEN/auth/internal/vault/domain/internal/value"
 )
@@ -28,6 +29,8 @@ type (
 	SecretFields = value.SecretFields
 	ItemValues   = value.ItemValues
 	Share        = value.Share
+	// TakeOutCondition is made with NewTakeOutCondition.
+	TakeOutCondition = value.TakeOutCondition
 )
 
 const (
@@ -80,6 +83,11 @@ func NewTags(tags []string) ([]Tag, error) { return value.NewTags(tags) }
 func NewAttributes(fields map[string]string) (Attributes, error) { return value.NewAttributes(fields) }
 
 func Tags(tags []Tag) []string { return value.Tags(tags) }
+
+// NewTakeOutCondition returns a *validation.Error that names the attributes field.
+func NewTakeOutCondition(kind ItemKind, attributes Attributes) (TakeOutCondition, error) {
+	return value.NewTakeOutCondition(kind, attributes)
+}
 
 // Restore... skip validation; only this context's domain and infra may call them (checked by archtest).
 
@@ -139,3 +147,14 @@ func RestoreItem(s ItemSnapshot) *Item { return model.RestoreItem(s) }
 type ItemRepository = repository.ItemRepository
 
 const TakenOutMaxAge = value.TakenOutMaxAge
+
+// Domain rules (internal/policy)
+
+var (
+	ErrNoItemMatches  = policy.ErrNoItemMatches
+	ErrItemsMatchMany = policy.ErrItemsMatchMany
+)
+
+func SelectItemToTakeOut(items []*Item, group GroupID, condition TakeOutCondition, now time.Time) (*Item, error) {
+	return policy.SelectItemToTakeOut(items, group, condition, now)
+}
