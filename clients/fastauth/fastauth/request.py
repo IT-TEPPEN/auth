@@ -8,6 +8,7 @@ from .exceptions import AuthenticationServerException
 from .model import OrganizationDetail, Organizations, User, Users
 from .registered_app import registered_app
 from .system_user_token import SystemUserToken
+from .trace import trace_headers
 
 __all__ = ["get_user", "get_users", "get_organization", "get_organizations"]
 
@@ -64,7 +65,10 @@ def _get(path: str, params: Optional[Dict[str, Any]] = None) -> requests.Respons
 
 def _send(path: str, params: Optional[Dict[str, Any]], headers: Dict[str, str]) -> requests.Response:
     return requests.get(
-        f"{AUTH_APP_PROTOCOL}://{AUTH_APP_HOST}/api{path}", params=params, headers=headers, timeout=30
+        f"{AUTH_APP_PROTOCOL}://{AUTH_APP_HOST}/api{path}",
+        params=params,
+        headers={**headers, **trace_headers()},
+        timeout=30,
     )
 
 

@@ -6,6 +6,7 @@ import jwt
 import requests
 
 from .exceptions import AuthenticationServerException
+from .trace import trace_headers
 
 _USE_FOR_SECONDS = 3600  # the auth app's Cache-Control
 _ASK_AGAIN_AFTER_SECONDS = 60  # a token can name any key, so an unknown one must not ask each time
@@ -43,7 +44,7 @@ class IssuerKeys:
 
     def _fetch(self) -> Dict[str, jwt.PyJWK]:
         try:
-            res = requests.get(self._url, timeout=5, allow_redirects=False)
+            res = requests.get(self._url, headers=trace_headers(), timeout=5, allow_redirects=False)
             if res.status_code != 200:
                 raise AuthenticationServerException(f"Authentication server error: {res.status_code}")
             return {key.key_id: key for key in jwt.PyJWKSet.from_dict(res.json()).keys if key.key_id}
