@@ -27,7 +27,7 @@ Go では、エラーを「どの層で起きたか」で型に分けること�
 
 ### 2. 想定外の失敗には、操作名を付けて包む
 
-infra のアダプター（`infra/internal/*`）とユースケース（`app/internal/usecase`）の公開メソッドは、最初の文で操作名を付ける。
+infra のアダプター（`infra/internal/*`）とユースケース（`app`）の公開メソッドは、最初の文で操作名を付ける。
 
 ```go
 func (r *PostgresSiteRepository) Create(ctx context.Context, site *domain.Site) (err error) {

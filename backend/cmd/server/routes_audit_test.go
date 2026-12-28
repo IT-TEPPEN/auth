@@ -205,7 +205,7 @@ func TestRouteAuditActionsExist(t *testing.T) {
 // useCaseActions collects the string constants named action* in the contexts' use cases.
 func useCaseActions(t *testing.T) map[string]bool {
 	t.Helper()
-	files, err := filepath.Glob("../../internal/*/app/internal/usecase/*.go")
+	files, err := filepath.Glob("../../internal/*/app/*.go")
 	if err != nil {
 		t.Fatal(err)
 	}

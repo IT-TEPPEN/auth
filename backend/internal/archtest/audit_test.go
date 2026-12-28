@@ -292,7 +292,7 @@ func TestUseCasesRecordWrites(t *testing.T) {
 	uses := map[string]auditUse{}
 	for _, p := range pkgs {
 		w, ok := locate(p.ImportPath)
-		if !ok || !isContext(w.top) || w.layer != "app" || w.sub != "usecase" {
+		if !ok || !isContext(w.top) || w.layer != "app" {
 			continue
 		}
 		for _, name := range p.GoFiles {
@@ -319,7 +319,7 @@ func TestUseCasesRecordWrites(t *testing.T) {
 }
 
 func TestAuditRuleDetectsViolations(t *testing.T) {
-	f, err := parser.ParseFile(token.NewFileSet(), "x.go", `package usecase
+	f, err := parser.ParseFile(token.NewFileSet(), "x.go", `package app
 func (u *RecordedUsecase) Run(ctx context.Context) error {
 	if err := u.deps.WidgetRepository.Delete(ctx, id); err != nil {
 		return err

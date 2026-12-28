@@ -38,7 +38,7 @@ ADR-010〜012 と docs/roadmap.md の計画を、「これから版を重ねる�
 
 **今**
 
-- 認証アプリ自身の API は、アクセストークンの `is_admin` で管理者かを判断している（`session/app/internal/usecase/service.go` の `principalFrom`）。
+- 認証アプリ自身の API は、アクセストークンの `is_admin` で管理者かを判断している（`session/app/tokens.go` の `principalFrom`）。
 - 組織の情報もアクセストークンに入れている。
 
 **なぜ問題か**
