@@ -33,7 +33,7 @@ type signingKeysFixture struct {
 	envelope *kms.Envelope
 	events   *auditEvents
 	now      time.Time
-	keys     *app.KeepSigningKeysUsecase
+	keys     *app.KeepSigningKeysInternalUsecase
 }
 
 func newSigningKeys(t *testing.T) *signingKeysFixture {
@@ -64,8 +64,8 @@ func (f *signingKeysFixture) repository() *infra.PostgresSigningKeyRepository {
 }
 
 // service is another server on the same database.
-func (f *signingKeysFixture) service() *app.KeepSigningKeysUsecase {
-	return app.NewKeepSigningKeysUsecase(app.KeepSigningKeysDeps{
+func (f *signingKeysFixture) service() *app.KeepSigningKeysInternalUsecase {
+	return app.NewKeepSigningKeysInternalUsecase(app.KeepSigningKeysInternalDeps{
 		SigningKeyRepository: f.repository(),
 		Now:                  func() time.Time { return f.now },
 	})
@@ -115,8 +115,8 @@ func states(keys []app.ListedSigningKey) string {
 	return strings.Join(out, " ")
 }
 
-func keep(ctx context.Context, u *app.KeepSigningKeysUsecase) (domain.KeyRing, error) {
-	out, err := u.Run(ctx, app.KeepSigningKeysInput{Purpose: domain.StandardAccessTokenKeys.String()})
+func keep(ctx context.Context, u *app.KeepSigningKeysInternalUsecase) (domain.KeyRing, error) {
+	out, err := u.Run(ctx, app.KeepSigningKeysInternalInput{Purpose: domain.StandardAccessTokenKeys.String()})
 	return out.Ring, err
 }
 
@@ -319,7 +319,7 @@ func TestRevokeTheSigningKey(t *testing.T) {
 }
 
 // Revocation needs neither KMS nor a new key: it stands when no key can be made, and the next run of
-// KeepSigningKeysUsecase makes the missing key.
+// KeepSigningKeysInternalUsecase makes the missing key.
 func TestRevocationStandsWithoutKMS(t *testing.T) {
 	ctx := context.Background()
 	f := newSigningKeys(t)
@@ -344,7 +344,7 @@ func TestRevocationStandsWithoutKMS(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, ok := ring.Next(f.now); !ok {
-		t.Error("no next key after KeepSigningKeysUsecase")
+		t.Error("no next key after KeepSigningKeysInternalUsecase")
 	}
 }
 

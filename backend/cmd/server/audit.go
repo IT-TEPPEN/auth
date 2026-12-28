@@ -9,11 +9,11 @@ import (
 
 // userDirectory implements audit's UserDirectoryPort with the account use cases.
 type userDirectory struct {
-	listAccountsByIDUsecase *accountapp.ListAccountsByIDUsecase
+	listAccountsByIDInternalUsecase *accountapp.ListAccountsByIDInternalUsecase
 }
 
 func (d userDirectory) Users(ctx context.Context, ids []int64) (map[int64]auditapp.User, error) {
-	output, err := d.listAccountsByIDUsecase.Run(ctx, accountapp.ListAccountsByIDInput{AccountIDs: ids})
+	output, err := d.listAccountsByIDInternalUsecase.Run(ctx, accountapp.ListAccountsByIDInternalInput{AccountIDs: ids})
 	if err != nil {
 		return nil, err
 	}

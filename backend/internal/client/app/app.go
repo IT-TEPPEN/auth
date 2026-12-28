@@ -18,9 +18,9 @@ type (
 	GetAPIInput   = usecase.GetAPIInput
 	GetAPIOutput  = usecase.GetAPIOutput
 
-	KeepSelfAPIUsecase = usecase.KeepSelfAPIUsecase
-	KeepSelfAPIDeps    = usecase.KeepSelfAPIDeps
-	KeepSelfAPIInput   = usecase.KeepSelfAPIInput
+	KeepSelfAPIInternalUsecase = usecase.KeepSelfAPIInternalUsecase
+	KeepSelfAPIInternalDeps    = usecase.KeepSelfAPIInternalDeps
+	KeepSelfAPIInternalInput   = usecase.KeepSelfAPIInternalInput
 
 	RegisterAPIUsecase = usecase.RegisterAPIUsecase
 	RegisterAPIDeps    = usecase.RegisterAPIDeps
@@ -52,52 +52,52 @@ type (
 	GetAppInput   = usecase.GetAppInput
 	GetAppOutput  = usecase.GetAppOutput
 
-	ListSolelyOwnedAppsUsecase = usecase.ListSolelyOwnedAppsUsecase
-	ListSolelyOwnedAppsDeps    = usecase.ListSolelyOwnedAppsDeps
-	ListSolelyOwnedAppsInput   = usecase.ListSolelyOwnedAppsInput
-	ListSolelyOwnedAppsOutput  = usecase.ListSolelyOwnedAppsOutput
+	ListSolelyOwnedAppsInternalUsecase = usecase.ListSolelyOwnedAppsInternalUsecase
+	ListSolelyOwnedAppsInternalDeps    = usecase.ListSolelyOwnedAppsInternalDeps
+	ListSolelyOwnedAppsInternalInput   = usecase.ListSolelyOwnedAppsInternalInput
+	ListSolelyOwnedAppsInternalOutput  = usecase.ListSolelyOwnedAppsInternalOutput
 
-	RemoveOwnerFromAllAppsUsecase = usecase.RemoveOwnerFromAllAppsUsecase
-	RemoveOwnerFromAllAppsDeps    = usecase.RemoveOwnerFromAllAppsDeps
-	RemoveOwnerFromAllAppsInput   = usecase.RemoveOwnerFromAllAppsInput
+	RemoveOwnerFromAllAppsInternalUsecase = usecase.RemoveOwnerFromAllAppsInternalUsecase
+	RemoveOwnerFromAllAppsInternalDeps    = usecase.RemoveOwnerFromAllAppsInternalDeps
+	RemoveOwnerFromAllAppsInternalInput   = usecase.RemoveOwnerFromAllAppsInternalInput
 
-	FindAppUsecase = usecase.FindAppUsecase
-	FindAppDeps    = usecase.FindAppDeps
-	FindAppInput   = usecase.FindAppInput
-	FindAppOutput  = usecase.FindAppOutput
+	FindAppInternalUsecase = usecase.FindAppInternalUsecase
+	FindAppInternalDeps    = usecase.FindAppInternalDeps
+	FindAppInternalInput   = usecase.FindAppInternalInput
+	FindAppInternalOutput  = usecase.FindAppInternalOutput
 
-	CheckTokenAssertionUsecase = usecase.CheckTokenAssertionUsecase
-	CheckTokenAssertionDeps    = usecase.CheckTokenAssertionDeps
-	CheckTokenAssertionInput   = usecase.CheckTokenAssertionInput
-	CheckTokenAssertionOutput  = usecase.CheckTokenAssertionOutput
+	CheckTokenAssertionInternalUsecase = usecase.CheckTokenAssertionInternalUsecase
+	CheckTokenAssertionInternalDeps    = usecase.CheckTokenAssertionInternalDeps
+	CheckTokenAssertionInternalInput   = usecase.CheckTokenAssertionInternalInput
+	CheckTokenAssertionInternalOutput  = usecase.CheckTokenAssertionInternalOutput
 
-	FindAPIUsecase = usecase.FindAPIUsecase
-	FindAPIDeps    = usecase.FindAPIDeps
-	FindAPIInput   = usecase.FindAPIInput
-	FindAPIOutput  = usecase.FindAPIOutput
+	FindAPIInternalUsecase = usecase.FindAPIInternalUsecase
+	FindAPIInternalDeps    = usecase.FindAPIInternalDeps
+	FindAPIInternalInput   = usecase.FindAPIInternalInput
+	FindAPIInternalOutput  = usecase.FindAPIInternalOutput
 
-	ListSystemUserScopesUsecase = usecase.ListSystemUserScopesUsecase
-	ListSystemUserScopesDeps    = usecase.ListSystemUserScopesDeps
-	ListSystemUserScopesInput   = usecase.ListSystemUserScopesInput
-	ListSystemUserScopesOutput  = usecase.ListSystemUserScopesOutput
+	ListSystemUserScopesInternalUsecase = usecase.ListSystemUserScopesInternalUsecase
+	ListSystemUserScopesInternalDeps    = usecase.ListSystemUserScopesInternalDeps
+	ListSystemUserScopesInternalInput   = usecase.ListSystemUserScopesInternalInput
+	ListSystemUserScopesInternalOutput  = usecase.ListSystemUserScopesInternalOutput
 
-	FindSignInClientUsecase = usecase.FindSignInClientUsecase
-	FindSignInClientDeps    = usecase.FindSignInClientDeps
-	FindSignInClientInput   = usecase.FindSignInClientInput
-	FindSignInClientOutput  = usecase.FindSignInClientOutput
+	FindSignInClientInternalUsecase = usecase.FindSignInClientInternalUsecase
+	FindSignInClientInternalDeps    = usecase.FindSignInClientInternalDeps
+	FindSignInClientInternalInput   = usecase.FindSignInClientInternalInput
+	FindSignInClientInternalOutput  = usecase.FindSignInClientInternalOutput
 
-	AuthenticateClientUsecase = usecase.AuthenticateClientUsecase
-	AuthenticateClientDeps    = usecase.AuthenticateClientDeps
-	AuthenticateClientInput   = usecase.AuthenticateClientInput
-	AuthenticateClientOutput  = usecase.AuthenticateClientOutput
+	AuthenticateClientInternalUsecase = usecase.AuthenticateClientInternalUsecase
+	AuthenticateClientInternalDeps    = usecase.AuthenticateClientInternalDeps
+	AuthenticateClientInternalInput   = usecase.AuthenticateClientInternalInput
+	AuthenticateClientInternalOutput  = usecase.AuthenticateClientInternalOutput
 
-	CheckSignInAllowedUsecase = usecase.CheckSignInAllowedUsecase
-	CheckSignInAllowedDeps    = usecase.CheckSignInAllowedDeps
-	CheckSignInAllowedInput   = usecase.CheckSignInAllowedInput
-	CheckSignInAllowedOutput  = usecase.CheckSignInAllowedOutput
-	GiveConsentUsecase        = usecase.GiveConsentUsecase
-	GiveConsentDeps           = usecase.GiveConsentDeps
-	GiveConsentInput          = usecase.GiveConsentInput
+	CheckSignInAllowedInternalUsecase = usecase.CheckSignInAllowedInternalUsecase
+	CheckSignInAllowedInternalDeps    = usecase.CheckSignInAllowedInternalDeps
+	CheckSignInAllowedInternalInput   = usecase.CheckSignInAllowedInternalInput
+	CheckSignInAllowedInternalOutput  = usecase.CheckSignInAllowedInternalOutput
+	GiveConsentInternalUsecase        = usecase.GiveConsentInternalUsecase
+	GiveConsentInternalDeps           = usecase.GiveConsentInternalDeps
+	GiveConsentInternalInput          = usecase.GiveConsentInternalInput
 
 	SSOClient       = usecase.SSOClient
 	SystemUserScope = usecase.SystemUserScope
@@ -317,42 +317,44 @@ func NewListAppsUsecase(d ListAppsDeps) *ListAppsUsecase { return usecase.NewLis
 
 func NewGetAppUsecase(d GetAppDeps) *GetAppUsecase { return usecase.NewGetAppUsecase(d) }
 
-func NewListSolelyOwnedAppsUsecase(d ListSolelyOwnedAppsDeps) *ListSolelyOwnedAppsUsecase {
-	return usecase.NewListSolelyOwnedAppsUsecase(d)
+func NewListSolelyOwnedAppsInternalUsecase(d ListSolelyOwnedAppsInternalDeps) *ListSolelyOwnedAppsInternalUsecase {
+	return usecase.NewListSolelyOwnedAppsInternalUsecase(d)
 }
 
-func NewRemoveOwnerFromAllAppsUsecase(d RemoveOwnerFromAllAppsDeps) *RemoveOwnerFromAllAppsUsecase {
-	return usecase.NewRemoveOwnerFromAllAppsUsecase(d)
+func NewRemoveOwnerFromAllAppsInternalUsecase(d RemoveOwnerFromAllAppsInternalDeps) *RemoveOwnerFromAllAppsInternalUsecase {
+	return usecase.NewRemoveOwnerFromAllAppsInternalUsecase(d)
 }
 
-func NewFindAppUsecase(d FindAppDeps) *FindAppUsecase { return usecase.NewFindAppUsecase(d) }
-
-func NewCheckTokenAssertionUsecase(d CheckTokenAssertionDeps) *CheckTokenAssertionUsecase {
-	return usecase.NewCheckTokenAssertionUsecase(d)
+func NewFindAppInternalUsecase(d FindAppInternalDeps) *FindAppInternalUsecase {
+	return usecase.NewFindAppInternalUsecase(d)
 }
 
-func NewFindAPIUsecase(d FindAPIDeps) *FindAPIUsecase {
-	return usecase.NewFindAPIUsecase(d)
+func NewCheckTokenAssertionInternalUsecase(d CheckTokenAssertionInternalDeps) *CheckTokenAssertionInternalUsecase {
+	return usecase.NewCheckTokenAssertionInternalUsecase(d)
 }
 
-func NewListSystemUserScopesUsecase(d ListSystemUserScopesDeps) *ListSystemUserScopesUsecase {
-	return usecase.NewListSystemUserScopesUsecase(d)
+func NewFindAPIInternalUsecase(d FindAPIInternalDeps) *FindAPIInternalUsecase {
+	return usecase.NewFindAPIInternalUsecase(d)
 }
 
-func NewAuthenticateClientUsecase(d AuthenticateClientDeps) *AuthenticateClientUsecase {
-	return usecase.NewAuthenticateClientUsecase(d)
+func NewListSystemUserScopesInternalUsecase(d ListSystemUserScopesInternalDeps) *ListSystemUserScopesInternalUsecase {
+	return usecase.NewListSystemUserScopesInternalUsecase(d)
 }
 
-func NewFindSignInClientUsecase(d FindSignInClientDeps) *FindSignInClientUsecase {
-	return usecase.NewFindSignInClientUsecase(d)
+func NewAuthenticateClientInternalUsecase(d AuthenticateClientInternalDeps) *AuthenticateClientInternalUsecase {
+	return usecase.NewAuthenticateClientInternalUsecase(d)
 }
 
-func NewCheckSignInAllowedUsecase(d CheckSignInAllowedDeps) *CheckSignInAllowedUsecase {
-	return usecase.NewCheckSignInAllowedUsecase(d)
+func NewFindSignInClientInternalUsecase(d FindSignInClientInternalDeps) *FindSignInClientInternalUsecase {
+	return usecase.NewFindSignInClientInternalUsecase(d)
 }
 
-func NewGiveConsentUsecase(d GiveConsentDeps) *GiveConsentUsecase {
-	return usecase.NewGiveConsentUsecase(d)
+func NewCheckSignInAllowedInternalUsecase(d CheckSignInAllowedInternalDeps) *CheckSignInAllowedInternalUsecase {
+	return usecase.NewCheckSignInAllowedInternalUsecase(d)
+}
+
+func NewGiveConsentInternalUsecase(d GiveConsentInternalDeps) *GiveConsentInternalUsecase {
+	return usecase.NewGiveConsentInternalUsecase(d)
 }
 
 func NewChangeAppUsecase(d ChangeAppDeps) *ChangeAppUsecase { return usecase.NewChangeAppUsecase(d) }
@@ -373,8 +375,8 @@ func NewListAPIsUsecase(d ListAPIsDeps) *ListAPIsUsecase { return usecase.NewLis
 
 func NewGetAPIUsecase(d GetAPIDeps) *GetAPIUsecase { return usecase.NewGetAPIUsecase(d) }
 
-func NewKeepSelfAPIUsecase(d KeepSelfAPIDeps) *KeepSelfAPIUsecase {
-	return usecase.NewKeepSelfAPIUsecase(d)
+func NewKeepSelfAPIInternalUsecase(d KeepSelfAPIInternalDeps) *KeepSelfAPIInternalUsecase {
+	return usecase.NewKeepSelfAPIInternalUsecase(d)
 }
 
 // AuditEventOf turns an API's, an app's, a grant's or SSO settings' event into its audit record; the repository writes it with the change.

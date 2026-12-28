@@ -16,7 +16,7 @@ import (
 // signs in its place; then a new next key is made.
 //
 // The revocation is stored first and on its own: it needs neither KMS nor a new key, so it stands
-// when a new key cannot be made (KMS unreachable). KeepSigningKeysUsecase then makes the key within a
+// when a new key cannot be made (KMS unreachable). KeepSigningKeysInternalUsecase then makes the key within a
 // minute.
 type RevokeSigningKeyUsecase struct{ deps RevokeSigningKeyDeps }
 

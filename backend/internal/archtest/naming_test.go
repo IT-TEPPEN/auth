@@ -20,7 +20,8 @@ import (
 //     type, with a role in front only when the struct has two fields of that type;
 //   - a use case holds its ...Deps in a field named deps;
 //   - an exported type that holds a ...Deps is a use case, named <what it does>Usecase, alone in the
-//     file named after it (AddSiteUsecase in add_site.go).
+//     file named after it (AddSiteUsecase in add_site.go);
+//   - one that nothing outside the server can reach is named ...InternalUsecase (internal_usecase_test.go).
 
 // namingViolations returns the names in f that break the rules, as "<kind> <context>.<name>".
 // layer and sub say where f is (app/port, domain/repository or app/usecase).
@@ -73,7 +74,7 @@ func namingViolations(context, layer, sub, file string, f *ast.File) []string {
 				case !holdsDeps || !ast.IsExported(name):
 				case !strings.HasSuffix(name, "Usecase"):
 					add("usecase", name)
-				case snakeCase(strings.TrimSuffix(name, "Usecase"))+".go" != file:
+				case usecaseFile(name) != file:
 					add("file", name)
 				}
 			}
@@ -116,6 +117,15 @@ func misnamedDeps(st *ast.StructType) []string {
 		}
 	}
 	return out
+}
+
+// usecaseFile: FindAPIInternalUsecase is in find_api_internal.go.
+func usecaseFile(usecase string) string {
+	what, internal := strings.CutSuffix(usecase, internalUsecase)
+	if internal {
+		return snakeCase(what) + "_internal.go"
+	}
+	return snakeCase(strings.TrimSuffix(usecase, "Usecase")) + ".go"
 }
 
 // snakeCase turns AddSite into add_site and GetLegacyJWKS into get_legacy_jwks: an initialism is one word.

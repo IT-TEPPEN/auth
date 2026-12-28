@@ -127,7 +127,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 
 	refreshSessions := sessioninfra.NewPostgresRefreshSessionRepository(db, auditLog)
 	signIns := sessioninfra.NewPostgresSignInRepository(db)
-	revoker := sessionRevoker{revokeAllSessionsUsecase: sessionapp.NewRevokeAllSessionsUsecase(sessionapp.RevokeAllSessionsDeps{
+	revoker := sessionRevoker{revokeAllSessionsInternalUsecase: sessionapp.NewRevokeAllSessionsInternalUsecase(sessionapp.RevokeAllSessionsInternalDeps{
 		RefreshSessionRepository: refreshSessions, SignInRepository: signIns,
 	})}
 	managed := &managedSystemUsers{}
@@ -135,8 +135,8 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	managedApps := &managedApps{}
 	accountRepository := accountinfra.NewPostgresAccountRepository(db, auditLog)
 	organizations := organizationDirectory{
-		checkOrganizationExistsUsecase: organizationUsecases.checkOrganizationExistsUsecase,
-		listOrganizationNamesUsecase:   organizationUsecases.listOrganizationNamesUsecase,
+		checkOrganizationExistsInternalUsecase: organizationUsecases.checkOrganizationExistsInternalUsecase,
+		listOrganizationNamesInternalUsecase:   organizationUsecases.listOrganizationNamesInternalUsecase,
 	}
 	ports := accountPorts{
 		accounts:      accountRepository,
@@ -155,32 +155,32 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	accountUsecases := newAccountUsecases(ports)
 	members.listUsersUsecase = accountUsecases.httpUsecases.ListUsersUsecase
 	apps := clientinfra.NewPostgresAppRepository(db, auditLog)
-	managedApps.listSolelyOwnedAppsUsecase = clientapp.NewListSolelyOwnedAppsUsecase(clientapp.ListSolelyOwnedAppsDeps{
-		AppRepository: apps, AccountStatusPort: accountReader{getAccountUsecase: accountUsecases.getAccountUsecase},
+	managedApps.listSolelyOwnedAppsInternalUsecase = clientapp.NewListSolelyOwnedAppsInternalUsecase(clientapp.ListSolelyOwnedAppsInternalDeps{
+		AppRepository: apps, AccountStatusPort: accountReader{getAccountInternalUsecase: accountUsecases.getAccountInternalUsecase},
 	})
-	managedApps.removeOwnerFromAllAppsUsecase = clientapp.NewRemoveOwnerFromAllAppsUsecase(clientapp.RemoveOwnerFromAllAppsDeps{AppRepository: apps})
+	managedApps.removeOwnerFromAllAppsInternalUsecase = clientapp.NewRemoveOwnerFromAllAppsInternalUsecase(clientapp.RemoveOwnerFromAllAppsInternalDeps{AppRepository: apps})
 	apis := clientinfra.NewPostgresAPIRepository(db, auditLog)
 	grants := clientinfra.NewPostgresGrantRepository(db, auditLog)
 	ssoSettings := clientinfra.NewPostgresSSOSettingsRepository(db, auditLog)
-	systemUserUsecases := newSystemUserUsecases(db, auditLog, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase},
-		appReader{findAppUsecase: clientapp.NewFindAppUsecase(clientapp.FindAppDeps{AppRepository: apps})},
+	systemUserUsecases := newSystemUserUsecases(db, auditLog, accountReader{getAccountInternalUsecase: accountUsecases.getAccountInternalUsecase},
+		appReader{findAppInternalUsecase: clientapp.NewFindAppInternalUsecase(clientapp.FindAppInternalDeps{AppRepository: apps})},
 		apiReader{
-			listSystemUserScopesUsecase: clientapp.NewListSystemUserScopesUsecase(clientapp.ListSystemUserScopesDeps{
+			listSystemUserScopesInternalUsecase: clientapp.NewListSystemUserScopesInternalUsecase(clientapp.ListSystemUserScopesInternalDeps{
 				AppRepository: apps, GrantRepository: grants, APIRepository: apis,
 			}),
 			listAPIsUsecase: clientapp.NewListAPIsUsecase(clientapp.ListAPIsDeps{APIRepository: apis}),
 		})
-	managed.listSolelyManagedSystemUsersUsecase = systemUserUsecases.listSolelyManagedSystemUsersUsecase
-	managed.deactivateUnmanagedSystemUserUsecase = systemUserUsecases.deactivateUnmanagedSystemUserUsecase
-	managed.deleteUnmanagedSystemUserUsecase = systemUserUsecases.deleteUnmanagedSystemUserUsecase
-	managed.removeManagerFromAllSystemUsersUsecase = systemUserUsecases.removeManagerFromAllSystemUsersUsecase
+	managed.listSolelyManagedSystemUsersInternalUsecase = systemUserUsecases.listSolelyManagedSystemUsersInternalUsecase
+	managed.deactivateUnmanagedSystemUserInternalUsecase = systemUserUsecases.deactivateUnmanagedSystemUserInternalUsecase
+	managed.deleteUnmanagedSystemUserInternalUsecase = systemUserUsecases.deleteUnmanagedSystemUserInternalUsecase
+	managed.removeManagerFromAllSystemUsersInternalUsecase = systemUserUsecases.removeManagerFromAllSystemUsersInternalUsecase
 	// Groups and their secret items are asked whatever SECRETS_ENABLED says: those made while it was on
 	// stay after it is off.
 	items := &secretItems{}
-	groupUsecases := newGroupsUsecases(db, auditLog, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase},
-		systemUserManagers{findSystemUserUsecase: systemUserUsecases.findSystemUserUsecase}, items)
-	managedGroups.listSolelyManagedGroupsUsecase = groupUsecases.listSolelyManagedGroupsUsecase
-	managedGroups.removeAccountFromAllGroupsUsecase = groupUsecases.removeAccountFromAllGroupsUsecase
+	groupUsecases := newGroupsUsecases(db, auditLog, accountReader{getAccountInternalUsecase: accountUsecases.getAccountInternalUsecase},
+		systemUserManagers{findSystemUserInternalUsecase: systemUserUsecases.findSystemUserInternalUsecase}, items)
+	managedGroups.listSolelyManagedGroupsInternalUsecase = groupUsecases.listSolelyManagedGroupsInternalUsecase
+	managedGroups.removeAccountFromAllGroupsInternalUsecase = groupUsecases.removeAccountFromAllGroupsInternalUsecase
 	// Without SECRETS_ENABLED, no secret is sealed or opened: the items are only read and suspended.
 	var secretsEnvelope *kms.Envelope
 	if cfg.Secrets.Enabled {
@@ -191,13 +191,13 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		}
 	}
 	vaultUsecases := newVaultUsecases(db, secretsEnvelope, auditLog, groupRoles{
-		findGroupUsecase: groupUsecases.findGroupUsecase, listGroupsOfMemberUsecase: groupUsecases.listGroupsOfMemberUsecase,
+		findGroupInternalUsecase: groupUsecases.findGroupInternalUsecase, listGroupsOfMemberInternalUsecase: groupUsecases.listGroupsOfMemberInternalUsecase,
 	})
-	items.hasGroupItemsUsecase = vaultUsecases.hasGroupItemsUsecase
-	managedGroups.suspendGroupItemsUsecase = vaultUsecases.suspendGroupItemsUsecase
+	items.hasGroupItemsInternalUsecase = vaultUsecases.hasGroupItemsInternalUsecase
+	managedGroups.suspendGroupItemsInternalUsecase = vaultUsecases.suspendGroupItemsInternalUsecase
 
 	tc := cfg.Token
-	subjects := subjectReader{getAccountUsecase: accountUsecases.getAccountUsecase, getOrganizationNamesUsecase: organizationUsecases.getOrganizationNamesUsecase}
+	subjects := subjectReader{getAccountInternalUsecase: accountUsecases.getAccountInternalUsecase, getOrganizationNamesInternalUsecase: organizationUsecases.getOrganizationNamesInternalUsecase}
 	sessionHTTPUsecases := newSessionHTTPUsecases(tc, cfg.OIDC.Enabled, sessionPorts{
 		refreshSessions: refreshSessions,
 		signIns:         signIns,
@@ -207,7 +207,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	})
 
 	// Startup tasks.
-	if _, err := accountUsecases.ensureAdminUsecase.Run(ctx, accountapp.EnsureAdminInput{
+	if _, err := accountUsecases.ensureAdminInternalUsecase.Run(ctx, accountapp.EnsureAdminInternalInput{
 		Email: cfg.AdminEmail, Password: cfg.AdminPassword,
 	}); err != nil {
 		return nil, fmt.Errorf("管理者を用意できません: %w", err)
@@ -220,7 +220,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	}
 
 	auditEvents := auditinfra.NewPostgresAuditEventRepository(db)
-	users := userDirectory{listAccountsByIDUsecase: accountUsecases.listAccountsByIDUsecase}
+	users := userDirectory{listAccountsByIDInternalUsecase: accountUsecases.listAccountsByIDInternalUsecase}
 	auditHTTPUsecases := audithttp.Usecases{
 		ListAuditEventsUsecase: auditapp.NewListAuditEventsUsecase(auditapp.ListAuditEventsDeps{
 			AuditEventRepository: auditEvents, UserDirectoryPort: users,
@@ -238,11 +238,11 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	signingKeys := sessioninfra.NewPostgresSigningKeyRepository(db, envelope, auditLog)
 	accessTokenKeys := sessioninfra.NewSigningKeyCache(signingKeys, sessiondomain.StandardAccessTokenKeys, nil)
 	if envelope != nil {
-		keepSigningKeys(ctx, sessionapp.NewKeepSigningKeysUsecase(sessionapp.KeepSigningKeysDeps{SigningKeyRepository: signingKeys}),
+		keepSigningKeys(ctx, sessionapp.NewKeepSigningKeysInternalUsecase(sessionapp.KeepSigningKeysInternalDeps{SigningKeyRepository: signingKeys}),
 			accessTokenKeys, keepSigningKeysInterval)
 	}
 	if cfg.Secrets.Enabled {
-		alertExpiringItems(ctx, vaultUsecases.alertExpiringItemsUsecase, alertExpiringItemsInterval)
+		alertExpiringItems(ctx, vaultUsecases.alertExpiringItemsInternalUsecase, alertExpiringItemsInterval)
 	}
 	signingKeysHTTPUsecases := sessionhttp.SigningKeysUsecases{
 		ListSigningKeysUsecase:   sessionapp.NewListSigningKeysUsecase(sessionapp.ListSigningKeysDeps{SigningKeyRepository: signingKeys}),
@@ -254,7 +254,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	if err != nil {
 		return nil, fmt.Errorf("ISSUER_URL から API の識別子を作れません: %w", err)
 	}
-	keepSelfAPIs(ctx, clientapp.NewKeepSelfAPIUsecase(clientapp.KeepSelfAPIDeps{APIRepository: apis}), cfg.Secrets.Enabled)
+	keepSelfAPIs(ctx, clientapp.NewKeepSelfAPIInternalUsecase(clientapp.KeepSelfAPIInternalDeps{APIRepository: apis}), cfg.Secrets.Enabled)
 	assertions := clientinfra.NewJWTClientAssertions(issuerURL, nil)
 	standardTokens, err := sessioninfra.NewStandardAccessTokens(accessTokenKeys, issuerURL.String())
 	if err != nil {
@@ -265,14 +265,14 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		return nil, fmt.Errorf("ACCESS_TOKEN_LIMIT が正しくありません: %w", err)
 	}
 	issueSystemUserTokenUsecase := sessionapp.NewIssueSystemUserTokenUsecase(sessionapp.IssueSystemUserTokenDeps{
-		TokenAssertionPort: tokenAssertions{checkTokenAssertionUsecase: clientapp.NewCheckTokenAssertionUsecase(clientapp.CheckTokenAssertionDeps{
+		TokenAssertionPort: tokenAssertions{checkTokenAssertionInternalUsecase: clientapp.NewCheckTokenAssertionInternalUsecase(clientapp.CheckTokenAssertionInternalDeps{
 			AppRepository: apps, TokenAssertionPort: assertions,
 		})},
-		APIPort: apiIdentifiers{findAPIUsecase: clientapp.NewFindAPIUsecase(clientapp.FindAPIDeps{
+		APIPort: apiIdentifiers{findAPIInternalUsecase: clientapp.NewFindAPIInternalUsecase(clientapp.FindAPIInternalDeps{
 			APIRepository: apis, IssuerURL: issuerURL,
 		})},
 		SystemUserPort: tokenSystemUsers{
-			findSystemUserUsecase: systemUserUsecases.findSystemUserUsecase, describeSystemUsersUsecase: systemUserUsecases.httpUsecases.DescribeSystemUsersUsecase,
+			findSystemUserInternalUsecase: systemUserUsecases.findSystemUserInternalUsecase, describeSystemUsersUsecase: systemUserUsecases.httpUsecases.DescribeSystemUsersUsecase,
 		},
 		StandardAccessTokenCodecPort: standardTokens, AuditLogPort: auditLog, AccessTokenLifetime: standardLifetime,
 	})
@@ -283,11 +283,11 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	authorizationRequests := sessioninfra.NewPostgresAuthorizationRequestRepository(db)
 	consentRepository := clientinfra.NewPostgresConsentRepository(db, auditLog)
 	clients := ssoClients{
-		findSignInClientUsecase: clientapp.NewFindSignInClientUsecase(clientapp.FindSignInClientDeps{
+		findSignInClientInternalUsecase: clientapp.NewFindSignInClientInternalUsecase(clientapp.FindSignInClientInternalDeps{
 			AppRepository: apps, SSOSettingsRepository: ssoSettings, GrantRepository: grants,
 		}),
-		authenticateClientUsecase: clientapp.NewAuthenticateClientUsecase(clientapp.AuthenticateClientDeps{SSOSettingsRepository: ssoSettings}),
-		checkSignInAllowedUsecase: clientapp.NewCheckSignInAllowedUsecase(clientapp.CheckSignInAllowedDeps{
+		authenticateClientInternalUsecase: clientapp.NewAuthenticateClientInternalUsecase(clientapp.AuthenticateClientInternalDeps{SSOSettingsRepository: ssoSettings}),
+		checkSignInAllowedInternalUsecase: clientapp.NewCheckSignInAllowedInternalUsecase(clientapp.CheckSignInAllowedInternalDeps{
 			AppRepository: apps, ConsentRepository: consentRepository,
 		}),
 	}
@@ -318,10 +318,10 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 			AuditLogPort: auditLog, SignInIdle: tc.RefreshTokenLifetime, AccessTokenLifetime: standardLifetime,
 			ResourceAudience: selfAudience,
 		})
-		every(ctx, cleanUpInterval, sessionapp.NewDeleteExpiredAuthorizationRequestsUsecase(sessionapp.DeleteExpiredAuthorizationRequestsDeps{
+		every(ctx, cleanUpInterval, sessionapp.NewDeleteExpiredAuthorizationRequestsInternalUsecase(sessionapp.DeleteExpiredAuthorizationRequestsInternalDeps{
 			AuthorizationRequestRepository: authorizationRequests,
 		}).Run, "期限の切れた認可リクエストを消せません")
-		every(ctx, cleanUpInterval, sessionapp.NewDeleteEndedRefreshTokensUsecase(sessionapp.DeleteEndedRefreshTokensDeps{
+		every(ctx, cleanUpInterval, sessionapp.NewDeleteEndedRefreshTokensInternalUsecase(sessionapp.DeleteEndedRefreshTokensInternalDeps{
 			RefreshTokenRepository: refreshTokens,
 		}).Run, "使えなくなったリフレッシュトークンを消せません")
 	}
@@ -337,7 +337,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		auditHTTPUsecases: auditHTTPUsecases, auditLog: auditLog,
 		signingKeysHTTPUsecases: signingKeysHTTPUsecases, apisHTTPUsecases: apisHTTPUsecases, issuerURL: issuerURL,
 		groupsHTTPUsecases: groupUsecases.httpUsecases, itemsHTTPUsecases: vaultUsecases.httpUsecases,
-		appsHTTPUsecases:        newAppsUsecases(apps, accountReader{getAccountUsecase: accountUsecases.getAccountUsecase}, urlSchemes(cfg)),
+		appsHTTPUsecases:        newAppsUsecases(apps, accountReader{getAccountInternalUsecase: accountUsecases.getAccountInternalUsecase}, urlSchemes(cfg)),
 		grantsHTTPUsecases:      newGrantsUsecases(grants, apis, apps),
 		approvalsHTTPUsecases:   newApprovalsUsecases(apps, assertions, clientinfra.NewHTTPAppKeys(cfg.IsDevelopment())),
 		ssoSettingsHTTPUsecases: newSSOSettingsUsecases(ssoSettings, apps, urlSchemes(cfg)),

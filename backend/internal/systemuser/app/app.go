@@ -58,10 +58,10 @@ type (
 	RemoveManagerInput   = usecase.RemoveManagerInput
 	RemoveManagerOutput  = usecase.RemoveManagerOutput
 
-	FindSystemUserUsecase = usecase.FindSystemUserUsecase
-	FindSystemUserDeps    = usecase.FindSystemUserDeps
-	FindSystemUserInput   = usecase.FindSystemUserInput
-	FindSystemUserOutput  = usecase.FindSystemUserOutput
+	FindSystemUserInternalUsecase = usecase.FindSystemUserInternalUsecase
+	FindSystemUserInternalDeps    = usecase.FindSystemUserInternalDeps
+	FindSystemUserInternalInput   = usecase.FindSystemUserInternalInput
+	FindSystemUserInternalOutput  = usecase.FindSystemUserInternalOutput
 
 	ListAssignableScopesUsecase = usecase.ListAssignableScopesUsecase
 	ListAssignableScopesDeps    = usecase.ListAssignableScopesDeps
@@ -76,23 +76,23 @@ type (
 	ScopeState                 = usecase.ScopeState
 	ScopeInput                 = usecase.ScopeInput
 
-	ListSolelyManagedSystemUsersUsecase = usecase.ListSolelyManagedSystemUsersUsecase
-	ListSolelyManagedSystemUsersDeps    = usecase.ListSolelyManagedSystemUsersDeps
-	ListSolelyManagedSystemUsersInput   = usecase.ListSolelyManagedSystemUsersInput
-	ListSolelyManagedSystemUsersOutput  = usecase.ListSolelyManagedSystemUsersOutput
+	ListSolelyManagedSystemUsersInternalUsecase = usecase.ListSolelyManagedSystemUsersInternalUsecase
+	ListSolelyManagedSystemUsersInternalDeps    = usecase.ListSolelyManagedSystemUsersInternalDeps
+	ListSolelyManagedSystemUsersInternalInput   = usecase.ListSolelyManagedSystemUsersInternalInput
+	ListSolelyManagedSystemUsersInternalOutput  = usecase.ListSolelyManagedSystemUsersInternalOutput
 
-	DeactivateUnmanagedSystemUserUsecase = usecase.DeactivateUnmanagedSystemUserUsecase
-	DeactivateUnmanagedSystemUserDeps    = usecase.DeactivateUnmanagedSystemUserDeps
-	DeactivateUnmanagedSystemUserInput   = usecase.DeactivateUnmanagedSystemUserInput
+	DeactivateUnmanagedSystemUserInternalUsecase = usecase.DeactivateUnmanagedSystemUserInternalUsecase
+	DeactivateUnmanagedSystemUserInternalDeps    = usecase.DeactivateUnmanagedSystemUserInternalDeps
+	DeactivateUnmanagedSystemUserInternalInput   = usecase.DeactivateUnmanagedSystemUserInternalInput
 
-	DeleteUnmanagedSystemUserUsecase = usecase.DeleteUnmanagedSystemUserUsecase
-	DeleteUnmanagedSystemUserDeps    = usecase.DeleteUnmanagedSystemUserDeps
-	DeleteUnmanagedSystemUserInput   = usecase.DeleteUnmanagedSystemUserInput
+	DeleteUnmanagedSystemUserInternalUsecase = usecase.DeleteUnmanagedSystemUserInternalUsecase
+	DeleteUnmanagedSystemUserInternalDeps    = usecase.DeleteUnmanagedSystemUserInternalDeps
+	DeleteUnmanagedSystemUserInternalInput   = usecase.DeleteUnmanagedSystemUserInternalInput
 
-	RemoveManagerFromAllSystemUsersUsecase = usecase.RemoveManagerFromAllSystemUsersUsecase
-	RemoveManagerFromAllSystemUsersDeps    = usecase.RemoveManagerFromAllSystemUsersDeps
-	RemoveManagerFromAllSystemUsersInput   = usecase.RemoveManagerFromAllSystemUsersInput
-	RemoveManagerFromAllSystemUsersOutput  = usecase.RemoveManagerFromAllSystemUsersOutput
+	RemoveManagerFromAllSystemUsersInternalUsecase = usecase.RemoveManagerFromAllSystemUsersInternalUsecase
+	RemoveManagerFromAllSystemUsersInternalDeps    = usecase.RemoveManagerFromAllSystemUsersInternalDeps
+	RemoveManagerFromAllSystemUsersInternalInput   = usecase.RemoveManagerFromAllSystemUsersInternalInput
+	RemoveManagerFromAllSystemUsersInternalOutput  = usecase.RemoveManagerFromAllSystemUsersInternalOutput
 )
 
 func NewListSystemUsersUsecase(deps ListSystemUsersDeps) *ListSystemUsersUsecase {
@@ -123,8 +123,8 @@ func NewRemoveManagerUsecase(deps RemoveManagerDeps) *RemoveManagerUsecase {
 	return usecase.NewRemoveManagerUsecase(deps)
 }
 
-func NewFindSystemUserUsecase(deps FindSystemUserDeps) *FindSystemUserUsecase {
-	return usecase.NewFindSystemUserUsecase(deps)
+func NewFindSystemUserInternalUsecase(deps FindSystemUserInternalDeps) *FindSystemUserInternalUsecase {
+	return usecase.NewFindSystemUserInternalUsecase(deps)
 }
 
 func NewListAssignableScopesUsecase(deps ListAssignableScopesDeps) *ListAssignableScopesUsecase {
@@ -135,20 +135,20 @@ func NewDescribeSystemUsersUsecase(deps DescribeSystemUsersDeps) *DescribeSystem
 	return usecase.NewDescribeSystemUsersUsecase(deps)
 }
 
-func NewListSolelyManagedSystemUsersUsecase(deps ListSolelyManagedSystemUsersDeps) *ListSolelyManagedSystemUsersUsecase {
-	return usecase.NewListSolelyManagedSystemUsersUsecase(deps)
+func NewListSolelyManagedSystemUsersInternalUsecase(deps ListSolelyManagedSystemUsersInternalDeps) *ListSolelyManagedSystemUsersInternalUsecase {
+	return usecase.NewListSolelyManagedSystemUsersInternalUsecase(deps)
 }
 
-func NewDeactivateUnmanagedSystemUserUsecase(deps DeactivateUnmanagedSystemUserDeps) *DeactivateUnmanagedSystemUserUsecase {
-	return usecase.NewDeactivateUnmanagedSystemUserUsecase(deps)
+func NewDeactivateUnmanagedSystemUserInternalUsecase(deps DeactivateUnmanagedSystemUserInternalDeps) *DeactivateUnmanagedSystemUserInternalUsecase {
+	return usecase.NewDeactivateUnmanagedSystemUserInternalUsecase(deps)
 }
 
-func NewDeleteUnmanagedSystemUserUsecase(deps DeleteUnmanagedSystemUserDeps) *DeleteUnmanagedSystemUserUsecase {
-	return usecase.NewDeleteUnmanagedSystemUserUsecase(deps)
+func NewDeleteUnmanagedSystemUserInternalUsecase(deps DeleteUnmanagedSystemUserInternalDeps) *DeleteUnmanagedSystemUserInternalUsecase {
+	return usecase.NewDeleteUnmanagedSystemUserInternalUsecase(deps)
 }
 
-func NewRemoveManagerFromAllSystemUsersUsecase(deps RemoveManagerFromAllSystemUsersDeps) *RemoveManagerFromAllSystemUsersUsecase {
-	return usecase.NewRemoveManagerFromAllSystemUsersUsecase(deps)
+func NewRemoveManagerFromAllSystemUsersInternalUsecase(deps RemoveManagerFromAllSystemUsersInternalDeps) *RemoveManagerFromAllSystemUsersInternalUsecase {
+	return usecase.NewRemoveManagerFromAllSystemUsersInternalUsecase(deps)
 }
 
 // Errors

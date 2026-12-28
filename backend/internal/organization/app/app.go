@@ -48,20 +48,20 @@ type (
 	RemoveOrganizationDeps    = usecase.RemoveOrganizationDeps
 	RemoveOrganizationInput   = usecase.RemoveOrganizationInput
 
-	CheckOrganizationExistsUsecase = usecase.CheckOrganizationExistsUsecase
-	CheckOrganizationExistsDeps    = usecase.CheckOrganizationExistsDeps
-	CheckOrganizationExistsInput   = usecase.CheckOrganizationExistsInput
-	CheckOrganizationExistsOutput  = usecase.CheckOrganizationExistsOutput
+	CheckOrganizationExistsInternalUsecase = usecase.CheckOrganizationExistsInternalUsecase
+	CheckOrganizationExistsInternalDeps    = usecase.CheckOrganizationExistsInternalDeps
+	CheckOrganizationExistsInternalInput   = usecase.CheckOrganizationExistsInternalInput
+	CheckOrganizationExistsInternalOutput  = usecase.CheckOrganizationExistsInternalOutput
 
-	GetOrganizationNamesUsecase = usecase.GetOrganizationNamesUsecase
-	GetOrganizationNamesDeps    = usecase.GetOrganizationNamesDeps
-	GetOrganizationNamesInput   = usecase.GetOrganizationNamesInput
-	GetOrganizationNamesOutput  = usecase.GetOrganizationNamesOutput
+	GetOrganizationNamesInternalUsecase = usecase.GetOrganizationNamesInternalUsecase
+	GetOrganizationNamesInternalDeps    = usecase.GetOrganizationNamesInternalDeps
+	GetOrganizationNamesInternalInput   = usecase.GetOrganizationNamesInternalInput
+	GetOrganizationNamesInternalOutput  = usecase.GetOrganizationNamesInternalOutput
 
-	ListOrganizationNamesUsecase = usecase.ListOrganizationNamesUsecase
-	ListOrganizationNamesDeps    = usecase.ListOrganizationNamesDeps
-	ListOrganizationNamesInput   = usecase.ListOrganizationNamesInput
-	ListOrganizationNamesOutput  = usecase.ListOrganizationNamesOutput
+	ListOrganizationNamesInternalUsecase = usecase.ListOrganizationNamesInternalUsecase
+	ListOrganizationNamesInternalDeps    = usecase.ListOrganizationNamesInternalDeps
+	ListOrganizationNamesInternalInput   = usecase.ListOrganizationNamesInternalInput
+	ListOrganizationNamesInternalOutput  = usecase.ListOrganizationNamesInternalOutput
 )
 
 func NewListOrganizationsUsecase(deps ListOrganizationsDeps) *ListOrganizationsUsecase {
@@ -88,16 +88,16 @@ func NewRemoveOrganizationUsecase(deps RemoveOrganizationDeps) *RemoveOrganizati
 	return usecase.NewRemoveOrganizationUsecase(deps)
 }
 
-func NewCheckOrganizationExistsUsecase(deps CheckOrganizationExistsDeps) *CheckOrganizationExistsUsecase {
-	return usecase.NewCheckOrganizationExistsUsecase(deps)
+func NewCheckOrganizationExistsInternalUsecase(deps CheckOrganizationExistsInternalDeps) *CheckOrganizationExistsInternalUsecase {
+	return usecase.NewCheckOrganizationExistsInternalUsecase(deps)
 }
 
-func NewGetOrganizationNamesUsecase(deps GetOrganizationNamesDeps) *GetOrganizationNamesUsecase {
-	return usecase.NewGetOrganizationNamesUsecase(deps)
+func NewGetOrganizationNamesInternalUsecase(deps GetOrganizationNamesInternalDeps) *GetOrganizationNamesInternalUsecase {
+	return usecase.NewGetOrganizationNamesInternalUsecase(deps)
 }
 
-func NewListOrganizationNamesUsecase(deps ListOrganizationNamesDeps) *ListOrganizationNamesUsecase {
-	return usecase.NewListOrganizationNamesUsecase(deps)
+func NewListOrganizationNamesInternalUsecase(deps ListOrganizationNamesInternalDeps) *ListOrganizationNamesInternalUsecase {
+	return usecase.NewListOrganizationNamesInternalUsecase(deps)
 }
 
 func AuditEventOf(event domain.Event) (audit.Event, error) { return usecase.AuditEventOf(event) }

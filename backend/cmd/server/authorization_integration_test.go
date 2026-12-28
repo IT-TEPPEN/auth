@@ -148,7 +148,7 @@ func TestAppsSignPeopleIn(t *testing.T) {
 	}
 	var before, after int
 	_ = pool.QueryRow(ctx, `SELECT count(*) FROM authorization_requests`).Scan(&before)
-	cleanup := sessionapp.NewDeleteExpiredAuthorizationRequestsUsecase(sessionapp.DeleteExpiredAuthorizationRequestsDeps{
+	cleanup := sessionapp.NewDeleteExpiredAuthorizationRequestsInternalUsecase(sessionapp.DeleteExpiredAuthorizationRequestsInternalDeps{
 		AuthorizationRequestRepository: sessioninfra.NewPostgresAuthorizationRequestRepository(database.NewDB(pool)),
 	})
 	if err := cleanup.Run(ctx); err != nil {
