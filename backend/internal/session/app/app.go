@@ -66,6 +66,14 @@ type (
 	ExchangeAuthorizationCodeInput   = usecase.ExchangeAuthorizationCodeInput
 	ExchangeAuthorizationCodeOutput  = usecase.ExchangeAuthorizationCodeOutput
 
+	RefreshUserTokensUsecase = usecase.RefreshUserTokensUsecase
+	RefreshUserTokensDeps    = usecase.RefreshUserTokensDeps
+	RefreshUserTokensInput   = usecase.RefreshUserTokensInput
+	RefreshUserTokensOutput  = usecase.RefreshUserTokensOutput
+
+	DeleteEndedRefreshTokensUsecase = usecase.DeleteEndedRefreshTokensUsecase
+	DeleteEndedRefreshTokensDeps    = usecase.DeleteEndedRefreshTokensDeps
+
 	DeleteExpiredAuthorizationRequestsUsecase = usecase.DeleteExpiredAuthorizationRequestsUsecase
 	DeleteExpiredAuthorizationRequestsDeps    = usecase.DeleteExpiredAuthorizationRequestsDeps
 
@@ -119,6 +127,14 @@ type (
 
 func NewFindClientUsecase(deps AuthorizationDeps) *FindClientUsecase {
 	return usecase.NewFindClientUsecase(deps)
+}
+
+func NewRefreshUserTokensUsecase(deps RefreshUserTokensDeps) *RefreshUserTokensUsecase {
+	return usecase.NewRefreshUserTokensUsecase(deps)
+}
+
+func NewDeleteEndedRefreshTokensUsecase(deps DeleteEndedRefreshTokensDeps) *DeleteEndedRefreshTokensUsecase {
+	return usecase.NewDeleteEndedRefreshTokensUsecase(deps)
 }
 
 func NewExchangeAuthorizationCodeUsecase(deps ExchangeAuthorizationCodeDeps) *ExchangeAuthorizationCodeUsecase {
@@ -299,6 +315,9 @@ var (
 	ErrClientNotAuthenticated       = usecase.ErrClientNotAuthenticated
 	ErrAuthorizationCodeInvalid     = usecase.ErrAuthorizationCodeInvalid
 	ErrAuthorizationCodeReused      = usecase.ErrAuthorizationCodeReused
+	ErrRefreshTokenInvalid          = usecase.ErrRefreshTokenInvalid
+	ErrRefreshTokenReused           = usecase.ErrRefreshTokenReused
+	ErrScopeNotGranted              = usecase.ErrScopeNotGranted
 	ErrNotInitialized               = usecase.ErrNotInitialized
 	ErrInvalidAssertion             = usecase.ErrInvalidAssertion
 	ErrSystemUserNotUsable          = usecase.ErrSystemUserNotUsable

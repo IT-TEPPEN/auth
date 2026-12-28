@@ -39,10 +39,19 @@ func (w challenging) WriteHeader(status int) {
 }
 
 // VerifyClient only reads the client's credentials: the use case checks them, with the rest of the
-// request. Of the grants that begin with the client, only the authorization code is served, and only
-// with OIDC_ENABLED.
+// request. Of the grants that begin with the client, the authorization code and the refresh token are
+// served, and only with OIDC_ENABLED.
 func (s *Server) VerifyClient(_ context.Context, r *op.Request[op.ClientCredentials]) (op.Client, error) {
-	if oidc.GrantType(r.Form.Get("grant_type")) != oidc.GrantTypeCode || s.usecases.ExchangeAuthorizationCodeUsecase == nil {
+	switch oidc.GrantType(r.Form.Get("grant_type")) {
+	case oidc.GrantTypeCode:
+		if s.usecases.ExchangeAuthorizationCodeUsecase == nil {
+			return nil, oidc.ErrUnsupportedGrantType()
+		}
+	case oidc.GrantTypeRefreshToken:
+		if s.usecases.RefreshUserTokensUsecase == nil {
+			return nil, oidc.ErrUnsupportedGrantType()
+		}
+	default:
 		return nil, oidc.ErrUnsupportedGrantType()
 	}
 	if r.Data.ClientAssertion != "" || r.Data.ClientAssertionType != "" {
@@ -88,7 +97,43 @@ func (s *Server) CodeExchange(ctx context.Context, r *op.ClientRequest[oidc.Acce
 	return op.NewResponse(tokenResponse{
 		AccessToken: output.AccessToken, TokenType: oidc.BearerToken,
 		ExpiresIn: int64(token.ExpiresAt().Sub(token.IssuedAt()).Seconds()), Scope: token.Scopes().String(),
-		IDToken: output.IDToken,
+		IDToken: output.IDToken, RefreshToken: output.RefreshToken,
+	}), nil
+}
+
+// RefreshToken trades the person's refresh token for new tokens and a new refresh token (ADR-027 §7).
+func (s *Server) RefreshToken(ctx context.Context, r *op.ClientRequest[oidc.RefreshTokenRequest]) (*op.Response, error) {
+	var in app.RefreshUserTokensInput
+	for name, value := range map[string]*string{"refresh_token": &in.RefreshToken, "scope": &in.Scope} {
+		v, err := single(r.Form, name)
+		if err != nil {
+			return nil, err
+		}
+		*value = v
+	}
+	sent := r.Client.(credentials)
+	in.ClientID, in.ClientSecret = sent.id, sent.secret
+	output, err := s.usecases.RefreshUserTokensUsecase.Run(ctx, in)
+	switch {
+	case errors.Is(err, app.ErrClientNotAuthenticated):
+		return nil, unauthenticated(oidc.ErrInvalidClient().WithParent(err).
+			WithDescription("Send the client_id of an app that signs people in, with an active client_secret if the app is confidential."))
+	case errors.Is(err, app.ErrRefreshTokenReused):
+		return nil, oidc.ErrInvalidGrant().WithParent(err).
+			WithDescription("The refresh_token was replaced before. The refresh tokens of the sign-in are stopped; sign the person in again.")
+	case errors.Is(err, app.ErrRefreshTokenInvalid):
+		return nil, oidc.ErrInvalidGrant().WithParent(err).
+			WithDescription("The refresh_token is unknown, stopped or issued to another client_id, or the sign-in has ended.")
+	case errors.Is(err, app.ErrScopeNotGranted):
+		return nil, oidc.ErrInvalidScope().WithParent(err).WithDescription("Ask only for scopes that the refresh_token was granted.")
+	case err != nil:
+		return nil, serverError(ctx, err)
+	}
+	token := output.Token
+	return op.NewResponse(tokenResponse{
+		AccessToken: output.AccessToken, TokenType: oidc.BearerToken,
+		ExpiresIn: int64(token.ExpiresAt().Sub(token.IssuedAt()).Seconds()), Scope: token.Scopes().String(),
+		IDToken: output.IDToken, RefreshToken: output.RefreshToken,
 	}), nil
 }
 
@@ -137,11 +182,12 @@ func (s *Server) JWTProfile(ctx context.Context, r *op.Request[oidc.JWTProfileGr
 func unauthenticated(e *oidc.Error) error { return op.AsStatusError(e, http.StatusUnauthorized) }
 
 type tokenResponse struct {
-	AccessToken string `json:"access_token"`
-	TokenType   string `json:"token_type"`
-	ExpiresIn   int64  `json:"expires_in"`
-	Scope       string `json:"scope"`
-	IDToken     string `json:"id_token,omitempty"`
+	AccessToken  string `json:"access_token"`
+	TokenType    string `json:"token_type"`
+	ExpiresIn    int64  `json:"expires_in"`
+	Scope        string `json:"scope"`
+	IDToken      string `json:"id_token,omitempty"`
+	RefreshToken string `json:"refresh_token,omitempty"`
 }
 
 // single reads a parameter that may be sent once (RFC 6749 §3.2).

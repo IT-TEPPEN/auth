@@ -1,23 +1,15 @@
 import json
-import sys
-from types import ModuleType
 
 import pytest
 
-import fastauth.__main__
-from fastauth import KeyStore
+import fastauth.registered_app
 from fastauth.__main__ import main
 
 
 @pytest.fixture
-def run(auth_app, stored, monkeypatch, capsys):
-    batch = ModuleType("batch_keys")
-    batch.key_store = KeyStore(read=lambda: stored["text"], write=lambda t: stored.update(text=t))
-    batch.other = "x"
-    monkeypatch.setitem(sys.modules, "batch_keys", batch)
-
-    def run(command, target="batch_keys:key_store"):
-        code = main([command, target])
+def run(auth_app, app_keys_module, capsys):
+    def run(command):
+        code = main([command])
         captured = capsys.readouterr()
         assert "PRIVATE KEY" not in captured.out + captured.err
         return code, captured.out, captured.err
@@ -62,15 +54,13 @@ def test_an_auth_app_that_is_down_is_not_an_answer(run, auth_app):
     assert (code, out) == (2, "") and "確かめられませんでした" in err
 
 
-@pytest.mark.parametrize("target", ["batch_keys", "batch_keys:none", "batch_keys:other", "no_such_module:key_store"])
-def test_says_what_is_wrong_with_the_key_store(run, target, capsys):
+@pytest.mark.parametrize(
+    "target", [None, "app_keys_of_test", "app_keys_of_test:none", "app_keys_of_test:other", "no_such_module:key_store"]
+)
+def test_says_what_is_wrong_with_the_key_store(run, app_keys_module, target, monkeypatch, capsys):
+    app_keys_module.other = "x"
+    monkeypatch.setattr(fastauth.registered_app, "AUTH_KEY_STORE", target)
     with pytest.raises(SystemExit) as e:
-        run("status", target)
-
-    assert e.value.code == 2 and target.split(":")[0] in capsys.readouterr().err
-
-
-def test_needs_the_settings(run, monkeypatch):
-    monkeypatch.setattr(fastauth.__main__, "AUTH_APP_ID", None)
-    with pytest.raises(SystemExit):
         run("status")
+
+    assert e.value.code == 2 and (target or "AUTH_KEY_STORE").split(":")[0] in capsys.readouterr().err

@@ -30,6 +30,24 @@ const (
 	actionReadSites         = "sites:read"
 )
 
+// The grant_type of a person's tokens, in the details of actionIssueUserTokens.
+const (
+	grantAuthorizationCode = "authorization_code"
+	grantRefreshToken      = "refresh_token"
+)
+
+func userTokensIssued(token domain.StandardAccessToken, grantType string) audit.Event {
+	account, _ := token.Subject().AccountID()
+	return audit.Event{
+		Actor: audit.UserActor(account.Int64()), Action: actionIssueUserTokens,
+		Target: &audit.Target{Type: "users", ID: token.Subject().String()}, Result: audit.Success,
+		Details: map[string]any{
+			"grant_type": grantType, "jti": token.JWTID().String(), "client_id": token.Client().String(),
+			"aud": token.Audience().String(), "scope": token.Scopes().String(),
+		},
+	}
+}
+
 func signingKeyTarget(kid string) *audit.Target {
 	return &audit.Target{Type: "signing_keys", ID: kid}
 }
