@@ -282,4 +282,7 @@ func TestAuthorizeStaysOffWithoutOIDC(t *testing.T) {
 	if status != http.StatusBadRequest || answer.Error != "unsupported_grant_type" {
 		t.Errorf("refresh switched off = %d %+v", status, answer)
 	}
+	if status, _ := newClient().do("GET", "/oauth2/userinfo", nil, nil); status != http.StatusNotFound {
+		t.Errorf("userinfo switched off = %d", status)
+	}
 }

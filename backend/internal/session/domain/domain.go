@@ -245,6 +245,11 @@ func NewUserTokens(grant AuthorizationGrant, person Subject, settings UserTokenS
 	return value.NewUserTokens(grant, person, settings, id, now)
 }
 
+// UserInfoClaims are what userinfo answers for the person to a token with scopes (ADR-028 §2).
+func UserInfoClaims(person Subject, scopes ScopeSet) map[string]any {
+	return claims.UserInfo(person, scopes)
+}
+
 // IDTokenClaims are the ID token's claims but iss (ADR-028 §1).
 func IDTokenClaims(t IDToken) map[string]any { return claims.IDToken(t) }
 
@@ -269,6 +274,8 @@ func NewScope(s string) (Scope, error) { return value.NewScope(s) }
 func NewScopeSet(scopes ...Scope) (ScopeSet, error) { return value.NewScopeSet(scopes...) }
 
 func ParseScopeSet(claim string) (ScopeSet, error) { return value.ParseScopeSet(claim) }
+
+var OpenID = value.OpenID
 
 func UserSubject(id AccountID) (TokenSubject, error) { return value.UserSubject(id) }
 

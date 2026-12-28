@@ -107,8 +107,7 @@ func NewAuthorizationRequest(id value.AuthorizationRequestID, values Authorizati
 }
 
 func grantedScopes(requested, delegated value.ScopeSet) (value.ScopeSet, error) {
-	openid, _ := value.NewScope("openid")
-	if !requested.Contains(openid) {
+	if !requested.Contains(value.OpenID) {
 		return value.ScopeSet{}, ErrOpenIDScopeRequired
 	}
 	var kept []value.Scope

@@ -67,6 +67,9 @@ func (a ResourceAudience) IsZero() bool { return a.value == "" }
 // Scope is one scope-token of RFC 6749 §3.3: %x21 / %x23-5B / %x5D-7E.
 type Scope struct{ value string }
 
+// OpenID: the app signs the person in with OIDC. Every authorization request and userinfo needs it.
+var OpenID = Scope{value: "openid"}
+
 // OfflineAccess asks for a refresh token that outlives the sign-in (ADR-027 §6).
 var OfflineAccess = Scope{value: "offline_access"}
 

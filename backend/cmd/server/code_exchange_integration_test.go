@@ -4,10 +4,12 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/url"
 	"os"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -412,5 +414,102 @@ func TestApprovedAppsActWhileThePersonIsAway(t *testing.T) {
 	}
 	if status, _, answer := exchange(t, app, refreshForm(renewed.RefreshToken, approved, nil), "", ""); status != http.StatusBadRequest || answer.Error != "invalid_grant" {
 		t.Errorf("unused for 90 days = %d %+v", status, answer)
+	}
+}
+
+// userinfo answers the person's claims as they are now, for the scopes of the app's access token
+// (ADR-028).
+func TestAppsReadUserInfo(t *testing.T) {
+	t.Setenv("OIDC_ENABLED", "true")
+	pool := signingKeysDB(t)
+	newClient := startServer(t, pool, testLocalKey)
+	owner, ownerNumber := signedUp(newClient, "owner@example.com", "A001")
+	ownerID := strconv.FormatInt(ownerNumber, 10)
+	app := approvedApp(t, newClient, owner, "経費")
+	owner.ok("POST", "/api/v3/apps/"+app+"/sso", map[string]any{"client_type": "public", "redirect_uris": []string{expenseCallback}}, nil)
+	user := newClient()
+	user.ok("POST", "/api/auth/sign-in", map[string]any{"email": "owner@example.com", "password": "user-password"}, nil)
+	caller := newClient()
+	tokensFor := func(scope string) tokenAnswer {
+		t.Helper()
+		status, to := browse(t, user, authorizePath(app, url.Values{"scope": {scope}}))
+		if status != http.StatusFound || to.Query().Get("code") == "" {
+			t.Fatalf("authorize = %d %v", status, to)
+		}
+		status, _, answer := exchange(t, caller, codeForm(to.Query().Get("code"), url.Values{"client_id": {app}}), "", "")
+		if status != http.StatusOK {
+			t.Fatalf("exchange = %d %+v", status, answer)
+		}
+		return answer
+	}
+	read := func(method, token string) (int, http.Header, map[string]any) {
+		t.Helper()
+		var body io.Reader
+		req, err := http.NewRequest(method, caller.base+"/oauth2/userinfo", nil)
+		if method == "POST" {
+			body = strings.NewReader(url.Values{"access_token": {token}}.Encode())
+			req, err = http.NewRequest(method, caller.base+"/oauth2/userinfo", body)
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		} else if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := caller.http.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		var claims map[string]any
+		_ = json.NewDecoder(res.Body).Decode(&claims)
+		return res.StatusCode, res.Header, claims
+	}
+
+	answer := tokensFor("openid profile email")
+	status, header, claims := read("GET", answer.AccessToken)
+	want := map[string]any{
+		"sub": ownerID, "name": "山田 太郎", "family_name": "山田", "given_name": "太郎", "employee_num": "A001",
+		"email": "owner@example.com", "email_verified": false,
+	}
+	if status != http.StatusOK || !reflect.DeepEqual(claims, want) || header.Get("Cache-Control") != "no-store" {
+		t.Errorf("userinfo = %d %v %v", status, claims, header)
+	}
+
+	// The values of now, not of the sign-in; the token in the form works too.
+	user.ok("PATCH", "/api/users", map[string]any{"employee_num": "A009", "last_name": "山田", "first_name": "花子", "phs_number": "1234"}, nil)
+	if status, _, claims := read("POST", answer.AccessToken); status != http.StatusOK || claims["given_name"] != "花子" ||
+		claims["employee_num"] != "A009" || claims["phs_number"] != "1234" {
+		t.Errorf("after the change = %d %v", status, claims)
+	}
+
+	// Only openid: sub alone.
+	if _, _, claims := read("GET", tokensFor("openid").AccessToken); !reflect.DeepEqual(claims, map[string]any{"sub": ownerID}) {
+		t.Errorf("openid = %v", claims)
+	}
+
+	// A token narrowed to leave openid out was not given for signing in.
+	status, _, narrowed := exchange(t, caller, refreshForm(answer.RefreshToken, app, url.Values{"scope": {"profile"}}), "", "")
+	if status != http.StatusOK {
+		t.Fatalf("narrowing = %d %+v", status, narrowed)
+	}
+	if status, header, claims := read("GET", narrowed.AccessToken); status != http.StatusForbidden || claims["error"] != "insufficient_scope" ||
+		header.Get("WWW-Authenticate") != `Bearer error="insufficient_scope", scope="openid"` {
+		t.Errorf("without openid = %d %v %v", status, claims, header)
+	}
+
+	// No token, a broken one, and a deactivated person's.
+	if status, _, claims := read("GET", ""); status != http.StatusUnauthorized || claims["error"] != "invalid_request" {
+		t.Errorf("no token = %d %v", status, claims)
+	}
+	if status, header, claims := read("GET", answer.AccessToken+"x"); status != http.StatusUnauthorized || claims["error"] != "invalid_token" ||
+		header.Get("WWW-Authenticate") != `Bearer error="invalid_token"` {
+		t.Errorf("broken token = %d %v %v", status, claims, header)
+	}
+	admin := newClient()
+	admin.ok("POST", "/api/auth/sign-in", map[string]any{"email": "admin@example.com", "password": "admin-password"}, nil)
+	admin.ok("PATCH", "/api/users/"+ownerID+"/active/0", nil, nil)
+	if status, _, claims := read("GET", answer.AccessToken); status != http.StatusUnauthorized || claims["error"] != "invalid_token" {
+		t.Errorf("deactivated = %d %v", status, claims)
 	}
 }
