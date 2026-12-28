@@ -152,7 +152,7 @@ func TestNamesFollowTheRules(t *testing.T) {
 		if !ok || !isContext(w.top) {
 			continue
 		}
-		if w.layer != "app" && !(w.layer == "domain" && w.sub == "repository") {
+		if w.layer != "app" && (w.layer != "domain" || w.sub != "repository") {
 			continue
 		}
 		for _, name := range p.GoFiles {
