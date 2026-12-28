@@ -37,13 +37,13 @@ func NewPostgresSigningKeyRepository(db *database.DB, envelope *kms.Envelope, au
 
 var errNoEnvelope = errors.New("署名の鍵を作る設定（KMS）がありません")
 
-func (r *PostgresSigningKeyRepository) LoadKeyRing(ctx context.Context, purpose domain.KeyPurpose) (_ domain.KeyRing, err error) {
+func (r *PostgresSigningKeyRepository) LoadKeyRing(ctx context.Context, purpose domain.KeyPurpose) (_ *domain.KeyRing, err error) {
 	defer derrors.Wrap(&err, "session.PostgresSigningKeyRepository.LoadKeyRing")
 	rows, err := r.db.Q(ctx).Query(ctx,
 		`SELECT kid, alg, public_key, published_at, signing_from, signing_until, revoked_at
 		   FROM standard_signing_keys WHERE purpose = $1`, purpose.String())
 	if err != nil {
-		return domain.KeyRing{}, err
+		return nil, err
 	}
 	keys, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.SigningKey, error) {
 		var (
@@ -70,7 +70,7 @@ func (r *PostgresSigningKeyRepository) LoadKeyRing(ctx context.Context, purpose 
 		return domain.RestoreSigningKey(id, purpose, public, publishedAt, signingFrom, signingUntil, revoked)
 	})
 	if err != nil {
-		return domain.KeyRing{}, err
+		return nil, err
 	}
 	return domain.RestoreKeyRing(purpose, keys)
 }
@@ -87,7 +87,7 @@ func (r *PostgresSigningKeyRepository) Update(ctx context.Context, purpose domai
 			return err
 		}
 		newKeyPair := func() (domain.KeyID, domain.SigningPublicKey, error) { return r.generate(ctx, purpose) }
-		if err := change(ctx, &ring, newKeyPair); err != nil {
+		if err := change(ctx, ring, newKeyPair); err != nil {
 			return err
 		}
 		if err := r.save(ctx, ring); err != nil {
@@ -108,7 +108,7 @@ func (r *PostgresSigningKeyRepository) Update(ctx context.Context, purpose domai
 }
 
 // save never changes a stored key's kid, purpose or public key.
-func (r *PostgresSigningKeyRepository) save(ctx context.Context, ring domain.KeyRing) error {
+func (r *PostgresSigningKeyRepository) save(ctx context.Context, ring *domain.KeyRing) error {
 	for _, k := range ring.Keys() {
 		der, err := x509.MarshalPKIXPublicKey(k.PublicKey().RSA())
 		if err != nil {

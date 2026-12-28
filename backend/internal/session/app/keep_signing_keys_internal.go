@@ -25,7 +25,7 @@ type KeepSigningKeysInternalInput struct {
 }
 
 type KeepSigningKeysInternalOutput struct {
-	Ring domain.KeyRing // with the keys added
+	Ring *domain.KeyRing // with the keys added
 }
 
 func NewKeepSigningKeysInternalUsecase(deps KeepSigningKeysInternalDeps) *KeepSigningKeysInternalUsecase {
@@ -50,7 +50,7 @@ func (u *KeepSigningKeysInternalUsecase) Run(ctx context.Context, input KeepSign
 
 // addMissingKeys adds the keys the ring of purpose lacks at now (a signing key, a next key) and
 // returns the ring. It changes nothing when no key is missing.
-func addMissingKeys(ctx context.Context, keys domain.SigningKeyRepository, purpose domain.KeyPurpose, now time.Time) (domain.KeyRing, error) {
+func addMissingKeys(ctx context.Context, keys domain.SigningKeyRepository, purpose domain.KeyPurpose, now time.Time) (*domain.KeyRing, error) {
 	ring, err := keys.LoadKeyRing(ctx, purpose)
 	if err != nil || !ring.NeedsKey(now) {
 		return ring, err
@@ -67,11 +67,11 @@ func addMissingKeys(ctx context.Context, keys domain.SigningKeyRepository, purpo
 				return err
 			}
 		}
-		ring = *latest
+		ring = latest
 		return nil
 	})
 	if err != nil {
-		return domain.KeyRing{}, err
+		return nil, err
 	}
 	return ring, nil
 }

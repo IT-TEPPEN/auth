@@ -115,7 +115,7 @@ func states(keys []app.ListedSigningKey) string {
 	return strings.Join(out, " ")
 }
 
-func keep(ctx context.Context, u *app.KeepSigningKeysInternalUsecase) (domain.KeyRing, error) {
+func keep(ctx context.Context, u *app.KeepSigningKeysInternalUsecase) (*domain.KeyRing, error) {
 	out, err := u.Run(ctx, app.KeepSigningKeysInternalInput{Purpose: domain.StandardAccessTokenKeys.String()})
 	return out.Ring, err
 }

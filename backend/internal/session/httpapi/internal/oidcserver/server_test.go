@@ -20,8 +20,8 @@ import (
 // keyRings reads no key, or fails with err.
 type keyRings struct{ err error }
 
-func (r keyRings) LoadKeyRing(context.Context, domain.KeyPurpose) (domain.KeyRing, error) {
-	return domain.KeyRing{}, r.err
+func (r keyRings) LoadKeyRing(context.Context, domain.KeyPurpose) (*domain.KeyRing, error) {
+	return &domain.KeyRing{}, r.err
 }
 
 func (keyRings) Update(context.Context, domain.KeyPurpose, time.Time, func(context.Context, *domain.KeyRing, domain.NewKeyPair) error) error {
