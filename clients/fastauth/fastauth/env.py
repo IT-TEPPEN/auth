@@ -21,18 +21,24 @@ AUTH_KEY_STORE = os.getenv("AUTH_KEY_STORE") or None
 # The system user the app calls the auth app's API as.
 AUTH_SYSTEM_USER_ID = os.getenv("AUTH_SYSTEM_USER_ID") or None
 
-if len({value is None for value in (AUTH_ISSUER_URL, AUTH_APP_ID, AUTH_KEY_STORE)}) > 1:
-    raise Exception("環境変数 AUTH_ISSUER_URL・AUTH_APP_ID・AUTH_KEY_STORE は、すべて設定するか、どれも設定しないでください。")
+# The API this app serves to other apps: its identifier, as the auth app shows it.
+AUTH_API_IDENTIFIER = os.getenv("AUTH_API_IDENTIFIER") or None
+
+if (AUTH_APP_ID is None) != (AUTH_KEY_STORE is None):
+    raise Exception("環境変数 AUTH_APP_ID と AUTH_KEY_STORE は、両方を設定するか、どちらも設定しないでください。")
 
 if AUTH_SYSTEM_USER_ID is not None and AUTH_APP_ID is None:
-    raise Exception("環境変数 AUTH_SYSTEM_USER_ID には、AUTH_ISSUER_URL・AUTH_APP_ID・AUTH_KEY_STORE も必要です。")
+    raise Exception("環境変数 AUTH_SYSTEM_USER_ID には、AUTH_APP_ID と AUTH_KEY_STORE も必要です。")
 
-# The audiences this app accepts tokens for. Only an app that calls APIs and receives no token, such
-# as a batch, has none.
+if AUTH_ISSUER_URL is None and (AUTH_APP_ID is not None or AUTH_API_IDENTIFIER is not None):
+    raise Exception("環境変数 AUTH_APP_ID と AUTH_API_IDENTIFIER には、AUTH_ISSUER_URL も必要です。")
+
+# The audiences decode_v2 accepts tokens for. An app that receives none of those tokens, such as a
+# batch, has none.
 JWT_AUDIENCE = []
 
 if HOST_RESOURCE_APP is None:
-    if AUTH_APP_ID is None:
+    if AUTH_APP_ID is None and AUTH_API_IDENTIFIER is None:
         raise Exception("環境変数 HOST_RESOURCE_APP は必須です。")
 elif "://" in HOST_RESOURCE_APP:
     JWT_AUDIENCE.append(HOST_RESOURCE_APP)

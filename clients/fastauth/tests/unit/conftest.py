@@ -14,6 +14,7 @@ os.environ["AUTH_ISSUER_URL"] = "https://auth.example.com"
 os.environ["AUTH_APP_ID"] = "app-a1b2c3d4"
 os.environ["AUTH_KEY_STORE"] = "app_keys_of_test:key_store"
 os.environ["AUTH_SYSTEM_USER_ID"] = "sysuser-a1b2c3d4"
+os.environ["AUTH_API_IDENTIFIER"] = "https://auth.example.com/apis/api-a1b2c3d4"
 
 APP_ID = "app-a1b2c3d4"
 SYSTEM_USER_ID = "sysuser-a1b2c3d4"
