@@ -2,6 +2,7 @@ package model
 
 import (
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/IT-TEPPEN/auth/internal/client/domain/internal/value"
@@ -146,11 +147,19 @@ func (a *App) KeyStatus(key value.PublicKey, now time.Time) value.KeyStatus {
 	return value.KeyExpired
 }
 
-// MaySignIn: the app may sign the person in with the scopes, because an administrator approved it
-// or consent, the person's, covers them all (ADR-026 §3, §5).
-func (a *App) MaySignIn(consent *Consent, scopes []value.ScopeName) bool {
-	return a.approval != nil || consent.Covers(scopes)
+// MaySignIn: the app may sign the person in with the scopes now, because an administrator approved
+// it or consent, the person's, covers them all (ADR-026 §3, §5). offline_access needs both: only an
+// approved app asks for it, and the person sees it on the consent screen (ADR-027 §6).
+func (a *App) MaySignIn(consent *Consent, scopes []value.ScopeName, now time.Time) bool {
+	others := slices.DeleteFunc(slices.Clone(scopes), func(s value.ScopeName) bool { return s == value.OfflineAccess })
+	if len(others) < len(scopes) && !(a.MayUseOfflineAccess() && consent.Covers([]value.ScopeName{value.OfflineAccess}, now)) {
+		return false
+	}
+	return a.approval != nil || consent.Covers(others, now)
 }
+
+// MayUseOfflineAccess: only an app an administrator approved may ask for offline_access (ADR-027 §6).
+func (a *App) MayUseOfflineAccess() bool { return a.approval != nil }
 
 // Approval is nil if the app is not approved.
 func (a *App) Approval() *Approval {

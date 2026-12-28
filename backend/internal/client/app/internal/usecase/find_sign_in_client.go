@@ -31,7 +31,8 @@ type SSOClient struct {
 	Owners       []int64
 	Type         domain.ClientType
 	RedirectURIs []string
-	// DelegatedScopes are the auth app's own scopes the app may use on behalf of a person now
+	// DelegatedScopes are the auth app's own scopes the app may use on behalf of a person now, and
+	// offline_access if it may ask for it (ADR-027 §6)
 	// (ADR-026 §3・§4).
 	DelegatedScopes []string
 }
@@ -69,6 +70,9 @@ func (u *FindSignInClientUsecase) Run(ctx context.Context, in FindSignInClientIn
 		if grant.API() == domain.SelfAPIID && grant.Mode() == domain.Delegated && grant.InEffect(app) {
 			client.DelegatedScopes = append(client.DelegatedScopes, grant.Scope().String())
 		}
+	}
+	if app.MayUseOfflineAccess() {
+		client.DelegatedScopes = append(client.DelegatedScopes, domain.OfflineAccess.String())
 	}
 	return FindSignInClientOutput{Client: client}, nil
 }

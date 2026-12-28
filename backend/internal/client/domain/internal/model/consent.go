@@ -8,53 +8,74 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/client/domain/internal/value"
 )
 
+// OfflineAccessLifetime: offline_access is allowed for a year from the consent screen; then the
+// person sees it again (ADR-027 §6).
+const OfflineAccessLifetime = 365 * 24 * time.Hour
+
 // Consent is what a person allowed an app to receive on their behalf on the consent screen
-// (ADR-026 §5): one per person and app. Allowing more scopes adds them.
+// (ADR-026 §5): one per person and app. Allowing more scopes adds them. offline_access is kept apart,
+// with when it was allowed, because it lasts OfflineAccessLifetime.
 type Consent struct {
-	id        value.ConsentID
-	scopes    []value.ScopeName // sorted
-	updatedAt time.Time
-	events    []Event
+	id                   value.ConsentID
+	scopes               []value.ScopeName // sorted, without offline_access
+	offlineAccessGivenAt time.Time
+	updatedAt            time.Time
+	events               []Event
 }
 
 // NoConsent is the consent of a person who has allowed the app nothing yet.
 func NoConsent(id value.ConsentID) *Consent { return &Consent{id: id} }
 
 type ConsentSnapshot struct {
-	ID        value.ConsentID
-	Scopes    []value.ScopeName
-	UpdatedAt time.Time
+	ID                   value.ConsentID
+	Scopes               []value.ScopeName
+	OfflineAccessGivenAt time.Time
+	UpdatedAt            time.Time
 }
 
 // Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
 func RestoreConsent(s ConsentSnapshot) *Consent {
-	c := &Consent{id: s.ID, scopes: slices.Clone(s.Scopes), updatedAt: s.UpdatedAt}
+	c := &Consent{id: s.ID, scopes: slices.Clone(s.Scopes), offlineAccessGivenAt: s.OfflineAccessGivenAt, updatedAt: s.UpdatedAt}
 	slices.SortFunc(c.scopes, compareScopeNames)
 	return c
 }
 
 // Give adds the scopes the person allowed now; it changes nothing if they had allowed them all.
+// offline_access, allowed again, lasts from now.
 func (c *Consent) Give(scopes []value.ScopeName, now time.Time) {
 	var added []value.ScopeName
 	for _, s := range scopes {
-		if !slices.Contains(c.scopes, s) && !slices.Contains(added, s) {
+		switch {
+		case s == value.OfflineAccess:
+			if !slices.Contains(added, s) {
+				added = append(added, s)
+			}
+		case !slices.Contains(c.scopes, s) && !slices.Contains(added, s):
 			added = append(added, s)
+			c.scopes = append(c.scopes, s)
 		}
 	}
 	if len(added) == 0 {
 		return
 	}
+	if slices.Contains(added, value.OfflineAccess) {
+		c.offlineAccessGivenAt = now
+	}
 	slices.SortFunc(added, compareScopeNames)
-	c.scopes = append(c.scopes, added...)
 	slices.SortFunc(c.scopes, compareScopeNames)
 	c.updatedAt = now
-	c.events = append(c.events, ConsentGiven{Account: c.id.Account(), App: c.id.App(), Added: added, Scopes: slices.Clone(c.scopes)})
+	c.events = append(c.events, ConsentGiven{Account: c.id.Account(), App: c.id.App(), Added: added, Scopes: c.Scopes()})
 }
 
-// Covers: the person has allowed the app every one of the scopes.
-func (c *Consent) Covers(scopes []value.ScopeName) bool {
+// Covers: the person has allowed the app every one of the scopes; offline_access within
+// OfflineAccessLifetime.
+func (c *Consent) Covers(scopes []value.ScopeName, now time.Time) bool {
 	for _, s := range scopes {
-		if !slices.Contains(c.scopes, s) {
+		if s == value.OfflineAccess {
+			if c.offlineAccessGivenAt.IsZero() || !now.Before(c.offlineAccessGivenAt.Add(OfflineAccessLifetime)) {
+				return false
+			}
+		} else if !slices.Contains(c.scopes, s) {
 			return false
 		}
 	}
@@ -63,8 +84,11 @@ func (c *Consent) Covers(scopes []value.ScopeName) bool {
 
 func (c *Consent) ID() value.ConsentID { return c.id }
 
-// Scopes are sorted by name.
+// Scopes are sorted by name, without offline_access.
 func (c *Consent) Scopes() []value.ScopeName { return slices.Clone(c.scopes) }
+
+// OfflineAccessGivenAt is when the person last allowed offline_access; zero if never.
+func (c *Consent) OfflineAccessGivenAt() time.Time { return c.offlineAccessGivenAt }
 
 // UpdatedAt is when the person last allowed a scope; zero if they have allowed none.
 func (c *Consent) UpdatedAt() time.Time { return c.updatedAt }

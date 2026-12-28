@@ -82,9 +82,22 @@ func (s *SignIn) IsValid(now time.Time, idle time.Duration) bool {
 }
 
 // Allows: tokens of grant may be issued now. The grant must come from this sign-in, which must be
-// valid (ADR-027 §5).
+// valid unless the grant is offline (ADR-027 §5).
 func (s *SignIn) Allows(grant value.AuthorizationGrant, now time.Time, idle time.Duration) bool {
-	return grant.SignIn() == s.id && grant.Account() == s.account && s.IsValid(now, idle)
+	return grant.SignIn() == s.id && grant.Account() == s.account && (grant.Offline() || s.IsValid(now, idle))
+}
+
+// Refresh: a refresh token of grant is used. It keeps the sign-in going for another idle period,
+// unless the grant is offline: the person is away. A grant the sign-in does not allow is
+// ErrSignInNotFound.
+func (s *SignIn) Refresh(grant value.AuthorizationGrant, now time.Time, idle time.Duration) error {
+	switch {
+	case !s.Allows(grant, now, idle):
+		return ErrSignInNotFound
+	case grant.Offline():
+		return nil
+	}
+	return s.Use(now, idle)
 }
 
 // Use keeps a valid sign-in going for another idle period; one that is no longer valid is

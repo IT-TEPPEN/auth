@@ -29,11 +29,11 @@ func (r *PostgresRefreshTokenRepository) Create(ctx context.Context, t *domain.R
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
 		g := t.Grant()
 		_, err := r.db.Q(ctx).Exec(ctx, `
-			INSERT INTO refresh_tokens (id, sign_in_id, client_id, user_id, authorization_request_id, scopes, auth_time,
+			INSERT INTO refresh_tokens (id, sign_in_id, client_id, user_id, authorization_request_id, scopes, offline, auth_time,
 				auth_method, current_hash, previous_hash, rotated_at, created_at, stopped_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
 			t.ID().String(), g.SignIn().String(), g.Client().String(), g.Account().Int64(), nullString(t.Request().String()),
-			g.Scopes().String(), g.AuthTime(), g.Method().String(), t.Current().String(), nullString(t.Previous().String()),
+			g.Scopes().String(), g.Offline(), g.AuthTime(), g.Method().String(), t.Current().String(), nullString(t.Previous().String()),
 			nullTime(t.RotatedAt()), t.CreatedAt(), nullTime(t.StoppedAt()))
 		if err != nil {
 			return err
@@ -143,6 +143,13 @@ func (r *PostgresRefreshTokenRepository) StopIssuedFor(ctx context.Context, requ
 func (r *PostgresRefreshTokenRepository) DeleteOfSignInsBefore(ctx context.Context, t time.Time) (_ int64, err error) {
 	defer derrors.Wrap(&err, "session.PostgresRefreshTokenRepository.DeleteOfSignInsBefore")
 	tag, err := r.db.Q(ctx).Exec(ctx, `
-		DELETE FROM refresh_tokens t USING sign_ins s WHERE s.id = t.sign_in_id AND s.signed_in_at < $1`, t)
+		DELETE FROM refresh_tokens t USING sign_ins s WHERE s.id = t.sign_in_id AND NOT t.offline AND s.signed_in_at < $1`, t)
+	return tag.RowsAffected(), err
+}
+
+func (r *PostgresRefreshTokenRepository) DeleteOfflineUnusedSince(ctx context.Context, t time.Time) (_ int64, err error) {
+	defer derrors.Wrap(&err, "session.PostgresRefreshTokenRepository.DeleteOfflineUnusedSince")
+	tag, err := r.db.Q(ctx).Exec(ctx, `
+		DELETE FROM refresh_tokens WHERE offline AND coalesce(rotated_at, created_at) < $1`, t)
 	return tag.RowsAffected(), err
 }

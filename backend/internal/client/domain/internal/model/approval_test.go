@@ -234,17 +234,40 @@ func TestAppsSignInWithApprovalOrConsent(t *testing.T) {
 	none, given := NoConsent(id), NoConsent(id)
 	given.Give(scopeNames(t, "openid", "profile"), soon)
 	scopes := scopeNames(t, "openid", "profile")
-	if !approvedTestApp(t).MaySignIn(none, scopes) {
+	if !approvedTestApp(t).MaySignIn(none, scopes, soon) {
 		t.Error("approved")
 	}
-	if requestedApp(t).MaySignIn(none, scopes) || requestedApp(t).MaySignIn(given, scopeNames(t, "openid", "email")) {
+	if requestedApp(t).MaySignIn(none, scopes, soon) || requestedApp(t).MaySignIn(given, scopeNames(t, "openid", "email"), soon) {
 		t.Error("not approved, not allowed")
 	}
-	if !requestedApp(t).MaySignIn(given, scopes) {
+	if !requestedApp(t).MaySignIn(given, scopes, soon) {
 		t.Error("not approved, allowed")
 	}
 	withdrawn := approvedTestApp(t)
-	if err := withdrawn.WithdrawApproval(admin, soon); err != nil || withdrawn.MaySignIn(none, scopes) {
+	if err := withdrawn.WithdrawApproval(admin, soon); err != nil || withdrawn.MaySignIn(none, scopes, soon) {
 		t.Errorf("withdrawn: %v", err)
+	}
+}
+
+// offline_access needs an approved app and the person's consent, both (ADR-027 §6).
+func TestOfflineAccessNeedsApprovalAndConsent(t *testing.T) {
+	id, err := value.NewConsentID(value.RestoreAppID("app_1"), mustAccount(t, 7))
+	if err != nil {
+		t.Fatal(err)
+	}
+	scopes := scopeNames(t, "openid", "offline_access")
+	none, given := NoConsent(id), NoConsent(id)
+	given.Give(scopes, soon)
+	if approvedTestApp(t).MaySignIn(none, scopes, soon) {
+		t.Error("approved without consent")
+	}
+	if requestedApp(t).MaySignIn(given, scopes, soon) {
+		t.Error("consent without approval")
+	}
+	if !approvedTestApp(t).MaySignIn(given, scopes, soon) {
+		t.Error("both")
+	}
+	if approvedTestApp(t).MaySignIn(given, scopes, soon.Add(OfflineAccessLifetime)) {
+		t.Error("after a year")
 	}
 }

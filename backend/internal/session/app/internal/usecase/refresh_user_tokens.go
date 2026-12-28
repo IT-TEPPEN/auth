@@ -59,7 +59,8 @@ func NewRefreshUserTokensUsecase(deps RefreshUserTokensDeps) *RefreshUserTokensU
 
 // Run is ErrClientNotAuthenticated, ErrRefreshTokenInvalid, ErrRefreshTokenReused or ErrScopeNotGranted
 // for a request it refuses. A reused token stops every refresh token of its sign-in, and is recorded
-// (ADR-027 §5). Using the refresh token uses the sign-in, which lasts another idle period (ADR-027 §2).
+// (ADR-027 §5). The sign-in decides whether the token may be used, and how that uses the sign-in
+// (SignIn.Refresh).
 // An app that may no longer sign the person in gets ErrRefreshTokenInvalid (ADR-027 §5).
 func (u *RefreshUserTokensUsecase) Run(ctx context.Context, in RefreshUserTokensInput) (_ RefreshUserTokensOutput, err error) {
 	defer derrors.Wrap(&err, "session.RefreshUserTokensUsecase.Run")
@@ -84,10 +85,7 @@ func (u *RefreshUserTokensUsecase) Run(ctx context.Context, in RefreshUserTokens
 		return RefreshUserTokensOutput{}, err
 	}
 	err = u.deps.SignInRepository.Update(ctx, grant.SignIn(), func(s *domain.SignIn) error {
-		if !s.Allows(grant, now, u.deps.SignInIdle) {
-			return ErrRefreshTokenInvalid
-		}
-		return s.Use(now, u.deps.SignInIdle)
+		return s.Refresh(grant, now, u.deps.SignInIdle)
 	})
 	if errors.Is(err, domain.ErrSignInNotFound) {
 		return RefreshUserTokensOutput{}, ErrRefreshTokenInvalid

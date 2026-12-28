@@ -209,6 +209,10 @@ func RestoreDescription(s string) Description { return value.RestoreDescription(
 
 func RestoreScopeName(s string) ScopeName { return value.RestoreScopeName(s) }
 
+var OfflineAccess = value.OfflineAccess
+
+const OfflineAccessLifetime = model.OfflineAccessLifetime
+
 func RestoreAppID(s string) AppID { return value.RestoreAppID(s) }
 
 func RestoreAppName(s string) AppName { return value.RestoreAppName(s) }

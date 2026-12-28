@@ -108,3 +108,31 @@ func TestSignInAllowsTheTokensOfItsOwnGrants(t *testing.T) {
 		t.Error("after it ended")
 	}
 }
+
+// An offline grant outlives its sign-in, and its refresh does not keep the sign-in going.
+func TestOfflineGrantsOutliveTheSignIn(t *testing.T) {
+	now := time.Now()
+	s := signInAt(t, now.Add(-time.Hour))
+	client, _ := value.NewClientID("app-1")
+	scopes, _ := value.ParseScopeSet("openid offline_access")
+	offline, err := value.NewAuthorizationGrant(value.AuthorizationGrantValues{
+		Client: client, Account: s.Account(), SignIn: s.ID(), Scopes: scopes, AuthTime: s.AuthTime(), Method: value.PasswordSignIn,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	used := s.LastUsedAt()
+	if err := s.Refresh(offline, now, 24*time.Hour); err != nil || !s.LastUsedAt().Equal(used) {
+		t.Errorf("offline refresh: %v, last used %v", err, s.LastUsedAt())
+	}
+	s.End()
+	if !s.Allows(offline, now, 24*time.Hour) || s.Refresh(offline, now.Add(60*24*time.Hour), time.Hour) != nil {
+		t.Error("after the sign-in ended")
+	}
+	online, _ := value.NewAuthorizationGrant(value.AuthorizationGrantValues{
+		Client: client, Account: s.Account(), SignIn: s.ID(), AuthTime: s.AuthTime(), Method: value.PasswordSignIn,
+	})
+	if err := s.Refresh(online, now, 24*time.Hour); !errors.Is(err, ErrSignInNotFound) {
+		t.Errorf("online after the end: %v", err)
+	}
+}
