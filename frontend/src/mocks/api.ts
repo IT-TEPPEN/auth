@@ -731,7 +731,7 @@ export class MockApi {
         const bad = appInputErrors({ name: "", ...body });
         if (bad) return bad;
         const a = { id: `app-mock${++this.nextId}`, name: String(body.name), description: String(body.description ?? ""), url: appUrlOf(body.url),
-          owners: [Number(this.claims().id)], approval: null, approval_request: null, version: 1, created_at: now(), updated_at: now() };
+          owners: [Number(this.claims().id)], approval: null, approval_request: null, stopped: null, version: 1, created_at: now(), updated_at: now() };
         fx.apps.items.push(a);
         return { ...ok(a, 201), headers: { Location: `/api/v3/apps/${a.id}` } };
       })],
@@ -848,7 +848,7 @@ export class MockApi {
       ["GET", /^\/api\/v3\/authorized-apps$/, oidc(() => ok({
         items: this.authorizedApps.map(({ app_id, ...rest }) => {
           const a = fx.apps.items.find((x) => x.id === app_id)!;
-          return { app: { id: a.id, name: a.name, approved: a.approval !== null }, ...rest };
+          return { app: { id: a.id, name: a.name, approved: a.approval !== null, stopped: a.stopped !== null }, ...rest };
         }),
       }))],
       ["DELETE", /^\/api\/v3\/authorized-apps\/([^/]+)$/, oidc(({ params: [id] }) => {
@@ -896,6 +896,13 @@ export class MockApi {
         decide(id, requestId, (_, r, me) => {
           Object.assign(r, { rejected_by: me, rejected_at: now() });
         }))],
+      ["POST", /^\/api\/v3\/apps\/([^/]+)\/(stop|resume)$/, auth(({ params: [id, action] }) => {
+        if (this.role !== "admin") return problem(403, "UCA009", "アプリを止めたり、再開したりする権限がありません。");
+        const a = fx.apps.items.find((x) => x.id === id);
+        if (!a) return problem(404, "UCA001", "指定されたアプリはありません。");
+        a.stopped = action === "resume" ? null : a.stopped ?? { stopped_by: Number(this.claims().id), stopped_at: now() };
+        return noContent;
+      })],
       ["DELETE", /^\/api\/v3\/apps\/([^/]+)\/approval$/, auth(({ params: [id] }) => {
         const a = fx.apps.items.find((x) => x.id === id);
         if (!a) return problem(404, "UCA001", "指定されたアプリはありません。");

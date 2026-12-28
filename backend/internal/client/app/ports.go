@@ -12,6 +12,12 @@ type AccountStatusPort interface {
 	IsActive(ctx context.Context, accountID int64) (bool, error)
 }
 
+// AppTokensPort stops the tokens apps hold, in the session context.
+type AppTokensPort interface {
+	// StopAll stops every refresh token of the app, whoever it is of.
+	StopAll(ctx context.Context, app domain.AppID) error
+}
+
 // ClientAssertionPort checks the JWTs an app signs to prove itself (client_assertion, RFC 7523);
 // the client infra implements it.
 type ClientAssertionPort interface {

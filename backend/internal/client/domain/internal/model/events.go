@@ -164,6 +164,20 @@ type AppApprovalWithdrawn struct {
 
 func (AppApprovalWithdrawn) clientEvent() {}
 
+type AppStopped struct {
+	By  value.AccountID
+	App value.AppID
+}
+
+func (AppStopped) clientEvent() {}
+
+type AppResumed struct {
+	By  value.AccountID
+	App value.AppID
+}
+
+func (AppResumed) clientEvent() {}
+
 // SSOSettingsCreated: an owner of the app, or an administrator, set the app up for SSO.
 type SSOSettingsCreated struct {
 	By                     value.AccountID

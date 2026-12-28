@@ -27,12 +27,13 @@
 | account | systemuser・group・client | 無効化・削除のとき、その人だけが管理しているものを調べ、その人を外す（ADR-013・022・026） |
 | account | vault | 強制で無効化・削除したとき、管理者のいなくなったグループの秘密を止める（ADR-016 の 4） |
 | session | account・organization | トークンの持ち主の情報と、無効になっていないか |
-| session | client | アプリの SSO の設定・同意・署名の確認、宛先の API |
+| session | client | アプリの SSO の設定・同意・署名の確認、止められていないか、宛先の API |
 | session | systemuser | システムユーザーが有効か、使えるスコープ |
 | organization | account | 組織のメンバー |
 | systemuser | account | 管理者にする人や、残る管理者が有効か |
 | systemuser | client | アプリの名前と持ち主、割り当てられるスコープ |
 | client | account | 持ち主にする人や、残る持ち主が有効か |
+| client | session | アプリを止めたとき、リフレッシュトークンを止める |
 | group | account | メンバーにする人や、残る管理者が有効か |
 | group | systemuser | システムユーザーの管理者 |
 | group | vault | グループを消すとき、秘密が残っているか |

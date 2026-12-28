@@ -19,6 +19,8 @@ type AppsUsecases struct {
 	ChangeAppUsecase   *app.ChangeAppUsecase
 	AddOwnerUsecase    *app.AddOwnerUsecase
 	RemoveOwnerUsecase *app.RemoveOwnerUsecase
+	StopAppUsecase     *app.StopAppUsecase
+	ResumeAppUsecase   *app.ResumeAppUsecase
 }
 
 // AppsHandler serves apps and their owners under /api/v3/apps (ADR-026 §1).
@@ -39,6 +41,8 @@ func (h *AppsHandler) RegisterV3(v3 *gin.RouterGroup) {
 	apps.PATCH("/:id", h.changeApp)
 	apps.POST("/:id/owners", h.addOwner)
 	apps.DELETE("/:id/owners/:account_id", h.removeOwner)
+	apps.POST("/:id/stop", h.stopApp)
+	apps.POST("/:id/resume", h.resumeApp)
 }
 
 func (h *AppsHandler) listApps(c *gin.Context) {
@@ -155,10 +159,19 @@ func appBody(a *domain.App) gin.H {
 		"owners":           owners,           // account IDs
 		"approval":         approvalBody(a.Approval()),
 		"approval_request": approvalRequestBody(a.ApprovalRequest()),
+		"stopped":          stoppedBody(a.Stopped()),
 		"version":          a.Version(),
 		"created_at":       httpx.Timestamp(a.CreatedAt()),
 		"updated_at":       httpx.Timestamp(a.UpdatedAt()),
 	}
+}
+
+// stoppedBody is null unless an administrator stopped the app (ADR-026 §4).
+func stoppedBody(stop *domain.AppStop) gin.H {
+	if stop == nil {
+		return nil
+	}
+	return gin.H{"stopped_by": stop.By.Int64(), "stopped_at": httpx.Timestamp(stop.At)}
 }
 
 // approvalBody is null for an app not approved (ADR-026 §8).
@@ -196,4 +209,20 @@ func approvalRequestBody(request *domain.ApprovalRequest) gin.H {
 		body["rejected_at"] = httpx.Timestamp(request.RejectedAt)
 	}
 	return body
+}
+
+func (h *AppsHandler) stopApp(c *gin.Context) {
+	if err := h.usecases.StopAppUsecase.Run(c, app.StopAppInput{Actor: httpx.PrincipalOf(c), AppID: c.Param("id")}); err != nil {
+		errmap.Write(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+func (h *AppsHandler) resumeApp(c *gin.Context) {
+	if err := h.usecases.ResumeAppUsecase.Run(c, app.ResumeAppInput{Actor: httpx.PrincipalOf(c), AppID: c.Param("id")}); err != nil {
+		errmap.Write(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
 }

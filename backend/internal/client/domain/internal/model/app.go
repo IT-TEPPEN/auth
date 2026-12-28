@@ -35,6 +35,7 @@ type App struct {
 	owners          []value.AccountID // ordered by ID
 	approval        *Approval         // nil if not approved
 	approvalRequest *ApprovalRequest  // the last one, unless approved; nil if none
+	stop            *Stop             // nil unless stopped
 	version         int64
 	createdAt       time.Time
 	updatedAt       time.Time
@@ -64,6 +65,7 @@ type AppSnapshot struct {
 	Owners          []value.AccountID
 	Approval        *Approval
 	ApprovalRequest *ApprovalRequest
+	Stop            *Stop
 	Version         int64
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
@@ -84,6 +86,10 @@ func RestoreApp(s AppSnapshot) *App {
 	if s.ApprovalRequest != nil {
 		request := *s.ApprovalRequest
 		a.approvalRequest = &request
+	}
+	if s.Stop != nil {
+		stop := *s.Stop
+		a.stop = &stop
 	}
 	return a
 }

@@ -39,6 +39,7 @@ type AuthorizedApp struct {
 	ClientID string
 	Name     string
 	Approved bool // by an administrator
+	Stopped  bool // by an administrator (ADR-026 §4)
 	// Consented: the person allowed it on the consent screen.
 	Consented bool
 	Scopes    []string // sorted
@@ -87,7 +88,7 @@ func (u *ListAuthorizedAppsUsecase) Run(ctx context.Context, in ListAuthorizedAp
 			continue
 		}
 		scopes, consented := consents[id]
-		app := AuthorizedApp{ClientID: id.String(), Name: client.Name, Approved: client.Approved, Consented: consented}
+		app := AuthorizedApp{ClientID: id.String(), Name: client.Name, Approved: client.Approved, Stopped: client.Stopped, Consented: consented}
 		names := scopeNames(scopes)
 		for _, t := range tokens[id] {
 			names = append(names, scopeNames(t.Grant().Scopes())...)

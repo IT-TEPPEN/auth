@@ -30,6 +30,8 @@ export type TApp = {
   owners: number[];
   approval: TAppApproval | null;
   approval_request: TAppApprovalRequest | null;
+  // An administrator stopped the app: every token of it is refused (ADR-026 §4).
+  stopped: { stopped_by: number; stopped_at: string } | null;
   version: number;
   created_at: string;
   updated_at: string;

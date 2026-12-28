@@ -53,7 +53,7 @@ const selectApps = `
 	       COALESCE((SELECT array_agg(o.account_id) FROM app_owners o WHERE o.app_id = apps.id), '{}'),
 	       a.public_key, a.key_thumbprint, a.app_url, a.repository_url, a.approved_by, a.approved_at,
 	       r.id, r.public_key, r.key_thumbprint, r.app_url, r.repository_url, r.requested_by, r.requested_at, r.expires_at,
-	       r.rejected_by, r.rejected_at
+	       r.rejected_by, r.rejected_at, apps.stopped_by, apps.stopped_at
 	  FROM apps LEFT JOIN app_approvals a ON a.app_id = apps.id
 	       LEFT JOIN app_approval_requests r ON r.app_id = apps.id`
 
@@ -114,10 +114,17 @@ func (r *PostgresAppRepository) Update(ctx context.Context, id domain.AppID, cha
 		if err := change(ctx, app); err != nil {
 			return err
 		}
+		var stoppedBy *int64
+		var stoppedAt *time.Time
+		if stop := app.Stopped(); stop != nil {
+			by := stop.By.Int64()
+			stoppedBy, stoppedAt = &by, &stop.At
+		}
 		if _, err := r.db.Q(ctx).Exec(ctx, `
-			UPDATE apps SET name = $2, description = $3, url = $4, version = $5, updated_at = $6 WHERE id = $1`,
+			UPDATE apps SET name = $2, description = $3, url = $4, version = $5, updated_at = $6,
+			                stopped_by = $7, stopped_at = $8 WHERE id = $1`,
 			app.ID().String(), app.Name().String(), app.Description().String(), app.URL().String(),
-			app.Version(), app.UpdatedAt()); err != nil {
+			app.Version(), app.UpdatedAt(), stoppedBy, stoppedAt); err != nil {
 			return err
 		}
 		return r.write(ctx, app)
@@ -236,20 +243,26 @@ func (r *PostgresAppRepository) query(ctx context.Context, sql string, args ...a
 			ownerIDs              []int64
 			a                     approvalRow
 			q                     requestRow
+			stoppedBy             *int64
+			stoppedAt             *time.Time
 		)
 		if err := row.Scan(&id, &name, &description, &url, &version, &created, &updated, &ownerIDs,
 			&a.key, &a.thumbprint, &a.url, &a.repository, &a.approvedBy, &a.approvedAt,
 			&q.id, &q.key, &q.thumbprint, &q.url, &q.repository, &q.requestedBy, &q.requestedAt, &q.expiresAt,
-			&q.rejectedBy, &q.rejectedAt); err != nil {
+			&q.rejectedBy, &q.rejectedAt, &stoppedBy, &stoppedAt); err != nil {
 			return nil, err
 		}
 		owners := make([]domain.AccountID, len(ownerIDs))
 		for i, owner := range ownerIDs {
 			owners[i] = domain.RestoreAccountID(owner)
 		}
+		var stop *domain.AppStop
+		if stoppedBy != nil {
+			stop = &domain.AppStop{By: domain.RestoreAccountID(*stoppedBy), At: *stoppedAt}
+		}
 		return domain.RestoreApp(domain.AppSnapshot{
 			ID: domain.RestoreAppID(id), Name: domain.RestoreAppName(name), Description: domain.RestoreDescription(description),
-			URL: domain.RestoreAppURL(url), Owners: owners, Approval: a.approval(), ApprovalRequest: q.request(), Version: version, CreatedAt: created, UpdatedAt: updated,
+			URL: domain.RestoreAppURL(url), Owners: owners, Approval: a.approval(), ApprovalRequest: q.request(), Stop: stop, Version: version, CreatedAt: created, UpdatedAt: updated,
 		}), nil
 	})
 }

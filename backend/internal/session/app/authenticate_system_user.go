@@ -15,6 +15,7 @@ type AuthenticateSystemUserUsecase struct{ deps AuthenticateSystemUserDeps }
 
 type AuthenticateSystemUserDeps struct {
 	StandardAccessTokenCodecPort StandardAccessTokenCodecPort
+	ClientStatusPort             ClientStatusPort
 	// ResourceAudience is the identifier of one of this app's own APIs.
 	ResourceAudience domain.ResourceAudience
 }
@@ -33,6 +34,7 @@ func NewAuthenticateSystemUserUsecase(deps AuthenticateSystemUserDeps) *Authenti
 }
 
 // Run returns ErrNotStandardFormat, ErrInvalidAccessToken or ErrAccessTokenExpired for a token it refuses.
+// Every token of an app an administrator stopped is ErrInvalidAccessToken (ADR-026 §4).
 func (u *AuthenticateSystemUserUsecase) Run(ctx context.Context, input AuthenticateSystemUserInput) (_ AuthenticateSystemUserOutput, err error) {
 	defer derrors.Wrap(&err, "session.AuthenticateSystemUserUsecase.Run")
 	token, err := u.deps.StandardAccessTokenCodecPort.Verify(ctx, input.AccessToken, u.deps.ResourceAudience)
@@ -46,6 +48,13 @@ func (u *AuthenticateSystemUserUsecase) Run(ctx context.Context, input Authentic
 	case err != nil:
 		return AuthenticateSystemUserOutput{}, err
 	case !token.Subject().IsSystemUser():
+		return AuthenticateSystemUserOutput{}, ErrInvalidAccessToken
+	}
+	active, err := u.deps.ClientStatusPort.IsActive(ctx, token.Client())
+	switch {
+	case err != nil:
+		return AuthenticateSystemUserOutput{}, err
+	case !active:
 		return AuthenticateSystemUserOutput{}, ErrInvalidAccessToken
 	}
 	return AuthenticateSystemUserOutput{SystemUserID: token.Subject().String(), Scopes: token.Scopes()}, nil

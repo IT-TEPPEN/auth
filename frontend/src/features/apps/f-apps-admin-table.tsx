@@ -38,7 +38,7 @@ export default function F_Apps_AdminTable() {
       return {
         id: app.id,
         name: app.name,
-        approval: app.approval ? "承認済み" : "未承認",
+        approval: app.stopped ? "停止中" : app.approval ? "承認済み" : "未承認",
         owners: app.owners.map(accountLabel).join("\n"),
         identifier: api?.identifier ?? "",
         scopes: api?.scopes.map((s) => s.name).join(" ") ?? "",
@@ -83,7 +83,7 @@ export default function F_Apps_AdminTable() {
           label: "承認",
           type: "string",
           initialWidth: 90,
-          render: (v) => (v === "承認済み" ? <span className="text-emerald-700">{v}</span> : <span className="text-slate-400">{v}</span>),
+          render: (v) => <span className={v === "停止中" ? "text-red-700" : v === "承認済み" ? "text-emerald-700" : "text-slate-400"}>{v}</span>,
         },
         { key: "owners", label: "持ち主", type: "string", initialWidth: 300, render: (v) => <span className="whitespace-pre-line">{v}</span> },
         {

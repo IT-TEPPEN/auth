@@ -312,6 +312,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	}
 	personConsents := newConsents(consentRepository)
 	refreshTokens := sessioninfra.NewPostgresRefreshTokenRepository(db)
+	activeClients := clientStatus{findAppInternalUsecase: clientapp.NewFindAppInternalUsecase(clientapp.FindAppInternalDeps{AppRepository: apps})}
 	authorization := sessionapp.AuthorizationDeps{
 		SSOClientPort:                  clients,
 		ConsentPort:                    personConsents,
@@ -363,19 +364,21 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		auditHTTPUsecases: auditHTTPUsecases, auditLog: auditLog,
 		signingKeysHTTPUsecases: signingKeysHTTPUsecases, apisHTTPUsecases: apisHTTPUsecases, issuerURL: issuerURL,
 		groupsHTTPUsecases: groupsHTTPUsecases, itemsHTTPUsecases: itemsHTTPUsecases,
-		appsHTTPUsecases:        newAppsUsecases(apps, accountStatus, urlSchemes(cfg)),
+		appsHTTPUsecases: newAppsUsecases(apps, appTokens{
+			stopAppTokensInternalUsecase: sessionapp.NewStopAppTokensInternalUsecase(sessionapp.StopAppTokensInternalDeps{RefreshTokenRepository: refreshTokens}),
+		}, accountStatus, urlSchemes(cfg)),
 		grantsHTTPUsecases:      newGrantsUsecases(grants, apis, apps),
 		approvalsHTTPUsecases:   newApprovalsUsecases(apps, assertions, clientinfra.NewHTTPAppKeys(cfg.IsDevelopment())),
 		ssoSettingsHTTPUsecases: newSSOSettingsUsecases(ssoSettings, apps, urlSchemes(cfg)),
 		bearerGuardUsecases: sessionhttp.BearerGuardUsecases{
 			AuthenticateSystemUserUsecase: sessionapp.NewAuthenticateSystemUserUsecase(sessionapp.AuthenticateSystemUserDeps{
-				StandardAccessTokenCodecPort: standardTokens, ResourceAudience: selfAudience,
+				StandardAccessTokenCodecPort: standardTokens, ClientStatusPort: activeClients, ResourceAudience: selfAudience,
 			}),
 			AuthorizeOperationUsecase: sessionapp.NewAuthorizeOperationUsecase(),
 		},
 		secretsBearerGuardUsecases: sessionhttp.BearerGuardUsecases{
 			AuthenticateSystemUserUsecase: sessionapp.NewAuthenticateSystemUserUsecase(sessionapp.AuthenticateSystemUserDeps{
-				StandardAccessTokenCodecPort: standardTokens, ResourceAudience: secretsAudience,
+				StandardAccessTokenCodecPort: standardTokens, ClientStatusPort: activeClients, ResourceAudience: secretsAudience,
 			}),
 			AuthorizeOperationUsecase: sessionapp.NewAuthorizeOperationUsecase(),
 		},
@@ -389,7 +392,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 			RefreshUserTokensUsecase:         refreshUserTokensUsecase,
 			EndSessionUsecase:                endSessionUsecase,
 			ReadUserInfoUsecase: sessionapp.NewReadUserInfoUsecase(sessionapp.ReadUserInfoDeps{
-				StandardAccessTokenCodecPort: standardTokens, SubjectReaderPort: subjects, ResourceAudience: selfAudience,
+				StandardAccessTokenCodecPort: standardTokens, ClientStatusPort: activeClients, SubjectReaderPort: subjects, ResourceAudience: selfAudience,
 			}),
 		},
 		authorizationRequestsHTTPUsecases: sessionhttp.AuthorizationRequestsUsecases{

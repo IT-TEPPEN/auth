@@ -32,8 +32,8 @@ func NewCheckTokenAssertionInternalUsecase(deps CheckTokenAssertionInternalDeps)
 	return &CheckTokenAssertionInternalUsecase{deps: deps}
 }
 
-// Run returns ErrInvalidClientAssertion also for an app that is unknown or not approved: it has no
-// key to check the assertion with.
+// Run returns ErrInvalidClientAssertion also for an app that is unknown or not approved, which has no
+// key to check the assertion with, and for one an administrator stopped.
 func (u *CheckTokenAssertionInternalUsecase) Run(ctx context.Context, in CheckTokenAssertionInternalInput) (_ CheckTokenAssertionInternalOutput, err error) {
 	defer derrors.Wrap(&err, "client.CheckTokenAssertionInternalUsecase.Run")
 	id, err := u.deps.TokenAssertionPort.UncheckedAppOf(ctx, in.Assertion)
@@ -46,6 +46,9 @@ func (u *CheckTokenAssertionInternalUsecase) Run(ctx context.Context, in CheckTo
 	}
 	if app == nil || app.Approval() == nil {
 		return CheckTokenAssertionInternalOutput{}, fmt.Errorf("%w: %s is not an approved app", ErrInvalidClientAssertion, id)
+	}
+	if app.IsStopped() {
+		return CheckTokenAssertionInternalOutput{}, fmt.Errorf("%w: %s is stopped", ErrInvalidClientAssertion, id)
 	}
 	subject, err := u.deps.TokenAssertionPort.SubjectOf(ctx, in.Assertion, id, app.Approval().Key)
 	if err != nil {

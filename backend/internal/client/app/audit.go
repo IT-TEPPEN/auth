@@ -36,6 +36,8 @@ const (
 	actionApproveApp       = "apps:approve"
 	actionRejectApproval   = "apps:reject_approval"
 	actionWithdrawApproval = "apps:withdraw_approval"
+	actionStopApp          = "apps:stop"
+	actionResumeApp        = "apps:resume"
 	// actionReadApprovalRequests is recorded only when refused.
 	actionReadApprovalRequests = "apps:read_approval_requests"
 
@@ -165,6 +167,10 @@ func AuditEventOf(event domain.Event) (audit.Event, error) {
 		return appEvent(e.By, actionRejectApproval, e.App, approvalDetails(e.Key, e.URL, e.Repository)), nil
 	case domain.AppApprovalWithdrawn:
 		return appEvent(e.By, actionWithdrawApproval, e.App, map[string]any{"key_thumbprint": e.Key.Thumbprint()}), nil
+	case domain.AppStopped:
+		return appEvent(e.By, actionStopApp, e.App, nil), nil
+	case domain.AppResumed:
+		return appEvent(e.By, actionResumeApp, e.App, nil), nil
 	case domain.ConsentGiven:
 		return appEvent(e.Account, actionGiveConsent, e.App, map[string]any{
 			"scopes": scopeNameStrings(e.Scopes), "added_scopes": scopeNameStrings(e.Added),

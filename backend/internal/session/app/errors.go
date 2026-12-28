@@ -46,6 +46,8 @@ var (
 	ErrIDTokenHintInvalid  = errors.New("id_token_hint が正しくありません")
 	// ErrPostLogoutRedirectURINotRegistered: compared exactly, as redirect_uri is.
 	ErrPostLogoutRedirectURINotRegistered = errors.New("post_logout_redirect_uri はアプリに登録されていません")
+	// ErrClientStopped: an administrator stopped the app (ADR-026 §4).
+	ErrClientStopped = errors.New("アプリは管理者が止めています")
 	// ErrConsentRequired: prompt=none, and the person would have to allow the app on the consent screen.
 	ErrConsentRequired = errors.New("アプリに渡すものを、本人がまだ許していません")
 	// ErrLoginRequired: prompt=none, and the user would have to sign in.

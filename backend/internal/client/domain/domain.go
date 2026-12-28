@@ -241,6 +241,9 @@ type (
 	AppApproved          = model.AppApproved
 	AppApprovalRejected  = model.AppApprovalRejected
 	AppApprovalWithdrawn = model.AppApprovalWithdrawn
+	AppStop              = model.Stop
+	AppStopped           = model.AppStopped
+	AppResumed           = model.AppResumed
 
 	SSOSettings         = model.SSOSettings
 	SSOSettingsSnapshot = model.SSOSettingsSnapshot

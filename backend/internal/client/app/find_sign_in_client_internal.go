@@ -30,6 +30,7 @@ type SSOClient struct {
 	Name                   string
 	Owners                 []int64
 	Approved               bool // by an administrator (ADR-026 §8)
+	Stopped                bool // by an administrator (ADR-026 §4)
 	Type                   domain.ClientType
 	RedirectURIs           []string
 	PostLogoutRedirectURIs []string
@@ -61,7 +62,7 @@ func (u *FindSignInClientInternalUsecase) Run(ctx context.Context, in FindSignIn
 	if err != nil {
 		return FindSignInClientInternalOutput{}, err
 	}
-	client := &SSOClient{Name: app.Name().String(), Approved: app.Approval() != nil, Type: settings.ClientType()}
+	client := &SSOClient{Name: app.Name().String(), Approved: app.Approval() != nil, Stopped: app.IsStopped(), Type: settings.ClientType()}
 	for _, owner := range app.Owners() {
 		client.Owners = append(client.Owners, owner.Int64())
 	}
