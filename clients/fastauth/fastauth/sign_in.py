@@ -9,10 +9,10 @@ from html import escape
 from typing import Optional
 from urllib.parse import urlencode, urlsplit
 
-from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from .app_session import SESSION_SECONDS, AppSessions, SignedInUser
+from .app_session import SESSION_SECONDS, AppSessions, SignedInUser, UserOrganization
 from .env import (
     AUTH_APP_HOST,
     AUTH_APP_ID,
@@ -28,7 +28,7 @@ from .issuer_keys import issuer_keys
 from .oidc import OidcClient, SignInRequest
 from .session_store import SessionStore
 
-__all__ = ["SignedInUser", "get_signed_in_user", "sign_in_router"]
+__all__ = ["SignedInUser", "UserOrganization", "get_signed_in_user", "sign_in_router"]
 
 _logger = logging.getLogger("fastauth")
 
@@ -86,9 +86,8 @@ def get_signed_in_user(request: Request) -> SignedInUser:
     session_id = request.cookies.get(sign_in.session_cookie)
     if not session_id:
         raise HTTPException(401, "サインインしていません。")
-    # The browser sends the cookie also with what a page of another app on the domain makes it send.
-    if request.method not in ("GET", "HEAD", "OPTIONS") and request.headers.get("Origin") != _origin(sign_in.app_url):
-        raise HTTPException(403, "このアプリの画面からの呼び出しではありません。")
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        _refuse_other_pages(request, sign_in)
     try:
         user = sign_in.sessions.find_user(session_id)
     except AuthenticationServerException as e:
@@ -99,8 +98,15 @@ def get_signed_in_user(request: Request) -> SignedInUser:
     return user
 
 
+def _refuse_other_pages(request: Request, sign_in: _SignIn) -> None:
+    """The browser sends the cookie also with what a page of another app on the domain makes it send."""
+    if request.headers.get("Origin") != _origin(sign_in.app_url):
+        raise HTTPException(403, "このアプリの画面からの呼び出しではありません。")
+
+
 def sign_in_router() -> APIRouter:
-    """/auth/sign-in, which sends the person to the auth app, and /auth/callback, where they come back."""
+    """/auth/sign-in, which sends the person to the auth app, and /auth/callback, where they come back;
+    /auth/me and /auth/sign-out, for the pages of the app."""
     sign_in = _sign_in()
     router = APIRouter(include_in_schema=False)
 
@@ -127,6 +133,26 @@ def sign_in_router() -> APIRouter:
         return_to = _path_of_app(remembered.pop("return_to"))
         res = _finish(request, SignInRequest(**remembered), error, return_to)
         res.delete_cookie(cookie, secure=sign_in.is_https, httponly=True, samesite="lax")
+        return res
+
+    @router.get("/auth/me")
+    def me(user: SignedInUser = Depends(get_signed_in_user)) -> Response:
+        return JSONResponse(asdict(user), headers={"Cache-Control": "no-store"})
+
+    @router.post("/auth/sign-out")
+    def sign_out(request: Request) -> Response:
+        """Ends the session, and tells where the page goes to sign out of the auth app too: else the
+        next visit would sign the person in again."""
+        _refuse_other_pages(request, sign_in)
+        next_url = f"{sign_in.app_url}/"
+        session_id = request.cookies.get(sign_in.session_cookie)
+        if session_id:
+            id_token = sign_in.sessions.find_id_token(session_id)
+            sign_in.sessions.end(session_id)
+            if id_token is not None:
+                next_url = sign_in.client.sign_out_url(id_token, next_url)
+        res = JSONResponse({"next_url": next_url}, headers={"Cache-Control": "no-store"})
+        res.delete_cookie(sign_in.session_cookie, secure=sign_in.is_https, httponly=True, samesite="lax")
         return res
 
     def _finish(request: Request, asked: SignInRequest, error: str, return_to: str) -> Response:

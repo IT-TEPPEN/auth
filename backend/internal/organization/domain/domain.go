@@ -15,11 +15,6 @@ type (
 	AccountID = value.AccountID
 )
 
-var (
-	ErrInvalidID        = value.ErrInvalidID
-	ErrInvalidAccountID = value.ErrInvalidAccountID
-)
-
 func NewID(v int64) (ID, error) { return value.NewID(v) }
 
 func NewName(s string) (Name, error) { return value.NewName(s) }
@@ -44,8 +39,6 @@ var (
 	ErrDuplicateName  = model.ErrDuplicateName
 	ErrHasChildren    = model.ErrHasChildren
 )
-
-func NewHierarchy() *Hierarchy { return model.NewHierarchy() }
 
 // Persistence. Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
 

@@ -15,7 +15,6 @@ import (
 
 type (
 	APIID       = value.APIID
-	Identifier  = value.Identifier
 	IssuerURL   = value.IssuerURL
 	Schemes     = value.Schemes
 	APIName     = value.APIName
@@ -73,12 +72,10 @@ const (
 	MaxRedirectURIs = value.MaxRedirectURIs
 	MaxScopes       = value.MaxScopes
 
-	ClientSecretIDPrefix        = value.ClientSecretIDPrefix
-	ClientSecretIDRandomLength  = value.ClientSecretIDRandomLength
-	ClientSecretPrefix          = value.ClientSecretPrefix
-	ClientSecretRandomLength    = value.ClientSecretRandomLength
-	MaxClientSecretLifetimeDays = value.MaxClientSecretLifetimeDays
-	MaxClientSecrets            = model.MaxClientSecrets
+	ClientSecretIDPrefix       = value.ClientSecretIDPrefix
+	ClientSecretIDRandomLength = value.ClientSecretIDRandomLength
+	ClientSecretPrefix         = value.ClientSecretPrefix
+	ClientSecretRandomLength   = value.ClientSecretRandomLength
 )
 
 var (
@@ -87,13 +84,7 @@ var (
 	HTTPSOnly    = value.HTTPSOnly
 	HTTPOrHTTPS  = value.HTTPOrHTTPS
 
-	ErrInvalidAPIID     = value.ErrInvalidAPIID
-	ErrInvalidAppID     = value.ErrInvalidAppID
-	ErrInvalidAccountID = value.ErrInvalidAccountID
-	ErrInvalidGrantID   = value.ErrInvalidGrantID
-
-	ErrInvalidApprovalRequestID = value.ErrInvalidApprovalRequestID
-	ErrInvalidPublicKey         = value.ErrInvalidPublicKey
+	ErrInvalidPublicKey = value.ErrInvalidPublicKey
 
 	Confidential = value.Confidential
 	Public       = value.Public
@@ -107,12 +98,6 @@ var (
 	Requested              = value.Requested
 	Approved               = value.Approved
 	Rejected               = value.Rejected
-
-	KeyApproved  = value.KeyApproved
-	KeyRequested = value.KeyRequested
-	KeyRejected  = value.KeyRejected
-	KeyExpired   = value.KeyExpired
-	KeyUnknown   = value.KeyUnknown
 )
 
 func NewApprovalRequestID(s string) (ApprovalRequestID, error) { return value.NewApprovalRequestID(s) }
@@ -156,10 +141,6 @@ func NewGrantPolicy(s string) (GrantPolicy, error) { return value.NewGrantPolicy
 
 func NewAPIID(s string) (APIID, error) { return value.NewAPIID(s) }
 
-func NewIdentifier(s string, schemes Schemes) (Identifier, error) {
-	return value.NewIdentifier(s, schemes)
-}
-
 func NewAccountID(v int64) (AccountID, error) { return value.NewAccountID(v) }
 
 func NewAppID(s string) (AppID, error) { return value.NewAppID(s) }
@@ -200,8 +181,6 @@ func RestoreDescription(s string) Description { return value.RestoreDescription(
 func RestoreScopeName(s string) ScopeName { return value.RestoreScopeName(s) }
 
 var OfflineAccess = value.OfflineAccess
-
-const OfflineAccessLifetime = model.OfflineAccessLifetime
 
 func RestoreAppID(s string) AppID { return value.RestoreAppID(s) }
 
@@ -317,7 +296,6 @@ var (
 	ErrClientSecretNotFound  = model.ErrClientSecretNotFound
 	ErrPublicClientSecret    = model.ErrPublicClientSecret
 	ErrTooManyClientSecrets  = model.ErrTooManyClientSecrets
-	ErrInvalidClientSecretID = value.ErrInvalidClientSecretID
 
 	ErrGrantNotFound    = model.ErrGrantNotFound
 	ErrDuplicateGrantID = model.ErrDuplicateGrantID

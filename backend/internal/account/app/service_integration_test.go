@@ -618,7 +618,7 @@ func TestSignInWithLegacyPasswordRehashes(t *testing.T) {
 	f := newFixture(t)
 	sum := sha256.Sum256([]byte("Salt012345" + "legacy-pass"))
 	if _, err := f.pool.Exec(ctx, `INSERT INTO users (email, email_verified, password_hash) VALUES ('old@example.com', true, $1)`,
-		infra.Legacy("Salt012345", hex.EncodeToString(sum[:]))); err != nil {
+		"$legacy-sha256$Salt012345$"+hex.EncodeToString(sum[:])); err != nil {
 		t.Fatal(err)
 	}
 
