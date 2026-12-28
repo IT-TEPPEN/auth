@@ -7,7 +7,7 @@ import json from "@rollup/plugin-json";
 import preserveDirectives from "rollup-plugin-preserve-directives";
 
 const conf = {
-  input: "src/index.ts",
+  input: ["src/index.ts", "src/sso/index.ts"],
   output: {
     dir: "dist",
     format: "cjs",
