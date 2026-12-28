@@ -103,7 +103,10 @@ func newUsecasesWithAccounts(t *testing.T) (*systemUserUsecases, *clock, *auditt
 		DeleteSystemUserUsecase: app.NewDeleteSystemUserUsecase(app.DeleteSystemUserDeps{
 			SystemUserRepository: repository, Now: c.Now,
 		}),
-		SetSystemUserActiveUsecase: app.NewSetSystemUserActiveUsecase(app.SetSystemUserActiveDeps{
+		DeleteUnmanagedSystemUserInternalUsecase: app.NewDeleteUnmanagedSystemUserInternalUsecase(app.DeleteUnmanagedSystemUserInternalDeps{
+			SystemUserRepository: repository, Now: c.Now,
+		}),
+		DeactivateUnmanagedSystemUserInternalUsecase: app.NewDeactivateUnmanagedSystemUserInternalUsecase(app.DeactivateUnmanagedSystemUserInternalDeps{
 			SystemUserRepository: repository, Now: c.Now,
 		}),
 		AddManagerUsecase: app.NewAddManagerUsecase(app.AddManagerDeps{
@@ -112,10 +115,10 @@ func newUsecasesWithAccounts(t *testing.T) (*systemUserUsecases, *clock, *auditt
 		RemoveManagerUsecase: app.NewRemoveManagerUsecase(app.RemoveManagerDeps{
 			SystemUserRepository: repository, AccountStatusPort: accountStatus, Now: c.Now,
 		}),
-		ListSolelyManagedSystemUsersUsecase: app.NewListSolelyManagedSystemUsersUsecase(app.ListSolelyManagedSystemUsersDeps{
+		ListSolelyManagedSystemUsersInternalUsecase: app.NewListSolelyManagedSystemUsersInternalUsecase(app.ListSolelyManagedSystemUsersInternalDeps{
 			SystemUserRepository: repository, AccountStatusPort: accountStatus,
 		}),
-		RemoveManagerFromAllSystemUsersUsecase: app.NewRemoveManagerFromAllSystemUsersUsecase(app.RemoveManagerFromAllSystemUsersDeps{
+		RemoveManagerFromAllSystemUsersInternalUsecase: app.NewRemoveManagerFromAllSystemUsersInternalUsecase(app.RemoveManagerFromAllSystemUsersInternalDeps{
 			SystemUserRepository: repository, Now: c.Now,
 		}),
 	}
@@ -135,9 +138,10 @@ type systemUserUsecases struct {
 	ListAssignableScopesUsecase *app.ListAssignableScopesUsecase
 	DescribeSystemUsersUsecase  *app.DescribeSystemUsersUsecase
 	// Called by other contexts, not by the HTTP API.
-	SetSystemUserActiveUsecase             *app.SetSystemUserActiveUsecase
-	ListSolelyManagedSystemUsersUsecase    *app.ListSolelyManagedSystemUsersUsecase
-	RemoveManagerFromAllSystemUsersUsecase *app.RemoveManagerFromAllSystemUsersUsecase
+	DeactivateUnmanagedSystemUserInternalUsecase   *app.DeactivateUnmanagedSystemUserInternalUsecase
+	DeleteUnmanagedSystemUserInternalUsecase       *app.DeleteUnmanagedSystemUserInternalUsecase
+	ListSolelyManagedSystemUsersInternalUsecase    *app.ListSolelyManagedSystemUsersInternalUsecase
+	RemoveManagerFromAllSystemUsersInternalUsecase *app.RemoveManagerFromAllSystemUsersInternalUsecase
 }
 
 // fakeAccountStatus stands in for the account context: 7 to 10 exist; a test may deactivate them.
@@ -398,7 +402,7 @@ func TestList(t *testing.T) {
 	if err := usecases.DeleteSystemUserUsecase.Run(ctx, app.DeleteSystemUserInput{Actor: owner, SystemUserID: b.ID().String()}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := usecases.SetSystemUserActiveUsecase.Run(ctx, app.SetSystemUserActiveInput{Actor: owner, SystemUserID: stopped.ID().String(), Active: false}); err != nil {
+	if err := usecases.DeactivateUnmanagedSystemUserInternalUsecase.Run(ctx, app.DeactivateUnmanagedSystemUserInternalInput{ActorID: admin.AccountID(), SystemUserID: stopped.ID().String()}); err != nil {
 		t.Fatal(err)
 	}
 

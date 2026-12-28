@@ -18,11 +18,11 @@ func TestConsentsAddUp(t *testing.T) {
 	f := newAPIs(t)
 	appID := f.newApp(t, "在庫")
 	consents := infra.NewPostgresConsentRepository(f.db, f.events)
-	give := app.NewGiveConsentUsecase(app.GiveConsentDeps{ConsentRepository: consents})
-	check := app.NewCheckSignInAllowedUsecase(app.CheckSignInAllowedDeps{AppRepository: f.apps, ConsentRepository: consents})
+	give := app.NewGiveConsentInternalUsecase(app.GiveConsentInternalDeps{ConsentRepository: consents})
+	check := app.NewCheckSignInAllowedInternalUsecase(app.CheckSignInAllowedInternalDeps{AppRepository: f.apps, ConsentRepository: consents})
 	given := func(scopes ...string) bool {
 		t.Helper()
-		out, err := check.Run(context.Background(), app.CheckSignInAllowedInput{AppID: appID, AccountID: 9, Scopes: scopes})
+		out, err := check.Run(context.Background(), app.CheckSignInAllowedInternalInput{AppID: appID, AccountID: 9, Scopes: scopes})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -38,7 +38,7 @@ func TestConsentsAddUp(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			errs[i] = give.Run(context.Background(), app.GiveConsentInput{AppID: appID, AccountID: 9, Scopes: scopes})
+			errs[i] = give.Run(context.Background(), app.GiveConsentInternalInput{AppID: appID, AccountID: 9, Scopes: scopes})
 		}()
 	}
 	wg.Wait()
@@ -48,13 +48,13 @@ func TestConsentsAddUp(t *testing.T) {
 	if !given("email", "openid", "profile") || given("openid", "sites:read") {
 		t.Error("the consents did not add up")
 	}
-	if out, _ := check.Run(context.Background(), app.CheckSignInAllowedInput{AppID: appID, AccountID: 10, Scopes: []string{"openid"}}); out.Allowed {
+	if out, _ := check.Run(context.Background(), app.CheckSignInAllowedInternalInput{AppID: appID, AccountID: 10, Scopes: []string{"openid"}}); out.Allowed {
 		t.Error("another person's consent")
 	}
-	if out, _ := check.Run(context.Background(), app.CheckSignInAllowedInput{AppID: appID, AccountID: 9, Scopes: []string{"Not A Scope"}}); out.Allowed {
+	if out, _ := check.Run(context.Background(), app.CheckSignInAllowedInternalInput{AppID: appID, AccountID: 9, Scopes: []string{"Not A Scope"}}); out.Allowed {
 		t.Error("a scope nobody could allow")
 	}
-	if out, _ := check.Run(context.Background(), app.CheckSignInAllowedInput{AppID: "app-unknown", AccountID: 9, Scopes: []string{"openid"}}); out.Allowed {
+	if out, _ := check.Run(context.Background(), app.CheckSignInAllowedInternalInput{AppID: "app-unknown", AccountID: 9, Scopes: []string{"openid"}}); out.Allowed {
 		t.Error("an app that does not exist")
 	}
 

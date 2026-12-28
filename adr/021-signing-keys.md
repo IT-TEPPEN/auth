@@ -113,7 +113,7 @@ ADR-018 の形（`/api/v3`、RFC 9457 のエラー、`openapi.json`、監査ロ�
                ├─▶ 鍵を失効させる       RevokeSigningKeyUsecase   POST /api/v3/signing-keys/{kid}/revoke K4-5
                └─▶ 次の鍵を今すぐ使う   RotateSigningKeysUsecase  POST /api/v3/signing-keys/rotate       K4-5
    ほかのアプリ ───▶ 公開鍵を取る        GetStandardJWKSUsecase    GET  /.well-known/jwks.json            B1
-   サーバー自身 ───▶ 鍵を切らさない      KeepSigningKeysUsecase    起動時と 1 分ごと                      K4-4a
+   サーバー自身 ───▶ 鍵を切らさない      KeepSigningKeysInternalUsecase  起動時と 1 分ごと                      K4-4a
 
  鍵を使う、ほかのトラックのユースケース（入り口はそれぞれのトラックで作る）
 

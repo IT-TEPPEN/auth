@@ -43,8 +43,8 @@ type usecases struct {
 	children *app.ListChildOrganizationsUsecase
 	add      *app.AddOrganizationUsecase
 	remove   *app.RemoveOrganizationUsecase
-	names    *app.GetOrganizationNamesUsecase
-	namesOf  *app.ListOrganizationNamesUsecase
+	names    *app.GetOrganizationNamesInternalUsecase
+	namesOf  *app.ListOrganizationNamesInternalUsecase
 }
 
 func (u usecases) List(ctx context.Context) ([]*domain.Organization, error) {
@@ -72,12 +72,12 @@ func (u usecases) Remove(ctx context.Context, actor principal.Principal, id int6
 }
 
 func (u usecases) Names(ctx context.Context, id int64) (*app.Names, error) {
-	output, err := u.names.Run(ctx, app.GetOrganizationNamesInput{OrganizationID: id})
+	output, err := u.names.Run(ctx, app.GetOrganizationNamesInternalInput{OrganizationID: id})
 	return output.Names, err
 }
 
 func (u usecases) NamesOf(ctx context.Context, ids []int64) (map[int64]string, error) {
-	output, err := u.namesOf.Run(ctx, app.ListOrganizationNamesInput{OrganizationIDs: ids})
+	output, err := u.namesOf.Run(ctx, app.ListOrganizationNamesInternalInput{OrganizationIDs: ids})
 	return output.NamesByID, err
 }
 
@@ -103,10 +103,10 @@ func newServiceAndDB(t *testing.T) (usecases, *audittest.Log, *database.DB) {
 		children: app.NewListChildOrganizationsUsecase(app.ListChildOrganizationsDeps{OrganizationRepository: repository}),
 		add:      app.NewAddOrganizationUsecase(app.AddOrganizationDeps{OrganizationRepository: repository}),
 		remove:   app.NewRemoveOrganizationUsecase(app.RemoveOrganizationDeps{OrganizationRepository: repository}),
-		names: app.NewGetOrganizationNamesUsecase(app.GetOrganizationNamesDeps{
+		names: app.NewGetOrganizationNamesInternalUsecase(app.GetOrganizationNamesInternalDeps{
 			OrganizationRepository: repository, NameHistoryPort: nameHistory,
 		}),
-		namesOf: app.NewListOrganizationNamesUsecase(app.ListOrganizationNamesDeps{NameHistoryPort: nameHistory}),
+		namesOf: app.NewListOrganizationNamesInternalUsecase(app.ListOrganizationNamesInternalDeps{NameHistoryPort: nameHistory}),
 	}, log, db
 }
 

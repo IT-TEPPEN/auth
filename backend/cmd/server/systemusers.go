@@ -7,7 +7,6 @@ import (
 	accountapp "github.com/IT-TEPPEN/auth/internal/account/app"
 	clientapp "github.com/IT-TEPPEN/auth/internal/client/app"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
-	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 	systemuserapp "github.com/IT-TEPPEN/auth/internal/systemuser/app"
 	systemuserhttp "github.com/IT-TEPPEN/auth/internal/systemuser/httpapi"
 	systemuserinfra "github.com/IT-TEPPEN/auth/internal/systemuser/infra"
@@ -16,11 +15,12 @@ import (
 // systemUserUsecases are the system user use cases: those the HTTP API runs, and those only other
 // contexts call through the adapters below.
 type systemUserUsecases struct {
-	httpUsecases                           systemuserhttp.Usecases
-	findSystemUserUsecase                  *systemuserapp.FindSystemUserUsecase
-	listSolelyManagedSystemUsersUsecase    *systemuserapp.ListSolelyManagedSystemUsersUsecase
-	setSystemUserActiveUsecase             *systemuserapp.SetSystemUserActiveUsecase
-	removeManagerFromAllSystemUsersUsecase *systemuserapp.RemoveManagerFromAllSystemUsersUsecase
+	httpUsecases                                   systemuserhttp.Usecases
+	findSystemUserInternalUsecase                  *systemuserapp.FindSystemUserInternalUsecase
+	listSolelyManagedSystemUsersInternalUsecase    *systemuserapp.ListSolelyManagedSystemUsersInternalUsecase
+	deactivateUnmanagedSystemUserInternalUsecase   *systemuserapp.DeactivateUnmanagedSystemUserInternalUsecase
+	deleteUnmanagedSystemUserInternalUsecase       *systemuserapp.DeleteUnmanagedSystemUserInternalUsecase
+	removeManagerFromAllSystemUsersInternalUsecase *systemuserapp.RemoveManagerFromAllSystemUsersInternalUsecase
 }
 
 func newSystemUserUsecases(db *database.DB, auditLog systemuserinfra.AuditLogWriter,
@@ -56,14 +56,17 @@ func newSystemUserUsecases(db *database.DB, auditLog systemuserinfra.AuditLogWri
 				SystemUserRepository: repository, AppPort: apps, APIPort: apis,
 			}),
 		},
-		findSystemUserUsecase: systemuserapp.NewFindSystemUserUsecase(systemuserapp.FindSystemUserDeps{SystemUserRepository: repository}),
-		listSolelyManagedSystemUsersUsecase: systemuserapp.NewListSolelyManagedSystemUsersUsecase(systemuserapp.ListSolelyManagedSystemUsersDeps{
+		findSystemUserInternalUsecase: systemuserapp.NewFindSystemUserInternalUsecase(systemuserapp.FindSystemUserInternalDeps{SystemUserRepository: repository}),
+		listSolelyManagedSystemUsersInternalUsecase: systemuserapp.NewListSolelyManagedSystemUsersInternalUsecase(systemuserapp.ListSolelyManagedSystemUsersInternalDeps{
 			SystemUserRepository: repository, AccountStatusPort: accountStatus,
 		}),
-		setSystemUserActiveUsecase: systemuserapp.NewSetSystemUserActiveUsecase(systemuserapp.SetSystemUserActiveDeps{
+		deactivateUnmanagedSystemUserInternalUsecase: systemuserapp.NewDeactivateUnmanagedSystemUserInternalUsecase(systemuserapp.DeactivateUnmanagedSystemUserInternalDeps{
 			SystemUserRepository: repository,
 		}),
-		removeManagerFromAllSystemUsersUsecase: systemuserapp.NewRemoveManagerFromAllSystemUsersUsecase(systemuserapp.RemoveManagerFromAllSystemUsersDeps{
+		deleteUnmanagedSystemUserInternalUsecase: systemuserapp.NewDeleteUnmanagedSystemUserInternalUsecase(systemuserapp.DeleteUnmanagedSystemUserInternalDeps{
+			SystemUserRepository: repository,
+		}),
+		removeManagerFromAllSystemUsersInternalUsecase: systemuserapp.NewRemoveManagerFromAllSystemUsersInternalUsecase(systemuserapp.RemoveManagerFromAllSystemUsersInternalDeps{
 			SystemUserRepository: repository,
 		}),
 	}
@@ -71,11 +74,11 @@ func newSystemUserUsecases(db *database.DB, auditLog systemuserinfra.AuditLogWri
 
 // appReader implements systemuser's AppPort with the client use cases.
 type appReader struct {
-	findAppUsecase *clientapp.FindAppUsecase
+	findAppInternalUsecase *clientapp.FindAppInternalUsecase
 }
 
 func (r appReader) Find(ctx context.Context, appID string) (systemuserapp.App, bool, error) {
-	output, err := r.findAppUsecase.Run(ctx, clientapp.FindAppInput{AppID: appID})
+	output, err := r.findAppInternalUsecase.Run(ctx, clientapp.FindAppInternalInput{AppID: appID})
 	if err != nil || output.App == nil {
 		return systemuserapp.App{}, false, err
 	}
@@ -88,12 +91,12 @@ func (r appReader) Find(ctx context.Context, appID string) (systemuserapp.App, b
 
 // apiReader implements systemuser's APIPort with the client use cases.
 type apiReader struct {
-	listSystemUserScopesUsecase *clientapp.ListSystemUserScopesUsecase
-	listAPIsUsecase             *clientapp.ListAPIsUsecase
+	listSystemUserScopesInternalUsecase *clientapp.ListSystemUserScopesInternalUsecase
+	listAPIsUsecase                     *clientapp.ListAPIsUsecase
 }
 
 func (r apiReader) ScopesForSystemUsers(ctx context.Context, appID string) ([]systemuserapp.APIScope, error) {
-	output, err := r.listSystemUserScopesUsecase.Run(ctx, clientapp.ListSystemUserScopesInput{AppID: appID})
+	output, err := r.listSystemUserScopesInternalUsecase.Run(ctx, clientapp.ListSystemUserScopesInternalInput{AppID: appID})
 	if err != nil {
 		return nil, err
 	}
@@ -122,14 +125,14 @@ func (r apiReader) Names(ctx context.Context) (map[string]string, error) {
 // managedSystemUsers implements account's SystemUsers port with the system user use cases.
 // The use cases are set after both contexts' use cases exist, because each one uses the other.
 type managedSystemUsers struct {
-	listSolelyManagedSystemUsersUsecase    *systemuserapp.ListSolelyManagedSystemUsersUsecase
-	setSystemUserActiveUsecase             *systemuserapp.SetSystemUserActiveUsecase
-	deleteSystemUserUsecase                *systemuserapp.DeleteSystemUserUsecase
-	removeManagerFromAllSystemUsersUsecase *systemuserapp.RemoveManagerFromAllSystemUsersUsecase
+	listSolelyManagedSystemUsersInternalUsecase    *systemuserapp.ListSolelyManagedSystemUsersInternalUsecase
+	deactivateUnmanagedSystemUserInternalUsecase   *systemuserapp.DeactivateUnmanagedSystemUserInternalUsecase
+	deleteUnmanagedSystemUserInternalUsecase       *systemuserapp.DeleteUnmanagedSystemUserInternalUsecase
+	removeManagerFromAllSystemUsersInternalUsecase *systemuserapp.RemoveManagerFromAllSystemUsersInternalUsecase
 }
 
 func (m *managedSystemUsers) SolelyManaged(ctx context.Context, accountID int64) ([]accountapp.SystemUserRef, error) {
-	output, err := m.listSolelyManagedSystemUsersUsecase.Run(ctx, systemuserapp.ListSolelyManagedSystemUsersInput{AccountID: accountID})
+	output, err := m.listSolelyManagedSystemUsersInternalUsecase.Run(ctx, systemuserapp.ListSolelyManagedSystemUsersInternalInput{AccountID: accountID})
 	if err != nil {
 		return nil, err
 	}
@@ -140,50 +143,28 @@ func (m *managedSystemUsers) SolelyManaged(ctx context.Context, accountID int64)
 	return refs, nil
 }
 
-// The methods act as an admin: only admins deactivate and delete users, and the system user's managers
-// may all be leaving.
 func (m *managedSystemUsers) Deactivate(ctx context.Context, actorID int64, id string) error {
-	admin, err := principal.User(actorID, true)
-	if err != nil {
-		return err
-	}
-	_, err = m.setSystemUserActiveUsecase.Run(ctx, systemuserapp.SetSystemUserActiveInput{
-		Actor: admin, SystemUserID: id, Active: false,
-	})
-	return err
+	return m.deactivateUnmanagedSystemUserInternalUsecase.Run(ctx, systemuserapp.DeactivateUnmanagedSystemUserInternalInput{ActorID: actorID, SystemUserID: id})
 }
 
 func (m *managedSystemUsers) Delete(ctx context.Context, actorID int64, id string) error {
-	admin, err := principal.User(actorID, true)
-	if err != nil {
-		return err
-	}
-	return m.deleteSystemUserUsecase.Run(ctx, systemuserapp.DeleteSystemUserInput{
-		Actor: admin, SystemUserID: id,
-	})
+	return m.deleteUnmanagedSystemUserInternalUsecase.Run(ctx, systemuserapp.DeleteUnmanagedSystemUserInternalInput{ActorID: actorID, SystemUserID: id})
 }
 
 func (m *managedSystemUsers) RemoveManager(ctx context.Context, actorID, accountID int64) ([]string, error) {
-	admin, err := principal.User(actorID, true)
-	if err != nil {
-		return nil, err
-	}
-	output, err := m.removeManagerFromAllSystemUsersUsecase.Run(ctx, systemuserapp.RemoveManagerFromAllSystemUsersInput{
-		Actor: admin, AccountID: accountID,
+	output, err := m.removeManagerFromAllSystemUsersInternalUsecase.Run(ctx, systemuserapp.RemoveManagerFromAllSystemUsersInternalInput{
+		ActorID: actorID, AccountID: accountID,
 	})
-	if err != nil {
-		return nil, err
-	}
-	return output.SystemUserIDs, nil
+	return output.SystemUserIDs, err
 }
 
 // systemUserManagers implements group's SystemUserPort with the systemuser use cases.
 type systemUserManagers struct {
-	findSystemUserUsecase *systemuserapp.FindSystemUserUsecase
+	findSystemUserInternalUsecase *systemuserapp.FindSystemUserInternalUsecase
 }
 
 func (r systemUserManagers) ManagersOf(ctx context.Context, systemUserID string) ([]int64, bool, error) {
-	output, err := r.findSystemUserUsecase.Run(ctx, systemuserapp.FindSystemUserInput{SystemUserID: systemUserID})
+	output, err := r.findSystemUserInternalUsecase.Run(ctx, systemuserapp.FindSystemUserInternalInput{SystemUserID: systemUserID})
 	if errors.Is(err, systemuserapp.ErrNotFound) {
 		return nil, false, nil
 	}

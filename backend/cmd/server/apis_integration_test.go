@@ -128,7 +128,7 @@ func TestAFailureToKeepTheAuthAppsOwnAPIIsLogged(t *testing.T) {
 	slog.SetDefault(logging.New(&logs, logging.JSON))
 	t.Cleanup(func() { slog.SetDefault(saved) })
 
-	keepSelfAPIs(context.Background(), clientapp.NewKeepSelfAPIUsecase(clientapp.KeepSelfAPIDeps{APIRepository: brokenAPIs{}}), false)
+	keepSelfAPIs(context.Background(), clientapp.NewKeepSelfAPIInternalUsecase(clientapp.KeepSelfAPIInternalDeps{APIRepository: brokenAPIs{}}), false)
 	if !strings.Contains(logs.String(), "認証アプリ自身の API を登録できません") || !strings.Contains(logs.String(), "broken") {
 		t.Errorf("logs = %s", logs.String())
 	}

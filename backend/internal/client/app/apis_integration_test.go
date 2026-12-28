@@ -69,8 +69,8 @@ func newAPIs(t *testing.T) *apisFixture {
 func (f *apisFixture) keep() error { return f.keepAPI(domain.SelfAPIID) }
 
 func (f *apisFixture) keepAPI(api domain.APIID) error {
-	u := app.NewKeepSelfAPIUsecase(app.KeepSelfAPIDeps{APIRepository: f.apis, Now: func() time.Time { return f.now }})
-	return u.Run(context.Background(), app.KeepSelfAPIInput{API: api})
+	u := app.NewKeepSelfAPIInternalUsecase(app.KeepSelfAPIInternalDeps{APIRepository: f.apis, Now: func() time.Time { return f.now }})
+	return u.Run(context.Background(), app.KeepSelfAPIInternalInput{API: api})
 }
 
 func (f *apisFixture) list(t *testing.T) []*domain.API {

@@ -11,21 +11,21 @@ import (
 
 // sessionRevoker implements account's SessionRevoker port with the session use cases.
 type sessionRevoker struct {
-	revokeAllSessionsUsecase *sessionapp.RevokeAllSessionsUsecase
+	revokeAllSessionsInternalUsecase *sessionapp.RevokeAllSessionsInternalUsecase
 }
 
 func (r sessionRevoker) RevokeAll(ctx context.Context, accountID int64) (int64, error) {
-	output, err := r.revokeAllSessionsUsecase.Run(ctx, sessionapp.RevokeAllSessionsInput{AccountID: accountID})
+	output, err := r.revokeAllSessionsInternalUsecase.Run(ctx, sessionapp.RevokeAllSessionsInternalInput{AccountID: accountID})
 	return output.Revoked, err
 }
 
 // accountReader implements the AccountStatusPort of systemuser, group and client with the account use cases.
 type accountReader struct {
-	getAccountUsecase *accountapp.GetAccountUsecase
+	getAccountInternalUsecase *accountapp.GetAccountInternalUsecase
 }
 
 func (r accountReader) IsActive(ctx context.Context, accountID int64) (bool, error) {
-	output, err := r.getAccountUsecase.Run(ctx, accountapp.GetAccountInput{AccountID: accountID})
+	output, err := r.getAccountInternalUsecase.Run(ctx, accountapp.GetAccountInternalInput{AccountID: accountID})
 	a := output.Account
 	if err != nil || a == nil {
 		return false, err
@@ -35,12 +35,12 @@ func (r accountReader) IsActive(ctx context.Context, accountID int64) (bool, err
 
 // subjectReader implements session's SubjectReader port with the account and organization use cases.
 type subjectReader struct {
-	getAccountUsecase           *accountapp.GetAccountUsecase
-	getOrganizationNamesUsecase *orgapp.GetOrganizationNamesUsecase
+	getAccountInternalUsecase           *accountapp.GetAccountInternalUsecase
+	getOrganizationNamesInternalUsecase *orgapp.GetOrganizationNamesInternalUsecase
 }
 
 func (r subjectReader) Subject(ctx context.Context, id sessiondomain.AccountID) (*sessiondomain.Subject, error) {
-	output, err := r.getAccountUsecase.Run(ctx, accountapp.GetAccountInput{AccountID: id.Int64()})
+	output, err := r.getAccountInternalUsecase.Run(ctx, accountapp.GetAccountInternalInput{AccountID: id.Int64()})
 	a := output.Account
 	if err != nil || a == nil {
 		return nil, err
@@ -61,7 +61,7 @@ func (r subjectReader) Subject(ctx context.Context, id sessiondomain.AccountID) 
 		s.Profile.PhsNumber = &v
 	}
 	if orgID := p.OrganizationID(); orgID != nil {
-		output, err := r.getOrganizationNamesUsecase.Run(ctx, orgapp.GetOrganizationNamesInput{OrganizationID: orgID.Int64()})
+		output, err := r.getOrganizationNamesInternalUsecase.Run(ctx, orgapp.GetOrganizationNamesInternalInput{OrganizationID: orgID.Int64()})
 		if err != nil {
 			return nil, err
 		}

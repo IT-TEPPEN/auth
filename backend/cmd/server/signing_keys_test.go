@@ -36,7 +36,7 @@ func (r *reloads) Reload(context.Context) error {
 func TestKeepSigningKeysRepeatsUntilStopped(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	keys := &unreadableKeys{}
-	keep := sessionapp.NewKeepSigningKeysUsecase(sessionapp.KeepSigningKeysDeps{SigningKeyRepository: keys})
+	keep := sessionapp.NewKeepSigningKeysInternalUsecase(sessionapp.KeepSigningKeysInternalDeps{SigningKeyRepository: keys})
 
 	loaded := &reloads{}
 

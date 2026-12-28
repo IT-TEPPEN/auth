@@ -24,20 +24,20 @@ var writeMethod = regexp.MustCompile(`^(Create|Update|Save|Delete|Record|Remove|
 // the list stays true.
 var auditExempt = map[string]string{
 	// Tokens for users: the sign-in itself is recorded (auth:sign_in). Refreshing extends it.
-	"session.tokenIssuer.issueFor":         "サインインの記録（account の auth:sign_in）に含まれる。リフレッシュは記録しない",
-	"session.RevokeAllSessionsUsecase.Run": "ユーザーを無効にしたときの記録（account の users:deactivate）に、取り消した数を残す（ADR-013）。サインインもここで止める（ADR-027 の 5）",
+	"session.tokenIssuer.issueFor":                 "サインインの記録（account の auth:sign_in）に含まれる。リフレッシュは記録しない",
+	"session.RevokeAllSessionsInternalUsecase.Run": "ユーザーを無効にしたときの記録（account の users:deactivate）に、取り消した数を残す（ADR-013）。サインインもここで止める（ADR-027 の 5）",
 	// Sign-ins (ADR-027): starting and ending one is part of signing in and out.
 	"session.tokenIssuer.startSignIn": "サインインの記録（account の auth:sign_in）に含まれる",
 	"session.tokenIssuer.useSignIn":   "サインインを延ばすだけ。リフレッシュと同じく記録しない",
 	"session.SignOutUsecase.Run":      "サインアウトの記録（auth:sign_out。リフレッシュセッションのリポジトリが書く）に含まれる",
 	// Authorization codes (ADR-010 §2): the token endpoint records the tokens a code is traded for.
-	"session.StartAuthorizationUsecase.Run":                      "認可コードはトークンに換えたとき（/oauth2/token）に記録する",
-	"session.ResumeAuthorizationUsecase.Run":                     "認可コードはトークンに換えたとき（/oauth2/token）に記録する",
-	"session.authorizer.currentSignIn":                           "サインインを延ばすだけ。リフレッシュと同じく記録しない",
-	"session.DeleteExpiredAuthorizationRequestsUsecase.Run":      "期限が切れて誰も使えない行を消すだけ",
-	"session.DeleteEndedRefreshTokensUsecase.Run":                "サインインの上限を過ぎて誰も使えない行を消すだけ",
-	"session.ExchangeAuthorizationCodeUsecase.startRefreshToken": "同じ Run の user_tokens:issue に含まれる。失敗すると記録の前に止まり、アプリには何も渡さない",
-	"session.RefuseAuthorizationUsecase.Run":                     "アプリに何も渡さずに認可リクエストを閉じるだけ",
+	"session.StartAuthorizationUsecase.Run":                         "認可コードはトークンに換えたとき（/oauth2/token）に記録する",
+	"session.ResumeAuthorizationUsecase.Run":                        "認可コードはトークンに換えたとき（/oauth2/token）に記録する",
+	"session.authorizer.currentSignIn":                              "サインインを延ばすだけ。リフレッシュと同じく記録しない",
+	"session.DeleteExpiredAuthorizationRequestsInternalUsecase.Run": "期限が切れて誰も使えない行を消すだけ",
+	"session.DeleteEndedRefreshTokensInternalUsecase.Run":           "サインインの上限を過ぎて誰も使えない行を消すだけ",
+	"session.ExchangeAuthorizationCodeUsecase.startRefreshToken":    "同じ Run の user_tokens:issue に含まれる。失敗すると記録の前に止まり、アプリには何も渡さない",
+	"session.RefuseAuthorizationUsecase.Run":                        "アプリに何も渡さずに認可リクエストを閉じるだけ",
 }
 
 // recordingDependencies write the audit record of a change themselves, in the same transaction.

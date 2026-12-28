@@ -285,8 +285,8 @@ func newFixtureWithAdmin(t *testing.T, adminEmail string) fixture {
 		systems: &managedSystemUsers{solely: map[int64][]app.SystemUserRef{}}, groups: &managedGroups{solely: map[int64][]app.GroupRef{}},
 		apps: &managedApps{solely: map[int64][]app.AppRef{}}}
 	organizations := organizations{}
-	f.svc.ensureAdmin = app.NewEnsureAdminUsecase(app.EnsureAdminDeps{AccountRepository: f.accounts, PasswordHasherPort: infra.Argon2PasswordHasher{}})
-	f.svc.getAccount = app.NewGetAccountUsecase(app.GetAccountDeps{AccountRepository: f.accounts})
+	f.svc.ensureAdmin = app.NewEnsureAdminInternalUsecase(app.EnsureAdminInternalDeps{AccountRepository: f.accounts, PasswordHasherPort: infra.Argon2PasswordHasher{}})
+	f.svc.getAccount = app.NewGetAccountInternalUsecase(app.GetAccountInternalDeps{AccountRepository: f.accounts})
 	f.svc.setUserActive = app.NewSetUserActiveUsecase(app.SetUserActiveDeps{
 		AccountRepository: f.accounts, OrganizationDirectoryPort: organizations, SessionRevokerPort: f.sessions,
 		ManagedSystemUsersPort: f.systems, ManagedGroupsPort: f.groups, ManagedAppsPort: f.apps, AdminEmail: adminEmail,
@@ -340,8 +340,8 @@ func newFixtureWithAdmin(t *testing.T, adminEmail string) fixture {
 
 // service is the account use cases under test, called as the tests read best: one method each.
 type service struct {
-	ensureAdmin          *app.EnsureAdminUsecase
-	getAccount           *app.GetAccountUsecase
+	ensureAdmin          *app.EnsureAdminInternalUsecase
+	getAccount           *app.GetAccountInternalUsecase
 	listUsers            *app.ListUsersUsecase
 	getUser              *app.GetUserUsecase
 	registerProfile      *app.RegisterProfileUsecase
@@ -365,12 +365,12 @@ type service struct {
 	deleteUser    *app.DeleteUserUsecase
 }
 
-func (s service) EnsureAdmin(ctx context.Context, email, password string) (app.EnsureAdminOutput, error) {
-	return s.ensureAdmin.Run(ctx, app.EnsureAdminInput{Email: email, Password: password})
+func (s service) EnsureAdmin(ctx context.Context, email, password string) (app.EnsureAdminInternalOutput, error) {
+	return s.ensureAdmin.Run(ctx, app.EnsureAdminInternalInput{Email: email, Password: password})
 }
 
 func (s service) Account(ctx context.Context, id int64) (*domain.Account, error) {
-	output, err := s.getAccount.Run(ctx, app.GetAccountInput{AccountID: id})
+	output, err := s.getAccount.Run(ctx, app.GetAccountInternalInput{AccountID: id})
 	return output.Account, err
 }
 
@@ -556,7 +556,7 @@ func TestEnsureAdminWithoutEmailDoesNothing(t *testing.T) {
 	f := newFixture(t)
 
 	res, err := f.svc.EnsureAdmin(ctx, "", "")
-	if err != nil || res != (app.EnsureAdminOutput{}) {
+	if err != nil || res != (app.EnsureAdminInternalOutput{}) {
 		t.Fatalf("res = %+v, err = %v", res, err)
 	}
 	if n := f.count(t, "users"); n != 0 {

@@ -19,6 +19,16 @@ type (
 	ListGroupsInput   = usecase.ListGroupsInput
 	ListGroupsOutput  = usecase.ListGroupsOutput
 
+	FindGroupInternalUsecase = usecase.FindGroupInternalUsecase
+	FindGroupInternalDeps    = usecase.FindGroupInternalDeps
+	FindGroupInternalInput   = usecase.FindGroupInternalInput
+	FindGroupInternalOutput  = usecase.FindGroupInternalOutput
+
+	ListGroupsOfMemberInternalUsecase = usecase.ListGroupsOfMemberInternalUsecase
+	ListGroupsOfMemberInternalDeps    = usecase.ListGroupsOfMemberInternalDeps
+	ListGroupsOfMemberInternalInput   = usecase.ListGroupsOfMemberInternalInput
+	ListGroupsOfMemberInternalOutput  = usecase.ListGroupsOfMemberInternalOutput
+
 	GetGroupUsecase = usecase.GetGroupUsecase
 	GetGroupDeps    = usecase.GetGroupDeps
 	GetGroupInput   = usecase.GetGroupInput
@@ -53,15 +63,15 @@ type (
 	RemoveManagerInput   = usecase.RemoveManagerInput
 	RemoveManagerOutput  = usecase.RemoveManagerOutput
 
-	ListSolelyManagedGroupsUsecase = usecase.ListSolelyManagedGroupsUsecase
-	ListSolelyManagedGroupsDeps    = usecase.ListSolelyManagedGroupsDeps
-	ListSolelyManagedGroupsInput   = usecase.ListSolelyManagedGroupsInput
-	ListSolelyManagedGroupsOutput  = usecase.ListSolelyManagedGroupsOutput
+	ListSolelyManagedGroupsInternalUsecase = usecase.ListSolelyManagedGroupsInternalUsecase
+	ListSolelyManagedGroupsInternalDeps    = usecase.ListSolelyManagedGroupsInternalDeps
+	ListSolelyManagedGroupsInternalInput   = usecase.ListSolelyManagedGroupsInternalInput
+	ListSolelyManagedGroupsInternalOutput  = usecase.ListSolelyManagedGroupsInternalOutput
 
-	RemoveAccountFromAllGroupsUsecase = usecase.RemoveAccountFromAllGroupsUsecase
-	RemoveAccountFromAllGroupsDeps    = usecase.RemoveAccountFromAllGroupsDeps
-	RemoveAccountFromAllGroupsInput   = usecase.RemoveAccountFromAllGroupsInput
-	RemoveAccountFromAllGroupsOutput  = usecase.RemoveAccountFromAllGroupsOutput
+	RemoveAccountFromAllGroupsInternalUsecase = usecase.RemoveAccountFromAllGroupsInternalUsecase
+	RemoveAccountFromAllGroupsInternalDeps    = usecase.RemoveAccountFromAllGroupsInternalDeps
+	RemoveAccountFromAllGroupsInternalInput   = usecase.RemoveAccountFromAllGroupsInternalInput
+	RemoveAccountFromAllGroupsInternalOutput  = usecase.RemoveAccountFromAllGroupsInternalOutput
 
 	AddSystemUserUsecase = usecase.AddSystemUserUsecase
 	AddSystemUserDeps    = usecase.AddSystemUserDeps
@@ -99,6 +109,14 @@ func NewListGroupsUsecase(deps ListGroupsDeps) *ListGroupsUsecase {
 	return usecase.NewListGroupsUsecase(deps)
 }
 
+func NewFindGroupInternalUsecase(deps FindGroupInternalDeps) *FindGroupInternalUsecase {
+	return usecase.NewFindGroupInternalUsecase(deps)
+}
+
+func NewListGroupsOfMemberInternalUsecase(deps ListGroupsOfMemberInternalDeps) *ListGroupsOfMemberInternalUsecase {
+	return usecase.NewListGroupsOfMemberInternalUsecase(deps)
+}
+
 func NewGetGroupUsecase(deps GetGroupDeps) *GetGroupUsecase { return usecase.NewGetGroupUsecase(deps) }
 
 func NewChangeGroupUsecase(deps ChangeGroupDeps) *ChangeGroupUsecase {
@@ -117,12 +135,12 @@ func NewRemoveMemberUsecase(deps RemoveMemberDeps) *RemoveMemberUsecase {
 	return usecase.NewRemoveMemberUsecase(deps)
 }
 
-func NewListSolelyManagedGroupsUsecase(deps ListSolelyManagedGroupsDeps) *ListSolelyManagedGroupsUsecase {
-	return usecase.NewListSolelyManagedGroupsUsecase(deps)
+func NewListSolelyManagedGroupsInternalUsecase(deps ListSolelyManagedGroupsInternalDeps) *ListSolelyManagedGroupsInternalUsecase {
+	return usecase.NewListSolelyManagedGroupsInternalUsecase(deps)
 }
 
-func NewRemoveAccountFromAllGroupsUsecase(deps RemoveAccountFromAllGroupsDeps) *RemoveAccountFromAllGroupsUsecase {
-	return usecase.NewRemoveAccountFromAllGroupsUsecase(deps)
+func NewRemoveAccountFromAllGroupsInternalUsecase(deps RemoveAccountFromAllGroupsInternalDeps) *RemoveAccountFromAllGroupsInternalUsecase {
+	return usecase.NewRemoveAccountFromAllGroupsInternalUsecase(deps)
 }
 
 func NewAddManagerUsecase(deps AddManagerDeps) *AddManagerUsecase {

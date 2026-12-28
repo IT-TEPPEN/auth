@@ -20,13 +20,13 @@ func urlSchemes(cfg config.Config) clientdomain.Schemes {
 // keepSelfAPIs registers the auth app's own APIs, or brings them in line with the code (ADR-025 §4):
 // the secrets service's only while SECRETS_ENABLED is on. A failure is logged and the server starts;
 // the next start tries again.
-func keepSelfAPIs(ctx context.Context, keep *clientapp.KeepSelfAPIUsecase, secretsEnabled bool) {
+func keepSelfAPIs(ctx context.Context, keep *clientapp.KeepSelfAPIInternalUsecase, secretsEnabled bool) {
 	apis := []clientdomain.APIID{clientdomain.SelfAPIID}
 	if secretsEnabled {
 		apis = append(apis, clientdomain.SecretsAPIID)
 	}
 	for _, api := range apis {
-		if err := keep.Run(ctx, clientapp.KeepSelfAPIInput{API: api}); err != nil {
+		if err := keep.Run(ctx, clientapp.KeepSelfAPIInternalInput{API: api}); err != nil {
 			slog.ErrorContext(ctx, "認証アプリ自身の API を登録できません", slog.String("api_id", api.String()), errAttr(err))
 		}
 	}

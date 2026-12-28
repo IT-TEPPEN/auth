@@ -11,7 +11,6 @@ import (
 )
 
 // DeleteSystemUserUsecase: an admin or a manager deletes a system user (DELETE /api/v3/system-users/{id}).
-// The account context deletes the system users that a user it deletes alone managed (ADR-013 6).
 type DeleteSystemUserUsecase struct{ deps DeleteSystemUserDeps }
 
 type DeleteSystemUserDeps struct {
