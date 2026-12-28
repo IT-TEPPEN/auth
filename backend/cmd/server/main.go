@@ -37,14 +37,18 @@ import (
 	clienthttp "github.com/IT-TEPPEN/auth/internal/client/httpapi"
 	clientinfra "github.com/IT-TEPPEN/auth/internal/client/infra"
 	grouphttp "github.com/IT-TEPPEN/auth/internal/group/httpapi"
+	groupinfra "github.com/IT-TEPPEN/auth/internal/group/infra"
 	orghttp "github.com/IT-TEPPEN/auth/internal/organization/httpapi"
+	orginfra "github.com/IT-TEPPEN/auth/internal/organization/infra"
 	sessionapp "github.com/IT-TEPPEN/auth/internal/session/app"
 	sessiondomain "github.com/IT-TEPPEN/auth/internal/session/domain"
 	sessionhttp "github.com/IT-TEPPEN/auth/internal/session/httpapi"
 	sessioninfra "github.com/IT-TEPPEN/auth/internal/session/infra"
 	sitehttp "github.com/IT-TEPPEN/auth/internal/site/httpapi"
 	systemuserhttp "github.com/IT-TEPPEN/auth/internal/systemuser/httpapi"
+	systemuserinfra "github.com/IT-TEPPEN/auth/internal/systemuser/infra"
 	vaulthttp "github.com/IT-TEPPEN/auth/internal/vault/httpapi"
+	vaultinfra "github.com/IT-TEPPEN/auth/internal/vault/infra"
 )
 
 const dbConnectTimeout = 60 * time.Second
@@ -122,65 +126,6 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	db := database.NewDB(pool)
 	auditLog := auditinfra.NewPostgresAuditLog(db)
 
-	members := &memberReader{}
-	organizationUsecases := newOrganizationUsecases(db, auditLog, members)
-
-	refreshSessions := sessioninfra.NewPostgresRefreshSessionRepository(db, auditLog)
-	signIns := sessioninfra.NewPostgresSignInRepository(db)
-	revoker := sessionRevoker{revokeAllSessionsInternalUsecase: sessionapp.NewRevokeAllSessionsInternalUsecase(sessionapp.RevokeAllSessionsInternalDeps{
-		RefreshSessionRepository: refreshSessions, SignInRepository: signIns,
-	})}
-	managed := &managedSystemUsers{}
-	managedGroups := &managedGroups{}
-	managedApps := &managedApps{}
-	accountRepository := accountinfra.NewPostgresAccountRepository(db, auditLog)
-	organizations := organizationDirectory{
-		checkOrganizationExistsInternalUsecase: organizationUsecases.checkOrganizationExistsInternalUsecase,
-		listOrganizationNamesInternalUsecase:   organizationUsecases.listOrganizationNamesInternalUsecase,
-	}
-	ports := accountPorts{
-		accounts:      accountRepository,
-		attempts:      accountinfra.NewPostgresSignInAttemptRepository(db),
-		hasher:        accountinfra.Argon2PasswordHasher{},
-		notifier:      accountinfra.NewMailNotifier(sender),
-		auditLog:      auditLog,
-		organizations: organizations,
-		sessions:      revoker,
-		systemUsers:   managed,
-		groups:        managedGroups,
-		apps:          managedApps,
-		adminEmail:    cfg.AdminEmail,
-		apHost:        cfg.Mail.APHost,
-	}
-	accountUsecases := newAccountUsecases(ports)
-	members.listUsersUsecase = accountUsecases.httpUsecases.ListUsersUsecase
-	apps := clientinfra.NewPostgresAppRepository(db, auditLog)
-	managedApps.listSolelyOwnedAppsInternalUsecase = clientapp.NewListSolelyOwnedAppsInternalUsecase(clientapp.ListSolelyOwnedAppsInternalDeps{
-		AppRepository: apps, AccountStatusPort: accountReader{getAccountInternalUsecase: accountUsecases.getAccountInternalUsecase},
-	})
-	managedApps.removeOwnerFromAllAppsInternalUsecase = clientapp.NewRemoveOwnerFromAllAppsInternalUsecase(clientapp.RemoveOwnerFromAllAppsInternalDeps{AppRepository: apps})
-	apis := clientinfra.NewPostgresAPIRepository(db, auditLog)
-	grants := clientinfra.NewPostgresGrantRepository(db, auditLog)
-	ssoSettings := clientinfra.NewPostgresSSOSettingsRepository(db, auditLog)
-	systemUserUsecases := newSystemUserUsecases(db, auditLog, accountReader{getAccountInternalUsecase: accountUsecases.getAccountInternalUsecase},
-		appReader{findAppInternalUsecase: clientapp.NewFindAppInternalUsecase(clientapp.FindAppInternalDeps{AppRepository: apps})},
-		apiReader{
-			listSystemUserScopesInternalUsecase: clientapp.NewListSystemUserScopesInternalUsecase(clientapp.ListSystemUserScopesInternalDeps{
-				AppRepository: apps, GrantRepository: grants, APIRepository: apis,
-			}),
-			listAPIsUsecase: clientapp.NewListAPIsUsecase(clientapp.ListAPIsDeps{APIRepository: apis}),
-		})
-	managed.listSolelyManagedSystemUsersInternalUsecase = systemUserUsecases.listSolelyManagedSystemUsersInternalUsecase
-	managed.deactivateUnmanagedSystemUserInternalUsecase = systemUserUsecases.deactivateUnmanagedSystemUserInternalUsecase
-	managed.deleteUnmanagedSystemUserInternalUsecase = systemUserUsecases.deleteUnmanagedSystemUserInternalUsecase
-	managed.removeManagerFromAllSystemUsersInternalUsecase = systemUserUsecases.removeManagerFromAllSystemUsersInternalUsecase
-	// Groups and their secret items are asked whatever SECRETS_ENABLED says: those made while it was on
-	// stay after it is off.
-	items := &secretItems{}
-	groupUsecases := newGroupsUsecases(db, auditLog, accountReader{getAccountInternalUsecase: accountUsecases.getAccountInternalUsecase},
-		systemUserManagers{findSystemUserInternalUsecase: systemUserUsecases.findSystemUserInternalUsecase}, items)
-	managedGroups.listSolelyManagedGroupsInternalUsecase = groupUsecases.listSolelyManagedGroupsInternalUsecase
-	managedGroups.removeAccountFromAllGroupsInternalUsecase = groupUsecases.removeAccountFromAllGroupsInternalUsecase
 	// Without SECRETS_ENABLED, no secret is sealed or opened: the items are only read and suspended.
 	var secretsEnvelope *kms.Envelope
 	if cfg.Secrets.Enabled {
@@ -190,15 +135,82 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 			return nil, fmt.Errorf("秘密のマスター鍵（KMS）を用意できません: %w", err)
 		}
 	}
-	vaultUsecases := newVaultUsecases(db, secretsEnvelope, auditLog, groupRoles{
-		findGroupInternalUsecase: groupUsecases.findGroupInternalUsecase, listGroupsOfMemberInternalUsecase: groupUsecases.listGroupsOfMemberInternalUsecase,
-		findGroupOfSystemUserInternalUsecase: groupUsecases.findGroupOfSystemUserInternalUsecase,
+	accountRepository := accountinfra.NewPostgresAccountRepository(db, auditLog)
+	organizationRepository := orginfra.NewPostgresOrganizationRepository(db, auditLog)
+	apps := clientinfra.NewPostgresAppRepository(db, auditLog)
+	apis := clientinfra.NewPostgresAPIRepository(db, auditLog)
+	grants := clientinfra.NewPostgresGrantRepository(db, auditLog)
+	ssoSettings := clientinfra.NewPostgresSSOSettingsRepository(db, auditLog)
+	systemUserRepository := systemuserinfra.NewPostgresSystemUserRepository(db, auditLog)
+	groupRepository := groupinfra.NewPostgresGroupRepository(db, auditLog)
+	itemRepository := vaultinfra.NewPostgresItemRepository(db, secretsEnvelope, auditLog)
+	refreshSessions := sessioninfra.NewPostgresRefreshSessionRepository(db, auditLog)
+	signIns := sessioninfra.NewPostgresSignInRepository(db)
+
+	// Contexts use each other, but their internal use cases need none of the HTTP API's: with those
+	// made first, everything is complete when it is made.
+	hasher := accountinfra.Argon2PasswordHasher{}
+	organizationInternalUsecases := newOrganizationInternalUsecases(organizationRepository, orginfra.NewPostgresNameHistory(db))
+	accountInternalUsecases := newAccountInternalUsecases(accountRepository, hasher)
+	accountStatus := accountReader{getAccountInternalUsecase: accountInternalUsecases.getAccountInternalUsecase}
+	systemUserInternalUsecases := newSystemUserInternalUsecases(systemUserRepository, accountStatus)
+	groupInternalUsecases := newGroupInternalUsecases(groupRepository, accountStatus)
+	vaultInternalUsecases := newVaultInternalUsecases(db, itemRepository)
+
+	accountHTTPUsecases := newAccountHTTPUsecases(accountPorts{
+		accounts: accountRepository,
+		attempts: accountinfra.NewPostgresSignInAttemptRepository(db),
+		hasher:   hasher,
+		notifier: accountinfra.NewMailNotifier(sender),
+		auditLog: auditLog,
+		organizations: organizationDirectory{
+			checkOrganizationExistsInternalUsecase: organizationInternalUsecases.checkOrganizationExistsInternalUsecase,
+			listOrganizationNamesInternalUsecase:   organizationInternalUsecases.listOrganizationNamesInternalUsecase,
+		},
+		sessions: sessionRevoker{revokeAllSessionsInternalUsecase: sessionapp.NewRevokeAllSessionsInternalUsecase(sessionapp.RevokeAllSessionsInternalDeps{
+			RefreshSessionRepository: refreshSessions, SignInRepository: signIns,
+		})},
+		systemUsers: managedSystemUsers{
+			listSolelyManagedSystemUsersInternalUsecase:    systemUserInternalUsecases.listSolelyManagedSystemUsersInternalUsecase,
+			deactivateUnmanagedSystemUserInternalUsecase:   systemUserInternalUsecases.deactivateUnmanagedSystemUserInternalUsecase,
+			deleteUnmanagedSystemUserInternalUsecase:       systemUserInternalUsecases.deleteUnmanagedSystemUserInternalUsecase,
+			removeManagerFromAllSystemUsersInternalUsecase: systemUserInternalUsecases.removeManagerFromAllSystemUsersInternalUsecase,
+		},
+		// Groups and their secret items are asked whatever SECRETS_ENABLED says: those made while it was
+		// on stay after it is off.
+		groups: managedGroups{
+			listSolelyManagedGroupsInternalUsecase:    groupInternalUsecases.listSolelyManagedGroupsInternalUsecase,
+			removeAccountFromAllGroupsInternalUsecase: groupInternalUsecases.removeAccountFromAllGroupsInternalUsecase,
+			suspendGroupItemsInternalUsecase:          vaultInternalUsecases.suspendGroupItemsInternalUsecase,
+		},
+		apps: managedApps{
+			listSolelyOwnedAppsInternalUsecase: clientapp.NewListSolelyOwnedAppsInternalUsecase(clientapp.ListSolelyOwnedAppsInternalDeps{
+				AppRepository: apps, AccountStatusPort: accountStatus,
+			}),
+			removeOwnerFromAllAppsInternalUsecase: clientapp.NewRemoveOwnerFromAllAppsInternalUsecase(clientapp.RemoveOwnerFromAllAppsInternalDeps{AppRepository: apps}),
+		},
+		adminEmail: cfg.AdminEmail,
+		apHost:     cfg.Mail.APHost,
 	})
-	items.hasGroupItemsInternalUsecase = vaultUsecases.hasGroupItemsInternalUsecase
-	managedGroups.suspendGroupItemsInternalUsecase = vaultUsecases.suspendGroupItemsInternalUsecase
+	organizationHTTPUsecases := newOrganizationHTTPUsecases(organizationRepository, memberReader{listUsersUsecase: accountHTTPUsecases.ListUsersUsecase})
+	systemUserHTTPUsecases := newSystemUserHTTPUsecases(systemUserRepository, accountStatus,
+		appReader{findAppInternalUsecase: clientapp.NewFindAppInternalUsecase(clientapp.FindAppInternalDeps{AppRepository: apps})},
+		apiReader{
+			listSystemUserScopesInternalUsecase: clientapp.NewListSystemUserScopesInternalUsecase(clientapp.ListSystemUserScopesInternalDeps{
+				AppRepository: apps, GrantRepository: grants, APIRepository: apis,
+			}),
+			listAPIsUsecase: clientapp.NewListAPIsUsecase(clientapp.ListAPIsDeps{APIRepository: apis}),
+		})
+	groupsHTTPUsecases := newGroupsHTTPUsecases(groupRepository, accountStatus,
+		systemUserManagers{findSystemUserInternalUsecase: systemUserInternalUsecases.findSystemUserInternalUsecase},
+		secretItems{hasGroupItemsInternalUsecase: vaultInternalUsecases.hasGroupItemsInternalUsecase})
+	itemsHTTPUsecases := newItemsHTTPUsecases(itemRepository, groupRoles{
+		findGroupInternalUsecase: groupInternalUsecases.findGroupInternalUsecase, listGroupsOfMemberInternalUsecase: groupInternalUsecases.listGroupsOfMemberInternalUsecase,
+		findGroupOfSystemUserInternalUsecase: groupInternalUsecases.findGroupOfSystemUserInternalUsecase,
+	}, auditLog)
 
 	tc := cfg.Token
-	subjects := subjectReader{getAccountInternalUsecase: accountUsecases.getAccountInternalUsecase, getOrganizationNamesInternalUsecase: organizationUsecases.getOrganizationNamesInternalUsecase}
+	subjects := subjectReader{getAccountInternalUsecase: accountInternalUsecases.getAccountInternalUsecase, getOrganizationNamesInternalUsecase: organizationInternalUsecases.getOrganizationNamesInternalUsecase}
 	legacyRefreshKeys := sessioninfra.NewKeys(pool, sessioninfra.RefreshToken, tc.KeyLifespan, tc.RefreshTokenLifetime)
 	sessionHTTPUsecases := newSessionHTTPUsecases(tc, cfg.OIDC.Enabled, sessionPorts{
 		refreshSessions: refreshSessions,
@@ -209,7 +221,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	})
 
 	// Startup tasks.
-	if _, err := accountUsecases.ensureAdminInternalUsecase.Run(ctx, accountapp.EnsureAdminInternalInput{
+	if _, err := accountInternalUsecases.ensureAdminInternalUsecase.Run(ctx, accountapp.EnsureAdminInternalInput{
 		Email: cfg.AdminEmail, Password: cfg.AdminPassword,
 	}); err != nil {
 		return nil, fmt.Errorf("管理者を用意できません: %w", err)
@@ -222,7 +234,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	}
 
 	auditEvents := auditinfra.NewPostgresAuditEventRepository(db)
-	users := userDirectory{listAccountsByIDInternalUsecase: accountUsecases.listAccountsByIDInternalUsecase}
+	users := userDirectory{listAccountsByIDInternalUsecase: accountInternalUsecases.listAccountsByIDInternalUsecase}
 	auditHTTPUsecases := audithttp.Usecases{
 		ListAuditEventsUsecase: auditapp.NewListAuditEventsUsecase(auditapp.ListAuditEventsDeps{
 			AuditEventRepository: auditEvents, UserDirectoryPort: users,
@@ -244,7 +256,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 			accessTokenKeys, keepSigningKeysInterval)
 	}
 	if cfg.Secrets.Enabled {
-		alertExpiringItems(ctx, vaultUsecases.alertExpiringItemsInternalUsecase, alertExpiringItemsInterval)
+		alertExpiringItems(ctx, vaultInternalUsecases.alertExpiringItemsInternalUsecase, alertExpiringItemsInterval)
 	}
 	signingKeysHTTPUsecases := sessionhttp.SigningKeysUsecases{
 		ListSigningKeysUsecase:   sessionapp.NewListSigningKeysUsecase(sessionapp.ListSigningKeysDeps{SigningKeyRepository: signingKeys}),
@@ -274,7 +286,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 			APIRepository: apis, IssuerURL: issuerURL,
 		})},
 		SystemUserPort: tokenSystemUsers{
-			findSystemUserInternalUsecase: systemUserUsecases.findSystemUserInternalUsecase, describeSystemUsersUsecase: systemUserUsecases.httpUsecases.DescribeSystemUsersUsecase,
+			findSystemUserInternalUsecase: systemUserInternalUsecases.findSystemUserInternalUsecase, describeSystemUsersUsecase: systemUserHTTPUsecases.DescribeSystemUsersUsecase,
 		},
 		StandardAccessTokenCodecPort: standardTokens, AuditLogPort: auditLog, AccessTokenLifetime: standardLifetime,
 	})
@@ -345,11 +357,11 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	}
 
 	return newRouter(cfg, services{
-		accountHTTPUsecases: accountUsecases.httpUsecases, sessionHTTPUsecases: sessionHTTPUsecases, organizationHTTPUsecases: organizationUsecases.httpUsecases, siteHTTPUsecases: newSiteUsecases(db, auditLog), systemUserHTTPUsecases: systemUserUsecases.httpUsecases,
+		accountHTTPUsecases: accountHTTPUsecases, sessionHTTPUsecases: sessionHTTPUsecases, organizationHTTPUsecases: organizationHTTPUsecases, siteHTTPUsecases: newSiteUsecases(db, auditLog), systemUserHTTPUsecases: systemUserHTTPUsecases,
 		auditHTTPUsecases: auditHTTPUsecases, auditLog: auditLog,
 		signingKeysHTTPUsecases: signingKeysHTTPUsecases, apisHTTPUsecases: apisHTTPUsecases, issuerURL: issuerURL,
-		groupsHTTPUsecases: groupUsecases.httpUsecases, itemsHTTPUsecases: vaultUsecases.httpUsecases,
-		appsHTTPUsecases:        newAppsUsecases(apps, accountReader{getAccountInternalUsecase: accountUsecases.getAccountInternalUsecase}, urlSchemes(cfg)),
+		groupsHTTPUsecases: groupsHTTPUsecases, itemsHTTPUsecases: itemsHTTPUsecases,
+		appsHTTPUsecases:        newAppsUsecases(apps, accountStatus, urlSchemes(cfg)),
 		grantsHTTPUsecases:      newGrantsUsecases(grants, apis, apps),
 		approvalsHTTPUsecases:   newApprovalsUsecases(apps, assertions, clientinfra.NewHTTPAppKeys(cfg.IsDevelopment())),
 		ssoSettingsHTTPUsecases: newSSOSettingsUsecases(ssoSettings, apps, urlSchemes(cfg)),
