@@ -224,3 +224,27 @@ func TestKeyStatus(t *testing.T) {
 		}
 	}
 }
+
+// An approved app signs anyone in; any other app, only the people who allowed it the scopes.
+func TestAppsSignInWithApprovalOrConsent(t *testing.T) {
+	id, err := value.NewConsentID(value.RestoreAppID("app_1"), mustAccount(t, 7))
+	if err != nil {
+		t.Fatal(err)
+	}
+	none, given := NoConsent(id), NoConsent(id)
+	given.Give(scopeNames(t, "openid", "profile"), soon)
+	scopes := scopeNames(t, "openid", "profile")
+	if !approvedTestApp(t).MaySignIn(none, scopes) {
+		t.Error("approved")
+	}
+	if requestedApp(t).MaySignIn(none, scopes) || requestedApp(t).MaySignIn(given, scopeNames(t, "openid", "email")) {
+		t.Error("not approved, not allowed")
+	}
+	if !requestedApp(t).MaySignIn(given, scopes) {
+		t.Error("not approved, allowed")
+	}
+	withdrawn := approvedTestApp(t)
+	if err := withdrawn.WithdrawApproval(admin, soon); err != nil || withdrawn.MaySignIn(none, scopes) {
+		t.Errorf("withdrawn: %v", err)
+	}
+}

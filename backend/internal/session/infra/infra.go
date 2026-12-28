@@ -49,10 +49,15 @@ type (
 	PostgresSignInRepository         = postgres.PostgresSignInRepository
 
 	PostgresAuthorizationRequestRepository = postgres.PostgresAuthorizationRequestRepository
+	PostgresRefreshTokenRepository         = postgres.PostgresRefreshTokenRepository
 )
 
 func NewPostgresAuthorizationRequestRepository(db *database.DB) *PostgresAuthorizationRequestRepository {
 	return postgres.NewPostgresAuthorizationRequestRepository(db)
+}
+
+func NewPostgresRefreshTokenRepository(db *database.DB) *PostgresRefreshTokenRepository {
+	return postgres.NewPostgresRefreshTokenRepository(db)
 }
 
 func NewPostgresSignInRepository(db *database.DB) *PostgresSignInRepository {

@@ -53,4 +53,9 @@ var (
 	// ErrAuthorizationCodeInvalid: see domain; also when the person's sign-in has ended since.
 	ErrAuthorizationCodeInvalid = domain.ErrAuthorizationCodeInvalid
 	ErrAuthorizationCodeReused  = domain.ErrAuthorizationCodeReused
+	// ErrRefreshTokenInvalid: see domain; also when the person's sign-in has ended since, or the
+	// person was deactivated.
+	ErrRefreshTokenInvalid = domain.ErrRefreshTokenInvalid
+	ErrRefreshTokenReused  = domain.ErrRefreshTokenReused
+	ErrScopeNotGranted     = domain.ErrScopeNotGranted
 )
