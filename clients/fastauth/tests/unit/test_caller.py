@@ -31,7 +31,7 @@ def issuer(monkeypatch):
     clock = SimpleNamespace(now=1000.0)
     issuer.clock = clock
 
-    def get(url, timeout, allow_redirects):
+    def get(url, headers, timeout, allow_redirects):
         assert url == JWKS_URL
         issuer.asked += 1
         if issuer.down:

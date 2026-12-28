@@ -37,7 +37,8 @@ class AuthApp:
     def set(self, jwk, status):
         self.statuses[numbers_of(jwk)] = status
 
-    def post(self, url, data, timeout, allow_redirects):
+    def post(self, url, data, headers, timeout, allow_redirects):
+        self.headers = headers
         if self.down:
             raise requests.ConnectionError("refused")
         answer = {

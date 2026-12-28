@@ -23,8 +23,12 @@ const (
 // only as part of the identifier (IssuerURL).
 type APIID struct{ value string }
 
-// SelfAPIID is the auth app's own API (ADR-025 §4).
-var SelfAPIID = APIID{value: "api-selfauth"}
+var (
+	// SelfAPIID is the auth app's API of people, organizations and sites (ADR-025 §4).
+	SelfAPIID = APIID{value: "api-selfauth"}
+	// SecretsAPIID is the API of the secrets service (ADR-016 §8), also the auth app's own.
+	SecretsAPIID = APIID{value: "api-secrets"}
+)
 
 func NewAPIID(s string) (APIID, error) {
 	rest, ok := strings.CutPrefix(s, APIIDPrefix)

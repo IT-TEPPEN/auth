@@ -214,3 +214,22 @@ def test_another_app_calls_the_api_with_its_system_user(fastauth, base_url, admi
     for_the_auth_app = token(os.environ["AUTH_SYSTEM_USER_ID"], f"{os.environ['AUTH_ISSUER_URL']}/api")
     assert client.get("/orders", headers=bearer(for_the_auth_app)).status_code == 401
     assert client.get("/orders", headers=bearer(user_token())).status_code == 401
+
+
+def test_the_audit_log_has_the_trace_of_the_caller(fastauth, base_url, admin, user):
+    from fastauth.request import _token
+
+    trace_id = os.urandom(16).hex()
+    app = FastAPI()
+    app.add_middleware(fastauth.TraceMiddleware)
+
+    @app.get("/")
+    def read():
+        _token.cache_clear()  # taking a token is what the auth app records
+        return fastauth.get_user(user.id).id
+
+    assert TestClient(app).get("/", headers={"traceparent": f"00-{trace_id}-b7ad6b7169203331-01"}).json() == user.id
+
+    res = admin.session.get(f"{base_url}/v3/audit-events", params={"action": "system_user_tokens:issue"})
+    assert res.status_code == 200, res.text
+    assert trace_id in res.text

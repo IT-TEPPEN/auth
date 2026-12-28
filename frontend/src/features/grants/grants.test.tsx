@@ -234,6 +234,15 @@ describe("grants", () => {
     await waitFor(() => expect(within(requests).getByRole("row", { name: /社内 Wiki.*organizations:read/ }).textContent).toContain("許可"));
   });
 
+  it("lists the requests API by API, the secrets service's among them", async () => {
+    renderApp("/admin/apps", "admin");
+
+    const requests = await region("認証アプリ自身の API の申し込み");
+    expect(await within(requests).findByRole("region", { name: "認証アプリの申し込み" })).toBeTruthy();
+    const secrets = within(requests).getByRole("region", { name: "秘密の保管の申し込み" });
+    expect(await within(secrets).findByText("申し込みはまだありません。")).toBeTruthy();
+  });
+
   it("shows a refusal of a decision", async () => {
     const user = userEvent.setup();
     const { api } = renderApp("/admin/apps", "admin");

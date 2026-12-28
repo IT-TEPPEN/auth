@@ -30,6 +30,20 @@ func TestSecretItemsAreBehindTheSecretsSwitch(t *testing.T) {
 	if status, body := user.do("GET", "/api/v3/openapi.json", nil, nil); status != http.StatusOK || containsPath(body, "/secrets") || containsPath(body, "/secret-kinds") {
 		t.Errorf("openapi.json = %d %s", status, body)
 	}
+	expect(user, "GET", "/api/v3/apis", nil, nil, http.StatusOK, "api-selfauth")
+	if _, body := user.do("GET", "/api/v3/apis", nil, nil); strings.Contains(string(body), "api-secrets") {
+		t.Errorf("the secrets service's API is registered: %s", body)
+	}
+}
+
+// With SECRETS_ENABLED, the server registers the secrets service's API, which tokens for taking
+// out secrets name (ADR-016 §8).
+func TestTheSecretsSwitchRegistersTheSecretsServicesAPI(t *testing.T) {
+	t.Setenv("SECRETS_ENABLED", "true")
+	t.Setenv("LOCAL_KMS_KEY", testLocalKey)
+	_, newClient, expect := startApp(t)
+	user, _ := signedUp(newClient, "user@example.com", "A001")
+	expect(user, "GET", "/api/v3/apis", nil, nil, http.StatusOK, `"identifier":"https://auth.example/apis/api-secrets"`)
 }
 
 // A member registers an item in their group; only the group's people and administrators see it,
