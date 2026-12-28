@@ -3,6 +3,8 @@ import { useSWRApis } from "@/features/apis/requests";
 import F_Grants_OfApi from "@/features/grants/f-grants-of-api";
 import F_Grants_OfApp from "@/features/grants/f-grants-of-app";
 import { useSWRApiGrants, useSWRAppGrants } from "@/features/grants/requests";
+import F_SSO_OfApp from "@/features/sso/f-sso-of-app";
+import { useSWRSSO } from "@/features/sso/requests";
 import F_SystemUsers_Detail from "@/features/system-users/f-system-user-detail";
 import F_SystemUsers_OfApp from "@/features/system-users/f-system-users-of-app";
 import { useSWRSystemUsersOfApp } from "@/features/system-users/requests";
@@ -16,7 +18,7 @@ import F_Apps_Error from "./f-apps-error";
 import { useSWRApp } from "./requests";
 import { TApp } from "./types";
 
-export type TAppTab = "overview" | "system-users" | "grants" | "api";
+export type TAppTab = "overview" | "sso" | "system-users" | "grants" | "api";
 
 export default function F_Apps_Detail(props: { id: string; tab: TAppTab; systemUserId: string | null }) {
   const { data: app, error } = useSWRApp(props.id);
@@ -34,6 +36,9 @@ function Loaded(props: { app: TApp; tab: TAppTab; systemUserId: string | null })
   const systemUsers = useSWRSystemUsersOfApp(app.id);
   const grants = useSWRAppGrants(app.id);
   const api = useSWRApis().data?.find((a) => a.app_id === app.id);
+  // The tab is there once the server is known to serve SSO (OIDC_ENABLED).
+  const sso = useSWRSSO(app.id).data;
+  const ssoServed = sso !== undefined && sso !== "off";
 
   return (
     <div className="flex flex-col gap-5">
@@ -79,6 +84,7 @@ function Loaded(props: { app: TApp; tab: TAppTab; systemUserId: string | null })
         label="アプリのメニュー"
         tabs={[
           { to: base, label: "概要", current: tab === "overview" },
+          ...(ssoServed || tab === "sso" ? [{ to: `${base}/sso`, label: "SSO", current: tab === "sso" }] : []),
           { to: `${base}/system-users`, label: "システムユーザー", count: systemUsers.data?.length, current: tab === "system-users" },
           { to: `${base}/grants`, label: "使う API", count: grants.data?.length, current: tab === "grants" },
           { to: `${base}/api`, label: "公開する API", current: tab === "api" },
@@ -86,6 +92,7 @@ function Loaded(props: { app: TApp; tab: TAppTab; systemUserId: string | null })
       />
 
       {tab === "overview" && <F_Apps_Overview app={app} abilities={abilities} />}
+      {tab === "sso" && <F_SSO_OfApp app={app} abilities={abilities} />}
       {tab === "system-users" &&
         (props.systemUserId ? (
           <F_SystemUsers_Detail id={props.systemUserId} back={{ to: `${base}/system-users`, label: "システムユーザーの一覧" }} />

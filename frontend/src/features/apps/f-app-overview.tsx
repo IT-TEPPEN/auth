@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 import F_AppApprovals_OfApp from "@/features/app-approvals/f-app-approval";
 import { useSWRAppGrants } from "@/features/grants/requests";
+import { useSWRSSO } from "@/features/sso/requests";
 import { useSWRSystemUsersOfApp } from "@/features/system-users/requests";
 import { UI_Card_Section } from "@/ui/card";
 import { TAppAbilities } from "./abilities";
@@ -16,8 +17,25 @@ export default function F_Apps_Overview(props: { app: TApp; abilities: TAppAbili
   const grants = useSWRAppGrants(app.id).data ?? [];
   const systemUsers = useSWRSystemUsersOfApp(app.id).data ?? [];
   const granted = (mode: string) => grants.some((g) => g.mode === mode && g.status === "approved");
+  const sso = useSWRSSO(app.id).data;
+  const usableSecret = (s: { active: boolean; expires_at: string }) => s.active && new Date(s.expires_at) > new Date();
 
   const uses: { title: string; detail: string; steps: TStep[] }[] = [
+    // Not while the server serves no SSO (OIDC_ENABLED=false), nor before it is known.
+    ...(sso === undefined || sso === "off"
+      ? []
+      : [
+          {
+            title: "認証アプリで人をサインインさせる（SSO）",
+            detail: "OpenID Connect で、社内の人をこのアプリにサインインさせます。管理者の承認は要りません。",
+            steps: [
+              { done: sso !== null, label: "SSO を設定する", to: `${base}/sso` },
+              ...(sso?.client_type === "public"
+                ? []
+                : [{ done: !!sso?.client_secrets.some(usableSecret), label: "client_secret を発行する", to: `${base}/sso` }]),
+            ],
+          },
+        ]),
     {
       title: "サインインした人の代わりに、ほかのアプリの API を呼ぶ",
       detail: "サインインした人の権限で呼びます。API の持ち主の許可が要ります。",

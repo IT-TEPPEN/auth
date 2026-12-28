@@ -103,6 +103,30 @@ const apiInputErrors = (body: Json): MockResponse | null => {
   });
   return inputProblem(errors);
 };
+// The checks of /api/v3/apps/{id}/sso (ADR-010 §1.1); absent lists are not checked.
+const uriListErrors = (field: string, value: unknown, min: number): InputError[] => {
+  if (value === undefined) return min > 0 ? [{ field, code: "too_short", message: "1 つ以上入れてください。" }] : [];
+  const uris = (value ?? []) as string[];
+  if (uris.length < min) return [{ field, code: "too_short", message: "1 つ以上入れてください。" }];
+  if (uris.length > 10) return [{ field, code: "too_long", message: "10 個までにしてください。" }];
+  return uris.flatMap((u, i): InputError[] =>
+    !/^https?:\/\/[^/?#\s]+[^#\s]*$/.test(u)
+      ? [{ field: `${field}.${i}`, code: "invalid_format", message: "https:// か http:// で始まる URL にしてください。# は付けません。" }]
+      : uris.indexOf(u) < i
+        ? [{ field: `${field}.${i}`, code: "duplicate", message: "同じ URL があります。" }]
+        : []
+  );
+};
+const ssoInputErrors = (body: Json, creating: boolean): MockResponse | null => {
+  const errors: InputError[] = [];
+  if ((creating || body.client_type != null) && !["confidential", "public"].includes(String(body.client_type))) {
+    errors.push({ field: "client_type", code: "invalid_format", message: "confidential か public にしてください。" });
+  }
+  errors.push(...uriListErrors("redirect_uris", body.redirect_uris, creating ? 1 : 0));
+  errors.push(...uriListErrors("post_logout_redirect_uris", body.post_logout_redirect_uris, 0));
+  return inputProblem(errors);
+};
+
 // The checks of /api/v3/secrets (ADR-016); the values of the secrets never appear in an error.
 const fieldName = /^[a-z][a-z0-9_]{0,63}$/;
 const usages = ["mediated", "system", "shown"];
@@ -210,7 +234,13 @@ function isPublicJWK(text: string): boolean {
 }
 
 // The server's switches (config): off, their paths are not there.
-export type MockSwitches = { secretsEnabled: boolean };
+export type MockSwitches = { secretsEnabled: boolean; oidcEnabled?: boolean };
+
+type TMockSSO = {
+  client_id: string; client_type: string; redirect_uris: string[]; post_logout_redirect_uris: string[]; version: number;
+  created_at: string; updated_at: string;
+  client_secrets: { id: string; name: string; active: boolean; created_by: number; created_at: string; expires_at: string }[];
+};
 
 type MockAuthorizationRequest = { id: string; app_id: string; scopes: string[]; open: boolean };
 
@@ -224,6 +254,14 @@ export class MockApi {
     { id: "mock-request-1", app_id: "app-a1b2c3d4", scopes: ["email", "openid", "profile", "own-organization:read"], open: true },
   ];
   private routes: [string, RegExp, Handler][];
+  // The SSO settings of the apps (ADR-010 §1.1), by app ID.
+  private sso: Record<string, TMockSSO> = {
+    "app-a1b2c3d4": {
+      client_id: "app-a1b2c3d4", client_type: "confidential", redirect_uris: ["https://wiki.example.com/oidc/callback"],
+      post_logout_redirect_uris: [], version: 1, created_at: now(), updated_at: now(),
+      client_secrets: [{ id: "cs-mock1", name: "本番", active: true, created_by: 2, created_at: now(), expires_at: inAWeek() }],
+    },
+  };
 
   constructor(role: MockRole = "admin", switches: MockSwitches = { secretsEnabled: true }) {
     this.role = role;
@@ -294,6 +332,16 @@ export class MockApi {
     type Api = Fixtures["apis"]["items"][number];
     // As the API: who may change an app, then the change itself; a change answers with the app.
     const ownsApp = (a: App) => this.role === "admin" || a.owners.includes(Number(this.claims().id));
+    const oidc = (h: Handler): Handler =>
+      this.switches.oidcEnabled ?? true ? auth(h) : () => problem(404, "UCM002", "API が見つかりません。");
+    // The app's settings to see (or change), after the checks of the API.
+    const ssoOf = (id: string, changing: boolean, then: (s: TMockSSO) => MockResponse): MockResponse => {
+      const a = fx.apps.items.find((x) => x.id === id);
+      if (!a) return problem(404, "UCA001", "指定されたアプリはありません。");
+      if (!ownsApp(a)) return changing ? problem(403, "UCS002", "このアプリの SSO の設定を変える権限がありません。") : problem(403, "UCA002", "このアプリを見る権限がありません。");
+      const s = this.sso[id];
+      return s ? then(s) : problem(404, "UCS001", "このアプリには SSO の設定がありません。");
+    };
     const changeApp = (id: string, change: (a: App) => MockResponse | null): MockResponse => {
       const a = fx.apps.items.find((x) => x.id === id);
       if (!a) return problem(404, "UCA001", "指定されたアプリはありません。");
@@ -709,6 +757,72 @@ export class MockApi {
           }
           draft.owners = owners;
           return null;
+        }))],
+
+      // ---- SSO settings (ADR-010 §1.1): OIDC_ENABLED alone serves them ----
+      ["GET", /^\/api\/v3\/apps\/([^/]+)\/sso$/, oidc(({ params: [id] }) => ssoOf(id, false, (s) => ok(s)))],
+      ["POST", /^\/api\/v3\/apps\/([^/]+)\/sso$/, oidc(({ params: [id], body }) => {
+        const bad = ssoInputErrors(body, true);
+        if (bad) return bad;
+        const a = fx.apps.items.find((x) => x.id === id);
+        if (!a) return problem(404, "UCA001", "指定されたアプリはありません。");
+        if (!ownsApp(a)) return problem(403, "UCS002", "このアプリの SSO の設定を変える権限がありません。");
+        if (this.sso[id]) return problem(409, "UCS004", "このアプリには、もう SSO の設定があります。");
+        const uris = [...(body.redirect_uris as string[]), ...((body.post_logout_redirect_uris ?? []) as string[])];
+        if (body.client_type === "public" && uris.some((u) => u.startsWith("http:"))) return problem(400, "UCS005", "public のアプリの戻り先は https にしてください。");
+        const s: TMockSSO = {
+          client_id: id, client_type: String(body.client_type), redirect_uris: body.redirect_uris as string[],
+          post_logout_redirect_uris: (body.post_logout_redirect_uris ?? []) as string[], client_secrets: [], version: 1, created_at: now(), updated_at: now(),
+        };
+        this.sso[id] = s;
+        return { ...ok(s, 201), headers: { Location: `/api/v3/apps/${id}/sso` } };
+      })],
+      ["PATCH", /^\/api\/v3\/apps\/([^/]+)\/sso$/, oidc(({ params: [id], body }) =>
+        ssoInputErrors(body, false) ??
+        ssoOf(id, true, (s) => {
+          if (Number(body.version) !== s.version) return problem(409, "UCS003", "SSO の設定がほかの操作で先に変わりました。読み直してから変えてください。");
+          const next = {
+            client_type: String(body.client_type ?? s.client_type),
+            redirect_uris: (body.redirect_uris ?? s.redirect_uris) as string[],
+            post_logout_redirect_uris: (body.post_logout_redirect_uris ?? s.post_logout_redirect_uris) as string[],
+          };
+          if (next.client_type === "public" && [...next.redirect_uris, ...next.post_logout_redirect_uris].some((u) => u.startsWith("http:"))) {
+            return problem(400, "UCS005", "public のアプリの戻り先は https にしてください。");
+          }
+          Object.assign(s, next, { version: s.version + 1, updated_at: now() });
+          if (s.client_type === "public") s.client_secrets = [];
+          return ok(s);
+        }))],
+      ["POST", /^\/api\/v3\/apps\/([^/]+)\/sso\/client-secrets$/, oidc(({ params: [id], body }) => {
+        const errors: InputError[] = [];
+        if (!String(body.name ?? "")) errors.push(required("name"));
+        const days = Number(body.expires_in_days);
+        if (!Number.isInteger(days) || days < 1 || days > 730) errors.push({ field: "expires_in_days", code: "out_of_range", message: "1〜730 にしてください。" });
+        return inputProblem(errors) ?? ssoOf(id, true, (s) => {
+          if (s.client_type === "public") return problem(409, "UCS007", "public のアプリは client_secret を持てません。");
+          if (s.client_secrets.filter((c) => new Date(c.expires_at) > new Date()).length >= 5) {
+            return problem(409, "UCS008", "期限の切れていない client_secret は 5 つまでです。使っていないものを消してから発行してください。");
+          }
+          const secret = {
+            id: `cs-mock${++this.nextId}`, name: String(body.name), active: true, created_by: Number(this.claims().id),
+            created_at: now(), expires_at: new Date(Date.now() + days * 86_400_000).toISOString().replace(/\.\d+Z$/, "Z"),
+          };
+          s.client_secrets.push(secret);
+          return ok({ ...secret, value: `auth_cs_mock${this.nextId}secretvalue` }, 201);
+        });
+      })],
+      ["PATCH", /^\/api\/v3\/apps\/([^/]+)\/sso\/client-secrets\/([^/]+)$/, oidc(({ params: [id, secretId], body }) =>
+        ssoOf(id, true, (s) => {
+          const c = s.client_secrets.find((x) => x.id === secretId);
+          if (!c) return problem(404, "UCS006", "指定された client_secret はありません。");
+          c.active = Boolean(body.active);
+          return ok(c);
+        }))],
+      ["DELETE", /^\/api\/v3\/apps\/([^/]+)\/sso\/client-secrets\/([^/]+)$/, oidc(({ params: [id, secretId] }) =>
+        ssoOf(id, true, (s) => {
+          if (!s.client_secrets.some((x) => x.id === secretId)) return problem(404, "UCS006", "指定された client_secret はありません。");
+          s.client_secrets = s.client_secrets.filter((x) => x.id !== secretId);
+          return noContent;
         }))],
 
       // ---- the consent screen (ADR-026 §5) ----
