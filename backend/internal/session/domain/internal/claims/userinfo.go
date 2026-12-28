@@ -1,7 +1,9 @@
 package claims
 
-// scopeClaims are the userinfo claims a scope releases (ADR-028 §2). The discovery document lists
-// them now; userinfo (B5) releases them from the same list.
+import "github.com/IT-TEPPEN/auth/internal/session/domain/internal/value"
+
+// scopeClaims are the userinfo claims a scope releases (ADR-028 §2): the discovery document lists
+// them, and UserInfo releases no other.
 var scopeClaims = []struct {
 	scope  string
 	claims []string
@@ -17,6 +19,33 @@ var idTokenOnlyClaims = []string{"iss", "aud", "exp", "iat", "auth_time", "nonce
 
 // offlineAccess releases no claim: it asks for a refresh token (ADR-027 §6).
 const offlineAccess = "offline_access"
+
+// UserInfo is what userinfo answers for the person, now, to a token with scopes (ADR-028 §2). A claim
+// without a value is left out; organizations is [] for a person in none.
+func UserInfo(person value.Subject, scopes value.ScopeSet) map[string]any {
+	c := map[string]any{"sub": subject(person)}
+	if p := person.Profile; p != nil && hasScope(scopes, "profile") {
+		c["name"] = p.LastName + " " + p.FirstName
+		c["family_name"] = p.LastName
+		c["given_name"] = p.FirstName
+		c["employee_num"] = p.EmployeeNum
+		if p.PhsNumber != nil && *p.PhsNumber != "" {
+			c["phs_number"] = *p.PhsNumber
+		}
+	}
+	if hasScope(scopes, "email") {
+		c["email"] = person.Email
+		c["email_verified"] = person.EmailVerified
+	}
+	if hasScope(scopes, "own-organization:read") {
+		organizations := []map[string]any{}
+		if o := person.Organization; o != nil {
+			organizations = append(organizations, map[string]any{"id": o.ID, "name": o.Name, "full_name": o.FullName})
+		}
+		c["organizations"] = organizations
+	}
+	return c
+}
 
 // SupportedScopes are the scopes the OIDC routes understand, in the order of ADR-028 §2.
 func SupportedScopes() []string {

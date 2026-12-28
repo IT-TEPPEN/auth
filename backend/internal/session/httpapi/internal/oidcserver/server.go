@@ -41,6 +41,7 @@ type Usecases struct {
 	// the token endpoint then serves system users alone.
 	ExchangeAuthorizationCodeUsecase *app.ExchangeAuthorizationCodeUsecase
 	RefreshUserTokensUsecase         *app.RefreshUserTokensUsecase
+	ReadUserInfoUsecase              *app.ReadUserInfoUsecase
 }
 
 // Server implements what is built so far; every other method answers as unimplemented and has no route.
@@ -63,6 +64,7 @@ func New(usecases Usecases, issuer string, allowHTTP bool, signInCookie string) 
 	// CORS stays with platform/httpx, the one place that answers it for every route.
 	s.routes = gin.WrapH(op.RegisterServer(s, op.Endpoints{
 		Authorization: op.NewEndpoint(AuthorizationPath), JwksURI: op.NewEndpoint(JWKSPath), Token: op.NewEndpoint(TokenPath),
+		Userinfo: op.NewEndpoint(UserinfoPath),
 	}, op.WithServerCORSOptions(nil)))
 	return s
 }

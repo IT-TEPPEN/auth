@@ -232,6 +232,11 @@ type (
 	AuthenticateSystemUserInput   = usecase.AuthenticateSystemUserInput
 	AuthenticateSystemUserOutput  = usecase.AuthenticateSystemUserOutput
 
+	ReadUserInfoUsecase = usecase.ReadUserInfoUsecase
+	ReadUserInfoDeps    = usecase.ReadUserInfoDeps
+	ReadUserInfoInput   = usecase.ReadUserInfoInput
+	ReadUserInfoOutput  = usecase.ReadUserInfoOutput
+
 	AuthorizeOperationUsecase = usecase.AuthorizeOperationUsecase
 	AuthorizeOperationInput   = usecase.AuthorizeOperationInput
 )
@@ -244,6 +249,10 @@ var (
 
 func NewAuthenticateSystemUserUsecase(deps AuthenticateSystemUserDeps) *AuthenticateSystemUserUsecase {
 	return usecase.NewAuthenticateSystemUserUsecase(deps)
+}
+
+func NewReadUserInfoUsecase(deps ReadUserInfoDeps) *ReadUserInfoUsecase {
+	return usecase.NewReadUserInfoUsecase(deps)
 }
 
 func NewAuthorizeOperationUsecase() *AuthorizeOperationUsecase {

@@ -355,6 +355,9 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 			ResumeAuthorizationUsecase:       sessionapp.NewResumeAuthorizationUsecase(authorization),
 			ExchangeAuthorizationCodeUsecase: exchangeAuthorizationCodeUsecase,
 			RefreshUserTokensUsecase:         refreshUserTokensUsecase,
+			ReadUserInfoUsecase: sessionapp.NewReadUserInfoUsecase(sessionapp.ReadUserInfoDeps{
+				StandardAccessTokenCodecPort: standardTokens, SubjectReaderPort: subjects, ResourceAudience: selfAudience,
+			}),
 		},
 		authorizationRequestsHTTPUsecases: sessionhttp.AuthorizationRequestsUsecases{
 			GetAuthorizationRequestUsecase: sessionapp.NewGetAuthorizationRequestUsecase(authorization),
@@ -433,6 +436,7 @@ func newRouter(cfg config.Config, s services) http.Handler {
 	if cfg.OIDC.Enabled {
 		oidcServer.RegisterDiscovery(groups.WellKnown)
 		oidcServer.RegisterAuthorize(groups.OAuth2)
+		oidcServer.RegisterUserinfo(groups.OAuth2)
 		sessionhttp.NewAuthorizationRequestsHandler(s.authorizationRequestsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
 		clienthttp.NewSSOSettingsHandler(s.ssoSettingsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
 	}
