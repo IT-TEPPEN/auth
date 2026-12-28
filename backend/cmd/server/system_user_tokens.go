@@ -20,11 +20,11 @@ func standardAccessTokenLifetime(limit time.Duration) (sessiondomain.AccessToken
 
 // tokenAssertions implements session's TokenAssertionPort with the client use cases.
 type tokenAssertions struct {
-	checkTokenAssertionUsecase *clientapp.CheckTokenAssertionUsecase
+	checkTokenAssertionInternalUsecase *clientapp.CheckTokenAssertionInternalUsecase
 }
 
 func (a tokenAssertions) Check(ctx context.Context, assertion string) (sessionapp.TokenAssertion, error) {
-	output, err := a.checkTokenAssertionUsecase.Run(ctx, clientapp.CheckTokenAssertionInput{Assertion: assertion})
+	output, err := a.checkTokenAssertionInternalUsecase.Run(ctx, clientapp.CheckTokenAssertionInternalInput{Assertion: assertion})
 	if errors.Is(err, clientapp.ErrInvalidClientAssertion) {
 		return sessionapp.TokenAssertion{}, fmt.Errorf("%w: %v", sessionapp.ErrInvalidAssertion, err)
 	}
@@ -37,11 +37,11 @@ func (a tokenAssertions) Check(ctx context.Context, assertion string) (sessionap
 
 // apiIdentifiers implements session's APIPort with the client use cases.
 type apiIdentifiers struct {
-	findAPIUsecase *clientapp.FindAPIUsecase
+	findAPIInternalUsecase *clientapp.FindAPIInternalUsecase
 }
 
 func (r apiIdentifiers) IDOf(ctx context.Context, identifier string) (string, error) {
-	output, err := r.findAPIUsecase.Run(ctx, clientapp.FindAPIInput{Identifier: identifier})
+	output, err := r.findAPIInternalUsecase.Run(ctx, clientapp.FindAPIInternalInput{Identifier: identifier})
 	if err != nil || output.API == nil {
 		return "", err
 	}
@@ -50,12 +50,12 @@ func (r apiIdentifiers) IDOf(ctx context.Context, identifier string) (string, er
 
 // tokenSystemUsers implements session's SystemUserPort with the systemuser use cases.
 type tokenSystemUsers struct {
-	findSystemUserUsecase      *systemuserapp.FindSystemUserUsecase
-	describeSystemUsersUsecase *systemuserapp.DescribeSystemUsersUsecase
+	findSystemUserInternalUsecase *systemuserapp.FindSystemUserInternalUsecase
+	describeSystemUsersUsecase    *systemuserapp.DescribeSystemUsersUsecase
 }
 
 func (r tokenSystemUsers) Find(ctx context.Context, id string) (*sessionapp.SystemUser, error) {
-	found, err := r.findSystemUserUsecase.Run(ctx, systemuserapp.FindSystemUserInput{SystemUserID: id})
+	found, err := r.findSystemUserInternalUsecase.Run(ctx, systemuserapp.FindSystemUserInternalInput{SystemUserID: id})
 	if errors.Is(err, systemuserapp.ErrNotFound) {
 		return nil, nil
 	}

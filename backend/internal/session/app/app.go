@@ -72,11 +72,11 @@ type (
 	RefreshUserTokensInput   = usecase.RefreshUserTokensInput
 	RefreshUserTokensOutput  = usecase.RefreshUserTokensOutput
 
-	DeleteEndedRefreshTokensUsecase = usecase.DeleteEndedRefreshTokensUsecase
-	DeleteEndedRefreshTokensDeps    = usecase.DeleteEndedRefreshTokensDeps
+	DeleteEndedRefreshTokensInternalUsecase = usecase.DeleteEndedRefreshTokensInternalUsecase
+	DeleteEndedRefreshTokensInternalDeps    = usecase.DeleteEndedRefreshTokensInternalDeps
 
-	DeleteExpiredAuthorizationRequestsUsecase = usecase.DeleteExpiredAuthorizationRequestsUsecase
-	DeleteExpiredAuthorizationRequestsDeps    = usecase.DeleteExpiredAuthorizationRequestsDeps
+	DeleteExpiredAuthorizationRequestsInternalUsecase = usecase.DeleteExpiredAuthorizationRequestsInternalUsecase
+	DeleteExpiredAuthorizationRequestsInternalDeps    = usecase.DeleteExpiredAuthorizationRequestsInternalDeps
 
 	IssueTokensUsecase = usecase.IssueTokensUsecase
 	IssueTokensDeps    = usecase.IssueTokensDeps
@@ -102,10 +102,10 @@ type (
 	EndSessionInput   = usecase.EndSessionInput
 	EndSessionOutput  = usecase.EndSessionOutput
 
-	RevokeAllSessionsUsecase = usecase.RevokeAllSessionsUsecase
-	RevokeAllSessionsDeps    = usecase.RevokeAllSessionsDeps
-	RevokeAllSessionsInput   = usecase.RevokeAllSessionsInput
-	RevokeAllSessionsOutput  = usecase.RevokeAllSessionsOutput
+	RevokeAllSessionsInternalUsecase = usecase.RevokeAllSessionsInternalUsecase
+	RevokeAllSessionsInternalDeps    = usecase.RevokeAllSessionsInternalDeps
+	RevokeAllSessionsInternalInput   = usecase.RevokeAllSessionsInternalInput
+	RevokeAllSessionsInternalOutput  = usecase.RevokeAllSessionsInternalOutput
 
 	GetLegacyJWKSUsecase = usecase.GetLegacyJWKSUsecase
 	GetLegacyJWKSDeps    = usecase.GetLegacyJWKSDeps
@@ -139,8 +139,8 @@ func NewRefreshUserTokensUsecase(deps RefreshUserTokensDeps) *RefreshUserTokensU
 	return usecase.NewRefreshUserTokensUsecase(deps)
 }
 
-func NewDeleteEndedRefreshTokensUsecase(deps DeleteEndedRefreshTokensDeps) *DeleteEndedRefreshTokensUsecase {
-	return usecase.NewDeleteEndedRefreshTokensUsecase(deps)
+func NewDeleteEndedRefreshTokensInternalUsecase(deps DeleteEndedRefreshTokensInternalDeps) *DeleteEndedRefreshTokensInternalUsecase {
+	return usecase.NewDeleteEndedRefreshTokensInternalUsecase(deps)
 }
 
 func NewExchangeAuthorizationCodeUsecase(deps ExchangeAuthorizationCodeDeps) *ExchangeAuthorizationCodeUsecase {
@@ -167,8 +167,8 @@ func NewRefuseAuthorizationUsecase(deps AuthorizationDeps) *RefuseAuthorizationU
 	return usecase.NewRefuseAuthorizationUsecase(deps)
 }
 
-func NewDeleteExpiredAuthorizationRequestsUsecase(deps DeleteExpiredAuthorizationRequestsDeps) *DeleteExpiredAuthorizationRequestsUsecase {
-	return usecase.NewDeleteExpiredAuthorizationRequestsUsecase(deps)
+func NewDeleteExpiredAuthorizationRequestsInternalUsecase(deps DeleteExpiredAuthorizationRequestsInternalDeps) *DeleteExpiredAuthorizationRequestsInternalUsecase {
+	return usecase.NewDeleteExpiredAuthorizationRequestsInternalUsecase(deps)
 }
 
 func NewStartSignInUsecase(deps StartSignInDeps) *StartSignInUsecase {
@@ -195,8 +195,8 @@ func NewEndSessionUsecase(deps EndSessionDeps) *EndSessionUsecase {
 	return usecase.NewEndSessionUsecase(deps)
 }
 
-func NewRevokeAllSessionsUsecase(deps RevokeAllSessionsDeps) *RevokeAllSessionsUsecase {
-	return usecase.NewRevokeAllSessionsUsecase(deps)
+func NewRevokeAllSessionsInternalUsecase(deps RevokeAllSessionsInternalDeps) *RevokeAllSessionsInternalUsecase {
+	return usecase.NewRevokeAllSessionsInternalUsecase(deps)
 }
 
 func NewGetLegacyJWKSUsecase(deps GetLegacyJWKSDeps) *GetLegacyJWKSUsecase {
@@ -272,10 +272,10 @@ func NewAuthorizeOperationUsecase() *AuthorizeOperationUsecase {
 // Use cases of the signing keys: one type each (ADR-007).
 
 type (
-	KeepSigningKeysUsecase = usecase.KeepSigningKeysUsecase
-	KeepSigningKeysDeps    = usecase.KeepSigningKeysDeps
-	KeepSigningKeysInput   = usecase.KeepSigningKeysInput
-	KeepSigningKeysOutput  = usecase.KeepSigningKeysOutput
+	KeepSigningKeysInternalUsecase = usecase.KeepSigningKeysInternalUsecase
+	KeepSigningKeysInternalDeps    = usecase.KeepSigningKeysInternalDeps
+	KeepSigningKeysInternalInput   = usecase.KeepSigningKeysInternalInput
+	KeepSigningKeysInternalOutput  = usecase.KeepSigningKeysInternalOutput
 
 	ListSigningKeysUsecase = usecase.ListSigningKeysUsecase
 	ListSigningKeysDeps    = usecase.ListSigningKeysDeps
@@ -299,8 +299,8 @@ type (
 	PublishedKey           = usecase.PublishedKey
 )
 
-func NewKeepSigningKeysUsecase(d KeepSigningKeysDeps) *KeepSigningKeysUsecase {
-	return usecase.NewKeepSigningKeysUsecase(d)
+func NewKeepSigningKeysInternalUsecase(d KeepSigningKeysInternalDeps) *KeepSigningKeysInternalUsecase {
+	return usecase.NewKeepSigningKeysInternalUsecase(d)
 }
 func NewListSigningKeysUsecase(d ListSigningKeysDeps) *ListSigningKeysUsecase {
 	return usecase.NewListSigningKeysUsecase(d)

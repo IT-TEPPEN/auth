@@ -13,25 +13,25 @@ import (
 
 // ssoClients implements session's SSOClientPort with the client use cases.
 type ssoClients struct {
-	findSignInClientUsecase   *clientapp.FindSignInClientUsecase
-	authenticateClientUsecase *clientapp.AuthenticateClientUsecase
-	checkSignInAllowedUsecase *clientapp.CheckSignInAllowedUsecase
+	findSignInClientInternalUsecase   *clientapp.FindSignInClientInternalUsecase
+	authenticateClientInternalUsecase *clientapp.AuthenticateClientInternalUsecase
+	checkSignInAllowedInternalUsecase *clientapp.CheckSignInAllowedInternalUsecase
 }
 
 func (c ssoClients) MaySignIn(ctx context.Context, id sessiondomain.ClientID, account sessiondomain.AccountID, scopes sessiondomain.ScopeSet) (bool, error) {
-	output, err := c.checkSignInAllowedUsecase.Run(ctx, clientapp.CheckSignInAllowedInput{
+	output, err := c.checkSignInAllowedInternalUsecase.Run(ctx, clientapp.CheckSignInAllowedInternalInput{
 		AppID: id.String(), AccountID: account.Int64(), Scopes: scopeStrings(scopes),
 	})
 	return output.Allowed, err
 }
 
 func (c ssoClients) Authenticate(ctx context.Context, id sessiondomain.ClientID, clientSecret string) (bool, error) {
-	output, err := c.authenticateClientUsecase.Run(ctx, clientapp.AuthenticateClientInput{ClientID: id.String(), ClientSecret: clientSecret})
+	output, err := c.authenticateClientInternalUsecase.Run(ctx, clientapp.AuthenticateClientInternalInput{ClientID: id.String(), ClientSecret: clientSecret})
 	return output.Authenticated, err
 }
 
 func (c ssoClients) Find(ctx context.Context, id sessiondomain.ClientID) (*sessionapp.SSOClient, error) {
-	output, err := c.findSignInClientUsecase.Run(ctx, clientapp.FindSignInClientInput{ClientID: id.String()})
+	output, err := c.findSignInClientInternalUsecase.Run(ctx, clientapp.FindSignInClientInternalInput{ClientID: id.String()})
 	if err != nil || output.Client == nil {
 		return nil, err
 	}
@@ -45,17 +45,17 @@ func (c ssoClients) Find(ctx context.Context, id sessiondomain.ClientID) (*sessi
 
 // consents implements session's ConsentPort with the client use cases.
 type consents struct {
-	giveConsentUsecase *clientapp.GiveConsentUsecase
+	giveConsentInternalUsecase *clientapp.GiveConsentInternalUsecase
 }
 
 func newConsents(repository clientdomain.ConsentRepository) consents {
 	return consents{
-		giveConsentUsecase: clientapp.NewGiveConsentUsecase(clientapp.GiveConsentDeps{ConsentRepository: repository}),
+		giveConsentInternalUsecase: clientapp.NewGiveConsentInternalUsecase(clientapp.GiveConsentInternalDeps{ConsentRepository: repository}),
 	}
 }
 
 func (c consents) Give(ctx context.Context, client sessiondomain.ClientID, account sessiondomain.AccountID, scopes sessiondomain.ScopeSet) error {
-	return c.giveConsentUsecase.Run(ctx, clientapp.GiveConsentInput{
+	return c.giveConsentInternalUsecase.Run(ctx, clientapp.GiveConsentInternalInput{
 		AppID: client.String(), AccountID: account.Int64(), Scopes: scopeStrings(scopes),
 	})
 }

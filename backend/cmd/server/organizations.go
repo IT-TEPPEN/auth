@@ -13,10 +13,10 @@ import (
 // organizationUsecases are the organization use cases: those the HTTP API runs, and those only other
 // contexts call through the adapters below.
 type organizationUsecases struct {
-	httpUsecases                   orghttp.Usecases
-	checkOrganizationExistsUsecase *orgapp.CheckOrganizationExistsUsecase
-	getOrganizationNamesUsecase    *orgapp.GetOrganizationNamesUsecase
-	listOrganizationNamesUsecase   *orgapp.ListOrganizationNamesUsecase
+	httpUsecases                           orghttp.Usecases
+	checkOrganizationExistsInternalUsecase *orgapp.CheckOrganizationExistsInternalUsecase
+	getOrganizationNamesInternalUsecase    *orgapp.GetOrganizationNamesInternalUsecase
+	listOrganizationNamesInternalUsecase   *orgapp.ListOrganizationNamesInternalUsecase
 }
 
 func newOrganizationUsecases(db *database.DB, auditLog orginfra.AuditLogWriter, members orgapp.MemberReaderPort) organizationUsecases {
@@ -43,13 +43,13 @@ func newOrganizationUsecases(db *database.DB, auditLog orginfra.AuditLogWriter, 
 				OrganizationRepository: repository,
 			}),
 		},
-		checkOrganizationExistsUsecase: orgapp.NewCheckOrganizationExistsUsecase(orgapp.CheckOrganizationExistsDeps{
+		checkOrganizationExistsInternalUsecase: orgapp.NewCheckOrganizationExistsInternalUsecase(orgapp.CheckOrganizationExistsInternalDeps{
 			OrganizationRepository: repository,
 		}),
-		getOrganizationNamesUsecase: orgapp.NewGetOrganizationNamesUsecase(orgapp.GetOrganizationNamesDeps{
+		getOrganizationNamesInternalUsecase: orgapp.NewGetOrganizationNamesInternalUsecase(orgapp.GetOrganizationNamesInternalDeps{
 			OrganizationRepository: repository, NameHistoryPort: nameHistory,
 		}),
-		listOrganizationNamesUsecase: orgapp.NewListOrganizationNamesUsecase(orgapp.ListOrganizationNamesDeps{
+		listOrganizationNamesInternalUsecase: orgapp.NewListOrganizationNamesInternalUsecase(orgapp.ListOrganizationNamesInternalDeps{
 			NameHistoryPort: nameHistory,
 		}),
 	}
@@ -57,17 +57,17 @@ func newOrganizationUsecases(db *database.DB, auditLog orginfra.AuditLogWriter, 
 
 // organizationDirectory implements account's OrganizationDirectory port with the organization use cases.
 type organizationDirectory struct {
-	checkOrganizationExistsUsecase *orgapp.CheckOrganizationExistsUsecase
-	listOrganizationNamesUsecase   *orgapp.ListOrganizationNamesUsecase
+	checkOrganizationExistsInternalUsecase *orgapp.CheckOrganizationExistsInternalUsecase
+	listOrganizationNamesInternalUsecase   *orgapp.ListOrganizationNamesInternalUsecase
 }
 
 func (d organizationDirectory) Exists(ctx context.Context, id int64) (bool, error) {
-	output, err := d.checkOrganizationExistsUsecase.Run(ctx, orgapp.CheckOrganizationExistsInput{OrganizationID: id})
+	output, err := d.checkOrganizationExistsInternalUsecase.Run(ctx, orgapp.CheckOrganizationExistsInternalInput{OrganizationID: id})
 	return output.Exists, err
 }
 
 func (d organizationDirectory) NamesOf(ctx context.Context, ids []int64) (map[int64]string, error) {
-	output, err := d.listOrganizationNamesUsecase.Run(ctx, orgapp.ListOrganizationNamesInput{OrganizationIDs: ids})
+	output, err := d.listOrganizationNamesInternalUsecase.Run(ctx, orgapp.ListOrganizationNamesInternalInput{OrganizationIDs: ids})
 	return output.NamesByID, err
 }
 
