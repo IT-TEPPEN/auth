@@ -194,6 +194,33 @@ CSV では、`=`・`+`・`-`・`@` などで始まる値の先頭に `'` を付�
 | `unsupported_grant_type` | 400 | ほかの `grant_type` |
 | `server_error` | 500 | 署名の鍵がない（`KMS_KEY_ID` を設定していない、KMS に届かないなど） |
 
+### 認可コードの交換（`/oauth2/token`）
+
+アプリが、`/oauth2/authorize` で受け取った認可コードを、サインインした人の ID トークンとアクセストークンに換える（ADR-010 の 2。OIDC Core の Authorization Code Flow）。`OIDC_ENABLED=true` のときだけ。`POST /oauth2/token` に、次を `application/x-www-form-urlencoded` の本文で送る。
+
+| 項目 | 内容 |
+| --- | --- |
+| `grant_type` | `authorization_code` |
+| `code` | 受け取った認可コード。1 回だけ、1 分以内に使える |
+| `redirect_uri` | 認可リクエストと同じ値 |
+| `code_verifier` | PKCE の値（RFC 7636）。認可リクエストの `code_challenge` のもと |
+| `client_id`・`client_secret` | confidential のアプリは `client_secret` を、Authorization ヘッダー（`client_secret_basic`）か本文（`client_secret_post`）で送る。public のアプリは `client_id` だけを本文で送る |
+
+答えは `access_token`・`token_type`（`Bearer`）・`expires_in`（秒）・`scope`・`id_token`。リフレッシュトークンは、まだ返さない（B4-2）。
+
+- ID トークンの `aud` はアプリの `client_id`。中身は ADR-028 の 1。
+- アクセストークンは標準形式（ADR-020 の 3）で、`aud` は認証アプリ自身の API（`<ISSUER_URL>/api`）。userinfo（B5）と、アプリに許された認証アプリの API のスコープに使う。
+
+エラーは RFC 6749 の 5.2 の形（説明は英語）。
+
+| `error` | ステータス | いつ |
+| --- | --- | --- |
+| `invalid_request` | 400 | 項目が足りない・2 つ以上ある |
+| `invalid_client` | 401 | `client_id` のアプリが SSO を使えない、`client_secret` が違う・無効・期限切れ、confidential なのに送らない、public なのに送った。Authorization ヘッダーで送ったときは `WWW-Authenticate` が付く |
+| `invalid_grant` | 400 | 認可コードが違う・期限切れ・一度使った・ほかのアプリのもの、`redirect_uri` が違う、`code_verifier` が合わない、本人がそのあとサインアウトした |
+| `unsupported_grant_type` | 400 | `OIDC_ENABLED=false` のとき |
+| `server_error` | 500 | 署名の鍵がない |
+
 ## エラーの形
 
 `/api/v3` 以外は、FastAPI の形に合わせる。

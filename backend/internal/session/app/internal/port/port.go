@@ -38,6 +38,11 @@ type StandardAccessTokenCodecPort interface {
 	Verify(ctx context.Context, raw string, audience domain.ResourceAudience) (domain.StandardAccessToken, error)
 }
 
+// IDTokenSignerPort signs ID tokens with the keys of the standard JWKS, adding iss.
+type IDTokenSignerPort interface {
+	Sign(ctx context.Context, t domain.IDToken) (string, error)
+}
+
 // SubjectReaderPort reads the token owner from the account and organization contexts.
 type SubjectReaderPort interface {
 	// Subject returns nil if the account does not exist.

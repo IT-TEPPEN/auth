@@ -37,6 +37,9 @@ type Usecases struct {
 	FindClientUsecase           *app.FindClientUsecase
 	StartAuthorizationUsecase   *app.StartAuthorizationUsecase
 	ResumeAuthorizationUsecase  *app.ResumeAuthorizationUsecase
+	// ExchangeAuthorizationCodeUsecase is nil while OIDC_ENABLED=false: the token endpoint then
+	// serves system users alone.
+	ExchangeAuthorizationCodeUsecase *app.ExchangeAuthorizationCodeUsecase
 }
 
 // Server implements what is built so far; every other method answers as unimplemented and has no route.
