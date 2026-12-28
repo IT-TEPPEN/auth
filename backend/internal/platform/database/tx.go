@@ -64,6 +64,12 @@ func (db *DB) Lock(ctx context.Context, name string) error {
 	return err
 }
 
+// LockShared is Lock, but shared: its holders wait only for an exclusive one, and it for them.
+func (db *DB) LockShared(ctx context.Context, name string) error {
+	_, err := db.Q(ctx).Exec(ctx, "SELECT pg_advisory_xact_lock_shared(hashtext($1))", name)
+	return err
+}
+
 func (db *DB) Q(ctx context.Context) Querier {
 	if st, ok := ctx.Value(txKey{}).(*txState); ok {
 		return st.tx

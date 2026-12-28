@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/IT-TEPPEN/auth/internal/platform/accountstatus"
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
@@ -72,6 +73,9 @@ func (r *PostgresSystemUserRepository) Create(ctx context.Context, systemUser *d
 func (r *PostgresSystemUserRepository) Update(ctx context.Context, id domain.ID, change func(context.Context, *domain.SystemUser) error) (err error) {
 	defer derrors.Wrap(&err, "systemuser.PostgresSystemUserRepository.Update")
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
+		if err := accountstatus.Hold(ctx, r.db); err != nil {
+			return err
+		}
 		systemUser, err := r.first(r.query(ctx, selectUsers+` WHERE id = $1 FOR UPDATE`, id.String()))
 		if err != nil {
 			return err
