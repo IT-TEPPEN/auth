@@ -61,7 +61,7 @@ func (g *BearerGuard) authorize(c *gin.Context, caller app.AuthenticateSystemUse
 		return err
 	}
 	httpx.SetPrincipal(c, who)
-	return g.usecases.AuthorizeOperationUsecase.Run(c, app.AuthorizeOperationInput{Operation: operation, Scopes: caller.Scopes})
+	return g.usecases.AuthorizeOperationUsecase.Run(c, app.AuthorizeOperationInput{Operation: operation, Scope: caller.Scopes.String()})
 }
 
 // bearerCredentials is empty when the request has no Bearer credentials.

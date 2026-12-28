@@ -13,8 +13,8 @@ type AuthorizeOperationUsecase struct{}
 
 type AuthorizeOperationInput struct {
 	Operation Operation
-	// Scopes are those of the access token.
-	Scopes domain.ScopeSet
+	// Scope is the scope claim of the access token.
+	Scope string
 }
 
 func NewAuthorizeOperationUsecase() *AuthorizeOperationUsecase { return &AuthorizeOperationUsecase{} }
@@ -25,8 +25,12 @@ func (u *AuthorizeOperationUsecase) Run(_ context.Context, input AuthorizeOperat
 	if err != nil {
 		return err
 	}
-	if !input.Scopes.Contains(required) {
-		return audit.DenyWith(ErrNotAllowedOperation, input.Operation.action, nil, map[string]any{"scope": input.Scopes.String()})
+	granted, err := domain.ParseScopeSet(input.Scope)
+	if err != nil {
+		return err
+	}
+	if !granted.Contains(required) {
+		return audit.DenyWith(ErrNotAllowedOperation, input.Operation.action, nil, map[string]any{"scope": granted.String()})
 	}
 	return nil
 }
