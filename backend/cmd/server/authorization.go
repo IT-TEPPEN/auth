@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"slices"
+	"strings"
 	"time"
 
 	clientapp "github.com/IT-TEPPEN/auth/internal/client/app"
@@ -40,7 +41,7 @@ func (c ssoClients) Find(ctx context.Context, id sessiondomain.ClientID) (*sessi
 	}
 	confidential := output.Client.Type == clientdomain.Confidential
 	return &sessionapp.SSOClient{
-		Name: output.Client.Name, Owners: output.Client.Owners,
+		Name: output.Client.Name, Owners: output.Client.Owners, Approved: output.Client.Approved,
 		Confidential: confidential, PKCEOptional: confidential && slices.Contains(c.pkceOptional, id.String()),
 		RedirectURIs:           output.Client.RedirectURIs,
 		PostLogoutRedirectURIs: output.Client.PostLogoutRedirectURIs,
@@ -50,12 +51,16 @@ func (c ssoClients) Find(ctx context.Context, id sessiondomain.ClientID) (*sessi
 
 // consents implements session's ConsentPort with the client use cases.
 type consents struct {
-	giveConsentInternalUsecase *clientapp.GiveConsentInternalUsecase
+	giveConsentInternalUsecase   *clientapp.GiveConsentInternalUsecase
+	listConsentsInternalUsecase  *clientapp.ListConsentsInternalUsecase
+	revokeConsentInternalUsecase *clientapp.RevokeConsentInternalUsecase
 }
 
 func newConsents(repository clientdomain.ConsentRepository) consents {
 	return consents{
-		giveConsentInternalUsecase: clientapp.NewGiveConsentInternalUsecase(clientapp.GiveConsentInternalDeps{ConsentRepository: repository}),
+		giveConsentInternalUsecase:   clientapp.NewGiveConsentInternalUsecase(clientapp.GiveConsentInternalDeps{ConsentRepository: repository}),
+		listConsentsInternalUsecase:  clientapp.NewListConsentsInternalUsecase(clientapp.ListConsentsInternalDeps{ConsentRepository: repository}),
+		revokeConsentInternalUsecase: clientapp.NewRevokeConsentInternalUsecase(clientapp.RevokeConsentInternalDeps{ConsentRepository: repository}),
 	}
 }
 
@@ -63,6 +68,28 @@ func (c consents) Give(ctx context.Context, client sessiondomain.ClientID, accou
 	return c.giveConsentInternalUsecase.Run(ctx, clientapp.GiveConsentInternalInput{
 		AppID: client.String(), AccountID: account.Int64(), Scopes: scopeStrings(scopes),
 	})
+}
+
+func (c consents) GivenBy(ctx context.Context, account sessiondomain.AccountID) (map[sessiondomain.ClientID]sessiondomain.ScopeSet, error) {
+	output, err := c.listConsentsInternalUsecase.Run(ctx, clientapp.ListConsentsInternalInput{AccountID: account.Int64()})
+	if err != nil {
+		return nil, err
+	}
+	given := map[sessiondomain.ClientID]sessiondomain.ScopeSet{}
+	for _, consent := range output.Consents {
+		client, err := sessiondomain.NewClientID(consent.AppID)
+		if err != nil {
+			return nil, err
+		}
+		if given[client], err = sessiondomain.ParseScopeSet(strings.Join(consent.Scopes, " ")); err != nil {
+			return nil, err
+		}
+	}
+	return given, nil
+}
+
+func (c consents) Revoke(ctx context.Context, client sessiondomain.ClientID, account sessiondomain.AccountID) error {
+	return c.revokeConsentInternalUsecase.Run(ctx, clientapp.RevokeConsentInternalInput{AppID: client.String(), AccountID: account.Int64()})
 }
 
 func scopeStrings(scopes sessiondomain.ScopeSet) []string {

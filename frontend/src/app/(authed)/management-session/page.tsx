@@ -1,4 +1,5 @@
 import F_Tokens_ValidRefreshTokenTable from "@/features/tokens/f-tokens-valid-refresh-table";
+import F_AuthorizedApps from "@/features/authorized-apps/f-authorized-apps";
 import { UI_Text_H1, UI_Text_P } from "@/ui/text";
 
 export default function ManagementSessionPage() {
@@ -16,6 +17,10 @@ export default function ManagementSessionPage() {
 
       <div className="mt-10">
         <F_Tokens_ValidRefreshTokenTable />
+      </div>
+
+      <div className="my-10">
+        <F_AuthorizedApps />
       </div>
     </>
   );

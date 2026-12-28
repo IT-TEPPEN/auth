@@ -226,3 +226,12 @@ type ConsentGiven struct {
 }
 
 func (ConsentGiven) clientEvent() {}
+
+// ConsentRevoked: a person took back what they allowed an app (ADR-026 §5).
+type ConsentRevoked struct {
+	Account value.AccountID
+	App     value.AppID
+	Scopes  []value.ScopeName
+}
+
+func (ConsentRevoked) clientEvent() {}

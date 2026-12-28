@@ -70,8 +70,33 @@ func (r *PostgresRefreshTokenRepository) addHash(ctx context.Context, t *domain.
 	return err
 }
 
+const refreshTokenColumns = `t.id, t.sign_in_id, t.client_id, t.user_id, t.authorization_request_id, t.scopes, t.auth_time, t.auth_method,
+	t.current_hash, t.previous_hash, t.rotated_at, t.created_at, t.stopped_at`
+
 // find reads, and locks, the grant that had the token.
 func (r *PostgresRefreshTokenRepository) find(ctx context.Context, token domain.RefreshTokenHash) (*domain.RefreshToken, error) {
+	t, err := scanRefreshToken(r.db.Q(ctx).QueryRow(ctx, `
+		SELECT `+refreshTokenColumns+`
+		FROM refresh_token_hashes h JOIN refresh_tokens t ON t.id = h.refresh_token_id
+		WHERE h.hash = $1 FOR UPDATE OF t`, token.String()))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, domain.ErrRefreshTokenInvalid
+	}
+	return t, err
+}
+
+func (r *PostgresRefreshTokenRepository) ListUnstopped(ctx context.Context, account domain.AccountID) (_ []*domain.RefreshToken, err error) {
+	defer derrors.Wrap(&err, "session.PostgresRefreshTokenRepository.ListUnstopped")
+	rows, err := r.db.Q(ctx).Query(ctx, `
+		SELECT `+refreshTokenColumns+` FROM refresh_tokens t WHERE t.user_id = $1 AND t.stopped_at IS NULL`, account.Int64())
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (*domain.RefreshToken, error) { return scanRefreshToken(row) })
+}
+
+// scanRefreshToken reads refreshTokenColumns.
+func scanRefreshToken(row pgx.Row) (*domain.RefreshToken, error) {
 	var (
 		id, signIn, client, scopes, method, current string
 		request, previous                           *string
@@ -79,15 +104,7 @@ func (r *PostgresRefreshTokenRepository) find(ctx context.Context, token domain.
 		authTime, createdAt                         time.Time
 		rotatedAt, stoppedAt                        *time.Time
 	)
-	err := r.db.Q(ctx).QueryRow(ctx, `
-		SELECT t.id, t.sign_in_id, t.client_id, t.user_id, t.authorization_request_id, t.scopes, t.auth_time, t.auth_method,
-			t.current_hash, t.previous_hash, t.rotated_at, t.created_at, t.stopped_at
-		FROM refresh_token_hashes h JOIN refresh_tokens t ON t.id = h.refresh_token_id
-		WHERE h.hash = $1 FOR UPDATE OF t`, token.String()).
-		Scan(&id, &signIn, &client, &account, &request, &scopes, &authTime, &method, &current, &previous, &rotatedAt, &createdAt, &stoppedAt)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, domain.ErrRefreshTokenInvalid
-	}
+	err := row.Scan(&id, &signIn, &client, &account, &request, &scopes, &authTime, &method, &current, &previous, &rotatedAt, &createdAt, &stoppedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -124,6 +141,13 @@ func (r *PostgresRefreshTokenRepository) find(ctx context.Context, token domain.
 	}
 	s.CreatedAt = createdAt
 	return domain.RestoreRefreshToken(s), nil
+}
+
+func (r *PostgresRefreshTokenRepository) StopAllForApp(ctx context.Context, client domain.ClientID, account domain.AccountID, now time.Time) (_ int64, err error) {
+	defer derrors.Wrap(&err, "session.PostgresRefreshTokenRepository.StopAllForApp")
+	tag, err := r.db.Q(ctx).Exec(ctx, `UPDATE refresh_tokens SET stopped_at = $3 WHERE client_id = $1 AND user_id = $2 AND stopped_at IS NULL`,
+		client.String(), account.Int64(), now.Truncate(time.Microsecond))
+	return tag.RowsAffected(), err
 }
 
 func (r *PostgresRefreshTokenRepository) StopAllOf(ctx context.Context, signIn domain.SignInID, now time.Time) (err error) {

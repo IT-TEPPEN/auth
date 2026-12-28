@@ -253,6 +253,12 @@ export class MockApi {
   private authorizationRequests: MockAuthorizationRequest[] = [
     { id: "mock-request-1", app_id: "app-a1b2c3d4", scopes: ["email", "openid", "profile", "own-organization:read"], open: true },
   ];
+  // The apps that can act for the person signed in (ADR-026 §5).
+  private authorizedApps: { app_id: string; consented: boolean; scopes: string[]; last_used_at: string | null }[] = [
+    { app_id: "app-a1b2c3d4", consented: true, scopes: ["email", "openid", "profile"], last_used_at: now() },
+    { app_id: "app-mockExp01", consented: false, scopes: ["openid", "profile"], last_used_at: "2026-12-20T09:00:00Z" },
+    { app_id: "app-mockMon01", consented: true, scopes: ["offline_access", "openid"], last_used_at: null },
+  ];
   private routes: [string, RegExp, Handler][];
   // The SSO settings of the apps (ADR-010 §1.1), by app ID.
   private sso: Record<string, TMockSSO> = {
@@ -837,6 +843,20 @@ export class MockApi {
           r.open = false;
           return noContent;
         }))],
+
+      // ---- the apps that can act for the person (ADR-026 §5) ----
+      ["GET", /^\/api\/v3\/authorized-apps$/, oidc(() => ok({
+        items: this.authorizedApps.map(({ app_id, ...rest }) => {
+          const a = fx.apps.items.find((x) => x.id === app_id)!;
+          return { app: { id: a.id, name: a.name, approved: a.approval !== null }, ...rest };
+        }),
+      }))],
+      ["DELETE", /^\/api\/v3\/authorized-apps\/([^/]+)$/, oidc(({ params: [id] }) => {
+        const i = this.authorizedApps.findIndex((x) => x.app_id === id);
+        if (i < 0) return problem(404, "UAZ002", "このアプリは、もうあなたの代わりに動けません。");
+        this.authorizedApps.splice(i, 1);
+        return noContent;
+      })],
 
       // ---- the approval of apps (ADR-026 §8): owners request it, admins decide ----
       ["GET", /^\/api\/v3\/approval-requests$/, auth(() => {
