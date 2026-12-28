@@ -12,6 +12,7 @@ import (
 
 	"github.com/IT-TEPPEN/auth/internal/account/app"
 	"github.com/IT-TEPPEN/auth/internal/account/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 )
 
 func respond(t *testing.T, err error) (int, any) {
@@ -62,9 +63,9 @@ func TestValidationErrorsUsePydanticMessages(t *testing.T) {
 }
 
 func TestInvalidFormatMessageDependsOnField(t *testing.T) {
-	err := &domain.ValidationError{Fields: []domain.FieldViolation{
-		{Field: "email", Violation: domain.Violation{Kind: domain.KindInvalid}},
-		{Field: "code", Violation: domain.Violation{Kind: domain.KindInvalid}},
+	err := &validation.Error{Fields: []validation.FieldViolation{
+		{Field: "email", Violation: validation.Violation{Kind: validation.KindInvalidFormat}},
+		{Field: "code", Violation: validation.Violation{Kind: validation.KindInvalidFormat}},
 	}}
 	_, detail := respond(t, err)
 	want := []any{

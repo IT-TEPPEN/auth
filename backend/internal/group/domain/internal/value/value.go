@@ -6,6 +6,8 @@ import (
 	"errors"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 )
 
 var (
@@ -91,9 +93,9 @@ type GroupName struct{ value string }
 func NewGroupName(s string) (GroupName, error) {
 	switch n := utf8.RuneCountInString(s); {
 	case n == 0:
-		return GroupName{}, &Violation{Kind: KindTooShort, Min: 1}
+		return GroupName{}, &validation.Violation{Kind: validation.KindTooShort, Min: 1}
 	case n > GroupNameMaxLength:
-		return GroupName{}, &Violation{Kind: KindTooLong, Max: GroupNameMaxLength}
+		return GroupName{}, &validation.Violation{Kind: validation.KindTooLong, Max: GroupNameMaxLength}
 	}
 	return GroupName{value: s}, nil
 }
@@ -110,7 +112,7 @@ type Description struct{ value string }
 
 func NewDescription(s string) (Description, error) {
 	if utf8.RuneCountInString(s) > DescriptionMaxLength {
-		return Description{}, &Violation{Kind: KindTooLong, Max: DescriptionMaxLength}
+		return Description{}, &validation.Violation{Kind: validation.KindTooLong, Max: DescriptionMaxLength}
 	}
 	return Description{value: s}, nil
 }

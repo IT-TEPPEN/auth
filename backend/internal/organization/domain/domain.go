@@ -10,16 +10,9 @@ import (
 // Value objects (internal/value)
 
 type (
-	ID              = value.ID
-	Name            = value.Name
-	Kind            = value.Kind
-	ValidationError = value.ValidationError
-	AccountID       = value.AccountID
-)
-
-const (
-	KindTooShort = value.KindTooShort
-	KindTooLong  = value.KindTooLong
+	ID        = value.ID
+	Name      = value.Name
+	AccountID = value.AccountID
 )
 
 var (

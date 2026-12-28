@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 )
 
 var ErrUnknownItemKind = errors.New("知らない種類です")
@@ -86,11 +88,11 @@ func (f KindField) canonical(s string) (string, error) {
 	}
 	switch {
 	case f.options != nil && !slices.Contains(f.options, s):
-		return "", &Violation{Kind: KindNotOneOf}
+		return "", &validation.Violation{Kind: validation.KindNotOneOf}
 	case f.format == FieldFormatPort && !isPort(s),
 		f.format == FieldFormatPositiveInteger && !decimal.MatchString(s),
 		f.format == FieldFormatURL && !isURL(s):
-		return "", &Violation{Kind: KindInvalidFormat}
+		return "", &validation.Violation{Kind: validation.KindInvalidFormat}
 	}
 	return s, nil
 }
@@ -101,9 +103,9 @@ func (f KindField) canonicalList(s string) (string, error) {
 		option = strings.TrimSpace(option)
 		switch {
 		case !slices.Contains(f.options, option):
-			return "", &Violation{Kind: KindNotOneOf}
+			return "", &validation.Violation{Kind: validation.KindNotOneOf}
 		case chosen[option]:
-			return "", &Violation{Kind: KindDuplicate}
+			return "", &validation.Violation{Kind: validation.KindDuplicate}
 		}
 		chosen[option] = true
 	}
@@ -113,10 +115,10 @@ func (f KindField) canonicalList(s string) (string, error) {
 func canonicalPublicKey(s string) (string, error) {
 	parts := strings.Fields(s)
 	if len(parts) < 2 {
-		return "", &Violation{Kind: KindInvalidFormat}
+		return "", &validation.Violation{Kind: validation.KindInvalidFormat}
 	}
 	if _, err := base64.StdEncoding.DecodeString(parts[1]); err != nil {
-		return "", &Violation{Kind: KindInvalidFormat}
+		return "", &validation.Violation{Kind: validation.KindInvalidFormat}
 	}
 	return parts[0] + " " + parts[1], nil
 }
@@ -277,13 +279,13 @@ func (k ItemKind) CheckSecrets(secrets SecretFields) error {
 }
 
 func validateFields(list string, fields []KindField, given map[string]string) (map[string]string, error) {
-	var v Violations
+	var v validation.Violations
 	kept := map[string]string{}
 	for _, field := range fields {
 		value := given[field.name]
 		if value == "" {
 			if field.Required() {
-				v.Add(list+"."+field.name, &Violation{Kind: KindTooShort, Min: 1})
+				v.Add(list+"."+field.name, &validation.Violation{Kind: validation.KindTooShort, Min: 1})
 			}
 			continue
 		}
@@ -293,7 +295,7 @@ func validateFields(list string, fields []KindField, given map[string]string) (m
 	}
 	for _, name := range slices.Sorted(maps.Keys(given)) {
 		if !slices.ContainsFunc(fields, func(f KindField) bool { return f.name == name }) {
-			v.Add(list+"."+name, &Violation{Kind: KindNotOneOf})
+			v.Add(list+"."+name, &validation.Violation{Kind: validation.KindNotOneOf})
 		}
 	}
 	if err := v.Err(); err != nil {

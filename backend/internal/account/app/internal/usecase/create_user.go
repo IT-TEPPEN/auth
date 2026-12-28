@@ -9,6 +9,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal"
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 )
 
 // CreateUserUsecase: an admin creates a user, who sets the first password through the emailed link
@@ -80,7 +81,7 @@ func (u *CreateUserUsecase) Run(ctx context.Context, input CreateUserInput) (_ C
 
 // validateNewUser does not check the profile when the email is invalid (ADR-008).
 func validateNewUser(input CreateUserInput) (domain.Email, *domain.Profile, error) {
-	var v domain.Violations
+	var v validation.Violations
 	raw, err := domain.Required(input.Email)
 	v.Add("email", err)
 	var email domain.Email

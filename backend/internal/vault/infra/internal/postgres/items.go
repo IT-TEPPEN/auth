@@ -22,20 +22,15 @@ import (
 type PostgresItemRepository struct {
 	db       *database.DB
 	envelope *kms.Envelope
-	auditLog AuditLogWriter
-}
-
-// AuditLogWriter writes audit records in the transaction of ctx.
-type AuditLogWriter interface {
-	Record(ctx context.Context, event audit.Event) error
+	recorder audit.Recorder[domain.Event]
 }
 
 var _ domain.ItemRepository = (*PostgresItemRepository)(nil)
 
 // NewPostgresItemRepository seals with the secrets' own master key (SECRETS_KMS_KEY_ID), never the
 // signing keys' one.
-func NewPostgresItemRepository(db *database.DB, envelope *kms.Envelope, auditLog AuditLogWriter) *PostgresItemRepository {
-	return &PostgresItemRepository{db: db, envelope: envelope, auditLog: auditLog}
+func NewPostgresItemRepository(db *database.DB, envelope *kms.Envelope, auditLog audit.Log) *PostgresItemRepository {
+	return &PostgresItemRepository{db: db, envelope: envelope, recorder: audit.NewRecorder(auditLog, app.AuditEventOf)}
 }
 
 // NextID makes a random ID. A collision fails the insert (primary key).
@@ -167,16 +162,7 @@ func (r *PostgresItemRepository) Update(ctx context.Context, id domain.ItemID, c
 }
 
 func (r *PostgresItemRepository) record(ctx context.Context, item *domain.Item) error {
-	for _, event := range item.Events() {
-		auditEvent, err := app.AuditEventOf(event)
-		if err != nil {
-			return err
-		}
-		if err := r.auditLog.Record(ctx, auditEvent); err != nil {
-			return err
-		}
-	}
-	return nil
+	return r.recorder.Record(ctx, item.Events()...)
 }
 
 // duplicate turns a unique violation into the domain's error.

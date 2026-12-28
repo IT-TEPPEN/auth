@@ -20,6 +20,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/pgtest"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal/principaltest"
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 )
 
 var pg *pgtest.Server
@@ -304,7 +305,7 @@ func TestRegisterAPIRefusals(t *testing.T) {
 		!errors.As(err, &denial) || denial.Action != "apis:create" || denial.Target != nil || denial.Details["app_id"] != other {
 		t.Errorf("not an owner: %v", err)
 	}
-	var invalid *domain.ValidationError
+	var invalid *validation.Error
 	if _, err := f.register(apiNotOwner, "app-unknown1", app.RegisterAPIInput{}); !errors.As(err, &invalid) {
 		t.Errorf("an input error comes before the rest: %v", err)
 	}
@@ -405,7 +406,7 @@ func TestChangeAPIRefusals(t *testing.T) {
 		!errors.As(err, &denial) || denial.Action != "apis:update" || denial.Target.ID != id {
 		t.Errorf("not an owner: %v", err)
 	}
-	var invalid *domain.ValidationError
+	var invalid *validation.Error
 	if _, err := f.change(apiNotOwner, id, 1, nil, app.ChangeAPIInput{Name: &empty}); !errors.As(err, &invalid) {
 		t.Errorf("an input error comes before the permission: %v", err)
 	}

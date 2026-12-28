@@ -2,6 +2,7 @@
 package infra
 
 import (
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/site/infra/internal/ogp"
 	"github.com/IT-TEPPEN/auth/internal/site/infra/internal/postgres"
@@ -10,10 +11,9 @@ import (
 type (
 	PostgresSiteRepository = postgres.PostgresSiteRepository
 	OGPPageReader          = ogp.OGPPageReader
-	AuditLogWriter         = postgres.AuditLogWriter
 )
 
-func NewPostgresSiteRepository(db *database.DB, auditLog AuditLogWriter) *PostgresSiteRepository {
+func NewPostgresSiteRepository(db *database.DB, auditLog audit.Log) *PostgresSiteRepository {
 	return postgres.NewPostgresSiteRepository(db, auditLog)
 }
 

@@ -5,15 +5,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/IT-TEPPEN/auth/internal/group/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 )
 
 func TestValidateGroupListsEveryViolation(t *testing.T) {
 	_, err := validateGroup("", strings.Repeat("あ", 501))
-	var invalid *domain.ValidationError
+	var invalid *validation.Error
 	if !errors.As(err, &invalid) || len(invalid.Fields) != 2 ||
-		invalid.Fields[0].Field != "name" || invalid.Fields[0].Kind != domain.KindTooShort ||
-		invalid.Fields[1].Field != "description" || invalid.Fields[1].Kind != domain.KindTooLong || invalid.Fields[1].Max != 500 {
+		invalid.Fields[0].Field != "name" || invalid.Fields[0].Kind != validation.KindTooShort ||
+		invalid.Fields[1].Field != "description" || invalid.Fields[1].Kind != validation.KindTooLong || invalid.Fields[1].Max != 500 {
 		t.Errorf("err = %v", err)
 	}
 	if _, err := validateGroup(strings.Repeat("あ", 100), ""); err != nil {

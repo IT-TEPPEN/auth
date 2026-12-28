@@ -7,6 +7,7 @@ import (
 	orgapp "github.com/IT-TEPPEN/auth/internal/organization/app"
 	orghttp "github.com/IT-TEPPEN/auth/internal/organization/httpapi"
 	orginfra "github.com/IT-TEPPEN/auth/internal/organization/infra"
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 )
 
@@ -19,7 +20,7 @@ type organizationUsecases struct {
 	listOrganizationNamesInternalUsecase   *orgapp.ListOrganizationNamesInternalUsecase
 }
 
-func newOrganizationUsecases(db *database.DB, auditLog orginfra.AuditLogWriter, members orgapp.MemberReaderPort) organizationUsecases {
+func newOrganizationUsecases(db *database.DB, auditLog audit.Log, members orgapp.MemberReaderPort) organizationUsecases {
 	repository := orginfra.NewPostgresOrganizationRepository(db, auditLog)
 	nameHistory := orginfra.NewPostgresNameHistory(db)
 	return organizationUsecases{

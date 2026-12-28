@@ -12,25 +12,19 @@ import (
 // Value objects (internal/value)
 
 type (
-	ID              = value.ID
-	AppID           = value.AppID
-	AccountID       = value.AccountID
-	Name            = value.Name
-	TriState        = value.TriState
-	Filter          = value.Filter
-	ValidationError = value.ValidationError
-	Kind            = value.Kind
-	Scope           = value.Scope
-	Change          = value.Change
+	ID        = value.ID
+	AppID     = value.AppID
+	AccountID = value.AccountID
+	Name      = value.Name
+	TriState  = value.TriState
+	Filter    = value.Filter
+	Scope     = value.Scope
+	Change    = value.Change
 )
 
 const (
 	IDPrefix       = value.IDPrefix
 	IDRandomLength = value.IDRandomLength
-
-	KindRequired = value.KindRequired
-	KindTooShort = value.KindTooShort
-	KindTooLong  = value.KindTooLong
 )
 
 var (

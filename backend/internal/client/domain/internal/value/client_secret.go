@@ -5,6 +5,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 )
 
 var ErrInvalidClientSecretID = errors.New("client_secret の ID が正しくありません")
@@ -42,9 +44,9 @@ type ClientSecretName struct{ value string }
 func NewClientSecretName(s string) (ClientSecretName, error) {
 	switch n := utf8.RuneCountInString(s); {
 	case n == 0:
-		return ClientSecretName{}, &Violation{Kind: KindTooShort, Min: 1}
+		return ClientSecretName{}, &validation.Violation{Kind: validation.KindTooShort, Min: 1}
 	case n > ClientSecretNameMaxLength:
-		return ClientSecretName{}, &Violation{Kind: KindTooLong, Max: ClientSecretNameMaxLength}
+		return ClientSecretName{}, &validation.Violation{Kind: validation.KindTooLong, Max: ClientSecretNameMaxLength}
 	}
 	return ClientSecretName{value: s}, nil
 }
@@ -88,9 +90,9 @@ type ClientSecretLifetime struct{ days int64 }
 func NewClientSecretLifetime(days int64) (ClientSecretLifetime, error) {
 	switch {
 	case days < 1:
-		return ClientSecretLifetime{}, &Violation{Kind: KindTooShort, Min: 1}
+		return ClientSecretLifetime{}, &validation.Violation{Kind: validation.KindTooShort, Min: 1}
 	case days > MaxClientSecretLifetimeDays:
-		return ClientSecretLifetime{}, &Violation{Kind: KindTooLong, Max: MaxClientSecretLifetimeDays}
+		return ClientSecretLifetime{}, &validation.Violation{Kind: validation.KindTooLong, Max: MaxClientSecretLifetimeDays}
 	}
 	return ClientSecretLifetime{days: days}, nil
 }
@@ -102,7 +104,7 @@ func (l ClientSecretLifetime) ExpiresAt(issuedAt time.Time) time.Time {
 // ValidateClientSecret checks what an owner sends to issue a client_secret and returns all
 // violations at once, named after the request's fields.
 func ValidateClientSecret(name string, expiresInDays int64) (ClientSecretName, ClientSecretLifetime, error) {
-	var v Violations
+	var v validation.Violations
 	n, err := NewClientSecretName(name)
 	v.Add("name", err)
 	l, err := NewClientSecretLifetime(expiresInDays)

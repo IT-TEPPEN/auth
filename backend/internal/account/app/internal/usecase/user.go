@@ -8,6 +8,7 @@ import (
 
 	"github.com/IT-TEPPEN/auth/internal/account/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/account/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 )
 
 // User is an account with a profile, plus the name of its organization (from the organization context).
@@ -24,9 +25,9 @@ type ProfileInput struct {
 	PhsNumber   *string // optional
 }
 
-// validateProfile reports all invalid fields in one ValidationError, named after the request's fields.
+// validateProfile reports all invalid fields in one validation.Error, named after the request's fields.
 func validateProfile(in ProfileInput) (*domain.Profile, error) {
-	var v domain.Violations
+	var v validation.Violations
 	required := func(field string, s *string) (string, bool) {
 		raw, err := domain.Required(s)
 		v.Add(field, err)

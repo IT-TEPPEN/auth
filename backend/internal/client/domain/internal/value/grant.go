@@ -3,6 +3,8 @@ package value
 import (
 	"errors"
 	"strings"
+
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 )
 
 var ErrInvalidGrantID = errors.New("許可の ID が正しくありません")
@@ -48,7 +50,7 @@ func NewGrantMode(s string) (GrantMode, error) {
 	case SystemUser.value:
 		return SystemUser, nil
 	}
-	return GrantMode{}, &Violation{Kind: KindInvalidFormat}
+	return GrantMode{}, &validation.Violation{Kind: validation.KindInvalidFormat}
 }
 
 // Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
@@ -76,7 +78,7 @@ func NewGrantPolicy(s string) (GrantPolicy, error) {
 	case OnRequestByApprovedApp.value:
 		return OnRequestByApprovedApp, nil
 	}
-	return GrantPolicy{}, &Violation{Kind: KindInvalidFormat}
+	return GrantPolicy{}, &validation.Violation{Kind: validation.KindInvalidFormat}
 }
 
 // Restore... skips validation; only this context's domain and infra may call it (checked by archtest).

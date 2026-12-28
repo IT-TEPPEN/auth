@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 )
 
 func TestNewAPIID(t *testing.T) {
@@ -42,8 +44,8 @@ func TestNewIdentifier(t *testing.T) {
 		{"https://a.example/" + strings.Repeat("a", IdentifierMaxLength-len("https://a.example/")), HTTPSOnly, true},
 	} {
 		_, err := NewIdentifier(tc.s, tc.schemes)
-		var violation *Violation
-		if (err == nil) != tc.ok || (err != nil && (!errors.As(err, &violation) || violation.Kind != KindInvalidFormat)) {
+		var violation *validation.Violation
+		if (err == nil) != tc.ok || (err != nil && (!errors.As(err, &violation) || violation.Kind != validation.KindInvalidFormat)) {
 			t.Errorf("NewIdentifier(%q, %v) = %v", tc.s, tc.schemes, err)
 		}
 	}
@@ -51,8 +53,8 @@ func TestNewIdentifier(t *testing.T) {
 
 func TestNewIdentifierIsShort(t *testing.T) {
 	_, err := NewIdentifier("https://a.example/"+strings.Repeat("a", IdentifierMaxLength), HTTPSOnly)
-	var violation *Violation
-	if !errors.As(err, &violation) || violation.Kind != KindTooLong || violation.Max != IdentifierMaxLength {
+	var violation *validation.Violation
+	if !errors.As(err, &violation) || violation.Kind != validation.KindTooLong || violation.Max != IdentifierMaxLength {
 		t.Errorf("err = %v", err)
 	}
 }
@@ -124,14 +126,14 @@ func TestNewIssuerURLRefusals(t *testing.T) {
 	for _, tc := range []struct {
 		issuer  string
 		schemes Schemes
-		kind    Kind
+		kind    validation.Kind
 	}{
-		{"http://localhost:8000", HTTPSOnly, KindInvalidFormat},
-		{"https://auth.example/", HTTPSOnly, KindInvalidFormat},
-		{"https://auth.example?a=1", HTTPSOnly, KindInvalidFormat},
-		{fits + "x", HTTPSOnly, KindTooLong},
+		{"http://localhost:8000", HTTPSOnly, validation.KindInvalidFormat},
+		{"https://auth.example/", HTTPSOnly, validation.KindInvalidFormat},
+		{"https://auth.example?a=1", HTTPSOnly, validation.KindInvalidFormat},
+		{fits + "x", HTTPSOnly, validation.KindTooLong},
 	} {
-		var violation *Violation
+		var violation *validation.Violation
 		if _, err := NewIssuerURL(tc.issuer, tc.schemes); !errors.As(err, &violation) || violation.Kind != tc.kind {
 			t.Errorf("NewIssuerURL(%q) = %v, want %v", tc.issuer, err, tc.kind)
 		}

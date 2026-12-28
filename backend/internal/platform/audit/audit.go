@@ -1,6 +1,6 @@
-// Package audit defines the audit log's event (ADR-012). Contexts fill an Event in their use cases
-// and record it through their own port; the audit context writes it. It does no I/O, so app may
-// import it (ADR-007).
+// Package audit defines the audit log's event (ADR-012). A use case records what it does through its
+// context's own port, a repository records the changes it stores with a Recorder; the audit context
+// writes them. This package does no I/O, so app may import it (ADR-007).
 package audit
 
 import (

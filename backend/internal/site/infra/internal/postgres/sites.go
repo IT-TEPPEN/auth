@@ -16,17 +16,13 @@ import (
 
 type PostgresSiteRepository struct {
 	db       *database.DB
-	auditLog AuditLogWriter
-}
-
-type AuditLogWriter interface {
-	Record(ctx context.Context, event audit.Event) error
+	recorder audit.Recorder[domain.Event]
 }
 
 var _ domain.SiteRepository = (*PostgresSiteRepository)(nil)
 
-func NewPostgresSiteRepository(db *database.DB, auditLog AuditLogWriter) *PostgresSiteRepository {
-	return &PostgresSiteRepository{db: db, auditLog: auditLog}
+func NewPostgresSiteRepository(db *database.DB, auditLog audit.Log) *PostgresSiteRepository {
+	return &PostgresSiteRepository{db: db, recorder: audit.NewRecorder(auditLog, app.AuditEventOf)}
 }
 
 func (r *PostgresSiteRepository) NextID(ctx context.Context) (_ domain.ID, err error) {
@@ -77,16 +73,7 @@ func (r *PostgresSiteRepository) Delete(ctx context.Context, id domain.ID, chang
 }
 
 func (r *PostgresSiteRepository) recordEvents(ctx context.Context, site *domain.Site) error {
-	for _, event := range site.Events() {
-		auditEvent, err := app.AuditEventOf(event)
-		if err != nil {
-			return err
-		}
-		if err := r.auditLog.Record(ctx, auditEvent); err != nil {
-			return err
-		}
-	}
-	return nil
+	return r.recorder.Record(ctx, site.Events()...)
 }
 
 func (r *PostgresSiteRepository) first(sites []*domain.Site, err error) (*domain.Site, error) {

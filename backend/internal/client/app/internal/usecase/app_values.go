@@ -1,10 +1,13 @@
 package usecase
 
-import "github.com/IT-TEPPEN/auth/internal/client/domain"
+import (
+	"github.com/IT-TEPPEN/auth/internal/client/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
+)
 
 // validateApp checks every field and returns all violations at once, named after the request's fields.
 func validateApp(name, description, url string, schemes domain.Schemes) (domain.AppValues, error) {
-	var v domain.Violations
+	var v validation.Violations
 	var out domain.AppValues
 	var err error
 	out.Name, err = domain.NewAppName(name)
@@ -21,7 +24,7 @@ func validateApp(name, description, url string, schemes domain.Schemes) (domain.
 
 // validateAppChange checks only the fields that are not nil, as validateApp does.
 func validateAppChange(name, description, url *string, schemes domain.Schemes) (domain.AppChange, error) {
-	var v domain.Violations
+	var v validation.Violations
 	var out domain.AppChange
 	if name != nil {
 		n, err := domain.NewAppName(*name)

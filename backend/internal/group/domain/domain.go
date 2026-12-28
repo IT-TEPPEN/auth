@@ -20,20 +20,11 @@ type (
 	Description  = value.Description
 	GroupValues  = value.GroupValues
 	GroupChange  = value.GroupChange
-
-	Kind            = value.Kind
-	Violation       = value.Violation
-	FieldViolation  = value.FieldViolation
-	ValidationError = value.ValidationError
-	Violations      = value.Violations
 )
 
 const (
 	GroupIDPrefix       = value.GroupIDPrefix
 	GroupIDRandomLength = value.GroupIDRandomLength
-
-	KindTooShort = value.KindTooShort
-	KindTooLong  = value.KindTooLong
 )
 
 var (

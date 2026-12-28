@@ -8,6 +8,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/client/infra/internal/appkey"
 	"github.com/IT-TEPPEN/auth/internal/client/infra/internal/assertion"
 	"github.com/IT-TEPPEN/auth/internal/client/infra/internal/postgres"
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 )
 
@@ -17,22 +18,21 @@ type (
 	PostgresGrantRepository       = postgres.PostgresGrantRepository
 	PostgresSSOSettingsRepository = postgres.PostgresSSOSettingsRepository
 	PostgresConsentRepository     = postgres.PostgresConsentRepository
-	AuditLogWriter                = postgres.AuditLogWriter
 )
 
-func NewPostgresAPIRepository(db *database.DB, auditLog AuditLogWriter) *PostgresAPIRepository {
+func NewPostgresAPIRepository(db *database.DB, auditLog audit.Log) *PostgresAPIRepository {
 	return postgres.NewPostgresAPIRepository(db, auditLog)
 }
 
-func NewPostgresAppRepository(db *database.DB, auditLog AuditLogWriter) *PostgresAppRepository {
+func NewPostgresAppRepository(db *database.DB, auditLog audit.Log) *PostgresAppRepository {
 	return postgres.NewPostgresAppRepository(db, auditLog)
 }
 
-func NewPostgresGrantRepository(db *database.DB, auditLog AuditLogWriter) *PostgresGrantRepository {
+func NewPostgresGrantRepository(db *database.DB, auditLog audit.Log) *PostgresGrantRepository {
 	return postgres.NewPostgresGrantRepository(db, auditLog)
 }
 
-func NewPostgresSSOSettingsRepository(db *database.DB, auditLog AuditLogWriter) *PostgresSSOSettingsRepository {
+func NewPostgresSSOSettingsRepository(db *database.DB, auditLog audit.Log) *PostgresSSOSettingsRepository {
 	return postgres.NewPostgresSSOSettingsRepository(db, auditLog)
 }
 
@@ -48,6 +48,6 @@ func NewJWTClientAssertions(issuer domain.IssuerURL, now func() time.Time) *JWTC
 	return assertion.NewJWTClientAssertions(issuer, now)
 }
 
-func NewPostgresConsentRepository(db *database.DB, auditLog AuditLogWriter) *PostgresConsentRepository {
+func NewPostgresConsentRepository(db *database.DB, auditLog audit.Log) *PostgresConsentRepository {
 	return postgres.NewPostgresConsentRepository(db, auditLog)
 }

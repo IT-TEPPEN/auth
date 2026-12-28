@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"slices"
 	"unicode/utf8"
+
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 )
 
 const FieldNameMaxLength = 64
@@ -16,10 +18,10 @@ var fieldName = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 
 func checkFieldName(s string) error {
 	if len(s) > FieldNameMaxLength {
-		return &Violation{Kind: KindTooLong, Max: FieldNameMaxLength}
+		return &validation.Violation{Kind: validation.KindTooLong, Max: FieldNameMaxLength}
 	}
 	if !fieldName.MatchString(s) {
-		return &Violation{Kind: KindInvalidFormat}
+		return &validation.Violation{Kind: validation.KindInvalidFormat}
 	}
 	return nil
 }
@@ -36,18 +38,18 @@ type Attributes struct{ encoded string }
 // NewAttributes checks the names and values; violations are named after the field
 // (attributes.host).
 func NewAttributes(fields map[string]string) (Attributes, error) {
-	var v Violations
+	var v validation.Violations
 	if len(fields) > MaxAttributes {
-		v.Add("attributes", &Violation{Kind: KindTooLong, Max: MaxAttributes})
+		v.Add("attributes", &validation.Violation{Kind: validation.KindTooLong, Max: MaxAttributes})
 	}
 	for _, name := range slices.Sorted(maps.Keys(fields)) {
 		field := fields[name]
 		v.Add("attributes."+name, checkFieldName(name))
 		switch {
 		case !utf8.ValidString(field):
-			v.Add("attributes."+name, &Violation{Kind: KindInvalidFormat})
+			v.Add("attributes."+name, &validation.Violation{Kind: validation.KindInvalidFormat})
 		case utf8.RuneCountInString(field) > AttributeValueMaxLength:
-			v.Add("attributes."+name, &Violation{Kind: KindTooLong, Max: AttributeValueMaxLength})
+			v.Add("attributes."+name, &validation.Violation{Kind: validation.KindTooLong, Max: AttributeValueMaxLength})
 		}
 	}
 	if err := v.Err(); err != nil {
@@ -82,12 +84,12 @@ type SecretFields struct{ encoded string }
 // NewSecretFields needs at least one field, and no empty value; violations name the field
 // (secrets.password) but never carry the value.
 func NewSecretFields(fields map[string]string) (SecretFields, error) {
-	var v Violations
+	var v validation.Violations
 	switch {
 	case len(fields) == 0:
-		v.Add("secrets", &Violation{Kind: KindTooShort, Min: 1})
+		v.Add("secrets", &validation.Violation{Kind: validation.KindTooShort, Min: 1})
 	case len(fields) > MaxSecretFields:
-		v.Add("secrets", &Violation{Kind: KindTooLong, Max: MaxSecretFields})
+		v.Add("secrets", &validation.Violation{Kind: validation.KindTooLong, Max: MaxSecretFields})
 	}
 	size := 0
 	for _, name := range slices.Sorted(maps.Keys(fields)) {
@@ -95,15 +97,15 @@ func NewSecretFields(fields map[string]string) (SecretFields, error) {
 		v.Add("secrets."+name, checkFieldName(name))
 		switch {
 		case field == "":
-			v.Add("secrets."+name, &Violation{Kind: KindTooShort, Min: 1})
+			v.Add("secrets."+name, &validation.Violation{Kind: validation.KindTooShort, Min: 1})
 		// JSON would replace invalid bytes silently and change the secret: binary values come in base64.
 		case !utf8.ValidString(field):
-			v.Add("secrets."+name, &Violation{Kind: KindInvalidFormat})
+			v.Add("secrets."+name, &validation.Violation{Kind: validation.KindInvalidFormat})
 		}
 		size += len(field)
 	}
 	if size > SecretsMaxBytes {
-		v.Add("secrets", &Violation{Kind: KindTooLong, Max: SecretsMaxBytes})
+		v.Add("secrets", &validation.Violation{Kind: validation.KindTooLong, Max: SecretsMaxBytes})
 	}
 	if err := v.Err(); err != nil {
 		return SecretFields{}, err

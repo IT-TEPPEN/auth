@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/kms"
 	"github.com/IT-TEPPEN/auth/internal/session/domain"
@@ -45,7 +46,6 @@ func DeleteExpiredKeys(ctx context.Context, pool *pgxpool.Pool) error {
 
 type (
 	PostgresRefreshSessionRepository = postgres.PostgresRefreshSessionRepository
-	AuditLogWriter                   = postgres.AuditLogWriter
 	PostgresSignInRepository         = postgres.PostgresSignInRepository
 
 	PostgresAuthorizationRequestRepository = postgres.PostgresAuthorizationRequestRepository
@@ -64,7 +64,7 @@ func NewPostgresSignInRepository(db *database.DB) *PostgresSignInRepository {
 	return postgres.NewPostgresSignInRepository(db)
 }
 
-func NewPostgresRefreshSessionRepository(db *database.DB, auditLog AuditLogWriter) *PostgresRefreshSessionRepository {
+func NewPostgresRefreshSessionRepository(db *database.DB, auditLog audit.Log) *PostgresRefreshSessionRepository {
 	return postgres.NewPostgresRefreshSessionRepository(db, auditLog)
 }
 
@@ -79,7 +79,7 @@ type (
 
 // envelope seals the private halves of new keys and opens them to sign. Without it, keys can be
 // revoked and rotated but not made.
-func NewPostgresSigningKeyRepository(db *database.DB, envelope *kms.Envelope, auditLog AuditLogWriter) *PostgresSigningKeyRepository {
+func NewPostgresSigningKeyRepository(db *database.DB, envelope *kms.Envelope, auditLog audit.Log) *PostgresSigningKeyRepository {
 	return standardtoken.NewPostgresSigningKeyRepository(db, envelope, auditLog)
 }
 

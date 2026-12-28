@@ -15,6 +15,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal/principaltest"
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 )
 
 // appKeys has the key named "published" under every URL but one ending in /down, and reads a pasted
@@ -224,7 +225,7 @@ func TestPastedKeys(t *testing.T) {
 	owner := principaltest.User(21, false)
 	id := f.createAt(t, owner, "集計", "")
 	for _, pasted := range []string{"", "bad"} {
-		var invalid *domain.ValidationError
+		var invalid *validation.Error
 		if _, err := f.requestApproval(owner, id, pasted); !errors.As(err, &invalid) {
 			t.Errorf("pasted %q: %v", pasted, err)
 		}

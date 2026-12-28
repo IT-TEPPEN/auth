@@ -11,6 +11,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/organization/app"
 	"github.com/IT-TEPPEN/auth/internal/organization/domain"
 	"github.com/IT-TEPPEN/auth/internal/platform/httpx"
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 )
 
 var errorCodes = []httpx.ErrorCode{
@@ -23,14 +24,17 @@ var errorCodes = []httpx.ErrorCode{
 }
 
 func Write(c *gin.Context, err error) {
-	var ve *domain.ValidationError
+	var ve *validation.Error
 	if errors.As(err, &ve) {
-		switch ve.Kind {
-		case domain.KindTooLong:
-			httpx.WriteFieldErrors(c, []httpx.FieldError{httpx.StringTooLong(ve.Field, ve.Limit)})
-		default:
-			httpx.WriteFieldErrors(c, []httpx.FieldError{httpx.StringTooShort(ve.Field, ve.Limit)})
+		errs := make([]httpx.FieldError, 0, len(ve.Fields))
+		for _, f := range ve.Fields {
+			if f.Kind == validation.KindTooLong {
+				errs = append(errs, httpx.StringTooLong(f.Field, f.Max))
+			} else {
+				errs = append(errs, httpx.StringTooShort(f.Field, f.Min))
+			}
 		}
+		httpx.WriteFieldErrors(c, errs)
 		return
 	}
 	httpx.WriteError(c, err, errorCodes)

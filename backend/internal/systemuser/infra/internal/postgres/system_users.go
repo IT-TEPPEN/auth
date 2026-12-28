@@ -19,17 +19,13 @@ import (
 
 type PostgresSystemUserRepository struct {
 	db       *database.DB
-	auditLog AuditLogWriter
-}
-
-type AuditLogWriter interface {
-	Record(ctx context.Context, event audit.Event) error
+	recorder audit.Recorder[domain.Event]
 }
 
 var _ domain.SystemUserRepository = (*PostgresSystemUserRepository)(nil)
 
-func NewPostgresSystemUserRepository(db *database.DB, auditLog AuditLogWriter) *PostgresSystemUserRepository {
-	return &PostgresSystemUserRepository{db: db, auditLog: auditLog}
+func NewPostgresSystemUserRepository(db *database.DB, auditLog audit.Log) *PostgresSystemUserRepository {
+	return &PostgresSystemUserRepository{db: db, recorder: audit.NewRecorder(auditLog, app.AuditEventOf)}
 }
 
 // NextID makes a random ID. A collision fails the insert (primary key).
@@ -94,16 +90,7 @@ func (r *PostgresSystemUserRepository) write(ctx context.Context, systemUser *do
 	if err := r.writeRows(ctx, systemUser); err != nil {
 		return err
 	}
-	for _, event := range systemUser.Events() {
-		auditEvent, err := app.AuditEventOf(event)
-		if err != nil {
-			return err
-		}
-		if err := r.auditLog.Record(ctx, auditEvent); err != nil {
-			return err
-		}
-	}
-	return nil
+	return r.recorder.Record(ctx, systemUser.Events()...)
 }
 
 func (r *PostgresSystemUserRepository) writeRows(ctx context.Context, systemUser *domain.SystemUser) error {

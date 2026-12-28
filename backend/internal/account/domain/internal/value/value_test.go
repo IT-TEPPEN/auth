@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 )
 
 // Expected values were checked against pydantic's EmailStr.
@@ -24,8 +26,8 @@ func TestNewEmail(t *testing.T) {
 	for in, want := range cases {
 		got, err := NewEmail(in)
 		if want == "" {
-			var v *Violation
-			if !errors.As(err, &v) || v.Kind != KindInvalid {
+			var v *validation.Violation
+			if !errors.As(err, &v) || v.Kind != validation.KindInvalidFormat {
 				t.Errorf("%q: 正しいとみなしました（%q, %v）", in, got, err)
 			}
 			continue
@@ -37,33 +39,33 @@ func TestNewEmail(t *testing.T) {
 }
 
 func TestLengthRules(t *testing.T) {
-	check := func(name string, err error, want *Violation) {
+	check := func(name string, err error, want *validation.Violation) {
 		t.Helper()
-		var got *Violation
+		var got *validation.Violation
 		errors.As(err, &got)
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: got %+v, want %+v", name, got, want)
 		}
 	}
 	_, err := NewPassword("1234567")
-	check("7 文字のパスワード", err, &Violation{Kind: KindTooShort, Min: 8})
+	check("7 文字のパスワード", err, &validation.Violation{Kind: validation.KindTooShort, Min: 8})
 	_, err = NewPassword(strings.Repeat("a", 51))
-	check("51 文字のパスワード", err, &Violation{Kind: KindTooLong, Max: 50})
+	check("51 文字のパスワード", err, &validation.Violation{Kind: validation.KindTooLong, Max: 50})
 	_, err = NewPassword("パスワード１２３") // counts characters, not bytes
 	check("全角 8 文字のパスワード", err, nil)
 	_, err = NewEmployeeNum("123456789012")
-	check("12 桁の社員番号", err, &Violation{Kind: KindTooLong, Max: 11})
+	check("12 桁の社員番号", err, &validation.Violation{Kind: validation.KindTooLong, Max: 11})
 	_, err = NewPersonName("")
-	check("空の氏名", err, &Violation{Kind: KindTooShort, Min: 1})
+	check("空の氏名", err, &validation.Violation{Kind: validation.KindTooShort, Min: 1})
 	_, err = NewPersonName(" \u3000 ")
-	check("空白だけの氏名（全角の空白を含む）", err, &Violation{Kind: KindTooShort, Min: 1})
+	check("空白だけの氏名（全角の空白を含む）", err, &validation.Violation{Kind: validation.KindTooShort, Min: 1})
 	n, err := NewPersonName("\u3000山田 ")
 	check("前後に空白のある氏名", err, nil)
 	if n.String() != "山田" {
 		t.Errorf("前後の空白が残っています: %q", n.String())
 	}
 	_, err = NewPhsNumber("123")
-	check("3 桁の PHS 番号", err, &Violation{Kind: KindTooShort, Min: 4})
+	check("3 桁の PHS 番号", err, &validation.Violation{Kind: validation.KindTooShort, Min: 4})
 }
 
 func TestID(t *testing.T) {
@@ -84,8 +86,8 @@ func TestRequired(t *testing.T) {
 	if v, err := Required(&s); err != nil || v != "x" {
 		t.Errorf("v=%q err=%v", v, err)
 	}
-	var vi *Violation
-	if _, err := Required(nil); !errors.As(err, &vi) || vi.Kind != KindMissing {
+	var vi *validation.Violation
+	if _, err := Required(nil); !errors.As(err, &vi) || vi.Kind != validation.KindMissing {
 		t.Errorf("nil: err = %v", err)
 	}
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/client/app"
 	"github.com/IT-TEPPEN/auth/internal/client/domain"
 	"github.com/IT-TEPPEN/auth/internal/platform/httpx"
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 )
 
 var errorCodes = []httpx.ErrorCode{
@@ -99,7 +100,7 @@ func WriteOAuthRequestError(c *gin.Context, description string) {
 
 // Write responds 400 for input errors and 500 for unmapped errors.
 func Write(c *gin.Context, err error) {
-	var invalid *domain.ValidationError
+	var invalid *validation.Error
 	if errors.As(err, &invalid) {
 		httpx.WriteInputErrors(c, inputErrors(invalid))
 		return
@@ -107,12 +108,12 @@ func Write(c *gin.Context, err error) {
 	httpx.WriteError(c, err, errorCodes)
 }
 
-func inputErrors(invalid *domain.ValidationError) []httpx.InputError {
+func inputErrors(invalid *validation.Error) []httpx.InputError {
 	errs := make([]httpx.InputError, 0, len(invalid.Fields))
 	for _, field := range invalid.Fields {
 		e := httpx.InputError{In: "body", Field: field.Field}
 		switch field.Kind {
-		case domain.KindTooShort:
+		case validation.KindTooShort:
 			e.Code, e.Message = httpx.InputTooShort, "入力してください。"
 			if lists[field.Field] {
 				e.Message = "1 つ以上入れてください。"
@@ -120,7 +121,7 @@ func inputErrors(invalid *domain.ValidationError) []httpx.InputError {
 			if field.Field == "expires_in_days" {
 				e.Message = strconv.Itoa(field.Min) + " 日以上にしてください。"
 			}
-		case domain.KindTooLong:
+		case validation.KindTooLong:
 			e.Code, e.Message = httpx.InputTooLong, strconv.Itoa(field.Max)+" 文字までにしてください。"
 			if lists[field.Field] {
 				e.Message = strconv.Itoa(field.Max) + " 個までにしてください。"
@@ -128,7 +129,7 @@ func inputErrors(invalid *domain.ValidationError) []httpx.InputError {
 			if field.Field == "expires_in_days" {
 				e.Message = strconv.Itoa(field.Max) + " 日までにしてください。"
 			}
-		case domain.KindDuplicate:
+		case validation.KindDuplicate:
 			e.Code, e.Message = httpx.InputDuplicate, "同じ名前のスコープがあります。"
 			if isRedirectURI(field.Field) {
 				e.Message = "同じ URL があります。"

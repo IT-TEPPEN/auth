@@ -2,6 +2,7 @@
 package infra
 
 import (
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/kms"
 	"github.com/IT-TEPPEN/auth/internal/vault/infra/internal/alert"
@@ -12,7 +13,6 @@ import (
 
 type (
 	PostgresItemRepository = postgres.PostgresItemRepository
-	AuditLogWriter         = postgres.AuditLogWriter
 	CryptoSSHKeyChecker    = sshkey.CryptoSSHKeyChecker
 	FixedExpiryNotice      = setting.FixedExpiryNotice
 	LogExpiryAlert         = alert.LogExpiryAlert
@@ -31,6 +31,6 @@ func NewFixedExpiryNotice() *FixedExpiryNotice { return setting.NewFixedExpiryNo
 
 func NewCryptoSSHKeyChecker() *CryptoSSHKeyChecker { return sshkey.NewCryptoSSHKeyChecker() }
 
-func NewPostgresItemRepository(db *database.DB, envelope *kms.Envelope, auditLog AuditLogWriter) *PostgresItemRepository {
+func NewPostgresItemRepository(db *database.DB, envelope *kms.Envelope, auditLog audit.Log) *PostgresItemRepository {
 	return postgres.NewPostgresItemRepository(db, envelope, auditLog)
 }

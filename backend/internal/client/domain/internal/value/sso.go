@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 )
 
 // ClientType is how an app proves itself when it trades a code for tokens (ADR-010 §1.1).
@@ -24,7 +26,7 @@ func NewClientType(s string) (ClientType, error) {
 	case Public.value:
 		return Public, nil
 	}
-	return ClientType{}, &Violation{Kind: KindInvalidFormat}
+	return ClientType{}, &validation.Violation{Kind: validation.KindInvalidFormat}
 }
 
 // Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
@@ -55,12 +57,12 @@ type RedirectURI struct{ value string }
 
 func NewRedirectURI(s string) (RedirectURI, error) {
 	if utf8.RuneCountInString(s) > RedirectURIMaxLength {
-		return RedirectURI{}, &Violation{Kind: KindTooLong, Max: RedirectURIMaxLength}
+		return RedirectURI{}, &validation.Violation{Kind: validation.KindTooLong, Max: RedirectURIMaxLength}
 	}
 	u, err := url.Parse(s)
 	if err != nil || !strings.HasPrefix(s, "https://") && !strings.HasPrefix(s, "http://") ||
 		u.Host == "" || u.User != nil || strings.Contains(s, "#") {
-		return RedirectURI{}, &Violation{Kind: KindInvalidFormat}
+		return RedirectURI{}, &validation.Violation{Kind: validation.KindInvalidFormat}
 	}
 	return RedirectURI{value: s}, nil
 }
@@ -103,12 +105,12 @@ func NewPostLogoutRedirectURIs(in []string) ([]RedirectURI, error) {
 }
 
 func newRedirectURIs(field string, in []string, min int) ([]RedirectURI, error) {
-	var v Violations
+	var v validation.Violations
 	switch {
 	case len(in) < min:
-		v.Add(field, &Violation{Kind: KindTooShort, Min: min})
+		v.Add(field, &validation.Violation{Kind: validation.KindTooShort, Min: min})
 	case len(in) > MaxRedirectURIs:
-		v.Add(field, &Violation{Kind: KindTooLong, Max: MaxRedirectURIs})
+		v.Add(field, &validation.Violation{Kind: validation.KindTooLong, Max: MaxRedirectURIs})
 	}
 	uris := make([]RedirectURI, 0, len(in))
 	seen := map[string]bool{}
@@ -117,7 +119,7 @@ func newRedirectURIs(field string, in []string, min int) ([]RedirectURI, error) 
 		u, err := NewRedirectURI(s)
 		v.Add(name, err)
 		if err == nil && seen[s] {
-			v.Add(name, &Violation{Kind: KindDuplicate})
+			v.Add(name, &validation.Violation{Kind: validation.KindDuplicate})
 		}
 		seen[s] = true
 		uris = append(uris, u)

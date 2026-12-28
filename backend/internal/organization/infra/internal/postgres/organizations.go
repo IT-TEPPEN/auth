@@ -16,17 +16,13 @@ import (
 
 type PostgresOrganizationRepository struct {
 	db       *database.DB
-	auditLog AuditLogWriter
-}
-
-type AuditLogWriter interface {
-	Record(ctx context.Context, event audit.Event) error
+	recorder audit.Recorder[domain.Event]
 }
 
 var _ domain.OrganizationRepository = (*PostgresOrganizationRepository)(nil)
 
-func NewPostgresOrganizationRepository(db *database.DB, auditLog AuditLogWriter) *PostgresOrganizationRepository {
-	return &PostgresOrganizationRepository{db: db, auditLog: auditLog}
+func NewPostgresOrganizationRepository(db *database.DB, auditLog audit.Log) *PostgresOrganizationRepository {
+	return &PostgresOrganizationRepository{db: db, recorder: audit.NewRecorder(auditLog, app.AuditEventOf)}
 }
 
 // hierarchyLock serializes changes to the hierarchy.
@@ -73,11 +69,7 @@ func (r *PostgresOrganizationRepository) Update(ctx context.Context, change func
 			if err := r.write(ctx, event); err != nil {
 				return err
 			}
-			auditEvent, err := app.AuditEventOf(event)
-			if err != nil {
-				return err
-			}
-			if err := r.auditLog.Record(ctx, auditEvent); err != nil {
+			if err := r.recorder.Record(ctx, event); err != nil {
 				return err
 			}
 		}

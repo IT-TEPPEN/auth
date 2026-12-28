@@ -6,7 +6,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/IT-TEPPEN/auth/internal/client/app"
 	"github.com/IT-TEPPEN/auth/internal/client/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 	"github.com/IT-TEPPEN/auth/internal/platform/secret"
@@ -15,13 +17,13 @@ import (
 // PostgresGrantRepository stores grants in grants.
 type PostgresGrantRepository struct {
 	db       *database.DB
-	auditLog AuditLogWriter
+	recorder audit.Recorder[domain.Event]
 }
 
 var _ domain.GrantRepository = (*PostgresGrantRepository)(nil)
 
-func NewPostgresGrantRepository(db *database.DB, auditLog AuditLogWriter) *PostgresGrantRepository {
-	return &PostgresGrantRepository{db: db, auditLog: auditLog}
+func NewPostgresGrantRepository(db *database.DB, auditLog audit.Log) *PostgresGrantRepository {
+	return &PostgresGrantRepository{db: db, recorder: audit.NewRecorder(auditLog, app.AuditEventOf)}
 }
 
 // NextID makes a random ID. A collision fails the insert (primary key).
@@ -132,7 +134,7 @@ func decidedAt(grant *domain.Grant) *time.Time {
 }
 
 func (r *PostgresGrantRepository) writeEvents(ctx context.Context, grant *domain.Grant) error {
-	return record(ctx, r.auditLog, grant.Events())
+	return r.recorder.Record(ctx, grant.Events()...)
 }
 
 func (r *PostgresGrantRepository) query(ctx context.Context, sql string, args ...any) ([]*domain.Grant, error) {

@@ -18,17 +18,13 @@ import (
 
 type PostgresAPIRepository struct {
 	db       *database.DB
-	auditLog AuditLogWriter
-}
-
-type AuditLogWriter interface {
-	Record(ctx context.Context, event audit.Event) error
+	recorder audit.Recorder[domain.Event]
 }
 
 var _ domain.APIRepository = (*PostgresAPIRepository)(nil)
 
-func NewPostgresAPIRepository(db *database.DB, auditLog AuditLogWriter) *PostgresAPIRepository {
-	return &PostgresAPIRepository{db: db, auditLog: auditLog}
+func NewPostgresAPIRepository(db *database.DB, auditLog audit.Log) *PostgresAPIRepository {
+	return &PostgresAPIRepository{db: db, recorder: audit.NewRecorder(auditLog, app.AuditEventOf)}
 }
 
 // NextID makes a random ID. A collision fails the insert (primary key).
@@ -131,7 +127,7 @@ func (r *PostgresAPIRepository) write(ctx context.Context, api *domain.API) erro
 	if err != nil {
 		return err
 	}
-	return record(ctx, r.auditLog, api.Events())
+	return r.recorder.Record(ctx, api.Events()...)
 }
 
 type scopeRow struct {
@@ -172,18 +168,4 @@ func first(apis []*domain.API, err error) (*domain.API, error) {
 		return nil, err
 	}
 	return apis[0], nil
-}
-
-// record writes the audit records of the events, in the transaction of the change.
-func record(ctx context.Context, auditLog AuditLogWriter, events []domain.Event) error {
-	for _, event := range events {
-		auditEvent, err := app.AuditEventOf(event)
-		if err != nil {
-			return err
-		}
-		if err := auditLog.Record(ctx, auditEvent); err != nil {
-			return err
-		}
-	}
-	return nil
 }

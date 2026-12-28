@@ -25,6 +25,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/pgtest"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal/principaltest"
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 )
 
 var pg *pgtest.Server
@@ -720,7 +721,7 @@ func TestResetPasswordKeepsTokenWhenPasswordIsInvalid(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var ve *domain.ValidationError
+	var ve *validation.Error
 	if err := f.svc.ResetPassword(ctx, next, "short"); !errors.As(err, &ve) || ve.Fields[0].Field != "password" {
 		t.Fatalf("短いパスワード: err = %v", err)
 	}

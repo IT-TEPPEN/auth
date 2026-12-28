@@ -19,6 +19,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/pgtest"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal/principaltest"
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 	"github.com/IT-TEPPEN/auth/internal/systemuser/app"
 	"github.com/IT-TEPPEN/auth/internal/systemuser/domain"
 	"github.com/IT-TEPPEN/auth/internal/systemuser/infra"
@@ -269,7 +270,7 @@ func TestOnlyAnOwnerOfAnApprovedAppCreates(t *testing.T) {
 		"name":   {Actor: owner, AppID: "app-a"},
 	} {
 		_, err := usecases.CreateSystemUserUsecase.Run(ctx, input)
-		if v := new(domain.ValidationError); !errors.As(err, &v) || v.Field != field {
+		if v := new(validation.Error); !errors.As(err, &v) || len(v.Fields) != 1 || v.Fields[0].Field != field {
 			t.Errorf("no %s: %v", field, err)
 		}
 	}

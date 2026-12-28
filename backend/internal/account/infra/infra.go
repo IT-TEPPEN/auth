@@ -6,6 +6,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/account/infra/internal/mail"
 	"github.com/IT-TEPPEN/auth/internal/account/infra/internal/password"
 	"github.com/IT-TEPPEN/auth/internal/account/infra/internal/postgres"
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	platformmail "github.com/IT-TEPPEN/auth/internal/platform/mail"
 )
@@ -15,10 +16,9 @@ import (
 type (
 	PostgresAccountRepository       = postgres.PostgresAccountRepository
 	PostgresSignInAttemptRepository = postgres.PostgresSignInAttemptRepository
-	AuditLogWriter                  = postgres.AuditLogWriter
 )
 
-func NewPostgresAccountRepository(db *database.DB, auditLog AuditLogWriter) *PostgresAccountRepository {
+func NewPostgresAccountRepository(db *database.DB, auditLog audit.Log) *PostgresAccountRepository {
 	return postgres.NewPostgresAccountRepository(db, auditLog)
 }
 

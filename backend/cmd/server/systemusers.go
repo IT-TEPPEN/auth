@@ -6,6 +6,7 @@ import (
 
 	accountapp "github.com/IT-TEPPEN/auth/internal/account/app"
 	clientapp "github.com/IT-TEPPEN/auth/internal/client/app"
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	systemuserapp "github.com/IT-TEPPEN/auth/internal/systemuser/app"
 	systemuserhttp "github.com/IT-TEPPEN/auth/internal/systemuser/httpapi"
@@ -23,7 +24,7 @@ type systemUserUsecases struct {
 	removeManagerFromAllSystemUsersInternalUsecase *systemuserapp.RemoveManagerFromAllSystemUsersInternalUsecase
 }
 
-func newSystemUserUsecases(db *database.DB, auditLog systemuserinfra.AuditLogWriter,
+func newSystemUserUsecases(db *database.DB, auditLog audit.Log,
 	accountStatus systemuserapp.AccountStatusPort, apps systemuserapp.AppPort, apis systemuserapp.APIPort) systemUserUsecases {
 	repository := systemuserinfra.NewPostgresSystemUserRepository(db, auditLog)
 	return systemUserUsecases{

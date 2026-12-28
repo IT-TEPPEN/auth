@@ -17,6 +17,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/client/infra"
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal"
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 )
 
 type ssoFixture struct {
@@ -140,7 +141,7 @@ func TestSSORefusals(t *testing.T) {
 		!errors.As(err, &denial) || denial.Action != "apps:update_sso" || denial.Target.ID != appID {
 		t.Errorf("change, not an owner: %v", err)
 	}
-	var invalid *domain.ValidationError
+	var invalid *validation.Error
 	if _, err := f.create(apiNotOwner, "app-unknown1", app.CreateSSOInput{}); !errors.As(err, &invalid) {
 		t.Errorf("an input error comes before the rest: %v", err)
 	}
@@ -309,7 +310,7 @@ func TestClientSecretRefusals(t *testing.T) {
 	if err := f.remove(apiNotOwner, appID, id); !errors.As(err, &denial) || denial.Action != "apps:remove_client_secret" {
 		t.Errorf("remove, not an owner: %v", err)
 	}
-	var invalid *domain.ValidationError
+	var invalid *validation.Error
 	if _, err := f.issue(apiNotOwner, "app-unknown1", "", 731); !errors.As(err, &invalid) {
 		t.Errorf("an input error comes before the rest: %v", err)
 	}
