@@ -26,7 +26,7 @@ describe("consent screen", () => {
       "メールアドレス",
       "あなたがサインインしたこと（ユーザー ID）",
       "氏名・社員番号・PHS 番号",
-      "own-organization:read",
+      "あなたの所属組織と、そのメンバー",
     ]);
 
     await user.click(within(section).getByRole("button", { name: "許可する" }));
