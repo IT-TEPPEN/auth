@@ -1,11 +1,6 @@
 package value
 
-import (
-	"errors"
-	"time"
-)
-
-var ErrInvalidExpiryNotice = errors.New("期限を知らせ始める日数は 1 日以上にしてください")
+import "time"
 
 // ExpiryNotice decides how long before its secret expires an item is told to be expiring
 // (ADR-016 §9). It is a value, not a constant, so that what decides it (now a fixed number of days)
@@ -14,13 +9,6 @@ type ExpiryNotice struct{ days int }
 
 // DefaultExpiryNotice leaves a month to make a new secret.
 var DefaultExpiryNotice = ExpiryNotice{days: 30}
-
-func NewExpiryNotice(days int) (ExpiryNotice, error) {
-	if days < 1 {
-		return ExpiryNotice{}, ErrInvalidExpiryNotice
-	}
-	return ExpiryNotice{days: days}, nil
-}
 
 func (n ExpiryNotice) Days() int { return n.days }
 

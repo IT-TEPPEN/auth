@@ -1,11 +1,6 @@
 package value
 
-import (
-	"errors"
-	"time"
-)
-
-var ErrInvalidPasswordTokenPurpose = errors.New("パスワード設定用のトークンの用途が正しくありません")
+import "time"
 
 // Only the Purpose... values are valid.
 type PasswordTokenPurpose struct{ value string }
@@ -19,15 +14,6 @@ var (
 	// PurposeSetNewPassword: issued after the link code is checked, to set the new password.
 	PurposeSetNewPassword = PasswordTokenPurpose{value: "reset_password_update_new_password"}
 )
-
-func ParsePasswordTokenPurpose(s string) (PasswordTokenPurpose, error) {
-	for _, p := range []PasswordTokenPurpose{PurposeNewUser, PurposeResetPassword, PurposeSetNewPassword} {
-		if p.value == s {
-			return p, nil
-		}
-	}
-	return PasswordTokenPurpose{}, ErrInvalidPasswordTokenPurpose
-}
 
 // Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
 func RestorePasswordTokenPurpose(s string) PasswordTokenPurpose {

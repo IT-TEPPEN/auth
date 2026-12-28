@@ -32,7 +32,7 @@ func TestHashUsesRandomSalt(t *testing.T) {
 // An imported hash: hashlib.sha256((salt + password).encode()).hexdigest()
 func TestVerifyLegacyHash(t *testing.T) {
 	// python3 -c 'import hashlib;print(hashlib.sha256(("aB3dE5gH7j"+"パスワード123").encode()).hexdigest())'
-	legacy := Legacy("aB3dE5gH7j", "74676e5985e488f1b22ff868b8dace8130efa2aa180df869a6167b0e6f601196")
+	legacy := "$legacy-sha256$aB3dE5gH7j$74676e5985e488f1b22ff868b8dace8130efa2aa180df869a6167b0e6f601196"
 
 	if ok, rehash, err := Verify(legacy, "パスワード123"); !ok || !rehash || err != nil {
 		t.Errorf("正しいパスワード: ok=%v rehash=%v err=%v", ok, rehash, err)

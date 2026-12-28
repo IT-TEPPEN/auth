@@ -28,12 +28,6 @@ const (
 )
 
 var (
-	ErrInvalidID        = value.ErrInvalidID
-	ErrInvalidAppID     = value.ErrInvalidAppID
-	ErrInvalidAccountID = value.ErrInvalidAccountID
-	ErrInvalidTriState  = value.ErrInvalidTriState
-	ErrInvalidScope     = value.ErrInvalidScope
-
 	Yes  = value.Yes
 	No   = value.No
 	Both = value.Both
@@ -50,8 +44,6 @@ func NewName(s string) (Name, error) { return value.NewName(s) }
 func NewScope(api, name string) (Scope, error) { return value.NewScope(api, name) }
 
 func ParseTriState(s string) (TriState, error) { return value.ParseTriState(s) }
-
-func DefaultFilter() Filter { return value.DefaultFilter() }
 
 // Entities (internal/model)
 
@@ -71,7 +63,6 @@ type (
 
 var (
 	ErrNotFound        = model.ErrNotFound
-	ErrDeleted         = model.ErrDeleted
 	ErrVersionConflict = model.ErrVersionConflict
 	ErrDuplicateName   = model.ErrDuplicateName
 	ErrNotManager      = model.ErrNotManager

@@ -66,11 +66,6 @@ func Verify(encoded, password string) (ok, needsRehash bool, err error) {
 	}
 }
 
-// Legacy converts an imported salt and hash into the stored format.
-func Legacy(salt, sha256Hex string) string {
-	return legacyPrefix + salt + "$" + sha256Hex
-}
-
 var b64 = base64.RawStdEncoding
 
 func verifyArgon2id(encoded, password string) (bool, error) {

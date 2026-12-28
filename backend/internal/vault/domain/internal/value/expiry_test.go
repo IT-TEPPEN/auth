@@ -24,11 +24,4 @@ func TestExpiryNoticeTellsTheState(t *testing.T) {
 			t.Errorf("StateOf(%v) = %s, want %s", c.expiresAt, got, c.want)
 		}
 	}
-	week, err := NewExpiryNotice(7)
-	if err != nil || week.StateOf(at(8*day), now) != ExpiryValid || week.StateOf(at(6*day), now) != ExpiryExpiring {
-		t.Errorf("a 7-day notice: %v", err)
-	}
-	if _, err := NewExpiryNotice(0); err != ErrInvalidExpiryNotice {
-		t.Errorf("0 days: %v", err)
-	}
 }

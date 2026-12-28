@@ -15,35 +15,30 @@ import (
 // Value objects (internal/value)
 
 type (
-	ID                   = value.ID
-	Email                = value.Email
-	Password             = value.Password
-	PasswordHash         = value.PasswordHash
-	EmployeeNum          = value.EmployeeNum
-	PersonName           = value.PersonName
-	PhsNumber            = value.PhsNumber
-	OrganizationID       = value.OrganizationID
-	SixDigitCode         = value.SixDigitCode
-	TokenSecret          = value.TokenSecret
-	PasswordTokenPurpose = value.PasswordTokenPurpose
-	FailureReason        = value.FailureReason
-	AccountStatus        = value.AccountStatus
-	Profile              = value.Profile
-	SignInAttempt        = value.SignInAttempt
-	Origin               = value.Origin
+	ID             = value.ID
+	Email          = value.Email
+	Password       = value.Password
+	PasswordHash   = value.PasswordHash
+	EmployeeNum    = value.EmployeeNum
+	PersonName     = value.PersonName
+	PhsNumber      = value.PhsNumber
+	OrganizationID = value.OrganizationID
+	SixDigitCode   = value.SixDigitCode
+	TokenSecret    = value.TokenSecret
+	FailureReason  = value.FailureReason
+	AccountStatus  = value.AccountStatus
+	Profile        = value.Profile
+	SignInAttempt  = value.SignInAttempt
+	Origin         = value.Origin
 )
 
 var (
-	PurposeNewUser        = value.PurposeNewUser
-	PurposeResetPassword  = value.PurposeResetPassword
 	PurposeSetNewPassword = value.PurposeSetNewPassword
 )
 
 var (
 	FailureEmailNotFound     = value.FailureEmailNotFound
 	FailurePasswordIncorrect = value.FailurePasswordIncorrect
-	FailureLocked            = value.FailureLocked
-	FailureDeactivated       = value.FailureDeactivated
 )
 
 var (
@@ -68,12 +63,6 @@ func NewOrganizationID(v int64) (OrganizationID, error) { return value.NewOrgani
 func NewSixDigitCode(s string) (SixDigitCode, error) { return value.NewSixDigitCode(s) }
 
 func NewTokenSecret(s string) (TokenSecret, error) { return value.NewTokenSecret(s) }
-
-func ParsePasswordTokenPurpose(s string) (PasswordTokenPurpose, error) {
-	return value.ParsePasswordTokenPurpose(s)
-}
-
-func LinkPurposes() []PasswordTokenPurpose { return value.LinkPurposes() }
 
 func ValidateSignUp(email, password string) (Email, Password, error) {
 	return value.ValidateSignUp(email, password)
@@ -149,10 +138,6 @@ var (
 )
 
 var (
-	ErrInvalidID             = value.ErrInvalidID
-	ErrInvalidPasswordHash   = value.ErrInvalidPasswordHash
-	ErrInvalidSixDigitCode   = value.ErrInvalidSixDigitCode
-	ErrInvalidTokenSecret    = value.ErrInvalidTokenSecret
 	ErrInvalidAccountStatus  = value.ErrInvalidAccountStatus
 	ErrDuplicateEmail        = model.ErrDuplicateEmail
 	ErrDuplicateEmployeeNum  = model.ErrDuplicateEmployeeNum
@@ -186,8 +171,6 @@ type (
 )
 
 func RestoreID(v int64) ID { return value.RestoreID(v) }
-
-func RestoreSixDigitCode(s string) SixDigitCode { return value.RestoreSixDigitCode(s) }
 
 func RestoreAccount(s AccountSnapshot) *Account { return model.RestoreAccount(s) }
 

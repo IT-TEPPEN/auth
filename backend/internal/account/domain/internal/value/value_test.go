@@ -139,19 +139,6 @@ func TestNewOrganizationID(t *testing.T) {
 	}
 }
 
-func TestParsePasswordTokenPurpose(t *testing.T) {
-	for _, p := range []PasswordTokenPurpose{PurposeNewUser, PurposeResetPassword, PurposeSetNewPassword} {
-		if got, err := ParsePasswordTokenPurpose(p.String()); err != nil || got != p {
-			t.Errorf("%v: got = %v, err = %v", p, got, err)
-		}
-	}
-	for _, s := range []string{"", "other"} {
-		if _, err := ParsePasswordTokenPurpose(s); !errors.Is(err, ErrInvalidPasswordTokenPurpose) {
-			t.Errorf("%q: err = %v", s, err)
-		}
-	}
-}
-
 func TestParseAccountStatus(t *testing.T) {
 	for _, s := range []AccountStatus{StatusActive, StatusDeactivated, StatusDeleted} {
 		got, err := ParseAccountStatus(s.String())

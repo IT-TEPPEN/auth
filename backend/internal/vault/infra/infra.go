@@ -19,8 +19,6 @@ type (
 	PostgresDailyJobs      = postgres.PostgresDailyJobs
 )
 
-const ExpiryAlertEvent = alert.ExpiryEvent
-
 func NewLogExpiryAlert() *LogExpiryAlert { return alert.NewLogExpiryAlert() }
 
 func NewPostgresDailyJobs(db *database.DB) *PostgresDailyJobs {
