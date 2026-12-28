@@ -37,12 +37,10 @@ func (t TriState) Matches(v bool) bool {
 	}
 }
 
-// Filter selects system users in a list. The defaults are active and not deleted.
+// Filter selects system users in a list.
 type Filter struct {
 	App     *AppID
 	Manager *AccountID
 	Active  TriState
 	Deleted TriState
 }
-
-func DefaultFilter() Filter { return Filter{Active: Yes, Deleted: No} }

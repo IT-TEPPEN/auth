@@ -38,22 +38,13 @@ type (
 )
 
 var (
-	ErrInvalidAccountID           = value.ErrInvalidAccountID
-	ErrInvalidSessionKey          = value.ErrInvalidSessionKey
-	ErrInvalidAudience            = value.ErrInvalidAudience
-	ErrInvalidRefreshSessionID    = value.ErrInvalidRefreshSessionID
 	ErrInvalidApplicationAudience = value.ErrInvalidApplicationAudience
-	ErrInvalidSignInID            = value.ErrInvalidSignInID
-	ErrInvalidSignInKeyHash       = value.ErrInvalidSignInKeyHash
-	ErrUnknownSignInMethod        = value.ErrUnknownSignInMethod
 	PasswordSignIn                = value.PasswordSignIn
 
-	ErrInvalidAuthorizationRequestID = value.ErrInvalidAuthorizationRequestID
-	ErrInvalidAuthorizationCodeHash  = value.ErrInvalidAuthorizationCodeHash
-	ErrInvalidRedirectURI            = value.ErrInvalidRedirectURI
-	ErrInvalidState                  = value.ErrInvalidState
-	ErrInvalidNonce                  = value.ErrInvalidNonce
-	ErrPKCERequired                  = value.ErrPKCERequired
+	ErrInvalidRedirectURI = value.ErrInvalidRedirectURI
+	ErrInvalidState       = value.ErrInvalidState
+	ErrInvalidNonce       = value.ErrInvalidNonce
+	ErrPKCERequired       = value.ErrPKCERequired
 )
 
 func NewApplicationAllowlist(hosts []string) ApplicationAllowlist {
@@ -123,24 +114,17 @@ type (
 )
 
 const (
-	HandoffLifetime   = model.HandoffLifetime
 	MaxSignInLifetime = model.MaxSignInLifetime
 
-	AuthorizationRequestLifetime = model.AuthorizationRequestLifetime
-	AuthorizationCodeLifetime    = model.AuthorizationCodeLifetime
-
-	RefreshTokenGrace       = model.RefreshTokenGrace
 	OfflineRefreshTokenIdle = model.OfflineRefreshTokenIdle
 )
 
 var (
-	ErrHandoffForDefaultAudience = model.ErrHandoffForDefaultAudience
-	ErrRefreshSessionNotFound    = model.ErrRefreshSessionNotFound
-	ErrSignInNotFound            = model.ErrSignInNotFound
+	ErrRefreshSessionNotFound = model.ErrRefreshSessionNotFound
+	ErrSignInNotFound         = model.ErrSignInNotFound
 
 	ErrAuthorizationRequestNotFound = model.ErrAuthorizationRequestNotFound
 	ErrOpenIDScopeRequired          = model.ErrOpenIDScopeRequired
-	ErrSignInTooOld                 = model.ErrSignInTooOld
 	ErrAuthorizationCodeInvalid     = model.ErrAuthorizationCodeInvalid
 	ErrAuthorizationCodeReused      = model.ErrAuthorizationCodeReused
 	ErrRefreshTokenInvalid          = model.ErrRefreshTokenInvalid
@@ -258,7 +242,6 @@ const MaxAccessTokenLifetime = value.MaxAccessTokenLifetime
 
 var (
 	ErrInvalidClientID            = value.ErrInvalidClientID
-	ErrInvalidResourceAudience    = value.ErrInvalidResourceAudience
 	ErrInvalidScope               = value.ErrInvalidScope
 	ErrInvalidTokenID             = value.ErrInvalidTokenID
 	ErrInvalidTokenSubject        = value.ErrInvalidTokenSubject
@@ -310,29 +293,16 @@ type (
 )
 
 const (
-	KeyPublishLead   = value.KeyPublishLead
 	KeySigningPeriod = value.KeySigningPeriod
-	ClockSkew        = value.ClockSkew
 )
 
 var (
 	StandardAccessTokenKeys = value.StandardAccessTokenKeys
 
-	KeyNext       = value.KeyNext
-	KeySigning    = value.KeySigning
-	KeyVerifyOnly = value.KeyVerifyOnly
-	KeyRetired    = value.KeyRetired
-	KeyRevoked    = value.KeyRevoked
-
-	ErrInvalidKeyPurpose = value.ErrInvalidKeyPurpose
-	ErrInvalidKeyID      = value.ErrInvalidKeyID
 	ErrInvalidPublicKey  = value.ErrInvalidPublicKey
-	ErrInvalidSigningKey = model.ErrInvalidSigningKey
-	ErrInvalidKeyRing    = model.ErrInvalidKeyRing
 	ErrUnknownSigningKey = model.ErrUnknownSigningKey
 	ErrKeyNotRevocable   = model.ErrKeyNotRevocable
 	ErrNoNextKey         = model.ErrNoNextKey
-	ErrKeyRingFull       = model.ErrKeyRingFull
 )
 
 func ParseKeyPurpose(s string) (KeyPurpose, error) { return value.ParseKeyPurpose(s) }

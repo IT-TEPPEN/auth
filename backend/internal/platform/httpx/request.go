@@ -1,7 +1,6 @@
 package httpx
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -50,8 +49,6 @@ type Field struct {
 	Required bool // 422 if missing
 	Nullable bool // null allowed
 	Int      bool // an integer (pydantic's lax int) instead of a string; read it with IntValue
-	Bool     bool // a boolean (pydantic's lax bool); read it with BoolValue
-	List     bool // a list of strings; read it with ListValue
 }
 
 // BindBody validates the JSON body with FastAPI's rules and responds with FastAPI's 422 format on failure.
@@ -89,24 +86,6 @@ func BindBody(c *gin.Context, fields ...Field) (map[string]*string, bool) {
 				problem["loc"] = []any{"body", f.Name}
 				problems = append(problems, problem)
 			}
-		case f.List:
-			list, listProblems := stringList(f.Name, v)
-			if listProblems != nil {
-				problems = append(problems, listProblems...)
-				continue
-			}
-			encoded, _ := json.Marshal(list)
-			s := string(encoded)
-			values[f.Name] = &s
-		case f.Bool:
-			b, problem := laxBool(v)
-			if problem != nil {
-				problem["loc"] = []any{"body", f.Name}
-				problems = append(problems, problem)
-				continue
-			}
-			s := strconv.FormatBool(b)
-			values[f.Name] = &s
 		case f.Int:
 			n, problem := laxInt(v)
 			if problem != nil {
@@ -191,91 +170,11 @@ func Origin(c *gin.Context) (ip, userAgent string) {
 // typeProblem is pydantic's error for a value of the wrong type (null included).
 func typeProblem(f Field, v any) gin.H {
 	switch {
-	case f.List:
-		return gin.H{"type": "list_type", "msg": "Input should be a valid list", "input": v}
-	case f.Bool:
-		return gin.H{"type": "bool_type", "msg": "Input should be a valid boolean", "input": v}
 	case f.Int:
 		return gin.H{"type": "int_type", "msg": "Input should be a valid integer", "input": v}
 	default:
 		return gin.H{"type": "string_type", "msg": "Input should be a valid string", "input": v}
 	}
-}
-
-func stringList(name string, v any) ([]string, []gin.H) {
-	items, ok := v.([]any)
-	if !ok {
-		return nil, []gin.H{{"type": "list_type", "loc": []any{"body", name}, "msg": "Input should be a valid list", "input": v}}
-	}
-	out := make([]string, 0, len(items))
-	var problems []gin.H
-	for i, item := range items {
-		s, ok := item.(string)
-		if !ok {
-			problems = append(problems, gin.H{"type": "string_type", "loc": []any{"body", name, i}, "msg": "Input should be a valid string", "input": item})
-			continue
-		}
-		out = append(out, s)
-	}
-	return out, problems
-}
-
-// laxBool converts a JSON value like pydantic's bool in lax mode and returns its error otherwise.
-func laxBool(v any) (bool, gin.H) {
-	unable := gin.H{"type": "bool_parsing", "msg": "Input should be a valid boolean, unable to interpret input", "input": v}
-	switch x := v.(type) {
-	case bool:
-		return x, nil
-	case pyInt:
-		switch x.text {
-		case "0", "-0":
-			return false, nil
-		case "1":
-			return true, nil
-		}
-		return false, unable
-	case pyFloat:
-		switch {
-		case x.value == 0:
-			return false, nil
-		case x.value == 1:
-			return true, nil
-		case x.value == math.Trunc(x.value):
-			return false, unable
-		}
-		return false, gin.H{"type": "bool_type", "msg": "Input should be a valid boolean", "input": v}
-	case string:
-		switch strings.ToLower(x) {
-		case "1", "on", "t", "true", "y", "yes":
-			return true, nil
-		case "0", "off", "f", "false", "n", "no":
-			return false, nil
-		}
-		return false, unable
-	default:
-		return false, gin.H{"type": "bool_type", "msg": "Input should be a valid boolean", "input": v}
-	}
-}
-
-// BoolValue reads a field declared with Bool. It returns nil if the field was missing or null.
-func BoolValue(v map[string]*string, name string) *bool {
-	p := v[name]
-	if p == nil {
-		return nil
-	}
-	b := *p == "true"
-	return &b
-}
-
-// ListValue reads a field declared with List. It returns nil if the field was missing or null.
-func ListValue(v map[string]*string, name string) []string {
-	p := v[name]
-	if p == nil {
-		return nil
-	}
-	var out []string
-	_ = json.Unmarshal([]byte(*p), &out)
-	return out
 }
 
 // IntValue reads a field declared with Int. It returns nil if the field was missing or null.

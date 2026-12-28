@@ -24,7 +24,6 @@ type (
 	ExpiryNotice = value.ExpiryNotice
 	ExpiryState  = value.ExpiryState
 	KindField    = value.KindField
-	FieldFormat  = value.FieldFormat
 	Attributes   = value.Attributes
 	SecretFields = value.SecretFields
 	ItemValues   = value.ItemValues
@@ -34,43 +33,22 @@ type (
 const (
 	ItemIDPrefix            = value.ItemIDPrefix
 	ItemIDRandomLength      = value.ItemIDRandomLength
-	MaxTags                 = value.MaxTags
-	MaxAttributes           = value.MaxAttributes
-	MaxSecretFields         = value.MaxSecretFields
 	SecretsMaxBytes         = value.SecretsMaxBytes
 	AttributeValueMaxLength = value.AttributeValueMaxLength
 )
 
 var (
-	UsageMediated              = value.UsageMediated
-	UsageSystem                = value.UsageSystem
-	UsageShown                 = value.UsageShown
-	StatusActive               = value.StatusActive
-	StatusSuspended            = value.StatusSuspended
-	ItemKindGeneric            = value.ItemKindGeneric
-	DefaultExpiryNotice        = value.DefaultExpiryNotice
-	ExpiryNone                 = value.ExpiryNone
-	ExpiryValid                = value.ExpiryValid
-	ExpiryExpiring             = value.ExpiryExpiring
-	ExpiryExpired              = value.ExpiryExpired
-	ErrInvalidExpiryNotice     = value.ErrInvalidExpiryNotice
-	ItemKindPostgres           = value.ItemKindPostgres
-	ItemKindGitLabToken        = value.ItemKindGitLabToken
-	FieldFormatText            = value.FieldFormatText
-	FieldFormatPort            = value.FieldFormatPort
-	FieldFormatPositiveInteger = value.FieldFormatPositiveInteger
-	FieldFormatURL             = value.FieldFormatURL
-	FieldFormatSSHPublicKey    = value.FieldFormatSSHPublicKey
-	FieldFormatSSHPrivateKey   = value.FieldFormatSSHPrivateKey
-	ItemKindSSHPrivateKey      = value.ItemKindSSHPrivateKey
-	ItemKindSSHPassword        = value.ItemKindSSHPassword
-
-	ErrInvalidItemID    = value.ErrInvalidItemID
-	ErrInvalidGroupID   = value.ErrInvalidGroupID
-	ErrInvalidAccountID = value.ErrInvalidAccountID
-	ErrUnknownUsage     = value.ErrUnknownUsage
-	ErrUnknownStatus    = value.ErrUnknownStatus
-	ErrUnknownItemKind  = value.ErrUnknownItemKind
+	UsageSystem              = value.UsageSystem
+	UsageShown               = value.UsageShown
+	StatusActive             = value.StatusActive
+	StatusSuspended          = value.StatusSuspended
+	ItemKindGeneric          = value.ItemKindGeneric
+	DefaultExpiryNotice      = value.DefaultExpiryNotice
+	ExpiryExpiring           = value.ExpiryExpiring
+	ExpiryExpired            = value.ExpiryExpired
+	ItemKindPostgres         = value.ItemKindPostgres
+	FieldFormatSSHPublicKey  = value.FieldFormatSSHPublicKey
+	FieldFormatSSHPrivateKey = value.FieldFormatSSHPrivateKey
 )
 
 func NewItemID(s string) (ItemID, error) { return value.NewItemID(s) }
@@ -86,8 +64,6 @@ func ParseStatus(s string) (Status, error) { return value.ParseStatus(s) }
 func ParseItemKind(s string) (ItemKind, error) { return value.ParseItemKind(s) }
 
 func ItemKinds() []ItemKind { return value.ItemKinds() }
-
-func NewExpiryNotice(days int) (ExpiryNotice, error) { return value.NewExpiryNotice(days) }
 
 func ValidateUsage(s string) (Usage, error) { return value.ValidateUsage(s) }
 
@@ -145,7 +121,6 @@ var (
 	ErrDuplicateItemID   = model.ErrDuplicateItemID
 	ErrDuplicateItemName = model.ErrDuplicateItemName
 	ErrAlreadyExpired    = model.ErrAlreadyExpired
-	ErrMissingValues     = model.ErrMissingValues
 	ErrItemChanged       = model.ErrItemChanged
 
 	ErrShareWithOwner      = model.ErrShareWithOwner

@@ -17,10 +17,7 @@ type (
 )
 
 var (
-	ErrInvalidID  = value.ErrInvalidID
 	ErrInvalidURL = value.ErrInvalidURL
-
-	ErrInvalidAccountID = value.ErrInvalidAccountID
 )
 
 func NewID(v int64) (ID, error) { return value.NewID(v) }

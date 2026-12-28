@@ -27,12 +27,6 @@ const (
 	GroupIDRandomLength = value.GroupIDRandomLength
 )
 
-var (
-	ErrInvalidGroupID      = value.ErrInvalidGroupID
-	ErrInvalidAccountID    = value.ErrInvalidAccountID
-	ErrInvalidSystemUserID = value.ErrInvalidSystemUserID
-)
-
 func NewGroupID(s string) (GroupID, error) { return value.NewGroupID(s) }
 
 func NewAccountID(v int64) (AccountID, error) { return value.NewAccountID(v) }
