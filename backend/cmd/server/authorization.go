@@ -15,6 +15,14 @@ import (
 type ssoClients struct {
 	findSignInClientUsecase   *clientapp.FindSignInClientUsecase
 	authenticateClientUsecase *clientapp.AuthenticateClientUsecase
+	checkSignInAllowedUsecase *clientapp.CheckSignInAllowedUsecase
+}
+
+func (c ssoClients) MaySignIn(ctx context.Context, id sessiondomain.ClientID, account sessiondomain.AccountID, scopes sessiondomain.ScopeSet) (bool, error) {
+	output, err := c.checkSignInAllowedUsecase.Run(ctx, clientapp.CheckSignInAllowedInput{
+		AppID: id.String(), AccountID: account.Int64(), Scopes: scopeStrings(scopes),
+	})
+	return output.Allowed, err
 }
 
 func (c ssoClients) Authenticate(ctx context.Context, id sessiondomain.ClientID, clientSecret string) (bool, error) {
@@ -30,28 +38,19 @@ func (c ssoClients) Find(ctx context.Context, id sessiondomain.ClientID) (*sessi
 	return &sessionapp.SSOClient{
 		Name: output.Client.Name, Owners: output.Client.Owners,
 		Confidential: output.Client.Type == clientdomain.Confidential, RedirectURIs: output.Client.RedirectURIs,
-		Approved: output.Client.Approved, DelegatedScopes: output.Client.DelegatedScopes,
+		DelegatedScopes: output.Client.DelegatedScopes,
 	}, nil
 }
 
 // consents implements session's ConsentPort with the client use cases.
 type consents struct {
-	checkConsentUsecase *clientapp.CheckConsentUsecase
-	giveConsentUsecase  *clientapp.GiveConsentUsecase
+	giveConsentUsecase *clientapp.GiveConsentUsecase
 }
 
 func newConsents(repository clientdomain.ConsentRepository) consents {
 	return consents{
-		checkConsentUsecase: clientapp.NewCheckConsentUsecase(clientapp.CheckConsentDeps{ConsentRepository: repository}),
-		giveConsentUsecase:  clientapp.NewGiveConsentUsecase(clientapp.GiveConsentDeps{ConsentRepository: repository}),
+		giveConsentUsecase: clientapp.NewGiveConsentUsecase(clientapp.GiveConsentDeps{ConsentRepository: repository}),
 	}
-}
-
-func (c consents) Given(ctx context.Context, client sessiondomain.ClientID, account sessiondomain.AccountID, scopes sessiondomain.ScopeSet) (bool, error) {
-	output, err := c.checkConsentUsecase.Run(ctx, clientapp.CheckConsentInput{
-		AppID: client.String(), AccountID: account.Int64(), Scopes: scopeStrings(scopes),
-	})
-	return output.Given, err
 }
 
 func (c consents) Give(ctx context.Context, client sessiondomain.ClientID, account sessiondomain.AccountID, scopes sessiondomain.ScopeSet) error {

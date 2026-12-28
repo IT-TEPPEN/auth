@@ -81,13 +81,13 @@ type (
 	AuthenticateClientInput   = usecase.AuthenticateClientInput
 	AuthenticateClientOutput  = usecase.AuthenticateClientOutput
 
-	CheckConsentUsecase = usecase.CheckConsentUsecase
-	CheckConsentDeps    = usecase.CheckConsentDeps
-	CheckConsentInput   = usecase.CheckConsentInput
-	CheckConsentOutput  = usecase.CheckConsentOutput
-	GiveConsentUsecase  = usecase.GiveConsentUsecase
-	GiveConsentDeps     = usecase.GiveConsentDeps
-	GiveConsentInput    = usecase.GiveConsentInput
+	CheckSignInAllowedUsecase = usecase.CheckSignInAllowedUsecase
+	CheckSignInAllowedDeps    = usecase.CheckSignInAllowedDeps
+	CheckSignInAllowedInput   = usecase.CheckSignInAllowedInput
+	CheckSignInAllowedOutput  = usecase.CheckSignInAllowedOutput
+	GiveConsentUsecase        = usecase.GiveConsentUsecase
+	GiveConsentDeps           = usecase.GiveConsentDeps
+	GiveConsentInput          = usecase.GiveConsentInput
 
 	SSOClient       = usecase.SSOClient
 	SystemUserScope = usecase.SystemUserScope
@@ -329,8 +329,8 @@ func NewFindSignInClientUsecase(d FindSignInClientDeps) *FindSignInClientUsecase
 	return usecase.NewFindSignInClientUsecase(d)
 }
 
-func NewCheckConsentUsecase(d CheckConsentDeps) *CheckConsentUsecase {
-	return usecase.NewCheckConsentUsecase(d)
+func NewCheckSignInAllowedUsecase(d CheckSignInAllowedDeps) *CheckSignInAllowedUsecase {
+	return usecase.NewCheckSignInAllowedUsecase(d)
 }
 
 func NewGiveConsentUsecase(d GiveConsentDeps) *GiveConsentUsecase {

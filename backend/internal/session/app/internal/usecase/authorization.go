@@ -94,7 +94,7 @@ func (a authorizer) proceed(ctx context.Context, r *domain.AuthorizationRequest,
 		}
 		return Authorization{SignInFor: r.ID().String()}, nil
 	}
-	allowed, err := allowedToSignIn(ctx, a.deps.ConsentPort, client, r.Client(), signIn.Account(), r.Scopes())
+	allowed, err := a.deps.SSOClientPort.MaySignIn(ctx, r.Client(), signIn.Account(), r.Scopes())
 	switch {
 	case err != nil:
 		return Authorization{}, err

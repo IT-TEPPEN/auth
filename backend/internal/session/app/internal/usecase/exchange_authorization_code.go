@@ -65,9 +65,16 @@ func NewExchangeAuthorizationCodeUsecase(deps ExchangeAuthorizationCodeDeps) *Ex
 // sign-in's (SignIn) and the tokens' (NewUserTokens).
 func (u *ExchangeAuthorizationCodeUsecase) Run(ctx context.Context, in ExchangeAuthorizationCodeInput) (_ ExchangeAuthorizationCodeOutput, err error) {
 	defer derrors.Wrap(&err, "session.ExchangeAuthorizationCodeUsecase.Run")
-	client, err := authenticateClient(ctx, u.deps.SSOClientPort, in.ClientID, in.ClientSecret)
+	client, err := domain.NewClientID(in.ClientID)
 	if err != nil {
+		return ExchangeAuthorizationCodeOutput{}, ErrClientNotAuthenticated
+	}
+	authenticated, err := u.deps.SSOClientPort.Authenticate(ctx, client, in.ClientSecret)
+	switch {
+	case err != nil:
 		return ExchangeAuthorizationCodeOutput{}, err
+	case !authenticated:
+		return ExchangeAuthorizationCodeOutput{}, ErrClientNotAuthenticated
 	}
 	request, grant, err := u.exchange(ctx, client, in)
 	if err != nil {
@@ -88,7 +95,11 @@ func (u *ExchangeAuthorizationCodeUsecase) Run(ctx context.Context, in ExchangeA
 	case person == nil:
 		return ExchangeAuthorizationCodeOutput{}, ErrAuthorizationCodeInvalid
 	}
-	id, err := newTokenID()
+	random, err := secret.RandomString(tokenIDLength)
+	if err != nil {
+		return ExchangeAuthorizationCodeOutput{}, err
+	}
+	id, err := domain.NewTokenID(random)
 	if err != nil {
 		return ExchangeAuthorizationCodeOutput{}, err
 	}
@@ -105,7 +116,11 @@ func (u *ExchangeAuthorizationCodeUsecase) Run(ctx context.Context, in ExchangeA
 	if err != nil {
 		return ExchangeAuthorizationCodeOutput{}, err
 	}
-	signed, err := signUserTokens(ctx, u.deps.StandardAccessTokenCodecPort, u.deps.IDTokenSignerPort, tokens)
+	accessToken, err := u.deps.StandardAccessTokenCodecPort.Issue(ctx, tokens.Access())
+	if err != nil {
+		return ExchangeAuthorizationCodeOutput{}, err
+	}
+	idToken, err := u.deps.IDTokenSignerPort.Sign(ctx, tokens.IDToken())
 	if err != nil {
 		return ExchangeAuthorizationCodeOutput{}, err
 	}
@@ -113,7 +128,7 @@ func (u *ExchangeAuthorizationCodeUsecase) Run(ctx context.Context, in ExchangeA
 		return ExchangeAuthorizationCodeOutput{}, err
 	}
 	return ExchangeAuthorizationCodeOutput{
-		AccessToken: signed.access, Token: tokens.Access(), IDToken: signed.id, RefreshToken: refreshToken,
+		AccessToken: accessToken, Token: tokens.Access(), IDToken: idToken, RefreshToken: refreshToken,
 	}, nil
 }
 
@@ -160,7 +175,11 @@ func (u *ExchangeAuthorizationCodeUsecase) startRefreshToken(ctx context.Context
 	if err != nil {
 		return "", err
 	}
-	token, hash, err := newRefreshTokenValue()
+	token, err := secret.RandomString(refreshTokenLength)
+	if err != nil {
+		return "", err
+	}
+	hash, err := domain.NewRefreshTokenHash(secret.Hash(token))
 	if err != nil {
 		return "", err
 	}
@@ -170,6 +189,13 @@ func (u *ExchangeAuthorizationCodeUsecase) startRefreshToken(ctx context.Context
 	}
 	return token, u.deps.RefreshTokenRepository.Create(ctx, refreshToken)
 }
+
+// refreshTokenLength gives a refresh token of more than 256 bits; refreshTokenIDLength an ID of more
+// than 128 bits.
+const (
+	refreshTokenLength   = 43
+	refreshTokenIDLength = 22
+)
 
 // codeReused names the app that sent the code again, which may not be the one it was issued to.
 func codeReused(r *domain.AuthorizationRequest, sentBy domain.ClientID) audit.Event {

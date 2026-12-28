@@ -31,8 +31,6 @@ type SSOClient struct {
 	Owners       []int64
 	Type         domain.ClientType
 	RedirectURIs []string
-	// Approved: an administrator approved the app (ADR-026 §8), so no consent screen is needed.
-	Approved bool
 	// DelegatedScopes are the auth app's own scopes the app may use on behalf of a person now
 	// (ADR-026 §3・§4).
 	DelegatedScopes []string
@@ -60,7 +58,7 @@ func (u *FindSignInClientUsecase) Run(ctx context.Context, in FindSignInClientIn
 	if err != nil {
 		return FindSignInClientOutput{}, err
 	}
-	client := &SSOClient{Name: app.Name().String(), Type: settings.ClientType(), Approved: app.Approval() != nil}
+	client := &SSOClient{Name: app.Name().String(), Type: settings.ClientType()}
 	for _, owner := range app.Owners() {
 		client.Owners = append(client.Owners, owner.Int64())
 	}

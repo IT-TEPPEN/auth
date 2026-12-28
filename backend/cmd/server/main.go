@@ -275,16 +275,19 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		return nil, fmt.Errorf("認証アプリ自身の API の識別子が正しくありません: %w", err)
 	}
 	authorizationRequests := sessioninfra.NewPostgresAuthorizationRequestRepository(db)
+	consentRepository := clientinfra.NewPostgresConsentRepository(db, auditLog)
 	clients := ssoClients{
 		findSignInClientUsecase: clientapp.NewFindSignInClientUsecase(clientapp.FindSignInClientDeps{
 			AppRepository: apps, SSOSettingsRepository: ssoSettings, GrantRepository: grants,
 		}),
 		authenticateClientUsecase: clientapp.NewAuthenticateClientUsecase(clientapp.AuthenticateClientDeps{SSOSettingsRepository: ssoSettings}),
+		checkSignInAllowedUsecase: clientapp.NewCheckSignInAllowedUsecase(clientapp.CheckSignInAllowedDeps{
+			AppRepository: apps, ConsentRepository: consentRepository,
+		}),
 	}
-	consents := newConsents(clientinfra.NewPostgresConsentRepository(db, auditLog))
 	authorization := sessionapp.AuthorizationDeps{
 		SSOClientPort:                  clients,
-		ConsentPort:                    consents,
+		ConsentPort:                    newConsents(consentRepository),
 		AuthorizationRequestRepository: authorizationRequests, SignInRepository: signIns, SignInIdle: tc.RefreshTokenLifetime,
 	}
 	var (
@@ -304,7 +307,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 			AccessTokenLifetime: standardLifetime, ResourceAudience: selfAudience,
 		})
 		refreshUserTokensUsecase = sessionapp.NewRefreshUserTokensUsecase(sessionapp.RefreshUserTokensDeps{
-			SSOClientPort: clients, ConsentPort: consents, RefreshTokenRepository: refreshTokens, SignInRepository: signIns,
+			SSOClientPort: clients, RefreshTokenRepository: refreshTokens, SignInRepository: signIns,
 			SubjectReaderPort: subjects, StandardAccessTokenCodecPort: standardTokens, IDTokenSignerPort: idTokens,
 			AuditLogPort: auditLog, SignInIdle: tc.RefreshTokenLifetime, AccessTokenLifetime: standardLifetime,
 			ResourceAudience: selfAudience,

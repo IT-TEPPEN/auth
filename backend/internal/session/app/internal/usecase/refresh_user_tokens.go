@@ -19,7 +19,6 @@ type RefreshUserTokensUsecase struct{ deps RefreshUserTokensDeps }
 
 type RefreshUserTokensDeps struct {
 	SSOClientPort                port.SSOClientPort
-	ConsentPort                  port.ConsentPort
 	RefreshTokenRepository       domain.RefreshTokenRepository
 	SignInRepository             domain.SignInRepository
 	SubjectReaderPort            port.SubjectReaderPort
@@ -64,9 +63,16 @@ func NewRefreshUserTokensUsecase(deps RefreshUserTokensDeps) *RefreshUserTokensU
 // An app that may no longer sign the person in gets ErrRefreshTokenInvalid (ADR-027 §5).
 func (u *RefreshUserTokensUsecase) Run(ctx context.Context, in RefreshUserTokensInput) (_ RefreshUserTokensOutput, err error) {
 	defer derrors.Wrap(&err, "session.RefreshUserTokensUsecase.Run")
-	client, err := authenticateClient(ctx, u.deps.SSOClientPort, in.ClientID, in.ClientSecret)
+	client, err := domain.NewClientID(in.ClientID)
 	if err != nil {
+		return RefreshUserTokensOutput{}, ErrClientNotAuthenticated
+	}
+	authenticated, err := u.deps.SSOClientPort.Authenticate(ctx, client, in.ClientSecret)
+	switch {
+	case err != nil:
 		return RefreshUserTokensOutput{}, err
+	case !authenticated:
+		return RefreshUserTokensOutput{}, ErrClientNotAuthenticated
 	}
 	scopes, err := domain.ParseScopeSet(in.Scope)
 	if err != nil {
@@ -89,14 +95,7 @@ func (u *RefreshUserTokensUsecase) Run(ctx context.Context, in RefreshUserTokens
 	if err != nil {
 		return RefreshUserTokensOutput{}, err
 	}
-	app, err := u.deps.SSOClientPort.Find(ctx, client)
-	switch {
-	case err != nil:
-		return RefreshUserTokensOutput{}, err
-	case app == nil:
-		return RefreshUserTokensOutput{}, ErrRefreshTokenInvalid
-	}
-	allowed, err := allowedToSignIn(ctx, u.deps.ConsentPort, app, client, grant.Account(), grant.Scopes())
+	allowed, err := u.deps.SSOClientPort.MaySignIn(ctx, client, grant.Account(), grant.Scopes())
 	switch {
 	case err != nil:
 		return RefreshUserTokensOutput{}, err
@@ -114,7 +113,11 @@ func (u *RefreshUserTokensUsecase) Run(ctx context.Context, in RefreshUserTokens
 	if err != nil {
 		return RefreshUserTokensOutput{}, err
 	}
-	id, err := newTokenID()
+	random, err := secret.RandomString(tokenIDLength)
+	if err != nil {
+		return RefreshUserTokensOutput{}, err
+	}
+	id, err := domain.NewTokenID(random)
 	if err != nil {
 		return RefreshUserTokensOutput{}, err
 	}
@@ -127,7 +130,11 @@ func (u *RefreshUserTokensUsecase) Run(ctx context.Context, in RefreshUserTokens
 	if err != nil {
 		return RefreshUserTokensOutput{}, err
 	}
-	signed, err := signUserTokens(ctx, u.deps.StandardAccessTokenCodecPort, u.deps.IDTokenSignerPort, tokens)
+	accessToken, err := u.deps.StandardAccessTokenCodecPort.Issue(ctx, tokens.Access())
+	if err != nil {
+		return RefreshUserTokensOutput{}, err
+	}
+	idToken, err := u.deps.IDTokenSignerPort.Sign(ctx, tokens.IDToken())
 	if err != nil {
 		return RefreshUserTokensOutput{}, err
 	}
@@ -135,7 +142,7 @@ func (u *RefreshUserTokensUsecase) Run(ctx context.Context, in RefreshUserTokens
 		return RefreshUserTokensOutput{}, err
 	}
 	return RefreshUserTokensOutput{
-		AccessToken: signed.access, Token: tokens.Access(), IDToken: signed.id, RefreshToken: refreshToken,
+		AccessToken: accessToken, Token: tokens.Access(), IDToken: idToken, RefreshToken: refreshToken,
 	}, nil
 }
 
@@ -146,7 +153,11 @@ func (u *RefreshUserTokensUsecase) rotate(ctx context.Context, client domain.Cli
 	if presented == "" || err != nil {
 		return domain.AuthorizationGrant{}, "", ErrRefreshTokenInvalid
 	}
-	next, nextHash, err := newRefreshTokenValue()
+	next, err := secret.RandomString(refreshTokenLength)
+	if err != nil {
+		return domain.AuthorizationGrant{}, "", err
+	}
+	nextHash, err := domain.NewRefreshTokenHash(secret.Hash(next))
 	if err != nil {
 		return domain.AuthorizationGrant{}, "", err
 	}
