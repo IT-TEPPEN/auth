@@ -11,7 +11,7 @@ import (
 
 var (
 	ErrAPINotFound = errors.New("API が見つかりません")
-	// ErrDuplicateAPIID: another API has the ID (two servers registered the auth app's own API at once).
+	// ErrDuplicateAPIID: another API has the ID (two servers registered one of the auth app's own APIs at once).
 	ErrDuplicateAPIID = errors.New("同じ ID の API があります")
 	ErrNotSelfAPI     = errors.New("認証アプリ自身の API ではありません")
 	// ErrAppHasAPI: an app has at most one API (ADR-026 §1).
@@ -19,7 +19,7 @@ var (
 	// ErrVersionConflict: the API changed after the version the change was based on.
 	ErrVersionConflict     = errors.New("API がほかの操作で先に変わりました")
 	ErrIdentifierImmutable = errors.New("API の識別子は変えられません")
-	// ErrSelfAPIImmutable: the server keeps the auth app's own API (ADR-025 §4).
+	// ErrSelfAPIImmutable: the server keeps the auth app's own APIs (ADR-025 §4).
 	ErrSelfAPIImmutable = errors.New("認証アプリ自身の API は変えられません")
 )
 
@@ -32,7 +32,7 @@ var (
 //   - The version goes up with every change.
 type API struct {
 	id          value.APIID
-	app         value.AppID // zero for the auth app's own API
+	app         value.AppID // zero for the auth app's own APIs
 	name        value.APIName
 	description value.Description
 	scopes      []value.Scope
@@ -42,20 +42,34 @@ type API struct {
 	events      []Event
 }
 
-// selfAPI is what the auth app's own API offers (ADR-010 §3, ADR-026 §3). The scopes that read only
-// the person's own range are granted on request; an administrator approves the rest.
-var selfAPI = struct {
+type selfAPI struct {
 	name        value.APIName
 	description value.Description
 	scopes      []value.Scope
-}{
-	name:        value.RestoreAPIName("認証アプリ"),
-	description: value.RestoreDescription("ユーザー・組織・サイトの情報"),
-	scopes: []value.Scope{
-		value.NewScope(value.RestoreScopeName("users:read"), value.RestoreDescription("ユーザーの一覧と詳細を読む"), value.AfterApproval),
-		value.NewScope(value.RestoreScopeName("organizations:read"), value.RestoreDescription("組織とメンバーを読む"), value.AfterApproval),
-		value.NewScope(value.RestoreScopeName("sites:read"), value.RestoreDescription("サイトを読む"), value.OnRequest),
-		value.NewScope(value.RestoreScopeName("own-organization:read"), value.RestoreDescription("自分の所属組織と、そのメンバーを読む"), value.OnRequest),
+}
+
+// selfAPIs are what the auth app's own APIs offer; the code decides them and no one changes them.
+var selfAPIs = map[value.APIID]selfAPI{
+	// ADR-010 §3, ADR-026 §3: the scopes that read only the person's own range are granted on
+	// request; an administrator approves the rest.
+	value.SelfAPIID: {
+		name:        value.RestoreAPIName("認証アプリ"),
+		description: value.RestoreDescription("ユーザー・組織・サイトの情報"),
+		scopes: []value.Scope{
+			value.NewScope(value.RestoreScopeName("users:read"), value.RestoreDescription("ユーザーの一覧と詳細を読む"), value.AfterApproval),
+			value.NewScope(value.RestoreScopeName("organizations:read"), value.RestoreDescription("組織とメンバーを読む"), value.AfterApproval),
+			value.NewScope(value.RestoreScopeName("sites:read"), value.RestoreDescription("サイトを読む"), value.OnRequest),
+			value.NewScope(value.RestoreScopeName("own-organization:read"), value.RestoreDescription("自分の所属組織と、そのメンバーを読む"), value.OnRequest),
+		},
+	},
+	// ADR-016 §8: what a system user takes out is narrowed by its groups, so an approved app need
+	// not wait for an administrator.
+	value.SecretsAPIID: {
+		name:        value.RestoreAPIName("秘密の保管"),
+		description: value.RestoreDescription("グループの秘密の項目"),
+		scopes: []value.Scope{
+			value.NewScope(value.RestoreScopeName("secrets:read"), value.RestoreDescription("自分のグループの項目と、共有された項目を取り出す"), value.OnRequestByApprovedApp),
+		},
 	},
 }
 
@@ -79,14 +93,18 @@ func NewAPI(id value.APIID, app value.AppID, values value.APIValues, by value.Ac
 	return a, nil
 }
 
-// NewSelfAPI registers the auth app's own API.
-func NewSelfAPI(now time.Time) *API {
+// NewSelfAPI registers one of the auth app's own APIs.
+func NewSelfAPI(id value.APIID, now time.Time) (*API, error) {
+	self, ok := selfAPIs[id]
+	if !ok {
+		return nil, ErrNotSelfAPI
+	}
 	a := &API{
-		id: value.SelfAPIID, name: selfAPI.name, description: selfAPI.description,
-		scopes: slices.Clone(selfAPI.scopes), version: 1, createdAt: now, updatedAt: now,
+		id: id, name: self.name, description: self.description,
+		scopes: slices.Clone(self.scopes), version: 1, createdAt: now, updatedAt: now,
 	}
 	a.events = []Event{SelfAPICreated{API: a.id, Scopes: slices.Clone(a.scopes)}}
-	return a
+	return a, nil
 }
 
 // Change applies what an owner of the app changed, based on the version they read. identifier is the
@@ -128,19 +146,20 @@ func (a *API) Change(by value.AccountID, version int64, identifier *string, issu
 	return nil
 }
 
-// KeepSelf brings the auth app's own API in line with the code.
+// KeepSelf brings one of the auth app's own APIs in line with the code.
 func (a *API) KeepSelf(now time.Time) error {
-	if !a.IsSelf() {
+	self, ok := selfAPIs[a.id]
+	if !ok {
 		return ErrNotSelfAPI
 	}
-	if a.name == selfAPI.name && a.description == selfAPI.description && slices.Equal(a.scopes, selfAPI.scopes) {
+	if a.name == self.name && a.description == self.description && slices.Equal(a.scopes, self.scopes) {
 		return nil
 	}
 	a.events = append(a.events, SelfAPIChanged{
-		API: a.id, ScopesBefore: slices.Clone(a.scopes), ScopesAfter: slices.Clone(selfAPI.scopes),
+		API: a.id, ScopesBefore: slices.Clone(a.scopes), ScopesAfter: slices.Clone(self.scopes),
 	})
-	a.name, a.description = selfAPI.name, selfAPI.description
-	a.scopes = slices.Clone(selfAPI.scopes)
+	a.name, a.description = self.name, self.description
+	a.scopes = slices.Clone(self.scopes)
 	a.version++
 	a.updatedAt = now
 	return nil
@@ -148,7 +167,7 @@ func (a *API) KeepSelf(now time.Time) error {
 
 type APISnapshot struct {
 	ID          value.APIID
-	App         value.AppID // zero for the auth app's own API
+	App         value.AppID // zero for the auth app's own APIs
 	Name        value.APIName
 	Description value.Description
 	Scopes      []value.Scope
@@ -167,7 +186,7 @@ func RestoreAPI(s APISnapshot) *API {
 
 func (a *API) ID() value.APIID { return a.id }
 
-// App is zero for the auth app's own API.
+// App is zero for the auth app's own APIs.
 func (a *API) App() value.AppID { return a.app }
 
 // Identifier is the aud of the tokens for the API: issuer is ISSUER_URL.
@@ -186,8 +205,11 @@ func (a *API) CreatedAt() time.Time { return a.createdAt }
 
 func (a *API) UpdatedAt() time.Time { return a.updatedAt }
 
-// IsSelf reports whether this is the auth app's own API, which no one changes by hand.
-func (a *API) IsSelf() bool { return a.id == value.SelfAPIID }
+// IsSelf reports whether this is one of the auth app's own APIs, which no one changes by hand.
+func (a *API) IsSelf() bool {
+	_, ok := selfAPIs[a.id]
+	return ok
+}
 
 // Scope is the API's scope of the name, if it has one.
 func (a *API) Scope(name value.ScopeName) (value.Scope, bool) {

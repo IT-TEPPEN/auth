@@ -247,7 +247,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	if err != nil {
 		return nil, fmt.Errorf("ISSUER_URL から API の識別子を作れません: %w", err)
 	}
-	keepSelfAPI(ctx, clientapp.NewKeepSelfAPIUsecase(clientapp.KeepSelfAPIDeps{APIRepository: apis}))
+	keepSelfAPIs(ctx, clientapp.NewKeepSelfAPIUsecase(clientapp.KeepSelfAPIDeps{APIRepository: apis}), cfg.Secrets.Enabled)
 	assertions := clientinfra.NewJWTClientAssertions(issuerURL, nil)
 	standardTokens, err := sessioninfra.NewStandardAccessTokens(accessTokenKeys, issuerURL.String())
 	if err != nil {

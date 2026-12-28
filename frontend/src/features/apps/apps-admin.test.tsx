@@ -26,10 +26,13 @@ describe("admin apps tab", () => {
     expect(within(wiki).getByText("pages:comment")).toBeTruthy(); // approved on request by approved apps
     expect(screen.getByText("承認したアプリには申し込むと許すスコープ")).toBeTruthy();
     expect(within(row("監視")).getByText("API なし")).toBeTruthy();
-    const self = row("（認証アプリ自身）");
+    const self = row("認証アプリ（認証アプリ自身）");
     expect(within(self).getByText("https://auth.example.com/api")).toBeTruthy();
     expect(within(self).getByText("sites:read own-organization:read")).toBeTruthy();
     expect(within(self).queryByRole("link")).toBeNull();
+    const secrets = row("秘密の保管（認証アプリ自身）");
+    expect(within(secrets).getByText("https://auth.example.com/apis/api-secrets")).toBeTruthy();
+    expect(within(secrets).getAllByText("secrets:read").length).toBe(2); // and approved on request by approved apps
   });
 
   it("opens an app on the apps screen", async () => {

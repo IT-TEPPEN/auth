@@ -30,7 +30,8 @@ export default function F_Apps_AdminTable() {
   }
   if (!apps.data || !apis.data) return <></>;
 
-  const self = apis.data.find((a) => a.built_in);
+  // The auth app's own APIs belong to no app.
+  const selfApis = apis.data.filter((a) => a.built_in);
   const rows = [
     ...apps.data.map((app) => {
       const api = apis.data!.find((a) => a.app_id === app.id);
@@ -46,9 +47,17 @@ export default function F_Apps_AdminTable() {
         created: displayDate(app.created_at),
       };
     }),
-    ...(self
-      ? [{ id: self.id, name: "（認証アプリ自身）", approval: "", owners: "", identifier: self.identifier, scopes: self.scopes.map((s) => s.name).join(" "), onRequest: scopesOf(self, "on_request"), onRequestByApprovedApp: scopesOf(self, "on_request_by_approved_app"), created: "" }]
-      : []),
+    ...selfApis.map((self) => ({
+      id: self.id,
+      name: `${self.name}（認証アプリ自身）`,
+      approval: "",
+      owners: "",
+      identifier: self.identifier,
+      scopes: self.scopes.map((s) => s.name).join(" "),
+      onRequest: scopesOf(self, "on_request"),
+      onRequestByApprovedApp: scopesOf(self, "on_request_by_approved_app"),
+      created: "",
+    })),
   ];
 
   return (
@@ -63,7 +72,7 @@ export default function F_Apps_AdminTable() {
           type: "string",
           initialWidth: 160,
           render: (v, row) =>
-            row.id === self?.id ? v : (
+            selfApis.some((a) => a.id === row.id) ? v : (
               <Link to={`/apps/${row.id}`} className="text-sky-700 hover:underline">
                 {v}
               </Link>

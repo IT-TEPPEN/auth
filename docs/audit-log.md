@@ -90,8 +90,8 @@
 
 | 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
 | --- | --- | --- | --- | --- |
-| `apis:create` | アプリの API（トークンの受け手）を作った（ADR-026 の 1）。起動のときに認証アプリ自身の API を登録したときも（actor は `system`。ADR-025 の 4） | 管理者かアプリの持ち主、`system` | `not_allowed` | `app_id`（認証アプリ自身の API にはない）・`scopes`（スコープの名前）・`on_request_scopes`・`on_request_by_approved_app_scopes`（許し方がそれぞれ `on_request`・`on_request_by_approved_app` のスコープの名前。認証アプリ自身の API には後者がない）。識別子は ID と `ISSUER_URL` から決まるので残さない |
-| `apis:update` | API を変えた（何も変わらなければ残さない）。`target_id` は変えた API。起動のときに認証アプリ自身の API をコードに合わせたときも（actor は `system`） | 管理者かアプリの持ち主、`system` | `not_allowed` | `before`・`after`（変わった項目だけ）。人：`name`・`description`・`scopes`（スコープの名前。説明だけの変更は残さない）・`on_request_scopes`・`on_request_by_approved_app_scopes`。`system`：`scopes`・`on_request_scopes` |
+| `apis:create` | アプリの API（トークンの受け手）を作った（ADR-026 の 1）。起動のときに認証アプリ自身の API（認証アプリと秘密の保管）を登録したときも（actor は `system`。ADR-025 の 4） | 管理者かアプリの持ち主、`system` | `not_allowed` | `app_id`（認証アプリ自身の API にはない）・`scopes`（スコープの名前）・`on_request_scopes`・`on_request_by_approved_app_scopes`（許し方がそれぞれ `on_request`・`on_request_by_approved_app` のスコープの名前）。識別子は ID と `ISSUER_URL` から決まるので残さない |
+| `apis:update` | API を変えた（何も変わらなければ残さない）。`target_id` は変えた API。起動のときに認証アプリ自身の API をコードに合わせたときも（actor は `system`） | 管理者かアプリの持ち主、`system` | `not_allowed` | `before`・`after`（変わった項目だけ）。人：`name`・`description`・`scopes`（スコープの名前。説明だけの変更は残さない）・`on_request_scopes`・`on_request_by_approved_app_scopes`。`system`：`scopes`・`on_request_scopes`・`on_request_by_approved_app_scopes` |
 
 ## アプリ（`apps:`）
 

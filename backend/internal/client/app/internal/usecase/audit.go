@@ -114,7 +114,10 @@ func AuditEventOf(event domain.Event) (audit.Event, error) {
 	case domain.SelfAPICreated:
 		return audit.Event{
 			Actor: audit.SystemActor, Action: actionCreateAPI, Target: apiTarget(e.API), Result: audit.Success,
-			Details: map[string]any{"scopes": domain.ScopeNames(e.Scopes), "on_request_scopes": domain.ScopeNamesOf(e.Scopes, domain.OnRequest)},
+			Details: map[string]any{
+				"scopes": domain.ScopeNames(e.Scopes), "on_request_scopes": domain.ScopeNamesOf(e.Scopes, domain.OnRequest),
+				"on_request_by_approved_app_scopes": domain.ScopeNamesOf(e.Scopes, domain.OnRequestByApprovedApp),
+			},
 		}, nil
 	case domain.SelfAPIChanged:
 		// Only what changed. Names and descriptions are not recorded: they carry no permission.

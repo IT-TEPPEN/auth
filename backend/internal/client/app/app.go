@@ -20,6 +20,7 @@ type (
 
 	KeepSelfAPIUsecase = usecase.KeepSelfAPIUsecase
 	KeepSelfAPIDeps    = usecase.KeepSelfAPIDeps
+	KeepSelfAPIInput   = usecase.KeepSelfAPIInput
 
 	RegisterAPIUsecase = usecase.RegisterAPIUsecase
 	RegisterAPIDeps    = usecase.RegisterAPIDeps

@@ -66,9 +66,11 @@ func newAPIs(t *testing.T) *apisFixture {
 	return f
 }
 
-func (f *apisFixture) keep() error {
+func (f *apisFixture) keep() error { return f.keepAPI(domain.SelfAPIID) }
+
+func (f *apisFixture) keepAPI(api domain.APIID) error {
 	u := app.NewKeepSelfAPIUsecase(app.KeepSelfAPIDeps{APIRepository: f.apis, Now: func() time.Time { return f.now }})
-	return u.Run(context.Background())
+	return u.Run(context.Background(), app.KeepSelfAPIInput{API: api})
 }
 
 func (f *apisFixture) list(t *testing.T) []*domain.API {
@@ -137,6 +139,31 @@ func TestKeepSelfAPIRegistersTheAuthAppsOwnAPI(t *testing.T) {
 	}
 	if apis := f.list(t); describe(apis[0]) != "api-selfauth https://auth.example/api v1 "+selfScopes || len(f.events.events) != 1 {
 		t.Errorf("apis = %v, events = %+v", apis, f.events.events)
+	}
+}
+
+// With SECRETS_ENABLED, the server also keeps the secrets service's API, beside the other.
+func TestKeepSelfAPIRegistersTheSecretsServicesAPI(t *testing.T) {
+	f := newAPIs(t)
+	if err := f.keep(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.keepAPI(domain.SecretsAPIID); err != nil {
+		t.Fatal(err)
+	}
+	// in the order of their IDs
+	apis := f.list(t)
+	if len(apis) != 2 || describe(apis[0]) != "api-secrets https://auth.example/apis/api-secrets v1 secrets:read=自分のグループの項目と、共有された項目を取り出す" || apis[0].Name().String() != "秘密の保管" {
+		t.Fatalf("apis = %v", apis)
+	}
+	created := f.events.events[1]
+	if created.Actor != audit.SystemActor || created.Action != "apis:create" || created.Target.ID != "api-secrets" ||
+		!slices.Equal(created.Details["on_request_by_approved_app_scopes"].([]string), []string{"secrets:read"}) {
+		t.Errorf("event = %+v", created)
+	}
+	other, _ := domain.NewAPIID("api-other001")
+	if err := f.keepAPI(other); !errors.Is(err, domain.ErrNotSelfAPI) {
+		t.Errorf("an API of an app: %v", err)
 	}
 }
 
