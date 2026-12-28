@@ -12,7 +12,7 @@ const smallButton = "shrink-0 whitespace-nowrap text-xs hover:underline disabled
 
 export default function F_Groups_Members(props: { group: TGroup; abilities: TGroupAbilities }) {
   const { group, abilities } = props;
-  const accountLabel = useAccountLabel();
+  const accountLabel = useAccountLabel(group.members);
   const users = useSWRUsers();
   const navigate = useNavigate();
   const { run, error, sending } = useGroupChange(group.id);

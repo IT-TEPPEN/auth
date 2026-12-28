@@ -27,7 +27,7 @@ export default function F_Consent() {
   const [params] = useSearchParams();
   const id = params.get("authorization_request") ?? "";
   const { data: request, error } = useSWRAuthorizationRequest(id);
-  const accountLabel = useAccountLabel();
+  const accountLabel = useAccountLabel(request?.app.owners ?? []);
   const [deciding, setDeciding] = useState(false);
   const [decisionError, setDecisionError] = useState("");
 

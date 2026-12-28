@@ -68,7 +68,7 @@ function Requests() {
 function Request(props: { app: TRequestingApp; open: boolean; onToggle: () => void; onDecided: (message: string) => void }) {
   const { app } = props;
   const r = app.approval_request;
-  const accountLabel = useAccountLabel();
+  const accountLabel = useAccountLabel([...app.owners, r.requested_by]);
   const [message, setMessage] = useState("");
   const [sending, setSending] = useState(false);
 
