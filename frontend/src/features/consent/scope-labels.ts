@@ -10,3 +10,15 @@ export const scopeLabels: Record<string, string> = {
   "users:read": "ほかの人も含む、ユーザーの一覧と詳細",
   "sites:read": "サイトの一覧",
 };
+
+// The same in a few words, for a list of apps.
+export const shortScopeLabels: Record<string, string> = {
+  openid: "ユーザー ID",
+  profile: "氏名・社員番号・PHS 番号",
+  email: "メールアドレス",
+  offline_access: "あなたがいないときも動く",
+  "own-organization:read": "所属組織とメンバー",
+  "organizations:read": "すべての組織とメンバー",
+  "users:read": "全ユーザーの一覧と詳細",
+  "sites:read": "サイトの一覧",
+};
