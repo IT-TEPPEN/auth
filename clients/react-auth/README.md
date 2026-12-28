@@ -2,6 +2,63 @@
 
 独自認証アプリケーションを利用し、認証機能を組み込むためのフロントエンド用の認証ライブラリ。  
 
+アプリのサインインの方法で、読み込み元が変わる。
+
+| 読み込み元 | サインインの方法 |
+| --- | --- |
+| `@teppen/react-auth/sso` | 認証アプリの SSO。トークンはアプリのサーバーが持つ（[`fastauth`](https://github.com/IT-TEPPEN/auth/tree/main/clients/fastauth) の `sign_in_router`）。新しく作るアプリはこちら |
+| `@teppen/react-auth` | 今までの方法。トークンをブラウザが持つ |
+
+## SSO でサインインする（`@teppen/react-auth/sso`）
+
+アプリの API を、`fastauth` の「シングルサインオンでサインインする」のとおりに用意する。画面の側には、環境変数もリフレッシュ用のページも要らない。
+
+ブラウザから見て、画面と API が同じホストの直下にあること（`/auth/…` と画面が、同じ `https://orders.example.com` にある）。開発サーバーでは、`/auth` と API のパスを、アプリのサーバーに転送する。
+
+```tsx
+"use client";
+
+import { AuthenticationProvider, axiosPrivate, redirectSignInPage, SwitchBySignedInStatus, useAuthentication, useSignOut } from "@teppen/react-auth/sso";
+
+export function App() {
+  return (
+    <AuthenticationProvider>
+      <SwitchBySignedInStatus
+        signedIn={<Orders />}
+        notSignedIn={<button onClick={() => redirectSignInPage()}>サインイン</button>}
+      />
+    </AuthenticationProvider>
+  );
+}
+
+function Orders() {
+  const { user } = useAuthentication();
+  const { signOut } = useSignOut();
+  // 401 で、サインインが切れていたら、サインインに移る
+  const order = () => axiosPrivate.post("/api/orders");
+  // ...
+}
+```
+
+| 使うもの | すること |
+| --- | --- |
+| `useAuthentication()` | `signedIn`・`isLoading`・`user`（`TSignedInUser`）・`error`（サインインしているかを確かめられないとき）。`AuthenticationProvider` の中で使う |
+| `SwitchBySignedInStatus`・`DisplayOnlySignedIn`・`DisplayOnlyNotSignedIn` | サインインしているかで、出すものを変える |
+| `axiosPrivate` | API が 401 を返し、サインインも切れていたら、サインインに移る。API が別の理由で返した 401 では移らない。呼び出しは、どちらでも失敗になる |
+| `redirectSignInPage(backUrl?)` | サインインに移る。終わると、今のページか `backUrl` に戻る |
+| `useSignOut()` の `signOut()` | アプリと認証アプリからサインアウトし、アプリのトップに移る。失敗したら例外 |
+
+サインインに移りたくない呼び出しには、ふつうの `axios` や `fetch` を使う。Cookie は自動で付く。
+
+### 今までの方法から移る
+
+1. 読み込み元を `@teppen/react-auth/sso` に変える。
+2. `useAuthentication()` の `payload` を `user` に変える。`is_admin` はない（認証アプリの管理者かどうかは、ほかのアプリに渡さない）。組織は `organizations`（一覧）になる。
+3. `useSWRGetUserInfo` は `useAuthentication` に、`axiosPublic` と `axiosPrivateNoRedirect` は `axios` に変える。
+4. リフレッシュ用のページと、環境変数を消す。
+
+## 今までの方法（`@teppen/react-auth`）
+
 ## ライブラリのセットアップ方法
 
 ### 1. ライブラリのインストール (初回のみ)
@@ -166,7 +223,12 @@ export default function RootLayout({
 
 | react-auth | 認証アプリ（[IT-TEPPEN/auth](https://github.com/IT-TEPPEN/auth)） | 備考 |
 | --- | --- | --- |
-| 0.3.x | 1.x | リフレッシュ用のページに URL でリフレッシュトークンを渡す流れを使う。この流れは 2.0.0 でなくす予定（認証アプリの `docs/roadmap.md`） |
+| 0.4.x の `/sso` | 1.4.0 の次の版。`OIDC_ENABLED=true` | `fastauth` 0.4.0 以上と使う |
+| 0.3.x、0.4.x の `/sso` でないほう | 1.x | リフレッシュ用のページに URL でリフレッシュトークンを渡す流れを使う。この流れは 2.0.0 でなくす予定（認証アプリの `docs/roadmap.md`） |
+
+## 0.4.0 での変更点（未公開）
+
+- 認証アプリの SSO でサインインする入口（`@teppen/react-auth/sso`）を足した。`@teppen/react-auth` は変わらない
 
 ## 0.3.1 での変更点
 

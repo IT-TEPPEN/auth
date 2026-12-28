@@ -4,6 +4,25 @@
   "description": "Library for integration with proprietary authentication apps, dedicated to react.",
   "main": "dist/src/index.js",
   "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/src/index.js"
+    },
+    "./sso": {
+      "types": "./dist/sso/index.d.ts",
+      "default": "./dist/src/sso/index.js"
+    },
+    "./dist/*": "./dist/*",
+    "./package.json": "./package.json"
+  },
+  "typesVersions": {
+    "*": {
+      "sso": [
+        "dist/sso/index.d.ts"
+      ]
+    }
+  },
   "scripts": {
     "build": "rollup -c --bundleConfigAsCjs",
     "test": "vitest run"
