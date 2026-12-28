@@ -17,4 +17,9 @@ var (
 	// ErrNotAllowedUnshareItem: only the managers of the owning group or of the group it is shared
 	// with remove a share.
 	ErrNotAllowedUnshareItem = errors.New("この共有を外す権限がありません")
+	// ErrNotAllowedTakeOut: only the system users of the owning group, and of the groups it is
+	// shared with until a time not yet past, take out an item (ADR-016 §7, §8).
+	ErrNotAllowedTakeOut = errors.New("この秘密を取り出す権限がありません")
+	// ErrNotAllowedTakeOutSuspended: a suspended item is not used.
+	ErrNotAllowedTakeOutSuspended = errors.New("停止中の秘密の項目は取り出せません")
 )

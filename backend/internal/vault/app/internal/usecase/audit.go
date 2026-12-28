@@ -20,6 +20,8 @@ const (
 	actionUnshareItem   = "secrets:unshare"
 	// actionReadItem is recorded only when refused.
 	actionReadItem = "secrets:read"
+	// actionTakeOut is recorded each time, refused or not (ADR-016 §10).
+	actionTakeOut = "secrets:take_out"
 )
 
 func itemTarget(id domain.ItemID) *audit.Target {

@@ -73,6 +73,13 @@ type (
 	ExpiryAlertPort   = port.ExpiryAlertPort
 	DailyJobPort      = port.DailyJobPort
 
+	AuditLogPort = port.AuditLogPort
+
+	TakeOutItemUsecase = usecase.TakeOutItemUsecase
+	TakeOutItemDeps    = usecase.TakeOutItemDeps
+	TakeOutItemInput   = usecase.TakeOutItemInput
+	TakeOutItemOutput  = usecase.TakeOutItemOutput
+
 	AlertExpiringItemsInternalUsecase = usecase.AlertExpiringItemsInternalUsecase
 	AlertExpiringItemsInternalDeps    = usecase.AlertExpiringItemsInternalDeps
 
@@ -92,13 +99,15 @@ var (
 	ErrPassphraseMissing = port.ErrPassphraseMissing
 	ErrWrongPassphrase   = port.ErrWrongPassphrase
 
-	ErrGroupNotFound           = usecase.ErrGroupNotFound
-	ErrNotAllowedRegisterItem  = usecase.ErrNotAllowedRegisterItem
-	ErrNotAllowedReadItem      = usecase.ErrNotAllowedReadItem
-	ErrNotAllowedReplaceSecret = usecase.ErrNotAllowedReplaceSecret
-	ErrNotAllowedChangeItem    = usecase.ErrNotAllowedChangeItem
-	ErrNotAllowedShareItem     = usecase.ErrNotAllowedShareItem
-	ErrNotAllowedUnshareItem   = usecase.ErrNotAllowedUnshareItem
+	ErrGroupNotFound              = usecase.ErrGroupNotFound
+	ErrNotAllowedRegisterItem     = usecase.ErrNotAllowedRegisterItem
+	ErrNotAllowedReadItem         = usecase.ErrNotAllowedReadItem
+	ErrNotAllowedReplaceSecret    = usecase.ErrNotAllowedReplaceSecret
+	ErrNotAllowedChangeItem       = usecase.ErrNotAllowedChangeItem
+	ErrNotAllowedShareItem        = usecase.ErrNotAllowedShareItem
+	ErrNotAllowedTakeOut          = usecase.ErrNotAllowedTakeOut
+	ErrNotAllowedTakeOutSuspended = usecase.ErrNotAllowedTakeOutSuspended
+	ErrNotAllowedUnshareItem      = usecase.ErrNotAllowedUnshareItem
 )
 
 func NewRegisterItemUsecase(deps RegisterItemDeps) *RegisterItemUsecase {
@@ -107,6 +116,10 @@ func NewRegisterItemUsecase(deps RegisterItemDeps) *RegisterItemUsecase {
 
 func NewListItemsUsecase(deps ListItemsDeps) *ListItemsUsecase {
 	return usecase.NewListItemsUsecase(deps)
+}
+
+func NewTakeOutItemUsecase(deps TakeOutItemDeps) *TakeOutItemUsecase {
+	return usecase.NewTakeOutItemUsecase(deps)
 }
 
 func NewAlertExpiringItemsInternalUsecase(deps AlertExpiringItemsInternalDeps) *AlertExpiringItemsInternalUsecase {

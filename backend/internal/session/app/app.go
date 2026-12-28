@@ -255,6 +255,7 @@ var (
 	ReadUsers         = usecase.ReadUsers
 	ReadOrganizations = usecase.ReadOrganizations
 	ReadSites         = usecase.ReadSites
+	TakeOutSecrets    = usecase.TakeOutSecrets
 )
 
 func NewAuthenticateSystemUserUsecase(deps AuthenticateSystemUserDeps) *AuthenticateSystemUserUsecase {

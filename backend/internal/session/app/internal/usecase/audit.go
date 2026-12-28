@@ -28,6 +28,7 @@ const (
 	actionReadUsers         = "users:read"
 	actionReadOrganizations = "organizations:read"
 	actionReadSites         = "sites:read"
+	actionTakeOutSecrets    = "secrets:take_out"
 )
 
 // The grant_type of a person's tokens, in the details of actionIssueUserTokens.

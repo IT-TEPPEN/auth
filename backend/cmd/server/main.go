@@ -192,6 +192,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	}
 	vaultUsecases := newVaultUsecases(db, secretsEnvelope, auditLog, groupRoles{
 		findGroupInternalUsecase: groupUsecases.findGroupInternalUsecase, listGroupsOfMemberInternalUsecase: groupUsecases.listGroupsOfMemberInternalUsecase,
+		findGroupOfSystemUserInternalUsecase: groupUsecases.findGroupOfSystemUserInternalUsecase,
 	})
 	items.hasGroupItemsInternalUsecase = vaultUsecases.hasGroupItemsInternalUsecase
 	managedGroups.suspendGroupItemsInternalUsecase = vaultUsecases.suspendGroupItemsInternalUsecase
@@ -281,6 +282,10 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	if err != nil {
 		return nil, fmt.Errorf("認証アプリ自身の API の識別子が正しくありません: %w", err)
 	}
+	secretsAudience, err := sessiondomain.NewResourceAudience(issuerURL.APIIdentifier(clientdomain.SecretsAPIID).String())
+	if err != nil {
+		return nil, fmt.Errorf("秘密の保管の API の識別子が正しくありません: %w", err)
+	}
 	authorizationRequests := sessioninfra.NewPostgresAuthorizationRequestRepository(db)
 	consentRepository := clientinfra.NewPostgresConsentRepository(db, auditLog)
 	clients := ssoClients{
@@ -354,6 +359,12 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 			}),
 			AuthorizeOperationUsecase: sessionapp.NewAuthorizeOperationUsecase(),
 		},
+		secretsBearerGuardUsecases: sessionhttp.BearerGuardUsecases{
+			AuthenticateSystemUserUsecase: sessionapp.NewAuthenticateSystemUserUsecase(sessionapp.AuthenticateSystemUserDeps{
+				StandardAccessTokenCodecPort: standardTokens, ResourceAudience: secretsAudience,
+			}),
+			AuthorizeOperationUsecase: sessionapp.NewAuthorizeOperationUsecase(),
+		},
 		oidcHTTPUsecases: sessionhttp.OIDCUsecases{
 			IssueSystemUserTokenUsecase:      issueSystemUserTokenUsecase,
 			GetStandardJWKSUsecase:           sessionapp.NewGetStandardJWKSUsecase(sessionapp.GetStandardJWKSDeps{SigningKeyRepository: signingKeys}),
@@ -397,7 +408,9 @@ type services struct {
 	// authorizationRequestsHTTPUsecases are the consent screen's (ADR-026 §5).
 	authorizationRequestsHTTPUsecases sessionhttp.AuthorizationRequestsUsecases
 	bearerGuardUsecases               sessionhttp.BearerGuardUsecases
-	ssoSettingsHTTPUsecases           clienthttp.SSOSettingsUsecases
+	// secretsBearerGuardUsecases take tokens for the secrets service's API (ADR-016 §8).
+	secretsBearerGuardUsecases sessionhttp.BearerGuardUsecases
+	ssoSettingsHTTPUsecases    clienthttp.SSOSettingsUsecases
 }
 
 func newRouter(cfg config.Config, s services) http.Handler {
@@ -451,7 +464,8 @@ func newRouter(cfg config.Config, s services) http.Handler {
 	}
 	if cfg.Secrets.Enabled {
 		grouphttp.NewGroupsHandler(s.groupsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
-		vaulthttp.NewItemsHandler(s.itemsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
+		takeOut := sessionhttp.NewBearerGuard(s.secretsBearerGuardUsecases).Require(sessionapp.TakeOutSecrets)
+		vaulthttp.NewItemsHandler(s.itemsHTTPUsecases, sessionHandler.RequireSignIn(), takeOut).RegisterV3(v3)
 	}
 	return router
 }

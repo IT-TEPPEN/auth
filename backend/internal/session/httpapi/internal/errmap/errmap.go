@@ -39,12 +39,16 @@ var errorCodes = []httpx.ErrorCode{
 var bearerErrorCodes = []httpx.ErrorCode{
 	{Err: app.ErrInvalidAccessToken, Status: http.StatusUnauthorized, Code: "UTK201", Message: "Access Tokenが不正です。"},
 	{Err: app.ErrAccessTokenExpired, Status: http.StatusUnauthorized, Code: "UTK202", Message: "Access Tokenの期限が切れています。"},
+	// Where only an access token is taken, a call with none, or with one of the legacy format.
+	{Err: app.ErrNotStandardFormat, Status: http.StatusUnauthorized, Code: "UTK203", Message: "標準形式の Access Token が要ります。"},
 	{Err: app.ErrNotAllowedOperation, Status: http.StatusForbidden, Code: "UTK402", Message: "Access Tokenに必要なスコープがありません。"},
 }
 
 // WriteBearer adds the challenge of RFC 6750 §3 to its 401 and 403.
 func WriteBearer(c *gin.Context, err error, operation app.Operation) {
 	switch {
+	case errors.Is(err, app.ErrNotStandardFormat):
+		c.Header("WWW-Authenticate", `Bearer`)
 	case errors.Is(err, app.ErrInvalidAccessToken), errors.Is(err, app.ErrAccessTokenExpired):
 		c.Header("WWW-Authenticate", `Bearer error="invalid_token"`)
 	case errors.Is(err, app.ErrNotAllowedOperation):

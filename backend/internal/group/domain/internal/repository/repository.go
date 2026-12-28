@@ -18,6 +18,8 @@ type GroupRepository interface {
 	ListOf(ctx context.Context, account value.AccountID) ([]*model.Group, error)
 	// Find returns nil if the group does not exist.
 	Find(ctx context.Context, id value.GroupID) (*model.Group, error)
+	// FindOfSystemUser returns the group the system user is in (one at most, ADR-022 §4), or nil.
+	FindOfSystemUser(ctx context.Context, systemUser value.SystemUserID) (*model.Group, error)
 	// Create and Update store the group's events with it, in the audit log. Create returns
 	// model.ErrDuplicateGroupID if another group has the ID.
 	Create(ctx context.Context, group *model.Group) error
