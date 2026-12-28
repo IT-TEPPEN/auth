@@ -7,43 +7,18 @@ import (
 	orgapp "github.com/IT-TEPPEN/auth/internal/organization/app"
 	orghttp "github.com/IT-TEPPEN/auth/internal/organization/httpapi"
 	orginfra "github.com/IT-TEPPEN/auth/internal/organization/infra"
-	"github.com/IT-TEPPEN/auth/internal/platform/audit"
-	"github.com/IT-TEPPEN/auth/internal/platform/database"
 )
 
-// organizationUsecases are the organization use cases: those the HTTP API runs, and those only other
-// contexts call through the adapters below.
-type organizationUsecases struct {
-	httpUsecases                           orghttp.Usecases
+// organizationInternalUsecases are the organization use cases that only other contexts call, through
+// the adapters below.
+type organizationInternalUsecases struct {
 	checkOrganizationExistsInternalUsecase *orgapp.CheckOrganizationExistsInternalUsecase
 	getOrganizationNamesInternalUsecase    *orgapp.GetOrganizationNamesInternalUsecase
 	listOrganizationNamesInternalUsecase   *orgapp.ListOrganizationNamesInternalUsecase
 }
 
-func newOrganizationUsecases(db *database.DB, auditLog audit.Log, members orgapp.MemberReaderPort) organizationUsecases {
-	repository := orginfra.NewPostgresOrganizationRepository(db, auditLog)
-	nameHistory := orginfra.NewPostgresNameHistory(db)
-	return organizationUsecases{
-		httpUsecases: orghttp.Usecases{
-			ListOrganizationsUsecase: orgapp.NewListOrganizationsUsecase(orgapp.ListOrganizationsDeps{
-				OrganizationRepository: repository,
-			}),
-			GetOrganizationUsecase: orgapp.NewGetOrganizationUsecase(orgapp.GetOrganizationDeps{
-				OrganizationRepository: repository, MemberReaderPort: members,
-			}),
-			ListParentOrganizationsUsecase: orgapp.NewListParentOrganizationsUsecase(orgapp.ListParentOrganizationsDeps{
-				OrganizationRepository: repository,
-			}),
-			ListChildOrganizationsUsecase: orgapp.NewListChildOrganizationsUsecase(orgapp.ListChildOrganizationsDeps{
-				OrganizationRepository: repository,
-			}),
-			AddOrganizationUsecase: orgapp.NewAddOrganizationUsecase(orgapp.AddOrganizationDeps{
-				OrganizationRepository: repository,
-			}),
-			RemoveOrganizationUsecase: orgapp.NewRemoveOrganizationUsecase(orgapp.RemoveOrganizationDeps{
-				OrganizationRepository: repository,
-			}),
-		},
+func newOrganizationInternalUsecases(repository *orginfra.PostgresOrganizationRepository, nameHistory orgapp.NameHistoryPort) organizationInternalUsecases {
+	return organizationInternalUsecases{
 		checkOrganizationExistsInternalUsecase: orgapp.NewCheckOrganizationExistsInternalUsecase(orgapp.CheckOrganizationExistsInternalDeps{
 			OrganizationRepository: repository,
 		}),
@@ -52,6 +27,29 @@ func newOrganizationUsecases(db *database.DB, auditLog audit.Log, members orgapp
 		}),
 		listOrganizationNamesInternalUsecase: orgapp.NewListOrganizationNamesInternalUsecase(orgapp.ListOrganizationNamesInternalDeps{
 			NameHistoryPort: nameHistory,
+		}),
+	}
+}
+
+func newOrganizationHTTPUsecases(repository *orginfra.PostgresOrganizationRepository, members orgapp.MemberReaderPort) orghttp.Usecases {
+	return orghttp.Usecases{
+		ListOrganizationsUsecase: orgapp.NewListOrganizationsUsecase(orgapp.ListOrganizationsDeps{
+			OrganizationRepository: repository,
+		}),
+		GetOrganizationUsecase: orgapp.NewGetOrganizationUsecase(orgapp.GetOrganizationDeps{
+			OrganizationRepository: repository, MemberReaderPort: members,
+		}),
+		ListParentOrganizationsUsecase: orgapp.NewListParentOrganizationsUsecase(orgapp.ListParentOrganizationsDeps{
+			OrganizationRepository: repository,
+		}),
+		ListChildOrganizationsUsecase: orgapp.NewListChildOrganizationsUsecase(orgapp.ListChildOrganizationsDeps{
+			OrganizationRepository: repository,
+		}),
+		AddOrganizationUsecase: orgapp.NewAddOrganizationUsecase(orgapp.AddOrganizationDeps{
+			OrganizationRepository: repository,
+		}),
+		RemoveOrganizationUsecase: orgapp.NewRemoveOrganizationUsecase(orgapp.RemoveOrganizationDeps{
+			OrganizationRepository: repository,
 		}),
 	}
 }
@@ -73,11 +71,10 @@ func (d organizationDirectory) NamesOf(ctx context.Context, ids []int64) (map[in
 }
 
 // memberReader implements organization's MemberReader port with the account use cases.
-// listUsersUsecase is set after both contexts' use cases exist, because each one uses the other.
 type memberReader struct{ listUsersUsecase *accountapp.ListUsersUsecase }
 
 // An organization's detail lists every member, the startup admin included.
-func (r *memberReader) Members(ctx context.Context, organizationID int64) ([]orgapp.Member, error) {
+func (r memberReader) Members(ctx context.Context, organizationID int64) ([]orgapp.Member, error) {
 	output, err := r.listUsersUsecase.Run(ctx, accountapp.ListUsersInput{OrganizationID: &organizationID, IncludeAdmin: true})
 	if err != nil {
 		return nil, err
