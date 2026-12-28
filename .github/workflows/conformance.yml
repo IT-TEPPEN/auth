@@ -1,0 +1,27 @@
+name: Conformance
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - "Dockerfile"
+      - ".dockerignore"
+      - ".github/workflows/conformance.yml"
+      - ".github/actions/conformance/**"
+  workflow_dispatch:
+
+jobs:
+  openid:
+    name: OpenID conformance (Basic OP, Config OP)
+    # Playwright 1.56 cannot install its browser on ubuntu-latest (26.04) yet
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t auth-go:ci .
+      - uses: ./.github/actions/conformance
+        with:
+          image: auth-go:ci

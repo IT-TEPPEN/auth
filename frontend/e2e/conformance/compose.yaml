@@ -1,0 +1,73 @@
+# The app (as it is deployed, in development mode) and the OpenID Foundation's conformance suite,
+# both over https with a self-signed certificate: the suite tests no http issuer.
+#   docker compose -f e2e/conformance/compose.yaml up -d --build --wait
+#   npm run test:conformance
+#   docker compose -f e2e/conformance/compose.yaml down -v
+# The containers share https's network, so that localhost:9443 (the app) and localhost:8443 (the
+# suite) are the same for them and for the browser.
+services:
+  https:
+    image: caddy:2.10-alpine
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    ports:
+      - "127.0.0.1:8443:8443"
+      - "127.0.0.1:9443:9443"
+
+  db:
+    image: postgres:16
+    network_mode: service:https
+    environment:
+      POSTGRES_USER: auth
+      POSTGRES_PASSWORD: auth
+      POSTGRES_DB: auth
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "auth"]
+      interval: 1s
+      retries: 30
+
+  app:
+    build:
+      context: ../../..
+    image: ${E2E_IMAGE:-auth-go:e2e}
+    network_mode: service:https
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_ENV: development
+      LOCAL_KMS_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_PG_HOST: localhost
+      DB_PG_USER: auth
+      DB_PG_PASSWORD: auth
+      DB_PG_NAME: auth
+      APP_ADMIN_EMAIL: admin@example.com
+      APP_ADMIN_PASSWORD: admin-password
+      JWT_ISS: https://localhost:9443
+      AP_HOST: https://localhost:9443
+      ISSUER_URL: https://localhost:9443
+      OIDC_ENABLED: "true"
+      # Set by the test, which starts the app again once it has made the suite's clients.
+      OIDC_PKCE_OPTIONAL_CLIENTS: ${OIDC_PKCE_OPTIONAL_CLIENTS:-}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8000/api/health-check"]
+      interval: 1s
+      retries: 60
+
+  mongo:
+    image: mongo:6.0.13
+    network_mode: service:https
+
+  suite:
+    image: ${SUITE_IMAGE:-registry.gitlab.com/openid/conformance-suite:release-v5.3.6}
+    network_mode: service:https
+    depends_on: [mongo]
+    environment:
+      BASE_URL: https://localhost:8443
+      MONGODB_HOST: localhost
+      # The suite does not start without these, its own sign-ins; devmode leaves them unused.
+      OIDC_GOOGLE_CLIENTID: unused
+      OIDC_GOOGLE_SECRET: unused
+      OIDC_GITLAB_CLIENTID: unused
+      OIDC_GITLAB_SECRET: unused
+      JAVA_EXTRA_ARGS: -Dfintechlabs.devmode=true

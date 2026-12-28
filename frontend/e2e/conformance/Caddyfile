@@ -1,0 +1,17 @@
+{
+	admin off
+	auto_https disable_redirects
+	skip_install_trust
+	# Java names no "localhost" in the handshake (SNI).
+	default_sni localhost
+}
+
+https://localhost:9443 {
+	tls internal
+	reverse_proxy localhost:8000
+}
+
+https://localhost:8443 {
+	tls internal
+	reverse_proxy localhost:8080
+}
