@@ -43,6 +43,13 @@ class AppKeyRepository:
             return AppKeys()
         return keys
 
+    def next(self) -> AppKey:
+        """The next key as stored, whichever process made it: another would be approved in vain."""
+        key = self.find().next
+        if key is None:
+            raise Exception("アプリの鍵を保存できません。KeyStore の write で書いたものを、read で読めるか確かめてください。")
+        return key
+
     def make_next(self) -> None:
         """Makes the next key unless there is one: a key an owner requested the approval of must stay."""
         with self._lock:

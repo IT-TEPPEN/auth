@@ -15,7 +15,7 @@ pip install teppen-fastauth
 
 | 環境変数名        | 説明                                                    | 必須 or 任意 | デフォルト値 | 例                           |
 | ----------------- | ------------------------------------------------------- | ------------ | ------------ | ---------------------------- |
-| HOST_RESOURCE_APP | リソースアプリのホスト名                                | 必須         | -            | resource-app.test.com        |
+| HOST_RESOURCE_APP | リソースアプリのホスト名。`AUTH_APP_ID` を設定し、トークンを受け取らないアプリ（バッチなど）は要らない | 必須         | -            | resource-app.test.com        |
 | JWKS_ENDPOINT     | 認証アプリが提供している JWKS の API エンドポイント URL | 必須         | -            | http://nginx/api/tokens/jwks |
 
 ### 3. プログラムに組み込む
@@ -68,6 +68,33 @@ def root(payload: PayloadV2 = Depends(decode_v2)):
 
 鍵を入れ替えるときも、認証アプリの画面で「鍵を入れ替える」を押して、同じように承認してもらう。承認されるまでは、いまの鍵を使う。
 
+### URL のないアプリ（バッチなど）
+
+画面の代わりに、コマンドで公開鍵を出す。環境変数の設定は同じで、認証アプリの「アプリの URL」は空けておく。
+
+1. 鍵の置き場を、変数として 1 か所に書く（例：`batch/keys.py`）。
+
+   ```py
+   from fastauth import file_key_store
+
+   key_store = file_key_store("/data/auth/app-key.json")
+   ```
+
+2. バッチが動く環境（同じ置き場を読み書きできるところ）で、公開鍵を出す。
+
+   ```bash
+   python -m fastauth public-key batch.keys:key_store
+   ```
+
+3. 持ち主が、認証アプリのアプリの画面の「承認」に、出た公開鍵とリポジトリの URL を入れて申し込む。**貼るのは、自分のアプリが出した公開鍵だけにする。** ほかの人から渡された鍵を貼ると、その人がこのアプリになりすませる。
+4. 管理者が承認したかを確かめる。承認されていれば 0、まだなら 1、認証アプリに聞けなければ 2 で終わる。
+
+   ```bash
+   python -m fastauth status batch.keys:key_store
+   ```
+
+鍵を入れ替えるときは、2 からもう一度する。URL のあるアプリの一部として動くバッチには、このコマンドは要らない。アプリの鍵の置き場を共有する。
+
 ### 困ったとき
 
 | こうなったら | すること |
@@ -98,7 +125,8 @@ auth_setup_router(key_store=KeyStore(read=read_from_db, write=write_to_db))
 
 ## 0.4.0 での変更点（未公開）
 
-- アプリの承認（`auth_setup_router`）と、環境変数 `AUTH_APP_ID`・`AUTH_ISSUER_URL` を足した。設定しなければ、動きは変わらない
+- アプリの承認（`auth_setup_router` と、コマンド `python -m fastauth`）と、環境変数 `AUTH_APP_ID`・`AUTH_ISSUER_URL` を足した。設定しなければ、動きは変わらない
+- `AUTH_APP_ID` を設定したアプリは、`HOST_RESOURCE_APP` がなくても起動する。そのときは、どのトークンも受け付けない
 
 ## 0.3.0 での変更点
 
