@@ -70,6 +70,9 @@ func TestEveryOtherRouteNeedsAuthentication(t *testing.T) {
 		bearerGuardUsecases: sessionhttp.BearerGuardUsecases{
 			AuthenticateSystemUserUsecase: sessionapp.NewAuthenticateSystemUserUsecase(sessionapp.AuthenticateSystemUserDeps{StandardAccessTokenCodecPort: codec}),
 		},
+		secretsBearerGuardUsecases: sessionhttp.BearerGuardUsecases{
+			AuthenticateSystemUserUsecase: sessionapp.NewAuthenticateSystemUserUsecase(sessionapp.AuthenticateSystemUserDeps{StandardAccessTokenCodecPort: codec}),
+		},
 	})
 	served := map[string]bool{}
 	for _, route := range httpx.Routes(router) {

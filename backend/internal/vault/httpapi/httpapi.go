@@ -12,6 +12,7 @@ type (
 	ItemsUsecases = handler.ItemsUsecases
 )
 
-func NewItemsHandler(usecases ItemsUsecases, requireSignIn gin.HandlerFunc) *ItemsHandler {
-	return handler.NewItemsHandler(usecases, requireSignIn)
+// takeOut checks the access token of a take-out (POST /api/v3/secrets/{id}/take-out).
+func NewItemsHandler(usecases ItemsUsecases, requireSignIn, takeOut gin.HandlerFunc) *ItemsHandler {
+	return handler.NewItemsHandler(usecases, requireSignIn, takeOut)
 }

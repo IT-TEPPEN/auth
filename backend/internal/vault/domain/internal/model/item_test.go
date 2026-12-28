@@ -170,6 +170,31 @@ func TestShareWithAnotherGroupAndChangeItsExpiry(t *testing.T) {
 	}
 }
 
+// The owning group uses the item, and a group it is shared with until its share expires.
+func TestItemsAreUsableInTheirGroupsAndTheGroupsSharedWith(t *testing.T) {
+	item := newTestItem(t)
+	shared, _ := value.NewGroupID("group-b")
+	stranger, _ := value.NewGroupID("group-c")
+	at := now.Add(time.Hour)
+	if err := item.Share(by, shared, &at, now); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		group value.GroupID
+		at    time.Time
+		want  bool
+	}{
+		{item.GroupID(), now.Add(48 * time.Hour), true},
+		{shared, now.Add(time.Hour - time.Second), true},
+		{shared, at, false},
+		{stranger, now, false},
+	} {
+		if got := item.UsableIn(c.group, c.at); got != c.want {
+			t.Errorf("UsableIn(%s, %v) = %v", c.group, c.at, got)
+		}
+	}
+}
+
 func TestShareRefusesTheOwnerAndAnExpiredShare(t *testing.T) {
 	item := newTestItem(t)
 	other, _ := value.NewGroupID("group-b")

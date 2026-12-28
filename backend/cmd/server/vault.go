@@ -30,7 +30,7 @@ func newVaultUsecases(db *database.DB, envelope *kms.Envelope, auditLog vaultinf
 	return vaultUsecases{
 		hasGroupItemsUsecase:     vaultapp.NewHasGroupItemsUsecase(vaultapp.HasGroupItemsDeps{ItemRepository: items}),
 		suspendGroupItemsUsecase: vaultapp.NewSuspendGroupItemsUsecase(vaultapp.SuspendGroupItemsDeps{ItemRepository: items}),
-		httpUsecases:             newItemsHTTPUsecases(items, groups),
+		httpUsecases:             newItemsHTTPUsecases(items, groups, auditLog),
 		alertExpiringItemsUsecase: vaultapp.NewAlertExpiringItemsUsecase(vaultapp.AlertExpiringItemsDeps{
 			ItemRepository: items, ExpiryNoticePort: vaultinfra.NewFixedExpiryNotice(), ExpiryAlertPort: vaultinfra.NewLogExpiryAlert(),
 			DailyJobPort: vaultinfra.NewPostgresDailyJobs(db),
@@ -38,7 +38,7 @@ func newVaultUsecases(db *database.DB, envelope *kms.Envelope, auditLog vaultinf
 	}
 }
 
-func newItemsHTTPUsecases(items *vaultinfra.PostgresItemRepository, groups vaultapp.GroupPort) vaulthttp.ItemsUsecases {
+func newItemsHTTPUsecases(items *vaultinfra.PostgresItemRepository, groups vaultapp.GroupPort, auditLog vaultapp.AuditLogPort) vaulthttp.ItemsUsecases {
 	sshKeys := vaultinfra.NewCryptoSSHKeyChecker()
 	return vaulthttp.ItemsUsecases{
 		ListItemsUsecase:       vaultapp.NewListItemsUsecase(vaultapp.ListItemsDeps{ItemRepository: items, GroupPort: groups}),
@@ -53,13 +53,15 @@ func newItemsHTTPUsecases(items *vaultinfra.PostgresItemRepository, groups vault
 		DeleteItemUsecase:    vaultapp.NewDeleteItemUsecase(vaultapp.DeleteItemDeps{ItemRepository: items, GroupPort: groups}),
 		ShareItemUsecase:     vaultapp.NewShareItemUsecase(vaultapp.ShareItemDeps{ItemRepository: items, GroupPort: groups}),
 		UnshareItemUsecase:   vaultapp.NewUnshareItemUsecase(vaultapp.UnshareItemDeps{ItemRepository: items, GroupPort: groups}),
+		TakeOutItemUsecase:   vaultapp.NewTakeOutItemUsecase(vaultapp.TakeOutItemDeps{ItemRepository: items, GroupPort: groups, AuditLogPort: auditLog}),
 	}
 }
 
 // groupRoles implements vault's GroupPort with the group use cases.
 type groupRoles struct {
-	getGroupUsecase   *groupapp.GetGroupUsecase
-	listGroupsUsecase *groupapp.ListGroupsUsecase
+	getGroupUsecase              *groupapp.GetGroupUsecase
+	listGroupsUsecase            *groupapp.ListGroupsUsecase
+	findGroupOfSystemUserUsecase *groupapp.FindGroupOfSystemUserUsecase
 }
 
 // RoleOf reads the group as an admin: the question is about the account, not asked by it, so no
@@ -102,6 +104,14 @@ func (g groupRoles) GroupsOf(ctx context.Context, accountID int64) ([]string, er
 		ids[i] = group.ID().String()
 	}
 	return ids, nil
+}
+
+func (g groupRoles) GroupOfSystemUser(ctx context.Context, systemUserID string) (string, bool, error) {
+	output, err := g.findGroupOfSystemUserUsecase.Run(ctx, groupapp.FindGroupOfSystemUserInput{SystemUserID: systemUserID})
+	if err != nil || output.Group == nil {
+		return "", false, err
+	}
+	return output.Group.ID().String(), true, nil
 }
 
 // secretItems implements group's SecretItemsPort with the vault use cases. The use case is set after

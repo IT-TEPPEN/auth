@@ -103,9 +103,17 @@ func TestASystemUserIsInOneGroup(t *testing.T) {
 	if got, _ := f.get(creator, second.ID().String()); len(got.SystemUsers()) != 0 || len(f.events.events) != 0 {
 		t.Errorf("system users = %v, events = %+v", got.SystemUsers(), f.events.events)
 	}
+	// The vault context asks which group the system user is in.
+	find := app.NewFindGroupOfSystemUserUsecase(app.FindGroupOfSystemUserDeps{GroupRepository: f.groups})
+	if out, err := find.Run(context.Background(), app.FindGroupOfSystemUserInput{SystemUserID: "sysuser-shared01"}); err != nil || out.Group.ID() != first.ID() {
+		t.Errorf("the group of the system user: %v %v", out.Group, err)
+	}
 	// Deleting the group lets the system user go to another.
 	if err := f.delete(creator, first.ID().String()); err != nil {
 		t.Fatal(err)
+	}
+	if out, err := find.Run(context.Background(), app.FindGroupOfSystemUserInput{SystemUserID: "sysuser-shared01"}); err != nil || out.Group != nil {
+		t.Errorf("in no group: %v %v", out.Group, err)
 	}
 	if _, err := f.addSystemUser(creator, second, "sysuser-shared01"); err != nil {
 		t.Errorf("after deleting the first group: err = %v", err)

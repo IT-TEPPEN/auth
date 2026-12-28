@@ -7,6 +7,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/vault/domain"
 )
 
@@ -26,6 +27,14 @@ type GroupPort interface {
 	RoleOf(ctx context.Context, groupID string, accountID int64) (role GroupRole, found bool, err error)
 	// GroupsOf returns the groups the account is a member of, managers included.
 	GroupsOf(ctx context.Context, accountID int64) ([]string, error)
+	// GroupOfSystemUser returns the group the system user is in (one at most); found is false if
+	// it is in none.
+	GroupOfSystemUser(ctx context.Context, systemUserID string) (groupID string, found bool, err error)
+}
+
+// AuditLogPort records what changes nothing stored, such as taking out a secret.
+type AuditLogPort interface {
+	Record(ctx context.Context, e audit.Event) error
 }
 
 var (

@@ -28,17 +28,21 @@ type ItemsUsecases struct {
 
 	ShareItemUsecase   *app.ShareItemUsecase
 	UnshareItemUsecase *app.UnshareItemUsecase
+
+	TakeOutItemUsecase *app.TakeOutItemUsecase
 }
 
-// ItemsHandler serves the items under /api/v3/secrets and their kinds (ADR-016 §1). No answer
+// ItemsHandler serves the items under /api/v3/secrets and their kinds (ADR-016 §1). Only a take-out
 // carries a secret.
 type ItemsHandler struct {
 	usecases      ItemsUsecases
 	requireSignIn gin.HandlerFunc
+	// takeOut takes only a system user's access token for the secrets service's API (ADR-016 §8).
+	takeOut gin.HandlerFunc
 }
 
-func NewItemsHandler(usecases ItemsUsecases, requireSignIn gin.HandlerFunc) *ItemsHandler {
-	return &ItemsHandler{usecases: usecases, requireSignIn: requireSignIn}
+func NewItemsHandler(usecases ItemsUsecases, requireSignIn, takeOut gin.HandlerFunc) *ItemsHandler {
+	return &ItemsHandler{usecases: usecases, requireSignIn: requireSignIn, takeOut: takeOut}
 }
 
 func (h *ItemsHandler) RegisterV3(v3 *gin.RouterGroup) {
@@ -54,6 +58,27 @@ func (h *ItemsHandler) RegisterV3(v3 *gin.RouterGroup) {
 	secrets.PUT("/:id/shares/:group_id", h.shareItem)
 	secrets.DELETE("/:id/shares/:group_id", h.unshareItem)
 	v3.GET("/secret-kinds", h.requireSignIn, h.listItemKinds)
+	v3.POST("/secrets/:id/take-out", h.takeOut, h.takeOutItem)
+}
+
+// takeOutItem answers no-store: only the caller keeps the secret, for max_age seconds.
+func (h *ItemsHandler) takeOutItem(c *gin.Context) {
+	output, err := h.usecases.TakeOutItemUsecase.Run(c, app.TakeOutItemInput{Actor: httpx.PrincipalOf(c), ItemID: c.Param("id")})
+	if err != nil {
+		errmap.Write(c, err)
+		return
+	}
+	item := output.Item
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, gin.H{
+		"id":         item.ID().String(),
+		"kind":       item.Kind().String(),
+		"attributes": item.Attributes().Map(),
+		"secrets":    output.Secret.Reveal(),
+		"version":    item.Version(),
+		"expires_at": timestampOrNil(item.ExpiresAt()),
+		"max_age":    int(output.MaxAge.Seconds()),
+	})
 }
 
 func (h *ItemsHandler) listItemKinds(c *gin.Context) {

@@ -17,6 +17,8 @@ type groupsUsecases struct {
 	// for the account context (managedGroups)
 	listSolelyManagedGroupsUsecase    *groupapp.ListSolelyManagedGroupsUsecase
 	removeAccountFromAllGroupsUsecase *groupapp.RemoveAccountFromAllGroupsUsecase
+	// for the vault context (groupRoles)
+	findGroupOfSystemUserUsecase *groupapp.FindGroupOfSystemUserUsecase
 }
 
 func newGroupsUsecases(db *database.DB, auditLog groupinfra.AuditLogWriter, accounts groupapp.AccountStatusPort,
@@ -27,6 +29,7 @@ func newGroupsUsecases(db *database.DB, auditLog groupinfra.AuditLogWriter, acco
 			GroupRepository: groups, AccountStatusPort: accounts,
 		}),
 		removeAccountFromAllGroupsUsecase: groupapp.NewRemoveAccountFromAllGroupsUsecase(groupapp.RemoveAccountFromAllGroupsDeps{GroupRepository: groups}),
+		findGroupOfSystemUserUsecase:      groupapp.NewFindGroupOfSystemUserUsecase(groupapp.FindGroupOfSystemUserDeps{GroupRepository: groups}),
 		httpUsecases:                      newGroupsHTTPUsecases(groups, accounts, systemUsers, items),
 	}
 }

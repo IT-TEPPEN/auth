@@ -228,6 +228,20 @@ func (i *Item) Unshare(by value.AccountID, group value.GroupID, now time.Time) e
 	return nil
 }
 
+// UsableIn tells whether the group may use the item now: the owning group, or one it is shared with
+// until a time not yet past (ADR-016 §7).
+func (i *Item) UsableIn(group value.GroupID, now time.Time) bool {
+	if group == i.group {
+		return true
+	}
+	k := i.shareWith(group)
+	if k < 0 {
+		return false
+	}
+	expiresAt := i.shares[k].ExpiresAt()
+	return expiresAt == nil || expiresAt.After(now)
+}
+
 // SharesChanged tells the repository to store the shares again.
 func (i *Item) SharesChanged() bool { return i.sharesChanged }
 

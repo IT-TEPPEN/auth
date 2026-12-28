@@ -16,7 +16,7 @@ type AuthenticateSystemUserUsecase struct{ deps AuthenticateSystemUserDeps }
 
 type AuthenticateSystemUserDeps struct {
 	StandardAccessTokenCodecPort port.StandardAccessTokenCodecPort
-	// ResourceAudience is the identifier of this app's own API.
+	// ResourceAudience is the identifier of one of this app's own APIs.
 	ResourceAudience domain.ResourceAudience
 }
 

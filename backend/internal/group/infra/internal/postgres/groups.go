@@ -72,6 +72,13 @@ func (r *PostgresGroupRepository) Find(ctx context.Context, id domain.GroupID) (
 	return first(r.query(ctx, selectGroups+` WHERE id = $1 AND deleted_at IS NULL`, id.String()))
 }
 
+func (r *PostgresGroupRepository) FindOfSystemUser(ctx context.Context, systemUser domain.SystemUserID) (_ *domain.Group, err error) {
+	defer derrors.Wrap(&err, "group.PostgresGroupRepository.FindOfSystemUser")
+	return first(r.query(ctx, selectGroups+`
+		WHERE deleted_at IS NULL
+		  AND EXISTS (SELECT 1 FROM group_system_users s WHERE s.group_id = groups.id AND s.system_user_id = $1)`, systemUser.String()))
+}
+
 func (r *PostgresGroupRepository) Create(ctx context.Context, group *domain.Group) (err error) {
 	defer derrors.Wrap(&err, "group.PostgresGroupRepository.Create")
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {

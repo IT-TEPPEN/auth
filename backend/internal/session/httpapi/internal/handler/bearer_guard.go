@@ -49,6 +49,11 @@ func (g *BearerGuard) Allow(operation app.Operation, otherwise gin.HandlerFunc) 
 	}
 }
 
+// Require takes only the standard-format access token, for an API that the screens do not call.
+func (g *BearerGuard) Require(operation app.Operation) gin.HandlerFunc {
+	return g.Allow(operation, func(c *gin.Context) { errmap.WriteBearer(c, app.ErrNotStandardFormat, operation) })
+}
+
 // authorize sets the principal first: a refusal is recorded as the system user's.
 func (g *BearerGuard) authorize(c *gin.Context, caller app.AuthenticateSystemUserOutput, operation app.Operation) error {
 	who, err := principal.SystemUser(caller.SystemUserID)

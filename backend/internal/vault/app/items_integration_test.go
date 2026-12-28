@@ -59,6 +59,9 @@ func (g groups) RoleOf(_ context.Context, groupID string, accountID int64) (app.
 	return people[accountID], found, nil
 }
 
+// GroupOfSystemUser: no system user is in these groups; cmd/server tests the take-out.
+func (groups) GroupOfSystemUser(context.Context, string) (string, bool, error) { return "", false, nil }
+
 func (g groups) GroupsOf(_ context.Context, accountID int64) ([]string, error) {
 	var ids []string
 	for id, people := range g {

@@ -24,6 +24,11 @@ type (
 	GetGroupInput   = usecase.GetGroupInput
 	GetGroupOutput  = usecase.GetGroupOutput
 
+	FindGroupOfSystemUserUsecase = usecase.FindGroupOfSystemUserUsecase
+	FindGroupOfSystemUserDeps    = usecase.FindGroupOfSystemUserDeps
+	FindGroupOfSystemUserInput   = usecase.FindGroupOfSystemUserInput
+	FindGroupOfSystemUserOutput  = usecase.FindGroupOfSystemUserOutput
+
 	ChangeGroupUsecase = usecase.ChangeGroupUsecase
 	ChangeGroupDeps    = usecase.ChangeGroupDeps
 	ChangeGroupInput   = usecase.ChangeGroupInput
@@ -100,6 +105,10 @@ func NewListGroupsUsecase(deps ListGroupsDeps) *ListGroupsUsecase {
 }
 
 func NewGetGroupUsecase(deps GetGroupDeps) *GetGroupUsecase { return usecase.NewGetGroupUsecase(deps) }
+
+func NewFindGroupOfSystemUserUsecase(deps FindGroupOfSystemUserDeps) *FindGroupOfSystemUserUsecase {
+	return usecase.NewFindGroupOfSystemUserUsecase(deps)
+}
 
 func NewChangeGroupUsecase(deps ChangeGroupDeps) *ChangeGroupUsecase {
 	return usecase.NewChangeGroupUsecase(deps)

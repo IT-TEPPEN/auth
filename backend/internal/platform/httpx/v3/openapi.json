@@ -1270,6 +1270,26 @@
         }
       }
     },
+    "/secrets/{id}/take-out": {
+      "x-switch": "SECRETS_ENABLED",
+      "post": {
+        "summary": "秘密を取り出す",
+        "description": "システムユーザーが、自分のグループの項目か、自分のグループに共有された項目（共有の期限の過ぎていないもの）の、今の版の秘密を取り出す（ADR-016 の 8）。受け付けるのは、宛先（aud）が秘密の保管の API で、secrets:read を持つ、標準形式のアクセストークンだけ（Cookie は受け付けない）。トークンがない・旧形式なら 401（UTK203）、正しくない・期限切れなら 401（UTK201・UTK202）、secrets:read がなければ 403（UTK402）、使えない項目なら 403（USE015）、停止中なら 403（USE016）、知らない ID は 404（USE001）。取り出しは、断ったときも含めて 1 回ずつ secrets:take_out を監査ログに残す（値は残さない）。答えには Cache-Control: no-store を付ける。",
+        "operationId": "takeOutSecret",
+        "tags": ["secrets"],
+        "security": [{"systemUserToken": []}],
+        "parameters": [{"name": "id", "in": "path", "required": true, "description": "項目の ID", "schema": {"type": "string"}}],
+        "responses": {
+          "200": {
+            "description": "今の版の秘密",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SecretTakenOut"}}}
+          },
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
     "/secrets/{id}/shares/{group_id}": {
       "x-switch": "SECRETS_ENABLED",
       "parameters": [
@@ -1318,7 +1338,8 @@
   },
   "components": {
     "securitySchemes": {
-      "cookie": {"type": "apiKey", "in": "cookie", "name": "access_token", "description": "サインインで発行される Cookie"}
+      "cookie": {"type": "apiKey", "in": "cookie", "name": "access_token", "description": "サインインで発行される Cookie"},
+      "systemUserToken": {"type": "http", "scheme": "bearer", "bearerFormat": "JWT", "description": "システムユーザーの標準形式のアクセストークン（POST /oauth2/token。resource に API の識別子）"}
     },
     "parameters": {
       "from": {"name": "from", "in": "query", "description": "期間の始まり（含む）。RFC 3339", "schema": {"type": "string", "format": "date-time"}},
@@ -1936,6 +1957,19 @@
           "group_id": {"type": "string", "description": "共有されたグループ"},
           "expires_at": {"type": ["string", "null"], "format": "date-time", "description": "共有が使えなくなる日時。なければ null。過ぎても、管理者が外すまで残る"},
           "created_at": {"type": "string", "format": "date-time"}
+        }
+      },
+      "SecretTakenOut": {
+        "type": "object",
+        "required": ["id", "kind", "attributes", "secrets", "version", "expires_at", "max_age"],
+        "properties": {
+          "id": {"type": "string"},
+          "kind": {"$ref": "#/components/schemas/SecretKind"},
+          "attributes": {"type": "object", "additionalProperties": {"type": "string"}},
+          "secrets": {"type": "object", "additionalProperties": {"type": "string"}, "description": "秘密の欄。手元に残すのは max_age 秒まで"},
+          "version": {"type": "integer", "description": "取り出した版。今の版"},
+          "expires_at": {"type": ["string", "null"], "format": "date-time", "description": "この版の秘密が使えなくなる日時。なければ null"},
+          "max_age": {"type": "integer", "description": "取り出した秘密を手元に持ってよい秒数（今は 300）。過ぎたら取り出し直す。その前でも、下流で認証に失敗したら一度だけ取り直す"}
         }
       },
       "SecretShareChange": {

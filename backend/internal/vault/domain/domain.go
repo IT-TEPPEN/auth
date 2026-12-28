@@ -174,3 +174,5 @@ func RestoreItem(s ItemSnapshot) *Item { return model.RestoreItem(s) }
 // Repositories (internal/repository)
 
 type ItemRepository = repository.ItemRepository
+
+const TakenOutMaxAge = value.TakenOutMaxAge

@@ -135,3 +135,47 @@ func TestBearerGuard(t *testing.T) {
 		}
 	}
 }
+
+// Require answers a call without a standard-format token with the challenge; a refusal of taking out
+// secrets is recorded as secrets:take_out, though the scope is secrets:read (ADR-016 §10).
+func TestBearerGuardRequiresATokenToTakeOutSecrets(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	codec := tokens{
+		"takes-out": {token: tokenOf(t, "sysuser-batch1", "secrets:read")},
+		"no-scope":  {token: tokenOf(t, "sysuser-batch1", "users:read")},
+		"legacy":    {err: domain.ErrNotStandardToken},
+	}
+	log := &auditLog{}
+	router, groups := httpx.New(config.Config{Port: "0"}, log)
+	guard := NewBearerGuard(BearerGuardUsecases{
+		AuthenticateSystemUserUsecase: app.NewAuthenticateSystemUserUsecase(app.AuthenticateSystemUserDeps{StandardAccessTokenCodecPort: codec}),
+		AuthorizeOperationUsecase:     app.NewAuthorizeOperationUsecase(),
+	})
+	groups.API.POST("/take-out", guard.Require(app.TakeOutSecrets), func(c *gin.Context) { c.String(http.StatusOK, httpx.PrincipalOf(c).ID()) })
+
+	const missing = `{"detail":"[UTK203] 標準形式の Access Token が要ります。"}`
+	for _, tc := range []struct {
+		authorization   string
+		status          int
+		challenge, body string
+	}{
+		{"", 401, `Bearer`, missing},
+		{"Bearer legacy", 401, `Bearer`, missing},
+		{"Bearer takes-out", 200, "", "sysuser-batch1"},
+		{"Bearer no-scope", 403, `Bearer error="insufficient_scope", scope="secrets:read"`, `{"detail":"[UTK402] Access Tokenに必要なスコープがありません。"}`},
+	} {
+		log.events = nil
+		request := httptest.NewRequest(http.MethodPost, "/api/take-out", nil)
+		if tc.authorization != "" {
+			request.Header.Set("Authorization", tc.authorization)
+		}
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, request)
+		if rec.Code != tc.status || rec.Header().Get("WWW-Authenticate") != tc.challenge || rec.Body.String() != tc.body {
+			t.Errorf("%q = %d %q %s", tc.authorization, rec.Code, rec.Header().Get("WWW-Authenticate"), rec.Body)
+		}
+		if tc.status == 403 && (len(log.events) != 1 || log.events[0].Action != "secrets:take_out") {
+			t.Errorf("%q: events = %+v", tc.authorization, log.events)
+		}
+	}
+}
