@@ -81,8 +81,9 @@
 
 | 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
 | --- | --- | --- | --- | --- |
-| `user_tokens:issue` | アプリが、認可コードを、サインインした人の ID トークンとアクセストークンに換えた（`POST /oauth2/token`。ADR-010 の 2）。`target` は `users/<ユーザー ID>` | 本人 | | `jti`（アクセストークン）・`client_id`（アプリ）・`aud`・`scope` |
-| 同上（`failure`） | 一度使った認可コードが、また送られてきた。断るだけで、サインインもトークンも止めない（ADR-010 の 2） | `anonymous` | `code_reused` | `client_id`（送ってきたアプリ）・`issued_to`（コードを出したアプリ） |
+| `user_tokens:issue` | アプリが、認可コードかリフレッシュトークンを、サインインした人のトークンに換えた（`POST /oauth2/token`。ADR-010 の 2、ADR-027 の 7）。`target` は `users/<ユーザー ID>` | 本人 | | `grant_type`（`authorization_code` か `refresh_token`）・`jti`（アクセストークン）・`client_id`（アプリ）・`aud`・`scope` |
+| 同上（`failure`） | 一度使った認可コードが、また送られてきた。断り、そのコードから出したリフレッシュトークンを止める。サインインは止めない（ADR-010 の 2） | `anonymous` | `code_reused` | `client_id`（送ってきたアプリ）・`issued_to`（コードを出したアプリ） |
+| 同上（`failure`） | 入れ替えてから 30 秒を過ぎたリフレッシュトークンが、また送られてきた。断り、そのサインインから出たリフレッシュトークンをすべて止める。サインインは止めない（ADR-027 の 5・7） | `anonymous` | `refresh_token_reused` | `client_id`（送ってきたアプリ）・`issued_to`（トークンを出したアプリ） |
 
 ## 署名の鍵（`signing_keys:`）
 

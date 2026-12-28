@@ -52,11 +52,11 @@ class AppKey:
         canonical = json.dumps(self.public_jwk(), sort_keys=True, separators=(",", ":"))
         return _base64url(hashlib.sha256(canonical.encode()).digest())
 
-    def client_assertion(self, app_id: str, issuer_url: str) -> str:
+    def assertion(self, app_id: str, subject: str, issuer_url: str) -> str:
         """RFC 7523, with the public key in the header for a key the auth app does not know yet."""
         now = int(time.time())
         return jwt.encode(
-            {"iss": app_id, "sub": app_id, "aud": issuer_url, "iat": now, "exp": now + 60},
+            {"iss": app_id, "sub": subject, "aud": issuer_url, "iat": now, "exp": now + 60},
             self._private_key,
             algorithm="ES256",
             headers={"jwk": self.public_jwk()},

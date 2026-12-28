@@ -15,6 +15,14 @@ import (
 type ssoClients struct {
 	findSignInClientUsecase   *clientapp.FindSignInClientUsecase
 	authenticateClientUsecase *clientapp.AuthenticateClientUsecase
+	checkSignInAllowedUsecase *clientapp.CheckSignInAllowedUsecase
+}
+
+func (c ssoClients) MaySignIn(ctx context.Context, id sessiondomain.ClientID, account sessiondomain.AccountID, scopes sessiondomain.ScopeSet) (bool, error) {
+	output, err := c.checkSignInAllowedUsecase.Run(ctx, clientapp.CheckSignInAllowedInput{
+		AppID: id.String(), AccountID: account.Int64(), Scopes: scopeStrings(scopes),
+	})
+	return output.Allowed, err
 }
 
 func (c ssoClients) Authenticate(ctx context.Context, id sessiondomain.ClientID, clientSecret string) (bool, error) {
@@ -30,28 +38,19 @@ func (c ssoClients) Find(ctx context.Context, id sessiondomain.ClientID) (*sessi
 	return &sessionapp.SSOClient{
 		Name: output.Client.Name, Owners: output.Client.Owners,
 		Confidential: output.Client.Type == clientdomain.Confidential, RedirectURIs: output.Client.RedirectURIs,
-		Approved: output.Client.Approved, DelegatedScopes: output.Client.DelegatedScopes,
+		DelegatedScopes: output.Client.DelegatedScopes,
 	}, nil
 }
 
 // consents implements session's ConsentPort with the client use cases.
 type consents struct {
-	checkConsentUsecase *clientapp.CheckConsentUsecase
-	giveConsentUsecase  *clientapp.GiveConsentUsecase
+	giveConsentUsecase *clientapp.GiveConsentUsecase
 }
 
 func newConsents(repository clientdomain.ConsentRepository) consents {
 	return consents{
-		checkConsentUsecase: clientapp.NewCheckConsentUsecase(clientapp.CheckConsentDeps{ConsentRepository: repository}),
-		giveConsentUsecase:  clientapp.NewGiveConsentUsecase(clientapp.GiveConsentDeps{ConsentRepository: repository}),
+		giveConsentUsecase: clientapp.NewGiveConsentUsecase(clientapp.GiveConsentDeps{ConsentRepository: repository}),
 	}
-}
-
-func (c consents) Given(ctx context.Context, client sessiondomain.ClientID, account sessiondomain.AccountID, scopes sessiondomain.ScopeSet) (bool, error) {
-	output, err := c.checkConsentUsecase.Run(ctx, clientapp.CheckConsentInput{
-		AppID: client.String(), AccountID: account.Int64(), Scopes: scopeStrings(scopes),
-	})
-	return output.Given, err
 }
 
 func (c consents) Give(ctx context.Context, client sessiondomain.ClientID, account sessiondomain.AccountID, scopes sessiondomain.ScopeSet) error {
@@ -68,12 +67,12 @@ func scopeStrings(scopes sessiondomain.ScopeSet) []string {
 	return names
 }
 
-// deleteExpiredAuthorizationRequestsInterval: the rows are small, and a few hours more do no harm.
-const deleteExpiredAuthorizationRequestsInterval = time.Hour
+// cleanUpInterval: the rows are small, and a few hours more do no harm.
+const cleanUpInterval = time.Hour
 
-// deleteExpiredAuthorizationRequests runs the use case every interval until ctx ends. Failures are
-// logged, and the next run tries again.
-func deleteExpiredAuthorizationRequests(ctx context.Context, u *sessionapp.DeleteExpiredAuthorizationRequestsUsecase, interval time.Duration) {
+// every runs run every interval until ctx ends. Failures are logged as failure, and the next run
+// tries again.
+func every(ctx context.Context, interval time.Duration, run func(context.Context) error, failure string) {
 	go func() {
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
@@ -82,8 +81,8 @@ func deleteExpiredAuthorizationRequests(ctx context.Context, u *sessionapp.Delet
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				if err := u.Run(ctx); err != nil && ctx.Err() == nil {
-					slog.ErrorContext(ctx, "期限の切れた認可リクエストを消せません", errAttr(err))
+				if err := run(ctx); err != nil && ctx.Err() == nil {
+					slog.ErrorContext(ctx, failure, errAttr(err))
 				}
 			}
 		}

@@ -278,4 +278,8 @@ func TestAuthorizeStaysOffWithoutOIDC(t *testing.T) {
 	if status != http.StatusBadRequest || answer.Error != "unsupported_grant_type" {
 		t.Errorf("code exchange switched off = %d %+v", status, answer)
 	}
+	status, _, answer = exchange(t, newClient(), url.Values{"grant_type": {"refresh_token"}, "refresh_token": {"x"}, "client_id": {"app"}}, "", "")
+	if status != http.StatusBadRequest || answer.Error != "unsupported_grant_type" {
+		t.Errorf("refresh switched off = %d %+v", status, answer)
+	}
 }

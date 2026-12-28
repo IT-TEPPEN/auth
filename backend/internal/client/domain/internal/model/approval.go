@@ -146,6 +146,12 @@ func (a *App) KeyStatus(key value.PublicKey, now time.Time) value.KeyStatus {
 	return value.KeyExpired
 }
 
+// MaySignIn: the app may sign the person in with the scopes, because an administrator approved it
+// or consent, the person's, covers them all (ADR-026 §3, §5).
+func (a *App) MaySignIn(consent *Consent, scopes []value.ScopeName) bool {
+	return a.approval != nil || consent.Covers(scopes)
+}
+
 // Approval is nil if the app is not approved.
 func (a *App) Approval() *Approval {
 	if a.approval == nil {

@@ -12,20 +12,21 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/client/infra"
 )
 
-// Two first consents at once keep both: the second waits for the first and adds to it.
+// Two first consents at once keep both: the second waits for the first and adds to it. An app no
+// administrator approved may sign in only the people who allowed it.
 func TestConsentsAddUp(t *testing.T) {
 	f := newAPIs(t)
 	appID := f.newApp(t, "在庫")
 	consents := infra.NewPostgresConsentRepository(f.db, f.events)
 	give := app.NewGiveConsentUsecase(app.GiveConsentDeps{ConsentRepository: consents})
-	check := app.NewCheckConsentUsecase(app.CheckConsentDeps{ConsentRepository: consents})
+	check := app.NewCheckSignInAllowedUsecase(app.CheckSignInAllowedDeps{AppRepository: f.apps, ConsentRepository: consents})
 	given := func(scopes ...string) bool {
 		t.Helper()
-		out, err := check.Run(context.Background(), app.CheckConsentInput{AppID: appID, AccountID: 9, Scopes: scopes})
+		out, err := check.Run(context.Background(), app.CheckSignInAllowedInput{AppID: appID, AccountID: 9, Scopes: scopes})
 		if err != nil {
 			t.Fatal(err)
 		}
-		return out.Given
+		return out.Allowed
 	}
 	if given("openid") || !given() {
 		t.Fatal("nothing is allowed before the consent")
@@ -47,11 +48,14 @@ func TestConsentsAddUp(t *testing.T) {
 	if !given("email", "openid", "profile") || given("openid", "sites:read") {
 		t.Error("the consents did not add up")
 	}
-	if out, _ := check.Run(context.Background(), app.CheckConsentInput{AppID: appID, AccountID: 10, Scopes: []string{"openid"}}); out.Given {
+	if out, _ := check.Run(context.Background(), app.CheckSignInAllowedInput{AppID: appID, AccountID: 10, Scopes: []string{"openid"}}); out.Allowed {
 		t.Error("another person's consent")
 	}
-	if out, _ := check.Run(context.Background(), app.CheckConsentInput{AppID: appID, AccountID: 9, Scopes: []string{"Not A Scope"}}); out.Given {
+	if out, _ := check.Run(context.Background(), app.CheckSignInAllowedInput{AppID: appID, AccountID: 9, Scopes: []string{"Not A Scope"}}); out.Allowed {
 		t.Error("a scope nobody could allow")
+	}
+	if out, _ := check.Run(context.Background(), app.CheckSignInAllowedInput{AppID: "app-unknown", AccountID: 9, Scopes: []string{"openid"}}); out.Allowed {
+		t.Error("an app that does not exist")
 	}
 
 	var recorded []string

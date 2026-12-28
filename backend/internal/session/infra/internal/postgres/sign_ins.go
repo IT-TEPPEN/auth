@@ -34,8 +34,17 @@ func (r *PostgresSignInRepository) Create(ctx context.Context, s *domain.SignIn)
 
 func (r *PostgresSignInRepository) UpdateByKey(ctx context.Context, key domain.SignInKeyHash, change func(context.Context, *domain.SignIn) error) (err error) {
 	defer derrors.Wrap(&err, "session.PostgresSignInRepository.UpdateByKey")
+	return r.update(ctx, "key_hash", key.String(), change)
+}
+
+func (r *PostgresSignInRepository) Update(ctx context.Context, id domain.SignInID, change func(context.Context, *domain.SignIn) error) (err error) {
+	defer derrors.Wrap(&err, "session.PostgresSignInRepository.Update")
+	return r.update(ctx, "id", id.String(), change)
+}
+
+func (r *PostgresSignInRepository) update(ctx context.Context, column, value string, change func(context.Context, *domain.SignIn) error) error {
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
-		signIn, err := r.find(ctx, "key_hash", key.String(), " FOR UPDATE")
+		signIn, err := r.find(ctx, column, value, " FOR UPDATE")
 		if err != nil {
 			return err
 		}

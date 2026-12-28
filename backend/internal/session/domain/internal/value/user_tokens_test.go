@@ -44,3 +44,24 @@ func TestUserTokensComeFromOneGrant(t *testing.T) {
 		t.Errorf("no grant: %v", err)
 	}
 }
+
+func TestRefreshNarrowsTheScopes(t *testing.T) {
+	client, _ := NewClientID("app-1")
+	account, _ := NewAccountID(7)
+	signIn, _ := NewSignInID("s1")
+	scopes, _ := ParseScopeSet("openid email profile")
+	grant, _ := NewAuthorizationGrant(AuthorizationGrantValues{
+		Client: client, Account: account, SignIn: signIn, Scopes: scopes, AuthTime: time.Unix(1000, 0), Method: PasswordSignIn,
+	})
+	narrow, _ := ParseScopeSet("openid email")
+	if got, err := grant.Narrowed(narrow); err != nil || got.Scopes() != narrow {
+		t.Errorf("narrower: %v %v", got.Scopes(), err)
+	}
+	if got, err := grant.Narrowed(ScopeSet{}); err != nil || got.Scopes() != scopes {
+		t.Errorf("none: %v %v", got.Scopes(), err)
+	}
+	wider, _ := ParseScopeSet("openid offline_access")
+	if _, err := grant.Narrowed(wider); !errors.Is(err, ErrScopeNotGranted) {
+		t.Errorf("wider: %v", err)
+	}
+}
