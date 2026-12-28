@@ -56,7 +56,7 @@ class Provider:
         assert f"{parts.scheme}://{parts.netloc}{parts.path}" == "https://auth.example.com/oauth2/authorize"
         self.asked = dict(parse_qsl(parts.query))
         assert self.asked["code_challenge_method"] == "S256"
-        assert set(self.asked["scope"].split()) == {"openid", "profile", "email"}
+        assert set(self.asked["scope"].split()) == {"openid", "profile", "email", "own-organization:read"}
         return f"{self.asked['redirect_uri']}?code=code-1&state={self.asked['state']}"
 
     def send(self, adapter, request, **kwargs):
@@ -207,6 +207,7 @@ def test_signs_a_person_in(browser, provider, stored):
         "first_name": "太郎",
         "employee_num": "00000000012",
         "phs_number": None,
+        "organizations": None,
     }
     assert list(browser.cookies) == [COOKIE]  # nothing is left of the sign-in under way
     assert browser.cookies[COOKIE] not in str(stored)  # who reads the store cannot take the session over
@@ -342,3 +343,37 @@ def test_ends_after_30_days_or_when_the_store_is_cleared(browser, provider, stor
     assert browser.get("/me").status_code == 401
     stored.clear()
     assert browser.get("/me").status_code == 401
+
+
+def test_tells_the_page_who_is_signed_in(browser, provider, clock):
+    assert browser.get("/auth/me").status_code == 401
+
+    organization = {"id": 3, "name": "課", "full_name": "部 課"}
+    provider.person["organizations"] = [organization]
+    sign_in(browser, provider)
+    for _ in range(2):
+        res = browser.get("/auth/me")
+        assert res.headers["Cache-Control"] == "no-store"
+        assert (res.json()["id"], res.json()["organizations"]) == (12, [organization])
+        clock.ahead += 300
+
+    provider.person["organizations"] = []
+    assert browser.get("/auth/me").json()["organizations"] == []
+
+
+def test_signs_out_of_the_auth_app_too(browser, provider, stored):
+    sign_in(browser, provider)
+    assert browser.post("/auth/sign-out", headers={"Origin": "https://other.example.com"}).status_code == 403
+    assert browser.get("/me").status_code == 200
+
+    res = browser.post("/auth/sign-out", headers={"Origin": APP})
+
+    url = urlsplit(res.json()["next_url"])
+    assert f"{url.scheme}://{url.netloc}{url.path}" == "https://auth.example.com/oauth2/logout"
+    query = dict(parse_qsl(url.query))
+    assert query["post_logout_redirect_uri"] == f"{APP}/"
+    assert jwt.decode(query["id_token_hint"], options={"verify_signature": False})["sub"] == "12"
+    assert stored == {} and list(browser.cookies) == []
+
+    again = browser.post("/auth/sign-out", headers={"Origin": APP})
+    assert (again.status_code, again.json()) == (200, {"next_url": f"{APP}/"})
