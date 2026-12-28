@@ -17,10 +17,10 @@ import (
 // deactivating, it revokes every session, in the same transaction (ADR-023). Deleting a deleted user
 // changes nothing.
 //
-// The user stops managing system users and leaves every group. Deleting the only active manager of
-// system users or of groups is refused with *LeavesUnmanagedError, unless Force: then those system
-// users are deleted too (ADR-013 6), and the groups stay without a manager for
-// an admin to give them one (ADR-022 §3).
+// The user stops managing system users, leaves every group and stops owning apps. Deleting the only active manager of
+// system users or of groups, or the only active owner of apps, is refused with *LeavesUnmanagedError,
+// unless Force: then those system users are deleted too (ADR-013 6), and the groups and the apps stay
+// without one for an admin to give them one (ADR-022 §3, ADR-026 §1).
 type DeleteUserUsecase struct{ deps DeleteUserDeps }
 
 type DeleteUserDeps struct {
@@ -29,6 +29,7 @@ type DeleteUserDeps struct {
 	SessionRevokerPort        port.SessionRevokerPort
 	ManagedSystemUsersPort    port.ManagedSystemUsersPort
 	ManagedGroupsPort         port.ManagedGroupsPort
+	ManagedAppsPort           port.ManagedAppsPort
 	PasswordHasherPort        port.PasswordHasherPort
 	// AdminEmail (APP_ADMIN_EMAIL) is the startup admin, who stays.
 	AdminEmail string
@@ -70,7 +71,7 @@ func (u *DeleteUserUsecase) Run(ctx context.Context, input DeleteUserInput) (_ D
 		return DeleteUserOutput{}, err
 	}
 	var account *domain.Account
-	err = u.deps.AccountRepository.Update(ctx, id, func(ctx context.Context, a *domain.Account) error {
+	err = u.deps.AccountRepository.UpdateStatus(ctx, id, func(ctx context.Context, a *domain.Account) error {
 		account = a
 		if err := checkUser(a); err != nil {
 			return err
@@ -109,7 +110,8 @@ func (u *DeleteUserUsecase) Run(ctx context.Context, input DeleteUserInput) (_ D
 }
 
 // deleteSolelyManaged deletes the system users that only the user manages, if allowed, and returns
-// their IDs; then it removes the user from the managers of the others and from every group.
+// their IDs; then it removes the user from the managers of the others, from every group
+// and from the owners of every app.
 func (u *DeleteUserUsecase) deleteSolelyManaged(ctx context.Context, by, user domain.ID, force bool) ([]string, error) {
 	refs, err := u.deps.ManagedSystemUsersPort.SolelyManaged(ctx, user.Int64())
 	if err != nil {
@@ -119,7 +121,11 @@ func (u *DeleteUserUsecase) deleteSolelyManaged(ctx context.Context, by, user do
 	if err != nil {
 		return nil, err
 	}
-	if err := refuseUnmanaged(refs, groups, force); err != nil {
+	apps, err := u.deps.ManagedAppsPort.SolelyOwned(ctx, user.Int64())
+	if err != nil {
+		return nil, err
+	}
+	if err := refuseUnmanaged(refs, groups, apps, force); err != nil {
 		return nil, err
 	}
 	if len(groups) > 0 {
@@ -138,6 +144,9 @@ func (u *DeleteUserUsecase) deleteSolelyManaged(ctx context.Context, by, user do
 		return nil, err
 	}
 	if _, err := u.deps.ManagedGroupsPort.RemoveAccount(ctx, by.Int64(), user.Int64()); err != nil {
+		return nil, err
+	}
+	if err := u.deps.ManagedAppsPort.RemoveOwner(ctx, by.Int64(), user.Int64()); err != nil {
 		return nil, err
 	}
 	return deleted, nil

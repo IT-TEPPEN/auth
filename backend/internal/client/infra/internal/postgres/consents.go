@@ -24,7 +24,7 @@ func NewPostgresConsentRepository(db *database.DB, auditLog AuditLogWriter) *Pos
 	return &PostgresConsentRepository{db: db, auditLog: auditLog}
 }
 
-const selectConsent = `SELECT scopes, updated_at FROM consents WHERE app_id = $1 AND user_id = $2`
+const selectConsent = `SELECT scopes, offline_access_given_at, updated_at FROM consents WHERE app_id = $1 AND user_id = $2`
 
 func (r *PostgresConsentRepository) Find(ctx context.Context, id domain.ConsentID) (_ *domain.Consent, err error) {
 	defer derrors.Wrap(&err, "client.PostgresConsentRepository.Find")
@@ -57,11 +57,13 @@ func (r *PostgresConsentRepository) update(ctx context.Context, id domain.Consen
 		}
 		scopes := scopeStrings(consent.Scopes())
 		if stored {
-			_, err = r.db.Q(ctx).Exec(ctx, `UPDATE consents SET scopes = $3, updated_at = $4 WHERE app_id = $1 AND user_id = $2`,
-				id.App().String(), id.Account().Int64(), scopes, consent.UpdatedAt())
+			_, err = r.db.Q(ctx).Exec(ctx, `
+				UPDATE consents SET scopes = $3, offline_access_given_at = $4, updated_at = $5 WHERE app_id = $1 AND user_id = $2`,
+				id.App().String(), id.Account().Int64(), scopes, nullTime(consent.OfflineAccessGivenAt()), consent.UpdatedAt())
 		} else {
-			_, err = r.db.Q(ctx).Exec(ctx, `INSERT INTO consents (app_id, user_id, scopes, updated_at) VALUES ($1, $2, $3, $4)`,
-				id.App().String(), id.Account().Int64(), scopes, consent.UpdatedAt())
+			_, err = r.db.Q(ctx).Exec(ctx, `
+				INSERT INTO consents (app_id, user_id, scopes, offline_access_given_at, updated_at) VALUES ($1, $2, $3, $4, $5)`,
+				id.App().String(), id.Account().Int64(), scopes, nullTime(consent.OfflineAccessGivenAt()), consent.UpdatedAt())
 			if constraint, ok := database.UniqueViolation(err); ok && constraint == "consents_pkey" {
 				return errConsentCreated
 			}
@@ -77,9 +79,10 @@ func (r *PostgresConsentRepository) update(ctx context.Context, id domain.Consen
 func (r *PostgresConsentRepository) find(ctx context.Context, sql string, id domain.ConsentID) (*domain.Consent, bool, error) {
 	var (
 		scopes  []string
+		offline *time.Time
 		updated time.Time
 	)
-	err := r.db.Q(ctx).QueryRow(ctx, sql, id.App().String(), id.Account().Int64()).Scan(&scopes, &updated)
+	err := r.db.Q(ctx).QueryRow(ctx, sql, id.App().String(), id.Account().Int64()).Scan(&scopes, &offline, &updated)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.NoConsent(id), false, nil
 	}
@@ -87,6 +90,9 @@ func (r *PostgresConsentRepository) find(ctx context.Context, sql string, id dom
 		return nil, false, err
 	}
 	s := domain.ConsentSnapshot{ID: id, UpdatedAt: updated}
+	if offline != nil {
+		s.OfflineAccessGivenAt = *offline
+	}
 	for _, name := range scopes {
 		s.Scopes = append(s.Scopes, domain.RestoreScopeName(name))
 	}

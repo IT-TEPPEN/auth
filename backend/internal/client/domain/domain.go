@@ -93,9 +93,10 @@ const (
 )
 
 var (
-	SelfAPIID   = value.SelfAPIID
-	HTTPSOnly   = value.HTTPSOnly
-	HTTPOrHTTPS = value.HTTPOrHTTPS
+	SelfAPIID    = value.SelfAPIID
+	SecretsAPIID = value.SecretsAPIID
+	HTTPSOnly    = value.HTTPSOnly
+	HTTPOrHTTPS  = value.HTTPOrHTTPS
 
 	ErrInvalidAPIID     = value.ErrInvalidAPIID
 	ErrInvalidAppID     = value.ErrInvalidAppID
@@ -208,6 +209,10 @@ func RestoreAPIName(s string) APIName { return value.RestoreAPIName(s) }
 func RestoreDescription(s string) Description { return value.RestoreDescription(s) }
 
 func RestoreScopeName(s string) ScopeName { return value.RestoreScopeName(s) }
+
+var OfflineAccess = value.OfflineAccess
+
+const OfflineAccessLifetime = model.OfflineAccessLifetime
 
 func RestoreAppID(s string) AppID { return value.RestoreAppID(s) }
 
@@ -338,7 +343,7 @@ func NewAPI(id APIID, app AppID, values APIValues, by AccountID, now time.Time) 
 	return model.NewAPI(id, app, values, by, now)
 }
 
-func NewSelfAPI(now time.Time) *API { return model.NewSelfAPI(now) }
+func NewSelfAPI(id APIID, now time.Time) (*API, error) { return model.NewSelfAPI(id, now) }
 
 func RestoreAPI(s APISnapshot) *API { return model.RestoreAPI(s) }
 

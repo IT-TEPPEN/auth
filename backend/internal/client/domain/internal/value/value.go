@@ -23,8 +23,12 @@ const (
 // only as part of the identifier (IssuerURL).
 type APIID struct{ value string }
 
-// SelfAPIID is the auth app's own API (ADR-025 §4).
-var SelfAPIID = APIID{value: "api-selfauth"}
+var (
+	// SelfAPIID is the auth app's API of people, organizations and sites (ADR-025 §4).
+	SelfAPIID = APIID{value: "api-selfauth"}
+	// SecretsAPIID is the API of the secrets service (ADR-016 §8), also the auth app's own.
+	SecretsAPIID = APIID{value: "api-secrets"}
+)
 
 func NewAPIID(s string) (APIID, error) {
 	rest, ok := strings.CutPrefix(s, APIIDPrefix)
@@ -183,6 +187,10 @@ func NewScopeName(s string) (ScopeName, error) {
 
 // Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
 func RestoreScopeName(s string) ScopeName { return ScopeName{value: s} }
+
+// OfflineAccess asks for a refresh token that lasts while the person is away, by which the app
+// acts on their behalf (ADR-027 §6). It is no scope of an API.
+var OfflineAccess = ScopeName{value: "offline_access"}
 
 func (n ScopeName) String() string { return n.value }
 

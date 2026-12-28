@@ -72,3 +72,20 @@ describe("deactivating the only manager of system users", () => {
     expect(alert).not.toHaveBeenCalled();
   });
 });
+
+// The only owner of apps is named too, and the apps stay as they are (ADR-026).
+describe("deactivating the only owner of apps", () => {
+  it("names the apps", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const { api } = renderApp("/admin/users", "admin");
+    api.handle("DELETE", "/api/v3/apps/app-a1b2c3d4/owners/3");
+    const user = userEvent.setup();
+
+    const yamada = (await screen.findByText("yamada@example.com")).closest("tr")!;
+    await user.click(within(yamada as HTMLElement).getByRole("button", { name: "無効にする" }));
+    await waitFor(() => expect(screen.queryByText("yamada@example.com")).toBeNull());
+
+    expect(confirm.mock.calls[1][0]).toContain("・社内 Wiki（app-a1b2c3d4）");
+    expect((api.handle("GET", "/api/v3/apps/app-a1b2c3d4").body as { owners: number[] }).owners).toEqual([2]);
+  });
+});

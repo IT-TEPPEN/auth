@@ -69,8 +69,33 @@ func mustAccount(t *testing.T, v int64) value.AccountID {
 	return id
 }
 
+// authAppAPI is the auth app's API of people, organizations and sites.
+func authAppAPI() *API {
+	api, err := NewSelfAPI(value.SelfAPIID, t0)
+	if err != nil {
+		panic(err)
+	}
+	return api
+}
+
+// The secrets service's API is also the auth app's own; tokens name it by its own identifier.
+func TestTheSecretsServiceHasItsOwnAPI(t *testing.T) {
+	api, err := NewSelfAPI(value.SecretsAPIID, t0)
+	if err != nil || !api.IsSelf() || !api.App().IsZero() ||
+		api.Identifier(issuerURL(t, "https://auth.example")).String() != "https://auth.example/apis/api-secrets" {
+		t.Fatalf("api = %+v, %v", api, err)
+	}
+	scope, ok := api.Scope(value.RestoreScopeName("secrets:read"))
+	if len(api.Scopes()) != 1 || !ok || scope.GrantPolicy() != value.OnRequestByApprovedApp {
+		t.Errorf("scopes = %+v", api.Scopes())
+	}
+	if _, err := NewSelfAPI(value.RestoreAPIID("api-other001"), t0); err != ErrNotSelfAPI {
+		t.Errorf("an API of an app: %v", err)
+	}
+}
+
 func TestNewSelfAPI(t *testing.T) {
-	api := NewSelfAPI(t0)
+	api := authAppAPI()
 	if !api.IsSelf() || api.ID() != value.SelfAPIID || api.Version() != 1 || api.CreatedAt() != t0 || api.UpdatedAt() != t0 ||
 		api.Identifier(issuerURL(t, "https://auth.example")).String() != "https://auth.example/api" {
 		t.Errorf("api = %+v", api)
@@ -87,7 +112,7 @@ func TestNewSelfAPI(t *testing.T) {
 
 func restoredSelf(t *testing.T, s APISnapshot) *API {
 	t.Helper()
-	api := NewSelfAPI(t0)
+	api := authAppAPI()
 	snapshot := APISnapshot{
 		ID: api.ID(), Name: api.Name(), Description: api.Description(),
 		Scopes: api.Scopes(), Version: 3, CreatedAt: t0, UpdatedAt: t0,
@@ -232,7 +257,7 @@ func TestChangeRefusals(t *testing.T) {
 
 // The API's own name and description are kept too, not only its scopes.
 func TestKeepSelfFollowsTheNameAndDescription(t *testing.T) {
-	self := NewSelfAPI(t0)
+	self := authAppAPI()
 	for label, snapshot := range map[string]APISnapshot{
 		"name":        {Name: value.RestoreAPIName("古い名前"), Description: self.Description()},
 		"description": {Name: self.Name(), Description: value.RestoreDescription("古い説明")},

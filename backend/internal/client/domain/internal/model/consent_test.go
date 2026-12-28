@@ -28,11 +28,11 @@ func TestConsentAddsWhatIsAllowedNow(t *testing.T) {
 	}
 	t0 := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
 	c := NoConsent(id)
-	if c.Covers(scopeNames(t, "openid")) || !c.Covers(nil) {
+	if c.Covers(scopeNames(t, "openid"), t0) || !c.Covers(nil, t0) {
 		t.Fatal("no consent covers only nothing")
 	}
 	c.Give(scopeNames(t, "profile", "openid", "openid"), t0)
-	if !c.Covers(scopeNames(t, "openid", "profile")) || c.Covers(scopeNames(t, "openid", "email")) {
+	if !c.Covers(scopeNames(t, "openid", "profile"), t0) || c.Covers(scopeNames(t, "openid", "email"), t0) {
 		t.Errorf("scopes = %v", c.Scopes())
 	}
 	t1 := t0.Add(time.Hour)
@@ -50,5 +50,38 @@ func TestConsentAddsWhatIsAllowedNow(t *testing.T) {
 	c.Give(scopeNames(t, "openid"), t1.Add(time.Hour))
 	if len(c.Events()) != 2 || c.UpdatedAt() != t1 {
 		t.Errorf("events = %v, updated = %v", c.Events(), c.UpdatedAt())
+	}
+}
+
+// offline_access lasts a year from the consent screen; allowing it again starts the year anew.
+func TestOfflineAccessLastsAYear(t *testing.T) {
+	id, err := value.NewConsentID(value.RestoreAppID("app_1"), mustAccount(t, 7))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t0 := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	offline := []value.ScopeName{value.OfflineAccess}
+	c := NoConsent(id)
+	if c.Covers(offline, t0) {
+		t.Fatal("never allowed")
+	}
+	c.Give(scopeNames(t, "openid", "offline_access"), t0)
+	if !c.Covers(scopeNames(t, "openid", "offline_access"), t0.Add(OfflineAccessLifetime-time.Second)) || c.Covers(offline, t0.Add(OfflineAccessLifetime)) {
+		t.Error("a year")
+	}
+	if got := c.Scopes(); len(got) != 1 || got[0].String() != "openid" {
+		t.Errorf("scopes = %v", got)
+	}
+	later := t0.Add(OfflineAccessLifetime)
+	c.Give(scopeNames(t, "openid", "offline_access"), later)
+	if !c.Covers(offline, later.Add(time.Hour)) || !c.OfflineAccessGivenAt().Equal(later) {
+		t.Error("allowed again")
+	}
+	events := c.Events()
+	if len(events) != 2 {
+		t.Fatalf("events = %+v", events)
+	}
+	if added := events[1].(ConsentGiven).Added; len(added) != 1 || added[0] != value.OfflineAccess {
+		t.Errorf("added again = %v", added)
 	}
 }

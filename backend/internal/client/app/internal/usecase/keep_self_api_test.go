@@ -20,7 +20,11 @@ func (r *racingAPIs) Update(ctx context.Context, _ domain.APIID, change func(con
 	if !r.created {
 		return domain.ErrAPINotFound
 	}
-	return change(ctx, domain.NewSelfAPI(time.Now()))
+	api, err := domain.NewSelfAPI(domain.SelfAPIID, time.Now())
+	if err != nil {
+		return err
+	}
+	return change(ctx, api)
 }
 
 func (r *racingAPIs) Create(context.Context, *domain.API) error {
@@ -30,7 +34,7 @@ func (r *racingAPIs) Create(context.Context, *domain.API) error {
 
 func TestKeepSelfAPIUpdatesWhatAnotherServerRegistered(t *testing.T) {
 	apis := &racingAPIs{}
-	err := NewKeepSelfAPIUsecase(KeepSelfAPIDeps{APIRepository: apis}).Run(context.Background())
+	err := NewKeepSelfAPIUsecase(KeepSelfAPIDeps{APIRepository: apis}).Run(context.Background(), KeepSelfAPIInput{API: domain.SelfAPIID})
 	if err != nil || apis.updates != 2 {
 		t.Errorf("err = %v, updates = %d", err, apis.updates)
 	}

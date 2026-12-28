@@ -142,8 +142,8 @@ func TestAnOnRequestScopeIsApprovedAsItIsAskedFor(t *testing.T) {
 		approved bool
 	}{
 		{orders, "orders:read", true}, {orders, "orders:write", false},
-		{NewSelfAPI(t0), "sites:read", true}, {NewSelfAPI(t0), "own-organization:read", true},
-		{NewSelfAPI(t0), "users:read", false}, {NewSelfAPI(t0), "organizations:read", false},
+		{authAppAPI(), "sites:read", true}, {authAppAPI(), "own-organization:read", true},
+		{authAppAPI(), "users:read", false}, {authAppAPI(), "organizations:read", false},
 	} {
 		r, err := grantRequestOf(grantSpec{APIID: c.api.ID().String(), Scope: c.scope, Mode: "system_user"})
 		if err != nil {
@@ -175,10 +175,10 @@ func TestARejectedGrantIsApprovedOnRequestWhenAskedAgain(t *testing.T) {
 	if err := g.RequestAgain(expensesApp(false), registered(t), by, t1); !errors.Is(err, ErrNoSuchScope) || g.Status() != value.Rejected {
 		t.Errorf("another API: %v %+v", err, g)
 	}
-	if err := g.RequestAgain(RestoreApp(AppSnapshot{ID: value.RestoreAppID("app-other001")}), NewSelfAPI(t0), by, t1); !errors.Is(err, ErrNoSuchScope) {
+	if err := g.RequestAgain(RestoreApp(AppSnapshot{ID: value.RestoreAppID("app-other001")}), authAppAPI(), by, t1); !errors.Is(err, ErrNoSuchScope) {
 		t.Errorf("another app: %v", err)
 	}
-	if err := g.RequestAgain(expensesApp(false), NewSelfAPI(t0), by, t1); err != nil || g.Status() != value.Approved || !g.DecidedBy().IsZero() || g.DecidedAt() != t1 || len(g.Events()) != 2 {
+	if err := g.RequestAgain(expensesApp(false), authAppAPI(), by, t1); err != nil || g.Status() != value.Approved || !g.DecidedBy().IsZero() || g.DecidedAt() != t1 || len(g.Events()) != 2 {
 		t.Errorf("again: %v %+v", err, g)
 	}
 }

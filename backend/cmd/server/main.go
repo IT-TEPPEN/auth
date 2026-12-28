@@ -132,6 +132,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	})}
 	managed := &managedSystemUsers{}
 	managedGroups := &managedGroups{}
+	managedApps := &managedApps{}
 	accountRepository := accountinfra.NewPostgresAccountRepository(db, auditLog)
 	organizations := organizationDirectory{
 		checkOrganizationExistsUsecase: organizationUsecases.checkOrganizationExistsUsecase,
@@ -147,12 +148,17 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		sessions:      revoker,
 		systemUsers:   managed,
 		groups:        managedGroups,
+		apps:          managedApps,
 		adminEmail:    cfg.AdminEmail,
 		apHost:        cfg.Mail.APHost,
 	}
 	accountUsecases := newAccountUsecases(ports)
 	members.listUsersUsecase = accountUsecases.httpUsecases.ListUsersUsecase
 	apps := clientinfra.NewPostgresAppRepository(db, auditLog)
+	managedApps.listSolelyOwnedAppsUsecase = clientapp.NewListSolelyOwnedAppsUsecase(clientapp.ListSolelyOwnedAppsDeps{
+		AppRepository: apps, AccountStatusPort: accountReader{getAccountUsecase: accountUsecases.getAccountUsecase},
+	})
+	managedApps.removeOwnerFromAllAppsUsecase = clientapp.NewRemoveOwnerFromAllAppsUsecase(clientapp.RemoveOwnerFromAllAppsDeps{AppRepository: apps})
 	apis := clientinfra.NewPostgresAPIRepository(db, auditLog)
 	grants := clientinfra.NewPostgresGrantRepository(db, auditLog)
 	ssoSettings := clientinfra.NewPostgresSSOSettingsRepository(db, auditLog)
@@ -248,7 +254,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	if err != nil {
 		return nil, fmt.Errorf("ISSUER_URL から API の識別子を作れません: %w", err)
 	}
-	keepSelfAPI(ctx, clientapp.NewKeepSelfAPIUsecase(clientapp.KeepSelfAPIDeps{APIRepository: apis}))
+	keepSelfAPIs(ctx, clientapp.NewKeepSelfAPIUsecase(clientapp.KeepSelfAPIDeps{APIRepository: apis}), cfg.Secrets.Enabled)
 	assertions := clientinfra.NewJWTClientAssertions(issuerURL, nil)
 	standardTokens, err := sessioninfra.NewStandardAccessTokens(accessTokenKeys, issuerURL.String())
 	if err != nil {

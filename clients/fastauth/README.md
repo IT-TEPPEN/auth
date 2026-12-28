@@ -15,7 +15,7 @@ pip install teppen-fastauth
 
 | 環境変数名        | 説明                                                    | 必須 or 任意 | デフォルト値 | 例                           |
 | ----------------- | ------------------------------------------------------- | ------------ | ------------ | ---------------------------- |
-| HOST_RESOURCE_APP | リソースアプリのホスト名。`AUTH_APP_ID` を設定し、トークンを受け取らないアプリ（バッチなど）は要らない | 必須         | -            | resource-app.test.com        |
+| HOST_RESOURCE_APP | リソースアプリのホスト名。`decode_v2` などを使わず、`AUTH_APP_ID` か `AUTH_API_IDENTIFIER` を設定したアプリは要らない | 必須         | -            | resource-app.test.com        |
 | JWKS_ENDPOINT     | 認証アプリが提供している JWKS の API エンドポイント URL | 必須         | -            | http://nginx/api/tokens/jwks |
 
 ### 3. プログラムに組み込む
@@ -51,7 +51,7 @@ def root(payload: PayloadV2 = Depends(decode_v2)):
    key_store = file_key_store("/data/auth/app-key.json")
    ```
 
-3. 環境変数を設定する。3 つとも設定するか、どれも設定しない（一部だけなら起動しない）。
+3. 環境変数を設定する。`AUTH_APP_ID` と `AUTH_KEY_STORE` は、両方を設定するか、どちらも設定しない（片方だけなら起動しない）。
 
    | 環境変数名 | 説明 | 例 |
    | --- | --- | --- |
@@ -132,6 +132,68 @@ key_store = KeyStore(read=read_from_db, write=write_to_db)
 | トークンを断られた（スコープが割り当てられていない、システムユーザーが止まっているなど） | `RefusedByAuthAppException` |
 | ほかの理由で読めない（401・403・500 など） | `AuthenticationServerException`（上の 2 つも、この一種） |
 
+## ほかのアプリに API を提供する
+
+ほかのアプリが認証アプリで取ったトークン（`/oauth2/token`）を確かめ、宛先とスコープが合う呼び出しだけを通す。管理者の承認は要らない。
+
+1. 持ち主が、認証アプリのアプリの画面で、API とスコープを登録する。
+2. 環境変数を設定する。
+
+   | 環境変数名 | 説明 | 例 |
+   | --- | --- | --- |
+   | AUTH_ISSUER_URL | 認証アプリの公開 URL（「アプリの承認」と同じ） | https://auth.example.com |
+   | AUTH_API_IDENTIFIER | 認証アプリの画面に出る、API の識別子 | https://auth.example.com/apis/api-3Fq9LmT2 |
+
+3. API の関数に、必要なスコープを書く。
+
+   ```py
+   from fastapi import Security
+   from fastauth import Caller, get_caller
+
+   @app.get("/orders")
+   def orders(caller: Caller = Security(get_caller, scopes=["orders:read"])):
+       ...
+   ```
+
+`caller` で、だれが呼んだかが分かる。
+
+| 項目 | 中身 |
+| --- | --- |
+| `client_id` | 呼んできたアプリの ID |
+| `user_id` | 人の代わりに呼んだときの、その人の ID。それ以外は `None` |
+| `system_user_id` | システムユーザーとして呼んだときの ID。それ以外は `None` |
+| `scopes` | トークンのスコープ |
+| `jti` | トークンの ID |
+
+- どのデータを見せてよいかは、このライブラリは確かめない。`caller` を見て、アプリが決める。
+- 監査ログに `client_id`・`user_id` か `system_user_id`・`jti` を残すと、`jti` から、認証アプリの監査ログでトークンを出したときの記録をたどれる。
+- 自分のアプリの画面からの呼び出しは、`decode_v2` で確かめる。トークンの形が違うので、画面用とほかのアプリ用で、API の入口を分ける。
+- トークンが正しくなければ 401、スコープが足りなければ 403、認証アプリから鍵を取れなければ 503 を返す。`scopes` を書かない API は、だれも通さず 500 を返す。
+
+## アプリをまたいでログをたどる
+
+1 回の操作で複数のアプリが動いたとき、各アプリのログを同じ ID（トレース ID）で探せるようにする。
+
+```py
+import logging
+from fastauth import TraceIdFilter, TraceMiddleware, trace_headers
+
+app.add_middleware(TraceMiddleware)
+
+handler = logging.StreamHandler()
+handler.addFilter(TraceIdFilter())
+handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s trace_id=%(trace_id)s %(message)s"))
+logging.basicConfig(level=logging.INFO, handlers=[handler])
+```
+
+- `TraceMiddleware` は、呼んできたアプリのトレース ID を受け継ぐ。なければ、リクエストごとに新しく作る。ほかの `add_middleware` より後に書くと、ほかのミドルウェアのログにも付く。
+- `get_user` など、このライブラリから認証アプリへの呼び出しには自動で付く。
+- ほかの社内のアプリを呼ぶときは、自分で付ける：`requests.get(url, headers=trace_headers())`。社外のサイトには付けない。
+- バッチでは、処理の始めに `start_trace()` を呼ぶ。
+- 自分で作ったスレッドには引き継がれない。`contextvars.copy_context().run` で渡す。
+- トレース ID は外から来るので、偽れる。ログを結ぶことにだけ使い、認証・認可には使わない。
+- uvicorn が自分で出すログ（アクセスログと、捕まえなかった例外）は、uvicorn のログの設定で同じフィルターを付ける。
+
 ## 対応する Python と認証アプリの版
 
 | fastauth | Python | 認証アプリ（[IT-TEPPEN/auth](https://github.com/IT-TEPPEN/auth)） |
@@ -146,7 +208,9 @@ key_store = KeyStore(read=read_from_db, write=write_to_db)
 
 - アプリの承認（`auth_setup_router` と、コマンド `python -m fastauth`）と、環境変数 `AUTH_APP_ID`・`AUTH_ISSUER_URL`・`AUTH_KEY_STORE`・`AUTH_SYSTEM_USER_ID` を足した
 - `get_user` などが、承認されたアプリではトークンを付けて呼ぶ
-- `AUTH_APP_ID` を設定したアプリは、`HOST_RESOURCE_APP` がなくても起動する。そのときは、どのトークンも受け付けない
+- ほかのアプリに API を提供する仕組み（`get_caller`）と、環境変数 `AUTH_API_IDENTIFIER` を足した
+- アプリをまたいでログをたどる仕組み（`TraceMiddleware`・`TraceIdFilter`・`trace_headers`・`start_trace`）を足した
+- `AUTH_APP_ID` か `AUTH_API_IDENTIFIER` を設定したアプリは、`HOST_RESOURCE_APP` がなくても起動する。そのときは、`decode_v2` などはどのトークンも受け付けない
 - **承認を使わないアプリでも変わること**
   - `get_user`・`get_organization` は、断られたとき（401・403 など）に `None` ではなく例外にする。`None` は、相手がいない（404）ときだけ
   - `get_users`・`get_organizations` は、断られたときに、型の検証エラーではなく `AuthenticationServerException` にする

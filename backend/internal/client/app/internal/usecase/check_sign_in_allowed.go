@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"time"
 
 	"github.com/IT-TEPPEN/auth/internal/client/domain"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
@@ -15,6 +16,8 @@ type CheckSignInAllowedUsecase struct{ deps CheckSignInAllowedDeps }
 type CheckSignInAllowedDeps struct {
 	AppRepository     domain.AppRepository
 	ConsentRepository domain.ConsentRepository
+	// Now defaults to time.Now; tests replace it.
+	Now func() time.Time
 }
 
 type CheckSignInAllowedInput struct {
@@ -28,6 +31,9 @@ type CheckSignInAllowedOutput struct {
 }
 
 func NewCheckSignInAllowedUsecase(deps CheckSignInAllowedDeps) *CheckSignInAllowedUsecase {
+	if deps.Now == nil {
+		deps.Now = time.Now
+	}
 	return &CheckSignInAllowedUsecase{deps: deps}
 }
 
@@ -47,7 +53,7 @@ func (u *CheckSignInAllowedUsecase) Run(ctx context.Context, in CheckSignInAllow
 	if err != nil {
 		return CheckSignInAllowedOutput{}, err
 	}
-	return CheckSignInAllowedOutput{Allowed: app.MaySignIn(consent, scopes)}, nil
+	return CheckSignInAllowedOutput{Allowed: app.MaySignIn(consent, scopes, u.deps.Now())}, nil
 }
 func consentValues(rawApp string, rawAccount int64, rawScopes []string) (domain.ConsentID, []domain.ScopeName, error) {
 	app, err := domain.NewAppID(rawApp)

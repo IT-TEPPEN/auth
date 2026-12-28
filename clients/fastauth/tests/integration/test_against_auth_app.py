@@ -8,7 +8,7 @@ import time
 import pytest
 import requests
 import uvicorn
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Security
 from fastapi.testclient import TestClient
 from support.api import new_employee_num, unique
 
@@ -165,3 +165,71 @@ def test_without_the_registration_an_auth_app_that_requires_it_refuses(app, user
 
     assert ran.returncode != 0
     assert "AuthenticationServerException" in ran.stderr and "401" in ran.stderr
+
+
+def test_another_app_calls_the_api_with_its_system_user(fastauth, base_url, admin, app, orders_api, user_token):
+    v3 = f"{base_url}/v3"
+    grant = {"api_id": orders_api["id"], "scope": "orders:read"}
+    res = admin.session.post(f"{v3}/apps/{app.id}/grants", json={**grant, "mode": "system_user"})
+    assert res.ok, res.text
+    caller = admin.session.post(f"{v3}/system-users", json={"app_id": app.id, "name": "orders-reader"}).json()
+    res = admin.session.patch(
+        f"{v3}/system-users/{caller['id']}", json={"version": caller["version"], "scopes": [grant]}
+    )
+    assert res.ok, res.text
+
+    def token(system_user_id, resource):
+        registered = fastauth.registered_app.registered_app()
+        res = requests.post(
+            base_url.removesuffix("/api") + "/oauth2/token",
+            data={
+                "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+                "assertion": registered.keys.find().approved.assertion(
+                    app.id, system_user_id, registered.issuer_url
+                ),
+                "resource": resource,
+            },
+            timeout=10,
+        )
+        assert res.status_code == 200, res.text
+        return res.json()["access_token"]
+
+    serving = FastAPI()
+
+    @serving.get("/orders")
+    def orders(caller: fastauth.Caller = Security(fastauth.get_caller, scopes=["orders:read"])):
+        return {"client_id": caller.client_id, "system_user_id": caller.system_user_id, "user_id": caller.user_id}
+
+    @serving.post("/orders")
+    def add(caller: fastauth.Caller = Security(fastauth.get_caller, scopes=["orders:write"])):
+        return "added"
+
+    client = TestClient(serving)
+    for_orders = bearer(token(caller["id"], orders_api["identifier"]))
+    res = client.get("/orders", headers=for_orders)
+    assert res.status_code == 200, res.text
+    assert res.json() == {"client_id": app.id, "system_user_id": caller["id"], "user_id": None}
+
+    assert client.post("/orders", headers=for_orders).status_code == 403
+    for_the_auth_app = token(os.environ["AUTH_SYSTEM_USER_ID"], f"{os.environ['AUTH_ISSUER_URL']}/api")
+    assert client.get("/orders", headers=bearer(for_the_auth_app)).status_code == 401
+    assert client.get("/orders", headers=bearer(user_token())).status_code == 401
+
+
+def test_the_audit_log_has_the_trace_of_the_caller(fastauth, base_url, admin, user):
+    from fastauth.request import _token
+
+    trace_id = os.urandom(16).hex()
+    app = FastAPI()
+    app.add_middleware(fastauth.TraceMiddleware)
+
+    @app.get("/")
+    def read():
+        _token.cache_clear()  # taking a token is what the auth app records
+        return fastauth.get_user(user.id).id
+
+    assert TestClient(app).get("/", headers={"traceparent": f"00-{trace_id}-b7ad6b7169203331-01"}).json() == user.id
+
+    res = admin.session.get(f"{base_url}/v3/audit-events", params={"action": "system_user_tokens:issue"})
+    assert res.status_code == 200, res.text
+    assert trace_id in res.text
