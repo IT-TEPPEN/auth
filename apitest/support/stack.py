@@ -46,6 +46,9 @@ class StackSettings:
         "app3",
         "app9",
     )
+    # http の URL のアプリを登録できるようにする。テストのプロセスで動かすアプリに、API から
+    # http://host.docker.internal:<ポート> でつなぐときに使う
+    allow_http_urls: bool = False
 
     def api_env(self) -> dict[str, str]:
         # Environment variable names are the API's public settings (README "設定"); keep them stable.
@@ -68,6 +71,7 @@ class StackSettings:
             "SMTP_PORT": "1025",
             "AP_HOST": self.ap_host,
             "ALLOWED_APPLICATION_HOSTS": ",".join(self.allowed_application_hosts),
+            "ALLOW_HTTP_URLS": "true" if self.allow_http_urls else "",
         }
 
 
@@ -102,6 +106,7 @@ class AuthStack:
         )
         for key, value in self.settings.api_env().items():
             self._api.with_env(key, value)
+        self._api.with_kwargs(extra_hosts={"host.docker.internal": "host-gateway"})
 
         self.api_url = ""
         self.mailbox: Mailbox | None = None

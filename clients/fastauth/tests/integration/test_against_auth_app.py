@@ -1,6 +1,10 @@
+import socket
+import threading
 import time
 
 import pytest
+import requests
+import uvicorn
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 from support.api import new_employee_num, unique
@@ -78,25 +82,62 @@ def test_get_organization_and_organizations(fastauth, api, admin, user):
     assert org["id"] in {o.id for o in fastauth.get_organizations()}
 
 
+@pytest.fixture
+def serve():
+    """Serves an app where the auth app's container reaches it: returns the port."""
+    servers = []
 
-def test_the_app_is_approved_from_its_setup_page(fastauth, tmp_path, base_url, admin, app_id):
+    def start(app) -> int:
+        # Every interface: the container comes from the Docker network's side.
+        listener = socket.create_server(("0.0.0.0", 0))
+        server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
+        thread = threading.Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
+        thread.start()
+        servers.append((server, thread))
+        deadline = time.monotonic() + 10
+        while not server.started and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert server.started
+        return listener.getsockname()[1]
+
+    yield start
+    for server, thread in servers:
+        server.should_exit = True
+        thread.join(10)
+
+
+def test_the_app_is_approved_with_the_key_it_publishes(fastauth, tmp_path, base_url, admin, app_id, serve):
+    store = tmp_path / "key.json"
     app = FastAPI()
-    app.include_router(fastauth.auth_setup_router(key_store=fastauth.file_key_store(tmp_path / "key.json")))
-    client = TestClient(app, follow_redirects=False)
+    app.include_router(fastauth.auth_setup_router(key_store=fastauth.file_key_store(store)))
+    port = serve(app)
+    api = f"{base_url}/v3/apps/{app_id}"
 
-    started = client.post("/auth-setup")
-    assert started.status_code == 303, started.text
-    page, user_code = started.headers["location"].split("?user_code=")
-    assert page == "https://auth.example.com/app-registrations"
-    assert "承認待ち" in client.get("/auth-setup").text
+    def page():
+        return requests.get(f"http://127.0.0.1:{port}/auth-setup", timeout=10).text
 
-    registration = f"{base_url}/v3/app-registrations/{user_code}"
-    res = admin.session.post(f"{registration}/request", json={"repository_url": "https://git.example.com/app"})
+    def request_and_approve():
+        res = admin.session.post(f"{api}/approval-requests", json={"repository_url": "https://git.example.com/app"})
+        assert res.status_code == 200, res.text
+        assert "待っています" in page()
+        request_id = res.json()["approval_request"]["id"]
+        res = admin.session.post(f"{api}/approval-requests/{request_id}/approve")
+        assert res.status_code == 200, res.text
+        text = page()
+        assert "承認済み" in text and res.json()["approval"]["key_thumbprint"] in text
+        return res.json()["approval"]["key_thumbprint"]
+
+    current = admin.session.get(api).json()
+    res = admin.session.patch(
+        api, json={"version": current["version"], "url": f"http://host.docker.internal:{port}"}
+    )
     assert res.status_code == 200, res.text
-    assert admin.session.post(f"{registration}/approve").status_code == 200
+    assert "承認前" in page()
 
-    time.sleep(6.5)  # the interval between two questions
-    approved = client.get("/auth-setup").text
-    assert "承認済み" in approved
-    thumbprint = admin.session.get(f"{base_url}/v3/apps/{app_id}").json()["approval"]["key_thumbprint"]
-    assert thumbprint in approved
+    first = request_and_approve()
+    second = request_and_approve()  # replaces the key
+    store.write_text("broken")
+    assert "承認前" in page()
+    third = request_and_approve()
+
+    assert len({first, second, third}) == 3

@@ -29,15 +29,13 @@ func newGrantsUsecases(grants *clientinfra.PostgresGrantRepository, apis *client
 	}
 }
 
-func newRegistrationsUsecases(apps *clientinfra.PostgresAppRepository, assertions clientapp.ClientAssertionPort) clienthttp.RegistrationsUsecases {
-	return clienthttp.RegistrationsUsecases{
-		RegisterKeyUsecase:          clientapp.NewRegisterKeyUsecase(clientapp.RegisterKeyDeps{AppRepository: apps, ClientAssertionPort: assertions}),
-		PollRegistrationUsecase:     clientapp.NewPollRegistrationUsecase(clientapp.PollRegistrationDeps{AppRepository: apps, ClientAssertionPort: assertions}),
-		GetRegistrationUsecase:      clientapp.NewGetRegistrationUsecase(clientapp.GetRegistrationDeps{AppRepository: apps}),
-		RequestApprovalUsecase:      clientapp.NewRequestApprovalUsecase(clientapp.RequestApprovalDeps{AppRepository: apps}),
+func newApprovalsUsecases(apps *clientinfra.PostgresAppRepository, assertions clientapp.ClientAssertionPort, keys clientapp.AppKeyPort) clienthttp.ApprovalsUsecases {
+	return clienthttp.ApprovalsUsecases{
+		GetKeyStatusUsecase:         clientapp.NewGetKeyStatusUsecase(clientapp.GetKeyStatusDeps{AppRepository: apps, ClientAssertionPort: assertions}),
+		RequestApprovalUsecase:      clientapp.NewRequestApprovalUsecase(clientapp.RequestApprovalDeps{AppRepository: apps, AppKeyPort: keys}),
 		ListApprovalRequestsUsecase: clientapp.NewListApprovalRequestsUsecase(clientapp.ListApprovalRequestsDeps{AppRepository: apps}),
 		ApproveAppUsecase:           clientapp.NewApproveAppUsecase(clientapp.ApproveAppDeps{AppRepository: apps}),
-		RejectRegistrationUsecase:   clientapp.NewRejectRegistrationUsecase(clientapp.RejectRegistrationDeps{AppRepository: apps}),
+		RejectApprovalUsecase:       clientapp.NewRejectApprovalUsecase(clientapp.RejectApprovalDeps{AppRepository: apps}),
 		WithdrawApprovalUsecase:     clientapp.NewWithdrawApprovalUsecase(clientapp.WithdrawApprovalDeps{AppRepository: apps}),
 	}
 }

@@ -121,12 +121,13 @@ func (GrantApprovedByPolicy) clientEvent() {}
 func (GrantRejected) clientEvent()         {}
 func (GrantRevoked) clientEvent()          {}
 
-// AppApprovalRequested: an owner requested the approval with a registration's key (ADR-026 §8).
+// AppApprovalRequested: an owner requested the approval (ADR-026 §8). URL is where the key was taken
+// from, zero if the owner pasted it.
 type AppApprovalRequested struct {
 	By         value.AccountID
 	App        value.AppID
 	Key        value.PublicKey
-	From       string
+	URL        value.AppURL
 	Repository value.RepositoryURL
 }
 
@@ -138,21 +139,22 @@ type AppApproved struct {
 	By         value.AccountID
 	App        value.AppID
 	Key        value.PublicKey
-	From       string
+	URL        value.AppURL
 	Repository value.RepositoryURL
 	Replaced   value.PublicKey
 }
 
 func (AppApproved) clientEvent() {}
 
-type AppRegistrationRejected struct {
-	By   value.AccountID
-	App  value.AppID
-	Key  value.PublicKey
-	From string
+type AppApprovalRejected struct {
+	By         value.AccountID
+	App        value.AppID
+	Key        value.PublicKey
+	URL        value.AppURL
+	Repository value.RepositoryURL
 }
 
-func (AppRegistrationRejected) clientEvent() {}
+func (AppApprovalRejected) clientEvent() {}
 
 type AppApprovalWithdrawn struct {
 	By  value.AccountID

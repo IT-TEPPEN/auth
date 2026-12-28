@@ -11,7 +11,7 @@ import (
 )
 
 // ApproveAppUsecase: an administrator approves the app with the key an owner requested the approval
-// with (POST /api/v3/app-registrations/{user_code}/approve, ADR-026 §8).
+// with (POST /api/v3/apps/{id}/approval-requests/{request_id}/approve, ADR-026 §8).
 type ApproveAppUsecase struct{ deps ApproveAppDeps }
 
 type ApproveAppDeps struct {
@@ -21,13 +21,13 @@ type ApproveAppDeps struct {
 }
 
 type ApproveAppInput struct {
-	Actor    principal.Principal
-	UserCode string // from the path
+	Actor     principal.Principal
+	AppID     string // from the path
+	RequestID string // from the path; the one the administrator read
 }
 
 type ApproveAppOutput struct {
-	App          *domain.App // after the change
-	Registration domain.Registration
+	App *domain.App // after the change
 }
 
 func NewApproveAppUsecase(deps ApproveAppDeps) *ApproveAppUsecase {
@@ -39,25 +39,28 @@ func NewApproveAppUsecase(deps ApproveAppDeps) *ApproveAppUsecase {
 
 func (u *ApproveAppUsecase) Run(ctx context.Context, in ApproveAppInput) (_ ApproveAppOutput, err error) {
 	defer derrors.Wrap(&err, "client.ApproveAppUsecase.Run")
-	found, code, err := findRegistration(ctx, u.deps.AppRepository, in.UserCode)
+	appID, err := domain.NewAppID(in.AppID)
 	if err != nil {
-		return ApproveAppOutput{}, err
+		return ApproveAppOutput{}, domain.ErrAppNotFound
 	}
 	if !in.Actor.IsAdmin() {
-		return ApproveAppOutput{}, audit.Deny(ErrNotAllowedApproveApp, actionApproveApp, appTarget(found.ID()))
+		return ApproveAppOutput{}, audit.Deny(ErrNotAllowedApproveApp, actionApproveApp, appTarget(appID))
+	}
+	requestID, err := domain.NewApprovalRequestID(in.RequestID)
+	if err != nil {
+		return ApproveAppOutput{}, domain.ErrApprovalRequestNotFound
 	}
 	by, err := domain.NewAccountID(in.Actor.AccountID())
 	if err != nil {
 		return ApproveAppOutput{}, err
 	}
 	var approved *domain.App
-	err = u.deps.AppRepository.Update(ctx, found.ID(), func(app *domain.App) error {
+	err = u.deps.AppRepository.Update(ctx, appID, func(app *domain.App) error {
 		approved = app
-		return app.Approve(code, by, u.deps.Now())
+		return app.Approve(requestID, by, u.deps.Now())
 	})
 	if err != nil {
 		return ApproveAppOutput{}, err
 	}
-	registration, _ := approved.RegistrationOf(code)
-	return ApproveAppOutput{App: approved, Registration: registration}, nil
+	return ApproveAppOutput{App: approved}, nil
 }

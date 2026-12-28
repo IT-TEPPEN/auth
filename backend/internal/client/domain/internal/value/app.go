@@ -82,6 +82,8 @@ func RestoreAppURL(s string) AppURL { return AppURL{value: s} }
 
 func (u AppURL) String() string { return u.value }
 
+func (u AppURL) IsZero() bool { return u.value == "" }
+
 // AppValues are the checked values of an app as a person enters it.
 type AppValues struct {
 	Name        AppName

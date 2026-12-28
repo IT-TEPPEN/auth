@@ -31,12 +31,12 @@ const (
 	actionDisableClientSecret = "apps:disable_client_secret"
 	actionRemoveClientSecret  = "apps:remove_client_secret"
 
-	actionRequestApproval    = "apps:request_approval"
-	actionApproveApp         = "apps:approve"
-	actionRejectRegistration = "apps:reject_registration"
-	actionWithdrawApproval   = "apps:withdraw_approval"
-	// actionReadRegistration is recorded only when refused.
-	actionReadRegistration = "apps:read_registration"
+	actionRequestApproval  = "apps:request_approval"
+	actionApproveApp       = "apps:approve"
+	actionRejectApproval   = "apps:reject_approval"
+	actionWithdrawApproval = "apps:withdraw_approval"
+	// actionReadApprovalRequests is recorded only when refused.
+	actionReadApprovalRequests = "apps:read_approval_requests"
 
 	actionRequestGrant = "grants:request"
 	actionApproveGrant = "grants:approve"
@@ -150,17 +150,15 @@ func AuditEventOf(event domain.Event) (audit.Event, error) {
 	case domain.OwnerRemoved:
 		return ownership(e.By, actionRemoveOwner, e.App, e.Account), nil
 	case domain.AppApprovalRequested:
-		return appEvent(e.By, actionRequestApproval, e.App, map[string]any{
-			"key_thumbprint": e.Key.Thumbprint(), "from": e.From, "repository_url": e.Repository.String(),
-		}), nil
+		return appEvent(e.By, actionRequestApproval, e.App, approvalDetails(e.Key, e.URL, e.Repository)), nil
 	case domain.AppApproved:
-		details := map[string]any{"key_thumbprint": e.Key.Thumbprint(), "from": e.From, "repository_url": e.Repository.String()}
+		details := approvalDetails(e.Key, e.URL, e.Repository)
 		if !e.Replaced.IsZero() {
 			details["replaced_key_thumbprint"] = e.Replaced.Thumbprint()
 		}
 		return appEvent(e.By, actionApproveApp, e.App, details), nil
-	case domain.AppRegistrationRejected:
-		return appEvent(e.By, actionRejectRegistration, e.App, map[string]any{"key_thumbprint": e.Key.Thumbprint(), "from": e.From}), nil
+	case domain.AppApprovalRejected:
+		return appEvent(e.By, actionRejectApproval, e.App, approvalDetails(e.Key, e.URL, e.Repository)), nil
 	case domain.AppApprovalWithdrawn:
 		return appEvent(e.By, actionWithdrawApproval, e.App, map[string]any{"key_thumbprint": e.Key.Thumbprint()}), nil
 	case domain.ConsentGiven:
@@ -231,6 +229,11 @@ func ownership(by domain.AccountID, action string, app domain.AppID, account dom
 		Actor: audit.UserActor(by.Int64()), Action: action, Target: appTarget(app), Result: audit.Success,
 		Details: map[string]any{"account_id": account.Int64()},
 	}
+}
+
+// approvalDetails: url is empty if the owner pasted the key.
+func approvalDetails(key domain.PublicKey, url domain.AppURL, repository domain.RepositoryURL) map[string]any {
+	return map[string]any{"key_thumbprint": key.Thumbprint(), "app_url": url.String(), "repository_url": repository.String()}
 }
 
 func appEvent(by domain.AccountID, action string, app domain.AppID, details map[string]any) audit.Event {

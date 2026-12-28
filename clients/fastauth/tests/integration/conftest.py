@@ -14,7 +14,7 @@ import requests
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "apitest"))
 
 from support.api import AuthApi, TestUser, new_employee_num  # noqa: E402
-from support.stack import AuthStack  # noqa: E402
+from support.stack import AuthStack, StackSettings  # noqa: E402
 
 # A usecase the stack allows (StackSettings.allowed_application_hosts): user tokens for it have
 # aud "other_app", and fastauth accepts "other_app", "http://other_app" and "https://other_app".
@@ -23,7 +23,7 @@ RESOURCE_APP = "other_app"
 
 @pytest.fixture(scope="session")
 def stack():
-    s = AuthStack().start()
+    s = AuthStack(StackSettings(allow_http_urls=True)).start()
     yield s
     s.stop()
 
