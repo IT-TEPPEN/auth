@@ -1,21 +1,23 @@
 import threading
 import time
+from functools import lru_cache
 from typing import Optional
 
 from .app_key import AppKey
 from .exceptions import AppNotApprovedException, AuthenticationServerException, RefusedByAuthAppException
 from .oauth2 import post_form
-from .registered_app import RegisteredApp
+from .registered_app import RegisteredApp, registered_app
 
 _RENEW_BEFORE_SECONDS = 60
 
 
 class SystemUserToken:
-    """The app's token for the auth app's own API, as one of its system users (the auth app's ADR-026 §8)."""
+    """The app's token for an API, as one of its system users (the auth app's ADR-026 §8)."""
 
-    def __init__(self, app: RegisteredApp, system_user_id: str):
+    def __init__(self, app: RegisteredApp, system_user_id: str, api_identifier: str):
         self._app = app
         self._system_user_id = system_user_id
+        self._api_identifier = api_identifier
         self._lock = threading.Lock()
         self._token: Optional[str] = None
         self._renew_at = 0.0  # of time.monotonic
@@ -65,7 +67,7 @@ class SystemUserToken:
             {
                 "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
                 "assertion": key.assertion(self._app.app_id, self._system_user_id, issuer_url),
-                "resource": f"{issuer_url}/api",
+                "resource": self._api_identifier,
             },
         )
         try:
@@ -75,3 +77,8 @@ class SystemUserToken:
             )
         except (KeyError, TypeError, ValueError) as e:
             raise AuthenticationServerException("Authentication server error: not a token") from e
+
+
+@lru_cache(maxsize=None)
+def system_user_token(system_user_id: str, api_identifier: str) -> SystemUserToken:
+    return SystemUserToken(registered_app(), system_user_id, api_identifier)

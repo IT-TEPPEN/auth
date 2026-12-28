@@ -132,6 +132,25 @@ key_store = KeyStore(read=read_from_db, write=write_to_db)
 | トークンを断られた（スコープが割り当てられていない、システムユーザーが止まっているなど） | `RefusedByAuthAppException` |
 | ほかの理由で読めない（401・403・500 など） | `AuthenticationServerException`（上の 2 つも、この一種） |
 
+## ほかのアプリの API を呼ぶ
+
+```py
+import requests
+from fastauth import ApiAuth
+
+stock_api = ApiAuth("https://auth.example.com/apis/api-3Fq9LmT2")  # 呼ぶ API の識別子
+
+requests.get("https://stock.example.com/items", auth=stock_api, timeout=10)
+```
+
+準備は「ユーザーと組織を読む」と同じ。2 では、認証アプリの API の代わりに、呼ぶ API のスコープを申し込む。申し込みを許すかは、その API の持ち主が決める。
+
+- その API 宛てのトークンと、トレース ID（下の「アプリをまたいでログをたどる」）を付けて送る。トークンは期限の前まで使い回す。
+- 401 で断られたら、トークンを取り直して 1 回だけ送り直す。それでも断られたときと、403 などは、答えをそのまま返す。
+- トークンが取れないときは、送らずに例外にする。種類は「ユーザーと組織を読む」の表と同じ。
+- システムユーザーは、`AUTH_SYSTEM_USER_ID` のものを使う。API ごとに分けるときは、`ApiAuth(識別子, system_user_id="sysuser-…")` と書く。
+- トークンは、書いた URL の相手に渡る。識別子と違うアプリの URL を書かない。`requests.Session` の `auth` に入れるなら、その API だけを呼ぶ Session にする。
+
 ## ほかのアプリに API を提供する
 
 ほかのアプリが認証アプリで取ったトークン（`/oauth2/token`）を確かめ、宛先とスコープが合う呼び出しだけを通す。管理者の承認は要らない。
@@ -188,7 +207,7 @@ logging.basicConfig(level=logging.INFO, handlers=[handler])
 
 - `TraceMiddleware` は、呼んできたアプリのトレース ID を受け継ぐ。なければ、リクエストごとに新しく作る。ほかの `add_middleware` より後に書くと、ほかのミドルウェアのログにも付く。
 - `get_user` など、このライブラリから認証アプリへの呼び出しには自動で付く。
-- ほかの社内のアプリを呼ぶときは、自分で付ける：`requests.get(url, headers=trace_headers())`。社外のサイトには付けない。
+- `ApiAuth` で呼ぶときも自動で付く。それ以外の方法で社内のアプリを呼ぶときは、自分で付ける：`requests.get(url, headers=trace_headers())`。社外のサイトには付けない。
 - バッチでは、処理の始めに `start_trace()` を呼ぶ。
 - 自分で作ったスレッドには引き継がれない。`contextvars.copy_context().run` で渡す。
 - トレース ID は外から来るので、偽れる。ログを結ぶことにだけ使い、認証・認可には使わない。
@@ -208,6 +227,7 @@ logging.basicConfig(level=logging.INFO, handlers=[handler])
 
 - アプリの承認（`auth_setup_router` と、コマンド `python -m fastauth`）と、環境変数 `AUTH_APP_ID`・`AUTH_ISSUER_URL`・`AUTH_KEY_STORE`・`AUTH_SYSTEM_USER_ID` を足した
 - `get_user` などが、承認されたアプリではトークンを付けて呼ぶ
+- ほかのアプリの API を呼ぶ仕組み（`ApiAuth`）を足した
 - ほかのアプリに API を提供する仕組み（`get_caller`）と、環境変数 `AUTH_API_IDENTIFIER` を足した
 - アプリをまたいでログをたどる仕組み（`TraceMiddleware`・`TraceIdFilter`・`trace_headers`・`start_trace`）を足した
 - `AUTH_APP_ID` か `AUTH_API_IDENTIFIER` を設定したアプリは、`HOST_RESOURCE_APP` がなくても起動する。そのときは、`decode_v2` などはどのトークンも受け付けない

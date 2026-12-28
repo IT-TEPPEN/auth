@@ -1,7 +1,7 @@
 import json
 import os
 import sys
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 
 import jwt
 import pytest
@@ -33,6 +33,7 @@ class AuthApp:
         self.down = False
         self.expires_in = 3600
         self.tokens = []  # those it issued
+        self.resources = []  # the APIs they were asked for
 
     def set(self, jwk, status):
         self.statuses[numbers_of(jwk)] = status
@@ -55,7 +56,7 @@ class AuthApp:
 
     def _token(self, data):
         assert data["grant_type"] == "urn:ietf:params:oauth:grant-type:jwt-bearer"
-        assert data["resource"] == "https://auth.example.com/api"
+        self.resources.append(data["resource"])
         if self._status_of_signer(data["assertion"], SYSTEM_USER_ID) != "approved":
             return {"error": "invalid_grant", "error_description": "not verified"}
         self.tokens.append(f"token-{len(self.tokens) + 1}")
@@ -75,6 +76,7 @@ def response(status_code, body):
     res = requests.Response()
     res.status_code = status_code
     res._content = json.dumps(body).encode()
+    res._content_consumed = True
     return res
 
 
@@ -83,7 +85,10 @@ def auth_app(monkeypatch):
     import fastauth.oauth2
 
     fake = AuthApp()
-    monkeypatch.setattr(fastauth.oauth2.requests, "post", fake.post)
+    # Only where the auth app is called: the tests post with requests themselves.
+    monkeypatch.setattr(
+        fastauth.oauth2, "requests", SimpleNamespace(post=fake.post, RequestException=requests.RequestException)
+    )
     return fake
 
 
@@ -97,13 +102,47 @@ def app_keys_module(stored, monkeypatch):
     """The module AUTH_KEY_STORE names."""
     from fastauth import KeyStore
     from fastauth.registered_app import registered_app
-    from fastauth.request import _token
+    from fastauth.system_user_token import system_user_token
 
     module = ModuleType("app_keys_of_test")
     module.key_store = KeyStore(read=lambda: stored["text"], write=lambda t: stored.update(text=t))
     monkeypatch.setitem(sys.modules, "app_keys_of_test", module)
     registered_app.cache_clear()
-    _token.cache_clear()
+    system_user_token.cache_clear()
     yield module
     registered_app.cache_clear()
-    _token.cache_clear()
+    system_user_token.cache_clear()
+
+
+@pytest.fixture
+def approve(app_keys_module, auth_app):
+    """Has the app's next key approved; the app does not know yet."""
+    from fastauth.registered_app import registered_app
+
+    def approve():
+        keys = registered_app().keys
+        keys.make_next()
+        auth_app.statuses.clear()
+        auth_app.set(keys.next().public_jwk(), "approved")
+
+    return approve
+
+
+@pytest.fixture
+def api(monkeypatch):
+    """The API that is called: gives the answers in order, and keeps what it was asked."""
+    api = SimpleNamespace(answers=[], calls=[])
+
+    def send(adapter, request, **kwargs):
+        body = request.body.read() if hasattr(request.body, "read") else request.body
+        api.calls.append(SimpleNamespace(url=request.url, headers=dict(request.headers), body=body, options=kwargs))
+        res = api.answers.pop(0)
+        res.request, res.url, res.connection = request, request.url, adapter
+        return res
+
+    monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", send)
+    return api
+
+
+def tokens_sent(api):
+    return [call.headers.get("Authorization") for call in api.calls]

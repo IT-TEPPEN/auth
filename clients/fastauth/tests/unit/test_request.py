@@ -2,10 +2,10 @@ from types import SimpleNamespace
 
 import pytest
 
-import fastauth.registered_app
+import fastauth.api_auth
 import fastauth.request
 import fastauth.system_user_token
-from conftest import response
+from conftest import response, tokens_sent
 from fastauth import get_organization, get_organizations, get_user, get_users
 from fastauth.exceptions import (
     AppNotApprovedException,
@@ -26,38 +26,8 @@ USER = {
 
 
 @pytest.fixture
-def api(monkeypatch):
-    """The auth app's API: gives the answers in order, and keeps what it was asked."""
-    api = SimpleNamespace(answers=[], calls=[])
-
-    def get(url, params, headers, timeout):
-        api.calls.append((url, params, headers))
-        return api.answers.pop(0)
-
-    monkeypatch.setattr(fastauth.request.requests, "get", get)
-    return api
-
-
-@pytest.fixture
 def without_registration(monkeypatch):
     monkeypatch.setattr(fastauth.request, "AUTH_APP_ID", None)
-
-
-@pytest.fixture
-def approve(app_keys_module, auth_app):
-    """Has the app's next key approved; the app does not know yet."""
-
-    def approve():
-        keys = fastauth.registered_app.registered_app().keys
-        keys.make_next()
-        auth_app.statuses.clear()
-        auth_app.set(keys.next().public_jwk(), "approved")
-
-    return approve
-
-
-def tokens_sent(api):
-    return [headers["Authorization"] for _, _, headers in api.calls]
 
 
 def test_an_app_that_is_not_registered_calls_without_a_token(without_registration, api):
@@ -65,7 +35,8 @@ def test_an_app_that_is_not_registered_calls_without_a_token(without_registratio
 
     user = get_user(12)
 
-    assert api.calls == [("http://auth.example.com/api/users/12", None, {})]
+    assert [call.url for call in api.calls] == ["http://auth.example.com/api/users/12"]
+    assert tokens_sent(api) == [None]
     assert user.email == "taro@example.com"
     assert user.organization_id is None
 
@@ -75,12 +46,8 @@ def test_get_users_builds_the_query(without_registration, api):
 
     users = get_users(user_ids=[12, 13], email="taro+1@example.com", only_before_assign=True)
 
-    assert api.calls == [
-        (
-            "http://auth.example.com/api/users",
-            {"user_id": [12, 13], "email": "taro+1@example.com", "only_before_assign": "True"},
-            {},
-        )
+    assert [call.url for call in api.calls] == [
+        "http://auth.example.com/api/users?user_id=12&user_id=13&email=taro%2B1%40example.com&only_before_assign=True"
     ]
     assert [u.phs_number for u in users] == [None]
 
@@ -91,12 +58,12 @@ def test_get_organization(without_registration, api):
 
     org = get_organization(3)
 
-    assert api.calls[0][0] == "http://auth.example.com/api/organizations/3"
+    assert api.calls[0].url == "http://auth.example.com/api/organizations/3"
     assert org.users[0].id == 12
 
 
 def test_none_is_only_for_what_is_not_there(without_registration, api):
-    api.answers += [response(404, {"detail": "not found"})] * 2
+    api.answers += [response(404, {"detail": "not found"}), response(404, {"detail": "not found"})]
     assert get_user(99) is None
     assert get_organization(99) is None
 
@@ -111,7 +78,7 @@ def test_the_token_is_used_until_just_before_it_expires(approve, api, auth_app, 
     clock = SimpleNamespace(now=1000.0)
     monkeypatch.setattr(fastauth.system_user_token, "time", SimpleNamespace(monotonic=lambda: clock.now))
     approve()
-    api.answers += [response(200, USER)] * 4
+    api.answers += [response(200, USER) for _ in range(3)]
 
     get_user(12)
     clock.now += 3600 - 61
@@ -120,6 +87,7 @@ def test_the_token_is_used_until_just_before_it_expires(approve, api, auth_app, 
     get_user(12)
 
     assert tokens_sent(api) == ["Bearer token-1", "Bearer token-1", "Bearer token-2"]
+    assert set(auth_app.resources) == {"https://auth.example.com/api"}
 
 
 def test_a_refused_token_is_renewed_once(approve, api):
@@ -156,8 +124,7 @@ def test_never_calls_without_a_token_instead(app_keys_module, approve, api, auth
     with pytest.raises(AuthenticationServerException):
         get_user(12)
 
-    monkeypatch.setattr(fastauth.request, "AUTH_SYSTEM_USER_ID", None)
-    fastauth.request._token.cache_clear()
+    monkeypatch.setattr(fastauth.api_auth, "AUTH_SYSTEM_USER_ID", None)
     with pytest.raises(Exception, match="AUTH_SYSTEM_USER_ID"):
         get_user(12)
     assert api.calls == []
