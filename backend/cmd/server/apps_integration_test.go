@@ -131,8 +131,8 @@ func TestUsersMakeAndOwnApps(t *testing.T) {
 	expect(bob, "GET", path, nil, http.StatusOK)
 	expect(bob, "DELETE", fmt.Sprintf("%s/%d", owners, 99999), nil, http.StatusNotFound, `"code":"UCA006"`)
 	expect(bob, "DELETE", owners+"/x", nil, http.StatusNotFound, `"code":"UCA006"`)
-	// A deactivated owner does not count (ADR-013).
-	admin.ok("PATCH", fmt.Sprintf("/api/users/%d/active/0", aliceID), nil, nil)
+	// A deactivated owner does not count (ADR-013). Forced: alice alone owns another app.
+	admin.ok("PATCH", fmt.Sprintf("/api/users/%d/active/0?force=1", aliceID), nil, nil)
 	expect(bob, "DELETE", fmt.Sprintf("%s/%d", owners, bobID), nil, http.StatusConflict, `"code":"UCA008"`)
 	expect(bob, "DELETE", fmt.Sprintf("%s/%d", owners, aliceID), nil, http.StatusOK)
 	expect(bob, "DELETE", fmt.Sprintf("%s/%d", owners, bobID), nil, http.StatusConflict, `"code":"UCA007"`)

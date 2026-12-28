@@ -51,6 +51,15 @@ type (
 	GetAppInput   = usecase.GetAppInput
 	GetAppOutput  = usecase.GetAppOutput
 
+	ListSolelyOwnedAppsUsecase = usecase.ListSolelyOwnedAppsUsecase
+	ListSolelyOwnedAppsDeps    = usecase.ListSolelyOwnedAppsDeps
+	ListSolelyOwnedAppsInput   = usecase.ListSolelyOwnedAppsInput
+	ListSolelyOwnedAppsOutput  = usecase.ListSolelyOwnedAppsOutput
+
+	RemoveOwnerFromAllAppsUsecase = usecase.RemoveOwnerFromAllAppsUsecase
+	RemoveOwnerFromAllAppsDeps    = usecase.RemoveOwnerFromAllAppsDeps
+	RemoveOwnerFromAllAppsInput   = usecase.RemoveOwnerFromAllAppsInput
+
 	FindAppUsecase = usecase.FindAppUsecase
 	FindAppDeps    = usecase.FindAppDeps
 	FindAppInput   = usecase.FindAppInput
@@ -306,6 +315,14 @@ func NewCreateAppUsecase(d CreateAppDeps) *CreateAppUsecase { return usecase.New
 func NewListAppsUsecase(d ListAppsDeps) *ListAppsUsecase { return usecase.NewListAppsUsecase(d) }
 
 func NewGetAppUsecase(d GetAppDeps) *GetAppUsecase { return usecase.NewGetAppUsecase(d) }
+
+func NewListSolelyOwnedAppsUsecase(d ListSolelyOwnedAppsDeps) *ListSolelyOwnedAppsUsecase {
+	return usecase.NewListSolelyOwnedAppsUsecase(d)
+}
+
+func NewRemoveOwnerFromAllAppsUsecase(d RemoveOwnerFromAllAppsDeps) *RemoveOwnerFromAllAppsUsecase {
+	return usecase.NewRemoveOwnerFromAllAppsUsecase(d)
+}
 
 func NewFindAppUsecase(d FindAppDeps) *FindAppUsecase { return usecase.NewFindAppUsecase(d) }
 

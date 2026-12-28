@@ -106,7 +106,7 @@
 | --- | --- | --- | --- | --- |
 | `apps:create` | アプリを作った（ADR-026 の 1） | 作った人（最初の持ち主になる） | | `name`・`url` |
 | `apps:update` | 名前・説明・URL を変えた（何も変わらなければ残さない）。URL を変えると、待っていた承認の申し込みは取り消す（別には残さない） | 管理者かアプリの持ち主 | `not_allowed` | `before`・`after`（変わった項目だけ。`name`・`description`・`url`） |
-| `apps:add_owner`・`apps:remove_owner` | 持ち主を足した・外した（変わったときだけ） | 管理者かアプリの持ち主 | `not_allowed` | `account_id`（足した・外した人） |
+| `apps:add_owner`・`apps:remove_owner` | 持ち主を足した・外した（変わったときだけ。ユーザーの削除で外れたときも残す） | 管理者かアプリの持ち主 | `not_allowed` | `account_id`（足した・外した人） |
 | `apps:create_sso` | アプリの SSO の設定を作った（ADR-010 の 1.1） | 管理者かアプリの持ち主 | `not_allowed` | `client_type`・`redirect_uris`・`post_logout_redirect_uris` |
 | `apps:update_sso` | SSO の設定を変えた（何も変わらなければ残さない） | 管理者かアプリの持ち主 | `not_allowed` | `before`・`after`（変わった項目だけ。`client_type`・`redirect_uris`・`post_logout_redirect_uris`）・`removed_client_secrets`（public に変えて消えた client_secret の ID。あったときだけ） |
 | `apps:issue_client_secret` | client_secret を発行した（値もハッシュも残さない） | 管理者かアプリの持ち主 | `not_allowed` | `client_secret_id`・`name`・`expires_at` |

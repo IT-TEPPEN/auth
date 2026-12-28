@@ -13,6 +13,7 @@ import (
 
 	"github.com/IT-TEPPEN/auth/internal/account/app"
 	"github.com/IT-TEPPEN/auth/internal/account/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/accountstatus"
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
@@ -182,34 +183,60 @@ func (r *PostgresAccountRepository) Create(ctx context.Context, a *domain.Accoun
 	})
 }
 
+// errStatusChanged: a mistake in the code, which no request reaches.
+var errStatusChanged = errors.New("アカウントの状態は、UpdateStatus で変えてください")
+
 func (r *PostgresAccountRepository) Update(ctx context.Context, id domain.ID, change func(context.Context, *domain.Account) error) (err error) {
 	defer derrors.Wrap(&err, "account.PostgresAccountRepository.Update")
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
-		// The account is read after the lock, by a second statement: one statement that locks the users
-		// row would keep the profile it read before waiting.
-		tag, err := r.db.Q(ctx).Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR UPDATE`, id.Int64())
-		if err != nil {
-			return err
-		}
-		if tag.RowsAffected() == 0 {
-			return domain.ErrAccountNotFound
-		}
-		a, err := scanAccount(r.db.Q(ctx).QueryRow(ctx, accountSelect+"WHERE u.id = $1", id.Int64()))
-		if err != nil {
-			return err
-		}
-		loaded := accountRow(a)
-		if err := change(ctx, a); err != nil {
-			return err
-		}
-		// Events about the account's links and code leave its row as it was; apply writes them.
-		if !reflect.DeepEqual(accountRow(a), loaded) {
-			if err := r.save(ctx, a); err != nil {
+		return r.update(ctx, id, func(ctx context.Context, a *domain.Account) error {
+			before := a.Status()
+			if err := change(ctx, a); err != nil {
 				return err
 			}
-		}
-		return r.recordEvents(ctx, a)
+			if a.Status() != before {
+				return errStatusChanged
+			}
+			return nil
+		})
 	})
+}
+
+func (r *PostgresAccountRepository) UpdateStatus(ctx context.Context, id domain.ID, change func(context.Context, *domain.Account) error) (err error) {
+	defer derrors.Wrap(&err, "account.PostgresAccountRepository.UpdateStatus")
+	return r.db.WithinTx(ctx, func(ctx context.Context) error {
+		if err := accountstatus.Claim(ctx, r.db); err != nil {
+			return err
+		}
+		return r.update(ctx, id, change)
+	})
+}
+
+func (r *PostgresAccountRepository) update(ctx context.Context, id domain.ID, change func(context.Context, *domain.Account) error) error {
+	// The account is read after the lock, by a second statement: one statement that locks the users
+	// row would keep the profile it read before waiting.
+	tag, err := r.db.Q(ctx).Exec(ctx, `SELECT 1 FROM users WHERE id = $1 FOR UPDATE`, id.Int64())
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return domain.ErrAccountNotFound
+	}
+	a, err := scanAccount(r.db.Q(ctx).QueryRow(ctx, accountSelect+"WHERE u.id = $1", id.Int64()))
+	if err != nil {
+		return err
+	}
+	loaded := accountRow(a)
+	if err := change(ctx, a); err != nil {
+		return err
+	}
+	// Events about the account's links and code leave its row as it was; apply writes them.
+	if !reflect.DeepEqual(accountRow(a), loaded) {
+		if err := r.save(ctx, a); err != nil {
+			return err
+		}
+	}
+	return r.recordEvents(ctx, a)
 }
 
 // recordEvents writes what the account's events change outside its rows, and their audit records.

@@ -45,8 +45,8 @@ var auditExempt = map[string]string{
 var recordingDependencies = map[string]bool{
 	"SystemUserRepository": true, "SiteRepository": true, "OrganizationRepository": true,
 	"RefreshSessionRepository.Delete": true, "RefreshSessionRepository.DeleteByKey": true,
-	"SigningKeyRepository.Update": true, "APIRepository": true, "AppRepository": true, "GrantRepository": true, "GroupRepository": true, "SSOSettingsRepository": true, "ConsentRepository": true, "ItemRepository": true, "AccountRepository.Update": true, "AccountRepository.Create": true,
-	"ManagedSystemUsersPort": true, "ManagedGroupsPort": true,
+	"SigningKeyRepository.Update": true, "APIRepository": true, "AppRepository": true, "GrantRepository": true, "GroupRepository": true, "SSOSettingsRepository": true, "ConsentRepository": true, "ItemRepository": true, "AccountRepository.Update": true, "AccountRepository.UpdateStatus": true, "AccountRepository.Create": true,
+	"ManagedSystemUsersPort": true, "ManagedGroupsPort": true, "ManagedAppsPort": true,
 }
 
 // logWrites write records that are a log themselves, not data the audit log follows, with the reason.
