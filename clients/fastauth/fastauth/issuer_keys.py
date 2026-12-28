@@ -1,10 +1,12 @@
 import threading
 import time
+from functools import lru_cache
 from typing import Dict, Optional
 
 import jwt
 import requests
 
+from .env import AUTH_APP_HOST, AUTH_APP_PROTOCOL
 from .exceptions import AuthenticationServerException
 from .trace import trace_headers
 
@@ -50,3 +52,8 @@ class IssuerKeys:
             return {key.key_id: key for key in jwt.PyJWKSet.from_dict(res.json()).keys if key.key_id}
         except (requests.RequestException, jwt.PyJWTError, AttributeError, TypeError) as e:
             raise AuthenticationServerException("Authentication server error: no keys") from e
+
+
+@lru_cache(maxsize=None)
+def issuer_keys() -> IssuerKeys:
+    return IssuerKeys(f"{AUTH_APP_PROTOCOL}://{AUTH_APP_HOST}/.well-known/jwks.json")

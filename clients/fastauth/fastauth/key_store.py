@@ -1,4 +1,3 @@
-import importlib
 import os
 import tempfile
 from dataclasses import dataclass
@@ -41,14 +40,3 @@ def file_key_store(path: Union[str, Path]) -> KeyStore:
             raise
 
     return KeyStore(read=read, write=write)
-
-
-def import_key_store(target: str) -> KeyStore:
-    """target is AUTH_KEY_STORE."""
-    module, _, variable = target.partition(":")
-    if not module or not variable:
-        raise Exception(f"環境変数 AUTH_KEY_STORE は「モジュール:変数」の形にしてください: {target}")
-    found = getattr(importlib.import_module(module), variable, None)
-    if not isinstance(found, KeyStore):
-        raise Exception(f"環境変数 AUTH_KEY_STORE の変数が、KeyStore ではないか、ありません: {target}")
-    return found

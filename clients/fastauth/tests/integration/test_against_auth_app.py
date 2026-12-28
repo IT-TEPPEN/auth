@@ -229,3 +229,35 @@ def test_the_audit_log_has_the_trace_of_the_caller(fastauth, base_url, admin, us
     res = admin.session.get(f"{base_url}/v3/audit-events", params={"action": "system_user_tokens:issue"})
     assert res.status_code == 200, res.text
     assert trace_id in res.text
+
+
+def test_a_person_signs_in_to_the_app(fastauth, stack, user, monkeypatch):
+    web = FastAPI()
+    web.include_router(fastauth.sign_in_router())
+
+    @web.get("/me")
+    def me(person: fastauth.SignedInUser = Depends(fastauth.get_signed_in_user)):
+        return vars(person)
+
+    app_url = os.environ["AUTH_APP_URL"]
+    browser = TestClient(web, base_url=app_url, follow_redirects=False)
+    assert browser.get("/me").status_code == 401
+
+    to_the_auth_app = browser.get("/auth/sign-in", params={"return_to": "/orders"}).headers["Location"]
+    issuer_url = os.environ["AUTH_ISSUER_URL"]
+    assert to_the_auth_app.startswith(f"{issuer_url}/oauth2/authorize?")
+    # The person is signed in to the auth app already: no screen on the way.
+    back = user.session.get(to_the_auth_app.replace(issuer_url, stack.api_url), allow_redirects=False)
+    assert back.status_code == 302 and back.headers["Location"].startswith(f"{app_url}/auth/callback?"), back.text
+    res = browser.get(back.headers["Location"])
+    assert (res.status_code, res.headers.get("Location")) == (303, f"{app_url}/orders"), res.text
+
+    signed_in = browser.get("/me").json()
+    assert (signed_in["id"], signed_in["email"], signed_in["phs_number"]) == (user.id, user.email, "1234")
+
+    # Asked again at each request now: the app follows what happens at the auth app.
+    monkeypatch.setattr(fastauth.app_session, "_CHECK_AFTER_SECONDS", 0)
+    for _ in range(2):
+        assert browser.get("/me").json() == signed_in
+    assert user.session.delete(f"{stack.api_url}/api/auth/sign-in").ok
+    assert browser.get("/me").status_code == 401

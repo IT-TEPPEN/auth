@@ -42,6 +42,7 @@ def test_auth_app_is_taken_from_jwks_endpoint(reload_env):
 
 NOT_REGISTERED = dict.fromkeys(
     ("AUTH_ISSUER_URL", "AUTH_APP_ID", "AUTH_KEY_STORE", "AUTH_SYSTEM_USER_ID", "AUTH_API_IDENTIFIER")
+    + ("AUTH_CLIENT_SECRET", "AUTH_APP_URL", "AUTH_SESSION_STORE")
 )
 
 
@@ -88,3 +89,28 @@ def test_an_app_that_only_serves_an_api_needs_no_approval(reload_env):
 
     with pytest.raises(Exception, match="AUTH_ISSUER_URL"):
         reload_env(**{**NOT_REGISTERED, **api})
+
+
+SIGN_IN = {
+    "AUTH_ISSUER_URL": "https://auth.example.com",
+    "AUTH_APP_ID": "app-a1b2c3d4",
+    "AUTH_CLIENT_SECRET": "auth_cs_secret",
+    "AUTH_APP_URL": "https://app.example.com",
+    "AUTH_SESSION_STORE": "sessions:store",
+}
+
+
+def test_an_app_that_only_signs_people_in_needs_no_key(reload_env):
+    reload_env(HOST_RESOURCE_APP=None, **{**NOT_REGISTERED, **SIGN_IN})
+
+
+@pytest.mark.parametrize("missing", SIGN_IN)
+def test_a_part_of_the_sign_in_settings_fails_on_import(reload_env, missing):
+    with pytest.raises(Exception, match=missing):
+        reload_env(**{**NOT_REGISTERED, **SIGN_IN, missing: None})
+
+
+@pytest.mark.parametrize("url", ["app.example.com", "https://app.example.com/", "https://app.example.com?a=b", "ftp://app"])
+def test_the_url_of_the_app_is_a_url(reload_env, url):
+    with pytest.raises(Exception, match="AUTH_APP_URL"):
+        reload_env(AUTH_APP_URL=url)

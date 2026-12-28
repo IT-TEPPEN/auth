@@ -27,7 +27,7 @@ USER = {
 
 @pytest.fixture
 def without_registration(monkeypatch):
-    monkeypatch.setattr(fastauth.request, "AUTH_APP_ID", None)
+    monkeypatch.setattr(fastauth.request, "AUTH_KEY_STORE", None)
 
 
 def test_an_app_that_is_not_registered_calls_without_a_token(without_registration, api):

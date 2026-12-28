@@ -13,7 +13,7 @@ import fastauth.caller
 import fastauth.issuer_keys
 from conftest import response
 from fastauth import Caller, get_caller
-from fastauth.issuer_keys import IssuerKeys
+from fastauth.issuer_keys import issuer_keys
 
 KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 OTHER_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -40,8 +40,9 @@ def issuer(monkeypatch):
 
     monkeypatch.setattr(fastauth.issuer_keys.requests, "get", get)
     monkeypatch.setattr(fastauth.issuer_keys, "time", SimpleNamespace(monotonic=lambda: clock.now))
-    monkeypatch.setattr(fastauth.caller, "_keys", IssuerKeys(JWKS_URL))
-    return issuer
+    issuer_keys.cache_clear()
+    yield issuer
+    issuer_keys.cache_clear()
 
 
 @pytest.fixture

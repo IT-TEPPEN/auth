@@ -7,14 +7,13 @@ import jwt
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer, SecurityScopes
 
-from .env import AUTH_API_IDENTIFIER, AUTH_APP_HOST, AUTH_APP_PROTOCOL, AUTH_ISSUER_URL
+from .env import AUTH_API_IDENTIFIER, AUTH_ISSUER_URL
 from .exceptions import AuthenticationServerException
-from .issuer_keys import IssuerKeys
+from .issuer_keys import issuer_keys
 
 __all__ = ["Caller", "get_caller"]
 
 _logger = logging.getLogger("fastauth")
-_keys = IssuerKeys(f"{AUTH_APP_PROTOCOL}://{AUTH_APP_HOST}/.well-known/jwks.json")
 
 _CLOCK_SKEW_SECONDS = 30
 
@@ -68,7 +67,7 @@ def _read(token: str, issuer: str, audience: str) -> Caller:
     # The auth app signs ID tokens with the same keys.
     if str(header.get("typ")).lower() not in ("at+jwt", "application/at+jwt"):
         raise jwt.InvalidTokenError("not a standard access token")
-    key = _keys.find(str(header.get("kid")))
+    key = issuer_keys().find(str(header.get("kid")))
     if key is None:
         raise jwt.InvalidTokenError("unknown key")
     claims = jwt.decode(
