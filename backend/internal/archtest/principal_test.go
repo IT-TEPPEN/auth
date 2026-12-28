@@ -58,7 +58,7 @@ func TestPrincipalsComeFromTheRequest(t *testing.T) {
 				made = made || len(lines) > 0
 			} else {
 				for _, line := range lines {
-					t.Errorf("%s:%d が操作する人（principal）を作っています。ほかのコンテキストに頼むときは、内部用のユースケース（...InternalUsecase）を使い、記録する人の ID を渡してください", path, line)
+					t.Errorf("%s:%d が操作する人（principal）を作っています。ほかのコンテキストに頼むときは、内部用のユースケース（...InternalUsecase）を使ってください。操作した人を伝えるなら、受け取った principal をそのまま渡してください", path, line)
 				}
 			}
 		}

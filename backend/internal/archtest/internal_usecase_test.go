@@ -15,8 +15,7 @@ import (
 // ADR-007 §2: a use case is either for the outside, run by its context's httpapi, or internal, run by
 // other contexts and the server itself. The name tells which, both ways:
 //   - httpapi names nothing of an internal use case;
-//   - a use case that its httpapi does not name is ...InternalUsecase;
-//   - an internal use case takes no principal: it is not asked by a person.
+//   - a use case that its httpapi does not name is ...InternalUsecase.
 const internalUsecase = "InternalUsecase"
 
 // usecaseParts end the names of a use case and of what goes with it.
@@ -38,25 +37,21 @@ func identifiers(f *ast.File) map[string]bool {
 	return names
 }
 
-// declaredUsecases returns the exported use cases of f, and the internal inputs that hold a principal.
-func declaredUsecases(f *ast.File) (usecases, withPrincipal []string) {
+// declaredUsecases returns the exported use cases of f.
+func declaredUsecases(f *ast.File) (usecases []string) {
 	for _, d := range f.Decls {
 		gen, ok := d.(*ast.GenDecl)
 		if !ok || gen.Tok != token.TYPE {
 			continue
 		}
 		for _, spec := range gen.Specs {
-			ts := spec.(*ast.TypeSpec)
-			name := ts.Name.Name
+			name := spec.(*ast.TypeSpec).Name.Name
 			if ast.IsExported(name) && strings.HasSuffix(name, "Usecase") {
 				usecases = append(usecases, name)
 			}
-			if strings.HasSuffix(name, "InternalInput") && identifiers(&ast.File{Name: ts.Name, Decls: []ast.Decl{gen}})["principal"] {
-				withPrincipal = append(withPrincipal, name)
-			}
 		}
 	}
-	return usecases, withPrincipal
+	return usecases
 }
 
 // exposureViolations compares the use cases of one context with the names its httpapi uses.
@@ -94,11 +89,7 @@ func TestInternalUsecasesStayInside(t *testing.T) {
 				t.Fatal(err)
 			}
 			if declares {
-				declared, withPrincipal := declaredUsecases(f)
-				usecases[w.top] = append(usecases[w.top], declared...)
-				for _, input := range withPrincipal {
-					t.Errorf("%s: 内部用の %s が principal を受け取っています。人から頼まれるなら外部用に、違うなら ID だけを受け取ってください", w.top, input)
-				}
+				usecases[w.top] = append(usecases[w.top], declaredUsecases(f)...)
 				continue
 			}
 			if httpapi[w.top] == nil {
@@ -127,19 +118,13 @@ func TestInternalUsecaseRuleDetectsViolations(t *testing.T) {
 		}
 		return f
 	}
-	usecases, withPrincipal := declaredUsecases(parse(`package usecase
+	usecases := declaredUsecases(parse(`package usecase
 type GetUsecase struct{}
-type GetInput struct{ Actor principal.Principal }
 type FindInternalUsecase struct{}
 type FindInternalInput struct{ ID string }
-type StopInternalUsecase struct{}
-type StopInternalInput struct{ Actor principal.Principal }
 type UnnamedUsecase struct{}`))
-	if want := []string{"GetUsecase", "FindInternalUsecase", "StopInternalUsecase", "UnnamedUsecase"}; !slices.Equal(usecases, want) {
+	if want := []string{"GetUsecase", "FindInternalUsecase", "UnnamedUsecase"}; !slices.Equal(usecases, want) {
 		t.Errorf("use cases = %v", usecases)
-	}
-	if !slices.Equal(withPrincipal, []string{"StopInternalInput"}) {
-		t.Errorf("with a principal = %v", withPrincipal)
 	}
 	got := exposureViolations(usecases, identifiers(parse(`package handler
 type h struct{ get *app.GetUsecase }
