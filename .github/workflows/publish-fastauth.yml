@@ -108,6 +108,13 @@ jobs:
           docker pull --quiet "$TARGET_IMAGE"
           pytest tests/integration
 
+      - name: Test the contract of the server libraries against the published auth app
+        working-directory: clients/contract
+        env:
+          TARGET_IMAGE: ${{ env.AUTH_IMAGE }}
+          SAMPLE: fastapi
+        run: pytest
+
       - name: Build
         run: |
           pip install build==1.6.1 twine==7.0.0

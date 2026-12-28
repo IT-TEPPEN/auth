@@ -1,0 +1,55 @@
+# サーバーのライブラリの決まり
+
+アプリのサーバーで使うライブラリ（言語とフレームワークごと）は、どれもこの決まりのとおりに動く。画面のライブラリ（react-auth など）は、この決まりだけを頼りにし、サーバーの言語を知らない。
+
+決まりは `test_*.py` が確かめる。フレームワークごとの見本のアプリ（`samples/`）を、本物の認証アプリにつなぎ、HTTP だけで試す。
+
+## 入口
+
+`<アプリの URL>` のすぐ下に置く。認証アプリには、サインインの戻り先として `/auth/callback`、サインアウトの戻り先として `/` を登録する。
+
+| 入口 | すること |
+| --- | --- |
+| `GET /auth/sign-in?return_to=<パス>` | 認証アプリへ移す。終わったら `return_to` に戻す。アプリの外を指す `return_to` は `/` とみなす |
+| `GET /auth/callback` | 認証アプリから戻ってくるところ。サインインできなければ、わけとやり直しのリンクを 400 の画面で出す |
+| `GET /auth/me` | サインインしている人を JSON で返す |
+| `POST /auth/sign-out` | アプリからサインアウトし、`{"next_url": …}` を返す。画面がこの URL に移ると、認証アプリからもサインアウトして `/` に戻る |
+
+`GET /auth/me` の項目は `id`・`email`・`name`・`last_name`・`first_name`・`employee_num`・`phs_number`・`organizations`（`id`・`name`・`full_name` の一覧）。`id` のほかは `null` がありうる。
+
+## 答え
+
+アプリの API と `/auth/me`・`/auth/sign-out` に当てはまる。
+
+| ステータス | いつ |
+| --- | --- |
+| 401 | サインインしていない（切れた、認証アプリでサインアウトした、無効になった） |
+| 403 | GET・HEAD・OPTIONS 以外で、`Origin` ヘッダーがアプリの URL のものでない |
+| 503 | 認証アプリに確かめられない。サインインは消さない |
+
+## サインイン状態
+
+- ブラウザには Cookie だけを渡す。JavaScript から読めず、アプリの URL が https なら `Secure` と `__Host-` を付ける。トークンはサーバーだけが持つ。
+- 最長 30 日。5 分ごとに、リフレッシュして userinfo を読み直す。同時に来たリクエストのうち、認証アプリに聞くのは 1 つだけ（ほかのプロセスも含む）。
+- 置き場はアプリが用意し、読む・足す・変わっていなければ書き換える・消す、の 4 つをライブラリに渡す。鍵は Cookie の値のハッシュにする。値は JSON で、最後に確かめた時刻を `checked_at`、終わる時刻を `expires_at`（どちらも UNIX 時刻の秒）に持つ。
+
+## 見本のアプリ
+
+`samples/<名前>/start.sh` で動く。次の環境変数を受け取る。
+
+| 環境変数 | 内容 |
+| --- | --- |
+| `PORT` | 127.0.0.1 で待つポート |
+| `SESSION_DB` | サインイン状態を置く SQLite のファイル。表 `app_sessions (key, value, expires_at)` はテストが作る |
+| `AUTH_ISSUER_URL`・`AUTH_APP_ID`・`AUTH_CLIENT_SECRET`・`AUTH_APP_URL` | ライブラリの設定 |
+
+決まりの入口のほかに、`GET /orders` と `POST /orders` を持ち、サインインしている人の ID を `{"user_id": …}` で返す。
+
+## 動かし方
+
+```bash
+docker build -t auth:local .   # リポジトリの一番上で
+cd clients/contract
+pip install -r requirements.txt -e ../fastauth
+SAMPLE=fastapi pytest
+```

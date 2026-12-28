@@ -1,0 +1,2 @@
+-r ../../apitest/requirements.txt
+uvicorn==0.38.0

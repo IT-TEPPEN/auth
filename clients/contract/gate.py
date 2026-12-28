@@ -1,0 +1,82 @@
+import json
+import threading
+from dataclasses import dataclass
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Callable, Dict, List, Mapping, Optional
+from urllib.parse import parse_qs, urlsplit
+
+import requests
+
+_NOT_PASSED_ON = {"connection", "content-encoding", "content-length", "date", "server", "transfer-encoding"}
+
+
+@dataclass(frozen=True)
+class _Answer:
+    status: int
+    headers: Mapping[str, str]
+    body: bytes
+
+
+class Gate:
+    """Stands in front of the auth app at the auth app's own URL: counts what the app asks, and can
+    be shut or change the answers."""
+
+    def __init__(self) -> None:
+        self.shut = False
+        # Changes the answer of /oauth2/token to a code.
+        self.change_tokens: Optional[Callable[[Dict[str, object]], Dict[str, object]]] = None
+        self.tokens: List[Dict[str, object]] = []  # the auth app's answers, before the change
+        self.refreshes = 0
+        self._behind = ""
+        self._lock = threading.Lock()
+        self._server = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
+        self.url = f"http://127.0.0.1:{self._server.server_port}"
+
+    def open_to(self, auth_app_url: str) -> None:
+        self._behind = auth_app_url
+        threading.Thread(target=self._server.serve_forever, daemon=True).start()
+
+    def close(self) -> None:
+        self._server.shutdown()
+        self._server.server_close()
+
+    def reset(self) -> None:
+        self.shut, self.change_tokens, self.tokens, self.refreshes = False, None, [], 0
+
+    def _pass(self, method: str, target: str, headers: Dict[str, str], body: bytes) -> _Answer:
+        form = parse_qs(body.decode()) if urlsplit(target).path == "/oauth2/token" else {}
+        if form.get("grant_type") == ["refresh_token"]:
+            with self._lock:
+                self.refreshes += 1
+        res = requests.request(
+            method, f"{self._behind}{target}", headers=headers, data=body, allow_redirects=False, timeout=20
+        )
+        if form.get("grant_type") == ["authorization_code"] and res.ok:
+            self.tokens.append(res.json())
+            if self.change_tokens is not None:
+                return _Answer(res.status_code, res.raw.headers, json.dumps(self.change_tokens(res.json())).encode())
+        return _Answer(res.status_code, res.raw.headers, res.content)
+
+    def _handler(gate) -> type:
+        class Handler(BaseHTTPRequestHandler):
+            def _answer(self) -> None:
+                body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+                if gate.shut:
+                    self.close_connection = True  # no answer at all
+                    return
+                headers = {k: v for k, v in self.headers.items() if k.lower() not in ("host", "connection")}
+                res = gate._pass(self.command, self.path, headers, body)
+                self.send_response(res.status)
+                for name, value in res.headers.items():
+                    if name.lower() not in _NOT_PASSED_ON:
+                        self.send_header(name, value)
+                self.send_header("Content-Length", str(len(res.body)))
+                self.end_headers()
+                self.wfile.write(res.body)
+
+            do_GET = do_POST = do_PATCH = do_DELETE = _answer
+
+            def log_message(self, *_: object) -> None:
+                pass
+
+        return Handler

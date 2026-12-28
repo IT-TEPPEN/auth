@@ -41,6 +41,8 @@ class StackSettings:
     access_token_limit_minutes: int = 60
     refresh_token_limit_minutes: int = 3600
     ap_host: str = "auth.example.com"
+    # 認証アプリの公開 URL。省くと https://<ap_host>
+    issuer_url: str | None = None
     # トークンを発行してよいアプリ（usecase）。テストで使うものだけを許可する
     allowed_application_hosts: tuple[str, ...] = (
         "other_app",
@@ -70,7 +72,7 @@ class StackSettings:
             "SECRET_KEY_LIFESPAN": "3600",
             "JWT_ALGORITHM": "RS256",
             "JWT_ISS": self.jwt_iss,
-            "ISSUER_URL": f"https://{self.ap_host}",
+            "ISSUER_URL": self.issuer_url or f"https://{self.ap_host}",
             "MAIL_FROM": "no-reply@example.com",
             "SMTP_HOST": "mail",
             "SMTP_PORT": "1025",
