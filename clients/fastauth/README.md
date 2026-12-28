@@ -42,7 +42,7 @@ def root(payload: PayloadV2 = Depends(decode_v2)):
 
 認証アプリの `OIDC_ENABLED=true` のときに使える。トークンはアプリのサーバーだけが持ち、ブラウザには、JavaScript から読めない Cookie だけを渡す。管理者の承認は要らない。
 
-1. 持ち主が、認証アプリで SSO の設定を作り（`client_type` は `confidential`、戻り先は `<アプリの URL>/auth/callback`）、`client_secret` を発行する。
+1. 持ち主が、認証アプリで SSO の設定を作り（`client_type` は `confidential`、サインインの戻り先は `<アプリの URL>/auth/callback`、サインアウトの戻り先は `<アプリの URL>/`。末尾の `/` も要る）、`client_secret` を発行する。
 2. 環境変数を設定する。
 
    | 環境変数名 | 説明 | 例 |
@@ -107,7 +107,15 @@ def root(payload: PayloadV2 = Depends(decode_v2)):
 
 画面は、401 が返ったら `/auth/sign-in?return_to=<戻りたいパス>` に移る。認証アプリにサインイン済みなら、画面を出さずに戻ってくる。
 
-- `SignedInUser` は `id`・`email`・`name`・`last_name`・`first_name`・`employee_num`・`phs_number`。認証アプリでプロフィールを登録していない人は、氏名と番号が `None`。
+`sign_in_router` は、画面のために次の API も作る。
+
+| API | すること |
+| --- | --- |
+| `GET /auth/me` | サインインしている人（`SignedInUser`）を JSON で返す。いなければ 401 |
+| `POST /auth/sign-out` | アプリからサインアウトし、`{"next_url": …}` を返す。画面がこの URL に移ると、認証アプリからもサインアウトして、アプリのトップに戻る |
+
+- サインアウトすると、認証アプリの SSO でサインインしたほかのアプリも、5 分以内にサインアウトになる。
+- `SignedInUser` は `id`・`email`・`name`・`last_name`・`first_name`・`employee_num`・`phs_number`・`organizations`（`id`・`name`・`full_name` の一覧）。認証アプリでプロフィールを登録していない人は、氏名と番号が `None`。`organizations` は、持ち主が認証アプリの画面で `own-organization:read` を「人の代わり」として申し込むまで `None`。
 - 5 分ごとに認証アプリへ確かめる。無効になった人や、認証アプリでサインアウトした人は、5 分以内に 401 になる。認証アプリに確かめられない間は 503 を返す。
 - GET・HEAD・OPTIONS 以外は、このアプリの画面からの呼び出し（`Origin` ヘッダーが `AUTH_APP_URL` と同じ）だけを通す。ほかは 403。
 - 同じホスト名でポートだけが違うアプリとは、Cookie が共有される。アプリごとにホスト名を分ける。

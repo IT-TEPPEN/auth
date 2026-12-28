@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, Tuple
+from urllib.parse import urlencode
 
 import jwt
 import requests
@@ -26,6 +27,7 @@ class SignInRequest:
 class Tokens:
     access_token: str
     refresh_token: str
+    id_token: str
 
 
 class OidcClient:
@@ -57,6 +59,11 @@ class OidcClient:
         )
         return url
 
+    def sign_out_url(self, id_token: str, return_to: str) -> str:
+        """return_to is one of the post_logout_redirect_uris the owner registered."""
+        query = {"id_token_hint": id_token, "post_logout_redirect_uri": return_to}
+        return f"{self._issuer_url}/oauth2/logout?{urlencode(query)}"
+
     def exchange(self, request: SignInRequest, query: str) -> Tuple[str, Tokens]:
         """query is what the auth app sent the person back with. Returns the sub and the tokens of who
         signed in for request."""
@@ -68,7 +75,8 @@ class OidcClient:
                 **options,
             )
         )
-        return self._subject(str(answer.get("id_token")), request.nonce), _tokens(answer)
+        tokens = _tokens(answer)
+        return self._subject(tokens.id_token, request.nonce), tokens
 
     def refresh(self, refresh_token: str) -> Tokens:
         return _tokens(
@@ -98,7 +106,8 @@ class OidcClient:
         return OAuth2Session(
             self._client_id,
             self._client_secret,
-            scope="openid profile email",
+            # The auth app leaves out the scopes the app has no permission for.
+            scope="openid profile email own-organization:read",
             redirect_uri=self._redirect_uri,
             code_challenge_method="S256",
         )
@@ -142,7 +151,7 @@ class OidcClient:
 
 
 def _tokens(answer: Dict[str, Any]) -> Tokens:
-    access_token, refresh_token = answer.get("access_token"), answer.get("refresh_token")
-    if not isinstance(access_token, str) or not isinstance(refresh_token, str):
+    tokens = [answer.get(name) for name in ("access_token", "refresh_token", "id_token")]
+    if not all(isinstance(token, str) for token in tokens):
         raise AuthenticationServerException("Authentication server error: not tokens")
-    return Tokens(access_token, refresh_token)
+    return Tokens(*tokens)
