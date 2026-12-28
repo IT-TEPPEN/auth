@@ -74,7 +74,19 @@ func (s *Server) URL(t *testing.T, db string) string {
 // Connect closes the pool when the test ends.
 func (s *Server) Connect(t *testing.T, db string) *pgxpool.Pool {
 	t.Helper()
-	pool, err := pgxpool.New(context.Background(), s.URL(t, db))
+	return connect(t, s.URL(t, db))
+}
+
+// ConnectOnce is Connect with a single connection: whatever asks for a second one while it holds a
+// transaction waits forever, as it would in production once enough requests do so at the same time.
+func (s *Server) ConnectOnce(t *testing.T, db string) *pgxpool.Pool {
+	t.Helper()
+	return connect(t, s.URL(t, db)+"&pool_max_conns=1")
+}
+
+func connect(t *testing.T, url string) *pgxpool.Pool {
+	t.Helper()
+	pool, err := pgxpool.New(context.Background(), url)
 	if err != nil {
 		t.Fatal(err)
 	}

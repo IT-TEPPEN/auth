@@ -39,7 +39,7 @@ func (u *DeleteSystemUserUsecase) Run(ctx context.Context, input DeleteSystemUse
 		return ErrNotFound
 	}
 
-	return u.deps.SystemUserRepository.Update(ctx, id, func(systemUser *domain.SystemUser) error {
+	return u.deps.SystemUserRepository.Update(ctx, id, func(_ context.Context, systemUser *domain.SystemUser) error {
 		if systemUser.IsDeleted() {
 			return ErrNotFound
 		}

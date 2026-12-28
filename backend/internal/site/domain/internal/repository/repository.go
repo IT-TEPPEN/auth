@@ -18,5 +18,5 @@ type SiteRepository interface {
 	Create(ctx context.Context, site *model.Site) error
 	// Delete removes the site after change, or nothing if change returns an error (Delete returns it).
 	// It returns model.ErrNotFound without calling change if the site does not exist.
-	Delete(ctx context.Context, id value.ID, change func(*model.Site) error) error
+	Delete(ctx context.Context, id value.ID, change func(context.Context, *model.Site) error) error
 }

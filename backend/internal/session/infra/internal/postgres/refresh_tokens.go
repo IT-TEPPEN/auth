@@ -42,14 +42,14 @@ func (r *PostgresRefreshTokenRepository) Create(ctx context.Context, t *domain.R
 	})
 }
 
-func (r *PostgresRefreshTokenRepository) UpdateByHash(ctx context.Context, token domain.RefreshTokenHash, change func(*domain.RefreshToken) error) (err error) {
+func (r *PostgresRefreshTokenRepository) UpdateByHash(ctx context.Context, token domain.RefreshTokenHash, change func(context.Context, *domain.RefreshToken) error) (err error) {
 	defer derrors.Wrap(&err, "session.PostgresRefreshTokenRepository.UpdateByHash")
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
 		t, err := r.find(ctx, token)
 		if err != nil {
 			return err
 		}
-		if err := change(t); err != nil {
+		if err := change(ctx, t); err != nil {
 			return err
 		}
 		_, err = r.db.Q(ctx).Exec(ctx, `

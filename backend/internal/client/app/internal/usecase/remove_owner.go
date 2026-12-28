@@ -51,7 +51,7 @@ func (u *RemoveOwnerUsecase) Run(ctx context.Context, in RemoveOwnerInput) (_ Re
 		return RemoveOwnerOutput{}, err
 	}
 	var changed *domain.App
-	err = u.deps.AppRepository.Update(ctx, id, func(app *domain.App) error {
+	err = u.deps.AppRepository.Update(ctx, id, func(ctx context.Context, app *domain.App) error {
 		if !isOwnerOrAdmin(in.Actor, app) {
 			return audit.DenyWith(ErrNotAllowedChangeApp, actionRemoveOwner, appTarget(id), map[string]any{"account_id": in.AccountID})
 		}

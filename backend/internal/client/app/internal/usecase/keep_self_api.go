@@ -37,7 +37,7 @@ func (u *KeepSelfAPIUsecase) Run(ctx context.Context, input KeepSelfAPIInput) (e
 	if err != nil {
 		return err
 	}
-	keep := func(api *domain.API) error { return api.KeepSelf(now) }
+	keep := func(_ context.Context, api *domain.API) error { return api.KeepSelf(now) }
 	err = u.deps.APIRepository.Update(ctx, input.API, keep)
 	if !errors.Is(err, domain.ErrAPINotFound) {
 		return err

@@ -47,7 +47,7 @@ func (u *UnshareItemUsecase) Run(ctx context.Context, in UnshareItemInput) (_ Un
 		return UnshareItemOutput{}, domain.ErrItemNotFound
 	}
 	var changed *domain.Item
-	err = u.deps.ItemRepository.Update(ctx, id, func(item *domain.Item) error {
+	err = u.deps.ItemRepository.Update(ctx, id, func(ctx context.Context, item *domain.Item) error {
 		// An invalid ID names no group the item is shared with.
 		group, _ := domain.NewGroupID(in.GroupID)
 		allowed, _, err := can(ctx, u.deps.GroupPort, in.Actor, item.GroupID(), port.Manager)

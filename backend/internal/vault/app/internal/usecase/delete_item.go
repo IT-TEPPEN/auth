@@ -33,7 +33,7 @@ func (u *DeleteItemUsecase) Run(ctx context.Context, in DeleteItemInput) (err er
 	if err != nil {
 		return domain.ErrItemNotFound
 	}
-	return u.deps.ItemRepository.Update(ctx, id, func(item *domain.Item) error {
+	return u.deps.ItemRepository.Update(ctx, id, func(ctx context.Context, item *domain.Item) error {
 		by, err := mayChange(ctx, u.deps.GroupPort, in.Actor, item, port.Manager, ErrNotAllowedChangeItem, actionDeleteItem)
 		if err != nil {
 			return err

@@ -15,7 +15,7 @@ type racingAPIs struct {
 	updates int
 }
 
-func (r *racingAPIs) Update(_ context.Context, _ domain.APIID, change func(*domain.API) error) error {
+func (r *racingAPIs) Update(ctx context.Context, _ domain.APIID, change func(context.Context, *domain.API) error) error {
 	r.updates++
 	if !r.created {
 		return domain.ErrAPINotFound
@@ -24,7 +24,7 @@ func (r *racingAPIs) Update(_ context.Context, _ domain.APIID, change func(*doma
 	if err != nil {
 		return err
 	}
-	return change(api)
+	return change(ctx, api)
 }
 
 func (r *racingAPIs) Create(context.Context, *domain.API) error {

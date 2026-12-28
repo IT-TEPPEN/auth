@@ -32,7 +32,7 @@ func NewSignOutUsecase(deps SignOutDeps) *SignOutUsecase {
 func (u *SignOutUsecase) Run(ctx context.Context, input SignOutInput) (err error) {
 	defer derrors.Wrap(&err, "session.SignOutUsecase.Run")
 	if hash, err := domain.NewSignInKeyHash(secret.Hash(input.SignInKey)); input.SignInKey != "" && err == nil {
-		err := u.deps.SignInRepository.UpdateByKey(ctx, hash, func(s *domain.SignIn) error {
+		err := u.deps.SignInRepository.UpdateByKey(ctx, hash, func(_ context.Context, s *domain.SignIn) error {
 			s.End()
 			return nil
 		})
@@ -51,7 +51,7 @@ func (u *SignOutUsecase) Run(ctx context.Context, input SignOutInput) (err error
 	if !ok {
 		return nil
 	}
-	err = u.deps.RefreshSessionRepository.Delete(ctx, sid, func(session *domain.RefreshSession) error {
+	err = u.deps.RefreshSessionRepository.Delete(ctx, sid, func(_ context.Context, session *domain.RefreshSession) error {
 		session.SignOut()
 		return nil
 	})

@@ -117,7 +117,7 @@ type brokenAPIs struct{ clientdomain.APIRepository }
 
 var errBroken = errors.New("broken")
 
-func (brokenAPIs) Update(context.Context, clientdomain.APIID, func(*clientdomain.API) error) error {
+func (brokenAPIs) Update(context.Context, clientdomain.APIID, func(context.Context, *clientdomain.API) error) error {
 	return errBroken
 }
 

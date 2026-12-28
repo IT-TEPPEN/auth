@@ -145,7 +145,7 @@ func (u *ExchangeAuthorizationCodeUsecase) exchange(ctx context.Context, client 
 		exchanged *domain.AuthorizationRequest
 		grant     domain.AuthorizationGrant
 	)
-	err := u.deps.AuthorizationRequestRepository.UpdateByCode(ctx, code, func(r *domain.AuthorizationRequest) error {
+	err := u.deps.AuthorizationRequestRepository.UpdateByCode(ctx, code, func(_ context.Context, r *domain.AuthorizationRequest) error {
 		exchanged = r
 		var err error
 		grant, err = r.Exchange(client, redirectURI, verifier, u.deps.Now())

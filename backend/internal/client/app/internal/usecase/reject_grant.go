@@ -50,7 +50,7 @@ func (u *RejectGrantUsecase) Run(ctx context.Context, in RejectGrantInput) (_ Re
 		return RejectGrantOutput{}, err
 	}
 	var rejected *domain.Grant
-	err = u.deps.GrantRepository.Update(ctx, id, func(grant *domain.Grant) error {
+	err = u.deps.GrantRepository.Update(ctx, id, func(ctx context.Context, grant *domain.Grant) error {
 		api, err := u.deps.APIRepository.Find(ctx, grant.API())
 		if err != nil {
 			return err

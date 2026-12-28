@@ -39,7 +39,7 @@ func (u *RevokeGrantUsecase) Run(ctx context.Context, in RevokeGrantInput) (err 
 	if err != nil {
 		return err
 	}
-	return u.deps.GrantRepository.Update(ctx, id, func(grant *domain.Grant) error {
+	return u.deps.GrantRepository.Update(ctx, id, func(ctx context.Context, grant *domain.Grant) error {
 		app, err := u.deps.AppRepository.Find(ctx, grant.App())
 		if err != nil {
 			return err

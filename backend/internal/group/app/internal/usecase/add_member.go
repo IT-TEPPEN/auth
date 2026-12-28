@@ -47,7 +47,7 @@ func (u *AddMemberUsecase) Run(ctx context.Context, in AddMemberInput) (_ AddMem
 	}
 	details := map[string]any{"account_id": in.AccountID}
 	var changed *domain.Group
-	err = u.deps.GroupRepository.Update(ctx, id, func(group *domain.Group) error {
+	err = u.deps.GroupRepository.Update(ctx, id, func(ctx context.Context, group *domain.Group) error {
 		if !canManage(in.Actor, group) {
 			return audit.DenyWith(ErrNotAllowedChangeGroup, actionAddMember, groupTarget(id), details)
 		}

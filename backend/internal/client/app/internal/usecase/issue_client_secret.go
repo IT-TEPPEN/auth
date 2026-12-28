@@ -80,7 +80,7 @@ func (u *IssueClientSecretUsecase) Run(ctx context.Context, in IssueClientSecret
 		return IssueClientSecretOutput{}, err
 	}
 	var issued *domain.ClientSecret
-	err = u.deps.SSOSettingsRepository.Update(ctx, appID, func(settings *domain.SSOSettings) error {
+	err = u.deps.SSOSettingsRepository.Update(ctx, appID, func(_ context.Context, settings *domain.SSOSettings) error {
 		issued, err = settings.IssueClientSecret(by, id, name, lifetime, hash, u.deps.Now())
 		return err
 	})

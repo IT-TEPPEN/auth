@@ -45,7 +45,7 @@ func (u *DeleteGroupUsecase) Run(ctx context.Context, in DeleteGroupInput) (err 
 	if err != nil {
 		return err
 	}
-	return u.deps.GroupRepository.Update(ctx, id, func(group *domain.Group) error {
+	return u.deps.GroupRepository.Update(ctx, id, func(ctx context.Context, group *domain.Group) error {
 		if !canManage(in.Actor, group) {
 			return audit.Deny(ErrNotAllowedDeleteGroup, actionDeleteGroup, groupTarget(id))
 		}

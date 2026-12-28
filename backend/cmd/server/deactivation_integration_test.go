@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -83,7 +84,7 @@ type expectFunc func(c *client, method, path string, body any, header map[string
 func startApp(t *testing.T) (*pgxpool.Pool, func() *client, expectFunc) {
 	t.Helper()
 	ctx := context.Background()
-	pool := pg.Connect(t, pg.NewDatabase(t))
+	pool := pg.ConnectOnce(t, pg.NewDatabase(t))
 	if _, err := database.Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +99,7 @@ func startApp(t *testing.T) (*pgxpool.Pool, func() *client, expectFunc) {
 	secrets := &secretSet{values: map[string]bool{}}
 	newClient := func() *client {
 		jar, _ := cookiejar.New(nil)
-		return &client{t: t, base: server.URL, http: &http.Client{Jar: jar}, secrets: secrets}
+		return &client{t: t, base: server.URL, http: &http.Client{Jar: jar, Timeout: 10 * time.Second}, secrets: secrets}
 	}
 	expect := func(c *client, method, path string, body any, header map[string]string, status int, contains string) {
 		t.Helper()

@@ -78,7 +78,7 @@ func (u *ChangeSystemUserUsecase) Run(ctx context.Context, input ChangeSystemUse
 	}
 
 	var systemUser *domain.SystemUser
-	err = u.deps.SystemUserRepository.Update(ctx, id, func(found *domain.SystemUser) error {
+	err = u.deps.SystemUserRepository.Update(ctx, id, func(_ context.Context, found *domain.SystemUser) error {
 		systemUser = found
 		if systemUser.IsDeleted() {
 			return ErrNotFound

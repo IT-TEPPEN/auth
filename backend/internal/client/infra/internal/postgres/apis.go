@@ -72,7 +72,7 @@ func (r *PostgresAPIRepository) Create(ctx context.Context, api *domain.API) (er
 	})
 }
 
-func (r *PostgresAPIRepository) Update(ctx context.Context, id domain.APIID, change func(*domain.API) error) (err error) {
+func (r *PostgresAPIRepository) Update(ctx context.Context, id domain.APIID, change func(context.Context, *domain.API) error) (err error) {
 	defer derrors.Wrap(&err, "client.PostgresAPIRepository.Update")
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
 		api, err := first(r.query(ctx, selectAPIs+` WHERE id = $1 FOR UPDATE`, id.String()))
@@ -82,7 +82,7 @@ func (r *PostgresAPIRepository) Update(ctx context.Context, id domain.APIID, cha
 		if api == nil {
 			return domain.ErrAPINotFound
 		}
-		if err := change(api); err != nil {
+		if err := change(ctx, api); err != nil {
 			return err
 		}
 		if len(api.Events()) == 0 {

@@ -109,9 +109,26 @@ def system_user_id(stack, admin, app):
 
 
 @pytest.fixture(scope="session")
-def fastauth(app, system_user_id):
+def orders_api(stack, admin):
+    """The API of another app."""
+    v3 = f"{stack.api_url}/api/v3"
+    serving = ok(admin.session.post(f"{v3}/apps", json={"name": "orders"}))
+    scopes = [
+        {"name": name, "description": name, "grant_policy": "on_request"} for name in ("orders:read", "orders:write")
+    ]
+    return ok(admin.session.post(f"{v3}/apis", json={"app_id": serving["id"], "name": "orders", "scopes": scopes}))
+
+
+@pytest.fixture(scope="session")
+def fastauth(app, system_user_id, orders_api):
     # fastauth reads its settings when it is imported, so it is imported once the app is registered.
-    os.environ.update(app.env, HOST_RESOURCE_APP=RESOURCE_APP, AUTH_SYSTEM_USER_ID=system_user_id)
+    # The process is both apps: the one that calls, and the one that serves orders_api.
+    os.environ.update(
+        app.env,
+        HOST_RESOURCE_APP=RESOURCE_APP,
+        AUTH_SYSTEM_USER_ID=system_user_id,
+        AUTH_API_IDENTIFIER=orders_api["identifier"],
+    )
     return importlib.import_module("fastauth")
 
 
