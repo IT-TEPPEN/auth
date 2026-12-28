@@ -5,18 +5,17 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-import fastauth.setup_page
+import fastauth.registered_app
 from fastauth import KeyStore, auth_setup_router
 from fastauth.app_key import AppKey
 
 APP_ID = "app-a1b2c3d4"
 
+
 @pytest.fixture
-def client(stored, auth_app):
+def client(app_keys_module, auth_app):
     app = FastAPI()
-    app.include_router(
-        auth_setup_router(key_store=KeyStore(read=lambda: stored["text"], write=lambda t: stored.update(text=t)))
-    )
+    app.include_router(auth_setup_router())
     return TestClient(app, follow_redirects=False)
 
 
@@ -131,9 +130,10 @@ def test_goes_on_with_a_new_key_when_the_stored_ones_cannot_be_used(client, auth
     assert approved_key(stored) == jwk
 
 
-def test_publishes_no_key_the_store_did_not_keep(auth_app):
+def test_publishes_no_key_the_store_did_not_keep(app_keys_module, auth_app):
+    app_keys_module.key_store = KeyStore(read=lambda: None, write=lambda text: None)
     app = FastAPI()
-    app.include_router(auth_setup_router(key_store=KeyStore(read=lambda: None, write=lambda text: None)))
+    app.include_router(auth_setup_router())
 
     res = TestClient(app, raise_server_exceptions=False).get("/auth-setup/jwks.json")
 
@@ -153,7 +153,7 @@ def test_says_what_is_wrong_when_the_auth_app_refuses_or_does_not_answer(client,
     assert stored["text"] == before
 
 
-def test_needs_the_settings(monkeypatch):
-    monkeypatch.setattr(fastauth.setup_page, "AUTH_APP_ID", None)
+def test_needs_the_settings(app_keys_module, monkeypatch):
+    monkeypatch.setattr(fastauth.registered_app, "AUTH_APP_ID", None)
     with pytest.raises(Exception, match="AUTH_APP_ID"):
-        auth_setup_router(key_store=KeyStore(read=lambda: None, write=lambda text: None))
+        auth_setup_router()

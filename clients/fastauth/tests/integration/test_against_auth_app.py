@@ -14,7 +14,7 @@ from support.api import new_employee_num, unique
 
 
 @pytest.fixture
-def app(fastauth):
+def protected(fastauth):
     app = FastAPI()
 
     @app.get("/v2")
@@ -32,8 +32,8 @@ def bearer(token):
     return {"Authorization": f"Bearer {token}"}
 
 
-def test_user_token_is_checked_with_the_jwks(app, user, user_token):
-    res = app.get("/v2", headers=bearer(user_token()))
+def test_user_token_is_checked_with_the_jwks(protected, user, user_token):
+    res = protected.get("/v2", headers=bearer(user_token()))
 
     assert res.status_code == 200, res.text
     body = res.json()
@@ -43,15 +43,15 @@ def test_user_token_is_checked_with_the_jwks(app, user, user_token):
     assert body["email"] == user.email
 
 
-def test_v1_accepts_a_user_token(app, user, user_token):
-    res = app.get("/v1", headers=bearer(user_token()))
+def test_v1_accepts_a_user_token(protected, user, user_token):
+    res = protected.get("/v1", headers=bearer(user_token()))
 
     assert res.status_code == 200, res.text
     assert res.json()["id"] == user.id
 
 
-def test_user_token_for_another_app_is_rejected(app, user_token):
-    assert app.get("/v2", headers=bearer(user_token("app1"))).status_code == 400
+def test_user_token_for_another_app_is_rejected(protected, user_token):
+    assert protected.get("/v2", headers=bearer(user_token("app1"))).status_code == 400
 
 
 def test_get_user(fastauth, user):
@@ -109,70 +109,59 @@ def serve():
         thread.join(10)
 
 
-def test_the_app_is_approved_with_the_key_it_publishes(fastauth, tmp_path, base_url, admin, app_id, serve):
-    store = tmp_path / "key.json"
-    app = FastAPI()
-    app.include_router(fastauth.auth_setup_router(key_store=fastauth.file_key_store(store)))
-    port = serve(app)
-    api = f"{base_url}/v3/apps/{app_id}"
+def test_the_app_is_approved_with_the_key_it_publishes(fastauth, base_url, admin, app, user, serve):
+    """The key is replaced and lost under a running app, which goes on once another is approved."""
+    web = FastAPI()
+    web.include_router(fastauth.auth_setup_router())
+
+    @web.get("/user-name")
+    def user_name():
+        return fastauth.get_user(user.id).name
+
+    port = serve(web)
+    api = f"{base_url}/v3/apps/{app.id}"
 
     def page():
         return requests.get(f"http://127.0.0.1:{port}/auth-setup", timeout=10).text
 
-    def request_and_approve():
+    def call_with_a_new_token():
+        token = fastauth.request._token()
+        token.discard(token._token)
+        return requests.get(f"http://127.0.0.1:{port}/user-name", timeout=10)
+
+    def request():
         res = admin.session.post(f"{api}/approval-requests", json={"repository_url": "https://git.example.com/app"})
         assert res.status_code == 200, res.text
-        assert "待っています" in page()
-        request_id = res.json()["approval_request"]["id"]
-        res = admin.session.post(f"{api}/approval-requests/{request_id}/approve")
+        return f"{api}/approval-requests/{res.json()['approval_request']['id']}"
+
+    def approve(request_url):
+        res = admin.session.post(f"{request_url}/approve")
         assert res.status_code == 200, res.text
-        text = page()
-        assert "承認済み" in text and res.json()["approval"]["key_thumbprint"] in text
         return res.json()["approval"]["key_thumbprint"]
 
     current = admin.session.get(api).json()
-    res = admin.session.patch(
-        api, json={"version": current["version"], "url": f"http://host.docker.internal:{port}"}
-    )
+    res = admin.session.patch(api, json={"version": current["version"], "url": f"http://host.docker.internal:{port}"})
     assert res.status_code == 200, res.text
+
+    replacement = request()
+    assert "承認済み" in page() and "待っています" in page()
+    assert call_with_a_new_token().ok
+    second = approve(replacement)
+    assert call_with_a_new_token().ok  # without a visit to the page
+    assert second in page()
+
+    app.key_file.write_text("broken")
     assert "承認前" in page()
-
-    first = request_and_approve()
-    second = request_and_approve()  # replaces the key
-    store.write_text("broken")
-    assert "承認前" in page()
-    third = request_and_approve()
-
-    assert len({first, second, third}) == 3
+    assert call_with_a_new_token().status_code == 500
+    third = approve(request())
+    assert third in page() and third != second
+    assert call_with_a_new_token().ok
 
 
-def test_a_batch_is_approved_with_the_key_its_owner_pastes(fastauth, tmp_path, base_url, admin):
-    res = admin.session.post(f"{base_url}/v3/apps", json={"name": "batch"})
-    assert res.status_code == 201, res.text
-    app_id = res.json()["id"]
-    (tmp_path / "batch.py").write_text("from fastauth import file_key_store\nkey_store = file_key_store('app-key.json')\n")
-    env = {**os.environ, "AUTH_APP_ID": app_id, "PYTHONPATH": str(tmp_path)}
-    del env["HOST_RESOURCE_APP"]
+def test_without_the_registration_an_auth_app_that_requires_it_refuses(app, user):
+    env = {k: v for k, v in os.environ.items() if not k.startswith("AUTH_")}
+    code = f"import fastauth; fastauth.get_user({user.id})"
+    ran = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=30)
 
-    def run(command):
-        return subprocess.run(
-            [sys.executable, "-m", "fastauth", command, "batch:key_store"],
-            cwd=tmp_path, env=env, capture_output=True, text=True, timeout=30,
-        )
-
-    assert run("status").returncode == 1
-    printed = run("public-key")
-    assert printed.returncode == 0, printed.stderr
-    requests_url = f"{base_url}/v3/apps/{app_id}/approval-requests"
-    res = admin.session.post(
-        requests_url, json={"repository_url": "https://git.example.com/batch", "public_key": printed.stdout}
-    )
-    assert res.status_code == 200, res.text
-    assert "承認待ち" in run("status").stdout
-    res = admin.session.post(f"{requests_url}/{res.json()['approval_request']['id']}/approve")
-    assert res.status_code == 200, res.text
-
-    status = run("status")
-
-    assert status.returncode == 0, status.stderr
-    assert res.json()["approval"]["key_thumbprint"] in status.stdout
+    assert ran.returncode != 0
+    assert "AuthenticationServerException" in ran.stderr and "401" in ran.stderr
