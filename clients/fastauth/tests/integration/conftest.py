@@ -146,7 +146,14 @@ def orders_api(stack, admin):
 def client_secret(stack, admin, app):
     """The app's single sign-on, set up by its owner."""
     sso = f"{stack.api_url}/api/v3/apps/{app.id}/sso"
-    ok(admin.session.post(sso, json={"client_type": "confidential", "redirect_uris": [f"{APP_URL}/auth/callback"]}))
+    settings = {
+        "client_type": "confidential",
+        "redirect_uris": [f"{APP_URL}/auth/callback"],
+        "post_logout_redirect_uris": [f"{APP_URL}/"],
+    }
+    ok(admin.session.post(sso, json=settings))
+    grant = {"api_id": "api-selfauth", "scope": "own-organization:read", "mode": "delegated"}
+    ok(admin.session.post(f"{stack.api_url}/api/v3/apps/{app.id}/grants", json=grant))
     return ok(admin.session.post(f"{sso}/client-secrets", json={"name": "test", "expires_in_days": 1}))["value"]
 
 

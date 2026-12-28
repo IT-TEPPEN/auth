@@ -5,7 +5,7 @@ import secrets
 import time
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timezone
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 
 from .exceptions import AuthenticationServerException, RefusedByAuthAppException
 from .oidc import OidcClient, Tokens
@@ -22,9 +22,16 @@ _WAIT_SECONDS = 10
 
 
 @dataclass(frozen=True)
+class UserOrganization:
+    id: int
+    name: str
+    full_name: str
+
+
+@dataclass(frozen=True)
 class SignedInUser:
     """Who is signed in, as the auth app said within the last minutes. Without a profile there, the
-    names and numbers are None."""
+    names and numbers are None; organizations is None if the app may not read them."""
 
     id: int
     email: Optional[str]
@@ -33,6 +40,7 @@ class SignedInUser:
     first_name: Optional[str]
     employee_num: Optional[str]
     phs_number: Optional[str]
+    organizations: Optional[Tuple[UserOrganization, ...]]
 
 
 @dataclass(frozen=True)
@@ -40,6 +48,7 @@ class _Session:
     # All times are of time.time: every process of the app reads them.
     user: SignedInUser
     refresh_token: str
+    id_token: str
     checked_at: float
     expires_at: float
     # One request checks at a time: a refresh token used twice stops every sign-in of the person.
@@ -59,12 +68,17 @@ class AppSessions:
         session = _Session(
             user=self._read_user(subject, tokens.access_token),
             refresh_token=tokens.refresh_token,
+            id_token=tokens.id_token,
             checked_at=now,
             expires_at=now + SESSION_SECONDS,
         )
         session_id = secrets.token_urlsafe(32)
         self._store.add(_key(session_id), _text(session), datetime.fromtimestamp(session.expires_at, timezone.utc))
         return session_id
+
+    def find_id_token(self, session_id: str) -> Optional[str]:
+        session = _parse(self._store.read(_key(session_id)))
+        return None if session is None else session.id_token
 
     def end(self, session_id: str) -> None:
         self._store.delete(_key(session_id))
@@ -97,7 +111,7 @@ class AppSessions:
         try:
             tokens = self._client.refresh(session.refresh_token)
             # Kept before anything else can fail: the one before may not be used again.
-            session = replace(session, refresh_token=tokens.refresh_token)
+            session = replace(session, refresh_token=tokens.refresh_token, id_token=tokens.id_token)
             kept = _text(replace(session, claimed_until=time.time() + _CLAIM_SECONDS))
             if not self._store.replace(key, stored, kept):
                 return None  # signed out meanwhile
@@ -120,6 +134,7 @@ class AppSessions:
         # OIDC Core §5.3.2: the answer may not be about another person.
         if claims.get("sub") != subject:
             raise AuthenticationServerException("Authentication server error: userinfo of another person")
+        organizations = claims.get("organizations")
         return SignedInUser(
             id=int(subject),
             email=claims.get("email"),
@@ -128,6 +143,9 @@ class AppSessions:
             first_name=claims.get("given_name"),
             employee_num=claims.get("employee_num"),
             phs_number=claims.get("phs_number"),
+            organizations=None
+            if organizations is None
+            else tuple(UserOrganization(o["id"], o["name"], o["full_name"]) for o in organizations),
         )
 
 
@@ -145,7 +163,10 @@ def _parse(text: Optional[str]) -> Optional[_Session]:
         return None
     try:
         stored: Dict[str, Any] = json.loads(text)
-        return _Session(**{**stored, "user": SignedInUser(**stored["user"])})
+        user = stored["user"]
+        if user["organizations"] is not None:
+            user["organizations"] = tuple(UserOrganization(**o) for o in user["organizations"])
+        return _Session(**{**stored, "user": SignedInUser(**user)})
     except (ValueError, KeyError, TypeError) as e:
         # The kind only: the message could quote the secret.
         _logger.error("a session in the session store cannot be read (%s)", type(e).__name__)
