@@ -12,6 +12,7 @@ import (
 	"github.com/zitadel/oidc/v3/pkg/oidc"
 	"github.com/zitadel/oidc/v3/pkg/op"
 
+	"github.com/IT-TEPPEN/auth/internal/platform/httpx"
 	"github.com/IT-TEPPEN/auth/internal/session/app"
 	"github.com/IT-TEPPEN/auth/internal/session/domain"
 )
@@ -31,7 +32,19 @@ const (
 // RegisterAuthorize serves /oauth2/authorize and its callback. oauth2 is the /oauth2 group.
 func (s *Server) RegisterAuthorize(oauth2 *gin.RouterGroup) {
 	oauth2.GET(strings.TrimPrefix(AuthorizationPath, "/oauth2"), noStore, s.routes)
+	oauth2.POST(strings.TrimPrefix(AuthorizationPath, "/oauth2"), noStore, authorizeByGet)
 	oauth2.GET(strings.TrimPrefix(CallbackPath, "/oauth2"), noStore, s.resume)
+}
+
+// authorizeByGet sends a request made with POST (OIDC Core §3.1.2.1) on as GET. The browser sends the
+// sign-in cookie, which is SameSite=Lax, with another site's GET but not with its POST.
+func authorizeByGet(c *gin.Context) {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, httpx.MaxBodyBytes)
+	if err := c.Request.ParseForm(); err != nil {
+		op.WriteError(c.Writer, c.Request, oidc.ErrInvalidRequest().WithParent(err).WithDescription("The form cannot be read."), nil)
+		return
+	}
+	c.Redirect(http.StatusSeeOther, AuthorizationPath+"?"+c.Request.PostForm.Encode())
 }
 
 // noStore: the answers carry codes, or depend on the browser's sign-in.

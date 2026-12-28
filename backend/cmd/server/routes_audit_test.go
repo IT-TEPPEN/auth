@@ -107,6 +107,7 @@ var routeAudit = map[string]auditing{
 	"PATCH /api/v3/apps/:id/sso/client-secrets/:secret_id":        records("apps:enable_client_secret", "apps:disable_client_secret"),
 	"DELETE /api/v3/apps/:id/sso/client-secrets/:secret_id":       records("apps:remove_client_secret"),
 	"GET /oauth2/authorize":                                       exempt("認可コードを出すだけ。トークンに換えたとき（POST /oauth2/token）に残す"),
+	"POST /oauth2/authorize":                                      exempt("GET /oauth2/authorize に回すだけ"),
 	"GET /oauth2/logout":                                          records("auth:sign_out"),
 	"GET /oauth2/userinfo":                                        exempt("本人の情報を読むだけ。どのアプリにどのスコープを渡したかは、トークンを出したとき（user_tokens:issue）に残す"),
 	"POST /oauth2/userinfo":                                       exempt("本人の情報を読むだけ。どのアプリにどのスコープを渡したかは、トークンを出したとき（user_tokens:issue）に残す"),

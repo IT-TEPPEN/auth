@@ -110,6 +110,19 @@ func TestAppsSignPeopleIn(t *testing.T) {
 	codeOf(browse(t, user, authorizePath(app, nil)))
 	codeOf(browse(t, user, authorizePath(app, url.Values{"prompt": {"none"}})))
 
+	// With POST (OIDC Core §3.1.2.1), sent on as GET.
+	form := strings.TrimPrefix(authorizePath(app, nil), "/oauth2/authorize?")
+	res, err := (&http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}).
+		Post(user.base+"/oauth2/authorize", "application/x-www-form-urlencoded", strings.NewReader(form))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("POST = %d", res.StatusCode)
+	}
+	codeOf(browse(t, user, res.Header.Get("Location")))
+
 	// prompt=login: the sign-in before the request will not do, a new one will.
 	request = signInFor(browse(t, user, authorizePath(app, url.Values{"prompt": {"login"}})))
 	signInFor(browse(t, user, "/oauth2/authorize/callback?id="+request))
