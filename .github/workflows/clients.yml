@@ -91,6 +91,26 @@ jobs:
       - run: pip install -e . -r requirements-test.txt
       - run: pytest
 
+  flask-auth-unit:
+    name: flask-auth unit test (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # the oldest supported (requires-python) and the newest
+        python: ["3.10", "3.13"]
+    defaults:
+      run:
+        working-directory: clients/flask-auth
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -e ../auth-core -e . -r requirements-test.txt
+      - run: pytest
+
   fastauth-unit:
     name: fastauth unit test (Python ${{ matrix.python }})
     runs-on: ubuntu-latest
@@ -140,7 +160,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sample: [fastapi]
+        sample: [fastapi, flask, dash]
     steps:
       - uses: actions/checkout@v4
       - name: Build the auth app image
@@ -150,7 +170,10 @@ jobs:
           python-version: "3.12"
       - name: Install
         working-directory: clients/contract
-        run: pip install -r requirements.txt -e ../auth-core -e ../fastauth
+        run: pip install -r requirements.txt -e ../auth-core -e ../fastauth -e "../flask-auth[dash]"
+      - name: Install Chromium
+        if: matrix.sample == 'dash'
+        run: playwright install --with-deps chromium
       - name: Test
         working-directory: clients/contract
         env:

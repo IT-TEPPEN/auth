@@ -7,9 +7,16 @@ class WebRequest:
     """What the sign-in reads of a request, whichever the framework."""
 
     method: str
+    path: str  # as sent
     query: str  # as sent, without the ?
     origin: Optional[str]  # the Origin header
+    accept: str  # the Accept header
     cookies: Mapping[str, str]
+
+    def shows_a_page(self) -> bool:
+        """The browser shows the answer itself: a link or a form, not a call of a script."""
+        # Not Sec-Fetch-Mode: browsers leave it out for apps on http.
+        return "text/html" in self.accept
 
 
 @dataclass(frozen=True)
