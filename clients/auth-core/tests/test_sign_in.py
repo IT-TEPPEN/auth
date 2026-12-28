@@ -186,7 +186,14 @@ class Browser:
 
     def _call(self, method, url, params, origin):
         parts = urlsplit(url)
-        request = WebRequest(method, urlencode(params) if params else parts.query, origin, dict(self.cookies))
+        request = WebRequest(
+            method=method,
+            path=parts.path,
+            query=urlencode(params) if params else parts.query,
+            origin=origin,
+            accept="*/*",
+            cookies=dict(self.cookies),
+        )
         if (method, parts.path) in self._routes:
             answer = self._routes[method, parts.path](request)
         else:

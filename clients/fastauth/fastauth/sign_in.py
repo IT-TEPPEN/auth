@@ -80,4 +80,11 @@ def _endpoint(answer: Callable[[WebRequest], WebAnswer]) -> Callable[[Request], 
 
 
 def _web_request(request: Request) -> WebRequest:
-    return WebRequest(request.method, request.url.query, request.headers.get("Origin"), request.cookies)
+    return WebRequest(
+        method=request.method,
+        path=request.url.path,
+        query=request.url.query,
+        origin=request.headers.get("Origin"),
+        accept=request.headers.get("Accept", ""),
+        cookies=request.cookies,
+    )

@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "teppen-flask-auth"
+version = "0.1.0"
+description = "Sign in to Flask and Dash apps with the IT-TEPPEN auth app"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENCE"]
+authors = [{ name = "Yasufumi Kamiyama" }]
+requires-python = ">=3.10"
+# Unpinned as in teppen-fastauth: the app chooses the versions.
+dependencies = [
+    "Flask",
+    "teppen-auth-core>=0.1.0",
+]
+
+[project.optional-dependencies]
+dash = ["dash"]
+
+[project.urls]
+Homepage = "https://github.com/IT-TEPPEN/auth/tree/main/clients/flask-auth"
+Repository = "https://github.com/IT-TEPPEN/auth"
+
+[tool.setuptools]
+packages = ["teppen_flask_auth"]
+
+[tool.pytest.ini_options]
+addopts = "-ra --strict-markers"

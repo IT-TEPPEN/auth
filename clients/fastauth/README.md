@@ -53,45 +53,7 @@ def root(payload: PayloadV2 = Depends(decode_v2)):
    | AUTH_APP_URL | ブラウザから見た、このアプリの URL（末尾の `/` なし） | https://orders.example.com |
    | AUTH_SESSION_STORE | サインイン状態の置き場（3）。`モジュール:変数` | app.sessions:session_store |
 
-3. サインイン状態の置き場を用意する。アプリのすべてのプロセスから同じ場所を使う。中身は秘密。
-
-   ```sql
-   CREATE TABLE app_sessions (key text PRIMARY KEY, value text NOT NULL, expires_at timestamptz NOT NULL);
-   ```
-
-   ```py
-   # app/sessions.py（SQLAlchemy の例）
-   from fastauth import SessionStore
-   from sqlalchemy import text
-   from app.db import engine
-
-   def read(key):
-       with engine.connect() as c:
-           return c.execute(text("SELECT value FROM app_sessions WHERE key = :key"), {"key": key}).scalar()
-
-   def add(key, value, expires_at):
-       with engine.begin() as c:
-           c.execute(text("DELETE FROM app_sessions WHERE expires_at < CURRENT_TIMESTAMP"))
-           c.execute(
-               text("INSERT INTO app_sessions (key, value, expires_at) VALUES (:key, :value, :expires_at)"),
-               {"key": key, "value": value, "expires_at": expires_at},
-           )
-
-   def replace(key, old, new):
-       with engine.begin() as c:
-           return c.execute(
-               text("UPDATE app_sessions SET value = :new WHERE key = :key AND value = :old"),
-               {"key": key, "old": old, "new": new},
-           ).rowcount == 1
-
-   def delete(key):
-       with engine.begin() as c:
-           c.execute(text("DELETE FROM app_sessions WHERE key = :key"), {"key": key})
-
-   session_store = SessionStore(read=read, add=add, replace=replace, delete=delete)
-   ```
-
-   `replace` は、値が `old` のままのときだけ書き換え、書き換えたかを返す。**読んでから書く 2 つの文に分けない。** 同じリフレッシュトークンを 2 回使うと、認証アプリは盗まれたとみなし、その人のサインインをすべてのアプリで止めるため。
+3. サインイン状態の置き場（`SessionStore`）を用意する。[書き方と例](https://github.com/IT-TEPPEN/auth/tree/main/clients/auth-core#サインイン状態の置き場)
 
 4. プログラムに組み込む。
 

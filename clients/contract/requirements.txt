@@ -1,2 +1,4 @@
 -r ../../apitest/requirements.txt
 uvicorn==0.38.0
+gunicorn==27.0.1
+playwright==1.66.1

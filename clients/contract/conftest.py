@@ -16,7 +16,7 @@ from gate import Gate
 from support.api import AuthApi, TestUser, new_employee_num
 from support.stack import AuthStack, StackSettings
 
-SAMPLES = Path(__file__).parent / "samples"
+SAMPLE = os.environ.get("SAMPLE", "fastapi")
 CHECK_AFTER_SECONDS = 300
 
 
@@ -99,7 +99,7 @@ def _free_port() -> int:
 
 @contextmanager
 def _running(ports: List[int], env: Dict[str, str]) -> Iterator[None]:
-    start = SAMPLES / os.environ.get("SAMPLE", "fastapi") / "start.sh"
+    start = Path(__file__).parent / "samples" / SAMPLE / "start.sh"
     processes = [subprocess.Popen([start], env={**os.environ, **env, "PORT": str(port)}) for port in ports]
     try:
         deadline = time.monotonic() + 60

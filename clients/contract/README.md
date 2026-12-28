@@ -27,6 +27,13 @@
 | 403 | GET・HEAD・OPTIONS 以外で、`Origin` ヘッダーがアプリの URL のものでない |
 | 503 | 認証アプリに確かめられない。サインインは消さない |
 
+## サーバーが画面を作るフレームワーク
+
+Flask・Dash など。ブラウザが答えをそのまま画面に出す呼び出し（`Accept` ヘッダーに `text/html` がある）では、次のようにする。
+
+- 画面を開く GET で、サインインしていなければ、401 の代わりに `/auth/sign-in` へ移し、終わったら同じ画面に戻す。フォームの送信は 401 のまま。
+- `POST /auth/sign-out` は、`next_url` を返す代わりに、そこへ移す（これは、どのフレームワークでも）。
+
 ## サインイン状態
 
 - ブラウザには Cookie だけを渡す。JavaScript から読めず、アプリの URL が https なら `Secure` と `__Host-` を付ける。トークンはサーバーだけが持つ。
@@ -50,6 +57,7 @@
 ```bash
 docker build -t auth:local .   # リポジトリの一番上で
 cd clients/contract
-pip install -r requirements.txt -e ../auth-core -e ../fastauth
-SAMPLE=fastapi pytest
+pip install -r requirements.txt -e ../auth-core -e ../fastauth -e "../flask-auth[dash]"
+playwright install chromium   # Dash だけ
+SAMPLE=fastapi pytest         # flask、dash も同じ
 ```

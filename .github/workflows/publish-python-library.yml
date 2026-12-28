@@ -1,0 +1,159 @@
+name: Publish a Python library
+
+# Builds one of the Python libraries in clients/ but fastauth (publish-fastauth.yml), publishes it to
+# PyPI and only then tags the commit (<library>-vX.Y.Z), as release.yml does for the server: a tag
+# always names a published version. The version published is the "version" in its pyproject.toml.
+#
+# Run it from the Actions page: "Publish a Python library" -> "Run workflow" on main. auth-core goes
+# first: the others are tested with what PyPI has of it.
+#
+# PyPI Trusted Publishing (OIDC) is used, so no API token is stored. It must be registered once for
+# each package on pypi.org, teppen-<library> -> Manage -> Publishing (before the first version:
+# Your account -> Publishing -> Add a new pending publisher):
+#   Owner:             IT-TEPPEN
+#   Repository name:   auth
+#   Workflow name:     publish-python-library.yml
+#   Environment name:  (empty)
+
+on:
+  workflow_dispatch:
+    inputs:
+      library:
+        description: "公開するライブラリ（clients/ の下のディレクトリ）"
+        type: choice
+        options:
+          - auth-core
+          - flask-auth
+      dry-run:
+        description: "公開せずに確認だけ行う（テストとビルドまで）"
+        type: boolean
+        default: false
+
+concurrency:
+  group: publish-python-library-${{ inputs.library }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write # the tag
+  id-token: write # PyPI Trusted Publishing (OIDC)
+
+env:
+  PACKAGE: teppen-${{ inputs.library }}
+  # The latest published 1.x of the auth app: the library must work with what the apps run.
+  AUTH_IMAGE: iteppen/auth:1
+
+defaults:
+  run:
+    working-directory: clients/${{ inputs.library }}
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Decide version
+        id: version
+        env:
+          INPUT_DRY_RUN: ${{ inputs.dry-run }}
+          LIBRARY: ${{ inputs.library }}
+        run: |
+          version=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
+          dry_run="${INPUT_DRY_RUN}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=${LIBRARY}-v$version" >> "$GITHUB_OUTPUT"
+          echo "dry_run=$dry_run" >> "$GITHUB_OUTPUT"
+          echo "公開するバージョン: $PACKAGE $version（dry-run: $dry_run）" >> "$GITHUB_STEP_SUMMARY"
+
+      # No reviewer approves a release, so only commits on main are published (as in release.yml).
+      - name: Require a commit on main
+        run: |
+          git fetch --quiet origin main
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::main に入っていないコミットは公開できません（$(git rev-parse --short HEAD)）"
+            exit 1
+          fi
+
+      - name: Refuse a tagged version
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            echo "::error::$TAG は公開済みです（タグがあります）。pyproject.toml の version を上げてください。"
+            exit 1
+          fi
+
+      - name: Refuse to overwrite a published version
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          status=$(curl -s -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/$PACKAGE/$VERSION/json")
+          if [ "$status" = "200" ]; then
+            echo "::error::$PACKAGE $VERSION は公開済みです。pyproject.toml の version を上げてください。"
+            exit 1
+          # go on only when the version is known not to exist (not on a network error)
+          elif [ "$status" != "404" ]; then
+            echo "::error::$PACKAGE $VERSION が公開済みか確認できませんでした（HTTP $status）"
+            exit 1
+          fi
+
+      - name: Install
+        run: pip install -e . -r requirements-test.txt
+
+      - name: Unit test
+        run: pytest
+
+      - name: Install the sample apps
+        working-directory: clients/contract
+        env:
+          LIBRARY: ${{ inputs.library }}
+        run: |
+          pip install -r requirements.txt -e "../flask-auth[dash]"
+          # Not replaced by another version on the way
+          pip show teppen-"$LIBRARY" | grep -q "^Editable project location"
+          playwright install --with-deps chromium
+
+      - name: Test the contract of the server libraries against the published auth app
+        working-directory: clients/contract
+        env:
+          TARGET_IMAGE: ${{ env.AUTH_IMAGE }}
+        run: |
+          docker pull --quiet "$TARGET_IMAGE"
+          for sample in flask dash; do SAMPLE=$sample pytest; done
+
+      - name: Build
+        run: |
+          pip install build==1.6.1 twine==7.0.0
+          python -m build
+          twine check --strict dist/*
+          ls -l dist
+
+      - name: Publish to PyPI
+        if: steps.version.outputs.dry_run != 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          pip install uv==0.13.13
+          uv publish --trusted-publishing always dist/*
+          echo "公開しました: $PACKAGE $VERSION" >> "$GITHUB_STEP_SUMMARY"
+
+      # Only after the package is on PyPI. A tag made with GITHUB_TOKEN starts no other workflow.
+      - name: Tag the commit
+        if: steps.version.outputs.dry_run != 'true'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          git tag "$TAG" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"
+          echo "git タグ: $TAG → $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Dry run
+        if: steps.version.outputs.dry_run == 'true'
+        run: echo "dry-run のため公開していません。" >> "$GITHUB_STEP_SUMMARY"

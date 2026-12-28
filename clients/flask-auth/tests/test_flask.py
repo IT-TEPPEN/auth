@@ -1,0 +1,42 @@
+import pytest
+from flask import Blueprint, Flask
+from teppen_flask_auth import SessionStore, add_sign_in, get_signed_in_user, require_sign_in
+
+SETTINGS = {
+    "AUTH_ISSUER_URL": "https://auth.example.com",
+    "AUTH_APP_ID": "app-a1b2c3d4",
+    "AUTH_CLIENT_SECRET": "auth_cs_secret",
+    "AUTH_APP_URL": "https://app.example.com",
+}
+NOBODY = SessionStore(
+    read=lambda key: None, add=lambda *_: None, replace=lambda *_: False, delete=lambda key: None
+)
+
+
+# What a sign-in does is tested in clients/auth-core and, through Flask and Dash, in clients/contract.
+@pytest.fixture(autouse=True)
+def settings(monkeypatch):
+    for name, value in SETTINGS.items():
+        monkeypatch.setenv(name, value)
+
+
+def test_asks_to_sign_in_only_where_the_app_says():
+    app = Flask(__name__)
+    add_sign_in(app, NOBODY)
+    inside = Blueprint("inside", __name__)
+    inside.before_request(require_sign_in)
+    inside.add_url_rule("/orders", view_func=lambda: "orders")
+    app.register_blueprint(inside)
+    app.add_url_rule("/me", "me", view_func=lambda: str(get_signed_in_user().id))
+    app.add_url_rule("/health", "health", view_func=lambda: "ok")
+
+    browser = app.test_client()
+    assert [browser.get(path).status_code for path in ("/orders", "/me", "/health")] == [401, 401, 200]
+
+
+@pytest.mark.parametrize("missing", SETTINGS)
+def test_names_the_setting_that_is_missing(monkeypatch, missing):
+    monkeypatch.delenv(missing)
+
+    with pytest.raises(Exception, match=missing):
+        add_sign_in(Flask(__name__), NOBODY)
