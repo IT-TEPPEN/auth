@@ -333,8 +333,12 @@ func TestStandardAccessTokenRejectionKeepsTheReason(t *testing.T) {
 // A server that has not loaded its keys (e.g. the database was down at startup) cannot call a token
 // bad: the caller answers 500, not 401.
 func TestStandardAccessTokenBeforeTheKeysAreLoaded(t *testing.T) {
-	raw := newFixture(t).issue(t)
+	f := newFixture(t)
+	raw := f.issue(t)
 	tokens := must(NewStandardAccessTokens(NewSigningKeyCache(nil, domain.StandardAccessTokenKeys, nil), testIssuer))
+	if _, err := tokens.Issue(context.Background(), f.userToken(t)); !errors.Is(err, errNoSigningKey) {
+		t.Errorf("issue: err = %v", err)
+	}
 	_, err := tokens.Verify(context.Background(), raw, testAudience)
 	if !errors.Is(err, errKeysNotLoaded) || errors.Is(err, domain.ErrTokenInvalid) {
 		t.Errorf("err = %v", err)

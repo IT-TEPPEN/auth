@@ -12,7 +12,7 @@ import (
 // RefreshSessionRepository: Delete and DeleteByKey store the sessions' events with the deletion, in
 // the audit log. If change fails, nothing is deleted.
 type RefreshSessionRepository interface {
-	Save(ctx context.Context, s model.RefreshSession) error
+	Save(ctx context.Context, s *model.RefreshSession) error
 	// Exists reports whether the session exists and has not expired.
 	Exists(ctx context.Context, id value.RefreshSessionID) (bool, error)
 	// Delete returns model.ErrRefreshSessionNotFound without calling change if there is no such session.
@@ -90,7 +90,7 @@ type NewKeyPair func() (value.KeyID, value.SigningPublicKey, error)
 // and, in infra alone, the private halves.
 type SigningKeyRepository interface {
 	// LoadKeyRing returns every key of purpose; an empty ring if there is none.
-	LoadKeyRing(ctx context.Context, purpose value.KeyPurpose) (model.KeyRing, error)
+	LoadKeyRing(ctx context.Context, purpose value.KeyPurpose) (*model.KeyRing, error)
 	// Update calls change with the latest ring of purpose, letting no other server change it in
 	// between, and stores the ring and its events (in the audit log). A key pair made with
 	// newKeyPair must be added to the ring. Then it discards the private halves that the keys no

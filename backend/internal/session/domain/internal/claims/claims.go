@@ -52,7 +52,7 @@ func IsUserAccess(c map[string]any) bool {
 }
 
 // RefreshClaims has no aud: only this application accepts refresh tokens.
-func RefreshClaims(s model.RefreshSession) map[string]any {
+func RefreshClaims(s *model.RefreshSession) map[string]any {
 	return map[string]any{"id": s.ID().AccountID().Int64(), "key": s.ID().Key().String()}
 }
 

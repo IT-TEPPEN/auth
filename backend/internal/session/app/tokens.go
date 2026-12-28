@@ -55,13 +55,13 @@ func (i tokenIssuer) now() time.Time {
 }
 
 // refreshSession is a refresh session with the full lifetime.
-func (i tokenIssuer) refreshSession(id domain.RefreshSessionID) (domain.RefreshSession, error) {
+func (i tokenIssuer) refreshSession(id domain.RefreshSessionID) (*domain.RefreshSession, error) {
 	return domain.NewRefreshSession(id, i.now().Add(i.deps.LegacyRefreshTokenCodecPort.Lifetime()))
 }
 
 // issueFor issues an access token for aud and a refresh token for a new session made by newSession.
 func (i tokenIssuer) issueFor(ctx context.Context, id domain.AccountID, aud domain.Audience,
-	newSession func(domain.RefreshSessionID) (domain.RefreshSession, error)) (*Tokens, error) {
+	newSession func(domain.RefreshSessionID) (*domain.RefreshSession, error)) (*Tokens, error) {
 	subject, err := i.deps.SubjectReaderPort.Subject(ctx, id)
 	if err != nil {
 		return nil, err

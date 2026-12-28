@@ -14,9 +14,9 @@ import (
 // unreadableKeys fails every read and counts them.
 type unreadableKeys struct{ reads atomic.Int32 }
 
-func (k *unreadableKeys) LoadKeyRing(context.Context, sessiondomain.KeyPurpose) (sessiondomain.KeyRing, error) {
+func (k *unreadableKeys) LoadKeyRing(context.Context, sessiondomain.KeyPurpose) (*sessiondomain.KeyRing, error) {
 	k.reads.Add(1)
-	return sessiondomain.KeyRing{}, errors.New("unreadable")
+	return nil, errors.New("unreadable")
 }
 
 func (k *unreadableKeys) Update(context.Context, sessiondomain.KeyPurpose, time.Time,
