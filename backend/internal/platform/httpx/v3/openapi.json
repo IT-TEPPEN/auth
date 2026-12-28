@@ -169,6 +169,39 @@
         }
       }
     },
+    "/authorized-apps": {
+      "x-switch": "OIDC_ENABLED",
+      "get": {
+        "summary": "自分の代わりに動けるアプリの一覧",
+        "description": "サインインした人が同意画面で許したアプリと、その人の使えるリフレッシュトークンを持つアプリ（管理者が承認し、本人には尋ねていないものも）を返す（ADR-026 の 5）。最後に使われたものが先。ページに分けずに返す。",
+        "operationId": "listAuthorizedApps",
+        "tags": ["authorized-apps"],
+        "responses": {
+          "200": {
+            "description": "アプリの一覧",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AuthorizedAppList"}}}
+          },
+          "401": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
+    "/authorized-apps/{id}": {
+      "x-switch": "OIDC_ENABLED",
+      "parameters": [
+        {"name": "id", "in": "path", "required": true, "description": "アプリの ID（client_id）", "schema": {"type": "string"}}
+      ],
+      "delete": {
+        "summary": "アプリが自分の代わりに動くのを止める",
+        "description": "サインインした人の同意を消し、アプリが持つその人のリフレッシュトークンをすべて止める（ADR-027 の 5）。管理者が承認したアプリは、次に本人を尋ねずにサインインさせられる（offline_access は尋ねる）。渡し済みのアクセストークンは、期限まで使える。監査ログに apps:revoke_consent（同意があったとき）と user_tokens:stop（止めたトークンがあるとき）を残す。同意も止めるトークンもなければ 404（UAZ002）。",
+        "operationId": "stopAuthorizedApp",
+        "tags": ["authorized-apps"],
+        "responses": {
+          "204": {"description": "止めた"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
     "/apis": {
       "get": {
         "summary": "API（トークンの受け手）の一覧",
@@ -1563,6 +1596,30 @@
             }
           },
           "scopes": {"type": "array", "description": "アプリに渡すスコープ。名前の順。頼まれても許されていないものは含まない", "items": {"type": "string"}}
+        }
+      },
+      "AuthorizedAppList": {
+        "type": "object",
+        "required": ["items"],
+        "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/AuthorizedApp"}}}
+      },
+      "AuthorizedApp": {
+        "type": "object",
+        "description": "サインインした人の代わりに動けるアプリ（ADR-026 の 5）",
+        "required": ["app", "consented", "scopes", "last_used_at"],
+        "properties": {
+          "app": {
+            "type": "object",
+            "required": ["id", "name", "approved"],
+            "properties": {
+              "id": {"type": "string", "description": "アプリの ID（client_id）"},
+              "name": {"type": "string"},
+              "approved": {"type": "boolean", "description": "管理者が承認している"}
+            }
+          },
+          "consented": {"type": "boolean", "description": "本人が同意画面で許した"},
+          "scopes": {"type": "array", "description": "同意と、使えるリフレッシュトークンのスコープ。名前の順", "items": {"type": "string"}},
+          "last_used_at": {"type": ["string", "null"], "format": "date-time", "description": "アプリが最後にトークンを取った時刻。使えるリフレッシュトークンがなければ null"}
         }
       },
       "ApprovalRequest": {

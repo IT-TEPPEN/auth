@@ -154,6 +154,8 @@ CSV では、`=`・`+`・`-`・`@` などで始まる値の先頭に `'` を付�
 | DELETE | `/api/v3/apps/{id}/approval` | Cookie（管理者） | アプリの承認を外す。鍵も消す。答えは 204。承認されていなければ `UAR005`（409） |
 | GET | `/api/v3/authorization-requests/{id}` | Cookie | 同意画面（ADR-026 の 5）に見せる認可リクエスト。`OIDC_ENABLED=true` のときだけ。項目は `app`（`id`・`name`・`owners`）・`scopes`（アプリに渡すスコープ）。期限が切れたか、認可コードを出したか、断ったものは `UAZ001`（404） |
 | POST | `/api/v3/authorization-requests/{id}/allow`・`/api/v3/authorization-requests/{id}/refuse` | Cookie | 同意画面で許す・断る。答えは 204。そのあと画面は `/oauth2/authorize/callback?id={id}` に移り、アプリに認可コードか `access_denied` が渡る。開いていない認可リクエストは `UAZ001`（404） |
+| GET | `/api/v3/authorized-apps` | Cookie | 自分の代わりに動けるアプリの一覧。`OIDC_ENABLED=true` のときだけ。同意画面で許したアプリと、自分の使えるリフレッシュトークンを持つアプリ。項目は `app`（`id`・`name`・`approved`）・`consented`・`scopes`・`last_used_at`。最後に使われたものが先 |
+| DELETE | `/api/v3/authorized-apps/{id}` | Cookie | 自分の同意を消し、アプリが持つ自分のリフレッシュトークンを止める（ADR-027 の 5）。答えは 204。渡し済みのアクセストークンは期限まで使える。同意も止めるトークンもなければ `UAZ002`（404） |
 | GET | `/api/v3/system-users` | Cookie | アプリが持つシステムユーザー（ADR-026）の一覧。サインインしている人なら誰でも見られる。`?app_id=` でアプリを絞る。消したものは返さない。作った順に、ページに分けずに返す |
 | GET | `/api/v3/system-users/{id}` | Cookie | システムユーザーの詳細（消したものも `deleted_at` 付きで返す）。知らない ID は `USY001`（404） |
 | POST | `/api/v3/system-users` | Cookie（アプリの持ち主） | システムユーザーを作る。本文は `app_id`・`name`。作った人が最初の管理者になる。持ち主でなければ管理者でも `USY003`（403）、承認されていないアプリは `USY004`（409）、名前がアプリの中で重なれば `USY005`（409） |

@@ -25,7 +25,13 @@ type (
 type (
 	AuthorizationRequestsHandler  = handler.AuthorizationRequestsHandler
 	AuthorizationRequestsUsecases = handler.AuthorizationRequestsUsecases
+	AuthorizedAppsHandler         = handler.AuthorizedAppsHandler
+	AuthorizedAppsUsecases        = handler.AuthorizedAppsUsecases
 )
+
+func NewAuthorizedAppsHandler(usecases AuthorizedAppsUsecases, requireSignIn gin.HandlerFunc) *AuthorizedAppsHandler {
+	return handler.NewAuthorizedAppsHandler(usecases, requireSignIn)
+}
 
 func NewAuthorizationRequestsHandler(usecases AuthorizationRequestsUsecases, requireSignIn gin.HandlerFunc) *AuthorizationRequestsHandler {
 	return handler.NewAuthorizationRequestsHandler(usecases, requireSignIn)

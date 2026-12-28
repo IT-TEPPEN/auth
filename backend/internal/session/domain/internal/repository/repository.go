@@ -68,6 +68,11 @@ type RefreshTokenRepository interface {
 	UpdateByHash(ctx context.Context, token value.RefreshTokenHash, change func(context.Context, *model.RefreshToken) error) error
 	// StopAllOf stops every refresh token of the sign-in.
 	StopAllOf(ctx context.Context, signIn value.SignInID, now time.Time) error
+	// ListUnstopped returns the person's refresh tokens that were not stopped; their sign-in may have
+	// ended since, or the token gone unused too long (RefreshToken.IsUsable).
+	ListUnstopped(ctx context.Context, account value.AccountID) ([]*model.RefreshToken, error)
+	// StopAllForApp stops every refresh token the app has of the person, and returns how many.
+	StopAllForApp(ctx context.Context, client value.ClientID, account value.AccountID, now time.Time) (int64, error)
 	// StopIssuedFor stops the refresh token issued for the request's code.
 	StopIssuedFor(ctx context.Context, request value.AuthorizationRequestID, now time.Time) error
 	// DeleteOfSignInsBefore deletes the refresh tokens, but offline ones, of the sign-ins made before

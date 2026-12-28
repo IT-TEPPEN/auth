@@ -21,7 +21,8 @@ const (
 	// actionReadApp is recorded only when refused.
 	actionReadApp = "apps:read"
 
-	actionGiveConsent = "apps:consent"
+	actionGiveConsent   = "apps:consent"
+	actionRevokeConsent = "apps:revoke_consent"
 
 	actionCreateSSO = "apps:create_sso"
 	actionUpdateSSO = "apps:update_sso"
@@ -168,6 +169,8 @@ func AuditEventOf(event domain.Event) (audit.Event, error) {
 		return appEvent(e.Account, actionGiveConsent, e.App, map[string]any{
 			"scopes": scopeNameStrings(e.Scopes), "added_scopes": scopeNameStrings(e.Added),
 		}), nil
+	case domain.ConsentRevoked:
+		return appEvent(e.Account, actionRevokeConsent, e.App, map[string]any{"scopes": scopeNameStrings(e.Scopes)}), nil
 	case domain.SSOSettingsCreated:
 		return appEvent(e.By, actionCreateSSO, e.App, map[string]any{
 			"client_type":               e.ClientType.String(),

@@ -58,7 +58,9 @@ func (r *PostgresConsentRepository) update(ctx context.Context, id domain.Consen
 			return nil
 		}
 		scopes := scopeStrings(consent.Scopes())
-		if stored {
+		if consent.IsEmpty() {
+			_, err = r.db.Q(ctx).Exec(ctx, `DELETE FROM consents WHERE app_id = $1 AND user_id = $2`, id.App().String(), id.Account().Int64())
+		} else if stored {
 			_, err = r.db.Q(ctx).Exec(ctx, `
 				UPDATE consents SET scopes = $3, offline_access_given_at = $4, updated_at = $5 WHERE app_id = $1 AND user_id = $2`,
 				id.App().String(), id.Account().Int64(), scopes, nullTime(consent.OfflineAccessGivenAt()), consent.UpdatedAt())
@@ -77,6 +79,31 @@ func (r *PostgresConsentRepository) update(ctx context.Context, id domain.Consen
 	})
 }
 
+func (r *PostgresConsentRepository) ListByAccount(ctx context.Context, account domain.AccountID) (_ []*domain.Consent, err error) {
+	defer derrors.Wrap(&err, "client.PostgresConsentRepository.ListByAccount")
+	rows, err := r.db.Q(ctx).Query(ctx, `
+		SELECT app_id, scopes, offline_access_given_at, updated_at FROM consents WHERE user_id = $1 ORDER BY app_id`, account.Int64())
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (*domain.Consent, error) {
+		var (
+			app     string
+			scopes  []string
+			offline *time.Time
+			updated time.Time
+		)
+		if err := row.Scan(&app, &scopes, &offline, &updated); err != nil {
+			return nil, err
+		}
+		id, err := domain.NewConsentID(domain.RestoreAppID(app), account)
+		if err != nil {
+			return nil, err
+		}
+		return restoreConsent(id, scopes, offline, updated), nil
+	})
+}
+
 // find reports whether the consent is stored; one that is not is domain.NoConsent.
 func (r *PostgresConsentRepository) find(ctx context.Context, sql string, id domain.ConsentID) (*domain.Consent, bool, error) {
 	var (
@@ -91,6 +118,10 @@ func (r *PostgresConsentRepository) find(ctx context.Context, sql string, id dom
 	if err != nil {
 		return nil, false, err
 	}
+	return restoreConsent(id, scopes, offline, updated), true, nil
+}
+
+func restoreConsent(id domain.ConsentID, scopes []string, offline *time.Time, updated time.Time) *domain.Consent {
 	s := domain.ConsentSnapshot{ID: id, UpdatedAt: updated}
 	if offline != nil {
 		s.OfflineAccessGivenAt = *offline
@@ -98,7 +129,7 @@ func (r *PostgresConsentRepository) find(ctx context.Context, sql string, id dom
 	for _, name := range scopes {
 		s.Scopes = append(s.Scopes, domain.RestoreScopeName(name))
 	}
-	return domain.RestoreConsent(s), true, nil
+	return domain.RestoreConsent(s)
 }
 
 func scopeStrings(scopes []domain.ScopeName) []string {

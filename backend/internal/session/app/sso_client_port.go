@@ -22,6 +22,7 @@ type SSOClient struct {
 	// Name and Owners (account IDs) are shown on the consent screen (ADR-026 §5).
 	Name         string
 	Owners       []int64
+	Approved     bool // by an administrator (ADR-026 §8)
 	Confidential bool
 	// PKCEOptional: the app may leave PKCE out (ADR-010 §2).
 	PKCEOptional bool

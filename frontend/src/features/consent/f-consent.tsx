@@ -2,23 +2,11 @@ import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { describeApiError } from "@/features/common/api-error";
 import { useAccountLabel } from "@/features/users/account-label";
+import { scopeLabels } from "./scope-labels";
 import { decideAuthorization, resumeAuthorization, useSWRAuthorizationRequest } from "./requests";
 
 const primary = "rounded-md bg-sky-600 px-4 py-2 text-sm font-medium text-white hover:bg-sky-700 disabled:opacity-50";
 const secondary = "rounded-md border border-slate-300 bg-white px-4 py-2 text-sm hover:bg-slate-100 disabled:opacity-50";
-
-// What the app receives with each standard scope (ADR-028) and each scope of the auth app's own API.
-const scopeLabels: Record<string, string> = {
-  openid: "あなたがサインインしたこと（ユーザー ID）",
-  profile: "氏名・社員番号・PHS 番号",
-  email: "メールアドレス",
-  // ADR-027 §6: the app acts with the person's rights while they are away, for up to a year.
-  offline_access: "あなたがいないときも、あなたの権限で動くこと（最長 1 年）",
-  "own-organization:read": "あなたの所属組織と、そのメンバー",
-  "organizations:read": "すべての組織と、そのメンバー",
-  "users:read": "ほかの人も含む、ユーザーの一覧と詳細",
-  "sites:read": "サイトの一覧",
-};
 
 // /oauth2/authorize sends the browser here, with ?authorization_request=, when an app no
 // administrator approved asks for more than the person has allowed it (ADR-026 §5), or an approved

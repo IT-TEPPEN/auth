@@ -261,6 +261,10 @@ func TestAppsRefreshTheTokens(t *testing.T) {
 	if status, _, answer := exchange(t, app, refreshForm(fourth.RefreshToken, public, url.Values{"scope": {"openid offline_access"}}), "", ""); status != http.StatusBadRequest || answer.Error != "invalid_scope" {
 		t.Errorf("wider = %d %+v", status, answer)
 	}
+	// The refused request left the token as it was.
+	if status, _, fourth = exchange(t, app, refreshForm(fourth.RefreshToken, public, url.Values{"scope": {"openid email"}}), "", ""); status != http.StatusOK {
+		t.Errorf("after the refused scope = %d %+v", status, fourth)
+	}
 	if status, _, answer := exchange(t, app, refreshForm(fourth.RefreshToken, confidential, nil), confidential, clientSecret); status != http.StatusBadRequest || answer.Error != "invalid_grant" {
 		t.Errorf("another app's token = %d %+v", status, answer)
 	}
@@ -295,7 +299,7 @@ func TestAppsRefreshTheTokens(t *testing.T) {
 	if err := pool.QueryRow(ctx, `
 		SELECT count(*) FILTER (WHERE result = 'failure' AND reason = 'refresh_token_reused' AND target_id = $1 AND details->>'issued_to' = $2),
 		       count(*) FILTER (WHERE result = 'success' AND details->>'grant_type' = 'refresh_token')
-		FROM audit_events WHERE action = 'user_tokens:issue'`, ownerID, public).Scan(&reused, &refreshed); err != nil || reused != 1 || refreshed != 4 {
+		FROM audit_events WHERE action = 'user_tokens:issue'`, ownerID, public).Scan(&reused, &refreshed); err != nil || reused != 1 || refreshed != 5 {
 		t.Errorf("audit: reused %d, refreshed %d, %v", reused, refreshed, err)
 	}
 
@@ -309,15 +313,29 @@ func TestAppsRefreshTheTokens(t *testing.T) {
 		t.Errorf("after the code was reused = %d %+v", status, answer)
 	}
 
-	// An app whose approval is withdrawn stops at its next refresh.
+	// An app whose approval is withdrawn stops at its next refresh, and gets nothing for a code it holds.
 	_, approved := traded(public, nil)
+	_, last := traded(confidential, url.Values{"client_secret": {clientSecret}})
+	_, held := browse(t, user, authorizePath(public, url.Values{"scope": {"openid"}}))
 	signedInAdmin(newClient).ok("DELETE", "/api/v3/apps/"+public+"/approval", nil, nil)
-	if status, _, answer := exchange(t, app, refreshForm(approved.RefreshToken, public, nil), "", ""); status != http.StatusBadRequest || answer.Error != "invalid_grant" {
-		t.Errorf("approval withdrawn = %d %+v", status, answer)
+	if status, _, answer := exchange(t, app, codeForm(held.Query().Get("code"), url.Values{"client_id": {public}}), "", ""); status != http.StatusBadRequest || answer.Error != "invalid_grant" {
+		t.Errorf("code after the approval was withdrawn = %d %+v", status, answer)
+	}
+	// Trying again long after is no reuse of an old token: the other app's token still works.
+	for range 2 {
+		if status, _, answer := exchange(t, app, refreshForm(approved.RefreshToken, public, nil), "", ""); status != http.StatusBadRequest || answer.Error != "invalid_grant" {
+			t.Errorf("approval withdrawn = %d %+v", status, answer)
+		}
+		if _, err := pool.Exec(ctx, `UPDATE refresh_tokens SET rotated_at = rotated_at - interval '1 minute'`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	status, _, last = exchange(t, app, refreshForm(last.RefreshToken, confidential, nil), confidential, clientSecret)
+	if status != http.StatusOK {
+		t.Errorf("the other app = %d %+v", status, last)
 	}
 
 	// Signing out stops them too.
-	_, last := traded(confidential, url.Values{"client_secret": {clientSecret}})
 	user.ok("DELETE", "/api/auth/sign-in", nil, nil)
 	if status, _, answer := exchange(t, app, refreshForm(last.RefreshToken, confidential, nil), confidential, clientSecret); status != http.StatusBadRequest || answer.Error != "invalid_grant" {
 		t.Errorf("after signing out = %d %+v", status, answer)
