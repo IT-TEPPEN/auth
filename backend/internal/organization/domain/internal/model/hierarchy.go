@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/IT-TEPPEN/auth/internal/organization/domain/internal/value"
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 )
 
 // Hierarchy is the aggregate root: every organization that is not deleted, as one tree
@@ -63,7 +64,7 @@ func (h *Hierarchy) Add(id value.ID, name value.Name, parent *value.ID, by value
 		return nil, value.ErrInvalidID
 	}
 	if name.IsZero() {
-		return nil, &value.ValidationError{Field: "name", Kind: value.KindTooShort, Limit: value.NameMinLength}
+		return nil, validation.NewError("name", validation.Violation{Kind: validation.KindTooShort, Min: value.NameMinLength})
 	}
 	siblings := h.topLevel
 	var p *Organization

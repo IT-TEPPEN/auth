@@ -6,6 +6,8 @@ import (
 	"errors"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 )
 
 var (
@@ -88,9 +90,9 @@ type ItemName struct{ value string }
 func NewItemName(s string) (ItemName, error) {
 	switch n := utf8.RuneCountInString(s); {
 	case n == 0:
-		return ItemName{}, &Violation{Kind: KindTooShort, Min: 1}
+		return ItemName{}, &validation.Violation{Kind: validation.KindTooShort, Min: 1}
 	case n > ItemNameMaxLength:
-		return ItemName{}, &Violation{Kind: KindTooLong, Max: ItemNameMaxLength}
+		return ItemName{}, &validation.Violation{Kind: validation.KindTooLong, Max: ItemNameMaxLength}
 	}
 	return ItemName{value: s}, nil
 }
@@ -111,9 +113,9 @@ type Tag struct{ value string }
 func NewTag(s string) (Tag, error) {
 	switch n := utf8.RuneCountInString(s); {
 	case n == 0:
-		return Tag{}, &Violation{Kind: KindTooShort, Min: 1}
+		return Tag{}, &validation.Violation{Kind: validation.KindTooShort, Min: 1}
 	case n > TagMaxLength:
-		return Tag{}, &Violation{Kind: KindTooLong, Max: TagMaxLength}
+		return Tag{}, &validation.Violation{Kind: validation.KindTooLong, Max: TagMaxLength}
 	}
 	return Tag{value: s}, nil
 }

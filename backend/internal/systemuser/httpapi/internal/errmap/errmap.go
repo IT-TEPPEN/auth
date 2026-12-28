@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/IT-TEPPEN/auth/internal/platform/httpx"
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 	"github.com/IT-TEPPEN/auth/internal/systemuser/app"
 	"github.com/IT-TEPPEN/auth/internal/systemuser/domain"
 )
@@ -33,23 +34,27 @@ var errorCodes = []httpx.ErrorCode{
 
 // Write responds 400 for input errors and 500 for unmapped errors.
 func Write(c *gin.Context, err error) {
-	var invalid *domain.ValidationError
+	var invalid *validation.Error
 	if errors.As(err, &invalid) {
-		httpx.WriteInputErrors(c, []httpx.InputError{inputError(invalid)})
+		httpx.WriteInputErrors(c, inputErrors(invalid))
 		return
 	}
 	httpx.WriteError(c, err, errorCodes)
 }
 
-func inputError(invalid *domain.ValidationError) httpx.InputError {
-	e := httpx.InputError{In: "body", Field: invalid.Field}
-	switch invalid.Kind {
-	case domain.KindRequired:
-		e.Code, e.Message = httpx.InputMissing, "入力してください。"
-	case domain.KindTooShort:
-		e.Code, e.Message = httpx.InputTooShort, "入力してください。"
-	default: // KindTooLong
-		e.Code, e.Message = httpx.InputTooLong, strconv.Itoa(invalid.Limit)+" 文字までにしてください。"
+func inputErrors(invalid *validation.Error) []httpx.InputError {
+	errs := make([]httpx.InputError, 0, len(invalid.Fields))
+	for _, field := range invalid.Fields {
+		e := httpx.InputError{In: "body", Field: field.Field}
+		switch field.Kind {
+		case validation.KindMissing:
+			e.Code, e.Message = httpx.InputMissing, "入力してください。"
+		case validation.KindTooShort:
+			e.Code, e.Message = httpx.InputTooShort, "入力してください。"
+		default: // KindTooLong
+			e.Code, e.Message = httpx.InputTooLong, strconv.Itoa(field.Max)+" 文字までにしてください。"
+		}
+		errs = append(errs, e)
 	}
-	return e
+	return errs
 }

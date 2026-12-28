@@ -1,19 +1,22 @@
 package usecase
 
-import "github.com/IT-TEPPEN/auth/internal/vault/domain"
+import (
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
+	"github.com/IT-TEPPEN/auth/internal/vault/domain"
+)
 
 // validateItem checks every field and returns all violations at once, named after the request's
 // fields. The fields must be those of the kind. The values of the secrets never appear in a violation.
 func validateItem(in RegisterItemInput) (domain.ItemValues, error) {
-	var v domain.Violations
+	var v validation.Violations
 	var out domain.ItemValues
 	var err, kindErr error
 	if out.GroupID, err = domain.NewGroupID(in.GroupID); err != nil {
-		v.Add("group_id", &domain.Violation{Kind: domain.KindInvalidFormat})
+		v.Add("group_id", &validation.Violation{Kind: validation.KindInvalidFormat})
 	}
 	out.Kind, kindErr = domain.ParseItemKind(in.Kind)
 	if kindErr != nil {
-		v.Add("kind", &domain.Violation{Kind: domain.KindNotOneOf})
+		v.Add("kind", &validation.Violation{Kind: validation.KindNotOneOf})
 	}
 	out.Name, err = domain.NewItemName(in.Name)
 	v.Add("name", err)

@@ -7,7 +7,7 @@ import (
 )
 
 // Use case errors. httpapi maps them to HTTP responses.
-// Domain errors (*domain.ValidationError, domain.ErrDuplicateEmail, domain.ErrDuplicateEmployeeNum) are returned as is.
+// Domain errors (*validation.Error, domain.ErrDuplicateEmail, domain.ErrDuplicateEmployeeNum) are returned as is.
 var (
 	// ErrSignInFailed does not tell a wrong email, a wrong password and a locked account apart.
 	ErrSignInFailed       = errors.New("メールアドレスもしくはパスワードが間違っています")

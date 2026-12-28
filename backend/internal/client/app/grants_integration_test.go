@@ -17,6 +17,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal/principaltest"
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 )
 
 var (
@@ -236,7 +237,7 @@ func TestOnlyAdministratorsDecideOnTheAuthAppsOwnAPI(t *testing.T) {
 
 func TestGrantRefusals(t *testing.T) {
 	f := newGrants(t)
-	var invalid *domain.ValidationError
+	var invalid *validation.Error
 	if _, err := f.request(bystander, "app-unknown1", "orders", "Orders", "both"); !errors.As(err, &invalid) || len(invalid.Fields) != 3 {
 		t.Errorf("an input error comes before the rest: %v", err)
 	}

@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 )
 
 var ErrInvalidAPIID = errors.New("API の ID が正しくありません")
@@ -74,7 +76,7 @@ const IdentifierMaxLength = 200
 // without user info, query, fragment or a trailing slash.
 func NewIdentifier(s string, schemes Schemes) (Identifier, error) {
 	if utf8.RuneCountInString(s) > IdentifierMaxLength {
-		return Identifier{}, &Violation{Kind: KindTooLong, Max: IdentifierMaxLength}
+		return Identifier{}, &validation.Violation{Kind: validation.KindTooLong, Max: IdentifierMaxLength}
 	}
 	u, err := url.Parse(s)
 	if err != nil ||
@@ -82,7 +84,7 @@ func NewIdentifier(s string, schemes Schemes) (Identifier, error) {
 		u.Host == "" || u.User != nil ||
 		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.Contains(s, "#") ||
 		strings.HasSuffix(s, "/") {
-		return Identifier{}, &Violation{Kind: KindInvalidFormat}
+		return Identifier{}, &validation.Violation{Kind: validation.KindInvalidFormat}
 	}
 	return Identifier{value: s}, nil
 }
@@ -139,9 +141,9 @@ type APIName struct{ value string }
 func NewAPIName(s string) (APIName, error) {
 	switch n := utf8.RuneCountInString(s); {
 	case n == 0:
-		return APIName{}, &Violation{Kind: KindTooShort, Min: 1}
+		return APIName{}, &validation.Violation{Kind: validation.KindTooShort, Min: 1}
 	case n > APINameMaxLength:
-		return APIName{}, &Violation{Kind: KindTooLong, Max: APINameMaxLength}
+		return APIName{}, &validation.Violation{Kind: validation.KindTooLong, Max: APINameMaxLength}
 	}
 	return APIName{value: s}, nil
 }
@@ -158,7 +160,7 @@ type Description struct{ value string }
 
 func NewDescription(s string) (Description, error) {
 	if utf8.RuneCountInString(s) > DescriptionMaxLength {
-		return Description{}, &Violation{Kind: KindTooLong, Max: DescriptionMaxLength}
+		return Description{}, &validation.Violation{Kind: validation.KindTooLong, Max: DescriptionMaxLength}
 	}
 	return Description{value: s}, nil
 }
@@ -178,9 +180,9 @@ type ScopeName struct{ value string }
 func NewScopeName(s string) (ScopeName, error) {
 	switch {
 	case len(s) > ScopeNameMaxLength:
-		return ScopeName{}, &Violation{Kind: KindTooLong, Max: ScopeNameMaxLength}
+		return ScopeName{}, &validation.Violation{Kind: validation.KindTooLong, Max: ScopeNameMaxLength}
 	case !scopeName.MatchString(s):
-		return ScopeName{}, &Violation{Kind: KindInvalidFormat}
+		return ScopeName{}, &validation.Violation{Kind: validation.KindInvalidFormat}
 	}
 	return ScopeName{value: s}, nil
 }

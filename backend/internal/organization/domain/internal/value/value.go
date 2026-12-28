@@ -5,6 +5,8 @@ package value
 import (
 	"errors"
 	"unicode/utf8"
+
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 )
 
 var ErrInvalidID = errors.New("組織の ID が正しくありません")
@@ -37,9 +39,9 @@ type Name struct{ value string }
 func NewName(s string) (Name, error) {
 	switch n := utf8.RuneCountInString(s); {
 	case n < NameMinLength:
-		return Name{}, &ValidationError{Field: "name", Kind: KindTooShort, Limit: NameMinLength}
+		return Name{}, validation.NewError("name", validation.Violation{Kind: validation.KindTooShort, Min: NameMinLength})
 	case n > NameMaxLength:
-		return Name{}, &ValidationError{Field: "name", Kind: KindTooLong, Limit: NameMaxLength}
+		return Name{}, validation.NewError("name", validation.Violation{Kind: validation.KindTooLong, Max: NameMaxLength})
 	}
 	return Name{value: s}, nil
 }
@@ -50,22 +52,6 @@ func RestoreName(s string) Name { return Name{value: s} }
 func (n Name) String() string { return n.value }
 
 func (n Name) IsZero() bool { return n.value == "" }
-
-type Kind string
-
-const (
-	KindTooShort Kind = "too_short"
-	KindTooLong  Kind = "too_long"
-)
-
-// ValidationError is an invalid input value. Limit is the minimum or maximum length.
-type ValidationError struct {
-	Field string
-	Kind  Kind
-	Limit int
-}
-
-func (e *ValidationError) Error() string { return e.Field + ": " + string(e.Kind) }
 
 var ErrInvalidAccountID = errors.New("アカウントの ID が正しくありません")
 

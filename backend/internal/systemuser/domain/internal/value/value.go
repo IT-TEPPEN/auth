@@ -6,6 +6,8 @@ import (
 	"errors"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 )
 
 var ErrInvalidID = errors.New("システムユーザーの ID が正しくありません")
@@ -66,9 +68,9 @@ type Name struct{ value string }
 func NewName(s string) (Name, error) {
 	switch n := utf8.RuneCountInString(s); {
 	case n < NameMinLength:
-		return Name{}, &ValidationError{Field: "name", Kind: KindTooShort, Limit: NameMinLength}
+		return Name{}, validation.NewError("name", validation.Violation{Kind: validation.KindTooShort, Min: NameMinLength})
 	case n > NameMaxLength:
-		return Name{}, &ValidationError{Field: "name", Kind: KindTooLong, Limit: NameMaxLength}
+		return Name{}, validation.NewError("name", validation.Violation{Kind: validation.KindTooLong, Max: NameMaxLength})
 	}
 	return Name{value: s}, nil
 }

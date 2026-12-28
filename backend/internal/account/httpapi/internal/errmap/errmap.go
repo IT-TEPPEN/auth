@@ -12,6 +12,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/account/app"
 	"github.com/IT-TEPPEN/auth/internal/account/domain"
 	"github.com/IT-TEPPEN/auth/internal/platform/httpx"
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 )
 
 var errorCodes = []httpx.ErrorCode{
@@ -56,7 +57,7 @@ type fieldError struct {
 
 // Write formats validation errors like pydantic and fastddd.
 func Write(c *gin.Context, err error) {
-	var ve *domain.ValidationError
+	var ve *validation.Error
 	if errors.As(err, &ve) {
 		c.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"detail": validationDetail(ve)})
 		return
@@ -81,16 +82,16 @@ func invalidMessage(field string) string {
 	return "正しい形式で入力してください。"
 }
 
-func validationDetail(ve *domain.ValidationError) []fieldError {
+func validationDetail(ve *validation.Error) []fieldError {
 	out := make([]fieldError, 0, len(ve.Fields))
 	for _, f := range ve.Fields {
 		var typ, msg string
 		switch f.Kind {
-		case domain.KindTooShort:
+		case validation.KindTooShort:
 			typ, msg = "string_too_short", fmt.Sprintf("%d文字以上で入力してください。", f.Min)
-		case domain.KindTooLong:
+		case validation.KindTooLong:
 			typ, msg = "string_too_long", fmt.Sprintf("%d文字以内で入力してください。", f.Max)
-		case domain.KindMissing:
+		case validation.KindMissing:
 			typ, msg = "string_type", "文字列で入力してください。入力タイプ(<class 'NoneType'>)"
 		default:
 			typ, msg = "value_error", invalidMessage(f.Field)

@@ -12,6 +12,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/group/app"
 	"github.com/IT-TEPPEN/auth/internal/group/domain"
 	"github.com/IT-TEPPEN/auth/internal/platform/httpx"
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 )
 
 var errorCodes = []httpx.ErrorCode{
@@ -34,7 +35,7 @@ var errorCodes = []httpx.ErrorCode{
 
 // Write responds 400 for input errors and 500 for unmapped errors.
 func Write(c *gin.Context, err error) {
-	var invalid *domain.ValidationError
+	var invalid *validation.Error
 	if errors.As(err, &invalid) {
 		httpx.WriteInputErrors(c, inputErrors(invalid))
 		return
@@ -42,12 +43,12 @@ func Write(c *gin.Context, err error) {
 	httpx.WriteError(c, err, errorCodes)
 }
 
-func inputErrors(invalid *domain.ValidationError) []httpx.InputError {
+func inputErrors(invalid *validation.Error) []httpx.InputError {
 	errs := make([]httpx.InputError, 0, len(invalid.Fields))
 	for _, field := range invalid.Fields {
 		e := httpx.InputError{In: "body", Field: field.Field}
 		switch field.Kind {
-		case domain.KindTooShort:
+		case validation.KindTooShort:
 			e.Code, e.Message = httpx.InputTooShort, "入力してください。"
 		default: // KindTooLong
 			e.Code, e.Message = httpx.InputTooLong, strconv.Itoa(field.Max)+" 文字までにしてください。"

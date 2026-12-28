@@ -16,11 +16,7 @@ import (
 
 type PostgresRefreshSessionRepository struct {
 	db       *database.DB
-	auditLog AuditLogWriter
-}
-
-type AuditLogWriter interface {
-	Record(ctx context.Context, event audit.Event) error
+	recorder audit.Recorder[domain.Event]
 }
 
 var (
@@ -28,8 +24,8 @@ var (
 	_ app.SessionListingPort          = (*PostgresRefreshSessionRepository)(nil)
 )
 
-func NewPostgresRefreshSessionRepository(db *database.DB, auditLog AuditLogWriter) *PostgresRefreshSessionRepository {
-	return &PostgresRefreshSessionRepository{db: db, auditLog: auditLog}
+func NewPostgresRefreshSessionRepository(db *database.DB, auditLog audit.Log) *PostgresRefreshSessionRepository {
+	return &PostgresRefreshSessionRepository{db: db, recorder: audit.NewRecorder(auditLog, app.AuditEventOf)}
 }
 
 func (r *PostgresRefreshSessionRepository) Save(ctx context.Context, s domain.RefreshSession) (err error) {
@@ -111,14 +107,8 @@ func (r *PostgresRefreshSessionRepository) delete(ctx context.Context, account d
 			if err := change(ctx, &session); err != nil {
 				return err
 			}
-			for _, event := range session.Events() {
-				auditEvent, err := app.AuditEventOf(event)
-				if err != nil {
-					return err
-				}
-				if err := r.auditLog.Record(ctx, auditEvent); err != nil {
-					return err
-				}
+			if err := r.recorder.Record(ctx, session.Events()...); err != nil {
+				return err
 			}
 		}
 		return nil

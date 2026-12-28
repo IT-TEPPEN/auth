@@ -5,6 +5,8 @@ import (
 	"net/url"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 )
 
 var ErrInvalidAppID = errors.New("アプリの ID が正しくありません")
@@ -42,9 +44,9 @@ type AppName struct{ value string }
 func NewAppName(s string) (AppName, error) {
 	switch n := utf8.RuneCountInString(s); {
 	case n == 0:
-		return AppName{}, &Violation{Kind: KindTooShort, Min: 1}
+		return AppName{}, &validation.Violation{Kind: validation.KindTooShort, Min: 1}
 	case n > AppNameMaxLength:
-		return AppName{}, &Violation{Kind: KindTooLong, Max: AppNameMaxLength}
+		return AppName{}, &validation.Violation{Kind: validation.KindTooLong, Max: AppNameMaxLength}
 	}
 	return AppName{value: s}, nil
 }
@@ -66,13 +68,13 @@ func NewAppURL(s string, schemes Schemes) (AppURL, error) {
 		return AppURL{}, nil
 	}
 	if utf8.RuneCountInString(s) > AppURLMaxLength {
-		return AppURL{}, &Violation{Kind: KindTooLong, Max: AppURLMaxLength}
+		return AppURL{}, &validation.Violation{Kind: validation.KindTooLong, Max: AppURLMaxLength}
 	}
 	u, err := url.Parse(s)
 	if err != nil ||
 		u.Scheme != "https" && !(schemes.http && u.Scheme == "http") ||
 		u.Hostname() == "" || u.User != nil || strings.ContainsAny(s, "?#") {
-		return AppURL{}, &Violation{Kind: KindInvalidFormat}
+		return AppURL{}, &validation.Violation{Kind: validation.KindInvalidFormat}
 	}
 	return AppURL{value: strings.TrimRight(u.String(), "/")}, nil
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal"
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 	"github.com/IT-TEPPEN/auth/internal/systemuser/app/internal/port"
 	"github.com/IT-TEPPEN/auth/internal/systemuser/domain"
 )
@@ -44,7 +45,7 @@ func (u *CreateSystemUserUsecase) Run(ctx context.Context, input CreateSystemUse
 	defer derrors.Wrap(&err, "systemuser.CreateSystemUserUsecase.Run")
 	appID, err := domain.NewAppID(input.AppID)
 	if err != nil {
-		return CreateSystemUserOutput{}, &domain.ValidationError{Field: "app_id", Kind: domain.KindRequired}
+		return CreateSystemUserOutput{}, validation.NewError("app_id", validation.Violation{Kind: validation.KindMissing})
 	}
 	name, err := domain.NewName(input.Name)
 	if err != nil {

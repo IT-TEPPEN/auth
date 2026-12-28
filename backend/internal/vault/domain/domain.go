@@ -29,12 +29,6 @@ type (
 	SecretFields = value.SecretFields
 	ItemValues   = value.ItemValues
 	Share        = value.Share
-
-	Kind            = value.Kind
-	Violation       = value.Violation
-	FieldViolation  = value.FieldViolation
-	ValidationError = value.ValidationError
-	Violations      = value.Violations
 )
 
 const (
@@ -45,12 +39,6 @@ const (
 	MaxSecretFields         = value.MaxSecretFields
 	SecretsMaxBytes         = value.SecretsMaxBytes
 	AttributeValueMaxLength = value.AttributeValueMaxLength
-
-	KindTooShort      = value.KindTooShort
-	KindTooLong       = value.KindTooLong
-	KindInvalidFormat = value.KindInvalidFormat
-	KindNotOneOf      = value.KindNotOneOf
-	KindDuplicate     = value.KindDuplicate
 )
 
 var (
@@ -109,10 +97,10 @@ func NewSecretFields(fields map[string]string) (SecretFields, error) {
 
 func NewItemName(s string) (ItemName, error) { return value.NewItemName(s) }
 
-// NewTags returns a *ValidationError that names the tags field.
+// NewTags returns a *validation.Error that names the tags field.
 func NewTags(tags []string) ([]Tag, error) { return value.NewTags(tags) }
 
-// NewAttributes returns a *ValidationError that names the attributes field.
+// NewAttributes returns a *validation.Error that names the attributes field.
 func NewAttributes(fields map[string]string) (Attributes, error) { return value.NewAttributes(fields) }
 
 func Tags(tags []Tag) []string { return value.Tags(tags) }

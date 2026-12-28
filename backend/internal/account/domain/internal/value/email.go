@@ -4,6 +4,8 @@ import (
 	"net/mail"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 )
 
 // Email is trimmed and has a lower-cased domain part.
@@ -14,7 +16,7 @@ var specialUseDomains = []string{"arpa", "invalid", "local", "localhost", "onion
 
 // NewEmail accepts the same addresses as pydantic's EmailStr, as the API always has.
 func NewEmail(s string) (Email, error) {
-	invalid := &Violation{Kind: KindInvalid}
+	invalid := &validation.Violation{Kind: validation.KindInvalidFormat}
 	s = strings.TrimSpace(s)
 	at := strings.LastIndex(s, "@")
 	if at <= 0 || at == len(s)-1 || len(s) > 254 {

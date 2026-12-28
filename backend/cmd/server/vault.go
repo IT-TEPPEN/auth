@@ -5,6 +5,7 @@ import (
 
 	groupapp "github.com/IT-TEPPEN/auth/internal/group/app"
 	groupdomain "github.com/IT-TEPPEN/auth/internal/group/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/kms"
 	vaultapp "github.com/IT-TEPPEN/auth/internal/vault/app"
@@ -23,7 +24,7 @@ type vaultUsecases struct {
 
 // newVaultUsecases: envelope is nil while SECRETS_ENABLED is off; the HTTP use cases, which seal and
 // open, are then not served.
-func newVaultUsecases(db *database.DB, envelope *kms.Envelope, auditLog vaultinfra.AuditLogWriter, groups vaultapp.GroupPort) vaultUsecases {
+func newVaultUsecases(db *database.DB, envelope *kms.Envelope, auditLog audit.Log, groups vaultapp.GroupPort) vaultUsecases {
 	items := vaultinfra.NewPostgresItemRepository(db, envelope, auditLog)
 	return vaultUsecases{
 		hasGroupItemsInternalUsecase:     vaultapp.NewHasGroupItemsInternalUsecase(vaultapp.HasGroupItemsInternalDeps{ItemRepository: items}),

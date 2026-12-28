@@ -26,17 +26,13 @@ type PostgresSigningKeyRepository struct {
 	db *database.DB
 	// envelope seals and opens the private halves; nil where no key is made or signs.
 	envelope *kms.Envelope
-	auditLog AuditLogWriter
-}
-
-type AuditLogWriter interface {
-	Record(ctx context.Context, event audit.Event) error
+	recorder audit.Recorder[domain.Event]
 }
 
 var _ domain.SigningKeyRepository = (*PostgresSigningKeyRepository)(nil)
 
-func NewPostgresSigningKeyRepository(db *database.DB, envelope *kms.Envelope, auditLog AuditLogWriter) *PostgresSigningKeyRepository {
-	return &PostgresSigningKeyRepository{db: db, envelope: envelope, auditLog: auditLog}
+func NewPostgresSigningKeyRepository(db *database.DB, envelope *kms.Envelope, auditLog audit.Log) *PostgresSigningKeyRepository {
+	return &PostgresSigningKeyRepository{db: db, envelope: envelope, recorder: audit.NewRecorder(auditLog, app.AuditEventOf)}
 }
 
 var errNoEnvelope = errors.New("署名の鍵を作る設定（KMS）がありません")
@@ -97,14 +93,8 @@ func (r *PostgresSigningKeyRepository) Update(ctx context.Context, purpose domai
 		if err := r.save(ctx, ring); err != nil {
 			return err
 		}
-		for _, event := range ring.Events() {
-			auditEvent, err := app.AuditEventOf(event)
-			if err != nil {
-				return err
-			}
-			if err := r.auditLog.Record(ctx, auditEvent); err != nil {
-				return err
-			}
+		if err := r.recorder.Record(ctx, ring.Events()...); err != nil {
+			return err
 		}
 		var unneeded []string
 		for _, k := range ring.Keys() {

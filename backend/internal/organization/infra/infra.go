@@ -3,16 +3,16 @@ package infra
 
 import (
 	"github.com/IT-TEPPEN/auth/internal/organization/infra/internal/postgres"
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 )
 
 type (
 	PostgresOrganizationRepository = postgres.PostgresOrganizationRepository
 	PostgresNameHistory            = postgres.PostgresNameHistory
-	AuditLogWriter                 = postgres.AuditLogWriter
 )
 
-func NewPostgresOrganizationRepository(db *database.DB, auditLog AuditLogWriter) *PostgresOrganizationRepository {
+func NewPostgresOrganizationRepository(db *database.DB, auditLog audit.Log) *PostgresOrganizationRepository {
 	return postgres.NewPostgresOrganizationRepository(db, auditLog)
 }
 

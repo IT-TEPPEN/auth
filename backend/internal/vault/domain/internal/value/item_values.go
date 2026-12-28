@@ -3,6 +3,8 @@ package value
 import (
 	"strconv"
 	"time"
+
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 )
 
 // ItemValues are the checked values of an item as it is registered.
@@ -19,9 +21,9 @@ type ItemValues struct {
 
 // NewTags reads the tags field: at most MaxTags, none repeated.
 func NewTags(in []string) ([]Tag, error) {
-	var v Violations
+	var v validation.Violations
 	if len(in) > MaxTags {
-		v.Add("tags", &Violation{Kind: KindTooLong, Max: MaxTags})
+		v.Add("tags", &validation.Violation{Kind: validation.KindTooLong, Max: MaxTags})
 	}
 	var tags []Tag
 	seen := map[string]bool{}
@@ -30,7 +32,7 @@ func NewTags(in []string) ([]Tag, error) {
 		tag, err := NewTag(s)
 		v.Add(field, err)
 		if err == nil && seen[s] {
-			v.Add(field, &Violation{Kind: KindDuplicate})
+			v.Add(field, &validation.Violation{Kind: validation.KindDuplicate})
 		}
 		seen[s] = true
 		tags = append(tags, tag)
@@ -45,7 +47,7 @@ func NewTags(in []string) ([]Tag, error) {
 func ValidateUsage(s string) (Usage, error) {
 	usage, err := ParseUsage(s)
 	if err != nil {
-		return Usage{}, &ValidationError{Fields: []FieldViolation{{Field: "usage", Violation: Violation{Kind: KindNotOneOf}}}}
+		return Usage{}, validation.NewError("usage", validation.Violation{Kind: validation.KindNotOneOf})
 	}
 	return usage, nil
 }

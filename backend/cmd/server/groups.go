@@ -7,6 +7,7 @@ import (
 	groupapp "github.com/IT-TEPPEN/auth/internal/group/app"
 	grouphttp "github.com/IT-TEPPEN/auth/internal/group/httpapi"
 	groupinfra "github.com/IT-TEPPEN/auth/internal/group/infra"
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	vaultapp "github.com/IT-TEPPEN/auth/internal/vault/app"
 )
@@ -21,7 +22,7 @@ type groupsUsecases struct {
 	listGroupsOfMemberInternalUsecase *groupapp.ListGroupsOfMemberInternalUsecase
 }
 
-func newGroupsUsecases(db *database.DB, auditLog groupinfra.AuditLogWriter, accounts groupapp.AccountStatusPort,
+func newGroupsUsecases(db *database.DB, auditLog audit.Log, accounts groupapp.AccountStatusPort,
 	systemUsers groupapp.SystemUserPort, items groupapp.SecretItemsPort) groupsUsecases {
 	groups := groupinfra.NewPostgresGroupRepository(db, auditLog)
 	return groupsUsecases{

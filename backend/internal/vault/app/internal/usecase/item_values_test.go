@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 	"github.com/IT-TEPPEN/auth/internal/vault/domain"
 )
 
@@ -17,9 +18,9 @@ func validInput() RegisterItemInput {
 	}
 }
 
-func fields(err error) map[string]domain.Kind {
-	out := map[string]domain.Kind{}
-	if v, ok := err.(*domain.ValidationError); ok {
+func fields(err error) map[string]validation.Kind {
+	out := map[string]validation.Kind{}
+	if v, ok := err.(*validation.Error); ok {
 		for _, f := range v.Fields {
 			out[f.Field] = f.Kind
 		}
@@ -45,11 +46,11 @@ func TestValidateItemReportsEveryViolation(t *testing.T) {
 		Secrets:    map[string]string{"password": "", "key": "\xff"},
 	}
 	_, err := validateItem(in)
-	want := map[string]domain.Kind{
-		"group_id": domain.KindInvalidFormat, "kind": domain.KindNotOneOf, "name": domain.KindTooShort,
-		"tags.1": domain.KindDuplicate, "tags.2": domain.KindTooShort, "usage": domain.KindNotOneOf,
-		"attributes.Host": domain.KindInvalidFormat, "attributes.ok": domain.KindTooLong,
-		"secrets.password": domain.KindTooShort, "secrets.key": domain.KindInvalidFormat,
+	want := map[string]validation.Kind{
+		"group_id": validation.KindInvalidFormat, "kind": validation.KindNotOneOf, "name": validation.KindTooShort,
+		"tags.1": validation.KindDuplicate, "tags.2": validation.KindTooShort, "usage": validation.KindNotOneOf,
+		"attributes.Host": validation.KindInvalidFormat, "attributes.ok": validation.KindTooLong,
+		"secrets.password": validation.KindTooShort, "secrets.key": validation.KindInvalidFormat,
 	}
 	if got := fields(err); fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("violations = %v\nwant %v", got, want)
@@ -60,10 +61,10 @@ func TestSecretsNeedAFieldAndAreBounded(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		secrets map[string]string
-		want    domain.Kind
+		want    validation.Kind
 	}{
-		{"none", map[string]string{}, domain.KindTooShort},
-		{"too big", map[string]string{"a": strings.Repeat("x", domain.SecretsMaxBytes), "b": "x"}, domain.KindTooLong},
+		{"none", map[string]string{}, validation.KindTooShort},
+		{"too big", map[string]string{"a": strings.Repeat("x", domain.SecretsMaxBytes), "b": "x"}, validation.KindTooLong},
 	} {
 		in := validInput()
 		in.Secrets = tc.secrets
@@ -116,10 +117,10 @@ func TestPostgresItemsRefuseOtherFields(t *testing.T) {
 	in.Attributes["schema"] = "public"
 	in.Secrets = map[string]string{"token": "s3cret"}
 	_, err := validateItem(in)
-	want := map[string]domain.Kind{
-		"attributes.host": domain.KindTooShort, "attributes.database": domain.KindTooShort, "attributes.port": domain.KindInvalidFormat,
-		"attributes.sslmode": domain.KindNotOneOf, "attributes.schema": domain.KindNotOneOf,
-		"secrets.password": domain.KindTooShort, "secrets.token": domain.KindNotOneOf,
+	want := map[string]validation.Kind{
+		"attributes.host": validation.KindTooShort, "attributes.database": validation.KindTooShort, "attributes.port": validation.KindInvalidFormat,
+		"attributes.sslmode": validation.KindNotOneOf, "attributes.schema": validation.KindNotOneOf,
+		"secrets.password": validation.KindTooShort, "secrets.token": validation.KindNotOneOf,
 	}
 	if got := fields(err); fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("violations = %v, want %v", got, want)
@@ -127,7 +128,7 @@ func TestPostgresItemsRefuseOtherFields(t *testing.T) {
 	for _, port := range []string{"0", "05432", "+5432", "54a", "65536"} {
 		in := postgresInput()
 		in.Attributes["port"] = port
-		if got := fields(mustFail(t, in)); got["attributes.port"] != domain.KindInvalidFormat {
+		if got := fields(mustFail(t, in)); got["attributes.port"] != validation.KindInvalidFormat {
 			t.Errorf("port %q: %v", port, got)
 		}
 	}
@@ -176,9 +177,9 @@ func TestGitLabTokensRefuseOtherValues(t *testing.T) {
 	in.Attributes["scopes"] = "api,sudo"
 	in.Attributes["role"] = "developer"
 	_, err := validateItem(in)
-	want := map[string]domain.Kind{
-		"attributes.url": domain.KindInvalidFormat, "attributes.project_id": domain.KindInvalidFormat,
-		"attributes.scopes": domain.KindNotOneOf, "attributes.role": domain.KindNotOneOf,
+	want := map[string]validation.Kind{
+		"attributes.url": validation.KindInvalidFormat, "attributes.project_id": validation.KindInvalidFormat,
+		"attributes.scopes": validation.KindNotOneOf, "attributes.role": validation.KindNotOneOf,
 	}
 	if got := fields(err); fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("violations = %v, want %v", got, want)
@@ -186,11 +187,11 @@ func TestGitLabTokensRefuseOtherValues(t *testing.T) {
 	for _, url := range []string{"https://", "https://user@gitlab.example.com", "https://gitlab.example.com/?a=b", "https://gitlab.example.com/#a", "gitlab.example.com"} {
 		in := gitlabInput()
 		in.Attributes["url"] = url
-		if got := fields(mustFail(t, in)); got["attributes.url"] != domain.KindInvalidFormat {
+		if got := fields(mustFail(t, in)); got["attributes.url"] != validation.KindInvalidFormat {
 			t.Errorf("url %q: %v", url, got)
 		}
 	}
-	for scopes, kind := range map[string]domain.Kind{"api,api": domain.KindDuplicate, "api,": domain.KindNotOneOf} {
+	for scopes, kind := range map[string]validation.Kind{"api,api": validation.KindDuplicate, "api,": validation.KindNotOneOf} {
 		in := gitlabInput()
 		in.Attributes["scopes"] = scopes
 		if got := fields(mustFail(t, in)); got["attributes.scopes"] != kind {
@@ -204,7 +205,7 @@ func TestAKindChecksOnlyFields(t *testing.T) {
 	in.Attributes["Host"] = "x"
 	in.Secrets = map[string]string{"password": ""}
 	_, err := validateItem(in)
-	want := map[string]domain.Kind{"attributes.Host": domain.KindInvalidFormat, "secrets.password": domain.KindTooShort}
+	want := map[string]validation.Kind{"attributes.Host": validation.KindInvalidFormat, "secrets.password": validation.KindTooShort}
 	if got := fields(err); fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("violations = %v, want %v", got, want)
 	}
@@ -237,7 +238,7 @@ func TestSSHItemsRefuseOtherFields(t *testing.T) {
 	in := sshInput("ssh:private_key", map[string]string{"password": "x"})
 	in.Attributes["host_key"] = "db1.internal " + hostKey
 	_, err := validateItem(in)
-	want := map[string]domain.Kind{"attributes.host_key": domain.KindInvalidFormat, "secrets.private_key": domain.KindTooShort, "secrets.password": domain.KindNotOneOf}
+	want := map[string]validation.Kind{"attributes.host_key": validation.KindInvalidFormat, "secrets.private_key": validation.KindTooShort, "secrets.password": validation.KindNotOneOf}
 	if got := fields(err); fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("violations = %v, want %v", got, want)
 	}

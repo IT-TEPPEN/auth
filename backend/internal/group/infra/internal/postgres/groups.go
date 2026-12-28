@@ -20,17 +20,13 @@ import (
 
 type PostgresGroupRepository struct {
 	db       *database.DB
-	auditLog AuditLogWriter
-}
-
-type AuditLogWriter interface {
-	Record(ctx context.Context, event audit.Event) error
+	recorder audit.Recorder[domain.Event]
 }
 
 var _ domain.GroupRepository = (*PostgresGroupRepository)(nil)
 
-func NewPostgresGroupRepository(db *database.DB, auditLog AuditLogWriter) *PostgresGroupRepository {
-	return &PostgresGroupRepository{db: db, auditLog: auditLog}
+func NewPostgresGroupRepository(db *database.DB, auditLog audit.Log) *PostgresGroupRepository {
+	return &PostgresGroupRepository{db: db, recorder: audit.NewRecorder(auditLog, app.AuditEventOf)}
 }
 
 const memberTypeAccount = "account"
@@ -153,16 +149,7 @@ func (r *PostgresGroupRepository) write(ctx context.Context, group *domain.Group
 			}
 		}
 	}
-	for _, event := range group.Events() {
-		auditEvent, err := app.AuditEventOf(event)
-		if err != nil {
-			return err
-		}
-		if err := r.auditLog.Record(ctx, auditEvent); err != nil {
-			return err
-		}
-	}
-	return nil
+	return r.recorder.Record(ctx, group.Events()...)
 }
 
 func memberID(account domain.AccountID) string { return strconv.FormatInt(account.Int64(), 10) }

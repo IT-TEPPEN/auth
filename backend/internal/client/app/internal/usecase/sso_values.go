@@ -1,11 +1,14 @@
 package usecase
 
-import "github.com/IT-TEPPEN/auth/internal/client/domain"
+import (
+	"github.com/IT-TEPPEN/auth/internal/client/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
+)
 
 // validateSSO checks every field and returns all violations at once, named after the request's
 // fields.
 func validateSSO(clientType string, redirectURIs, postLogoutRedirectURIs []string) (domain.SSOValues, error) {
-	var v domain.Violations
+	var v validation.Violations
 	var out domain.SSOValues
 	var err error
 	out.ClientType, err = domain.NewClientType(clientType)
@@ -23,7 +26,7 @@ func validateSSO(clientType string, redirectURIs, postLogoutRedirectURIs []strin
 // validateSSOChange checks only the fields that are not nil, as validateSSO does. A list replaces
 // the whole list.
 func validateSSOChange(clientType *string, redirectURIs, postLogoutRedirectURIs *[]string) (domain.SSOChange, error) {
-	var v domain.Violations
+	var v validation.Violations
 	var out domain.SSOChange
 	if clientType != nil {
 		t, err := domain.NewClientType(*clientType)

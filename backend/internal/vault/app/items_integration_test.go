@@ -22,6 +22,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/pgtest"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal/principaltest"
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 	"github.com/IT-TEPPEN/auth/internal/vault/app"
 	"github.com/IT-TEPPEN/auth/internal/vault/domain"
 	"github.com/IT-TEPPEN/auth/internal/vault/infra"
@@ -229,7 +230,7 @@ func TestMembersReplaceAndManagersManageItems(t *testing.T) {
 	if _, err := f.replace.Run(ctx, app.ReplaceSecretInput{Actor: other, ItemID: id, Secrets: newSecret}); !errors.Is(err, app.ErrNotAllowedReplaceSecret) {
 		t.Errorf("outsider replaces: %v", err)
 	}
-	var invalid *domain.ValidationError
+	var invalid *validation.Error
 	if _, err := f.replace.Run(ctx, app.ReplaceSecretInput{Actor: member, ItemID: id, Secrets: map[string]string{}}); !errors.As(err, &invalid) {
 		t.Errorf("no secret: %v", err)
 	}

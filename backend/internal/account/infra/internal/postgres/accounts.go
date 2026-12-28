@@ -21,17 +21,13 @@ import (
 
 type PostgresAccountRepository struct {
 	db       *database.DB
-	auditLog AuditLogWriter
-}
-
-type AuditLogWriter interface {
-	Record(ctx context.Context, event audit.Event) error
+	recorder audit.Recorder[domain.Event]
 }
 
 var _ domain.AccountRepository = (*PostgresAccountRepository)(nil)
 
-func NewPostgresAccountRepository(db *database.DB, auditLog AuditLogWriter) *PostgresAccountRepository {
-	return &PostgresAccountRepository{db: db, auditLog: auditLog}
+func NewPostgresAccountRepository(db *database.DB, auditLog audit.Log) *PostgresAccountRepository {
+	return &PostgresAccountRepository{db: db, recorder: audit.NewRecorder(auditLog, app.AuditEventOf)}
 }
 
 const accountSelect = `
@@ -245,11 +241,7 @@ func (r *PostgresAccountRepository) recordEvents(ctx context.Context, a *domain.
 		if err := r.apply(ctx, a.ID(), event); err != nil {
 			return err
 		}
-		auditEvent, err := app.AuditEventOf(event)
-		if err != nil {
-			return err
-		}
-		if err := r.auditLog.Record(ctx, auditEvent); err != nil {
+		if err := r.recorder.Record(ctx, event); err != nil {
 			return err
 		}
 	}

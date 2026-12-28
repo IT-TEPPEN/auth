@@ -55,12 +55,6 @@ type (
 	ClientSecretName     = value.ClientSecretName
 	ClientSecretHash     = value.ClientSecretHash
 	ClientSecretLifetime = value.ClientSecretLifetime
-
-	Kind            = value.Kind
-	Violation       = value.Violation
-	FieldViolation  = value.FieldViolation
-	ValidationError = value.ValidationError
-	Violations      = value.Violations
 )
 
 const (
@@ -85,11 +79,6 @@ const (
 	ClientSecretRandomLength    = value.ClientSecretRandomLength
 	MaxClientSecretLifetimeDays = value.MaxClientSecretLifetimeDays
 	MaxClientSecrets            = model.MaxClientSecrets
-
-	KindTooShort      = value.KindTooShort
-	KindTooLong       = value.KindTooLong
-	KindInvalidFormat = value.KindInvalidFormat
-	KindDuplicate     = value.KindDuplicate
 )
 
 var (
@@ -132,22 +121,22 @@ func NewPublicKey(jwk, thumbprint string) (PublicKey, error) {
 	return value.NewPublicKey(jwk, thumbprint)
 }
 
-// ValidateApprovalRequest returns a *ValidationError with every violation.
+// ValidateApprovalRequest returns a *validation.Error with every violation.
 func ValidateApprovalRequest(repositoryURL string) (RepositoryURL, error) {
 	return value.ValidateApprovalRequest(repositoryURL)
 }
 
 func NewClientType(s string) (ClientType, error) { return value.NewClientType(s) }
 
-// NewRedirectURIs returns a *ValidationError that names the redirect_uris field.
+// NewRedirectURIs returns a *validation.Error that names the redirect_uris field.
 func NewRedirectURIs(in []string) ([]RedirectURI, error) { return value.NewRedirectURIs(in) }
 
-// NewPostLogoutRedirectURIs returns a *ValidationError that names the post_logout_redirect_uris field.
+// NewPostLogoutRedirectURIs returns a *validation.Error that names the post_logout_redirect_uris field.
 func NewPostLogoutRedirectURIs(in []string) ([]RedirectURI, error) {
 	return value.NewPostLogoutRedirectURIs(in)
 }
 
-// ValidateClientSecret returns a *ValidationError with every violation.
+// ValidateClientSecret returns a *validation.Error with every violation.
 func ValidateClientSecret(name string, expiresInDays int64) (ClientSecretName, ClientSecretLifetime, error) {
 	return value.ValidateClientSecret(name, expiresInDays)
 }

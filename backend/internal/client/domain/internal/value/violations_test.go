@@ -4,12 +4,14 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 )
 
 func violations(err error) string {
-	var invalid *ValidationError
+	var invalid *validation.Error
 	if !errors.As(err, &invalid) {
-		return fmt.Sprintf("not a ValidationError: %v", err)
+		return fmt.Sprintf("not a validation.Error: %v", err)
 	}
 	var out []string
 	for _, field := range invalid.Fields {

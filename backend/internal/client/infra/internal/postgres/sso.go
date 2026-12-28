@@ -7,7 +7,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/IT-TEPPEN/auth/internal/client/app"
 	"github.com/IT-TEPPEN/auth/internal/client/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 	"github.com/IT-TEPPEN/auth/internal/platform/secret"
@@ -17,13 +19,13 @@ import (
 // client_secrets in app_sso_client_secrets.
 type PostgresSSOSettingsRepository struct {
 	db       *database.DB
-	auditLog AuditLogWriter
+	recorder audit.Recorder[domain.Event]
 }
 
 var _ domain.SSOSettingsRepository = (*PostgresSSOSettingsRepository)(nil)
 
-func NewPostgresSSOSettingsRepository(db *database.DB, auditLog AuditLogWriter) *PostgresSSOSettingsRepository {
-	return &PostgresSSOSettingsRepository{db: db, auditLog: auditLog}
+func NewPostgresSSOSettingsRepository(db *database.DB, auditLog audit.Log) *PostgresSSOSettingsRepository {
+	return &PostgresSSOSettingsRepository{db: db, recorder: audit.NewRecorder(auditLog, app.AuditEventOf)}
 }
 
 // NextClientSecretID makes a random ID. A collision fails the insert (primary key).
@@ -119,7 +121,7 @@ func (r *PostgresSSOSettingsRepository) write(ctx context.Context, settings *dom
 		settings.ID().String(), ids); err != nil {
 		return err
 	}
-	return record(ctx, r.auditLog, settings.Events())
+	return r.recorder.Record(ctx, settings.Events()...)
 }
 
 func (r *PostgresSSOSettingsRepository) find(ctx context.Context, sql string, app domain.AppID) (*domain.SSOSettings, error) {

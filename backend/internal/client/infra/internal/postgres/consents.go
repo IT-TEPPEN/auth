@@ -7,7 +7,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/IT-TEPPEN/auth/internal/client/app"
 	"github.com/IT-TEPPEN/auth/internal/client/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 )
@@ -15,13 +17,13 @@ import (
 // PostgresConsentRepository stores consents in consents.
 type PostgresConsentRepository struct {
 	db       *database.DB
-	auditLog AuditLogWriter
+	recorder audit.Recorder[domain.Event]
 }
 
 var _ domain.ConsentRepository = (*PostgresConsentRepository)(nil)
 
-func NewPostgresConsentRepository(db *database.DB, auditLog AuditLogWriter) *PostgresConsentRepository {
-	return &PostgresConsentRepository{db: db, auditLog: auditLog}
+func NewPostgresConsentRepository(db *database.DB, auditLog audit.Log) *PostgresConsentRepository {
+	return &PostgresConsentRepository{db: db, recorder: audit.NewRecorder(auditLog, app.AuditEventOf)}
 }
 
 const selectConsent = `SELECT scopes, offline_access_given_at, updated_at FROM consents WHERE app_id = $1 AND user_id = $2`
@@ -71,7 +73,7 @@ func (r *PostgresConsentRepository) update(ctx context.Context, id domain.Consen
 		if err != nil {
 			return err
 		}
-		return record(ctx, r.auditLog, consent.Events())
+		return r.recorder.Record(ctx, consent.Events()...)
 	})
 }
 

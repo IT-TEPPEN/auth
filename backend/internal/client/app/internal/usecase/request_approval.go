@@ -10,6 +10,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal"
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 )
 
 // RequestApprovalUsecase: an owner requests the approval of their app
@@ -93,14 +94,14 @@ func (u *RequestApprovalUsecase) keyOf(ctx context.Context, url domain.AppURL, p
 		}
 		return u.deps.AppKeyPort.FetchFrom(ctx, url)
 	}
-	var v domain.Violations
+	var v validation.Violations
 	if pasted == "" {
-		v.Add("public_key", &domain.Violation{Kind: domain.KindTooShort, Min: 1})
+		v.Add("public_key", &validation.Violation{Kind: validation.KindTooShort, Min: 1})
 		return domain.PublicKey{}, v.Err()
 	}
 	key, err := u.deps.AppKeyPort.Read(ctx, pasted)
 	if errors.Is(err, domain.ErrInvalidPublicKey) {
-		v.Add("public_key", &domain.Violation{Kind: domain.KindInvalidFormat})
+		v.Add("public_key", &validation.Violation{Kind: validation.KindInvalidFormat})
 		return domain.PublicKey{}, v.Err()
 	}
 	return key, err

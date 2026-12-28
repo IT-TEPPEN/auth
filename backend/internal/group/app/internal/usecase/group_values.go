@@ -1,10 +1,13 @@
 package usecase
 
-import "github.com/IT-TEPPEN/auth/internal/group/domain"
+import (
+	"github.com/IT-TEPPEN/auth/internal/group/domain"
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
+)
 
 // validateGroup reports every violation at once, named after the request's fields.
 func validateGroup(name, description string) (domain.GroupValues, error) {
-	var v domain.Violations
+	var v validation.Violations
 	var out domain.GroupValues
 	var err error
 	out.Name, err = domain.NewGroupName(name)
@@ -19,7 +22,7 @@ func validateGroup(name, description string) (domain.GroupValues, error) {
 
 // validateGroupChange checks only the fields that are not nil, as validateGroup does.
 func validateGroupChange(name, description *string) (domain.GroupChange, error) {
-	var v domain.Violations
+	var v validation.Violations
 	var out domain.GroupChange
 	if name != nil {
 		n, err := domain.NewGroupName(*name)

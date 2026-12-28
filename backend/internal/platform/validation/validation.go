@@ -1,22 +1,27 @@
-package value
+// Package validation says what is wrong with the input values of a request (ADR-008 §6). Which values
+// are allowed is each context's own; it does no I/O, so domain and app may import it (ADR-007).
+package validation
 
 import (
 	"errors"
 	"fmt"
 )
 
-// Kind is what is wrong with an input value.
 type Kind string
 
 const (
+	KindMissing       Kind = "missing"
 	KindTooShort      Kind = "too_short"
 	KindTooLong       Kind = "too_long"
 	KindInvalidFormat Kind = "invalid_format"
+	// KindNotOneOf: the value is none of the values allowed.
+	KindNotOneOf Kind = "not_one_of"
 	// KindDuplicate: the same value appears twice in one input.
 	KindDuplicate Kind = "duplicate"
 )
 
-// Violation is returned by value object constructors.
+// Violation is returned by value object constructors. It never carries the value, which may be a
+// secret.
 type Violation struct {
 	Kind Kind
 	Min  int // set for KindTooShort
@@ -31,13 +36,16 @@ type FieldViolation struct {
 	Violation
 }
 
-// ValidationError holds every violation of one input (ADR-008 §6).
-type ValidationError struct {
+// Error holds every violation of one input.
+type Error struct {
 	Fields []FieldViolation
 }
 
-func (e *ValidationError) Error() string {
-	return fmt.Sprintf("正しくない値があります: %v", e.Fields)
+func (e *Error) Error() string { return fmt.Sprintf("正しくない値があります: %v", e.Fields) }
+
+// NewError is the error of an input with one violation.
+func NewError(field string, v Violation) *Error {
+	return &Error{Fields: []FieldViolation{{Field: field, Violation: v}}}
 }
 
 // Violations collects violations across several values.
@@ -55,14 +63,16 @@ func (v *Violations) Add(field string, err error) {
 
 // AddAll records the violations of a value that names its own fields.
 func (v *Violations) AddAll(err error) {
-	if validation, ok := err.(*ValidationError); ok {
-		v.fields = append(v.fields, validation.Fields...)
+	var invalid *Error
+	if errors.As(err, &invalid) {
+		v.fields = append(v.fields, invalid.Fields...)
 	}
 }
 
+// Err is an *Error with every violation recorded, or nil if there is none.
 func (v *Violations) Err() error {
 	if len(v.fields) == 0 {
 		return nil
 	}
-	return &ValidationError{Fields: v.fields}
+	return &Error{Fields: v.fields}
 }

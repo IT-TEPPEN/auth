@@ -21,7 +21,7 @@ func TestSecretFieldsNeverShow(t *testing.T) {
 			t.Errorf("shown: %s", shown)
 		}
 	}
-	// Violations never carry the value.
+	// validation.Violations never carry the value.
 	_, err = NewSecretFields(map[string]string{"Bad": "s3cret"})
 	if err == nil || strings.Contains(fmt.Sprintf("%+v", err), "s3cret") {
 		t.Errorf("error = %+v", err)

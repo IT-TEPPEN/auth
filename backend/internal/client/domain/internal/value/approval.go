@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 )
 
 var (
@@ -76,11 +78,11 @@ type RepositoryURL struct{ value string }
 
 func NewRepositoryURL(s string) (RepositoryURL, error) {
 	if utf8.RuneCountInString(s) > RepositoryURLMaxLength {
-		return RepositoryURL{}, &Violation{Kind: KindTooLong, Max: RepositoryURLMaxLength}
+		return RepositoryURL{}, &validation.Violation{Kind: validation.KindTooLong, Max: RepositoryURLMaxLength}
 	}
 	u, err := url.Parse(s)
 	if err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Host == "" || u.User != nil {
-		return RepositoryURL{}, &Violation{Kind: KindInvalidFormat}
+		return RepositoryURL{}, &validation.Violation{Kind: validation.KindInvalidFormat}
 	}
 	return RepositoryURL{value: s}, nil
 }
@@ -92,9 +94,9 @@ func (u RepositoryURL) String() string { return u.value }
 
 func (u RepositoryURL) IsZero() bool { return u.value == "" }
 
-// ValidateApprovalRequest returns a *ValidationError with every violation.
+// ValidateApprovalRequest returns a *validation.Error with every violation.
 func ValidateApprovalRequest(repositoryURL string) (RepositoryURL, error) {
-	var v Violations
+	var v validation.Violations
 	out, err := NewRepositoryURL(repositoryURL)
 	v.Add("repository_url", err)
 	return out, v.Err()

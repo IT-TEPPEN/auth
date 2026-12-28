@@ -16,6 +16,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal/principaltest"
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 )
 
 // accounts are active unless listed as deactivated; IDs above 100 do not exist.
@@ -152,7 +153,7 @@ func TestCreateAppRefusals(t *testing.T) {
 	f := newApps(t)
 	_, err := app.NewCreateAppUsecase(app.CreateAppDeps{AppRepository: f.apps}).
 		Run(context.Background(), app.CreateAppInput{Actor: appCreator, Name: ""})
-	var invalid *domain.ValidationError
+	var invalid *validation.Error
 	if !errors.As(err, &invalid) || len(invalid.Fields) != 1 || invalid.Fields[0].Field != "name" {
 		t.Errorf("no name: err = %v", err)
 	}
@@ -204,7 +205,7 @@ func TestChangeApp(t *testing.T) {
 	if _, err := f.change(appOther, id, 1, name("x")); !errors.Is(err, app.ErrNotAllowedChangeApp) || !deniedAs(err, "apps:update") {
 		t.Errorf("other: err = %v", err)
 	}
-	if _, err := f.change(appOther, id, 1, name("")); !errors.As(err, new(*domain.ValidationError)) {
+	if _, err := f.change(appOther, id, 1, name("")); !errors.As(err, new(*validation.Error)) {
 		t.Errorf("input errors come before the permission: err = %v", err)
 	}
 	if _, err := f.change(appCreator, "app-nothere1", 1, name("x")); !errors.Is(err, domain.ErrAppNotFound) {

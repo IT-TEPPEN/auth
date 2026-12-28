@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strings"
 	"testing"
 )
 
@@ -40,14 +41,9 @@ var auditExempt = map[string]string{
 	"session.RefuseAuthorizationUsecase.Run":                        "アプリに何も渡さずに認可リクエストを閉じるだけ",
 }
 
-// recordingDependencies write the audit record of a change themselves, in the same transaction.
-// Repositories turn the aggregate's events into audit events (an event without one fails the write);
-// ports call another context's use cases, which record their own. Keys are a field (every write
-// method) or "<field>.<method>".
-var recordingDependencies = map[string]bool{
-	"SystemUserRepository": true, "SiteRepository": true, "OrganizationRepository": true,
-	"RefreshSessionRepository.Delete": true, "RefreshSessionRepository.DeleteByKey": true,
-	"SigningKeyRepository.Update": true, "APIRepository": true, "AppRepository": true, "GrantRepository": true, "GroupRepository": true, "SSOSettingsRepository": true, "ConsentRepository": true, "ItemRepository": true, "AccountRepository.Update": true, "AccountRepository.UpdateStatus": true, "AccountRepository.Create": true,
+// recordingPorts call another context's use cases, which record their own changes. The repositories
+// that record are found from their code (recordingMethods).
+var recordingPorts = map[string]bool{
 	"ManagedSystemUsersPort": true, "ManagedGroupsPort": true, "ManagedAppsPort": true,
 }
 
@@ -59,8 +55,9 @@ var logWrites = map[string]string{
 type auditUse struct{ writes, records bool }
 
 // auditUses reports, per function of a use case file, whether it writes and whether it records.
-// Closures count toward the function they are in (e.g. the body of WithinTx).
-func auditUses(f *ast.File) map[string]auditUse {
+// Closures count toward the function they are in (e.g. the body of WithinTx). A write in recorded
+// ("<Repository>.<Method>") writes its audit record itself.
+func auditUses(f *ast.File, recorded map[string]bool) map[string]auditUse {
 	out := map[string]auditUse{}
 	for _, d := range f.Decls {
 		fn, ok := d.(*ast.FuncDecl)
@@ -68,14 +65,8 @@ func auditUses(f *ast.File) map[string]auditUse {
 			continue
 		}
 		name := fn.Name.Name
-		if fn.Recv != nil && len(fn.Recv.List) == 1 {
-			recv := fn.Recv.List[0].Type
-			if star, ok := recv.(*ast.StarExpr); ok {
-				recv = star.X
-			}
-			if id, ok := recv.(*ast.Ident); ok {
-				name = id.Name + "." + name
-			}
+		if recv := receiverType(fn); recv != "" {
+			name = recv + "." + name
 		}
 		var u auditUse
 		ast.Inspect(fn.Body, func(n ast.Node) bool {
@@ -88,7 +79,7 @@ func auditUses(f *ast.File) map[string]auditUse {
 			case !ok:
 			case auditFields[field] && method == "Record":
 				u.records = true
-			case !auditFields[field] && !recordingDependencies[field] && !recordingDependencies[field+"."+method] &&
+			case !auditFields[field] && !recordingPorts[field] && !recorded[field+"."+method] &&
 				logWrites[field+"."+method] == "" && writeMethod.MatchString(method):
 				u.writes = true
 			}
@@ -99,6 +90,138 @@ func auditUses(f *ast.File) map[string]auditUse {
 		}
 	}
 	return out
+}
+
+// recordingMethods returns the "<Repository>.<Method>" of a package's repositories that reach an
+// audit.Recorder, directly or through the package's own functions.
+func recordingMethods(files []*ast.File) map[string]bool {
+	repositories := map[string]string{} // implementing type -> domain interface
+	recorders := map[string]bool{}      // "<type>.<field>" of type audit.Recorder
+	calls := map[string][]string{}      // function -> the package's functions it calls
+	records := map[string]bool{}
+	for _, f := range files {
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.ValueSpec: // _ domain.XRepository = (*T)(nil)
+				if iface, impl, ok := implementation(n); ok {
+					repositories[impl] = iface
+				}
+			case *ast.TypeSpec:
+				st, ok := n.Type.(*ast.StructType)
+				if !ok {
+					return true
+				}
+				for _, field := range st.Fields.List {
+					if index, ok := field.Type.(*ast.IndexExpr); ok && isSelector(index.X, "audit", "Recorder") {
+						for _, name := range field.Names {
+							recorders[n.Name.Name+"."+name.Name] = true
+						}
+					}
+				}
+			}
+			return true
+		})
+	}
+	for _, f := range files {
+		for _, d := range f.Decls {
+			fn, ok := d.(*ast.FuncDecl)
+			if !ok || fn.Body == nil {
+				continue
+			}
+			name, recv, self := fn.Name.Name, receiverType(fn), ""
+			if recv != "" {
+				name = recv + "." + name
+				if names := fn.Recv.List[0].Names; len(names) == 1 {
+					self = names[0].Name
+				}
+			}
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				call, ok := n.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				switch fun := call.Fun.(type) {
+				case *ast.Ident:
+					calls[name] = append(calls[name], fun.Name)
+				case *ast.SelectorExpr:
+					switch x := fun.X.(type) {
+					case *ast.Ident: // r.method()
+						if x.Name == self {
+							calls[name] = append(calls[name], recv+"."+fun.Sel.Name)
+						}
+					case *ast.SelectorExpr: // r.recorder.Record()
+						if fun.Sel.Name == "Record" && isSelector(x, self, x.Sel.Name) && recorders[recv+"."+x.Sel.Name] {
+							records[name] = true
+						}
+					}
+				}
+				return true
+			})
+		}
+	}
+	for changed := true; changed; {
+		changed = false
+		for name, callees := range calls {
+			if !records[name] && slices.ContainsFunc(callees, func(callee string) bool { return records[callee] }) {
+				records[name], changed = true, true
+			}
+		}
+	}
+	out := map[string]bool{}
+	for name := range records {
+		if impl, method, ok := strings.Cut(name, "."); ok && repositories[impl] != "" && ast.IsExported(method) {
+			out[repositories[impl]+"."+method] = true
+		}
+	}
+	return out
+}
+
+func implementation(spec *ast.ValueSpec) (iface, impl string, ok bool) {
+	sel, isSel := spec.Type.(*ast.SelectorExpr)
+	if !isSel || len(spec.Values) != 1 {
+		return "", "", false
+	}
+	call, isCall := spec.Values[0].(*ast.CallExpr)
+	if !isCall {
+		return "", "", false
+	}
+	paren, isParen := call.Fun.(*ast.ParenExpr)
+	if !isParen {
+		return "", "", false
+	}
+	star, isStar := paren.X.(*ast.StarExpr)
+	if !isStar {
+		return "", "", false
+	}
+	id, isIdent := star.X.(*ast.Ident)
+	if !isIdent || !isSelector(sel, "domain", sel.Sel.Name) {
+		return "", "", false
+	}
+	return sel.Sel.Name, id.Name, true
+}
+
+func isSelector(e ast.Expr, x, name string) bool {
+	sel, ok := e.(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != name {
+		return false
+	}
+	id, ok := sel.X.(*ast.Ident)
+	return ok && id.Name == x
+}
+
+func receiverType(fn *ast.FuncDecl) string {
+	if fn.Recv == nil || len(fn.Recv.List) != 1 {
+		return ""
+	}
+	recv := fn.Recv.List[0].Type
+	if star, ok := recv.(*ast.StarExpr); ok {
+		recv = star.X
+	}
+	id, ok := recv.(*ast.Ident)
+	if !ok {
+		return ""
+	}
+	return id.Name
 }
 
 // auditFields name the audit log among the dependencies.
@@ -144,8 +267,30 @@ func auditViolations(uses map[string]auditUse, exempt map[string]string) (unreco
 }
 
 func TestUseCasesRecordWrites(t *testing.T) {
+	pkgs := listPackages(t)
+	recorded := map[string]map[string]bool{} // by context
+	for _, p := range pkgs {
+		w, ok := locate(p.ImportPath)
+		if !ok || !isContext(w.top) || w.layer != "infra" {
+			continue
+		}
+		if recorded[w.top] == nil {
+			recorded[w.top] = map[string]bool{}
+		}
+		var files []*ast.File
+		for _, name := range p.GoFiles {
+			f, err := parser.ParseFile(token.NewFileSet(), filepath.Join(p.Dir, name), nil, parser.SkipObjectResolution)
+			if err != nil {
+				t.Fatal(err)
+			}
+			files = append(files, f)
+		}
+		for method := range recordingMethods(files) {
+			recorded[w.top][method] = true
+		}
+	}
 	uses := map[string]auditUse{}
-	for _, p := range listPackages(t) {
+	for _, p := range pkgs {
 		w, ok := locate(p.ImportPath)
 		if !ok || !isContext(w.top) || w.layer != "app" || w.sub != "usecase" {
 			continue
@@ -155,7 +300,7 @@ func TestUseCasesRecordWrites(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for fn, u := range auditUses(f) {
+			for fn, u := range auditUses(f, recorded[w.top]) {
 				uses[w.top+"."+fn] = u
 			}
 		}
@@ -165,8 +310,8 @@ func TestUseCasesRecordWrites(t *testing.T) {
 	}
 	unrecorded, stale := auditViolations(uses, auditExempt)
 	for _, name := range unrecorded {
-		t.Errorf("%s がデータを書き換えていますが、監査ログ（Audit.Record）を書いていません。"+
-			"記録するか、記録しない理由を auditExempt に書いてください（ADR-012）", name)
+		t.Errorf("%s がデータを書き換えていますが、監査ログを書いていません。"+
+			"リポジトリの audit.Recorder か AuditLogPort.Record で記録するか、記録しない理由を auditExempt に書いてください（ADR-012）", name)
 	}
 	for _, name := range stale {
 		t.Errorf("auditExempt の %s は、もう当てはまりません（データを書き換えないか、記録しています）。消してください", name)
@@ -184,17 +329,45 @@ func (u *RecordedUsecase) Run(ctx context.Context) error {
 func (u *ForgottenUsecase) Run(ctx context.Context) error { return u.deps.WidgetRepository.Delete(ctx, id) }
 func (u *ExemptedUsecase) Run(ctx context.Context) error  { return u.deps.WidgetRepository.Create(ctx, x) }
 func (u *ReadOnlyUsecase) Run(ctx context.Context) error  { _, err := u.deps.WidgetRepository.Find(ctx, id); return err }
+func (u *RepositoryRecordsUsecase) Run(ctx context.Context) error { return u.deps.WidgetRepository.Update(ctx, id, change) }
 func helper(u *ForgottenUsecase) error                    { return u.deps.WidgetRepository.Save(ctx, h) }
 `, parser.SkipObjectResolution)
 	if err != nil {
 		t.Fatal(err)
 	}
 	exempt := map[string]string{"ExemptedUsecase.Run": "x", "ReadOnlyUsecase.Run": "x", "RecordedUsecase.Run": "x"}
-	unrecorded, stale := auditViolations(auditUses(f), exempt)
+	unrecorded, stale := auditViolations(auditUses(f, map[string]bool{"WidgetRepository.Update": true}), exempt)
 	if want := []string{"ForgottenUsecase.Run", "helper"}; !slices.Equal(unrecorded, want) {
 		t.Errorf("unrecorded = %v, want %v", unrecorded, want)
 	}
 	if want := []string{"ReadOnlyUsecase.Run", "RecordedUsecase.Run"}; !slices.Equal(stale, want) {
 		t.Errorf("stale = %v, want %v", stale, want)
+	}
+}
+
+func TestRecordingMethodsFollowTheRecorder(t *testing.T) {
+	f, err := parser.ParseFile(token.NewFileSet(), "x.go", `package postgres
+var _ domain.WidgetRepository = (*PostgresWidgetRepository)(nil)
+type PostgresWidgetRepository struct { recorder audit.Recorder[domain.Event]; other thing }
+type unlisted struct { recorder audit.Recorder[domain.Event] }
+func (r *PostgresWidgetRepository) Create(ctx context.Context) error { return r.recorder.Record(ctx, e) }
+func (r *PostgresWidgetRepository) Update(ctx context.Context) error {
+	return r.db.WithinTx(ctx, func(ctx context.Context) error { return r.write(ctx) })
+}
+func (r *PostgresWidgetRepository) write(ctx context.Context) error { return r.recorder.Record(ctx, e) }
+func (r *PostgresWidgetRepository) Delete(ctx context.Context) error { return r.other.Record(ctx, e) }
+func (r *PostgresWidgetRepository) DeleteAll(ctx context.Context) error { return nil }
+func (u *unlisted) Create(ctx context.Context) error { return u.recorder.Record(ctx, e) }
+`, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for method := range recordingMethods([]*ast.File{f}) {
+		got = append(got, method)
+	}
+	sort.Strings(got)
+	if want := []string{"WidgetRepository.Create", "WidgetRepository.Update"}; !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
 	}
 }

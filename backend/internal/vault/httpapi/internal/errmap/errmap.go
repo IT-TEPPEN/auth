@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/IT-TEPPEN/auth/internal/platform/httpx"
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 	"github.com/IT-TEPPEN/auth/internal/vault/app"
 	"github.com/IT-TEPPEN/auth/internal/vault/domain"
 )
@@ -33,7 +34,7 @@ var errorCodes = []httpx.ErrorCode{
 
 // Write responds 400 for input errors and 500 for unmapped errors.
 func Write(c *gin.Context, err error) {
-	var invalid *domain.ValidationError
+	var invalid *validation.Error
 	if errors.As(err, &invalid) {
 		httpx.WriteInputErrors(c, inputErrors(invalid))
 		return
@@ -41,18 +42,18 @@ func Write(c *gin.Context, err error) {
 	httpx.WriteError(c, err, errorCodes)
 }
 
-func inputErrors(invalid *domain.ValidationError) []httpx.InputError {
+func inputErrors(invalid *validation.Error) []httpx.InputError {
 	errs := make([]httpx.InputError, 0, len(invalid.Fields))
 	for _, field := range invalid.Fields {
 		e := httpx.InputError{In: "body", Field: field.Field}
 		switch field.Kind {
-		case domain.KindTooShort:
+		case validation.KindTooShort:
 			e.Code, e.Message = httpx.InputTooShort, "入力してください。"
-		case domain.KindTooLong:
+		case validation.KindTooLong:
 			e.Code, e.Message = httpx.InputTooLong, tooLong(field)
-		case domain.KindNotOneOf:
+		case validation.KindNotOneOf:
 			e.Code, e.Message = httpx.InputNotOneOf, "選べる値のどれかにしてください。"
-		case domain.KindDuplicate:
+		case validation.KindDuplicate:
 			e.Code, e.Message = httpx.InputDuplicate, "同じ値が 2 回あります。"
 		default: // KindInvalidFormat
 			e.Code, e.Message = httpx.InputInvalidFormat, "形式が正しくありません。"
@@ -63,7 +64,7 @@ func inputErrors(invalid *domain.ValidationError) []httpx.InputError {
 }
 
 // tooLong: the lists bound how many they hold; the secrets also bound their size.
-func tooLong(field domain.FieldViolation) string {
+func tooLong(field validation.FieldViolation) string {
 	max := strconv.Itoa(field.Max)
 	switch {
 	case field.Field == "secrets" && field.Max == domain.SecretsMaxBytes:

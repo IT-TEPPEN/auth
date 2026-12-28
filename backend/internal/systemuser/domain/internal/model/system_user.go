@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 	"github.com/IT-TEPPEN/auth/internal/systemuser/domain/internal/value"
 )
 
@@ -55,7 +56,7 @@ func NewSystemUser(id value.ID, app value.AppID, name value.Name, owner value.Ac
 		return nil, value.ErrInvalidAppID
 	}
 	if name.IsZero() {
-		return nil, &value.ValidationError{Field: "username", Kind: value.KindTooShort, Limit: value.NameMinLength}
+		return nil, validation.NewError("username", validation.Violation{Kind: validation.KindTooShort, Min: value.NameMinLength})
 	}
 	if owner.IsZero() {
 		return nil, value.ErrInvalidAccountID

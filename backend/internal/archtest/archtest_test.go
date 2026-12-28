@@ -95,7 +95,7 @@ func allowed(from, to where, toPath string) bool {
 	}
 	switch from.layer {
 	case "domain":
-		return false
+		return domainPlatform[toPath]
 	case "app":
 		return (same && to.layer == "domain") || appPlatform[toPath]
 	case "infra":
@@ -144,11 +144,18 @@ func allowedInLayer(layer, from, to string) bool {
 	return fi < 0 || ti < fi
 }
 
+// domainPlatform lists the platform packages domain may use: what every context expresses the same way,
+// without I/O or a rule of its own.
+var domainPlatform = map[string]bool{
+	module + "/internal/platform/validation": true,
+}
+
 // appPlatform lists the platform packages app may use: pure helpers without I/O.
 var appPlatform = map[string]bool{
-	module + "/internal/platform/secret":  true,
-	module + "/internal/platform/derrors": true,
-	module + "/internal/platform/audit":   true,
+	module + "/internal/platform/secret":     true,
+	module + "/internal/platform/derrors":    true,
+	module + "/internal/platform/audit":      true,
+	module + "/internal/platform/validation": true,
 	// principal is who makes the request (ADR-019); use cases check permissions with it.
 	module + "/internal/platform/principal": true,
 }
@@ -269,6 +276,9 @@ func TestRulesDetectViolations(t *testing.T) {
 		{"account/app/internal/usecase", "platform/derrors", true},
 		{"account/app/internal/usecase", "platform/principal", true},
 		{"account/domain", "platform/principal", false},
+		{"account/domain/internal/value", "platform/validation", true},
+		{"account/app/internal/usecase", "platform/validation", true},
+		{"account/domain", "platform/database", false},
 		{"platform/mail", "account/domain", false},
 		{"account/app", "account/domain/internal/model", false},
 		{"account/infra", "account/domain/internal/value", false},
@@ -488,13 +498,7 @@ func allFieldsExported(st *ast.StructType) bool {
 // bareTypeAllowed lists domain types that may be named basic types: result or kind enums, not values.
 // Add an entry only with a reason.
 var bareTypeAllowed = map[string]string{
-	"account/domain/internal/value.Kind":        "kind of a validation error inside ValidationError; never stored or passed around",
 	"account/domain/internal/model.CheckResult": "result of checking a verification code; only used to branch in a use case",
-	"organization/domain/internal/value.Kind":   "kind of a validation error inside ValidationError; never stored or passed around",
-	"client/domain/internal/value.Kind":         "kind of a validation error inside ValidationError; never stored or passed around",
-	"systemuser/domain/internal/value.Kind":     "kind of a validation error inside ValidationError; never stored or passed around",
-	"vault/domain/internal/value.Kind":          "kind of a validation error inside ValidationError; never stored or passed around",
-	"group/domain/internal/value.Kind":          "kind of a validation error inside ValidationError; never stored or passed around",
 }
 
 var basicTypes = map[string]bool{

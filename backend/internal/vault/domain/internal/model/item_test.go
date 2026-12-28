@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 	"github.com/IT-TEPPEN/auth/internal/vault/domain/internal/value"
 )
 
@@ -187,7 +188,7 @@ func TestShareRefusesTheOwnerAndAnExpiredShare(t *testing.T) {
 func TestReplaceKeepsTheFieldsOfTheKind(t *testing.T) {
 	item := RestoreItem(ItemSnapshot{Kind: value.ItemKindPostgres, Version: 1, CreatedAt: now, UpdatedAt: now})
 	token, _ := value.NewSecretFields(map[string]string{"token": "y"})
-	var invalid *value.ValidationError
+	var invalid *validation.Error
 	if err := item.Replace(by, token, nil, now); !errors.As(err, &invalid) || item.Version() != 1 {
 		t.Fatalf("Replace = %v, version %d", err, item.Version())
 	}

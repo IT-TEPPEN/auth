@@ -4,18 +4,19 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 	"github.com/IT-TEPPEN/auth/internal/vault/domain"
 )
 
 func TestInputErrorsNameTheBound(t *testing.T) {
-	var v domain.Violations
+	var v validation.Violations
 	_, err := domain.NewItemName(strings.Repeat("a", 101))
 	v.Add("name", err)
 	_, err = domain.NewTags([]string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"})
 	v.AddAll(err)
 	_, err = domain.NewSecretFields(map[string]string{"token": strings.Repeat("x", domain.SecretsMaxBytes+1)})
 	v.AddAll(err)
-	invalid, ok := v.Err().(*domain.ValidationError)
+	invalid, ok := v.Err().(*validation.Error)
 	if !ok {
 		t.Fatal(err)
 	}
