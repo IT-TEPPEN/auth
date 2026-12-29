@@ -56,6 +56,8 @@ class StackSettings:
     development: bool = False
     api_auth_required: bool = False
     oidc_enabled: bool = False
+    # 秘密の保管（development も要る）
+    secrets_enabled: bool = False
 
     def api_env(self) -> dict[str, str]:
         # Environment variable names are the API's public settings (README "設定"); keep them stable.
@@ -80,6 +82,7 @@ class StackSettings:
             "ALLOWED_APPLICATION_HOSTS": ",".join(self.allowed_application_hosts),
             "API_AUTH_REQUIRED": "true" if self.api_auth_required else "",
             "OIDC_ENABLED": "true" if self.oidc_enabled else "",
+            "SECRETS_ENABLED": "true" if self.secrets_enabled else "",
             **({"APP_ENV": "development", "LOCAL_KMS_KEY": LOCAL_KMS_KEY} if self.development else {}),
         }
 
