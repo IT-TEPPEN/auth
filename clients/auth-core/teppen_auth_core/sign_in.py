@@ -8,7 +8,7 @@ from dataclasses import asdict, dataclass
 from html import escape
 from http.cookies import SimpleCookie
 from typing import Dict, Optional, Tuple
-from urllib.parse import parse_qsl, urlencode, urlsplit
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 
 from .app_session import SESSION_SECONDS, AppSessions, SignedInUser
 from .exceptions import AuthenticationServerException, RefusedByAuthAppException
@@ -20,6 +20,7 @@ from .web import RequestRefused, Route, WebAnswer, WebRequest, json_answer
 _logger = logging.getLogger("teppen_auth")
 
 _SIGN_IN_SECONDS = 600  # the auth app keeps the request as long
+_IN_URLS = "%:/?#[]@!$&'()*+,;="  # a header holds no other letters (RFC 3986 §2.2)
 
 
 @dataclass(frozen=True)
@@ -149,7 +150,8 @@ class SignIn:
         if before:
             self._sessions.end(before)
         return _redirect(
-            f"{_origin(self._app_url)}{return_to}", self._cookie(self._session_cookie, session_id, SESSION_SECONDS)
+            f"{_origin(self._app_url)}{quote(return_to, safe=_IN_URLS)}",
+            self._cookie(self._session_cookie, session_id, SESSION_SECONDS),
         )
 
     def _me(self, request: WebRequest) -> WebAnswer:

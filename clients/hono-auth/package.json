@@ -1,0 +1,41 @@
+{
+  "name": "@teppen/hono-auth",
+  "version": "0.1.0",
+  "description": "Sign in to Hono apps with the IT-TEPPEN auth app, and serve APIs to other apps.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/IT-TEPPEN/auth.git",
+    "directory": "clients/hono-auth"
+  },
+  "homepage": "https://github.com/IT-TEPPEN/auth/tree/main/clients/hono-auth#readme",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "@teppen/auth-core": "^0.1.0"
+  },
+  "peerDependencies": {
+    "hono": "^4.0.0 || ^5.0.0"
+  },
+  "devDependencies": {
+    "hono": "^5.0.6"
+  }
+}
