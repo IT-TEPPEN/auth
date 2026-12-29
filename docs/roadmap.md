@@ -309,7 +309,7 @@ G7 ──→ B・V・E のスイッチを本番で入れる
 | L5a | Node.js の中心と Hono | `@teppen/auth-core`（`clients/auth-core-node/`）と `@teppen/hono-auth` | L3 | ✅ #232 |
 | L5b | Express | `@teppen/express-auth` | L5a | ✅ #234 |
 | L5c | Nest.js | `@teppen/nest-auth`。Express の上で動くもの | L5b | ✅ #236 |
-| L5d | Vue.js | 画面のライブラリ | L3 | |
+| L5d | Vue.js | `@teppen/vue-auth`。画面のライブラリ | L3 | ✅ #238 |
 | L6 | Go | Gin・Echo | L3 | |
 | L7 | .NET | ASP.NET Core | L3 | |
 

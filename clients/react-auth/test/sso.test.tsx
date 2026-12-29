@@ -1,6 +1,6 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from "axios";
 import { SWRConfig } from "swr";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 // Neither may be needed: the settings of the other entry point.
@@ -69,7 +69,7 @@ function Name() {
 
 function show(children: React.ReactNode) {
   render(
-    <SWRConfig value={{ provider: () => new Map(), errorRetryCount: 0 }}>
+    <SWRConfig value={{ provider: () => new Map(), errorRetryCount: 0, focusThrottleInterval: 0, dedupingInterval: 0 }}>
       <AuthenticationProvider>{children}</AuthenticationProvider>
     </SWRConfig>
   );
@@ -106,6 +106,18 @@ it("tells when it is not known who is signed in", async () => {
   show(<Name />);
 
   await screen.findByText("unknown");
+});
+
+it("keeps what is on the page while it cannot be told who is signed in", async () => {
+  show(parts);
+  await screen.findByText("試験 太郎");
+
+  answers["get /auth/me"] = { status: 503 };
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  fireEvent.focus(window);
+
+  await screen.findByText("unknown");
+  expect(document.body.textContent).toBe("unknownswitch:inonly:in");
 });
 
 it("goes to the sign-in when the person is signed out", async () => {

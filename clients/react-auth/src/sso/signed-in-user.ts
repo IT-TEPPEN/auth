@@ -6,7 +6,7 @@ export type TUserOrganization = {
   full_name: string;
 };
 
-/** What fastauth's GET /auth/me answers. */
+/** What GET /auth/me of the app's server answers (clients/contract). */
 export type TSignedInUser = {
   id: number;
   email: string | null;

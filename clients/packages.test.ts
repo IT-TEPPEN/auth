@@ -28,10 +28,13 @@ const libraries: Record<string, { name: string; uses: string[] }> = {
   "hono-auth": { name: "@teppen/hono-auth", uses: ["@teppen/auth-core"] },
   "express-auth": { name: "@teppen/express-auth", uses: ["@teppen/auth-core"] },
   "nest-auth": { name: "@teppen/nest-auth", uses: ["@teppen/auth-core"] },
+  "vue-auth": { name: "@teppen/vue-auth", uses: [] },
 };
 // Only token-grant-mcp brings in the MCP SDK, so that the others are used without it.
 const mcpSDK = "@modelcontextprotocol/sdk";
 const mcpPackage = "token-grant-mcp";
+// They run in browsers, whatever Node builds the app.
+const screens = ["vue-auth"];
 
 describe.each(root.workspaces)("%s", (workspace) => {
   const pkg = read(`./${workspace}/package.json`);
@@ -60,7 +63,7 @@ describe.each(root.workspaces)("%s", (workspace) => {
 
   it("is an ES module for the same Node as the others, published in public", () => {
     expect(pkg.type).toBe("module");
-    expect(pkg.engines?.node).toBe(root.engines?.node);
+    expect(pkg.engines?.node).toBe(screens.includes(workspace) ? undefined : root.engines?.node);
     expect(pkg.publishConfig?.access).toBe("public");
   });
 });

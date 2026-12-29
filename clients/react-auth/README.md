@@ -6,12 +6,12 @@
 
 | 読み込み元 | サインインの方法 |
 | --- | --- |
-| `@teppen/react-auth/sso` | 認証アプリの SSO。トークンはアプリのサーバーが持つ（[`fastauth`](https://github.com/IT-TEPPEN/auth/tree/main/clients/fastauth) の `sign_in_router`）。新しく作るアプリはこちら |
+| `@teppen/react-auth/sso` | 認証アプリの SSO。トークンはアプリのサーバーが持つ。新しく作るアプリはこちら |
 | `@teppen/react-auth` | 今までの方法。トークンをブラウザが持つ |
 
 ## SSO でサインインする（`@teppen/react-auth/sso`）
 
-アプリの API を、`fastauth` の「シングルサインオンでサインインする」のとおりに用意する。画面の側には、環境変数もリフレッシュ用のページも要らない。
+アプリのサーバーに、サインインを組み込む。言語とフレームワークは、[共通の決まり](https://github.com/IT-TEPPEN/auth/tree/main/clients/contract)に合うものならどれでもよい（[ライブラリの一覧](https://github.com/IT-TEPPEN/auth#ほかのアプリ向けのライブラリclients)）。画面の側には、環境変数もリフレッシュ用のページも要らない。
 
 ブラウザから見て、画面と API が同じホストの直下にあること（`/auth/…` と画面が、同じ `https://orders.example.com` にある）。開発サーバーでは、`/auth` と API のパスを、アプリのサーバーに転送する。
 
@@ -42,7 +42,7 @@ function Orders() {
 
 | 使うもの | すること |
 | --- | --- |
-| `useAuthentication()` | `signedIn`・`isLoading`・`user`（`TSignedInUser`）・`error`（サインインしているかを確かめられないとき）。`AuthenticationProvider` の中で使う |
+| `useAuthentication()` | `signedIn`・`isLoading`・`user`（`TSignedInUser`）・`error`（サインインしているかを確かめられないとき。`user` は、最後に分かった人のまま）。`AuthenticationProvider` の中で使う |
 | `SwitchBySignedInStatus`・`DisplayOnlySignedIn`・`DisplayOnlyNotSignedIn` | サインインしているかで、出すものを変える |
 | `axiosPrivate` | API が 401 を返し、サインインも切れていたら、サインインに移る。API が別の理由で返した 401 では移らない。呼び出しは、どちらでも失敗になる |
 | `redirectSignInPage(backUrl?)` | サインインに移る。終わると、今のページか `backUrl` に戻る |
@@ -223,7 +223,7 @@ export default function RootLayout({
 
 | react-auth | 認証アプリ（[IT-TEPPEN/auth](https://github.com/IT-TEPPEN/auth)） | 備考 |
 | --- | --- | --- |
-| 0.4.x の `/sso` | 1.4.0 の次の版。`OIDC_ENABLED=true` | `fastauth` 0.4.0 以上と使う |
+| 0.4.x の `/sso` | 1.4.0 の次の版。`OIDC_ENABLED=true` | サーバーは、共通の決まりに合うライブラリ（FastAPI なら `fastauth` 0.4.0 以上） |
 | 0.3.x、0.4.x の `/sso` でないほう | 1.x | リフレッシュ用のページに URL でリフレッシュトークンを渡す流れを使う。この流れは 2.0.0 でなくす予定（認証アプリの `docs/roadmap.md`） |
 
 ## 0.4.0 での変更点（未公開）
