@@ -25,7 +25,7 @@ Actions の「Release」を `main` で実行し（「Run workflow」でバージ
 
 ## ライブラリ（`clients/`）
 
-- 公開は、ライブラリのワークフロー（react-auth は「Publish react-auth」、fastauth は「Publish fastauth」、ほかの Python のライブラリは「Publish a Python library」、ワークスペースの TypeScript のライブラリは「Publish a TypeScript library」でライブラリを選ぶ）を `main` で実行して行う。公開に成功したら、ワークフローがタグ `<ライブラリ名>-v<版>`（例：`react-auth-v0.3.1`）を付ける。サーバーのタグ `vX.Y.Z` とは別に出す
+- 公開は、ライブラリのワークフロー（react-auth は「Publish react-auth」、fastauth は「Publish fastauth」、ほかの Python のライブラリは「Publish a Python library」、ワークスペースの TypeScript のライブラリは「Publish a TypeScript library」、Go のライブラリは「Publish a Go library」でライブラリを選ぶ）を `main` で実行して行う。公開に成功したら、ワークフローがタグ `<ライブラリ名>-v<版>`（例：`react-auth-v0.3.1`。Go だけは `clients/auth-go/v0.1.0` の形）を付ける。サーバーのタグ `vX.Y.Z` とは別に出す
 - npm と PyPI には Trusted Publishing（GitHub Actions の OIDC）で公開し、トークンを置かない
 - npm の Trusted Publishing は、npm にあるパッケージにしか設定できない。新しいパッケージは、最初に中身のない `0.0.1` を手で公開して設定し（`0.0.1` は使わないよう deprecate する）、本物は `0.1.0` からワークフローで公開する
 - 番号は semver。対応する認証アプリの版は、各ライブラリの README に書く
