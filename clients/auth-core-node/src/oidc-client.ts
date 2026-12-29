@@ -1,6 +1,7 @@
 import * as client from "openid-client";
-import { AuthAppError, ExchangeRefused, SignInEnded } from "./auth-app-error.js";
+import { AuthAppError, RefusedByAuthApp, SignInEnded } from "./auth-app-error.js";
 import type { OtherApi } from "./other-api.js";
+import type { IssuedToken } from "./registered-app.js";
 
 /** What the app remembers while the person is at the auth app. */
 export type SignInRequest = Readonly<{ state: string; nonce: string; codeVerifier: string; askedFor: string }>;
@@ -101,7 +102,7 @@ export class OidcClient {
   }
 
   /** Returns the token for the API, and the seconds it lasts (RFC 8693). */
-  async trade(accessToken: string, apiIdentifier: string): Promise<{ token: string; expiresIn: number }> {
+  async trade(accessToken: string, apiIdentifier: string): Promise<IssuedToken> {
     const answer = await asked(() =>
       client.genericGrantRequest(this.#config, "urn:ietf:params:oauth:grant-type:token-exchange", {
         subject_token: accessToken,
@@ -110,7 +111,7 @@ export class OidcClient {
       }),
     ).catch((e: unknown) => {
       if (e instanceof AuthAppError && e.cause instanceof client.ResponseBodyError) {
-        throw new ExchangeRefused(e.cause.error, { cause: e.cause });
+        throw new RefusedByAuthApp(e.cause.error, e.cause.error_description ?? "");
       }
       throw e;
     });

@@ -1,3 +1,3 @@
-export type { Caller, OtherApi, SessionStore, SignedInUser, UserOrganization } from "@teppen/auth-core";
-export { getCaller, requireScopes } from "./require-scopes.js";
-export { createSignIn, getApiToken, getSignedInUser } from "./sign-in.js";
+export { fileKeyStore, Person, SystemUser } from "@teppen/auth-core";
+export type { AuthOptions, KeyStore, OtherApi, Profile, SessionStore, UserOrganization } from "@teppen/auth-core";
+export { createAuth } from "./auth.js";

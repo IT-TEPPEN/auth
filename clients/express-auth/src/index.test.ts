@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import express5, { type ErrorRequestHandler, type Express } from "express";
 import express4 from "express-4";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createSignIn, getApiToken, getCaller, getSignedInUser, requireScopes, type SessionStore } from "./index.js";
+import { createAuth, Person, type SessionStore, SystemUser } from "./index.js";
 
 // What the contract (clients/contract) leaves to each framework: how an app puts the parts together.
 const store: SessionStore = {
@@ -41,9 +41,9 @@ describe.each([
   ["Express 4", express4 as unknown as typeof express5],
 ])("an app on %s that asks everybody to sign in", (_, express) => {
   function app(sessionStore = store): Express {
-    const { routes, requireSignIn } = createSignIn(sessionStore);
+    const { routes, requireSignIn, authorize } = createAuth({ sessionStore });
     const app = express();
-    app.get("/api/orders", requireScopes("orders:read"), (req, res) => void res.json(getCaller(req)));
+    app.get("/api/orders", authorize(SystemUser, { scopes: ["orders:read"] })((who, _req, res) => res.json(who)));
     app.use((_req, res, next) => {
       res.cookie("theme", "dark");
       next();
@@ -51,7 +51,7 @@ describe.each([
     app.use(requireSignIn);
     app.use(routes);
     const orders = express.Router();
-    orders.get("/today", (req, res) => void res.json(getSignedInUser(req)));
+    orders.get("/today", authorize(Person)((who, _req, res) => res.json(who)));
     app.use("/orders", orders);
     // Express knows it by its four parameters.
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -76,7 +76,7 @@ describe.each([
 
   it("comes back to the page of a router that asks for it", async () => {
     const orders = express.Router();
-    orders.use(createSignIn(store).requireSignIn);
+    orders.use(createAuth({ sessionStore: store }).requireSignIn);
     const app = express();
     app.use("/orders", orders);
 
@@ -101,20 +101,8 @@ describe.each([
   });
 });
 
-it("tells when nobody was let in", async () => {
-  const app = express5();
-  const stock = { identifier: "https://auth.example.com/apis/api-stock001", scopes: ["items:read"] };
-  const attempts = [getSignedInUser, getCaller, (req: Parameters<typeof getCaller>[0]) => getApiToken(req, stock)];
-  app.get("/", (req, res) => {
-    for (const attempt of attempts) expect(() => attempt(req)).toThrow("使ってください");
-    res.send("told");
-  });
-
-  expect(await (await ask(app, "/")).text()).toBe("told");
-});
-
 it("does not start with a part of the settings", () => {
   vi.stubEnv("AUTH_CLIENT_SECRET", "");
 
-  expect(() => createSignIn(store)).toThrow("AUTH_CLIENT_SECRET");
+  expect(() => createAuth({ sessionStore: store })).toThrow("AUTH_CLIENT_SECRET");
 });

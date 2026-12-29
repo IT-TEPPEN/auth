@@ -1,64 +1,64 @@
 import "reflect-metadata";
-import { Controller, Get, HttpCode, Module, Post, UseGuards } from "@nestjs/common";
+import { Controller, Get, HttpCode, Module, Post } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
-import {
-  ApiCaller,
-  ApiToken,
-  type Caller,
-  RequireApiToken,
-  RequireScopes,
-  type SignedInUser,
-  SignInGuard,
-  SignInModule,
-  User,
-} from "@teppen/nest-auth";
+import { Authorize, AuthModule, Person, SystemUser, Who } from "@teppen/nest-auth";
+import { show } from "../node/callers.ts";
+import { keyStore } from "../node/keys.ts";
 import { sessionStore } from "../node/sessions.ts";
 
 const stock = { identifier: process.env["STOCK_API"]!, scopes: ["items:read", "items:write"] };
 
-@Controller("stock-token")
-class StockController {
-  @Get()
-  @RequireApiToken(stock)
-  read(@ApiToken(stock) token: string) {
-    return { token };
+@Controller()
+@Authorize(Person)
+class PagesController {
+  @Get("orders")
+  read(@Who() who: Person) {
+    return { user_id: who.id };
+  }
+
+  @Post("orders")
+  @HttpCode(200)
+  add(@Who() who: Person) {
+    return { user_id: who.id };
+  }
+
+  @Get("stock-token")
+  async stock(@Who() who: Person) {
+    return { token: await who.tokenFor(stock) };
   }
 }
 
-@Controller("orders")
-@UseGuards(SignInGuard)
-class OrdersController {
-  @Get()
-  read(@User() user: SignedInUser) {
-    return { user_id: user.id };
+@Controller("api")
+class ApiController {
+  @Get("orders")
+  @Authorize(Person, SystemUser, { scopes: ["orders:read"] })
+  read(@Who() who: Person | SystemUser) {
+    return show(who);
   }
 
-  @Post()
+  @Post("orders")
   @HttpCode(200)
-  add(@User() user: SignedInUser) {
-    return { user_id: user.id };
-  }
-}
-
-@Controller("api/orders")
-class OrdersApiController {
-  @Get()
-  @RequireScopes("orders:read")
-  read(@ApiCaller() caller: Caller) {
-    return caller;
+  @Authorize(Person, SystemUser, { scopes: ["orders:read", "orders:write"] })
+  add(@Who() who: Person | SystemUser) {
+    return show(who);
   }
 
-  @Post()
-  @HttpCode(200)
-  @RequireScopes("orders:read", "orders:write")
-  add(@ApiCaller() caller: Caller) {
-    return caller;
+  @Get("stock-token")
+  @Authorize(Person, { scopes: ["orders:read"] })
+  async stock(@Who() who: Person) {
+    return { token: await who.tokenFor(stock) };
+  }
+
+  @Get("batch")
+  @Authorize(SystemUser, { scopes: ["orders:read"] })
+  batch(@Who() who: SystemUser) {
+    return show(who);
   }
 }
 
 @Module({
-  imports: [SignInModule.forRoot(sessionStore, [stock])],
-  controllers: [StockController, OrdersController, OrdersApiController],
+  imports: [AuthModule.forRoot({ sessionStore, keyStore, otherApis: [stock] })],
+  controllers: [PagesController, ApiController],
 })
 class AppModule {}
 

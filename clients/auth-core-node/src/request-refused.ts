@@ -17,3 +17,10 @@ export class RequestRefused extends Error {
     );
   }
 }
+
+/** Signing in would let the person in. */
+export class NotSignedIn extends RequestRefused {
+  constructor() {
+    super(401, "サインインしていません。");
+  }
+}

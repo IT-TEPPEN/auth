@@ -8,15 +8,20 @@ export class SignInEnded extends AuthAppError {
   override name = "SignInEnded";
 }
 
-/** The auth app's error answer of a token exchange (RFC 8693 §2.2.2). */
-export class ExchangeRefused extends AuthAppError {
-  override name = "ExchangeRefused";
+/** The auth app's error answer (RFC 6749 §5.2). */
+export class RefusedByAuthApp extends AuthAppError {
+  override name = "RefusedByAuthApp";
   readonly error: string;
 
-  constructor(error: string, options: ErrorOptions) {
-    super("the auth app gives no token for the API", options);
+  constructor(error: string, description: string) {
+    super(description);
     this.error = error;
   }
+}
+
+/** The app needs the approval of an administrator of the auth app (its ADR-026 §8). */
+export class AppNotApproved extends AuthAppError {
+  override name = "AppNotApproved";
 }
 
 /** For the app's log, without what the error quotes: that can be a token. */

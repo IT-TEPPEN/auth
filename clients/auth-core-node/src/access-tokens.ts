@@ -4,13 +4,14 @@ import { readEnvironment } from "./environment.js";
 import { RequestRefused } from "./request-refused.js";
 
 /** Who calls the app's API: another app, for a person or as one of its system users. */
-export type Caller = Readonly<{
-  client_id: string;
-  user_id: number | null;
-  system_user_id: string | null;
-  scopes: readonly string[];
-  jti: string;
-}>;
+export type Caller = Readonly<{ token: string; clientId: string; scopes: readonly string[]; jti: string }> &
+  (Readonly<{ userId: number; systemUserId: null }> | Readonly<{ userId: null; systemUserId: string }>);
+
+/** null if the request has none; "" if it has no token where one should be. */
+export function bearerToken(request: Request): string | null {
+  const found = /^Bearer(?: +(.*))?$/i.exec(request.headers.get("Authorization") ?? "");
+  return found && (found[1] ?? "");
+}
 
 /** The tokens of the auth app that other apps call the API of this app with. */
 export class AccessTokens {
@@ -28,10 +29,9 @@ export class AccessTokens {
     });
   }
 
-  /** Throws RequestRefused unless the request has a token with all of the scopes. */
-  async caller(request: Request, scopes: readonly [string, ...string[]]): Promise<Caller> {
-    const token = /^Bearer +(\S+)$/i.exec(request.headers.get("Authorization") ?? "")?.[1];
-    if (token === undefined) {
+  /** Throws RequestRefused unless token has all of the scopes. */
+  async caller(token: string | null, scopes: readonly [string, ...string[]]): Promise<Caller> {
+    if (!token) {
       throw new RequestRefused(401, "トークンがありません。", { "WWW-Authenticate": "Bearer" });
     }
     const caller = await this.#read(token);
@@ -55,7 +55,7 @@ export class AccessTokens {
         clockTolerance: 30,
         requiredClaims: ["sub", "exp", "iat", "jti", "client_id"],
       });
-      caller = callerOf(payload);
+      caller = callerOf(token, payload);
     } catch (e) {
       if (e instanceof errors.JWTExpired) throw invalidToken("トークンの期限が切れています。");
       if (isAboutTheToken(e)) throw invalidToken("トークンが正しくありません。");
@@ -67,7 +67,7 @@ export class AccessTokens {
   }
 }
 
-function callerOf({ sub, client_id, jti, scope = "" }: JWTPayload): Caller | null {
+function callerOf(token: string, { sub, client_id, jti, scope = "" }: JWTPayload): Caller | null {
   if (
     typeof sub !== "string" ||
     typeof client_id !== "string" ||
@@ -78,13 +78,8 @@ function callerOf({ sub, client_id, jti, scope = "" }: JWTPayload): Caller | nul
   }
   const isUser = /^[1-9][0-9]*$/.test(sub);
   if (!isUser && !sub.startsWith("sysuser-")) return null;
-  return {
-    client_id,
-    user_id: isUser ? Number(sub) : null,
-    system_user_id: isUser ? null : sub,
-    scopes: scope.split(" ").filter((s) => s !== ""),
-    jti,
-  };
+  const app = { token, clientId: client_id, scopes: scope.split(" ").filter((s) => s !== ""), jti };
+  return isUser ? { ...app, userId: Number(sub), systemUserId: null } : { ...app, userId: null, systemUserId: sub };
 }
 
 /** The other errors are about the auth app's keys: no answer, or not a key set. */
