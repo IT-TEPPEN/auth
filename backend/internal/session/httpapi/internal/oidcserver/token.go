@@ -39,8 +39,8 @@ func (w challenging) WriteHeader(status int) {
 }
 
 // VerifyClient only reads the client's credentials: the use case checks them, with the rest of the
-// request. Of the grants that begin with the client, the authorization code and the refresh token are
-// served, and only with OIDC_ENABLED.
+// request. Of the grants that begin with the client, the authorization code, the refresh token and
+// the token exchange are served, and only with OIDC_ENABLED.
 func (s *Server) VerifyClient(_ context.Context, r *op.Request[op.ClientCredentials]) (op.Client, error) {
 	switch oidc.GrantType(r.Form.Get("grant_type")) {
 	case oidc.GrantTypeCode:
@@ -49,6 +49,10 @@ func (s *Server) VerifyClient(_ context.Context, r *op.Request[op.ClientCredenti
 		}
 	case oidc.GrantTypeRefreshToken:
 		if s.usecases.RefreshUserTokensUsecase == nil {
+			return nil, oidc.ErrUnsupportedGrantType()
+		}
+	case oidc.GrantTypeTokenExchange:
+		if s.usecases.ExchangeAccessTokenUsecase == nil {
 			return nil, oidc.ErrUnsupportedGrantType()
 		}
 	default:
@@ -70,6 +74,9 @@ type credentials struct {
 // CodeExchange trades the authorization code for the person's tokens (ADR-010 §2). Descriptions are
 // ASCII (RFC 6749 §5.2).
 func (s *Server) CodeExchange(ctx context.Context, r *op.ClientRequest[oidc.AccessTokenRequest]) (*op.Response, error) {
+	if err := s.refuseOtherResources(r.Form); err != nil {
+		return nil, err
+	}
 	var in app.ExchangeAuthorizationCodeInput
 	for name, value := range map[string]*string{"code": &in.Code, "redirect_uri": &in.RedirectURI, "code_verifier": &in.CodeVerifier} {
 		v, err := single(r.Form, name)
@@ -103,6 +110,9 @@ func (s *Server) CodeExchange(ctx context.Context, r *op.ClientRequest[oidc.Acce
 
 // RefreshToken trades the person's refresh token for new tokens and a new refresh token (ADR-027 §7).
 func (s *Server) RefreshToken(ctx context.Context, r *op.ClientRequest[oidc.RefreshTokenRequest]) (*op.Response, error) {
+	if err := s.refuseOtherResources(r.Form); err != nil {
+		return nil, err
+	}
 	var in app.RefreshUserTokensInput
 	for name, value := range map[string]*string{"refresh_token": &in.RefreshToken, "scope": &in.Scope} {
 		v, err := single(r.Form, name)
@@ -134,6 +144,75 @@ func (s *Server) RefreshToken(ctx context.Context, r *op.ClientRequest[oidc.Refr
 		AccessToken: output.AccessToken, TokenType: oidc.BearerToken,
 		ExpiresIn: int64(token.ExpiresAt().Sub(token.IssuedAt()).Seconds()), Scope: token.Scopes().String(),
 		IDToken: output.IDToken, RefreshToken: output.RefreshToken,
+	}), nil
+}
+
+// refuseOtherResources refuses resource (RFC 8707 §2.2) for any API but the auth app's own, which the
+// tokens of a sign-in are for: ignoring it would answer a token that the other API refuses.
+func (s *Server) refuseOtherResources(form url.Values) error {
+	for _, resource := range form["resource"] {
+		if resource != "" && resource != s.issuer+"/api" {
+			return oidc.ErrInvalidTarget().
+				WithDescription("The token is for %s/api only. For another API, exchange the access token with grant_type %s.", s.issuer, oidc.GrantTypeTokenExchange)
+		}
+	}
+	return nil
+}
+
+// TokenExchange trades the access token an app got for a person for one of another app's API (RFC 8693,
+// ADR-010 §2.1). The parameters are read from the body only, as in JWTProfile.
+func (s *Server) TokenExchange(ctx context.Context, r *op.ClientRequest[oidc.TokenExchangeRequest]) (*op.Response, error) {
+	sent := r.Client.(credentials)
+	in := app.ExchangeAccessTokenInput{ClientID: sent.id, ClientSecret: sent.secret}
+	var subjectTokenType, requestedTokenType string
+	for name, value := range map[string]*string{
+		"subject_token": &in.SubjectToken, "scope": &in.Scope,
+		"subject_token_type": &subjectTokenType, "requested_token_type": &requestedTokenType,
+	} {
+		v, err := single(r.PostForm, name)
+		if err != nil {
+			return nil, err
+		}
+		*value = v
+	}
+	switch {
+	case subjectTokenType != string(oidc.AccessTokenType):
+		return nil, oidc.ErrInvalidRequest().WithDescription("subject_token_type must be %s.", oidc.AccessTokenType)
+	case requestedTokenType != "" && requestedTokenType != string(oidc.AccessTokenType):
+		return nil, oidc.ErrInvalidRequest().WithDescription("requested_token_type must be %s.", oidc.AccessTokenType)
+	case r.PostForm.Get("actor_token") != "" || r.PostForm.Get("actor_token_type") != "":
+		return nil, oidc.ErrInvalidRequest().WithDescription("actor_token is not supported.")
+	case r.PostForm.Get("audience") != "":
+		return nil, oidc.ErrInvalidRequest().WithDescription("Name the API with resource, not audience.")
+	case len(r.PostForm["resource"]) > 1:
+		return nil, oidc.ErrInvalidTarget().WithDescription("Send only one resource.")
+	}
+	in.Resource = r.PostForm.Get("resource")
+	output, err := s.usecases.ExchangeAccessTokenUsecase.Run(ctx, in)
+	switch {
+	case errors.Is(err, app.ErrClientNotAuthenticated):
+		return nil, unauthenticated(oidc.ErrInvalidClient().WithParent(err).
+			WithDescription("Send the client_id of an app that signs people in, with an active client_secret."))
+	case errors.Is(err, app.ErrPublicClient):
+		return nil, oidc.ErrUnauthorizedClient().WithParent(err).WithDescription("Only confidential apps may exchange tokens.")
+	case errors.Is(err, app.ErrSubjectTokenInvalid):
+		// Not invalid_grant: RFC 8693 §2.2.2.
+		return nil, oidc.ErrInvalidRequest().WithParent(err).
+			WithDescription("subject_token must be an unexpired access token issued to this client_id for a person whose sign-in goes on. Refresh the tokens and try again.")
+	case errors.Is(err, app.ErrUnknownResource):
+		return nil, oidc.ErrInvalidTarget().WithParent(err).WithDescription("resource must be the identifier of an API.")
+	case errors.Is(err, app.ErrAPINotGranted):
+		return nil, oidc.ErrInvalidTarget().WithParent(err).
+			WithDescription("The app may not use the API for this person. Ask for it with resource when signing the person in.")
+	case errors.Is(err, app.ErrScopeNotGranted):
+		return nil, oidc.ErrInvalidScope().WithParent(err).WithDescription("Ask only for scopes of the API that the app was granted.")
+	case err != nil:
+		return nil, serverError(ctx, err)
+	}
+	token := output.Token
+	return op.NewResponse(tokenResponse{
+		AccessToken: output.AccessToken, IssuedTokenType: oidc.AccessTokenType, TokenType: oidc.BearerToken,
+		ExpiresIn: int64(token.ExpiresAt().Sub(token.IssuedAt()).Seconds()), Scope: token.Scopes().String(),
 	}), nil
 }
 
@@ -182,12 +261,14 @@ func (s *Server) JWTProfile(ctx context.Context, r *op.Request[oidc.JWTProfileGr
 func unauthenticated(e *oidc.Error) error { return op.AsStatusError(e, http.StatusUnauthorized) }
 
 type tokenResponse struct {
-	AccessToken  string `json:"access_token"`
-	TokenType    string `json:"token_type"`
-	ExpiresIn    int64  `json:"expires_in"`
-	Scope        string `json:"scope"`
-	IDToken      string `json:"id_token,omitempty"`
-	RefreshToken string `json:"refresh_token,omitempty"`
+	AccessToken string `json:"access_token"`
+	// IssuedTokenType is for a token exchange alone (RFC 8693 §2.2.1).
+	IssuedTokenType oidc.TokenType `json:"issued_token_type,omitempty"`
+	TokenType       string         `json:"token_type"`
+	ExpiresIn       int64          `json:"expires_in"`
+	Scope           string         `json:"scope"`
+	IDToken         string         `json:"id_token,omitempty"`
+	RefreshToken    string         `json:"refresh_token,omitempty"`
 }
 
 // single reads a parameter that may be sent once (RFC 6749 §3.2).

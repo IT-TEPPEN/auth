@@ -21,7 +21,7 @@ const (
 	actionRotateSigningKeys = "signing_keys:rotate"
 
 	actionIssueSystemUserToken = "system_user_tokens:issue"
-	// actionIssueUserTokens: an app traded an authorization code for a person's tokens (ADR-010 §2).
+	// actionIssueUserTokens: an app got tokens of a person at the token endpoint (ADR-010 §2).
 	actionIssueUserTokens = "user_tokens:issue"
 
 	// actionStopUserTokens: the person stopped an app's refresh tokens.
@@ -38,6 +38,7 @@ const (
 const (
 	grantAuthorizationCode = "authorization_code"
 	grantRefreshToken      = "refresh_token"
+	grantTokenExchange     = "urn:ietf:params:oauth:grant-type:token-exchange"
 )
 
 func userTokensIssued(token domain.StandardAccessToken, grantType string) audit.Event {

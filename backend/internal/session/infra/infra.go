@@ -50,10 +50,15 @@ type (
 
 	PostgresAuthorizationRequestRepository = postgres.PostgresAuthorizationRequestRepository
 	PostgresRefreshTokenRepository         = postgres.PostgresRefreshTokenRepository
+	PostgresIssuedAccessTokenRepository    = postgres.PostgresIssuedAccessTokenRepository
 )
 
 func NewPostgresAuthorizationRequestRepository(db *database.DB) *PostgresAuthorizationRequestRepository {
 	return postgres.NewPostgresAuthorizationRequestRepository(db)
+}
+
+func NewPostgresIssuedAccessTokenRepository(db *database.DB) *PostgresIssuedAccessTokenRepository {
+	return postgres.NewPostgresIssuedAccessTokenRepository(db)
 }
 
 func NewPostgresRefreshTokenRepository(db *database.DB) *PostgresRefreshTokenRepository {

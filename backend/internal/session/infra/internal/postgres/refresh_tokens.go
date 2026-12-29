@@ -42,10 +42,19 @@ func (r *PostgresRefreshTokenRepository) Create(ctx context.Context, t *domain.R
 	})
 }
 
+func (r *PostgresRefreshTokenRepository) Find(ctx context.Context, id domain.RefreshTokenID) (_ *domain.RefreshToken, err error) {
+	defer derrors.Wrap(&err, "session.PostgresRefreshTokenRepository.Find")
+	t, err := scanRefreshToken(r.db.Q(ctx).QueryRow(ctx, `SELECT `+refreshTokenColumns+` FROM refresh_tokens t WHERE t.id = $1`, id.String()))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return t, err
+}
+
 func (r *PostgresRefreshTokenRepository) UpdateByHash(ctx context.Context, token domain.RefreshTokenHash, change func(context.Context, *domain.RefreshToken) error) (err error) {
 	defer derrors.Wrap(&err, "session.PostgresRefreshTokenRepository.UpdateByHash")
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {
-		t, err := r.find(ctx, token)
+		t, err := r.findByHash(ctx, token)
 		if err != nil {
 			return err
 		}
@@ -73,8 +82,8 @@ func (r *PostgresRefreshTokenRepository) addHash(ctx context.Context, t *domain.
 const refreshTokenColumns = `t.id, t.sign_in_id, t.client_id, t.user_id, t.authorization_request_id, t.scopes, t.auth_time, t.auth_method,
 	t.current_hash, t.previous_hash, t.rotated_at, t.created_at, t.stopped_at, t.api_scopes`
 
-// find reads, and locks, the grant that had the token.
-func (r *PostgresRefreshTokenRepository) find(ctx context.Context, token domain.RefreshTokenHash) (*domain.RefreshToken, error) {
+// findByHash reads, and locks, the grant that had the token.
+func (r *PostgresRefreshTokenRepository) findByHash(ctx context.Context, token domain.RefreshTokenHash) (*domain.RefreshToken, error) {
 	t, err := scanRefreshToken(r.db.Q(ctx).QueryRow(ctx, `
 		SELECT `+refreshTokenColumns+`
 		FROM refresh_token_hashes h JOIN refresh_tokens t ON t.id = h.refresh_token_id

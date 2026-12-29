@@ -225,7 +225,7 @@ resource=<ISSUER_URL>/apis/api-在庫の ID
 
 知らない API の `resource` か、20 個を超えるときは、`redirect_uri` に `invalid_target` を返す。
 
-認可コードと交換するアクセストークンは、今までどおり認証アプリの API 宛て。ほかの API 宛てのトークンは、まだ取れない（ロードマップの C1-3）。
+認可コードと交換するアクセストークンは、今までどおり認証アプリの API 宛て。ほかの API 宛てのトークンは、それを交換して取る（下の「アクセストークンの交換」）。認可コードの交換やリフレッシュにほかの API の `resource` を付けると、`invalid_target` で断る。
 
 **API を持つアプリへ**：別々の API が、同じ名前のスコープを持つことがある。トークンを受け取ったら、スコープだけでなく、`aud` が自分の API の識別子であることも必ず確かめる。
 
@@ -253,6 +253,7 @@ resource=<ISSUER_URL>/apis/api-在庫の ID
 | `invalid_request` | 400 | 項目が足りない・2 つ以上ある |
 | `invalid_client` | 401 | `client_id` のアプリが SSO を使えない、`client_secret` が違う・無効・期限切れ、confidential なのに送らない、public なのに送った。Authorization ヘッダーで送ったときは `WWW-Authenticate` が付く |
 | `invalid_grant` | 400 | 認可コードが違う・期限切れ・一度使った・ほかのアプリのもの、`redirect_uri` が違う、`code_verifier` が合わない、本人がそのあとサインアウトした。一度使ったコードが送られたときは、そのコードから出したリフレッシュトークンも止める |
+| `invalid_target` | 400 | ほかのアプリの API の `resource` を付けた。`code` は使ったことにならない |
 | `unsupported_grant_type` | 400 | `OIDC_ENABLED=false` のとき |
 | `server_error` | 500 | 署名の鍵がない |
 
@@ -283,6 +284,37 @@ resource=<ISSUER_URL>/apis/api-在庫の ID
 | `invalid_client` | 401 | 認可コードの交換と同じ |
 | `invalid_grant` | 400 | リフレッシュトークンが違う・止められた・ほかのアプリのもの、サインインが終わった（`offline_access` は 90 日使わなかった、許してから 1 年たった）、本人が無効になった、アプリがもう本人をサインインさせられない（管理者の承認を取り消し、本人も同意していない）、入れ替えてから 30 秒を過ぎたトークンが送られた |
 | `invalid_scope` | 400 | もとのスコープにないスコープを送った |
+| `invalid_target` | 400 | ほかのアプリの API の `resource` を付けた。`refresh_token` は使ったことにならない |
+| `unsupported_grant_type` | 400 | `OIDC_ENABLED=false` のとき |
+
+### アクセストークンの交換（`/oauth2/token`）
+
+アプリが、サインインで受け取ったアクセストークンを、ほかのアプリの API 宛てのトークンに換え、サインインした人としてその API を呼ぶ（ADR-010 の 2.1。RFC 8693 の Token Exchange）。`OIDC_ENABLED=true` で、`client_secret` を持つアプリ（confidential）だけ。先に、サインインのときに `resource` でその API を頼んでおく。`POST /oauth2/token` に、次を `application/x-www-form-urlencoded` の本文で送る。
+
+| 項目 | 内容 |
+| --- | --- |
+| `grant_type` | `urn:ietf:params:oauth:grant-type:token-exchange` |
+| `subject_token` | 認可コードの交換かリフレッシュで受け取った、期限内のアクセストークン |
+| `subject_token_type` | `urn:ietf:params:oauth:token-type:access_token` |
+| `resource` | 呼びたい API の識別子。1 つだけ。トークンの `aud` になる |
+| `scope` | 使うスコープ（空白で区切る）。省くと、その API で使えるスコープのすべて |
+| `requested_token_type` | 省略できる。送るなら `subject_token_type` と同じ値 |
+| `client_id`・`client_secret` | 認可コードの交換と同じ |
+
+答えは `access_token`・`issued_token_type`・`token_type`（`Bearer`）・`expires_in`（秒）・`scope`。リフレッシュトークンは返さない。
+
+- API ごとに 1 つずつ取る。何度でも、同時にも交換でき、元のトークンは変わらない。期限が切れたら、もう一度交換する。
+- 渡るのは、本人が許し、API の持ち主が今も許しているスコープだけ。リフレッシュで `scope` を狭めたら、そのトークンで交換できる範囲も狭くなる。
+- サインアウトや取り消しのあとは交換できない。渡し済みのトークンは、期限まで使える。
+- `actor_token` と `audience` には対応しない。
+
+| `error` | ステータス | いつ |
+| --- | --- | --- |
+| `invalid_request` | 400 | 項目が足りない・2 つ以上ある・対応しない項目がある。`subject_token` が違う・期限切れ・ほかのアプリのもの、サインインが終わった、本人が無効になった、アプリがもう本人をサインインさせられない。リフレッシュし直せば続けられることがある |
+| `invalid_client` | 401 | 認可コードの交換と同じ |
+| `unauthorized_client` | 400 | public のアプリ |
+| `invalid_target` | 400 | `resource` がない・2 つ以上ある・知らない API・サインインのときに頼んでいない API・今は許されていない API |
+| `invalid_scope` | 400 | その API で許されていないスコープを送った |
 | `unsupported_grant_type` | 400 | `OIDC_ENABLED=false` のとき |
 
 ### ユーザー情報（`/oauth2/userinfo`）

@@ -20,6 +20,7 @@ type ExchangeAuthorizationCodeDeps struct {
 	SSOClientPort                  SSOClientPort
 	AuthorizationRequestRepository domain.AuthorizationRequestRepository
 	RefreshTokenRepository         domain.RefreshTokenRepository
+	IssuedAccessTokenRepository    domain.IssuedAccessTokenRepository
 	SignInRepository               domain.SignInRepository
 	SubjectReaderPort              SubjectReaderPort
 	StandardAccessTokenCodecPort   StandardAccessTokenCodecPort
@@ -111,7 +112,7 @@ func (u *ExchangeAuthorizationCodeUsecase) Run(ctx context.Context, in ExchangeA
 	if err != nil {
 		return ExchangeAuthorizationCodeOutput{}, err
 	}
-	refreshToken, err := u.startRefreshToken(ctx, grant, request, now)
+	refreshToken, refreshTokenID, err := u.startRefreshToken(ctx, grant, request, now)
 	if err != nil {
 		return ExchangeAuthorizationCodeOutput{}, err
 	}
@@ -126,6 +127,13 @@ func (u *ExchangeAuthorizationCodeUsecase) Run(ctx context.Context, in ExchangeA
 			return ExchangeAuthorizationCodeOutput{}, err
 		}
 		return ExchangeAuthorizationCodeOutput{}, ErrAuthorizationCodeInvalid
+	}
+	issued, err := domain.NewIssuedAccessToken(tokens.Access(), refreshTokenID, grant)
+	if err != nil {
+		return ExchangeAuthorizationCodeOutput{}, err
+	}
+	if err := u.deps.IssuedAccessTokenRepository.Create(ctx, issued); err != nil {
+		return ExchangeAuthorizationCodeOutput{}, err
 	}
 	accessToken, err := u.deps.StandardAccessTokenCodecPort.Issue(ctx, tokens.Access())
 	if err != nil {
@@ -182,29 +190,29 @@ func (u *ExchangeAuthorizationCodeUsecase) exchange(ctx context.Context, client 
 	return exchanged.ID(), grant, nil
 }
 
-// startRefreshToken stores the first refresh token of grant and returns it.
-func (u *ExchangeAuthorizationCodeUsecase) startRefreshToken(ctx context.Context, grant domain.AuthorizationGrant, request domain.AuthorizationRequestID, now time.Time) (string, error) {
+// startRefreshToken stores the first refresh token of grant, and returns it with its ID.
+func (u *ExchangeAuthorizationCodeUsecase) startRefreshToken(ctx context.Context, grant domain.AuthorizationGrant, request domain.AuthorizationRequestID, now time.Time) (string, domain.RefreshTokenID, error) {
 	rawID, err := secret.RandomString(refreshTokenIDLength)
 	if err != nil {
-		return "", err
+		return "", domain.RefreshTokenID{}, err
 	}
 	id, err := domain.NewRefreshTokenID(rawID)
 	if err != nil {
-		return "", err
+		return "", domain.RefreshTokenID{}, err
 	}
 	token, err := secret.RandomString(refreshTokenLength)
 	if err != nil {
-		return "", err
+		return "", domain.RefreshTokenID{}, err
 	}
 	hash, err := domain.NewRefreshTokenHash(secret.Hash(token))
 	if err != nil {
-		return "", err
+		return "", domain.RefreshTokenID{}, err
 	}
 	refreshToken, err := domain.NewRefreshToken(id, grant, request, hash, now)
 	if err != nil {
-		return "", err
+		return "", domain.RefreshTokenID{}, err
 	}
-	return token, u.deps.RefreshTokenRepository.Create(ctx, refreshToken)
+	return token, id, u.deps.RefreshTokenRepository.Create(ctx, refreshToken)
 }
 
 // refreshTokenLength gives a refresh token of more than 256 bits; refreshTokenIDLength an ID of more

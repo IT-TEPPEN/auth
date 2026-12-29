@@ -314,6 +314,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	}
 	personConsents := newConsents(consentRepository)
 	refreshTokens := sessioninfra.NewPostgresRefreshTokenRepository(db)
+	issuedAccessTokens := sessioninfra.NewPostgresIssuedAccessTokenRepository(db)
 	activeClients := clientStatus{findAppInternalUsecase: clientapp.NewFindAppInternalUsecase(clientapp.FindAppInternalDeps{AppRepository: apps})}
 	authorization := sessionapp.AuthorizationDeps{
 		SSOClientPort: clients,
@@ -324,6 +325,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	var (
 		exchangeAuthorizationCodeUsecase *sessionapp.ExchangeAuthorizationCodeUsecase
 		refreshUserTokensUsecase         *sessionapp.RefreshUserTokensUsecase
+		exchangeAccessTokenUsecase       *sessionapp.ExchangeAccessTokenUsecase
 		endSessionUsecase                *sessionapp.EndSessionUsecase
 	)
 	if cfg.OIDC.Enabled {
@@ -332,14 +334,20 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 			return nil, err
 		}
 		exchangeAuthorizationCodeUsecase = sessionapp.NewExchangeAuthorizationCodeUsecase(sessionapp.ExchangeAuthorizationCodeDeps{
-			SSOClientPort: clients, AuthorizationRequestRepository: authorizationRequests, RefreshTokenRepository: refreshTokens,
+			SSOClientPort: clients, AuthorizationRequestRepository: authorizationRequests, RefreshTokenRepository: refreshTokens, IssuedAccessTokenRepository: issuedAccessTokens,
 			SignInRepository: signIns, SubjectReaderPort: subjects, StandardAccessTokenCodecPort: standardTokens,
 			IDTokenSignerPort: idTokens, AuditLogPort: auditLog, SignInIdle: tc.RefreshTokenLifetime,
 			AccessTokenLifetime: standardLifetime, ResourceAudience: selfAudience,
 		})
 		refreshUserTokensUsecase = sessionapp.NewRefreshUserTokensUsecase(sessionapp.RefreshUserTokensDeps{
-			SSOClientPort: clients, RefreshTokenRepository: refreshTokens, SignInRepository: signIns,
+			SSOClientPort: clients, RefreshTokenRepository: refreshTokens, IssuedAccessTokenRepository: issuedAccessTokens, SignInRepository: signIns,
 			SubjectReaderPort: subjects, StandardAccessTokenCodecPort: standardTokens, IDTokenSignerPort: idTokens,
+			AuditLogPort: auditLog, SignInIdle: tc.RefreshTokenLifetime, AccessTokenLifetime: standardLifetime,
+			ResourceAudience: selfAudience,
+		})
+		exchangeAccessTokenUsecase = sessionapp.NewExchangeAccessTokenUsecase(sessionapp.ExchangeAccessTokenDeps{
+			SSOClientPort: clients, APIPort: tokenAPIs, IssuedAccessTokenRepository: issuedAccessTokens, RefreshTokenRepository: refreshTokens,
+			SignInRepository: signIns, SubjectReaderPort: subjects, StandardAccessTokenCodecPort: standardTokens,
 			AuditLogPort: auditLog, SignInIdle: tc.RefreshTokenLifetime, AccessTokenLifetime: standardLifetime,
 			ResourceAudience: selfAudience,
 		})
@@ -354,6 +362,9 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		every(ctx, cleanUpInterval, sessionapp.NewDeleteEndedRefreshTokensInternalUsecase(sessionapp.DeleteEndedRefreshTokensInternalDeps{
 			RefreshTokenRepository: refreshTokens,
 		}).Run, "使えなくなったリフレッシュトークンを消せません")
+		every(ctx, cleanUpInterval, sessionapp.NewDeleteExpiredAccessTokensInternalUsecase(sessionapp.DeleteExpiredAccessTokensInternalDeps{
+			IssuedAccessTokenRepository: issuedAccessTokens,
+		}).Run, "期限の切れたアクセストークンの記録を消せません")
 	}
 	apisHTTPUsecases := clienthttp.APIsUsecases{
 		ListAPIsUsecase:    clientapp.NewListAPIsUsecase(clientapp.ListAPIsDeps{APIRepository: apis}),
@@ -393,6 +404,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 			ResumeAuthorizationUsecase:       sessionapp.NewResumeAuthorizationUsecase(authorization),
 			ExchangeAuthorizationCodeUsecase: exchangeAuthorizationCodeUsecase,
 			RefreshUserTokensUsecase:         refreshUserTokensUsecase,
+			ExchangeAccessTokenUsecase:       exchangeAccessTokenUsecase,
 			EndSessionUsecase:                endSessionUsecase,
 			ReadUserInfoUsecase: sessionapp.NewReadUserInfoUsecase(sessionapp.ReadUserInfoDeps{
 				StandardAccessTokenCodecPort: standardTokens, ClientStatusPort: activeClients, SubjectReaderPort: subjects, ResourceAudience: selfAudience,
