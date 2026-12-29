@@ -72,14 +72,14 @@ func (p setupPage) show(w http.ResponseWriter, r *http.Request) {
 func (p setupPage) view(r *http.Request) (setupView, error) {
 	view := setupView{AppID: p.app.appID, IssuerURL: p.app.oauth2.issuerURL}
 	approval, err := p.app.approval(r.Context())
-	var unanswered *authAppError
+	var unanswered *AuthAppError
 	if errors.As(err, &unanswered) {
 		slog.Error("teppen-auth: the auth app did not answer about the approval", "error", err)
 		view.State = "unanswered"
 		why := "認証アプリにつながりませんでした。AUTH_ISSUER_URL と、このアプリのサーバーから認証アプリにつながるかを確かめてください。"
-		if unanswered.refusedWith != "" {
+		if unanswered.RefusedWith != "" {
 			why = "認証アプリに断られました。AUTH_APP_ID・AUTH_ISSUER_URL と、サーバーの時刻を確かめてください。（" +
-				unanswered.refusedWith + ": " + unanswered.cause.Error() + "）"
+				unanswered.RefusedWith + ": " + unanswered.cause.Error() + "）"
 		}
 		view.Alerts = append(view.Alerts, why)
 		return view, nil

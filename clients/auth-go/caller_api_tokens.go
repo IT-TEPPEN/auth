@@ -28,8 +28,8 @@ func (t *callerAPITokens) get(ctx context.Context, token string, api OtherAPI) (
 	if err == nil {
 		return given, nil
 	}
-	var unanswered *authAppError
-	var notApproved *appNotApprovedError
+	var unanswered *AuthAppError
+	var notApproved *AppNotApprovedError
 	if !errors.As(err, &unanswered) && !errors.As(err, &notApproved) {
 		return "", err
 	}

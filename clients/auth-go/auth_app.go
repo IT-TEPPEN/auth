@@ -108,7 +108,7 @@ func (a *authApp) exchange(ctx context.Context, asked signInRequest, code string
 		return 0, tokens{}, err
 	}
 	if userID, err = a.readIDToken(t.id, asked.Nonce); err != nil {
-		return 0, tokens{}, &authAppError{cause: fmt.Errorf("ID token: %w", err)}
+		return 0, tokens{}, &AuthAppError{cause: fmt.Errorf("ID token: %w", err)}
 	}
 	return userID, t, nil
 }
@@ -169,7 +169,7 @@ func (a *authApp) userInfo(ctx context.Context, accessToken string, userID int64
 	}
 	// OIDC Core §5.3.2: the answer may not be about another person.
 	if claims.Subject != strconv.FormatInt(userID, 10) {
-		return Profile{}, &authAppError{cause: errors.New("userinfo of another person")}
+		return Profile{}, &AuthAppError{cause: errors.New("userinfo of another person")}
 	}
 	return Profile{
 		ID: userID, Email: claims.Email, Name: claims.Name, LastName: claims.FamilyName, FirstName: claims.GivenName,
@@ -179,7 +179,7 @@ func (a *authApp) userInfo(ctx context.Context, accessToken string, userID int64
 
 func (t tokenAnswer) tokens() (tokens, error) {
 	if t.AccessToken == "" || t.RefreshToken == "" || t.IDToken == "" {
-		return tokens{}, &authAppError{cause: errors.New("a token is missing")}
+		return tokens{}, &AuthAppError{cause: errors.New("a token is missing")}
 	}
 	return tokens{access: t.AccessToken, refresh: t.RefreshToken, id: t.IDToken}, nil
 }
