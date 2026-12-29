@@ -1,4 +1,5 @@
-"""An app that is called for a person goes on to the API of another app, as that person."""
+"""One API lets in whom it names: people, whether they come themselves or another app calls for them, and
+system users. An app that is called for a person goes on to the API of another app, as that person."""
 
 import base64
 import hashlib
@@ -9,11 +10,9 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 import jwt
 import pytest
 import requests
-from conftest import SAMPLE, Browser, ok
+from conftest import HAS_AUTHORIZE, Browser, ok
 
-pytestmark = pytest.mark.skipif(
-    SAMPLE not in ("fastapi", "flask", "dash"), reason="this library cannot do it yet (C2-2 of docs/roadmap.md)"
-)
+pytestmark = pytest.mark.skipif(not HAS_AUTHORIZE, reason="this library has no authorize yet (C2-2 of docs/roadmap.md)")
 
 
 def claims(token):
@@ -126,21 +125,52 @@ def test_every_process_uses_the_approved_key(relay, token):
     assert ok(call(relay, token, relay.other_url))["token"]
 
 
-def test_checks_the_token_and_its_scopes_first(relay, gate):
-    asked = len(gate.exchanged)
-    forged = jwt.encode({"sub": "1"}, "x" * 32, algorithm="HS256", headers={"typ": "at+jwt"})
-    assert call(relay, forged).status_code == 401
-    assert requests.get(f"{relay.url}/api/stock-token").status_code == 401
-    common = {"iss": gate.url, "aud": relay.api_identifier, "client_id": "app-caller00", "iat": 1, "exp": 4_000_000_000, "jti": "j"}
+def test_one_api_serves_the_person_and_the_apps_that_call_for_them(relay, calling_app, token, gate, user):
+    browser = Browser(relay, gate, user)
+    assert browser.get("/api/orders").status_code == 401
+    browser.sign_in()
 
-    def sign(**changed):
+    themselves = browser.get("/api/orders").json()
+    through_an_app = requests.get(f"{relay.url}/api/orders", headers={"Authorization": f"Bearer {token}"}).json()
+
+    assert (themselves["user_id"], themselves["client_id"]) == (user.id, None)
+    assert (through_an_app["user_id"], through_an_app["client_id"]) == (user.id, calling_app.app_id)
+    given = claims(ok(browser.get("/api/stock-token"))["token"])
+    assert (given["sub"], given["client_id"], given.get("act")) == (str(user.id), relay.app_id, None)
+
+
+def test_a_wrong_token_is_refused_even_of_who_is_signed_in(relay, gate, user):
+    browser = Browser(relay, gate, user)
+    browser.sign_in()
+
+    res = browser.get("/api/orders", headers={"Authorization": "Bearer x", "Accept": "text/html"})
+
+    assert (res.status_code, res.headers["WWW-Authenticate"]) == (401, 'Bearer error="invalid_token"')
+
+
+def test_lets_in_only_whom_the_api_names(relay, gate, user):
+    def sign(sub, scope="orders:read"):
+        given = {"iss": gate.url, "aud": relay.api_identifier, "client_id": "app-caller00", "iat": 1, "jti": "j"}
         headers = {"typ": "at+jwt", "kid": gate.KEY_ID}
-        return jwt.encode({**common, **changed}, gate.key, algorithm="RS256", headers=headers)
+        claims = {**given, "exp": 4_000_000_000, "sub": sub, "scope": scope}
+        return jwt.encode(claims, gate.key, algorithm="RS256", headers=headers)
 
-    assert call(relay, sign(sub="1", scope="other:read")).status_code == 403
-    # A system user calls for nobody.
-    assert call(relay, sign(sub="sysuser-a1b2c3d4", scope="orders:read")).status_code == 403
+    def status(path, token):
+        return requests.get(f"{relay.url}{path}", headers={"Authorization": f"Bearer {token}"}).status_code
+
+    person, system_user = sign("1"), sign("sysuser-a1b2c3d4")
+    asked = len(gate.exchanged)
+    assert [status("/api/orders", token) for token in (person, system_user)] == [200, 200]
+    assert [status("/api/batch", token) for token in (person, system_user)] == [403, 200]
+    assert status("/api/stock-token", system_user) == 403
+    assert status("/api/stock-token", sign("1", "other:read")) == 403
+    assert [status("/orders", token) for token in (person, system_user)] == [401, 401]  # no app named there
     assert len(gate.exchanged) == asked
+
+    browser = Browser(relay, gate, user)
+    browser.sign_in()
+    res = browser.get("/api/batch", headers={"Accept": "text/html"})
+    assert (res.status_code, res.headers["WWW-Authenticate"]) == (401, "Bearer")
 
 
 def test_stops_once_the_person_signed_out(relay, token, gate, user):

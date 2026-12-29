@@ -58,13 +58,13 @@ def root(payload: PayloadV2 = Depends(decode_v2)):
 4. プログラムに組み込む。
 
    ```py
-   from fastauth import SignedInUser, get_signed_in_user, sign_in_router
+   from fastauth import Person, authorize, sign_in_router
 
    app.include_router(sign_in_router())
 
-   @app.get("/me")
-   def me(user: SignedInUser = Depends(get_signed_in_user)):
-       return user.name
+   @app.get("/orders")
+   def orders(who: Person = Depends(authorize(Person))):
+       ...
    ```
 
 画面は、401 が返ったら `/auth/sign-in?return_to=<戻りたいパス>` に移る。認証アプリにサインイン済みなら、画面を出さずに戻ってくる。
@@ -73,18 +73,62 @@ def root(payload: PayloadV2 = Depends(decode_v2)):
 
 | API | すること |
 | --- | --- |
-| `GET /auth/me` | サインインしている人（`SignedInUser`）を JSON で返す。いなければ 401 |
+| `GET /auth/me` | サインインしている人を JSON で返す。いなければ 401 |
 | `POST /auth/sign-out` | アプリからサインアウトし、`{"next_url": …}` を返す。画面がこの URL に移ると、認証アプリからもサインアウトして、アプリのトップに戻る |
 
 - サインアウトすると、認証アプリの SSO でサインインしたほかのアプリも、5 分以内にサインアウトになる。
-- `SignedInUser` は `id`・`email`・`name`・`last_name`・`first_name`・`employee_num`・`phs_number`・`organizations`（`id`・`name`・`full_name` の一覧）。認証アプリでプロフィールを登録していない人は、氏名と番号が `None`。`organizations` は、持ち主が認証アプリの画面で `own-organization:read` を「人の代わり」として申し込むまで `None`。
 - 5 分ごとに認証アプリへ確かめる。無効になった人や、認証アプリでサインアウトした人は、5 分以内に 401 になる。認証アプリに確かめられない間は 503 を返す。
 - GET・HEAD・OPTIONS 以外は、このアプリの画面からの呼び出し（`Origin` ヘッダーが `AUTH_APP_URL` と同じ）だけを通す。ほかは 403。
 - 同じホスト名でポートだけが違うアプリとは、Cookie が共有される。アプリごとにホスト名を分ける。
 
-## サインインした人の代わりに、ほかのアプリの API を呼ぶ
+## 通す相手を決める（`authorize`）
 
-システムユーザーとして呼ぶとき（下の「ほかのアプリの API を呼ぶ」）と違い、呼ばれたアプリには、サインインした人からの呼び出しとして届く。管理者の承認は要らない。
+API ごとに、通す相手を書く。書いた相手だけが通る。
+
+```py
+from typing import Union
+from fastapi import Depends
+from fastauth import Person, SystemUser, authorize
+
+# 人。画面からだけ
+@app.get("/settings")
+def settings(who: Person = Depends(authorize(Person))): ...
+
+# 人。画面からも、ほかのアプリ経由でも
+@app.get("/orders")
+def orders(who: Person = Depends(authorize(Person, scopes=["orders:read"]))): ...
+
+# システムユーザーだけ
+@app.post("/import")
+def import_orders(who: SystemUser = Depends(authorize(SystemUser, scopes=["orders:write"]))): ...
+
+# どちらも
+@app.get("/summary")
+def summary(who: Union[Person, SystemUser] = Depends(authorize(Person, SystemUser, scopes=["orders:read"]))): ...
+```
+
+| 項目 | `Person`（人） | `SystemUser`（システムユーザー。人はいない） |
+| --- | --- | --- |
+| `id` | その人の ID | システムユーザーの ID（`sysuser-…`） |
+| `client_id` | 呼んできたアプリの ID。画面から直接なら `None` | 呼んできたアプリの ID |
+| `scopes`・`jti` | そのアプリのトークンのスコープと ID。直接なら、空と `None` | 同じ |
+| `profile` | 画面から直接のときだけ：`email`・`name`・`last_name`・`first_name`・`employee_num`・`phs_number`・`organizations`（`id`・`name`・`full_name` の一覧）。ほかのアプリ経由なら `None` | ない |
+| `token_for(API)` | その人として、ほかのアプリの API を呼ぶトークン | ない |
+
+- `scopes` を書くと、ほかのアプリに開く。書かなければ、ほかのアプリは通らない。
+- 何も書かないか、`SystemUser` に `scopes` を書き忘れると、起動しない。
+- どのデータを見せてよいかは、このライブラリは確かめない。`who` を見て、アプリが決める。
+- 認証アプリでプロフィールを登録していない人は、氏名と番号が `None`。`organizations` は、持ち主が認証アプリの画面で `own-organization:read` を「人の代わり」として申し込むまで `None`。
+- 監査ログに `client_id`・`id`・`jti` を残すと、`jti` から、認証アプリがトークンを出したときの記録をたどれる。
+- 引数の型（`who: Person`）は、`authorize` に書いた相手と同じにする。違っていても、型チェックでは見つからない。
+- 古い形のトークン（`decode_v2`）は受けない。
+- 画面から直接来た人は、サインインしていなければ 401。ほかのアプリは、トークンが正しくなければ 401、スコープが足りないか、書いていない相手なら 403。認証アプリに確かめられなければ 503。
+
+画面から来た人を通すには「シングルサインオンでサインインする」、ほかのアプリを通すには「ほかのアプリに API を提供する」の設定が要る。
+
+## 来た人として、ほかのアプリの API を呼ぶ
+
+システムユーザーとして呼ぶとき（下の「ほかのアプリの API を呼ぶ」）と違い、呼ばれたアプリには、その人からの呼び出しとして届く。
 
 1. 持ち主が、認証アプリのアプリの画面で、呼ぶ API のスコープを「人の代わり」で申し込む。許すかは、その API の持ち主が決める。
 2. 呼ぶ API の識別子と、そこで使うスコープを書き、環境変数 `AUTH_OTHER_APIS`（`モジュール:変数`。例：`app.apis:other_apis`）で渡す。
@@ -97,23 +141,24 @@ def root(payload: PayloadV2 = Depends(decode_v2)):
    other_apis = [STOCK]
    ```
 
-3. トークンを受け取って呼ぶ。
+3. `token_for` でトークンを受け取って呼ぶ。来た人が画面から直接でも、ほかのアプリ経由でも、同じ書き方。
 
    ```py
-   from fastauth import api_token_for
-
    @app.get("/stock")
-   def stock(token: str = Depends(api_token_for(STOCK))):
-       headers = {"Authorization": f"Bearer {token}"}
+   def stock(who: Person = Depends(authorize(Person, scopes=["orders:read"]))):
+       headers = {"Authorization": f"Bearer {who.token_for(STOCK)}"}
        return requests.get("https://stock.example.com/api/items", headers=headers, timeout=10).json()
    ```
 
-- サインインのときに、書いた API すべての同意をまとめて求める。API かスコープを書き足すと、サインイン済みの人も、次の操作でサインインに移る（認証アプリにサインイン済みなら、必要なときに同意画面だけが出る）。
+- 画面から直接来た人は、サインインのときに、書いた API すべての同意をまとめて求める。API かスコープを書き足すと、サインイン済みの人も、次の操作でサインインに移る（認証アプリにサインイン済みなら、必要なときに同意画面だけが出る）。
+- ほかのアプリ経由で来た人として、さらに次の API を呼ぶ（例：勤怠 → 経費 → 会計の、経費）には、「アプリの承認」も要る。本人の同意画面は出ない。
+- **人から来た操作では、必ず `who.token_for` を使う。** アプリのシステムユーザーで呼ぶと、その人には見えないはずのデータまで取れてしまう。`SystemUser` から呼ばれたときは `token_for` がない。次の API も、アプリ自身のシステムユーザーで呼ぶ。
 - トークンは 5 分まで使い回し、ライブラリが取り直す。アプリで保管しない。ブラウザにも渡さない。
-- サインインしていないときの扱いは、ほかの画面や API と同じ。使うことを許されていない API では 403、認証アプリにつながらないときは 503 を返す。
+- 許されたスコープだけが渡る。足りないと、呼んだ API が 403 を返す。1 つも許されていない API なら、`token_for` が 403 で終える。
+- サインインや許可が続いていなければ 401、認証アプリからトークンを取れない（承認が済んでいないときも）なら 503 で終える。503 のわけはログに出る。
 - サインインしたあとに API の持ち主が許したときは、その人がサインインし直すと使えるようになる。
-- 許されたスコープだけが渡る。足りないと、呼んだ API が 403 を返す。
 - トークンは、送った相手がそのまま使える。識別子と違うアプリの URL に送らない。
+- `token_for` は、認証アプリの答えを待つ。`async def` の関数では、`starlette.concurrency.run_in_threadpool(who.token_for, STOCK)` で呼ぶ。
 
 ## アプリの承認
 
@@ -240,59 +285,7 @@ requests.get("https://stock.example.com/items", auth=stock_api, timeout=10)
    | AUTH_ISSUER_URL | 認証アプリの公開 URL（「アプリの承認」と同じ） | https://auth.example.com |
    | AUTH_API_IDENTIFIER | 認証アプリの画面に出る、API の識別子 | https://auth.example.com/apis/api-3Fq9LmT2 |
 
-3. API の関数に、必要なスコープを書く。
-
-   ```py
-   from fastapi import Security
-   from fastauth import Caller, get_caller
-
-   @app.get("/orders")
-   def orders(caller: Caller = Security(get_caller, scopes=["orders:read"])):
-       ...
-   ```
-
-`caller` で、だれが呼んだかが分かる。
-
-| 項目 | 中身 |
-| --- | --- |
-| `client_id` | 呼んできたアプリの ID |
-| `user_id` | 人の代わりに呼んだときの、その人の ID。それ以外は `None` |
-| `system_user_id` | システムユーザーとして呼んだときの ID。それ以外は `None` |
-| `scopes` | トークンのスコープ |
-| `jti` | トークンの ID |
-
-- どのデータを見せてよいかは、このライブラリは確かめない。`caller` を見て、アプリが決める。
-- 監査ログに `client_id`・`user_id` か `system_user_id`・`jti` を残すと、`jti` から、認証アプリの監査ログでトークンを出したときの記録をたどれる。
-- 自分のアプリの画面からの呼び出しは、`decode_v2` で確かめる。トークンの形が違うので、画面用とほかのアプリ用で、API の入口を分ける。
-- トークンが正しくなければ 401、スコープが足りなければ 403、認証アプリから鍵を取れなければ 503 を返す。`scopes` を書かない API は、だれも通さず 500 を返す。
-
-## 呼んできた人の代わりに、さらにほかのアプリの API を呼ぶ
-
-勤怠が山田さんの代わりに経費を呼び、経費が同じ山田さんとして会計を呼ぶ、というときの経費の側。
-
-1. 「アプリの承認」と「ほかのアプリに API を提供する」を済ませる。
-2. 持ち主が、認証アプリのアプリの画面で、次の API のスコープを「人の代わり」として申し込む。許すかは、その API の持ち主が決める。
-3. 自分の API に必要なスコープを `scopes` に書き、次の API 宛てのトークンを受け取る。
-
-   ```py
-   import requests
-   from fastapi import Security
-   from fastauth import OtherApi, api_token_for_caller
-
-   ACCOUNTING = OtherApi("https://auth.example.com/apis/api-3Fq9LmT2", "entries:read")  # 識別子と、要るスコープ
-
-   @app.get("/orders")
-   def orders(token: str = Security(api_token_for_caller(ACCOUNTING), scopes=["orders:read"])):
-       headers = {"Authorization": f"Bearer {token}"}
-       return requests.get("https://accounting.example.com/entries", headers=headers, timeout=10).json()
-   ```
-
-   だれが呼んだかも要るときは、`caller: Caller = Security(get_caller, scopes=["orders:read"])` を並べて書く。
-
-- 使えるのは、人の代わりに呼ばれたときだけ。システムユーザーとして呼ばれると 403 を返す。
-- 次の API のスコープは、持ち主に「人の代わり」で許してもらう。書いたスコープを 1 つでも許されていなければ、403 を返す。本人の同意画面は出ない。
-- 本人がサインアウトするか許可を取り消すと、401 を返す。承認が済んでいないときと、認証アプリにつながらないときは 503 を返し、わけをログに出す。
-- トークンは 5 分まで使い回し、ライブラリが取り直す。識別子と違うアプリの URL に送らない。
+3. API の `authorize` に、必要なスコープを `scopes` で書く（「通す相手を決める」）。
 
 ## アプリをまたいでログをたどる
 
@@ -330,13 +323,12 @@ logging.basicConfig(level=logging.INFO, handlers=[handler])
 
 ## 0.4.0 での変更点（未公開）
 
-- シングルサインオンでサインインする仕組み（`sign_in_router`・`get_signed_in_user`）と、環境変数 `AUTH_CLIENT_SECRET`・`AUTH_APP_URL`・`AUTH_SESSION_STORE` を足した。依存に `teppen-auth-core` が増えた
-- サインインした人の代わりに、ほかのアプリの API を呼ぶ仕組み（`api_token_for`）と、環境変数 `AUTH_OTHER_APIS` を足した
+- シングルサインオンでサインインする仕組み（`sign_in_router`）と、環境変数 `AUTH_CLIENT_SECRET`・`AUTH_APP_URL`・`AUTH_SESSION_STORE` を足した。依存に `teppen-auth-core` が増えた
+- 来た人として、ほかのアプリの API を呼ぶ仕組み（`Person.token_for`）と、環境変数 `AUTH_OTHER_APIS` を足した
 - アプリの承認（`auth_setup_router` と、コマンド `python -m fastauth`）と、環境変数 `AUTH_APP_ID`・`AUTH_ISSUER_URL`・`AUTH_KEY_STORE`・`AUTH_SYSTEM_USER_ID` を足した
 - `get_user` などが、承認されたアプリではトークンを付けて呼ぶ
 - ほかのアプリの API を呼ぶ仕組み（`ApiAuth`）を足した
-- ほかのアプリに API を提供する仕組み（`get_caller`）と、環境変数 `AUTH_API_IDENTIFIER` を足した
-- 呼んできた人の代わりに、さらにほかのアプリの API を呼ぶ仕組み（`api_token_for_caller`）を足した
+- 画面の人・ほかのアプリ経由の人・システムユーザーのうち、API ごとに書いた相手だけを通す仕組み（`authorize`）と、環境変数 `AUTH_API_IDENTIFIER` を足した
 - アプリをまたいでログをたどる仕組み（`TraceMiddleware`・`TraceIdFilter`・`trace_headers`・`start_trace`）を足した
 - `AUTH_APP_ID` か `AUTH_API_IDENTIFIER` を設定したアプリは、`HOST_RESOURCE_APP` がなくても起動する。そのときは、`decode_v2` などはどのトークンも受け付けない
 - **承認を使わないアプリでも変わること**

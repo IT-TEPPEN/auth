@@ -21,4 +21,5 @@ def web_request() -> WebRequest:
         origin=request.headers.get("Origin"),
         accept=request.headers.get("Accept", ""),
         cookies=request.cookies,
+        authorization=request.headers.get("Authorization"),
     )

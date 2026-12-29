@@ -149,3 +149,22 @@ def api(monkeypatch):
 
 def tokens_sent(api):
     return [call.headers.get("Authorization") for call in api.calls]
+
+
+@pytest.fixture
+def app_sessions_module(app_keys_module, monkeypatch):
+    """The module AUTH_SESSION_STORE names: nobody is signed in."""
+    from fastauth import SessionStore
+    from fastauth.authorization import _authorizer
+    from fastauth.sign_in import sign_in
+
+    module = ModuleType("app_sessions_of_test")
+    module.session_store = SessionStore(
+        read=lambda key: None, add=lambda *_: None, replace=lambda *_: False, delete=lambda key: None
+    )
+    monkeypatch.setitem(sys.modules, "app_sessions_of_test", module)
+    sign_in.cache_clear()
+    _authorizer.cache_clear()
+    yield module
+    sign_in.cache_clear()
+    _authorizer.cache_clear()

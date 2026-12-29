@@ -9,7 +9,7 @@ import pytest
 import requests
 import teppen_auth_core.app_session
 import uvicorn
-from fastapi import Depends, FastAPI, Response, Security
+from fastapi import Depends, FastAPI, Response
 from fastapi.testclient import TestClient
 from support.api import new_employee_num, unique
 
@@ -181,11 +181,11 @@ def test_another_app_calls_the_api_with_its_system_user(fastauth, base_url, admi
     serving = FastAPI()
 
     @serving.get("/orders")
-    def orders(caller: fastauth.Caller = Security(fastauth.get_caller, scopes=["orders:read"])):
-        return {"client_id": caller.client_id, "system_user_id": caller.system_user_id, "user_id": caller.user_id}
+    def orders(caller: fastauth.SystemUser = Depends(fastauth.authorize(fastauth.SystemUser, scopes=["orders:read"]))):
+        return {"client_id": caller.client_id, "system_user_id": caller.id}
 
     @serving.post("/orders")
-    def add(caller: fastauth.Caller = Security(fastauth.get_caller, scopes=["orders:write"])):
+    def add(caller: fastauth.SystemUser = Depends(fastauth.authorize(fastauth.SystemUser, scopes=["orders:write"]))):
         return "added"
 
     @serving.middleware("http")
@@ -206,7 +206,7 @@ def test_another_app_calls_the_api_with_its_system_user(fastauth, base_url, admi
 
     res = requests.get(url, auth=auth, timeout=10)
     assert res.status_code == 200, res.text
-    assert res.json() == {"client_id": app.id, "system_user_id": caller["id"], "user_id": None}
+    assert res.json() == {"client_id": app.id, "system_user_id": caller["id"]}
 
     for_the_auth_app = fastauth.ApiAuth(f"{os.environ['AUTH_ISSUER_URL']}/api")
     assert requests.get(url, auth=for_the_auth_app, timeout=10).status_code == 401

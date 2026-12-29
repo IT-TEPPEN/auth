@@ -1,10 +1,12 @@
 from .access_tokens import AccessTokens, Caller, access_tokens_from_environment
 from .app_keys import AppKeyRepository
-from .app_session import SignedInUser, UserOrganization
+from .app_session import Profile, UserOrganization
 from .approval import Approval
+from .authorizer import Admission, Authorizer
 from .caller_api_tokens import CallerApiTokens
 from .exceptions import AppNotApprovedException, AuthenticationServerException, RefusedByAuthAppException
 from .issuer_keys import IssuerKeys
+from .identities import Person, SystemUser
 from .key_status import KeyStatus
 from .key_store import KeyStore, file_key_store
 from .other_api import OtherApi
@@ -17,16 +19,20 @@ from .web import RequestRefused, Route, WebAnswer, WebRequest
 
 __all__ = [
     "AccessTokens",
+    "Admission",
     "AppKeyRepository",
     "AppNotApprovedException",
     "Approval",
     "AuthenticationServerException",
+    "Authorizer",
     "Caller",
     "CallerApiTokens",
     "IssuerKeys",
     "KeyStatus",
     "KeyStore",
     "OtherApi",
+    "Person",
+    "Profile",
     "RefusedByAuthAppException",
     "RegisteredApp",
     "RequestRefused",
@@ -35,7 +41,7 @@ __all__ = [
     "SetupPage",
     "SignIn",
     "SignInSettings",
-    "SignedInUser",
+    "SystemUser",
     "TraceIdFilter",
     "UserOrganization",
     "WebAnswer",

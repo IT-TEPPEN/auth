@@ -8,8 +8,8 @@ NAME = "teppen_auth_setup"
 
 def add_auth_setup(app: Flask, key_store: KeyStore) -> None:
     """Adds /auth-setup, which shows whether the app is approved, and /auth-setup/jwks.json, from which
-    the auth app takes the key when an owner requests the approval. An approved app can use
-    get_api_token_for_caller."""
+    the auth app takes the key when an owner requests the approval. In an approved app,
+    those another app calls for have tokens for the next API too."""
     registered = registered_app_from_environment(key_store)
     blueprint = Blueprint(NAME, __name__)
     for route in SetupPage(registered).routes():
