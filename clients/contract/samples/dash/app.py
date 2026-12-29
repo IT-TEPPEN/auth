@@ -1,11 +1,14 @@
+import os
 from typing import Union
 
+import requests
 from apis import STOCK
 from callers import show
 from dash import Dash, Input, Output, html
+from flask import request
 from keys import key_store
 from sessions import session_store
-from teppen_flask_auth import Person, SystemUser, add_auth_setup, authorize
+from teppen_flask_auth import ApiAuth, Person, SystemUser, add_auth_setup, authorize
 from teppen_flask_auth.dash import add_sign_in_to_dash
 
 app = Dash(__name__)
@@ -68,3 +71,10 @@ def stock_token_for_apps_too(who: Person):
 @authorize(SystemUser, scopes=["orders:read"])
 def batch(who: SystemUser):
     return show(who)
+
+
+@server.get("/api/batch-items")
+@authorize(SystemUser, scopes=["orders:read"])
+def batch_items(who: SystemUser):
+    stock_api = ApiAuth(STOCK.identifier, request.args["system_user_id"])
+    return requests.get(os.environ["STOCK_URL"], auth=stock_api, timeout=10).json()

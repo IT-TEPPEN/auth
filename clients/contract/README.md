@@ -83,6 +83,7 @@ Flask・Dash・Hono・Express・Nest.js・Gin・ASP.NET Core など。ブラウ�
 - 人は、画面から直接でも、ほかのアプリ経由でも、同じ ID で同じ型。どのアプリ経由かと、直接のときだけの氏名などを、一緒に渡す。
 - その人として次の API を呼ぶトークンも、同じ 1 つの書き方で渡す。ほかのアプリ経由の人には、受け取ったトークンを、承認された鍵で署名して換える（認証アプリの ADR-010 の 2.1）。答えは「サインインした人の代わりに呼ぶ、ほかのアプリの API」と同じで、ほかのアプリ経由の 401 には `WWW-Authenticate: Bearer error="invalid_token"` を付け、アプリが承認されていなければ 503 にする。
 - システムユーザーのままで次の API は呼べない。アプリ自身のシステムユーザーで呼ぶ。
+- 自身のシステムユーザーとして呼ぶトークンは、承認された鍵で署名して取り（認証アプリの ADR-026 の 8）、期限の前まで使い回す。呼んだ API に 401 で断られたら、取り直して 1 回だけ送り直す。トークンが取れなければ、送らずにエラーにする。
 
 アプリは、鍵の置き場をライブラリに渡す。ライブラリは、鍵を作り、`GET /auth-setup`（承認されたかの画面）と `GET /auth-setup/jwks.json`（公開鍵）を、サインインなしで開けるようにする。新しい鍵が承認されたら、アプリを起動し直さなくても、どのプロセスもその鍵を使う。
 
@@ -97,6 +98,7 @@ Flask・Dash・Hono・Express・Nest.js・Gin・ASP.NET Core など。ブラウ�
 | `KEY_FILE` | アプリの鍵を置くファイル |
 | `AUTH_ISSUER_URL`・`AUTH_APP_ID`・`AUTH_CLIENT_SECRET`・`AUTH_APP_URL`・`AUTH_API_IDENTIFIER` | ライブラリの設定 |
 | `STOCK_API` | 人の代わりに呼ぶ API の識別子。`items:read` と `items:write` を頼む |
+| `STOCK_URL` | その API の URL。`GET /api/batch-items?system_user_id=…`（`orders:read` を持つシステムユーザーだけ）が、アプリ自身のシステムユーザーとして呼び、答えをそのまま返す |
 
 決まりの入口のほかに、`GET /stock-token` を持ち、`STOCK_API` を呼ぶトークンを `{"token": …}` で返す（テストのため。ふつうのアプリはブラウザに渡さない）。また、`GET /orders` と `POST /orders` を持ち、サインインしている人の ID を `{"user_id": …}` で返す。`GET /api/orders`（`orders:read` が要る）と `POST /api/orders`（`orders:read` と `orders:write` が要る）は、呼んできた相手を `client_id`・`user_id`・`system_user_id`・`scopes`・`jti` で返す。
 

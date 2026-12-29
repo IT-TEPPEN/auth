@@ -148,13 +148,20 @@ def test_a_wrong_token_is_refused_even_of_who_is_signed_in(relay, gate, user):
     assert (res.status_code, res.headers["WWW-Authenticate"]) == (401, 'Bearer error="invalid_token"')
 
 
-def test_lets_in_only_whom_the_api_names(relay, gate, user):
+@pytest.fixture
+def sign(relay, gate):
+    """The token of another app for relay, as the auth app would sign it."""
+
     def sign(sub, scope="orders:read"):
         given = {"iss": gate.url, "aud": relay.api_identifier, "client_id": "app-caller00", "iat": 1, "jti": "j"}
         headers = {"typ": "at+jwt", "kid": gate.KEY_ID}
         claims = {**given, "exp": 4_000_000_000, "sub": sub, "scope": scope}
         return jwt.encode(claims, gate.key, algorithm="RS256", headers=headers)
 
+    return sign
+
+
+def test_lets_in_only_whom_the_api_names(relay, gate, user, sign):
     def status(path, token):
         return requests.get(f"{relay.url}{path}", headers={"Authorization": f"Bearer {token}"}).status_code
 
@@ -171,6 +178,27 @@ def test_lets_in_only_whom_the_api_names(relay, gate, user):
     browser.sign_in()
     res = browser.get("/api/batch", headers={"Accept": "text/html"})
     assert (res.status_code, res.headers["WWW-Authenticate"]) == (401, "Bearer")
+
+
+def test_calls_another_app_as_its_own_system_user(relay, stock_api, stock_app, sign, gate, admin):
+    v3, scope = f"{gate.url}/api/v3", {"api_id": stock_api["id"], "scope": "items:read"}
+    ok(admin.session.post(f"{v3}/apps/{relay.app_id}/grants", json={**scope, "mode": "system_user"}))
+    system_user = ok(admin.session.post(f"{v3}/system-users", json={"app_id": relay.app_id, "name": "batch"}))
+    given = {"version": system_user["version"], "scopes": [scope]}
+    ok(admin.session.patch(f"{v3}/system-users/{system_user['id']}", json=given))
+
+    def call():
+        headers = {"Authorization": f"Bearer {sign('sysuser-a1b2c3d4')}"}
+        return ok(requests.get(f"{relay.url}/api/batch-items", params={"system_user_id": system_user["id"]}, headers=headers))
+
+    stock_app.refuses = 1
+    assert [call(), call()] == [{"items": 3}] * 2
+
+    refused, *renewed = stock_app.tokens
+    assert renewed[0] == renewed[1] != refused  # used again, but not once it is refused
+    given = claims(renewed[0])
+    assert (given["aud"], given["sub"]) == (stock_api["identifier"], system_user["id"])
+    assert (given["client_id"], given["scope"]) == (relay.app_id, "items:read")
 
 
 def test_stops_once_the_person_signed_out(relay, token, gate, user):

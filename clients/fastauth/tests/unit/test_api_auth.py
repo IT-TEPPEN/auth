@@ -98,4 +98,5 @@ def test_never_calls_without_a_token_instead(app_keys_module, api, auth_app, aut
 
     monkeypatch.setattr(fastauth.api_auth, "AUTH_SYSTEM_USER_ID", None)
     with pytest.raises(Exception, match="AUTH_SYSTEM_USER_ID"):
-        ApiAuth(STOCK)
+        requests.get(URL, auth=ApiAuth(STOCK), timeout=10)
+    assert api.calls == []

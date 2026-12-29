@@ -14,6 +14,8 @@ from .registered_app import RegisteredApp, registered_app_from_environment
 from .session_store import SessionStore
 from .setup_page import SetupPage
 from .sign_in import SignIn, SignInSettings, settings_from_environment
+from .system_user_auth import SystemUserAuth
+from .system_user_tokens import SystemUserTokens
 from .trace import TraceIdFilter, continue_trace, start_trace, trace_headers
 from .web import RequestRefused, Route, WebAnswer, WebRequest
 
@@ -42,6 +44,8 @@ __all__ = [
     "SignIn",
     "SignInSettings",
     "SystemUser",
+    "SystemUserAuth",
+    "SystemUserTokens",
     "TraceIdFilter",
     "UserOrganization",
     "WebAnswer",

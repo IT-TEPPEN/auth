@@ -1,6 +1,8 @@
 import pytest
+import requests
 from flask import Blueprint, Flask
 from teppen_flask_auth import (
+    ApiAuth,
     KeyStore,
     Person,
     SessionStore,
@@ -66,3 +68,18 @@ def test_the_approval_names_the_setting_that_is_missing(monkeypatch, missing):
 
     with pytest.raises(Exception, match=missing):
         add_auth_setup(Flask(__name__), KeyStore(read=lambda: None, write=lambda text: None))
+
+
+# How it calls is tested in clients/fastauth/tests/unit and, through Flask and Dash, in clients/contract.
+def test_calls_as_a_system_user_only_once_it_is_set_up(monkeypatch):
+    def call():
+        auth = ApiAuth("https://auth.example.com/apis/api-stock")
+        requests.get("https://stock.example.com/items", auth=auth, timeout=10)
+
+    monkeypatch.delenv("AUTH_SYSTEM_USER_ID", raising=False)
+    with Flask(__name__).app_context():
+        with pytest.raises(Exception, match="AUTH_SYSTEM_USER_ID"):
+            call()
+        monkeypatch.setenv("AUTH_SYSTEM_USER_ID", "sysuser-a1b2c3d4")
+        with pytest.raises(Exception, match="add_auth_setup"):
+            call()

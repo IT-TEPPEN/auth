@@ -126,7 +126,7 @@ def test_the_app_is_approved_with_the_key_it_publishes(fastauth, base_url, admin
         return requests.get(f"http://127.0.0.1:{port}/auth-setup", timeout=10).text
 
     def call_with_a_new_token():
-        fastauth.system_user_token.system_user_token.cache_clear()
+        fastauth.api_auth.system_user_tokens.cache_clear()
         return requests.get(f"http://127.0.0.1:{port}/user-name", timeout=10)
 
     def request():
@@ -222,7 +222,7 @@ def test_the_audit_log_has_the_trace_of_the_caller(fastauth, base_url, admin, us
 
     @app.get("/")
     def read():
-        fastauth.system_user_token.system_user_token.cache_clear()  # taking a token is what the auth app records
+        fastauth.api_auth.system_user_tokens.cache_clear()  # taking a token is what the auth app records
         return fastauth.get_user(user.id).id
 
     assert TestClient(app).get("/", headers={"traceparent": f"00-{trace_id}-b7ad6b7169203331-01"}).json() == user.id

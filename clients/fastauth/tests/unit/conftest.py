@@ -104,17 +104,17 @@ def stored():
 def app_keys_module(stored, monkeypatch):
     """The module AUTH_KEY_STORE names."""
     from fastauth import KeyStore
+    from fastauth.api_auth import system_user_tokens
     from fastauth.registered_app import registered_app
-    from fastauth.system_user_token import system_user_token
 
     module = ModuleType("app_keys_of_test")
     module.key_store = KeyStore(read=lambda: stored["text"], write=lambda t: stored.update(text=t))
     monkeypatch.setitem(sys.modules, "app_keys_of_test", module)
     registered_app.cache_clear()
-    system_user_token.cache_clear()
+    system_user_tokens.cache_clear()
     yield module
     registered_app.cache_clear()
-    system_user_token.cache_clear()
+    system_user_tokens.cache_clear()
 
 
 @pytest.fixture
