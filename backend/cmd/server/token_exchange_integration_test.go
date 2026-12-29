@@ -74,7 +74,14 @@ func TestAppsTradeAccessTokensForOtherAPIs(t *testing.T) {
 			user.ok("POST", "/api/v3/authorization-requests/"+request+"/allow", nil, nil)
 			_, to = browse(t, user, "/oauth2/authorize/callback?id="+request)
 		}
-		status, _, answer := exchange(t, server, codeForm(to.Query().Get("code"), url.Values{"client_id": {app}}), app, clientSecret)
+		code := func(resource string) url.Values {
+			return codeForm(to.Query().Get("code"), url.Values{"client_id": {app}, "resource": {resource}})
+		}
+		// The code is for the auth app's API alone, and refusing another does not use it up.
+		if status, _, answer := exchange(t, server, code(issuer+"/apis/"+expenses), app, clientSecret); status != http.StatusBadRequest || answer.Error != "invalid_target" {
+			t.Errorf("code for another API = %d %+v", status, answer)
+		}
+		status, _, answer := exchange(t, server, code(issuer+"/api"), app, clientSecret)
 		if status != http.StatusOK {
 			t.Fatalf("sign in to %s = %d %+v", app, status, answer)
 		}
@@ -164,6 +171,9 @@ func TestAppsTradeAccessTokensForOtherAPIs(t *testing.T) {
 	}
 
 	// The refresh token was not touched. A refresh that narrows the scopes narrows the trade too.
+	if status, _, answer := exchange(t, server, refreshForm(signedIn.RefreshToken, app, url.Values{"resource": {issuer + "/apis/" + stock}}), app, clientSecret); status != http.StatusBadRequest || answer.Error != "invalid_target" {
+		t.Errorf("refresh for another API = %d %+v", status, answer)
+	}
 	status, _, refreshed := exchange(t, server, refreshForm(signedIn.RefreshToken, app, nil), app, clientSecret)
 	if status != http.StatusOK {
 		t.Fatalf("refresh = %d %+v", status, refreshed)

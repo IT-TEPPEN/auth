@@ -225,7 +225,7 @@ resource=<ISSUER_URL>/apis/api-在庫の ID
 
 知らない API の `resource` か、20 個を超えるときは、`redirect_uri` に `invalid_target` を返す。
 
-認可コードと交換するアクセストークンは、今までどおり認証アプリの API 宛て。ほかの API 宛てのトークンは、それを交換して取る（下の「アクセストークンの交換」）。
+認可コードと交換するアクセストークンは、今までどおり認証アプリの API 宛て。ほかの API 宛てのトークンは、それを交換して取る（下の「アクセストークンの交換」）。認可コードの交換やリフレッシュにほかの API の `resource` を付けると、`invalid_target` で断る。
 
 **API を持つアプリへ**：別々の API が、同じ名前のスコープを持つことがある。トークンを受け取ったら、スコープだけでなく、`aud` が自分の API の識別子であることも必ず確かめる。
 
@@ -253,6 +253,7 @@ resource=<ISSUER_URL>/apis/api-在庫の ID
 | `invalid_request` | 400 | 項目が足りない・2 つ以上ある |
 | `invalid_client` | 401 | `client_id` のアプリが SSO を使えない、`client_secret` が違う・無効・期限切れ、confidential なのに送らない、public なのに送った。Authorization ヘッダーで送ったときは `WWW-Authenticate` が付く |
 | `invalid_grant` | 400 | 認可コードが違う・期限切れ・一度使った・ほかのアプリのもの、`redirect_uri` が違う、`code_verifier` が合わない、本人がそのあとサインアウトした。一度使ったコードが送られたときは、そのコードから出したリフレッシュトークンも止める |
+| `invalid_target` | 400 | ほかのアプリの API の `resource` を付けた。`code` は使ったことにならない |
 | `unsupported_grant_type` | 400 | `OIDC_ENABLED=false` のとき |
 | `server_error` | 500 | 署名の鍵がない |
 
@@ -283,6 +284,7 @@ resource=<ISSUER_URL>/apis/api-在庫の ID
 | `invalid_client` | 401 | 認可コードの交換と同じ |
 | `invalid_grant` | 400 | リフレッシュトークンが違う・止められた・ほかのアプリのもの、サインインが終わった（`offline_access` は 90 日使わなかった、許してから 1 年たった）、本人が無効になった、アプリがもう本人をサインインさせられない（管理者の承認を取り消し、本人も同意していない）、入れ替えてから 30 秒を過ぎたトークンが送られた |
 | `invalid_scope` | 400 | もとのスコープにないスコープを送った |
+| `invalid_target` | 400 | ほかのアプリの API の `resource` を付けた。`refresh_token` は使ったことにならない |
 | `unsupported_grant_type` | 400 | `OIDC_ENABLED=false` のとき |
 
 ### アクセストークンの交換（`/oauth2/token`）

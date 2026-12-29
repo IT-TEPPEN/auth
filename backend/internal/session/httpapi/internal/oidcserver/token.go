@@ -74,6 +74,9 @@ type credentials struct {
 // CodeExchange trades the authorization code for the person's tokens (ADR-010 §2). Descriptions are
 // ASCII (RFC 6749 §5.2).
 func (s *Server) CodeExchange(ctx context.Context, r *op.ClientRequest[oidc.AccessTokenRequest]) (*op.Response, error) {
+	if err := s.refuseOtherResources(r.Form); err != nil {
+		return nil, err
+	}
 	var in app.ExchangeAuthorizationCodeInput
 	for name, value := range map[string]*string{"code": &in.Code, "redirect_uri": &in.RedirectURI, "code_verifier": &in.CodeVerifier} {
 		v, err := single(r.Form, name)
@@ -107,6 +110,9 @@ func (s *Server) CodeExchange(ctx context.Context, r *op.ClientRequest[oidc.Acce
 
 // RefreshToken trades the person's refresh token for new tokens and a new refresh token (ADR-027 §7).
 func (s *Server) RefreshToken(ctx context.Context, r *op.ClientRequest[oidc.RefreshTokenRequest]) (*op.Response, error) {
+	if err := s.refuseOtherResources(r.Form); err != nil {
+		return nil, err
+	}
 	var in app.RefreshUserTokensInput
 	for name, value := range map[string]*string{"refresh_token": &in.RefreshToken, "scope": &in.Scope} {
 		v, err := single(r.Form, name)
@@ -139,6 +145,18 @@ func (s *Server) RefreshToken(ctx context.Context, r *op.ClientRequest[oidc.Refr
 		ExpiresIn: int64(token.ExpiresAt().Sub(token.IssuedAt()).Seconds()), Scope: token.Scopes().String(),
 		IDToken: output.IDToken, RefreshToken: output.RefreshToken,
 	}), nil
+}
+
+// refuseOtherResources refuses resource (RFC 8707 §2.2) for any API but the auth app's own, which the
+// tokens of a sign-in are for: ignoring it would answer a token that the other API refuses.
+func (s *Server) refuseOtherResources(form url.Values) error {
+	for _, resource := range form["resource"] {
+		if resource != "" && resource != s.issuer+"/api" {
+			return oidc.ErrInvalidTarget().
+				WithDescription("The token is for %s/api only. For another API, exchange the access token with grant_type %s.", s.issuer, oidc.GrantTypeTokenExchange)
+		}
+	}
+	return nil
 }
 
 // TokenExchange trades the access token an app got for a person for one of another app's API (RFC 8693,
