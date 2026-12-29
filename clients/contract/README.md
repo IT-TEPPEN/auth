@@ -92,5 +92,5 @@ pip install -r requirements.txt -e ../auth-core -e ../fastauth -e "../flask-auth
 playwright install chromium   # Dash だけ
 SAMPLE=fastapi pytest         # flask、dash も同じ
 (cd .. && npm ci && npm run build) && SAMPLE=hono pytest   # Node.js 24。express、nest も同じ
-(cd samples/go && go build -o bin/ ./cmd/...) && SAMPLE=gin pytest   # nethttp も同じ
+(cd samples/go && go build -o bin/ ./cmd/...) && SAMPLE=gin pytest   # nethttp、echo も同じ
 ```

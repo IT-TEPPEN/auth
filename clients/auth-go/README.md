@@ -7,6 +7,7 @@ Go のアプリに、認証アプリ（[IT-TEPPEN/auth](https://github.com/IT-TE
 | フレームワーク | 使うもの |
 | --- | --- |
 | `net/http`、同じ形のミドルウェアを使うもの（chi など） | このライブラリ |
+| Echo（v5） | このライブラリ（つなぎ方は下の「Echo で使う」） |
 | Gin | このライブラリと [`gin-auth`](https://github.com/IT-TEPPEN/auth/tree/main/clients/gin-auth) |
 
 Go 1.25 以上。まだ公開していない（タグがない）。
@@ -61,6 +62,30 @@ Go 1.25 以上。まだ公開していない（タグがない）。
 ```html
 <form method="post" action="/auth/sign-out"><button>サインアウト</button></form>
 ```
+
+## Echo で使う
+
+Echo の `WrapHandler` と `WrapMiddleware` で、そのままつながる。
+
+```go
+e := echo.New()
+for _, route := range signIn.Routes() { // /auth/sign-in など
+	e.Add(route.Method, route.Path, echo.WrapHandler(route.Handler))
+}
+
+// サインインした人だけ
+people := e.Group("", echo.WrapMiddleware(signIn.Require))
+people.GET("/orders", func(c *echo.Context) error {
+	user := teppenauth.UserFrom(c.Request().Context())
+	...
+})
+
+// ほかのアプリに提供する API
+e.GET("/api/orders", ordersAPI, echo.WrapMiddleware(api.RequireScopes("orders:read")))
+```
+
+- `e.Use(echo.WrapMiddleware(signIn.Require))` は、書く順番に関係なくすべてのルートに効く。ほかのアプリに提供する API があるアプリでは、上のように `Group` で分ける。
+- `signIn.Refuse(c.Response(), c.Request(), err)` で答えたあとは、`nil` を返す。
 
 ## サインイン状態の置き場
 
