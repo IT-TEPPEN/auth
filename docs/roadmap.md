@@ -308,7 +308,7 @@ G7 ──→ B・V・E のスイッチを本番で入れる
 | L4c | ほかのアプリから来たトークンの確認 | `fastauth` の `get_caller` を `auth-core` に移し、Flask と共通のテストに足す | L4b | ✅ #230 |
 | L5a | Node.js の中心と Hono | `@teppen/auth-core`（`clients/auth-core-node/`）と `@teppen/hono-auth` | L3 | ✅ #232 |
 | L5b | Express | `@teppen/express-auth` | L5a | ✅ #234 |
-| L5c | Nest.js | `@teppen/nest-auth`。Express の上で動くもの | L5b | |
+| L5c | Nest.js | `@teppen/nest-auth`。Express の上で動くもの | L5b | ✅ #236 |
 | L5d | Vue.js | 画面のライブラリ | L3 | |
 | L6 | Go | Gin・Echo | L3 | |
 | L7 | .NET | ASP.NET Core | L3 | |

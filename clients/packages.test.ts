@@ -27,6 +27,7 @@ const libraries: Record<string, { name: string; uses: string[] }> = {
   "auth-core-node": { name: "@teppen/auth-core", uses: [] },
   "hono-auth": { name: "@teppen/hono-auth", uses: ["@teppen/auth-core"] },
   "express-auth": { name: "@teppen/express-auth", uses: ["@teppen/auth-core"] },
+  "nest-auth": { name: "@teppen/nest-auth", uses: ["@teppen/auth-core"] },
 };
 // Only token-grant-mcp brings in the MCP SDK, so that the others are used without it.
 const mcpSDK = "@modelcontextprotocol/sdk";
