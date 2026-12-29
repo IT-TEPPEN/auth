@@ -55,6 +55,12 @@ export class SignIn {
     ];
   }
 
+  /** An app that asks everybody to sign in still has to let them: it leaves these requests to routes. */
+  isToSignIn(request: Request): boolean {
+    const { pathname } = new URL(request.url);
+    return this.routes.some(({ path }) => path === pathname);
+  }
+
   /** Throws RequestRefused unless a person signed in to this app may make the request. */
   async signedInUser(request: Request): Promise<SignedInUser> {
     const id = readCookies(request).get(this.#sessionCookie);

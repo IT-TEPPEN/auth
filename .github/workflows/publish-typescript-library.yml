@@ -24,6 +24,7 @@ on:
           # Before the libraries that use it
           - auth-core-node
           - hono-auth
+          - express-auth
       dry-run:
         description: "公開せずに確認だけ行う（npm publish --dry-run）"
         type: boolean
