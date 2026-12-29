@@ -151,12 +151,12 @@ func (a *App) KeyStatus(key value.PublicKey, now time.Time) value.KeyStatus {
 // it or consent, the person's, covers them all (ADR-026 §3, §5). offline_access needs both: only an
 // approved app asks for it, and the person sees it on the consent screen (ADR-027 §6). A stopped app
 // signs nobody in (ADR-026 §4).
-func (a *App) MaySignIn(consent *Consent, scopes []value.ScopeName, now time.Time) bool {
+func (a *App) MaySignIn(consent *Consent, scopes []value.APIScope, now time.Time) bool {
 	if a.IsStopped() {
 		return false
 	}
-	others := slices.DeleteFunc(slices.Clone(scopes), func(s value.ScopeName) bool { return s == value.OfflineAccess })
-	if len(others) < len(scopes) && !(a.MayUseOfflineAccess() && consent.Covers([]value.ScopeName{value.OfflineAccess}, now)) {
+	others := slices.DeleteFunc(slices.Clone(scopes), value.APIScope.IsOfflineAccess)
+	if len(others) < len(scopes) && !(a.MayUseOfflineAccess() && consent.Covers([]value.APIScope{offlineAccess}, now)) {
 		return false
 	}
 	return a.approval != nil || consent.Covers(others, now)

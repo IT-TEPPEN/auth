@@ -173,10 +173,10 @@ func AuditEventOf(event domain.Event) (audit.Event, error) {
 		return appEvent(e.By, actionResumeApp, e.App, nil), nil
 	case domain.ConsentGiven:
 		return appEvent(e.Account, actionGiveConsent, e.App, map[string]any{
-			"scopes": scopeNameStrings(e.Scopes), "added_scopes": scopeNameStrings(e.Added),
+			"scopes": apiScopeDetails(e.Scopes), "added_scopes": apiScopeDetails(e.Added),
 		}), nil
 	case domain.ConsentRevoked:
-		return appEvent(e.Account, actionRevokeConsent, e.App, map[string]any{"scopes": scopeNameStrings(e.Scopes)}), nil
+		return appEvent(e.Account, actionRevokeConsent, e.App, map[string]any{"scopes": apiScopeDetails(e.Scopes)}), nil
 	case domain.SSOSettingsCreated:
 		return appEvent(e.By, actionCreateSSO, e.App, map[string]any{
 			"client_type":               e.ClientType.String(),
@@ -252,10 +252,10 @@ func appEvent(by domain.AccountID, action string, app domain.AppID, details map[
 	return audit.Event{Actor: audit.UserActor(by.Int64()), Action: action, Target: appTarget(app), Result: audit.Success, Details: details}
 }
 
-func scopeNameStrings(scopes []domain.ScopeName) []string {
-	names := make([]string, len(scopes))
+func apiScopeDetails(scopes []domain.APIScope) []map[string]any {
+	details := make([]map[string]any, len(scopes))
 	for i, s := range scopes {
-		names[i] = s.String()
+		details[i] = map[string]any{"api_id": s.API().String(), "scope": s.Name().String()}
 	}
-	return names
+	return details
 }

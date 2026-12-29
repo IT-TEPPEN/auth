@@ -21,7 +21,7 @@ type GiveConsentInternalDeps struct {
 type GiveConsentInternalInput struct {
 	AppID     string
 	AccountID int64
-	Scopes    []string
+	Scopes    []APIScope
 }
 
 func NewGiveConsentInternalUsecase(deps GiveConsentInternalDeps) *GiveConsentInternalUsecase {

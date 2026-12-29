@@ -267,8 +267,8 @@ func TestUnapprovedAppsAskForConsent(t *testing.T) {
 	user.ok("POST", "/api/v3/authorization-requests/"+request+"/allow", nil, nil)
 	back(browse(t, user, "/oauth2/authorize/callback?id="+request))
 	var added []string
-	if err := pool.QueryRow(ctx, `SELECT details->'added_scopes' FROM audit_events WHERE action = 'apps:consent' AND actor_id = $1
-		ORDER BY occurred_at DESC LIMIT 1`, strconv.FormatInt(userID, 10)).Scan(&added); err != nil || strings.Join(added, " ") != "email" {
+	if err := pool.QueryRow(ctx, `SELECT ARRAY(SELECT s->>'api_id' || ' ' || (s->>'scope') FROM jsonb_array_elements(details->'added_scopes') s) FROM audit_events WHERE action = 'apps:consent' AND actor_id = $1
+		ORDER BY occurred_at DESC LIMIT 1`, strconv.FormatInt(userID, 10)).Scan(&added); err != nil || strings.Join(added, ",") != "api-selfauth email" {
 		t.Errorf("added = %v, %v", added, err)
 	}
 

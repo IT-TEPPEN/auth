@@ -235,8 +235,8 @@ func (ClientSecretRemoved) clientEvent()   {}
 type ConsentGiven struct {
 	Account value.AccountID
 	App     value.AppID
-	Added   []value.ScopeName
-	Scopes  []value.ScopeName
+	Added   []value.APIScope
+	Scopes  []value.APIScope
 }
 
 func (ConsentGiven) clientEvent() {}
@@ -245,7 +245,7 @@ func (ConsentGiven) clientEvent() {}
 type ConsentRevoked struct {
 	Account value.AccountID
 	App     value.AppID
-	Scopes  []value.ScopeName
+	Scopes  []value.APIScope
 }
 
 func (ConsentRevoked) clientEvent() {}
