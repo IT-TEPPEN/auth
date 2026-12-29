@@ -12,24 +12,25 @@ import (
 	"time"
 )
 
-// authAppError: the auth app gave no answer the app can use.
-type authAppError struct {
-	refusedWith string // the error code (RFC 6749 §5.2), if it gave one
+// AuthAppError: the auth app gave no answer the app can use.
+type AuthAppError struct {
+	// RefusedWith is the error code (RFC 6749 §5.2), if it gave one.
+	RefusedWith string
 	cause       error
 }
 
-func (e *authAppError) Error() string {
-	if e.refusedWith != "" {
-		return "the auth app refused: " + e.refusedWith + ": " + e.cause.Error()
+func (e *AuthAppError) Error() string {
+	if e.RefusedWith != "" {
+		return "the auth app refused: " + e.RefusedWith + ": " + e.cause.Error()
 	}
 	return "the auth app gave no answer to use: " + e.cause.Error()
 }
 
-func (e *authAppError) Unwrap() error { return e.cause }
+func (e *AuthAppError) Unwrap() error { return e.cause }
 
 func refusedWith(err error, code string) bool {
-	var refused *authAppError
-	return errors.As(err, &refused) && refused.refusedWith == code
+	var refused *AuthAppError
+	return errors.As(err, &refused) && refused.RefusedWith == code
 }
 
 // oauth2Endpoints are those of the auth app under /oauth2.
@@ -68,12 +69,12 @@ func (e *oauth2Endpoints) ask(req *http.Request, authorization string, answer an
 	}
 	res, err := e.client.Do(req)
 	if err != nil {
-		return &authAppError{cause: err}
+		return &AuthAppError{cause: err}
 	}
 	defer func() { _ = res.Body.Close() }()
 	body, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 	if err != nil {
-		return &authAppError{cause: err}
+		return &AuthAppError{cause: err}
 	}
 	if res.StatusCode != http.StatusOK {
 		var refused struct {
@@ -82,12 +83,12 @@ func (e *oauth2Endpoints) ask(req *http.Request, authorization string, answer an
 		}
 		_ = json.Unmarshal(body, &refused) // the status tells enough
 		if res.StatusCode < 500 && refused.Error != "" {
-			return &authAppError{refusedWith: refused.Error, cause: errors.New(refused.Description)}
+			return &AuthAppError{RefusedWith: refused.Error, cause: errors.New(refused.Description)}
 		}
-		return &authAppError{cause: fmt.Errorf("status %d", res.StatusCode)}
+		return &AuthAppError{cause: fmt.Errorf("status %d", res.StatusCode)}
 	}
 	if json.Unmarshal(body, answer) != nil {
-		return &authAppError{cause: errors.New("not the JSON it should be")}
+		return &AuthAppError{cause: errors.New("not the JSON it should be")}
 	}
 	return nil
 }
@@ -107,7 +108,7 @@ type tokenAnswer struct {
 
 func (t tokenAnswer) issued() (issuedToken, error) {
 	if t.AccessToken == "" || t.ExpiresIn == 0 {
-		return issuedToken{}, &authAppError{cause: errors.New("no token, or without expires_in")}
+		return issuedToken{}, &AuthAppError{cause: errors.New("no token, or without expires_in")}
 	}
 	return issuedToken{token: t.AccessToken, lasts: time.Duration(t.ExpiresIn) * time.Second}, nil
 }

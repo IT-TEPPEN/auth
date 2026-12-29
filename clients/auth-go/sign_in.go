@@ -100,7 +100,7 @@ func (s *signIn) session(r *http.Request, refusedToken string) (session, error) 
 		}
 	}
 	current, err := s.sessions.find(r.Context(), id, refusedToken)
-	var unknown *authAppError
+	var unknown *AuthAppError
 	switch {
 	case errors.Is(err, errNotSignedIn):
 		return session{}, errSignInFirst
@@ -149,7 +149,7 @@ func (s *signIn) comeBack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, err := s.finish(r.Context(), asked, r.FormValue("code"))
-	var unknown *authAppError
+	var unknown *AuthAppError
 	switch {
 	case refusedWith(err, "invalid_grant"):
 		s.failed(w, "認証アプリが、サインインを受け付けませんでした。", asked.ReturnTo)

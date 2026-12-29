@@ -33,6 +33,14 @@ func main() {
 	e.GET("/api/orders", echoauth.AuthorizePersonOrSystemUser(auth, "orders:read")(show[teppenauth.Who]))
 	e.POST("/api/orders", echoauth.AuthorizePersonOrSystemUser(auth, "orders:read", "orders:write")(show[teppenauth.Who]))
 	e.GET("/api/batch", echoauth.AuthorizeSystemUser(auth, "orders:read")(show[teppenauth.SystemUser]))
+	e.GET("/api/batch-items", echoauth.AuthorizeSystemUser(auth, "orders:read")(
+		func(_ teppenauth.SystemUser, c *echo.Context) error {
+			items, err := samples.StockItems(c.Request().Context(), auth, c.QueryParam("system_user_id"))
+			if err != nil {
+				return err
+			}
+			return c.JSON(http.StatusOK, items)
+		}))
 
 	log.Fatal(e.Start(samples.Address()))
 }

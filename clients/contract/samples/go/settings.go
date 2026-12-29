@@ -1,7 +1,10 @@
 package samples
 
 import (
+	"context"
+	"encoding/json"
 	"log"
+	"net/http"
 	"os"
 
 	teppenauth "github.com/IT-TEPPEN/auth/clients/auth-go"
@@ -28,6 +31,20 @@ func NewAuth() *teppenauth.Auth {
 }
 
 func Address() string { return "127.0.0.1:" + os.Getenv("PORT") }
+
+// StockItems are those of STOCK_URL, called as a system user of the sample.
+func StockItems(ctx context.Context, auth *teppenauth.Auth, systemUserID string) (items any, err error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, os.Getenv("STOCK_URL"), nil)
+	if err != nil {
+		return nil, err
+	}
+	res, err := auth.ClientAs(systemUserID, Stock().Identifier).Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = res.Body.Close() }()
+	return items, json.NewDecoder(res.Body).Decode(&items)
+}
 
 // Show is what the samples answer about who makes a request.
 func Show(who teppenauth.Who) map[string]any {

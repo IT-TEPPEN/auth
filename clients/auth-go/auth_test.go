@@ -105,3 +105,20 @@ func TestAnAPIOnlyForAppsNeedsNoSignIn(t *testing.T) {
 		t.Errorf("answer = %d %q", res.StatusCode, got)
 	}
 }
+
+func TestTellsWhatIsMissingToCallAsASystemUserOnlyWhenItIsUsed(t *testing.T) {
+	t.Setenv("AUTH_SYSTEM_USER_ID", "")
+	for want, options := range map[string]Options{
+		"KeyStore":            {},
+		"AUTH_SYSTEM_USER_ID": {KeyStore: FileKeyStore(t.TempDir() + "/key.json")},
+	} {
+		client := newAuth(t, options).ClientAsSystemUser("https://auth.example.com/apis/api-stock001")
+		res, err := client.Get("https://stock.example.com")
+		if err == nil {
+			_ = res.Body.Close()
+		}
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %v, not about %s", err, want)
+		}
+	}
+}

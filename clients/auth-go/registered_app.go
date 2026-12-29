@@ -24,10 +24,10 @@ func registeredAppFromEnvironment(store KeyStore) (*registeredApp, error) {
 	return &registeredApp{appID: env[1], oauth2: newOAuth2Endpoints(env[0]), keys: keys}, nil
 }
 
-// appNotApprovedError: the app needs the approval of an administrator of the auth app (its ADR-026 §8).
-type appNotApprovedError struct{ appID, issuerURL string }
+// AppNotApprovedError: the app needs the approval of an administrator of the auth app (its ADR-026 §8).
+type AppNotApprovedError struct{ appID, issuerURL string }
 
-func (e *appNotApprovedError) Error() string {
+func (e *AppNotApprovedError) Error() string {
 	return fmt.Sprintf("アプリ %s は、認証アプリで承認されていません。%s/apps/%s で申し込んでください", e.appID, e.issuerURL, e.appID)
 }
 
@@ -65,7 +65,7 @@ func (a *registeredApp) token(
 	}
 	now := approval.usable()
 	if now == nil {
-		return issuedToken{}, &appNotApprovedError{a.appID, a.oauth2.issuerURL}
+		return issuedToken{}, &AppNotApprovedError{a.appID, a.oauth2.issuerURL}
 	}
 	if now.is(keys.approved) {
 		return issuedToken{}, refused // not about the key

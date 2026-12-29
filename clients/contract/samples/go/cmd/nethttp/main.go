@@ -32,6 +32,15 @@ func main() {
 	mux.Handle("GET /api/orders", auth.AuthorizePersonOrSystemUser("orders:read")(showWho))
 	mux.Handle("POST /api/orders", auth.AuthorizePersonOrSystemUser("orders:read", "orders:write")(showWho))
 	mux.Handle("GET /api/batch", auth.AuthorizeSystemUser("orders:read")(showSystemUser))
+	mux.Handle("GET /api/batch-items", auth.AuthorizeSystemUser("orders:read")(
+		func(_ teppenauth.SystemUser, w http.ResponseWriter, r *http.Request) {
+			items, err := samples.StockItems(r.Context(), auth, r.FormValue("system_user_id"))
+			if err != nil {
+				auth.Refuse(w, r, err)
+				return
+			}
+			show(w, items)
+		}))
 
 	log.Fatal(http.ListenAndServe(samples.Address(), mux))
 }

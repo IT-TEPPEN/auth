@@ -78,7 +78,7 @@ func (a *registeredApp) statusOf(ctx context.Context, key *appKey) (keyStatus, e
 	}
 	known := []keyStatus{keyApproved, keyRequested, keyRejected, keyExpired, keyUnknown}
 	if !slices.Contains(known, answer.Status) {
-		return "", &authAppError{cause: errors.New("no key status")}
+		return "", &AuthAppError{cause: errors.New("no key status")}
 	}
 	return answer.Status, nil
 }

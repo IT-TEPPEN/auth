@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"os"
 	"slices"
 	"sync"
 )
@@ -15,7 +16,7 @@ type Options struct {
 	// SessionStore is for people to sign in to this app.
 	SessionStore SessionStore
 	// KeyStore is for the approval of this app, which it needs to go on to other apps for those who come
-	// from one.
+	// from one, and to call them as a system user of its own.
 	KeyStore KeyStore
 	// OtherAPIs are those a Person who signs in can have tokens for.
 	OtherAPIs []OtherAPI
@@ -23,10 +24,11 @@ type Options struct {
 
 // Auth lets in to each part of the app those it names, and nobody else.
 type Auth struct {
-	signIn          *signIn          // nil without a SessionStore
-	callerAPITokens *callerAPITokens // nil without a KeyStore
-	accessTokens    func() (*accessTokens, error)
-	routes          []Route
+	signIn           *signIn           // nil without a SessionStore
+	callerAPITokens  *callerAPITokens  // nil without a KeyStore
+	systemUserTokens *systemUserTokens // nil without a KeyStore
+	accessTokens     func() (*accessTokens, error)
+	routes           []Route
 }
 
 func New(options Options) (*Auth, error) {
@@ -47,6 +49,7 @@ func New(options Options) (*Auth, error) {
 			return nil, err
 		}
 		auth.callerAPITokens = newCallerAPITokens(app)
+		auth.systemUserTokens = newSystemUserTokens(app)
 		auth.routes = append(auth.routes, setupPage{app}.routes()...)
 	}
 	return auth, nil
@@ -157,6 +160,26 @@ func (a *Auth) Refuse(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 	refuse(w, err)
+}
+
+// ClientAsSystemUser is for the API of another app: it calls it as the system user of this app that
+// AUTH_SYSTEM_USER_ID names. apiIdentifier is the identifier of that API, as the auth app shows it.
+func (a *Auth) ClientAsSystemUser(apiIdentifier string) *http.Client {
+	return a.ClientAs(os.Getenv("AUTH_SYSTEM_USER_ID"), apiIdentifier)
+}
+
+// ClientAs is ClientAsSystemUser for another system user of this app.
+func (a *Auth) ClientAs(systemUserID, apiIdentifier string) *http.Client {
+	return &http.Client{Transport: &systemUserTransport{base: http.DefaultTransport, token: func() (*systemUserToken, error) {
+		if a.systemUserTokens == nil {
+			return nil, errors.New("システムユーザーとして API を呼ぶには、アプリの鍵の置き場（KeyStore）が必要です")
+		}
+		// Refused only when it is used: an app has none until it has run and been approved.
+		if systemUserID == "" {
+			return nil, errors.New("API を呼ぶには、環境変数 AUTH_SYSTEM_USER_ID が必要です。認証アプリのアプリの画面で作ったシステムユーザーの ID を設定してください")
+		}
+		return a.systemUserTokens.of(systemUserID, apiIdentifier), nil
+	}}}
 }
 
 // usesThisApp: a token is never made up for by a sign-in, as the app that sent it must learn that it is
