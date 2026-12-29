@@ -74,8 +74,13 @@ describe.each([
     expect((await ask(app(), "/no-such-page")).status).toBe(401);
   });
 
-  it("comes back to the page of a router", async () => {
-    const response = await ask(app(), "/orders/today?page=2", { Accept: "text/html" });
+  it("comes back to the page of a router that asks for it", async () => {
+    const orders = express.Router();
+    orders.use(createSignIn(store).requireSignIn);
+    const app = express();
+    app.use("/orders", orders);
+
+    const response = await ask(app, "/orders/today?page=2", { Accept: "text/html" });
 
     expect(response.headers.get("Location")).toBe(
       "https://orders.example.com/auth/sign-in?return_to=%2Forders%2Ftoday%3Fpage%3D2",
