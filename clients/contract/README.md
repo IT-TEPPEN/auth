@@ -72,7 +72,7 @@ Flask・Dash・Hono・Express・Nest.js・Gin・ASP.NET Core など。ブラウ�
 
 ## 通す相手を決める（`authorize`）
 
-今は FastAPI・Flask・Dash のライブラリだけにある。Node.js と Go も、認証アプリの `docs/roadmap.md` の C2-2 でこの形にする。それまでは、上の 2 つの節のとおり、画面用とほかのアプリ用に API を分ける。
+今は FastAPI・Flask・Dash のライブラリだけにある。Node.js・Go・ASP.NET Core も、認証アプリの `docs/roadmap.md` の C2-2 でこの形にする。それまでは、上の 2 つの節のとおり、画面用とほかのアプリ用に API を分ける。
 
 アプリは、API ごとに通す相手を書く。人（`Person`）とシステムユーザー（`SystemUser`）の 2 つで、書いた相手だけが通る。必要なスコープを書いた API だけが、ほかのアプリに開く。
 
