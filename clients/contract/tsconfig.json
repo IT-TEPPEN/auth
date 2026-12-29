@@ -6,5 +6,6 @@
     "erasableSyntaxOnly": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["samples"]
+  "include": ["samples"],
+  "exclude": ["samples/nest"]
 }

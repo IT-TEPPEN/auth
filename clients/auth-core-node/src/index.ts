@@ -1,5 +1,6 @@
 export { AccessTokens, accessTokensFromEnvironment } from "./access-tokens.js";
 export type { Caller } from "./access-tokens.js";
+export { send, setHeaders, webRequest } from "./node-http.js";
 export { RequestRefused } from "./request-refused.js";
 export { SignIn, signInSettingsFromEnvironment } from "./sign-in.js";
 export type { Route, SignInSettings } from "./sign-in.js";
