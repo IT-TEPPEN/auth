@@ -33,5 +33,5 @@ func (u *AllowAuthorizationUsecase) Run(ctx context.Context, in AllowAuthorizati
 	if err != nil {
 		return err
 	}
-	return u.deps.ConsentPort.Give(ctx, r.Client(), account, r.Scopes())
+	return u.deps.ConsentPort.Give(ctx, r.Client(), account, r.Scopes(), r.APIScopes())
 }

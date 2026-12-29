@@ -27,7 +27,7 @@ func requestValues(t *testing.T, requested, delegated string) AuthorizationReque
 	}
 	return AuthorizationRequestValues{
 		Client: client, RedirectURI: uri, Requested: scopes(t, requested), Delegated: scopes(t, delegated),
-		Challenge: challenge, Interactive: true,
+		OwnAPI: true, Challenge: challenge, Interactive: true,
 	}
 }
 
@@ -65,6 +65,35 @@ func TestAuthorizationRequestKeepsAllowedScopes(t *testing.T) {
 	}
 	if _, err := value.NewCodeChallenge("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "plain"); !errors.Is(err, value.ErrPKCERequired) {
 		t.Errorf("plain: %v", err)
+	}
+}
+
+// scope applies to every API the app names (RFC 8707 §2); each keeps only what is delegated to the app.
+func TestAuthorizationRequestKeepsAllowedScopesOfEachAPI(t *testing.T) {
+	id, _ := value.NewAuthorizationRequestID("r1")
+	expenses, _ := value.NewAPIID("api-expenses")
+	stock, _ := value.NewAPIID("api-stock")
+	notes, _ := value.NewAPIID("api-notes")
+	delegated := value.NewAPIScopes(map[value.APIID]value.ScopeSet{
+		expenses: scopes(t, "email items:read items:write offline_access"), stock: scopes(t, "items:read"), notes: scopes(t, "items:read"),
+	})
+	values := requestValues(t, "openid email items:read offline_access sites:read", "offline_access sites:read")
+	values.DelegatedAPIScopes, values.OwnAPI, values.APIs = delegated, false, []value.APIID{stock, expenses, expenses}
+	r, err := NewAuthorizationRequest(id, values, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := r.Scopes().String(); got != "email offline_access openid" {
+		t.Errorf("own scopes without the own API = %q", got)
+	}
+	got := r.APIScopes()
+	if len(got.APIs()) != 2 || got.Of(expenses).String() != "items:read" || got.Of(stock).String() != "items:read" {
+		t.Errorf("API scopes = %v", got)
+	}
+
+	values.OwnAPI, values.APIs = true, nil
+	if r, err = NewAuthorizationRequest(id, values, time.Now()); err != nil || r.Scopes().String() != "email offline_access openid sites:read" || !r.APIScopes().IsEmpty() {
+		t.Errorf("own API alone = %v %v, %v", r.Scopes(), r.APIScopes(), err)
 	}
 }
 

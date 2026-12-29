@@ -22,9 +22,9 @@ type ssoClients struct {
 	pkceOptional []string
 }
 
-func (c ssoClients) MaySignIn(ctx context.Context, id sessiondomain.ClientID, account sessiondomain.AccountID, scopes sessiondomain.ScopeSet) (bool, error) {
+func (c ssoClients) MaySignIn(ctx context.Context, id sessiondomain.ClientID, account sessiondomain.AccountID, scopes sessiondomain.ScopeSet, apiScopes sessiondomain.APIScopes) (bool, error) {
 	output, err := c.checkSignInAllowedInternalUsecase.Run(ctx, clientapp.CheckSignInAllowedInternalInput{
-		AppID: id.String(), AccountID: account.Int64(), Scopes: ownScopes(scopes),
+		AppID: id.String(), AccountID: account.Int64(), Scopes: append(ownScopes(scopes), otherScopes(apiScopes)...),
 	})
 	return output.Allowed, err
 }
@@ -39,6 +39,10 @@ func (c ssoClients) Find(ctx context.Context, id sessiondomain.ClientID) (*sessi
 	if err != nil || output.Client == nil {
 		return nil, err
 	}
+	_, delegated, err := splitScopes(output.Client.DelegatedAPIScopes)
+	if err != nil {
+		return nil, err
+	}
 	confidential := output.Client.Type == clientdomain.Confidential
 	return &sessionapp.SSOClient{
 		Name: output.Client.Name, Owners: output.Client.Owners, Approved: output.Client.Approved, Stopped: output.Client.Stopped,
@@ -46,6 +50,7 @@ func (c ssoClients) Find(ctx context.Context, id sessiondomain.ClientID) (*sessi
 		RedirectURIs:           output.Client.RedirectURIs,
 		PostLogoutRedirectURIs: output.Client.PostLogoutRedirectURIs,
 		DelegatedScopes:        output.Client.DelegatedScopes,
+		DelegatedAPIScopes:     delegated,
 	}, nil
 }
 
@@ -83,30 +88,28 @@ func newConsents(repository clientdomain.ConsentRepository) consents {
 	}
 }
 
-func (c consents) Give(ctx context.Context, client sessiondomain.ClientID, account sessiondomain.AccountID, scopes sessiondomain.ScopeSet) error {
+func (c consents) Give(ctx context.Context, client sessiondomain.ClientID, account sessiondomain.AccountID, scopes sessiondomain.ScopeSet, apiScopes sessiondomain.APIScopes) error {
 	return c.giveConsentInternalUsecase.Run(ctx, clientapp.GiveConsentInternalInput{
-		AppID: client.String(), AccountID: account.Int64(), Scopes: ownScopes(scopes),
+		AppID: client.String(), AccountID: account.Int64(), Scopes: append(ownScopes(scopes), otherScopes(apiScopes)...),
 	})
 }
 
-func (c consents) GivenBy(ctx context.Context, account sessiondomain.AccountID) (map[sessiondomain.ClientID]sessiondomain.ScopeSet, error) {
+func (c consents) GivenBy(ctx context.Context, account sessiondomain.AccountID) (map[sessiondomain.ClientID]sessionapp.Consent, error) {
 	output, err := c.listConsentsInternalUsecase.Run(ctx, clientapp.ListConsentsInternalInput{AccountID: account.Int64()})
 	if err != nil {
 		return nil, err
 	}
-	given := map[sessiondomain.ClientID]sessiondomain.ScopeSet{}
+	given := map[sessiondomain.ClientID]sessionapp.Consent{}
 	for _, consent := range output.Consents {
 		client, err := sessiondomain.NewClientID(consent.AppID)
 		if err != nil {
 			return nil, err
 		}
-		var names []string
-		for _, s := range consent.Scopes {
-			names = append(names, s.Scope)
-		}
-		if given[client], err = sessiondomain.ParseScopeSet(strings.Join(names, " ")); err != nil {
+		own, others, err := splitScopes(consent.Scopes)
+		if err != nil {
 			return nil, err
 		}
+		given[client] = sessionapp.Consent{Scopes: own, APIScopes: others}
 	}
 	return given, nil
 }
@@ -115,13 +118,48 @@ func (c consents) Revoke(ctx context.Context, client sessiondomain.ClientID, acc
 	return c.revokeConsentInternalUsecase.Run(ctx, clientapp.RevokeConsentInternalInput{AppID: client.String(), AccountID: account.Int64()})
 }
 
-// ownScopes: every scope a sign-in asks for is of the auth app's own API.
 func ownScopes(scopes sessiondomain.ScopeSet) []clientapp.APIScope {
 	var own []clientapp.APIScope
 	for _, s := range scopes.Scopes() {
 		own = append(own, clientapp.APIScope{APIID: clientdomain.SelfAPIID.String(), Scope: s.String()})
 	}
 	return own
+}
+
+func otherScopes(scopes sessiondomain.APIScopes) []clientapp.APIScope {
+	var others []clientapp.APIScope
+	for _, api := range scopes.APIs() {
+		for _, s := range scopes.Of(api).Scopes() {
+			others = append(others, clientapp.APIScope{APIID: api.String(), Scope: s.String()})
+		}
+	}
+	return others
+}
+
+// splitScopes is the reverse of ownScopes and otherScopes.
+func splitScopes(scopes []clientapp.APIScope) (sessiondomain.ScopeSet, sessiondomain.APIScopes, error) {
+	names := map[string][]string{}
+	for _, s := range scopes {
+		names[s.APIID] = append(names[s.APIID], s.Scope)
+	}
+	var own sessiondomain.ScopeSet
+	others := map[sessiondomain.APIID]sessiondomain.ScopeSet{}
+	for rawID, of := range names {
+		set, err := sessiondomain.ParseScopeSet(strings.Join(of, " "))
+		if err != nil {
+			return sessiondomain.ScopeSet{}, sessiondomain.APIScopes{}, err
+		}
+		if rawID == clientdomain.SelfAPIID.String() {
+			own = set
+			continue
+		}
+		id, err := sessiondomain.NewAPIID(rawID)
+		if err != nil {
+			return sessiondomain.ScopeSet{}, sessiondomain.APIScopes{}, err
+		}
+		others[id] = set
+	}
+	return own, sessiondomain.NewAPIScopes(others), nil
 }
 
 // cleanUpInterval: the rows are small, and a few hours more do no harm.

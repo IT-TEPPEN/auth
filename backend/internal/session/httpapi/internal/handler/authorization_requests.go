@@ -48,6 +48,7 @@ func (h *AuthorizationRequestsHandler) getAuthorizationRequest(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, gin.H{
 		"app": gin.H{"id": output.ClientID, "name": output.AppName, "owners": owners}, "scopes": output.Scopes,
+		"apis": describedAPIBodies(output.APIs),
 	})
 }
 

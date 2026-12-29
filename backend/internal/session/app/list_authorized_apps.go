@@ -19,6 +19,7 @@ type ListAuthorizedAppsUsecase struct{ deps ListAuthorizedAppsDeps }
 type ListAuthorizedAppsDeps struct {
 	ConsentPort            ConsentPort
 	SSOClientPort          SSOClientPort
+	APIPort                APIPort
 	RefreshTokenRepository domain.RefreshTokenRepository
 	SignInRepository       domain.SignInRepository
 	// SignInIdle is REFRESH_TOKEN_LIMIT: a sign-in ends when unused for this long (ADR-027 §2).
@@ -42,7 +43,8 @@ type AuthorizedApp struct {
 	Stopped  bool // by an administrator (ADR-026 §4)
 	// Consented: the person allowed it on the consent screen.
 	Consented bool
-	Scopes    []string // sorted
+	Scopes    []string // the auth app's own, sorted
+	APIs      []DescribedAPI
 	// LastUsedAt is when the app last got tokens; zero if it has no refresh token that works.
 	LastUsedAt time.Time
 }
@@ -87,17 +89,21 @@ func (u *ListAuthorizedAppsUsecase) Run(ctx context.Context, in ListAuthorizedAp
 		if client == nil {
 			continue
 		}
-		scopes, consented := consents[id]
+		consent, consented := consents[id]
+		scopes, apiScopes := consent.Scopes, consent.APIScopes
 		app := AuthorizedApp{ClientID: id.String(), Name: client.Name, Approved: client.Approved, Stopped: client.Stopped, Consented: consented}
-		names := scopeNames(scopes)
 		for _, t := range tokens[id] {
-			names = append(names, scopeNames(t.Grant().Scopes())...)
+			scopes, apiScopes = scopes.Union(t.Grant().Scopes()), apiScopes.Union(t.Grant().APIScopes())
 			if t.LastUsedAt().After(app.LastUsedAt) {
 				app.LastUsedAt = t.LastUsedAt()
 			}
 		}
-		slices.Sort(names)
-		app.Scopes = slices.Compact(names)
+		for _, s := range scopes.Scopes() {
+			app.Scopes = append(app.Scopes, s.String())
+		}
+		if app.APIs, err = u.deps.APIPort.Describe(ctx, apiScopes); err != nil {
+			return ListAuthorizedAppsOutput{}, err
+		}
 		out.Apps = append(out.Apps, app)
 	}
 	slices.SortFunc(out.Apps, func(a, b AuthorizedApp) int {
@@ -127,7 +133,7 @@ func (u *ListAuthorizedAppsUsecase) usableTokens(ctx context.Context, account do
 		if signIn == nil || !t.IsUsable(signIn, now, u.deps.SignInIdle) {
 			continue
 		}
-		allowed, err := u.deps.SSOClientPort.MaySignIn(ctx, grant.Client(), account, grant.Scopes())
+		allowed, err := u.deps.SSOClientPort.MaySignIn(ctx, grant.Client(), account, grant.Scopes(), grant.APIScopes())
 		if err != nil {
 			return nil, err
 		}
@@ -136,12 +142,4 @@ func (u *ListAuthorizedAppsUsecase) usableTokens(ctx context.Context, account do
 		}
 	}
 	return usable, nil
-}
-
-func scopeNames(scopes domain.ScopeSet) []string {
-	var names []string
-	for _, s := range scopes.Scopes() {
-		names = append(names, s.String())
-	}
-	return names
 }

@@ -15,7 +15,7 @@ type SSOClientPort interface {
 	Authenticate(ctx context.Context, id domain.ClientID, clientSecret string) (bool, error)
 	// MaySignIn: the app may sign the person in with the scopes, because an administrator approved
 	// it or the person allowed it them all (ADR-026 §3, §5). False for an app that does not exist.
-	MaySignIn(ctx context.Context, id domain.ClientID, account domain.AccountID, scopes domain.ScopeSet) (bool, error)
+	MaySignIn(ctx context.Context, id domain.ClientID, account domain.AccountID, scopes domain.ScopeSet, apiScopes domain.APIScopes) (bool, error)
 }
 
 // ClientStatusPort reads whether an app may use the tokens it holds, in the client context.
@@ -38,4 +38,6 @@ type SSOClient struct {
 	PostLogoutRedirectURIs []string
 	// DelegatedScopes are the auth app's own scopes it may use on behalf of a person now.
 	DelegatedScopes []string
+	// DelegatedAPIScopes are the other apps' APIs'.
+	DelegatedAPIScopes domain.APIScopes
 }

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -141,6 +142,17 @@ func (s ScopeSet) Scopes() []Scope {
 		out[i] = Scope{value: p}
 	}
 	return out
+}
+
+func (s ScopeSet) Union(other ScopeSet) ScopeSet {
+	all := append(strings.Fields(s.joined), strings.Fields(other.joined)...)
+	slices.Sort(all)
+	return ScopeSet{joined: strings.Join(slices.Compact(all), " ")}
+}
+
+func (s ScopeSet) Intersect(other ScopeSet) ScopeSet {
+	kept := slices.DeleteFunc(strings.Fields(s.joined), func(v string) bool { return !other.Contains(Scope{value: v}) })
+	return ScopeSet{joined: strings.Join(kept, " ")}
 }
 
 func (s ScopeSet) IsEmpty() bool { return s.joined == "" }

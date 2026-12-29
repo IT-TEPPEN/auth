@@ -15,6 +15,7 @@ describe("the apps that can act for the person", () => {
     expect(wiki.textContent).toContain("あなたが許可");
     expect(wiki.textContent).toContain("最後に使ったのは 今日");
     expect(within(wiki).getByText("メールアドレス")).toBeTruthy();
+    expect(within(wiki).getByText("あなたの名前で経費を申請する").closest("div")!.textContent).toContain("経費精算");
     expect((await row("経費精算")).textContent).toContain("管理者が許可");
     const monitoring = await row("監視");
     expect(monitoring.textContent).toContain("管理者とあなたが許可");

@@ -35,9 +35,10 @@ type SSOClient struct {
 	RedirectURIs           []string
 	PostLogoutRedirectURIs []string
 	// DelegatedScopes are the auth app's own scopes the app may use on behalf of a person now, and
-	// offline_access if it may ask for it (ADR-027 §6)
-	// (ADR-026 §3・§4).
+	// offline_access if it may ask for it (ADR-026 §3・§4, ADR-027 §6).
 	DelegatedScopes []string
+	// DelegatedAPIScopes are the other APIs'.
+	DelegatedAPIScopes []APIScope
 }
 
 func NewFindSignInClientInternalUsecase(deps FindSignInClientInternalDeps) *FindSignInClientInternalUsecase {
@@ -73,8 +74,12 @@ func (u *FindSignInClientInternalUsecase) Run(ctx context.Context, in FindSignIn
 		client.PostLogoutRedirectURIs = append(client.PostLogoutRedirectURIs, uri.String())
 	}
 	for _, grant := range grants {
-		if grant.API() == domain.SelfAPIID && grant.Mode() == domain.Delegated && grant.InEffect(app) {
+		switch {
+		case grant.Mode() != domain.Delegated || !grant.InEffect(app):
+		case grant.API() == domain.SelfAPIID:
 			client.DelegatedScopes = append(client.DelegatedScopes, grant.Scope().String())
+		default:
+			client.DelegatedAPIScopes = append(client.DelegatedAPIScopes, APIScope{APIID: grant.API().String(), Scope: grant.Scope().String()})
 		}
 	}
 	if app.MayUseOfflineAccess() {

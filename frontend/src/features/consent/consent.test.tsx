@@ -29,6 +29,14 @@ describe("consent screen", () => {
       "あなたの所属組織と、そのメンバー",
     ]);
 
+    // Other apps' APIs, in their owners' words; a scope without a description by its name.
+    const expenses = within(section).getByRole("heading", { name: "経費精算" }).closest("li")!;
+    expect(within(expenses).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "あなたの経費の明細を読む",
+      "あなたの名前で経費を申請する",
+    ]);
+    expect(within(section).getByRole("heading", { name: "在庫管理" }).closest("li")!.textContent).toContain("items:read");
+
     await user.click(within(section).getByRole("button", { name: "許可する" }));
     expect(assign).toHaveBeenCalledWith("/oauth2/authorize/callback?id=mock-request-1");
   });

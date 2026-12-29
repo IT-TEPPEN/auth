@@ -198,6 +198,8 @@ type (
 	ResourceAudience          = value.ResourceAudience
 	Scope                     = value.Scope
 	ScopeSet                  = value.ScopeSet
+	APIID                     = value.APIID
+	APIScopes                 = value.APIScopes
 	TokenSubject              = value.TokenSubject
 	TokenID                   = value.TokenID
 	AccessTokenLifetime       = value.AccessTokenLifetime
@@ -217,6 +219,10 @@ var (
 	ErrAccountDeactivated = value.ErrAccountDeactivated
 	ErrScopeNotGranted    = value.ErrScopeNotGranted
 )
+
+func NewAPIID(s string) (APIID, error) { return value.NewAPIID(s) }
+
+func NewAPIScopes(byAPI map[APIID]ScopeSet) APIScopes { return value.NewAPIScopes(byAPI) }
 
 func NewRefreshTokenID(s string) (RefreshTokenID, error) { return value.NewRefreshTokenID(s) }
 

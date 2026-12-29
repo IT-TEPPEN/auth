@@ -23,12 +23,6 @@ type TokenAssertion struct {
 	Subject string // as the app wrote it
 }
 
-// APIPort reads the APIs of the client context.
-type APIPort interface {
-	// IDOf returns "" if no API has the identifier.
-	IDOf(ctx context.Context, identifier string) (string, error)
-}
-
 // SystemUserPort reads the systemuser context.
 type SystemUserPort interface {
 	// Find returns nil if there is no such system user.

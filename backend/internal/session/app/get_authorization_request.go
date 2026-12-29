@@ -21,8 +21,9 @@ type GetAuthorizationRequestInput struct {
 type GetAuthorizationRequestOutput struct {
 	ClientID string
 	AppName  string
-	Owners   []int64 // account IDs
-	Scopes   []string
+	Owners   []int64  // account IDs
+	Scopes   []string // the auth app's own
+	APIs     []DescribedAPI
 }
 
 func NewGetAuthorizationRequestUsecase(deps AuthorizationDeps) *GetAuthorizationRequestUsecase {
@@ -40,7 +41,8 @@ func (u *GetAuthorizationRequestUsecase) Run(ctx context.Context, in GetAuthoriz
 	for _, s := range r.Scopes().Scopes() {
 		out.Scopes = append(out.Scopes, s.String())
 	}
-	return out, nil
+	out.APIs, err = u.deps.APIPort.Describe(ctx, r.APIScopes())
+	return out, err
 }
 
 // openRequest is the open request a signed-in person decides on, with its app.
