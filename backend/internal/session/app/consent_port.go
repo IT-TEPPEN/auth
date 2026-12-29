@@ -10,9 +10,14 @@ import (
 // context. Whether that lets the app sign them in is SSOClientPort.MaySignIn.
 type ConsentPort interface {
 	// Give adds the scopes to what the person has allowed the app.
-	Give(ctx context.Context, client domain.ClientID, account domain.AccountID, scopes domain.ScopeSet) error
+	Give(ctx context.Context, client domain.ClientID, account domain.AccountID, scopes domain.ScopeSet, apiScopes domain.APIScopes) error
 	// GivenBy returns what the person allows each app now, by client_id.
-	GivenBy(ctx context.Context, account domain.AccountID) (map[domain.ClientID]domain.ScopeSet, error)
+	GivenBy(ctx context.Context, account domain.AccountID) (map[domain.ClientID]Consent, error)
 	// Revoke takes back everything the person allowed the app, if anything.
 	Revoke(ctx context.Context, client domain.ClientID, account domain.AccountID) error
+}
+
+type Consent struct {
+	Scopes    domain.ScopeSet // the auth app's own
+	APIScopes domain.APIScopes
 }

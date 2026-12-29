@@ -53,6 +53,11 @@ func (r *PostgresAPIRepository) Find(ctx context.Context, id domain.APIID) (_ *d
 	return first(r.query(ctx, selectAPIs+` WHERE id = $1`, id.String()))
 }
 
+func (r *PostgresAPIRepository) FindByApp(ctx context.Context, app domain.AppID) (_ *domain.API, err error) {
+	defer derrors.Wrap(&err, "client.PostgresAPIRepository.FindByApp")
+	return first(r.query(ctx, selectAPIs+` WHERE app_id = $1`, app.String()))
+}
+
 func (r *PostgresAPIRepository) Create(ctx context.Context, api *domain.API) (err error) {
 	defer derrors.Wrap(&err, "client.PostgresAPIRepository.Create")
 	return r.db.WithinTx(ctx, func(ctx context.Context) error {

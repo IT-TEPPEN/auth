@@ -2,6 +2,7 @@ import hashlib
 from concurrent.futures import ThreadPoolExecutor
 from http.cookies import SimpleCookie
 from threading import Barrier
+from urllib.parse import unquote
 
 import pytest
 import requests
@@ -70,6 +71,12 @@ def test_cookies_of_an_https_app_stay_on_https_and_on_its_host(run_sample, gate,
 )
 def test_does_not_lead_to_another_site(browser, sample, return_to):
     assert browser.sign_in(return_to).headers["Location"] == f"{sample.url}/"
+
+
+def test_comes_back_to_a_path_in_any_language(browser, sample):
+    location = browser.sign_in("/注文?名=1").headers["Location"]
+
+    assert unquote(location.encode("latin-1").decode()) == f"{sample.url}/注文?名=1"
 
 
 def test_two_tabs_sign_in_at_the_same_time(browser):
@@ -183,6 +190,52 @@ def test_goes_on_once_the_auth_app_answers_again(browser, sample, gate):
     assert browser.get("/orders").status_code == 503
     gate.shut = False
     assert browser.get("/orders").status_code == 200
+
+
+def test_uses_each_refresh_token_once_whatever_fails(run_sample, gate, user):
+    """The auth app takes a token used again for a stolen one, and stops every sign-in of the person."""
+    with run_sample() as sample:
+        browser = Browser(sample, gate, user)
+        browser.sign_in()
+
+        sample.sessions.let_pass(CHECK_AFTER_SECONDS)
+        gate.shut_path = "/oauth2/userinfo"
+        assert browser.get("/orders").status_code == 503
+
+        # The second process has not asked for the keys yet.
+        gate.shut_path = "/.well-known/jwks.json"
+        assert browser.session.get(f"{sample.other_url}/orders").status_code == 200
+
+        sample.sessions.let_pass(CHECK_AFTER_SECONDS)
+        assert browser.get("/orders").status_code == 200
+        assert len(set(gate.refresh_tokens)) == len(gate.refresh_tokens) == 3
+
+
+def test_takes_no_answer_about_another_person(browser, sample, gate):
+    gate.other_person = "1"
+    assert browser.sign_in().status_code == 400
+    assert sample.sessions.read_all() == {}
+
+    gate.other_person = None
+    browser.sign_in()
+    sample.sessions.let_pass(CHECK_AFTER_SECONDS)
+    gate.other_person = "1"
+    assert browser.get("/orders").status_code == 503
+
+
+def test_the_person_leaves_while_the_app_asks_the_auth_app(browser, sample, gate):
+    browser.sign_in()
+    sample.sessions.let_pass(CHECK_AFTER_SECONDS)
+
+    gate.slow_path = "/oauth2/token"
+    with pytest.raises(requests.Timeout):
+        browser.get("/orders", timeout=0.3)
+    gate.slow_path = ""
+
+    assert browser.get("/orders").status_code == 200
+    sample.sessions.let_pass(CHECK_AFTER_SECONDS)
+    assert browser.get("/orders").status_code == 200
+    assert len(set(gate.refresh_tokens)) == len(gate.refresh_tokens) == 2
 
 
 def test_ends_after_30_days(browser, sample, gate):

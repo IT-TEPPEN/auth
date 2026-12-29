@@ -1,0 +1,36 @@
+{
+  "name": "@teppen/auth-core",
+  "version": "0.1.0",
+  "description": "What the libraries for the servers of apps on Node.js share. Install the one of your framework instead.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/IT-TEPPEN/auth.git",
+    "directory": "clients/auth-core-node"
+  },
+  "homepage": "https://github.com/IT-TEPPEN/auth/tree/main/clients/auth-core-node#readme",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "jose": "^6.3.1",
+    "openid-client": "^6.9.1"
+  }
+}

@@ -81,7 +81,8 @@
 
 | 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
 | --- | --- | --- | --- | --- |
-| `user_tokens:issue` | アプリが、認可コードかリフレッシュトークンを、サインインした人のトークンに換えた（`POST /oauth2/token`。ADR-010 の 2、ADR-027 の 7）。`target` は `users/<ユーザー ID>` | 本人 | | `grant_type`（`authorization_code` か `refresh_token`）・`jti`（アクセストークン）・`client_id`（アプリ）・`aud`・`scope` |
+| `user_tokens:issue` | アプリが、認可コードかリフレッシュトークンを、サインインした人のトークンに換えたか、アクセストークンをほかの API 宛てに換えた（`POST /oauth2/token`。ADR-010 の 2・2.1、ADR-027 の 7）。`target` は `users/<ユーザー ID>` | 本人 | | `grant_type`（`authorization_code`・`refresh_token`・`urn:ietf:params:oauth:grant-type:token-exchange`）・`jti`（出したアクセストークン）・`client_id`（アプリ）・`aud`・`scope`。アクセストークンの交換では、`subject_jti`（換える前のトークン）も。呼ばれたアプリが受け取ったトークンを換えたときは、`actors`（呼んでいるアプリから、本人がサインインしたアプリまで）も |
+| 同上（`failure`） | ほかのアプリに出したアクセストークンが、交換に送られてきた（ADR-010 の 2.1）。断るだけで、何も止めない。`target` はトークンの本人 | `anonymous` | `token_of_another_app` | `client_id`（送ってきたアプリ）・`issued_to`（トークンを出したアプリ）・`subject_jti` |
 | 同上（`failure`） | 一度使った認可コードが、また送られてきた。断り、そのコードから出したリフレッシュトークンを止める。サインインは止めない（ADR-010 の 2） | `anonymous` | `code_reused` | `client_id`（送ってきたアプリ）・`issued_to`（コードを出したアプリ） |
 | 同上（`failure`） | 入れ替えてから 30 秒を過ぎたリフレッシュトークンが、また送られてきた。断り、そのサインインから出たリフレッシュトークンをすべて止める。サインインは止めない（ADR-027 の 5・7） | `anonymous` | `refresh_token_reused` | `client_id`（送ってきたアプリ）・`issued_to`（トークンを出したアプリ） |
 | `user_tokens:stop` | 本人が、アプリの持つ自分のリフレッシュトークンを止めた（ADR-027 の 5）。`target` は `users/<ユーザー ID>`。止めるトークンがなければ残さない | 本人 | | `client_id`（アプリ）・`stopped`（止めた数） |
@@ -118,8 +119,10 @@
 | `apps:approve` | 管理者がアプリを承認した（ADR-026 の 8）。承認済みのアプリは鍵を入れ替える | 管理者 | `not_allowed` | `key_thumbprint`（承認した鍵の指紋。RFC 7638）・`app_url`・`repository_url`・`replaced_key_thumbprint`（入れ替える前の鍵。入れ替えたときだけ） |
 | `apps:reject_approval` | 管理者が、アプリの承認の申し込みを断った | 管理者 | `not_allowed` | `key_thumbprint`・`app_url`・`repository_url` |
 | `apps:withdraw_approval` | 管理者がアプリの承認を外した。鍵も消す。`on_request_by_approved_app` で許した許可は、許可を変えずに止まる（許可ごとには残さない。ADR-026 の 8） | 管理者 | `not_allowed` | `key_thumbprint`（消した鍵） |
-| `apps:consent` | 本人が同意画面で、管理者が承認していないアプリにスコープを許した（ADR-026 の 5）。今まで許したものに足すときだけ残す | 本人 | | `scopes`（許しているすべて）・`added_scopes`（今回足したもの） |
-| `apps:revoke_consent` | 本人が、アプリに許したものをすべて取り消した（ADR-026 の 5）。何も許していなければ残さない | 本人 | | `scopes`（取り消したもの） |
+| `apps:stop` | 管理者がアプリを止めた（ADR-026 の 4）。リフレッシュトークンも止まる。もう止まっていれば残さない | 管理者 | `not_allowed` | |
+| `apps:resume` | 管理者が、止めたアプリを再開した。止まっていなければ残さない | 管理者 | `not_allowed` | |
+| `apps:consent` | 本人が同意画面で、管理者が承認していないアプリにスコープを許した（ADR-026 の 5）。今まで許したものに足すときだけ残す | 本人 | | `scopes`（許しているすべて）・`added_scopes`（今回足したもの）。どちらも `api_id`・`scope` の一覧（同じ名前のスコープを持つ API を見分けるため。`openid` などは認証アプリ自身の API のもの） |
+| `apps:revoke_consent` | 本人が、アプリに許したものをすべて取り消した（ADR-026 の 5）。何も許していなければ残さない | 本人 | | `scopes`（取り消したもの。`api_id`・`scope` の一覧） |
 | `apps:read_approval_requests` | 管理者でない人が、承認の申し込みの一覧を読もうとした（断ったときだけ残す） | 本人 | `not_allowed` | |
 | `apps:read` | 持ち主でない人が、アプリか、その SSO の設定を見ようとした（断ったときだけ残す。見たことは残さない） | 本人 | `not_allowed` | |
 

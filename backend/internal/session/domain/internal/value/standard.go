@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -143,6 +144,17 @@ func (s ScopeSet) Scopes() []Scope {
 	return out
 }
 
+func (s ScopeSet) Union(other ScopeSet) ScopeSet {
+	all := append(strings.Fields(s.joined), strings.Fields(other.joined)...)
+	slices.Sort(all)
+	return ScopeSet{joined: strings.Join(slices.Compact(all), " ")}
+}
+
+func (s ScopeSet) Intersect(other ScopeSet) ScopeSet {
+	kept := slices.DeleteFunc(strings.Fields(s.joined), func(v string) bool { return !other.Contains(Scope{value: v}) })
+	return ScopeSet{joined: strings.Join(kept, " ")}
+}
+
 func (s ScopeSet) IsEmpty() bool { return s.joined == "" }
 
 // String is the scope claim; empty for an empty set.
@@ -232,6 +244,12 @@ func NewAccessTokenLifetime(d time.Duration) (AccessTokenLifetime, error) {
 		return AccessTokenLifetime{}, ErrInvalidAccessTokenLifetime
 	}
 	return AccessTokenLifetime{d: d}, nil
+}
+
+// Until shortens the lifetime of a token issued at issuedAt to end by end. It is
+// ErrInvalidAccessTokenLifetime if none is left.
+func (l AccessTokenLifetime) Until(end, issuedAt time.Time) (AccessTokenLifetime, error) {
+	return NewAccessTokenLifetime(min(l.d, end.Sub(issuedAt.Truncate(time.Second)).Truncate(time.Second)))
 }
 
 func (l AccessTokenLifetime) Duration() time.Duration { return l.d }

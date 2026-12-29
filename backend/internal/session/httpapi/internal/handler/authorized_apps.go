@@ -37,6 +37,7 @@ type authorizedAppBody struct {
 	App        authorizedAppNameBody `json:"app"`
 	Consented  bool                  `json:"consented"`
 	Scopes     []string              `json:"scopes"`
+	APIs       []describedAPIBody    `json:"apis"`
 	LastUsedAt *time.Time            `json:"last_used_at"`
 }
 
@@ -44,6 +45,7 @@ type authorizedAppNameBody struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	Approved bool   `json:"approved"`
+	Stopped  bool   `json:"stopped"`
 }
 
 func (h *AuthorizedAppsHandler) listAuthorizedApps(c *gin.Context) {
@@ -55,7 +57,8 @@ func (h *AuthorizedAppsHandler) listAuthorizedApps(c *gin.Context) {
 	items := make([]authorizedAppBody, len(output.Apps))
 	for i, a := range output.Apps {
 		items[i] = authorizedAppBody{
-			App: authorizedAppNameBody{ID: a.ClientID, Name: a.Name, Approved: a.Approved}, Consented: a.Consented, Scopes: a.Scopes,
+			App: authorizedAppNameBody{ID: a.ClientID, Name: a.Name, Approved: a.Approved, Stopped: a.Stopped}, Consented: a.Consented, Scopes: a.Scopes,
+			APIs: describedAPIBodies(a.APIs),
 		}
 		if items[i].Scopes == nil {
 			items[i].Scopes = []string{}

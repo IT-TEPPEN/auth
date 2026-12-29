@@ -19,6 +19,7 @@ type RefreshUserTokensUsecase struct{ deps RefreshUserTokensDeps }
 type RefreshUserTokensDeps struct {
 	SSOClientPort                SSOClientPort
 	RefreshTokenRepository       domain.RefreshTokenRepository
+	IssuedAccessTokenRepository  domain.IssuedAccessTokenRepository
 	SignInRepository             domain.SignInRepository
 	SubjectReaderPort            SubjectReaderPort
 	StandardAccessTokenCodecPort StandardAccessTokenCodecPort
@@ -97,6 +98,13 @@ func (u *RefreshUserTokensUsecase) Run(ctx context.Context, in RefreshUserTokens
 	if err != nil {
 		return RefreshUserTokensOutput{}, err
 	}
+	issued, err := domain.NewIssuedAccessToken(tokens.Access(), refreshed.id, refreshed.grant)
+	if err != nil {
+		return RefreshUserTokensOutput{}, err
+	}
+	if err := u.deps.IssuedAccessTokenRepository.Create(ctx, issued); err != nil {
+		return RefreshUserTokensOutput{}, err
+	}
 	accessToken, err := u.deps.StandardAccessTokenCodecPort.Issue(ctx, tokens.Access())
 	if err != nil {
 		return RefreshUserTokensOutput{}, err
@@ -116,6 +124,7 @@ func (u *RefreshUserTokensUsecase) Run(ctx context.Context, in RefreshUserTokens
 // refreshedGrant is what a refresh gives: the grant with the scopes asked for, its person as they are
 // now, and the refresh token in place of the one presented.
 type refreshedGrant struct {
+	id     domain.RefreshTokenID
 	grant  domain.AuthorizationGrant
 	person domain.Subject
 	token  string
@@ -159,6 +168,7 @@ func (u *RefreshUserTokensUsecase) rotate(ctx context.Context, client domain.Cli
 		if refreshed.person, err = u.stillAllowed(ctx, grant); err != nil {
 			return err
 		}
+		refreshed.id = t.ID()
 		refreshed.grant, err = grant.Narrowed(scopes)
 		return err
 	})
@@ -179,7 +189,7 @@ func (u *RefreshUserTokensUsecase) rotate(ctx context.Context, client domain.Cli
 // stillAllowed returns the person, or ErrRefreshTokenInvalid if the app may no longer sign them in,
 // or the account is gone or deactivated.
 func (u *RefreshUserTokensUsecase) stillAllowed(ctx context.Context, grant domain.AuthorizationGrant) (domain.Subject, error) {
-	allowed, err := u.deps.SSOClientPort.MaySignIn(ctx, grant.Client(), grant.Account(), grant.Scopes())
+	allowed, err := u.deps.SSOClientPort.MaySignIn(ctx, grant.Client(), grant.Account(), grant.Scopes(), grant.APIScopes())
 	switch {
 	case err != nil:
 		return domain.Subject{}, err

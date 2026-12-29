@@ -62,6 +62,8 @@ type AuthorizationRequestRepository interface {
 // the token endpoint records what it issues and refuses.
 type RefreshTokenRepository interface {
 	Create(ctx context.Context, t *model.RefreshToken) error
+	// Find returns nil if there is no such refresh token.
+	Find(ctx context.Context, id value.RefreshTokenID) (*model.RefreshToken, error)
 	// UpdateByHash calls change with the grant that had the token, letting no other request change it
 	// in between, and stores it. A token never issued is model.ErrRefreshTokenInvalid, without calling
 	// change. If change fails, nothing is stored.
@@ -73,6 +75,8 @@ type RefreshTokenRepository interface {
 	ListUnstopped(ctx context.Context, account value.AccountID) ([]*model.RefreshToken, error)
 	// StopAllForApp stops every refresh token the app has of the person, and returns how many.
 	StopAllForApp(ctx context.Context, client value.ClientID, account value.AccountID, now time.Time) (int64, error)
+	// StopAllOfClient stops every refresh token the app has, whoever it is of.
+	StopAllOfClient(ctx context.Context, client value.ClientID, now time.Time) error
 	// StopIssuedFor stops the refresh token issued for the request's code.
 	StopIssuedFor(ctx context.Context, request value.AuthorizationRequestID, now time.Time) error
 	// DeleteOfSignInsBefore deletes the refresh tokens, but offline ones, of the sign-ins made before
@@ -81,6 +85,15 @@ type RefreshTokenRepository interface {
 	// DeleteOfflineUnusedSince deletes the offline refresh tokens last used before t, and every token
 	// they had.
 	DeleteOfflineUnusedSince(ctx context.Context, t time.Time) (int64, error)
+}
+
+// IssuedAccessTokenRepository: the token endpoint records in the audit log what it issues.
+type IssuedAccessTokenRepository interface {
+	Create(ctx context.Context, t *model.IssuedAccessToken) error
+	// Find returns nil for a token not issued with a refresh token, or deleted since.
+	Find(ctx context.Context, id value.TokenID) (*model.IssuedAccessToken, error)
+	// DeleteExpiredBefore deletes the tokens that expired before t and returns how many it deleted.
+	DeleteExpiredBefore(ctx context.Context, t time.Time) (int64, error)
 }
 
 // NewKeyPair makes a key pair for the ring being changed. The private half never leaves infra.

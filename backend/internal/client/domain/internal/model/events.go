@@ -164,6 +164,20 @@ type AppApprovalWithdrawn struct {
 
 func (AppApprovalWithdrawn) clientEvent() {}
 
+type AppStopped struct {
+	By  value.AccountID
+	App value.AppID
+}
+
+func (AppStopped) clientEvent() {}
+
+type AppResumed struct {
+	By  value.AccountID
+	App value.AppID
+}
+
+func (AppResumed) clientEvent() {}
+
 // SSOSettingsCreated: an owner of the app, or an administrator, set the app up for SSO.
 type SSOSettingsCreated struct {
 	By                     value.AccountID
@@ -221,8 +235,8 @@ func (ClientSecretRemoved) clientEvent()   {}
 type ConsentGiven struct {
 	Account value.AccountID
 	App     value.AppID
-	Added   []value.ScopeName
-	Scopes  []value.ScopeName
+	Added   []value.APIScope
+	Scopes  []value.APIScope
 }
 
 func (ConsentGiven) clientEvent() {}
@@ -231,7 +245,7 @@ func (ConsentGiven) clientEvent() {}
 type ConsentRevoked struct {
 	Account value.AccountID
 	App     value.AppID
-	Scopes  []value.ScopeName
+	Scopes  []value.APIScope
 }
 
 func (ConsentRevoked) clientEvent() {}

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -28,7 +29,7 @@ var standardAlgorithms = []string{"RS256"}
 var _ app.StandardAccessTokenCodecPort = (*StandardAccessTokens)(nil)
 
 // StandardAccessTokens signs and verifies standard-format access tokens (ADR-020 §3). The JWT
-// claims are known only here: sub, client_id, aud, scope, jti, iat, exp and iss.
+// claims are known only here: sub, client_id, act, aud, scope, jti, iat, exp and iss.
 type StandardAccessTokens struct {
 	keys   *SigningKeyCache
 	issuer string
@@ -178,7 +179,40 @@ func (t *StandardAccessTokens) claimsOf(tok domain.StandardAccessToken) map[stri
 	if !tok.Scopes().IsEmpty() {
 		c["scope"] = tok.Scopes().String()
 	}
+	if !tok.Actors().IsEmpty() {
+		c["act"] = actClaim(tok.Actors())
+	}
 	return c
+}
+
+// actClaim nests each app in the one it called (RFC 8693 §4.1).
+func actClaim(actors domain.ActorChain) map[string]any {
+	var act map[string]any
+	for _, client := range slices.Backward(actors.Clients()) {
+		outer := map[string]any{"sub": client.String()}
+		if act != nil {
+			outer["act"] = act
+		}
+		act = outer
+	}
+	return act
+}
+
+func readActors(c jwt.MapClaims) (domain.ActorChain, error) {
+	var clients []domain.ClientID
+	for claims := map[string]any(c); claims["act"] != nil; {
+		act, ok := claims["act"].(map[string]any)
+		if !ok {
+			return domain.ActorChain{}, domain.ErrInvalidActorChain
+		}
+		sub, _ := act["sub"].(string)
+		client, err := domain.NewClientID(sub)
+		if err != nil {
+			return domain.ActorChain{}, err
+		}
+		clients, claims = append(clients, client), act
+	}
+	return domain.NewActorChain(clients...)
 }
 
 // readStandardAccessToken builds the token from verified claims and reports every rule they
@@ -191,14 +225,15 @@ func readStandardAccessToken(c jwt.MapClaims, audience domain.ResourceAudience) 
 	client, errClient := domain.NewClientID(rawClient)
 	subject, errSubject := domain.ParseTokenSubject(sub)
 	id, errID := domain.NewTokenID(rawID)
+	actors, errActors := readActors(c)
 	scopes, errScopes := readScopes(c)
 	lifetime, errLifetime := readLifetime(c)
-	if err := errors.Join(errClient, errSubject, errID, errScopes, errLifetime); err != nil {
+	if err := errors.Join(errClient, errSubject, errID, errActors, errScopes, errLifetime); err != nil {
 		return domain.StandardAccessToken{}, err
 	}
 	iat, _ := c.GetIssuedAt() // read by readLifetime
 	return domain.NewStandardAccessToken(domain.StandardAccessTokenClaims{
-		Subject: subject, Client: client, Audience: audience, Scopes: scopes, ID: id,
+		Subject: subject, Client: client, Actors: actors, Audience: audience, Scopes: scopes, ID: id,
 		IssuedAt: iat.Time, Lifetime: lifetime,
 	})
 }

@@ -278,13 +278,15 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	if err != nil {
 		return nil, fmt.Errorf("ACCESS_TOKEN_LIMIT が正しくありません: %w", err)
 	}
+	tokenAPIs := registeredAPIs{
+		findAPIInternalUsecase:        clientapp.NewFindAPIInternalUsecase(clientapp.FindAPIInternalDeps{APIRepository: apis, IssuerURL: issuerURL}),
+		describeScopesInternalUsecase: clientapp.NewDescribeScopesInternalUsecase(clientapp.DescribeScopesInternalDeps{APIRepository: apis}),
+	}
+	appAssertions := tokenAssertions{checkTokenAssertionInternalUsecase: clientapp.NewCheckTokenAssertionInternalUsecase(clientapp.CheckTokenAssertionInternalDeps{
+		AppRepository: apps, TokenAssertionPort: assertions,
+	})}
 	issueSystemUserTokenUsecase := sessionapp.NewIssueSystemUserTokenUsecase(sessionapp.IssueSystemUserTokenDeps{
-		TokenAssertionPort: tokenAssertions{checkTokenAssertionInternalUsecase: clientapp.NewCheckTokenAssertionInternalUsecase(clientapp.CheckTokenAssertionInternalDeps{
-			AppRepository: apps, TokenAssertionPort: assertions,
-		})},
-		APIPort: apiIdentifiers{findAPIInternalUsecase: clientapp.NewFindAPIInternalUsecase(clientapp.FindAPIInternalDeps{
-			APIRepository: apis, IssuerURL: issuerURL,
-		})},
+		TokenAssertionPort: appAssertions, APIPort: tokenAPIs,
 		SystemUserPort: tokenSystemUsers{
 			findSystemUserInternalUsecase: systemUserInternalUsecases.findSystemUserInternalUsecase, describeSystemUsersUsecase: systemUserHTTPUsecases.DescribeSystemUsersUsecase,
 		},
@@ -312,14 +314,19 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	}
 	personConsents := newConsents(consentRepository)
 	refreshTokens := sessioninfra.NewPostgresRefreshTokenRepository(db)
+	issuedAccessTokens := sessioninfra.NewPostgresIssuedAccessTokenRepository(db)
+	activeClients := clientStatus{findAppInternalUsecase: clientapp.NewFindAppInternalUsecase(clientapp.FindAppInternalDeps{AppRepository: apps})}
 	authorization := sessionapp.AuthorizationDeps{
-		SSOClientPort:                  clients,
-		ConsentPort:                    personConsents,
+		SSOClientPort: clients,
+		ConsentPort:   personConsents,
+		APIPort:       tokenAPIs, ResourceAudience: selfAudience,
 		AuthorizationRequestRepository: authorizationRequests, SignInRepository: signIns, SignInIdle: tc.RefreshTokenLifetime,
 	}
 	var (
 		exchangeAuthorizationCodeUsecase *sessionapp.ExchangeAuthorizationCodeUsecase
 		refreshUserTokensUsecase         *sessionapp.RefreshUserTokensUsecase
+		exchangeAccessTokenUsecase       *sessionapp.ExchangeAccessTokenUsecase
+		exchangeReceivedTokenUsecase     *sessionapp.ExchangeReceivedTokenUsecase
 		endSessionUsecase                *sessionapp.EndSessionUsecase
 	)
 	if cfg.OIDC.Enabled {
@@ -328,16 +335,31 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 			return nil, err
 		}
 		exchangeAuthorizationCodeUsecase = sessionapp.NewExchangeAuthorizationCodeUsecase(sessionapp.ExchangeAuthorizationCodeDeps{
-			SSOClientPort: clients, AuthorizationRequestRepository: authorizationRequests, RefreshTokenRepository: refreshTokens,
+			SSOClientPort: clients, AuthorizationRequestRepository: authorizationRequests, RefreshTokenRepository: refreshTokens, IssuedAccessTokenRepository: issuedAccessTokens,
 			SignInRepository: signIns, SubjectReaderPort: subjects, StandardAccessTokenCodecPort: standardTokens,
 			IDTokenSignerPort: idTokens, AuditLogPort: auditLog, SignInIdle: tc.RefreshTokenLifetime,
 			AccessTokenLifetime: standardLifetime, ResourceAudience: selfAudience,
 		})
 		refreshUserTokensUsecase = sessionapp.NewRefreshUserTokensUsecase(sessionapp.RefreshUserTokensDeps{
-			SSOClientPort: clients, RefreshTokenRepository: refreshTokens, SignInRepository: signIns,
+			SSOClientPort: clients, RefreshTokenRepository: refreshTokens, IssuedAccessTokenRepository: issuedAccessTokens, SignInRepository: signIns,
 			SubjectReaderPort: subjects, StandardAccessTokenCodecPort: standardTokens, IDTokenSignerPort: idTokens,
 			AuditLogPort: auditLog, SignInIdle: tc.RefreshTokenLifetime, AccessTokenLifetime: standardLifetime,
 			ResourceAudience: selfAudience,
+		})
+		exchangeAccessTokenUsecase = sessionapp.NewExchangeAccessTokenUsecase(sessionapp.ExchangeAccessTokenDeps{
+			SSOClientPort: clients, APIPort: tokenAPIs, IssuedAccessTokenRepository: issuedAccessTokens, RefreshTokenRepository: refreshTokens,
+			SignInRepository: signIns, SubjectReaderPort: subjects, StandardAccessTokenCodecPort: standardTokens,
+			AuditLogPort: auditLog, SignInIdle: tc.RefreshTokenLifetime, AccessTokenLifetime: standardLifetime,
+			ResourceAudience: selfAudience,
+		})
+		exchangeReceivedTokenUsecase = sessionapp.NewExchangeReceivedTokenUsecase(sessionapp.ExchangeReceivedTokenDeps{
+			TokenAssertionPort: appAssertions,
+			ApprovedAppPort: approvedApps{findApprovedAppInternalUsecase: clientapp.NewFindApprovedAppInternalUsecase(clientapp.FindApprovedAppInternalDeps{
+				AppRepository: apps, APIRepository: apis, GrantRepository: grants, IssuerURL: issuerURL,
+			})},
+			SSOClientPort: clients, APIPort: tokenAPIs, IssuedAccessTokenRepository: issuedAccessTokens, RefreshTokenRepository: refreshTokens,
+			SignInRepository: signIns, SubjectReaderPort: subjects, StandardAccessTokenCodecPort: standardTokens,
+			AuditLogPort: auditLog, SignInIdle: tc.RefreshTokenLifetime, AccessTokenLifetime: standardLifetime,
 		})
 		endSessionUsecase = sessionapp.NewEndSessionUsecase(sessionapp.EndSessionDeps{
 			IDTokenHintReaderPort: idTokens, SSOClientPort: clients, SignInRepository: signIns,
@@ -350,6 +372,9 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		every(ctx, cleanUpInterval, sessionapp.NewDeleteEndedRefreshTokensInternalUsecase(sessionapp.DeleteEndedRefreshTokensInternalDeps{
 			RefreshTokenRepository: refreshTokens,
 		}).Run, "使えなくなったリフレッシュトークンを消せません")
+		every(ctx, cleanUpInterval, sessionapp.NewDeleteExpiredAccessTokensInternalUsecase(sessionapp.DeleteExpiredAccessTokensInternalDeps{
+			IssuedAccessTokenRepository: issuedAccessTokens,
+		}).Run, "期限の切れたアクセストークンの記録を消せません")
 	}
 	apisHTTPUsecases := clienthttp.APIsUsecases{
 		ListAPIsUsecase:    clientapp.NewListAPIsUsecase(clientapp.ListAPIsDeps{APIRepository: apis}),
@@ -363,19 +388,21 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		auditHTTPUsecases: auditHTTPUsecases, auditLog: auditLog,
 		signingKeysHTTPUsecases: signingKeysHTTPUsecases, apisHTTPUsecases: apisHTTPUsecases, issuerURL: issuerURL,
 		groupsHTTPUsecases: groupsHTTPUsecases, itemsHTTPUsecases: itemsHTTPUsecases,
-		appsHTTPUsecases:        newAppsUsecases(apps, accountStatus, urlSchemes(cfg)),
+		appsHTTPUsecases: newAppsUsecases(apps, appTokens{
+			stopAppTokensInternalUsecase: sessionapp.NewStopAppTokensInternalUsecase(sessionapp.StopAppTokensInternalDeps{RefreshTokenRepository: refreshTokens}),
+		}, accountStatus, urlSchemes(cfg)),
 		grantsHTTPUsecases:      newGrantsUsecases(grants, apis, apps),
 		approvalsHTTPUsecases:   newApprovalsUsecases(apps, assertions, clientinfra.NewHTTPAppKeys(cfg.IsDevelopment())),
 		ssoSettingsHTTPUsecases: newSSOSettingsUsecases(ssoSettings, apps, urlSchemes(cfg)),
 		bearerGuardUsecases: sessionhttp.BearerGuardUsecases{
 			AuthenticateSystemUserUsecase: sessionapp.NewAuthenticateSystemUserUsecase(sessionapp.AuthenticateSystemUserDeps{
-				StandardAccessTokenCodecPort: standardTokens, ResourceAudience: selfAudience,
+				StandardAccessTokenCodecPort: standardTokens, ClientStatusPort: activeClients, ResourceAudience: selfAudience,
 			}),
 			AuthorizeOperationUsecase: sessionapp.NewAuthorizeOperationUsecase(),
 		},
 		secretsBearerGuardUsecases: sessionhttp.BearerGuardUsecases{
 			AuthenticateSystemUserUsecase: sessionapp.NewAuthenticateSystemUserUsecase(sessionapp.AuthenticateSystemUserDeps{
-				StandardAccessTokenCodecPort: standardTokens, ResourceAudience: secretsAudience,
+				StandardAccessTokenCodecPort: standardTokens, ClientStatusPort: activeClients, ResourceAudience: secretsAudience,
 			}),
 			AuthorizeOperationUsecase: sessionapp.NewAuthorizeOperationUsecase(),
 		},
@@ -387,9 +414,11 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 			ResumeAuthorizationUsecase:       sessionapp.NewResumeAuthorizationUsecase(authorization),
 			ExchangeAuthorizationCodeUsecase: exchangeAuthorizationCodeUsecase,
 			RefreshUserTokensUsecase:         refreshUserTokensUsecase,
+			ExchangeAccessTokenUsecase:       exchangeAccessTokenUsecase,
+			ExchangeReceivedTokenUsecase:     exchangeReceivedTokenUsecase,
 			EndSessionUsecase:                endSessionUsecase,
 			ReadUserInfoUsecase: sessionapp.NewReadUserInfoUsecase(sessionapp.ReadUserInfoDeps{
-				StandardAccessTokenCodecPort: standardTokens, SubjectReaderPort: subjects, ResourceAudience: selfAudience,
+				StandardAccessTokenCodecPort: standardTokens, ClientStatusPort: activeClients, SubjectReaderPort: subjects, ResourceAudience: selfAudience,
 			}),
 		},
 		authorizationRequestsHTTPUsecases: sessionhttp.AuthorizationRequestsUsecases{
@@ -399,7 +428,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		},
 		authorizedAppsHTTPUsecases: sessionhttp.AuthorizedAppsUsecases{
 			ListAuthorizedAppsUsecase: sessionapp.NewListAuthorizedAppsUsecase(sessionapp.ListAuthorizedAppsDeps{
-				ConsentPort: personConsents, SSOClientPort: clients, RefreshTokenRepository: refreshTokens, SignInRepository: signIns, SignInIdle: tc.RefreshTokenLifetime,
+				ConsentPort: personConsents, SSOClientPort: clients, APIPort: tokenAPIs, RefreshTokenRepository: refreshTokens, SignInRepository: signIns, SignInIdle: tc.RefreshTokenLifetime,
 			}),
 			StopAuthorizedAppUsecase: sessionapp.NewStopAuthorizedAppUsecase(sessionapp.StopAuthorizedAppDeps{
 				ConsentPort: personConsents, RefreshTokenRepository: refreshTokens, AuditLogPort: auditLog,

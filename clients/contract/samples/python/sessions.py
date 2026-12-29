@@ -2,7 +2,7 @@ import os
 import sqlite3
 from contextlib import closing
 
-from fastauth import SessionStore
+from teppen_auth_core import SessionStore
 
 
 def _run(statement, *values):

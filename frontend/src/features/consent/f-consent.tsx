@@ -47,20 +47,45 @@ export default function F_Consent() {
         <p className="text-sm text-slate-700">
           <span className="font-bold">{request.app.name}</span> が、あなたとしてサインインし、次のものを受け取ろうとしています。
         </p>
-        <p role="note" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-          このアプリは管理者が確認していません。作った人を確かめ、覚えのないアプリなら許可しないでください。
-        </p>
+        {request.app.approved ? (
+          <p role="note" className="rounded-md border border-slate-200 bg-white p-3 text-sm text-slate-700">
+            管理者が承認したアプリです。あなたがいないときも動くため、許可を確かめています。
+          </p>
+        ) : (
+          <p role="note" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            このアプリは管理者が確認していません。作った人を確かめ、覚えのないアプリなら許可しないでください。
+          </p>
+        )}
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
           <dt className="text-slate-500">作った人</dt>
           <dd className="whitespace-pre-line">{request.app.owners.map(accountLabel).join("\n")}</dd>
           <dt className="text-slate-500">アプリの ID</dt>
           <dd className="font-mono text-xs leading-5">{request.app.id}</dd>
         </dl>
-        <ul aria-label="受け取るもの" className="list-disc pl-6 text-sm">
+        <ul aria-label="受け取るもの" className="list-disc rounded-lg border border-slate-200 bg-white py-3 pl-9 pr-4 text-sm">
           {request.scopes.map((s) => (
             <li key={s}>{scopeLabels[s] ?? <span className="font-mono">{s}</span>}</li>
           ))}
         </ul>
+        {request.apis.length > 0 && (
+          <section aria-labelledby="other-apis" className="flex flex-col gap-3">
+            <h2 id="other-apis" className="text-sm text-slate-700">
+              ほかのアプリでも、あなたとして次のことをします。
+            </h2>
+            <ul aria-labelledby="other-apis" className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white text-sm">
+              {request.apis.map((api) => (
+                <li key={api.id} className="px-4 py-3">
+                  <h3 className="font-medium text-slate-900">{api.name}</h3>
+                  <ul className="mt-1 list-disc pl-5">
+                    {api.scopes.map((s) => (
+                      <li key={s.name}>{s.description || <span className="font-mono">{s.name}</span>}</li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         {decisionError && (
           <p role="alert" className="text-sm text-red-600">
             {decisionError}

@@ -75,6 +75,12 @@ ADR を足したら、この表にも足す。後の ADR で決め直したと�
 | --- | --- | --- |
 | [`clients/react-auth`](./clients/react-auth/) | `@teppen/react-auth`（npm） | React の画面。サインインとトークンの取り直し |
 | [`clients/fastauth`](./clients/fastauth/) | `teppen-fastauth`（PyPI） | FastAPI の API。トークンの確かめ、システムユーザーのトークンの取得、ユーザーと組織の参照 |
+| [`clients/hono-auth`](./clients/hono-auth/) | `@teppen/hono-auth`（npm。まだ公開していない） | Hono のアプリ。サインインと、ほかのアプリから来たトークンの確かめ |
+| [`clients/express-auth`](./clients/express-auth/) | `@teppen/express-auth`（npm。まだ公開していない） | Express のアプリ。サインインと、ほかのアプリから来たトークンの確かめ |
+| [`clients/nest-auth`](./clients/nest-auth/) | `@teppen/nest-auth`（npm。まだ公開していない） | Nest.js のアプリ。サインインと、ほかのアプリから来たトークンの確かめ |
+| [`clients/vue-auth`](./clients/vue-auth/) | `@teppen/vue-auth`（npm。まだ公開していない） | Vue.js の画面。サインインしている人の表示と、サインインへの移動 |
+| [`clients/auth-go`](./clients/auth-go/) | `github.com/IT-TEPPEN/auth/clients/auth-go`（Go。まだ公開していない） | Go のアプリ（`net/http`・Echo）。サインインと、ほかのアプリの API を呼ぶ・ほかのアプリに API を提供する |
+| [`clients/gin-auth`](./clients/gin-auth/) | `github.com/IT-TEPPEN/auth/clients/gin-auth`（Go。まだ公開していない） | `auth-go` を Gin のアプリで使う |
 | [`clients/secrets-client`](./clients/secrets-client/) | `@teppen/secrets-client`（npm。まだ公開していない） | 秘密の保管サービスから秘密を取り出す（作っている途中） |
 
 サーバーの変更と同じ PR で直す（ADR-017 の 5）。公開の手順は [docs/release.md](./docs/release.md)。

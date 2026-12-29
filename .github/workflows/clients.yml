@@ -8,11 +8,12 @@ on:
   pull_request:
     paths:
       - "clients/**"
-      # the fastauth integration tests start the auth app with apitest/support
+      # the integration tests of fastauth and secrets-client start the auth app with apitest/support
       - "apitest/support/**"
       - "apitest/requirements.txt"
       - ".github/workflows/clients.yml"
       - ".github/workflows/publish-typescript-library.yml"
+      - ".github/workflows/publish-go-library.yml"
   workflow_dispatch:
 
 jobs:
@@ -71,6 +72,46 @@ jobs:
       # What npm would publish: the built files only
       - run: npm pack --workspaces --dry-run
 
+  auth-core-unit:
+    name: auth-core unit test (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # the oldest supported (requires-python) and the newest
+        python: ["3.10", "3.13"]
+    defaults:
+      run:
+        working-directory: clients/auth-core
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -e . -r requirements-test.txt
+      - run: pytest
+
+  flask-auth-unit:
+    name: flask-auth unit test (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # the oldest supported (requires-python) and the newest
+        python: ["3.10", "3.13"]
+    defaults:
+      run:
+        working-directory: clients/flask-auth
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -e ../auth-core -e . -r requirements-test.txt
+      - run: pytest
+
   fastauth-unit:
     name: fastauth unit test (Python ${{ matrix.python }})
     runs-on: ubuntu-latest
@@ -88,7 +129,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - run: pip install -e . -r requirements-test.txt
+      - run: pip install -e ../auth-core -e . -r requirements-test.txt
       - run: pytest tests/unit
 
   fastauth-integration:
@@ -104,12 +145,36 @@ jobs:
           python-version: "3.12"
       - name: Install
         working-directory: clients/fastauth
-        run: pip install -e . -r requirements-test.txt -r ../../apitest/requirements.txt
+        run: pip install -e ../auth-core -e . -r requirements-test.txt -r ../../apitest/requirements.txt
       - name: Test
         working-directory: clients/fastauth
         env:
           TARGET_IMAGE: auth:local
         run: pytest tests/integration
+
+  go-libraries:
+    name: Go library (${{ matrix.library }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        library: [auth-go, gin-auth]
+    defaults:
+      run:
+        working-directory: clients/${{ matrix.library }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache-dependency-path: clients/${{ matrix.library }}/go.sum
+      - run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      - run: go mod tidy -diff
+      # Known vulnerabilities reachable from our code (as in backend.yml)
+      - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+      - run: go test -race ./...
 
   # clients/contract/README.md: what every library for the servers of apps does, checked over HTTP
   # on the sample app of each framework.
@@ -120,7 +185,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sample: [fastapi]
+        sample: [fastapi, flask, dash, hono, express, nest, nethttp, gin, echo]
     steps:
       - uses: actions/checkout@v4
       - name: Build the auth app image
@@ -130,10 +195,61 @@ jobs:
           python-version: "3.12"
       - name: Install
         working-directory: clients/contract
-        run: pip install -r requirements.txt -e ../fastauth
+        run: pip install -r requirements.txt -e ../auth-core -e ../fastauth -e "../flask-auth[dash]"
+      - uses: actions/setup-node@v4
+        if: contains(fromJSON('["hono", "express", "nest"]'), matrix.sample)
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: clients/package-lock.json
+      - name: Build the Node.js libraries
+        if: contains(fromJSON('["hono", "express", "nest"]'), matrix.sample)
+        working-directory: clients
+        run: npm ci --no-audit --no-fund && npm run build
+      - uses: actions/setup-go@v5
+        if: contains(fromJSON('["nethttp", "gin", "echo"]'), matrix.sample)
+        with:
+          go-version: stable
+          cache-dependency-path: clients/contract/samples/go/go.sum
+      - name: Build the sample apps in Go
+        if: contains(fromJSON('["nethttp", "gin", "echo"]'), matrix.sample)
+        working-directory: clients/contract/samples/go
+        run: go vet ./... && go build -o bin/ ./cmd/...
+      - name: Install Chromium
+        if: matrix.sample == 'dash'
+        run: playwright install --with-deps chromium
       - name: Test
         working-directory: clients/contract
         env:
           TARGET_IMAGE: auth:local
           SAMPLE: ${{ matrix.sample }}
         run: pytest
+
+  secrets-client-integration:
+    name: secrets-client against the auth app
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the auth app image
+        run: docker build -t auth:local .
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: clients/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install -r apitest/requirements.txt
+      - name: Build the library
+        working-directory: clients
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build --workspace secrets-client
+      - name: Test
+        working-directory: clients/secrets-client
+        env:
+          TARGET_IMAGE: auth:local
+        run: pytest tests/integration

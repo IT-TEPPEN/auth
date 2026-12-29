@@ -22,6 +22,7 @@ type (
 	ScopeName   = value.ScopeName
 	ConsentID   = value.ConsentID
 	Scope       = value.Scope
+	APIScope    = value.APIScope
 	AccountID   = value.AccountID
 	APIValues   = value.APIValues
 
@@ -241,6 +242,9 @@ type (
 	AppApproved          = model.AppApproved
 	AppApprovalRejected  = model.AppApprovalRejected
 	AppApprovalWithdrawn = model.AppApprovalWithdrawn
+	AppStop              = model.Stop
+	AppStopped           = model.AppStopped
+	AppResumed           = model.AppResumed
 
 	SSOSettings         = model.SSOSettings
 	SSOSettingsSnapshot = model.SSOSettingsSnapshot
@@ -341,6 +345,11 @@ func NoConsent(id ConsentID) *Consent { return model.NoConsent(id) }
 func NewConsentID(app AppID, account AccountID) (ConsentID, error) {
 	return value.NewConsentID(app, account)
 }
+
+// NewAPIScope makes a scope of the API with the ID.
+func NewAPIScope(rawAPI, rawName string) (APIScope, error) { return value.NewAPIScope(rawAPI, rawName) }
+
+func RestoreAPIScope(api, name string) APIScope { return value.RestoreAPIScope(api, name) }
 
 func RestoreConsent(s ConsentSnapshot) *Consent { return model.RestoreConsent(s) }
 

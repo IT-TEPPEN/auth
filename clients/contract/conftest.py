@@ -16,7 +16,7 @@ from gate import Gate
 from support.api import AuthApi, TestUser, new_employee_num
 from support.stack import AuthStack, StackSettings
 
-SAMPLES = Path(__file__).parent / "samples"
+SAMPLE = os.environ.get("SAMPLE", "fastapi")
 CHECK_AFTER_SECONDS = 300
 
 
@@ -77,6 +77,10 @@ class Sessions:
             aged = {**value, "checked_at": value["checked_at"] - seconds, "expires_at": value["expires_at"] - seconds}
             self._run("UPDATE app_sessions SET value = ? WHERE key = ?", json.dumps(aged), key)
 
+    def change(self, **values: object) -> None:
+        for key, value in self.read_all().items():
+            self._run("UPDATE app_sessions SET value = ? WHERE key = ?", json.dumps({**value, **values}), key)
+
     def _run(self, statement: str, *values: str) -> List[tuple]:
         with closing(sqlite3.connect(self.path, timeout=10)) as db, db:
             return db.execute(statement, values).fetchall()
@@ -89,6 +93,9 @@ class SampleApp:
     url: str  # the first process, which browsers see
     other_url: str
     sessions: Sessions
+    app_id: str
+    api_id: str
+    api_identifier: str
 
 
 def _free_port() -> int:
@@ -99,7 +106,7 @@ def _free_port() -> int:
 
 @contextmanager
 def _running(ports: List[int], env: Dict[str, str]) -> Iterator[None]:
-    start = SAMPLES / os.environ.get("SAMPLE", "fastapi") / "start.sh"
+    start = Path(__file__).parent / "samples" / SAMPLE / "start.sh"
     processes = [subprocess.Popen([start], env={**os.environ, **env, "PORT": str(port)}) for port in ports]
     try:
         deadline = time.monotonic() + 60
@@ -121,12 +128,21 @@ def _running(ports: List[int], env: Dict[str, str]) -> Iterator[None]:
 
 
 @pytest.fixture(scope="session")
-def run_sample(_open_gate, admin, tmp_path_factory) -> Callable:
+def stock_api(_open_gate, admin) -> dict:
+    """The API of another app, which the sample calls as the person signed in."""
+    v3 = f"{_open_gate[0].url}/api/v3"
+    app_id = ok(admin.session.post(f"{v3}/apps", json={"name": "在庫"}))["id"]
+    scopes = [{"name": name, "description": name, "grant_policy": "on_request"} for name in ("items:read", "items:write")]
+    return ok(admin.session.post(f"{v3}/apis", json={"app_id": app_id, "name": "在庫", "scopes": scopes}))
+
+
+@pytest.fixture(scope="session")
+def run_sample(_open_gate, admin, stock_api, tmp_path_factory) -> Callable:
     """Registers an app at app_url and runs the sample as that app."""
     issuer_url = _open_gate[0].url
 
     @contextmanager
-    def run(app_url: Optional[str] = None) -> Iterator[SampleApp]:
+    def run(app_url: Optional[str] = None, may_read_stock: bool = True) -> Iterator[SampleApp]:
         ports = [_free_port(), _free_port()]
         app_url = app_url or f"http://127.0.0.1:{ports[0]}"
         apps = f"{issuer_url}/api/v3/apps"
@@ -138,19 +154,34 @@ def run_sample(_open_gate, admin, tmp_path_factory) -> Callable:
         }
         ok(admin.session.post(f"{apps}/{app_id}/sso", json=settings))
         secret = {"name": "contract", "expires_in_days": 1}
-        grant = {"api_id": "api-selfauth", "scope": "own-organization:read", "mode": "delegated"}
-        ok(admin.session.post(f"{apps}/{app_id}/grants", json=grant))
+        used = [("api-selfauth", "own-organization:read"), *([(stock_api["id"], "items:read")] if may_read_stock else [])]
+        for api_id, scope in used:
+            grant = {"api_id": api_id, "scope": scope, "mode": "delegated"}
+            ok(admin.session.post(f"{apps}/{app_id}/grants", json=grant))
+        scopes = [
+            {"name": name, "description": name, "grant_policy": "on_request"} for name in ("orders:read", "orders:write")
+        ]
+        api = ok(admin.session.post(f"{issuer_url}/api/v3/apis", json={"app_id": app_id, "name": "注文", "scopes": scopes}))
         sessions = Sessions(tmp_path_factory.mktemp("sample") / "sessions.db")
         env = {
             "AUTH_ISSUER_URL": issuer_url,
             "AUTH_APP_ID": app_id,
             "AUTH_CLIENT_SECRET": ok(admin.session.post(f"{apps}/{app_id}/sso/client-secrets", json=secret))["value"],
             "AUTH_APP_URL": app_url,
+            "AUTH_API_IDENTIFIER": api["identifier"],
+            "STOCK_API": stock_api["identifier"],
             "SESSION_DB": str(sessions.path),
             "NO_PROXY": "127.0.0.1",
         }
         with _running(ports, env):
-            yield SampleApp(f"http://127.0.0.1:{ports[0]}", f"http://127.0.0.1:{ports[1]}", sessions)
+            yield SampleApp(
+                url=f"http://127.0.0.1:{ports[0]}",
+                other_url=f"http://127.0.0.1:{ports[1]}",
+                sessions=sessions,
+                app_id=app_id,
+                api_id=api["id"],
+                api_identifier=api["identifier"],
+            )
 
     return run
 

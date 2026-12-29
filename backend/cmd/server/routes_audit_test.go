@@ -112,6 +112,8 @@ var routeAudit = map[string]auditing{
 	"GET /oauth2/userinfo":                                        exempt("本人の情報を読むだけ。どのアプリにどのスコープを渡したかは、トークンを出したとき（user_tokens:issue）に残す"),
 	"POST /oauth2/userinfo":                                       exempt("本人の情報を読むだけ。どのアプリにどのスコープを渡したかは、トークンを出したとき（user_tokens:issue）に残す"),
 	"GET /oauth2/authorize/callback":                              exempt("認可コードを出すだけ。トークンに換えたとき（POST /oauth2/token）に残す"),
+	"POST /api/v3/apps/:id/stop":                                  records("apps:stop"),
+	"POST /api/v3/apps/:id/resume":                                records("apps:resume"),
 	"GET /api/v3/authorized-apps":                                 exempt("自分の代わりに動けるアプリを読むだけ"),
 	"DELETE /api/v3/authorized-apps/:id":                          records("apps:revoke_consent", "user_tokens:stop"),
 	"GET /api/v3/authorization-requests/:id":                      exempt("読むだけ。サインインした人なら誰でも見られる"),

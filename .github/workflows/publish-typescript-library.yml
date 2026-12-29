@@ -7,7 +7,7 @@ name: Publish a TypeScript library
 # Run it from the Actions page: "Publish a TypeScript library" -> "Run workflow" on main.
 #
 # npm Trusted Publishing (OIDC) is used, so no npm token is stored. It must be registered once for
-# each package on npmjs.com, @teppen/<library> -> Settings -> Trusted Publisher:
+# each package on npmjs.com, the "name" in its package.json -> Settings -> Trusted Publisher:
 #   Publisher:          GitHub Actions
 #   Organization/user:  IT-TEPPEN
 #   Repository:         auth
@@ -21,6 +21,12 @@ on:
         type: choice
         options:
           - secrets-client
+          # Before the libraries that use it
+          - auth-core-node
+          - hono-auth
+          - express-auth
+          - nest-auth
+          - vue-auth
       dry-run:
         description: "公開せずに確認だけ行う（npm publish --dry-run）"
         type: boolean

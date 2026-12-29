@@ -29,12 +29,12 @@ func (r *PostgresAuthorizationRequestRepository) Create(ctx context.Context, a *
 	_, err = r.db.Q(ctx).Exec(ctx, `
 		INSERT INTO authorization_requests
 			(id, client_id, redirect_uri, scopes, state, nonce, code_challenge, signed_in_after, interactive, created_at, expires_at,
-			 refused_at, code_hash, sign_in_id, user_id, auth_time, auth_method, code_issued_at, code_used_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
+			 refused_at, code_hash, sign_in_id, user_id, auth_time, auth_method, code_issued_at, code_used_at, api_scopes)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)`,
 		a.ID().String(), a.Client().String(), a.RedirectURI().String(), a.Scopes().String(), a.State().String(),
 		a.Nonce().String(), a.Challenge().String(), nullTime(a.SignedInAfter()), a.Interactive(), a.CreatedAt(), a.ExpiresAt(),
 		nullTime(a.RefusedAt()), nullString(a.CodeHash().String()), signIn, account, nullTime(a.AuthTime()), nullString(a.AuthMethod().String()),
-		nullTime(a.CodeIssuedAt()), nullTime(a.CodeUsedAt()))
+		nullTime(a.CodeIssuedAt()), nullTime(a.CodeUsedAt()), newAPIScopesColumn(a.APIScopes()))
 	return err
 }
 
@@ -106,13 +106,14 @@ func (r *PostgresAuthorizationRequestRepository) find(ctx context.Context, key r
 		createdAt                                                    time.Time
 		codeHash, signIn, authMethod                                 *string
 		account                                                      *int64
+		apiScopes                                                    apiScopesColumn
 	)
 	err := r.db.Q(ctx).QueryRow(ctx, `
 		SELECT id, client_id, redirect_uri, scopes, state, nonce, code_challenge, signed_in_after, interactive, created_at,
-			refused_at, code_hash, sign_in_id, user_id, auth_time, auth_method, code_issued_at, code_used_at
+			refused_at, code_hash, sign_in_id, user_id, auth_time, auth_method, code_issued_at, code_used_at, api_scopes
 		FROM authorization_requests WHERE `+key.column+` = $1`+lock, key.value).Scan(
 		&rawID, &client, &redirectURI, &scopes, &state, &nonce, &challenge, &signedInAfter, &interactive, &createdAt,
-		&refusedAt, &codeHash, &signIn, &account, &authTime, &authMethod, &codeIssuedAt, &codeUsedAt)
+		&refusedAt, &codeHash, &signIn, &account, &authTime, &authMethod, &codeIssuedAt, &codeUsedAt, &apiScopes)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, key.notFound
 	}
@@ -130,6 +131,9 @@ func (r *PostgresAuthorizationRequestRepository) find(ctx context.Context, key r
 		return nil, err
 	}
 	if s.Scopes, err = domain.ParseScopeSet(scopes); err != nil {
+		return nil, err
+	}
+	if s.APIScopes, err = apiScopes.scopes(); err != nil {
 		return nil, err
 	}
 	if s.State, err = domain.NewState(state); err != nil {

@@ -15,6 +15,7 @@ type ReadUserInfoUsecase struct{ deps ReadUserInfoDeps }
 
 type ReadUserInfoDeps struct {
 	StandardAccessTokenCodecPort StandardAccessTokenCodecPort
+	ClientStatusPort             ClientStatusPort
 	SubjectReaderPort            SubjectReaderPort
 	// ResourceAudience is the auth app's own API, which the access tokens of apps are for.
 	ResourceAudience domain.ResourceAudience
@@ -33,8 +34,9 @@ func NewReadUserInfoUsecase(deps ReadUserInfoDeps) *ReadUserInfoUsecase {
 }
 
 // Run is ErrInvalidAccessToken or ErrAccessTokenExpired for a token it refuses: one not a person's,
-// or of a person deactivated or gone. A token without openid is domain.ErrOpenIDScopeRequired: it was
-// not given for signing the person in, which is no refusal of a permission (nothing to record).
+// of a person deactivated or gone, or of an app an administrator stopped (ADR-026 §4). A token without
+// openid is domain.ErrOpenIDScopeRequired: it was not given for signing the person in, which is no
+// refusal of a permission (nothing to record).
 func (u *ReadUserInfoUsecase) Run(ctx context.Context, input ReadUserInfoInput) (_ ReadUserInfoOutput, err error) {
 	defer derrors.Wrap(&err, "session.ReadUserInfoUsecase.Run")
 	token, err := u.deps.StandardAccessTokenCodecPort.Verify(ctx, input.AccessToken, u.deps.ResourceAudience)
@@ -53,6 +55,13 @@ func (u *ReadUserInfoUsecase) Run(ctx context.Context, input ReadUserInfoInput) 
 	}
 	if !token.Scopes().Contains(domain.OpenID) {
 		return ReadUserInfoOutput{}, domain.ErrOpenIDScopeRequired
+	}
+	active, err := u.deps.ClientStatusPort.IsActive(ctx, token.Client())
+	switch {
+	case err != nil:
+		return ReadUserInfoOutput{}, err
+	case !active:
+		return ReadUserInfoOutput{}, ErrInvalidAccessToken
 	}
 	person, err := u.deps.SubjectReaderPort.Subject(ctx, account)
 	switch {

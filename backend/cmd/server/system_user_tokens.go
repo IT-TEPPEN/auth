@@ -34,17 +34,33 @@ func (a tokenAssertions) Check(ctx context.Context, assertion string) (sessionap
 	return sessionapp.TokenAssertion{App: client, Subject: output.Subject}, err
 }
 
-// apiIdentifiers implements session's APIPort with the client use cases.
-type apiIdentifiers struct {
-	findAPIInternalUsecase *clientapp.FindAPIInternalUsecase
+// registeredAPIs implements session's APIPort with the client use cases.
+type registeredAPIs struct {
+	findAPIInternalUsecase        *clientapp.FindAPIInternalUsecase
+	describeScopesInternalUsecase *clientapp.DescribeScopesInternalUsecase
 }
 
-func (r apiIdentifiers) IDOf(ctx context.Context, identifier string) (string, error) {
+func (r registeredAPIs) IDOf(ctx context.Context, identifier string) (string, error) {
 	output, err := r.findAPIInternalUsecase.Run(ctx, clientapp.FindAPIInternalInput{Identifier: identifier})
 	if err != nil || output.API == nil {
 		return "", err
 	}
 	return output.API.ID().String(), nil
+}
+
+func (r registeredAPIs) Describe(ctx context.Context, scopes sessiondomain.APIScopes) ([]sessionapp.DescribedAPI, error) {
+	output, err := r.describeScopesInternalUsecase.Run(ctx, clientapp.DescribeScopesInternalInput{Scopes: otherScopes(scopes)})
+	if err != nil {
+		return nil, err
+	}
+	apis := make([]sessionapp.DescribedAPI, len(output.APIs))
+	for i, a := range output.APIs {
+		apis[i] = sessionapp.DescribedAPI{ID: a.APIID, Name: a.Name}
+		for _, s := range a.Scopes {
+			apis[i].Scopes = append(apis[i].Scopes, sessionapp.DescribedScope{Name: s.Name, Description: s.Description})
+		}
+	}
+	return apis, nil
 }
 
 // tokenSystemUsers implements session's SystemUserPort with the systemuser use cases.

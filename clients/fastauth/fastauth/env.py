@@ -1,5 +1,4 @@
 import os
-from urllib.parse import urlsplit
 
 JWKS_ENDPOINT = os.getenv("JWKS_ENDPOINT")
 JWT_ALGORITHM = "RS256"
@@ -30,9 +29,15 @@ AUTH_API_IDENTIFIER = os.getenv("AUTH_API_IDENTIFIER") or None
 AUTH_CLIENT_SECRET = os.getenv("AUTH_CLIENT_SECRET") or None
 AUTH_APP_URL = os.getenv("AUTH_APP_URL") or None
 AUTH_SESSION_STORE = os.getenv("AUTH_SESSION_STORE") or None
+# The APIs of other apps that this app calls as the person signed in: a list of OtherApi, as
+# module:variable.
+AUTH_OTHER_APIS = os.getenv("AUTH_OTHER_APIS") or None
 
 if len({value is None for value in (AUTH_CLIENT_SECRET, AUTH_APP_URL, AUTH_SESSION_STORE)}) > 1:
     raise Exception("環境変数 AUTH_CLIENT_SECRET・AUTH_APP_URL・AUTH_SESSION_STORE は、すべて設定するか、どれも設定しないでください。")
+
+if AUTH_OTHER_APIS is not None and AUTH_CLIENT_SECRET is None:
+    raise Exception("環境変数 AUTH_OTHER_APIS には、サインインの設定（AUTH_CLIENT_SECRET など）も必要です。")
 
 if (AUTH_APP_ID is None) != (AUTH_KEY_STORE is None and AUTH_CLIENT_SECRET is None):
     raise Exception(
@@ -44,11 +49,6 @@ if AUTH_SYSTEM_USER_ID is not None and AUTH_KEY_STORE is None:
 
 if AUTH_ISSUER_URL is None and (AUTH_APP_ID is not None or AUTH_API_IDENTIFIER is not None):
     raise Exception("環境変数 AUTH_APP_ID と AUTH_API_IDENTIFIER には、AUTH_ISSUER_URL も必要です。")
-
-if AUTH_APP_URL is not None:
-    _url = urlsplit(AUTH_APP_URL)
-    if _url.scheme not in ("http", "https") or not _url.hostname or _url.query or _url.fragment or AUTH_APP_URL.endswith("/"):
-        raise Exception(f"環境変数 AUTH_APP_URL は、http か https の URL を、末尾の / なしで設定してください: {AUTH_APP_URL}")
 
 # The audiences decode_v2 accepts tokens for. An app that receives none of those tokens, such as a
 # batch, has none.

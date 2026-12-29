@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from conftest import response
 from fastauth import TraceIdFilter, TraceMiddleware, get_user, start_trace, trace_headers
-from fastauth.trace import _current
+from teppen_auth_core.trace import _current
 
 TRACE_ID = "0af7651916cd43dd8448eb211c80319c"
 TRACEPARENT = f"00-{TRACE_ID}-b7ad6b7169203331-01"

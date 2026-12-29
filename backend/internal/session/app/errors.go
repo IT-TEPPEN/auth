@@ -23,6 +23,7 @@ var (
 	// ErrSystemUserNotUsable: it is not the app's, or it is deactivated or deleted.
 	ErrSystemUserNotUsable = errors.New("このシステムユーザーのトークンは取れません")
 	ErrUnknownResource     = errors.New("resource の API がありません")
+	ErrTooManyResources    = errors.New("resource が多すぎます")
 	// ErrScopeNotAssigned: the system user does not have the scope, or the app may not use it now.
 	ErrScopeNotAssigned = errors.New("システムユーザーが使えないスコープです")
 	// ErrNotStandardFormat: nothing about the token is checked, so the caller can treat it as before.
@@ -46,6 +47,8 @@ var (
 	ErrIDTokenHintInvalid  = errors.New("id_token_hint が正しくありません")
 	// ErrPostLogoutRedirectURINotRegistered: compared exactly, as redirect_uri is.
 	ErrPostLogoutRedirectURINotRegistered = errors.New("post_logout_redirect_uri はアプリに登録されていません")
+	// ErrClientStopped: an administrator stopped the app (ADR-026 §4).
+	ErrClientStopped = errors.New("アプリは管理者が止めています")
 	// ErrConsentRequired: prompt=none, and the person would have to allow the app on the consent screen.
 	ErrConsentRequired = errors.New("アプリに渡すものを、本人がまだ許していません")
 	// ErrLoginRequired: prompt=none, and the user would have to sign in.
@@ -66,4 +69,11 @@ var (
 	ErrRefreshTokenInvalid = domain.ErrRefreshTokenInvalid
 	ErrRefreshTokenReused  = domain.ErrRefreshTokenReused
 	ErrScopeNotGranted     = domain.ErrScopeNotGranted
+	ErrAPINotGranted       = domain.ErrAPINotGranted
+	ErrTooManyActors       = domain.ErrTooManyActors
+	// ErrPublicClient: only an app with a client_secret may trade access tokens (ADR-010 §2.1).
+	ErrPublicClient = errors.New("client_secret のないアプリは、アクセストークンを交換できません")
+	// ErrSubjectTokenInvalid: it is no access token the app got for a person, or what the app was
+	// allowed with it has ended.
+	ErrSubjectTokenInvalid = errors.New("交換できないアクセストークンです")
 )

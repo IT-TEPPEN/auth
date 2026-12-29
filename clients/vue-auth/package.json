@@ -1,0 +1,39 @@
+{
+  "name": "@teppen/vue-auth",
+  "version": "0.1.0",
+  "description": "The screens of Vue.js apps whose servers sign people in with the IT-TEPPEN auth app.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/IT-TEPPEN/auth.git",
+    "directory": "clients/vue-auth"
+  },
+  "homepage": "https://github.com/IT-TEPPEN/auth/tree/main/clients/vue-auth#readme",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "axios": "^1.20.0"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.0"
+  },
+  "devDependencies": {
+    "jsdom": "^31.3.0",
+    "vue": "^3.5.48"
+  }
+}

@@ -350,3 +350,40 @@ func TestStandardAccessTokensNeedAnIssuer(t *testing.T) {
 		t.Error("no error without an issuer")
 	}
 }
+
+// The apps a request went through are nested, the one that calls now outermost (RFC 8693 §4.1).
+func TestActorsRoundTrip(t *testing.T) {
+	f := newFixture(t)
+	id := func(s string) domain.ClientID { return must(domain.NewClientID(s)) }
+	token := func(client string, actors domain.ActorChain) domain.StandardAccessToken {
+		return must(domain.NewStandardAccessToken(domain.StandardAccessTokenClaims{
+			Subject: f.userToken(t).Subject(), Client: id(client), Actors: actors, Audience: testAudience,
+			ID: must(domain.NewTokenID("jti-2")), IssuedAt: f.now, Lifetime: must(domain.NewAccessTokenLifetime(time.Minute)),
+		}))
+	}
+	second := token("app-b", must(f.userToken(t).ActorsAt(id("app-b"))))
+	third := token("app-c", must(second.ActorsAt(id("app-c"))))
+
+	raw := f.sign(t, third)
+	got, _ := json.Marshal(decodePart(t, raw, 1)["act"])
+	if want := `{"act":{"act":{"sub":"app-a"},"sub":"app-b"},"sub":"app-c"}`; string(got) != want {
+		t.Errorf("act = %s, want %s", got, want)
+	}
+	if verified, err := f.tokens.Verify(context.Background(), raw, testAudience); err != nil || verified != third {
+		t.Errorf("verified = %+v, %v", verified, err)
+	}
+
+	for name, act := range map[string]any{
+		"not an object":     "app-b",
+		"no sub":            map[string]any{"act": map[string]any{"sub": "app-a"}},
+		"one app":           map[string]any{"sub": "app-c"},
+		"another client_id": map[string]any{"sub": "app-b", "act": map[string]any{"sub": "app-a"}},
+	} {
+		claims := f.tokens.claimsOf(third)
+		claims["act"] = act
+		raw := must(signJWS(must(f.keys.signing()), typAccessToken, claims))
+		if _, err := f.tokens.Verify(context.Background(), raw, testAudience); !errors.Is(err, domain.ErrTokenInvalid) {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+}

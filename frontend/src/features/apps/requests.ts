@@ -36,3 +36,12 @@ export function addOwner(id: string, accountId: number) {
 export function removeOwner(id: string, accountId: number) {
   return deleteRequest<TApp>(`${appUrl(id)}/owners/${accountId}`);
 }
+
+// Only an administrator stops an app and resumes it (ADR-026 §4).
+export function stopApp(id: string) {
+  return postRequest<undefined, undefined>(`${appUrl(id)}/stop`);
+}
+
+export function resumeApp(id: string) {
+  return postRequest<undefined, undefined>(`${appUrl(id)}/resume`);
+}

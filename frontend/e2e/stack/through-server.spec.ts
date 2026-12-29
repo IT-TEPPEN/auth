@@ -242,7 +242,7 @@ test("an owner of an approved app makes a system user on the app screen and stop
   await form.getByRole("button", { name: "保存する" }).click();
   await expect(page.getByRole("table", { name: "nightly のスコープ" }).getByRole("row", { name: "ジョブ jobs:run 使える" })).toBeVisible();
 
-  await page.getByRole("button", { name: "止める" }).click();
+  await page.getByRole("button", { name: "止める", exact: true }).click();
   await expect(page.getByText("止めている")).toBeVisible();
   await page.reload();
   await expect(page.getByText("止めている")).toBeVisible();

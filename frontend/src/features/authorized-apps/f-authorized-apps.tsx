@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { F_Apps_StoppedBadge } from "@/features/apps/badges";
 import { displayTime } from "@/features/app-approvals/display-time";
 import { describeApiError } from "@/features/common/api-error";
 import { shortScopeLabels } from "@/features/consent/scope-labels";
@@ -80,6 +81,7 @@ function AppRow({ app: a, onStop }: { app: TAuthorizedApp; onStop: () => void })
           ) : (
             <span className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-800">未承認</span>
           )}
+          {a.app.stopped && <F_Apps_StoppedBadge />}
         </div>
         <p className="mt-0.5 text-xs text-slate-500">
           {allowedBy(a)}が許可
@@ -98,6 +100,20 @@ function AppRow({ app: a, onStop }: { app: TAuthorizedApp; onStop: () => void })
             </li>
           ))}
         </ul>
+        {a.apis.length > 0 && (
+          <dl aria-label="ほかのアプリでできること" className="mt-3 flex flex-col gap-1.5 text-xs">
+            {a.apis.map((api) => (
+              <div key={api.id} className="flex flex-wrap items-center gap-1.5">
+                <dt className="mr-0.5 font-medium text-slate-600">{api.name}</dt>
+                {api.scopes.map((s) => (
+                  <dd key={s.name} className="rounded-2xl bg-sky-50 px-2.5 py-0.5 text-sky-800">
+                    {s.description || <span className="font-mono">{s.name}</span>}
+                  </dd>
+                ))}
+              </div>
+            ))}
+          </dl>
+        )}
       </div>
       <button
         type="button"

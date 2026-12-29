@@ -53,45 +53,7 @@ def root(payload: PayloadV2 = Depends(decode_v2)):
    | AUTH_APP_URL | ブラウザから見た、このアプリの URL（末尾の `/` なし） | https://orders.example.com |
    | AUTH_SESSION_STORE | サインイン状態の置き場（3）。`モジュール:変数` | app.sessions:session_store |
 
-3. サインイン状態の置き場を用意する。アプリのすべてのプロセスから同じ場所を使う。中身は秘密。
-
-   ```sql
-   CREATE TABLE app_sessions (key text PRIMARY KEY, value text NOT NULL, expires_at timestamptz NOT NULL);
-   ```
-
-   ```py
-   # app/sessions.py（SQLAlchemy の例）
-   from fastauth import SessionStore
-   from sqlalchemy import text
-   from app.db import engine
-
-   def read(key):
-       with engine.connect() as c:
-           return c.execute(text("SELECT value FROM app_sessions WHERE key = :key"), {"key": key}).scalar()
-
-   def add(key, value, expires_at):
-       with engine.begin() as c:
-           c.execute(text("DELETE FROM app_sessions WHERE expires_at < CURRENT_TIMESTAMP"))
-           c.execute(
-               text("INSERT INTO app_sessions (key, value, expires_at) VALUES (:key, :value, :expires_at)"),
-               {"key": key, "value": value, "expires_at": expires_at},
-           )
-
-   def replace(key, old, new):
-       with engine.begin() as c:
-           return c.execute(
-               text("UPDATE app_sessions SET value = :new WHERE key = :key AND value = :old"),
-               {"key": key, "old": old, "new": new},
-           ).rowcount == 1
-
-   def delete(key):
-       with engine.begin() as c:
-           c.execute(text("DELETE FROM app_sessions WHERE key = :key"), {"key": key})
-
-   session_store = SessionStore(read=read, add=add, replace=replace, delete=delete)
-   ```
-
-   `replace` は、値が `old` のままのときだけ書き換え、書き換えたかを返す。**読んでから書く 2 つの文に分けない。** 同じリフレッシュトークンを 2 回使うと、認証アプリは盗まれたとみなし、その人のサインインをすべてのアプリで止めるため。
+3. サインイン状態の置き場（`SessionStore`）を用意する。[書き方と例](https://github.com/IT-TEPPEN/auth/tree/main/clients/auth-core#サインイン状態の置き場)
 
 4. プログラムに組み込む。
 
@@ -119,6 +81,39 @@ def root(payload: PayloadV2 = Depends(decode_v2)):
 - 5 分ごとに認証アプリへ確かめる。無効になった人や、認証アプリでサインアウトした人は、5 分以内に 401 になる。認証アプリに確かめられない間は 503 を返す。
 - GET・HEAD・OPTIONS 以外は、このアプリの画面からの呼び出し（`Origin` ヘッダーが `AUTH_APP_URL` と同じ）だけを通す。ほかは 403。
 - 同じホスト名でポートだけが違うアプリとは、Cookie が共有される。アプリごとにホスト名を分ける。
+
+## サインインした人の代わりに、ほかのアプリの API を呼ぶ
+
+システムユーザーとして呼ぶとき（下の「ほかのアプリの API を呼ぶ」）と違い、呼ばれたアプリには、サインインした人からの呼び出しとして届く。管理者の承認は要らない。
+
+1. 持ち主が、認証アプリのアプリの画面で、呼ぶ API のスコープを「人の代わり」で申し込む。許すかは、その API の持ち主が決める。
+2. 呼ぶ API の識別子と、そこで使うスコープを書き、環境変数 `AUTH_OTHER_APIS`（`モジュール:変数`。例：`app.apis:other_apis`）で渡す。
+
+   ```py
+   # app/apis.py
+   from fastauth import OtherApi
+
+   STOCK = OtherApi("https://auth.example.com/apis/api-3Fq9LmT2", "items:read")
+   other_apis = [STOCK]
+   ```
+
+3. トークンを受け取って呼ぶ。
+
+   ```py
+   from fastauth import api_token_for
+
+   @app.get("/stock")
+   def stock(token: str = Depends(api_token_for(STOCK))):
+       headers = {"Authorization": f"Bearer {token}"}
+       return requests.get("https://stock.example.com/api/items", headers=headers, timeout=10).json()
+   ```
+
+- サインインのときに、書いた API すべての同意をまとめて求める。API かスコープを書き足すと、サインイン済みの人も、次の操作でサインインに移る（認証アプリにサインイン済みなら、必要なときに同意画面だけが出る）。
+- トークンは 5 分まで使い回し、ライブラリが取り直す。アプリで保管しない。ブラウザにも渡さない。
+- サインインしていないときの扱いは、ほかの画面や API と同じ。使うことを許されていない API では 403、認証アプリにつながらないときは 503 を返す。
+- サインインしたあとに API の持ち主が許したときは、その人がサインインし直すと使えるようになる。
+- 許されたスコープだけが渡る。足りないと、呼んだ API が 403 を返す。
+- トークンは、送った相手がそのまま使える。識別子と違うアプリの URL に送らない。
 
 ## アプリの承認
 
@@ -307,7 +302,8 @@ logging.basicConfig(level=logging.INFO, handlers=[handler])
 
 ## 0.4.0 での変更点（未公開）
 
-- シングルサインオンでサインインする仕組み（`sign_in_router`・`get_signed_in_user`）と、環境変数 `AUTH_CLIENT_SECRET`・`AUTH_APP_URL`・`AUTH_SESSION_STORE` を足した。依存に Authlib が増えた
+- シングルサインオンでサインインする仕組み（`sign_in_router`・`get_signed_in_user`）と、環境変数 `AUTH_CLIENT_SECRET`・`AUTH_APP_URL`・`AUTH_SESSION_STORE` を足した。依存に `teppen-auth-core` が増えた
+- サインインした人の代わりに、ほかのアプリの API を呼ぶ仕組み（`api_token_for`）と、環境変数 `AUTH_OTHER_APIS` を足した
 - アプリの承認（`auth_setup_router` と、コマンド `python -m fastauth`）と、環境変数 `AUTH_APP_ID`・`AUTH_ISSUER_URL`・`AUTH_KEY_STORE`・`AUTH_SYSTEM_USER_ID` を足した
 - `get_user` などが、承認されたアプリではトークンを付けて呼ぶ
 - ほかのアプリの API を呼ぶ仕組み（`ApiAuth`）を足した
@@ -333,7 +329,7 @@ logging.basicConfig(level=logging.INFO, handlers=[handler])
 
 ```bash
 cd clients/fastauth
-pip install -e . -r requirements-test.txt
+pip install -e ../auth-core -e . -r requirements-test.txt
 
 pytest tests/unit         # 単体テスト（認証アプリは要らない）
 
