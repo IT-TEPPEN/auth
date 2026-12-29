@@ -10,6 +10,7 @@ export {
 } from "@teppen/auth-core";
 export type {
   AuthOptions,
+  AwsKms,
   AwsSecretsManager,
   KeyStore,
   OtherApi,

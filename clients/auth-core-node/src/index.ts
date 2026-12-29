@@ -7,7 +7,7 @@ export { Person, SystemUser } from "./identities.js";
 export { fileKeyStore, type KeyStore } from "./key-store.js";
 export { send, setHeaders, webRequest } from "./node-http.js";
 export type { OtherApi } from "./other-api.js";
-export { type PostgresPool, postgresKeyStore } from "./postgres-key-store.js";
+export { type AwsKms, type PostgresPool, postgresKeyStore } from "./postgres-key-store.js";
 export { RequestRefused } from "./request-refused.js";
 export type { Route } from "./route.js";
 export type { SessionStore } from "./session-store.js";

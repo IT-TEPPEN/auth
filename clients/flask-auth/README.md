@@ -211,20 +211,26 @@ def summary(who: Union[Person, SystemUser]): ...
 
 秘密の鍵を置く場所は、必ず指定する。**コンテナを作り直しても消えず、アプリのすべてのサーバーが同じものを読み書きする場所にする。** そうでないと、承認をやり直すことになる。ファイル・PostgreSQL・AWS Secrets Manager は、ライブラリの関数で使える。
 
-PostgreSQL（表はアプリが作る）：
+PostgreSQL（表はアプリが作る。鍵は AWS KMS で暗号化して入れる）：
 
 ```sql
-CREATE TABLE app_keys (app_id text PRIMARY KEY, value text NOT NULL);
+CREATE TABLE app_keys (app_id text PRIMARY KEY, ciphertext bytea NOT NULL);
 ```
 
 ```py
 import os
 
+import boto3
 import psycopg
 from teppen_flask_auth import postgres_key_store
 
 # psycopg2 も同じ。SQLAlchemy なら engine.raw_connection を渡す
-key_store = postgres_key_store(lambda: psycopg.connect(os.environ["DATABASE_URL"]), os.environ["AUTH_APP_ID"])
+key_store = postgres_key_store(
+    lambda: psycopg.connect(os.environ["DATABASE_URL"]),
+    os.environ["AUTH_APP_ID"],
+    boto3.client("kms"),
+    "alias/myapp",  # KMS の鍵の別名か ARN
+)
 ```
 
 AWS Secrets Manager：
@@ -236,7 +242,7 @@ from teppen_flask_auth import aws_secrets_manager_key_store
 key_store = aws_secrets_manager_key_store(boto3.client("secretsmanager"), "myapp/app-key")  # シークレットの名前か ARN
 ```
 
-- PostgreSQL には、鍵が平文で入る。DB やバックアップを読める人は、このアプリになりすませる。
+- PostgreSQL に置くときの KMS の鍵は、アプリごとに作る（対称キー）。アプリの IAM ロールに、その鍵への `kms:Encrypt` と `kms:Decrypt` を許す。認証アプリの `KMS_KEY_ID` の鍵は使わない。別の KMS の鍵に替えるときは、`app_keys` の行を消して、もう一度承認を申し込む。
 - AWS Secrets Manager のシークレットは、値のないまま先に作っておく（ライブラリは作らない）。自動ローテーションは付けない。アプリの IAM ロールに、`secretsmanager:GetSecretValue` と `secretsmanager:PutSecretValue`（カスタマー管理の KMS キーを使うなら、`kms:Decrypt` と `kms:GenerateDataKey` も）を許す。
 - ほかの場所に置くなら、`KeyStore(read=…, write=…)` を渡す（`read` は、まだなければ `None` を返す。`write` は、渡された文字列で丸ごと置き換える）。
 
