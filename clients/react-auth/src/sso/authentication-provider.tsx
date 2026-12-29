@@ -8,7 +8,7 @@ type TAuthentication = {
   signedIn: boolean;
   isLoading: boolean;
   user?: TSignedInUser;
-  /** Set while it cannot be told whether the person is signed in. */
+  /** Set while it cannot be told whether the person is signed in; user is then the last that was known. */
   error?: unknown;
 };
 
@@ -31,7 +31,7 @@ export function AuthenticationProvider({
 
   const authentication: TAuthentication = useMemo(
     () => ({
-      signedIn: !error && !!data,
+      signedIn: !!data,
       isLoading: isLoading && !error,
       user: data ?? undefined,
       error,

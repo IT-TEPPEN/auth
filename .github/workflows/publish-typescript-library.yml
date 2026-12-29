@@ -26,6 +26,7 @@ on:
           - hono-auth
           - express-auth
           - nest-auth
+          - vue-auth
       dry-run:
         description: "公開せずに確認だけ行う（npm publish --dry-run）"
         type: boolean
