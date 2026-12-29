@@ -198,7 +198,7 @@ class Browser:
             answer = self._routes[method, parts.path](request)
         else:
             try:
-                user = self._sign_in.signed_in_user(request)
+                user = self._sign_in.profile(request)
             except RequestRefused as e:
                 return SimpleNamespace(status_code=e.status)
             return SimpleNamespace(status_code=200, json=lambda: vars(user))

@@ -18,6 +18,9 @@ from support.stack import AuthStack, StackSettings
 
 SAMPLE = os.environ.get("SAMPLE", "fastapi")
 CHECK_AFTER_SECONDS = 300
+# Whether the library has authorize, by which one API serves people, other apps and system users. The
+# others follow (C2-2 of docs/roadmap.md).
+HAS_AUTHORIZE = SAMPLE in ("fastapi", "flask", "dash")
 
 
 def ok(res: requests.Response) -> dict:
@@ -171,6 +174,7 @@ def run_sample(_open_gate, admin, stock_api, tmp_path_factory) -> Callable:
             "AUTH_API_IDENTIFIER": api["identifier"],
             "STOCK_API": stock_api["identifier"],
             "SESSION_DB": str(sessions.path),
+            "KEY_FILE": str(sessions.path.with_name("app-key.json")),
             "NO_PROXY": "127.0.0.1",
         }
         with _running(ports, env):

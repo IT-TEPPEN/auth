@@ -1,7 +1,15 @@
 import pytest
 from flask import Blueprint, Flask
-from teppen_flask_auth import SessionStore, add_sign_in, get_signed_in_user, require_scopes, require_sign_in
-from teppen_flask_auth.caller import _access_tokens
+from teppen_flask_auth import (
+    KeyStore,
+    Person,
+    SessionStore,
+    add_auth_setup,
+    add_sign_in,
+    authorize,
+    require_sign_in,
+)
+from teppen_flask_auth.authorization import _access_tokens
 
 SETTINGS = {
     "AUTH_ISSUER_URL": "https://auth.example.com",
@@ -30,7 +38,7 @@ def test_asks_to_sign_in_only_where_the_app_says():
     inside.before_request(require_sign_in)
     inside.add_url_rule("/orders", view_func=lambda: "orders")
     app.register_blueprint(inside)
-    app.add_url_rule("/me", "me", view_func=lambda: str(get_signed_in_user().id))
+    app.add_url_rule("/me", "me", view_func=authorize(Person)(lambda who: str(who.id)))
     app.add_url_rule("/health", "health", view_func=lambda: "ok")
 
     browser = app.test_client()
@@ -49,4 +57,12 @@ def test_an_api_needs_its_settings_from_the_start(monkeypatch):
     monkeypatch.delenv("AUTH_API_IDENTIFIER")
 
     with pytest.raises(Exception, match="AUTH_API_IDENTIFIER"):
-        require_scopes("orders:read")
+        authorize(Person, scopes=["orders:read"])
+
+
+@pytest.mark.parametrize("missing", ["AUTH_ISSUER_URL", "AUTH_APP_ID"])
+def test_the_approval_names_the_setting_that_is_missing(monkeypatch, missing):
+    monkeypatch.delenv(missing)
+
+    with pytest.raises(Exception, match=missing):
+        add_auth_setup(Flask(__name__), KeyStore(read=lambda: None, write=lambda text: None))

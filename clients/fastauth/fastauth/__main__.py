@@ -3,9 +3,8 @@ import json
 import sys
 from typing import List, Optional
 
-from .approval import Approval
-from .exceptions import AuthenticationServerException
-from .key_status import KeyStatus
+from teppen_auth_core import Approval, AuthenticationServerException, KeyStatus
+
 from .registered_app import registered_app
 
 _NEXT = {

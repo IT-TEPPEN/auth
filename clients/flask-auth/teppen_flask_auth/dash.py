@@ -22,7 +22,7 @@ _SCRIPT = """(() => {
 
 
 def add_sign_in_to_dash(app: Dash, session_store: SessionStore, other_apis: Sequence[OtherApi] = ()) -> None:
-    """Lets nobody see the app without signing in. Use get_signed_in_user in callbacks, not in a
+    """Lets nobody see the app without signing in. Use authorize on callbacks, not on a
     layout function: Dash also calls that when nobody has asked for the page."""
     server = app.server
     if not isinstance(server, Flask):

@@ -107,14 +107,14 @@ class OidcClient:
             )
         )
 
-    def trade(self, access_token: str, api_identifier: str) -> Tuple[str, float]:
+    def trade(self, access_token: str, api: OtherApi) -> Tuple[str, float]:
         """Returns the token for the API, and the seconds it lasts (RFC 8693)."""
         answer = self._token_answer(
             lambda session, **options: session.fetch_token(
                 grant_type="urn:ietf:params:oauth:grant-type:token-exchange",
                 subject_token=access_token,
                 subject_token_type=_ACCESS_TOKEN,
-                resource=api_identifier,
+                resource=api.identifier,
                 scope=None,  # all that is granted there
                 **options,
             )

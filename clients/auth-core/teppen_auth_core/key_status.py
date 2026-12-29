@@ -15,9 +15,9 @@ class KeyStatus(Enum):
     UNKNOWN = "unknown"  # not requested, or no longer approved
 
 
-def get_key_status(key: AppKey, app_id: str, issuer_url: str) -> KeyStatus:
+def get_key_status(key: AppKey, app_id: str, issuer_url: str, backchannel_url: str) -> KeyStatus:
     answer = post_form(
-        "key-status",
+        f"{backchannel_url}/oauth2/key-status",
         {
             "client_id": app_id,
             "client_assertion_type": "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",

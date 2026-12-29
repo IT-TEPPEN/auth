@@ -1,27 +1,43 @@
-from fastapi import Depends, FastAPI, Security
+from typing import Union
+
 from apis import STOCK
-from fastauth import Caller, SignedInUser, api_token_for, get_caller, get_signed_in_user, sign_in_router
+from callers import show
+from fastapi import Depends, FastAPI
+from fastauth import Person, SystemUser, auth_setup_router, authorize, sign_in_router
 
 app = FastAPI()
 app.include_router(sign_in_router())
+app.include_router(auth_setup_router())
 
 
 @app.get("/orders")
 @app.post("/orders")
-def orders(user: SignedInUser = Depends(get_signed_in_user)):
-    return {"user_id": user.id}
+def orders(who: Person = Depends(authorize(Person))):
+    return {"user_id": who.id}
 
 
 @app.get("/stock-token")
-def stock_token(token: str = Depends(api_token_for(STOCK))):
-    return {"token": token}
+def stock_token(who: Person = Depends(authorize(Person))):
+    return {"token": who.token_for(STOCK)}
 
 
 @app.get("/api/orders")
-def read_orders(caller: Caller = Security(get_caller, scopes=["orders:read"])):
-    return caller
+def read_orders(who: Union[Person, SystemUser] = Depends(authorize(Person, SystemUser, scopes=["orders:read"]))):
+    return show(who)
 
 
 @app.post("/api/orders")
-def add_order(caller: Caller = Security(get_caller, scopes=["orders:read", "orders:write"])):
-    return caller
+def add_order(
+    who: Union[Person, SystemUser] = Depends(authorize(Person, SystemUser, scopes=["orders:read", "orders:write"]))
+):
+    return show(who)
+
+
+@app.get("/api/stock-token")
+def stock_token_for_apps_too(who: Person = Depends(authorize(Person, scopes=["orders:read"]))):
+    return {"token": who.token_for(STOCK)}
+
+
+@app.get("/api/batch")
+def batch(who: SystemUser = Depends(authorize(SystemUser, scopes=["orders:read"]))):
+    return show(who)
