@@ -13,6 +13,11 @@ class WebRequest:
     origin: Optional[str]  # the Origin header
     accept: str  # the Accept header
     cookies: Mapping[str, str]
+    authorization: Optional[str] = None  # the Authorization header
+
+    def bearer_token(self) -> Optional[str]:
+        scheme, _, token = (self.authorization or "").partition(" ")
+        return token.strip() if scheme.lower() == "bearer" else None
 
     def shows_a_page(self) -> bool:
         """The browser shows the answer itself: a link or a form, not a call of a script."""
@@ -45,6 +50,13 @@ class RequestRefused(Exception):
 
     def answer(self) -> WebAnswer:
         return json_answer(self.status, {"detail": self.message}, *self.headers)
+
+
+class NotSignedIn(RequestRefused):
+    """Signing in would let the person in."""
+
+    def __init__(self) -> None:
+        super().__init__(401, "サインインしていません。")
 
 
 def json_answer(status: int, value: dict, *headers: Tuple[str, str]) -> WebAnswer:

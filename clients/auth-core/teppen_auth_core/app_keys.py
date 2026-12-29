@@ -7,7 +7,7 @@ from typing import Optional
 from .app_key import AppKey
 from .key_store import KeyStore
 
-_logger = logging.getLogger("fastauth")
+_logger = logging.getLogger("teppen_auth")
 
 
 @dataclass(frozen=True)

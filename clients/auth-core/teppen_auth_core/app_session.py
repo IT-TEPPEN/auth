@@ -29,7 +29,7 @@ class UserOrganization:
 
 
 @dataclass(frozen=True)
-class SignedInUser:
+class Profile:
     """Who is signed in, as the auth app said within the last minutes. Without a profile there, the
     names and numbers are None; organizations is None if the app may not read them."""
 
@@ -46,7 +46,7 @@ class SignedInUser:
 @dataclass(frozen=True)
 class Session:
     # All times are of time.time: every process of the app reads them.
-    user: SignedInUser
+    user: Profile
     access_token: str
     refresh_token: str
     id_token: str
@@ -142,13 +142,13 @@ class AppSessions:
         checked = replace(session, user=user, checked_at=time.time())
         return checked if self._store.replace(key, stored, _text(checked)) else None
 
-    def _read_user(self, subject: str, access_token: str) -> SignedInUser:
+    def _read_user(self, subject: str, access_token: str) -> Profile:
         claims = self._client.user_info(access_token)
         # OIDC Core §5.3.2: the answer may not be about another person.
         if claims.get("sub") != subject:
             raise AuthenticationServerException("Authentication server error: userinfo of another person")
         organizations = claims.get("organizations")
-        return SignedInUser(
+        return Profile(
             id=int(subject),
             email=claims.get("email"),
             name=claims.get("name"),
@@ -179,7 +179,7 @@ def _parse(text: Optional[str]) -> Optional[Session]:
         user = stored["user"]
         if user["organizations"] is not None:
             user["organizations"] = tuple(UserOrganization(**o) for o in user["organizations"])
-        return Session(**{**stored, "user": SignedInUser(**user)})
+        return Session(**{**stored, "user": Profile(**user)})
     except (ValueError, KeyError, TypeError) as e:
         # The kind only: the message could quote the secret.
         _logger.error("a session in the session store cannot be read (%s)", type(e).__name__)

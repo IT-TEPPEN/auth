@@ -70,6 +70,23 @@ Flask・Dash・Hono・Express・Nest.js・Gin・ASP.NET Core など。ブラウ�
 - スコープを書いていない API は、だれも通さない。
 - 鍵は 1 時間使い回す。知らない鍵の名前が来ても、取り直すのは 1 分に 1 回まで。
 
+## 通す相手を決める（`authorize`）
+
+今は FastAPI・Flask・Dash のライブラリだけにある。Node.js・Go・ASP.NET Core も、認証アプリの `docs/roadmap.md` の C2-2 でこの形にする。それまでは、上の 2 つの節のとおり、画面用とほかのアプリ用に API を分ける。
+
+アプリは、API ごとに通す相手を書く。人（`Person`）とシステムユーザー（`SystemUser`）の 2 つで、書いた相手だけが通る。必要なスコープを書いた API だけが、ほかのアプリに開く。
+
+- 何も書かない・`SystemUser` にスコープがない、という書き方は、起動のときにエラーにする。
+- スコープを書いた API では、`Authorization: Bearer` があればトークンだけで決める。トークンが正しくないとき、サインインの Cookie で代えることはしない。なければ、サインインした人を通す。
+- スコープを書いていない API は、トークンを見ない。
+- スコープが足りても、書いていない相手なら 403。
+- 人は、画面から直接でも、ほかのアプリ経由でも、同じ ID で同じ型。どのアプリ経由かと、直接のときだけの氏名などを、一緒に渡す。
+- その人として次の API を呼ぶトークンも、同じ 1 つの書き方で渡す。ほかのアプリ経由の人には、受け取ったトークンを、承認された鍵で署名して換える（認証アプリの ADR-010 の 2.1）。答えは「サインインした人の代わりに呼ぶ、ほかのアプリの API」と同じで、ほかのアプリ経由の 401 には `WWW-Authenticate: Bearer error="invalid_token"` を付け、アプリが承認されていなければ 503 にする。
+- システムユーザーのままで次の API は呼べない。アプリ自身のシステムユーザーで呼ぶ。
+- 自身のシステムユーザーとして呼ぶトークンは、承認された鍵で署名して取り（認証アプリの ADR-026 の 8）、期限の前まで使い回す。呼んだ API に 401 で断られたら、取り直して 1 回だけ送り直す。トークンが取れなければ、送らずにエラーにする。
+
+アプリは、鍵の置き場をライブラリに渡す。ライブラリは、鍵を作り、`GET /auth-setup`（承認されたかの画面）と `GET /auth-setup/jwks.json`（公開鍵）を、サインインなしで開けるようにする。新しい鍵が承認されたら、アプリを起動し直さなくても、どのプロセスもその鍵を使う。
+
 ## 見本のアプリ
 
 `samples/<名前>/start.sh` で動く。次の環境変数を受け取る。
@@ -78,8 +95,10 @@ Flask・Dash・Hono・Express・Nest.js・Gin・ASP.NET Core など。ブラウ�
 | --- | --- |
 | `PORT` | 127.0.0.1 で待つポート |
 | `SESSION_DB` | サインイン状態を置く SQLite のファイル。表 `app_sessions (key, value, expires_at)` はテストが作る |
+| `KEY_FILE` | アプリの鍵を置くファイル |
 | `AUTH_ISSUER_URL`・`AUTH_APP_ID`・`AUTH_CLIENT_SECRET`・`AUTH_APP_URL`・`AUTH_API_IDENTIFIER` | ライブラリの設定 |
 | `STOCK_API` | 人の代わりに呼ぶ API の識別子。`items:read` と `items:write` を頼む |
+| `STOCK_URL` | その API の URL。`GET /api/batch-items?system_user_id=…`（`orders:read` を持つシステムユーザーだけ）が、アプリ自身のシステムユーザーとして呼び、答えをそのまま返す |
 
 決まりの入口のほかに、`GET /stock-token` を持ち、`STOCK_API` を呼ぶトークンを `{"token": …}` で返す（テストのため。ふつうのアプリはブラウザに渡さない）。また、`GET /orders` と `POST /orders` を持ち、サインインしている人の ID を `{"user_id": …}` で返す。`GET /api/orders`（`orders:read` が要る）と `POST /api/orders`（`orders:read` と `orders:write` が要る）は、呼んできた相手を `client_id`・`user_id`・`system_user_id`・`scopes`・`jti` で返す。
 

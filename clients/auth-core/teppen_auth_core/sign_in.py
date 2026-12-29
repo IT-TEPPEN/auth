@@ -11,13 +11,13 @@ from typing import Dict, Optional, Sequence, Tuple
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 
 from .api_tokens import ApiTokens
-from .app_session import SESSION_SECONDS, AppSessions, Session, SignedInUser
+from .app_session import SESSION_SECONDS, AppSessions, Session, Profile
 from .exceptions import AuthenticationServerException, RefusedByAuthAppException
 from .issuer_keys import IssuerKeys
 from .oidc import OidcClient, SignInRequest
 from .other_api import OtherApi
 from .session_store import SessionStore
-from .web import RequestRefused, Route, WebAnswer, WebRequest, json_answer
+from .web import NotSignedIn, RequestRefused, Route, WebAnswer, WebRequest, json_answer
 
 _logger = logging.getLogger("teppen_auth")
 
@@ -79,7 +79,7 @@ class SignIn:
         )
         self._sessions = AppSessions(store, self._client)
         self._other_apis = frozenset(other_apis)
-        self._api_tokens = ApiTokens(self._client)
+        self._api_tokens = ApiTokens(self._client.trade)
 
     def routes(self) -> Tuple[Route, ...]:
         """What the framework serves, right under the app's URL."""
@@ -90,7 +90,7 @@ class SignIn:
             Route("POST", "/auth/sign-out", self._sign_out),
         )
 
-    def signed_in_user(self, request: WebRequest) -> SignedInUser:
+    def profile(self, request: WebRequest) -> Profile:
         """Raises RequestRefused unless a person signed in to this app may make the request."""
         return self._session(request).user
 
@@ -117,7 +117,7 @@ class SignIn:
     def _session(self, request: WebRequest, refused_token: Optional[str] = None) -> Session:
         session_id = request.cookies.get(self._session_cookie)
         if not session_id:
-            raise RequestRefused(401, "サインインしていません。")
+            raise NotSignedIn()
         if request.method not in ("GET", "HEAD", "OPTIONS"):
             self._refuse_other_pages(request)
         try:
@@ -126,12 +126,12 @@ class SignIn:
             _logger.error("cannot tell whether a person is still signed in", exc_info=e)
             raise RequestRefused(503, "認証アプリに、サインインを確かめられません。")
         if session is None:
-            raise RequestRefused(401, "サインインしていません。")
+            raise NotSignedIn()
         return session
 
     def refuse(self, request: WebRequest, refused: RequestRefused) -> WebAnswer:
         """The answer of a server that makes its own pages: who opens one is sent to sign in."""
-        if refused.status == 401 and request.method == "GET" and request.shows_a_page():
+        if isinstance(refused, NotSignedIn) and request.method == "GET" and request.shows_a_page():
             return_to = f"{request.path}?{request.query}" if request.query else request.path
             return _redirect(f"{self._app_url}/auth/sign-in?{urlencode({'return_to': return_to})}")
         return refused.answer()
@@ -188,7 +188,7 @@ class SignIn:
 
     def _me(self, request: WebRequest) -> WebAnswer:
         try:
-            return json_answer(200, asdict(self.signed_in_user(request)))
+            return json_answer(200, asdict(self.profile(request)))
         except RequestRefused as e:
             return e.answer()
 

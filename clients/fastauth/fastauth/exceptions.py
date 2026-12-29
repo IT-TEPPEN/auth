@@ -1,9 +1,5 @@
-from teppen_auth_core import AuthenticationServerException, RefusedByAuthAppException
+from teppen_auth_core import AppNotApprovedException, AuthenticationServerException, RefusedByAuthAppException
 
 
 class NoTokenException(Exception):
     pass
-
-
-class AppNotApprovedException(AuthenticationServerException):
-    """No key of the app is approved, so that it gets no token."""

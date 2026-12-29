@@ -1,12 +1,20 @@
+import os
+from typing import Union
+
+import requests
 from apis import STOCK
+from callers import show
 from dash import Dash, Input, Output, html
+from flask import request
+from keys import key_store
 from sessions import session_store
-from teppen_flask_auth import get_api_token, get_caller, get_signed_in_user, require_scopes
+from teppen_flask_auth import ApiAuth, Person, SystemUser, add_auth_setup, authorize
 from teppen_flask_auth.dash import add_sign_in_to_dash
 
 app = Dash(__name__)
 server = app.server
 add_sign_in_to_dash(app, session_store, [STOCK])
+add_auth_setup(server, key_store)
 
 
 app.layout = [
@@ -18,37 +26,55 @@ app.layout = [
 
 
 @app.callback(Output("user", "children"), Input("user", "id"))
-def show_user(_):
-    return get_signed_in_user().name
+@authorize(Person)
+def show_user(who: Person, _):
+    return who.profile and who.profile.name
 
 
 @app.callback(Output("ordered", "children"), Input("order", "n_clicks"), prevent_initial_call=True)
-def order(clicks):
-    return f"{get_signed_in_user().id} が {clicks} 回注文した"
+@authorize(Person)
+def order(who: Person, clicks):
+    return f"{who.id} が {clicks} 回注文した"
 
 
 @server.route("/orders", methods=["GET", "POST"])
-def orders():
-    return {"user_id": get_signed_in_user().id}
+@authorize(Person)
+def orders(who: Person):
+    return {"user_id": who.id}
 
 
 @server.get("/stock-token")
-def stock_token():
-    return {"token": get_api_token(STOCK)}
+@authorize(Person)
+def stock_token(who: Person):
+    return {"token": who.token_for(STOCK)}
 
 
 @server.get("/api/orders")
-@require_scopes("orders:read")
-def read_orders():
-    return show_caller()
+@authorize(Person, SystemUser, scopes=["orders:read"])
+def read_orders(who: Union[Person, SystemUser]):
+    return show(who)
 
 
 @server.post("/api/orders")
-@require_scopes("orders:read", "orders:write")
-def add_order():
-    return show_caller()
+@authorize(Person, SystemUser, scopes=["orders:read", "orders:write"])
+def add_order(who: Union[Person, SystemUser]):
+    return show(who)
 
 
-def show_caller():
-    caller = get_caller()
-    return {**vars(caller), "scopes": list(caller.scopes)}
+@server.get("/api/stock-token")
+@authorize(Person, scopes=["orders:read"])
+def stock_token_for_apps_too(who: Person):
+    return {"token": who.token_for(STOCK)}
+
+
+@server.get("/api/batch")
+@authorize(SystemUser, scopes=["orders:read"])
+def batch(who: SystemUser):
+    return show(who)
+
+
+@server.get("/api/batch-items")
+@authorize(SystemUser, scopes=["orders:read"])
+def batch_items(who: SystemUser):
+    stock_api = ApiAuth(STOCK.identifier, request.args["system_user_id"])
+    return requests.get(os.environ["STOCK_URL"], auth=stock_api, timeout=10).json()

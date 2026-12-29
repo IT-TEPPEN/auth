@@ -85,12 +85,12 @@ def response(status_code, body):
 
 @pytest.fixture
 def auth_app(monkeypatch):
-    import fastauth.oauth2
+    import teppen_auth_core.oauth2
 
     fake = AuthApp()
     # Only where the auth app is called: the tests post with requests themselves.
     monkeypatch.setattr(
-        fastauth.oauth2, "requests", SimpleNamespace(post=fake.post, RequestException=requests.RequestException)
+        teppen_auth_core.oauth2, "requests", SimpleNamespace(post=fake.post, RequestException=requests.RequestException)
     )
     return fake
 
@@ -104,17 +104,17 @@ def stored():
 def app_keys_module(stored, monkeypatch):
     """The module AUTH_KEY_STORE names."""
     from fastauth import KeyStore
+    from fastauth.api_auth import system_user_tokens
     from fastauth.registered_app import registered_app
-    from fastauth.system_user_token import system_user_token
 
     module = ModuleType("app_keys_of_test")
     module.key_store = KeyStore(read=lambda: stored["text"], write=lambda t: stored.update(text=t))
     monkeypatch.setitem(sys.modules, "app_keys_of_test", module)
     registered_app.cache_clear()
-    system_user_token.cache_clear()
+    system_user_tokens.cache_clear()
     yield module
     registered_app.cache_clear()
-    system_user_token.cache_clear()
+    system_user_tokens.cache_clear()
 
 
 @pytest.fixture
@@ -149,3 +149,22 @@ def api(monkeypatch):
 
 def tokens_sent(api):
     return [call.headers.get("Authorization") for call in api.calls]
+
+
+@pytest.fixture
+def app_sessions_module(app_keys_module, monkeypatch):
+    """The module AUTH_SESSION_STORE names: nobody is signed in."""
+    from fastauth import SessionStore
+    from fastauth.authorization import _authorizer
+    from fastauth.sign_in import sign_in
+
+    module = ModuleType("app_sessions_of_test")
+    module.session_store = SessionStore(
+        read=lambda key: None, add=lambda *_: None, replace=lambda *_: False, delete=lambda key: None
+    )
+    monkeypatch.setitem(sys.modules, "app_sessions_of_test", module)
+    sign_in.cache_clear()
+    _authorizer.cache_clear()
+    yield module
+    sign_in.cache_clear()
+    _authorizer.cache_clear()
