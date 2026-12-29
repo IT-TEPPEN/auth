@@ -1,0 +1,13 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    // As the apps of Nest.js: Node.js does not run decorators as they are
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "rewriteRelativeImportExtensions": true,
+    "declaration": false,
+    "rootDir": "..",
+    "outDir": "dist"
+  },
+  "files": ["app.ts"]
+}

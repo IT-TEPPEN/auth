@@ -1,0 +1,47 @@
+{
+  "name": "@teppen/nest-auth",
+  "version": "0.1.0",
+  "description": "Sign in to Nest.js apps with the IT-TEPPEN auth app, and serve APIs to other apps.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/IT-TEPPEN/auth.git",
+    "directory": "clients/nest-auth"
+  },
+  "homepage": "https://github.com/IT-TEPPEN/auth/tree/main/clients/nest-auth#readme",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "@teppen/auth-core": "^0.1.0"
+  },
+  "peerDependencies": {
+    "@nestjs/common": "^11.0.0 || ^12.0.0",
+    "@nestjs/core": "^11.0.0 || ^12.0.0",
+    "@nestjs/platform-express": "^11.0.0 || ^12.0.0"
+  },
+  "devDependencies": {
+    "@nestjs/common": "^12.7.6",
+    "@nestjs/core": "^12.7.6",
+    "@nestjs/platform-express": "^12.7.6",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2"
+  }
+}
