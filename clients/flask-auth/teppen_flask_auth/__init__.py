@@ -9,7 +9,9 @@ from teppen_auth_core import (
     SessionStore,
     SystemUser,
     UserOrganization,
+    aws_secrets_manager_key_store,
     file_key_store,
+    postgres_key_store,
 )
 
 from .api_auth import ApiAuth
@@ -32,6 +34,8 @@ __all__ = [
     "add_auth_setup",
     "add_sign_in",
     "authorize",
+    "aws_secrets_manager_key_store",
     "file_key_store",
+    "postgres_key_store",
     "require_sign_in",
 ]

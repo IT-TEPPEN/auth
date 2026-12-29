@@ -227,14 +227,36 @@ def summary(who: Union[Person, SystemUser] = Depends(authorize(Person, SystemUse
 
 ### 鍵の置き場
 
-秘密の鍵を置く場所は、必ず指定する。**コンテナを作り直しても消えず、アプリのすべてのサーバーが同じものを読み書きする場所にする。** そうでないと、承認をやり直すことになる。ファイルのほか、DB などに読み書きする関数を渡せる。
+秘密の鍵を置く場所は、必ず指定する。**コンテナを作り直しても消えず、アプリのすべてのサーバーが同じものを読み書きする場所にする。** そうでないと、承認をやり直すことになる。ファイル・PostgreSQL・AWS Secrets Manager は、ライブラリの関数で使える。
+
+PostgreSQL（表はアプリが作る）：
+
+```sql
+CREATE TABLE app_keys (app_id text PRIMARY KEY, value text NOT NULL);
+```
 
 ```py
-from fastauth import KeyStore
+import os
 
-# read は、まだなければ None を返す。write は、渡された文字列で丸ごと置き換える
-key_store = KeyStore(read=read_from_db, write=write_to_db)
+import psycopg
+from fastauth import postgres_key_store
+
+# psycopg2 も同じ。SQLAlchemy なら engine.raw_connection を渡す
+key_store = postgres_key_store(lambda: psycopg.connect(os.environ["DATABASE_URL"]), os.environ["AUTH_APP_ID"])
 ```
+
+AWS Secrets Manager：
+
+```py
+import boto3
+from fastauth import aws_secrets_manager_key_store
+
+key_store = aws_secrets_manager_key_store(boto3.client("secretsmanager"), "myapp/app-key")  # シークレットの名前か ARN
+```
+
+- PostgreSQL には、鍵が平文で入る。DB やバックアップを読める人は、このアプリになりすませる。
+- AWS Secrets Manager のシークレットは、値のないまま先に作っておく（ライブラリは作らない）。自動ローテーションは付けない。アプリの IAM ロールに、`secretsmanager:GetSecretValue` と `secretsmanager:PutSecretValue`（カスタマー管理の KMS キーを使うなら、`kms:Decrypt` と `kms:GenerateDataKey` も）を許す。
+- ほかの場所に置くなら、`KeyStore(read=…, write=…)` を渡す（`read` は、まだなければ `None` を返す。`write` は、渡された文字列で丸ごと置き換える）。
 
 ## ユーザーと組織を読む
 
@@ -325,7 +347,7 @@ logging.basicConfig(level=logging.INFO, handlers=[handler])
 
 - シングルサインオンでサインインする仕組み（`sign_in_router`）と、環境変数 `AUTH_CLIENT_SECRET`・`AUTH_APP_URL`・`AUTH_SESSION_STORE` を足した。依存に `teppen-auth-core` が増えた
 - 来た人として、ほかのアプリの API を呼ぶ仕組み（`Person.token_for`）と、環境変数 `AUTH_OTHER_APIS` を足した
-- アプリの承認（`auth_setup_router` と、コマンド `python -m fastauth`）と、環境変数 `AUTH_APP_ID`・`AUTH_ISSUER_URL`・`AUTH_KEY_STORE`・`AUTH_SYSTEM_USER_ID` を足した
+- アプリの承認（`auth_setup_router` と、コマンド `python -m fastauth`）と、環境変数 `AUTH_APP_ID`・`AUTH_ISSUER_URL`・`AUTH_KEY_STORE`・`AUTH_SYSTEM_USER_ID` を足した。鍵は、ファイル・PostgreSQL・AWS Secrets Manager に置ける
 - `get_user` などが、承認されたアプリではトークンを付けて呼ぶ
 - ほかのアプリの API を呼ぶ仕組み（`ApiAuth`）を足した
 - 画面の人・ほかのアプリ経由の人・システムユーザーのうち、API ごとに書いた相手だけを通す仕組み（`authorize`）と、環境変数 `AUTH_API_IDENTIFIER` を足した

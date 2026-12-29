@@ -203,9 +203,42 @@ def summary(who: Union[Person, SystemUser]): ...
 3. 持ち主が、認証アプリのアプリの画面で「アプリの URL」を入れ、「承認」で申し込む。認証アプリのサーバーが、`<アプリの URL>/auth-setup/jwks.json` から公開鍵を取る。
 4. 管理者が承認すると使えるようになる。`<アプリの URL>/auth-setup` に「承認済み」と出る。
 
-- **鍵の置き場は、コンテナを作り直しても消えず、アプリのすべてのサーバーが同じものを読み書きする場所にする。** 秘密の鍵が入る。DB などに置くなら、`KeyStore(read=…, write=…)` を渡す（`read` は、まだなければ `None` を返す。`write` は、渡された文字列で丸ごと置き換える）。
+- 鍵の置き場は、ファイルのほかに PostgreSQL と AWS Secrets Manager も選べる（下の「鍵の置き場」）。
 - どちらの URL も、サインインなしで開ける。出すのは公開してよい情報だけ。
 - 鍵を入れ替えるときは、認証アプリの画面で「鍵を入れ替える」を押す。承認されるまでは、いまの鍵を使う。鍵がもれたときは、先に管理者に承認を外してもらう。
+
+### 鍵の置き場
+
+秘密の鍵を置く場所は、必ず指定する。**コンテナを作り直しても消えず、アプリのすべてのサーバーが同じものを読み書きする場所にする。** そうでないと、承認をやり直すことになる。ファイル・PostgreSQL・AWS Secrets Manager は、ライブラリの関数で使える。
+
+PostgreSQL（表はアプリが作る）：
+
+```sql
+CREATE TABLE app_keys (app_id text PRIMARY KEY, value text NOT NULL);
+```
+
+```py
+import os
+
+import psycopg
+from teppen_flask_auth import postgres_key_store
+
+# psycopg2 も同じ。SQLAlchemy なら engine.raw_connection を渡す
+key_store = postgres_key_store(lambda: psycopg.connect(os.environ["DATABASE_URL"]), os.environ["AUTH_APP_ID"])
+```
+
+AWS Secrets Manager：
+
+```py
+import boto3
+from teppen_flask_auth import aws_secrets_manager_key_store
+
+key_store = aws_secrets_manager_key_store(boto3.client("secretsmanager"), "myapp/app-key")  # シークレットの名前か ARN
+```
+
+- PostgreSQL には、鍵が平文で入る。DB やバックアップを読める人は、このアプリになりすませる。
+- AWS Secrets Manager のシークレットは、値のないまま先に作っておく（ライブラリは作らない）。自動ローテーションは付けない。アプリの IAM ロールに、`secretsmanager:GetSecretValue` と `secretsmanager:PutSecretValue`（カスタマー管理の KMS キーを使うなら、`kms:Decrypt` と `kms:GenerateDataKey` も）を許す。
+- ほかの場所に置くなら、`KeyStore(read=…, write=…)` を渡す（`read` は、まだなければ `None` を返す。`write` は、渡された文字列で丸ごと置き換える）。
 
 ## 動き
 
