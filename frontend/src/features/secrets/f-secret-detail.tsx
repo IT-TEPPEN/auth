@@ -171,10 +171,10 @@ function Loaded(props: { secret: TSecret; group: TGroup; abilities: TGroupAbilit
                   </dd>
                 </div>
               )}
-              {secret.rotation_failed_at && (
+              {secret.rotation_failed_at && !rotateError && (
                 <p className="mt-2 rounded-md bg-red-50 px-3 py-2 text-red-900">
                   {displayTime(secret.rotation_failed_at)} の入れ替えに失敗しました。接続先につながるか、今のパスワードが正しいかを確かめて、「今すぐ入れ替える」を押してください。
-                  {secret.rotation_interval_days !== null && "自動の入れ替えは、次の日にもう一度試みます。"}
+                  {secret.next_rotation_at && new Date(secret.next_rotation_at) <= new Date() && "自動の入れ替えは、次の日にもう一度試みます。"}
                 </p>
               )}
             </dl>
