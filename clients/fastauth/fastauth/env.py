@@ -29,9 +29,15 @@ AUTH_API_IDENTIFIER = os.getenv("AUTH_API_IDENTIFIER") or None
 AUTH_CLIENT_SECRET = os.getenv("AUTH_CLIENT_SECRET") or None
 AUTH_APP_URL = os.getenv("AUTH_APP_URL") or None
 AUTH_SESSION_STORE = os.getenv("AUTH_SESSION_STORE") or None
+# The APIs of other apps that this app calls as the person signed in: a list of OtherApi, as
+# module:variable.
+AUTH_OTHER_APIS = os.getenv("AUTH_OTHER_APIS") or None
 
 if len({value is None for value in (AUTH_CLIENT_SECRET, AUTH_APP_URL, AUTH_SESSION_STORE)}) > 1:
     raise Exception("環境変数 AUTH_CLIENT_SECRET・AUTH_APP_URL・AUTH_SESSION_STORE は、すべて設定するか、どれも設定しないでください。")
+
+if AUTH_OTHER_APIS is not None and AUTH_CLIENT_SECRET is None:
+    raise Exception("環境変数 AUTH_OTHER_APIS には、サインインの設定（AUTH_CLIENT_SECRET など）も必要です。")
 
 if (AUTH_APP_ID is None) != (AUTH_KEY_STORE is None and AUTH_CLIENT_SECRET is None):
     raise Exception(

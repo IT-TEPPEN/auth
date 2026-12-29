@@ -35,6 +35,7 @@ class Gate:
         self.tokens: List[Dict[str, object]] = []  # the auth app's answers, before the change
         self.refreshes = 0
         self.refresh_tokens: List[str] = []  # as the app sent them
+        self.exchanged: List[str] = []  # the API of each token exchange
         self._behind = ""
         self._lock = threading.Lock()
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
@@ -51,6 +52,7 @@ class Gate:
     def reset(self) -> None:
         self.shut, self.shut_path, self.change_tokens = False, "", None
         self.tokens, self.refreshes, self.refresh_tokens, self.times_asked_for_keys = [], 0, [], 0
+        self.exchanged = []
 
     def _pass(self, method: str, target: str, headers: Dict[str, str], body: bytes) -> _Answer:
         form = parse_qs(body.decode()) if urlsplit(target).path == "/oauth2/token" else {}
@@ -58,6 +60,7 @@ class Gate:
             with self._lock:
                 self.refreshes += 1
                 self.refresh_tokens += form["refresh_token"]
+        self.exchanged += form.get("resource", []) if "subject_token" in form else []
         res = requests.request(
             method, f"{self._behind}{target}", headers=headers, data=body, allow_redirects=False, timeout=20
         )

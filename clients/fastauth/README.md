@@ -82,6 +82,39 @@ def root(payload: PayloadV2 = Depends(decode_v2)):
 - GET・HEAD・OPTIONS 以外は、このアプリの画面からの呼び出し（`Origin` ヘッダーが `AUTH_APP_URL` と同じ）だけを通す。ほかは 403。
 - 同じホスト名でポートだけが違うアプリとは、Cookie が共有される。アプリごとにホスト名を分ける。
 
+## サインインした人の代わりに、ほかのアプリの API を呼ぶ
+
+システムユーザーとして呼ぶとき（下の「ほかのアプリの API を呼ぶ」）と違い、呼ばれたアプリには、サインインした人からの呼び出しとして届く。管理者の承認は要らない。
+
+1. 持ち主が、認証アプリのアプリの画面で、呼ぶ API のスコープを「人の代わり」で申し込む。許すかは、その API の持ち主が決める。
+2. 呼ぶ API の識別子と、そこで使うスコープを書き、環境変数 `AUTH_OTHER_APIS`（`モジュール:変数`。例：`app.apis:other_apis`）で渡す。
+
+   ```py
+   # app/apis.py
+   from fastauth import OtherApi
+
+   STOCK = OtherApi("https://auth.example.com/apis/api-3Fq9LmT2", "items:read")
+   other_apis = [STOCK]
+   ```
+
+3. トークンを受け取って呼ぶ。
+
+   ```py
+   from fastauth import api_token_for
+
+   @app.get("/stock")
+   def stock(token: str = Depends(api_token_for(STOCK))):
+       headers = {"Authorization": f"Bearer {token}"}
+       return requests.get("https://stock.example.com/api/items", headers=headers, timeout=10).json()
+   ```
+
+- サインインのときに、書いた API すべての同意をまとめて求める。API かスコープを書き足すと、サインイン済みの人も、次の操作でサインインに移る（認証アプリにサインイン済みなら、必要なときに同意画面だけが出る）。
+- トークンは 5 分まで使い回し、ライブラリが取り直す。アプリで保管しない。ブラウザにも渡さない。
+- サインインしていないときの扱いは、ほかの画面や API と同じ。使うことを許されていない API では 403、認証アプリにつながらないときは 503 を返す。
+- サインインしたあとに API の持ち主が許したときは、その人がサインインし直すと使えるようになる。
+- 許されたスコープだけが渡る。足りないと、呼んだ API が 403 を返す。
+- トークンは、送った相手がそのまま使える。識別子と違うアプリの URL に送らない。
+
 ## アプリの承認
 
 認証アプリの API をアプリとして呼ぶには、認証アプリの管理者にアプリを承認してもらう（0.4.0 から。認証アプリは 1.4.0 の次の版から）。鍵を作ること・公開鍵を認証アプリに見せること・承認されたかを聞くことは、このライブラリがする。
@@ -270,6 +303,7 @@ logging.basicConfig(level=logging.INFO, handlers=[handler])
 ## 0.4.0 での変更点（未公開）
 
 - シングルサインオンでサインインする仕組み（`sign_in_router`・`get_signed_in_user`）と、環境変数 `AUTH_CLIENT_SECRET`・`AUTH_APP_URL`・`AUTH_SESSION_STORE` を足した。依存に `teppen-auth-core` が増えた
+- サインインした人の代わりに、ほかのアプリの API を呼ぶ仕組み（`api_token_for`）と、環境変数 `AUTH_OTHER_APIS` を足した
 - アプリの承認（`auth_setup_router` と、コマンド `python -m fastauth`）と、環境変数 `AUTH_APP_ID`・`AUTH_ISSUER_URL`・`AUTH_KEY_STORE`・`AUTH_SYSTEM_USER_ID` を足した
 - `get_user` などが、承認されたアプリではトークンを付けて呼ぶ
 - ほかのアプリの API を呼ぶ仕組み（`ApiAuth`）を足した

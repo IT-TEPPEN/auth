@@ -1,21 +1,31 @@
 import * as client from "openid-client";
-import { AuthAppError, SignInEnded } from "./auth-app-error.js";
+import { AuthAppError, ExchangeRefused, SignInEnded } from "./auth-app-error.js";
+import type { OtherApi } from "./other-api.js";
 
 /** What the app remembers while the person is at the auth app. */
-export type SignInRequest = Readonly<{ state: string; nonce: string; codeVerifier: string }>;
+export type SignInRequest = Readonly<{ state: string; nonce: string; codeVerifier: string; askedFor: string }>;
 
 export type Tokens = Readonly<{ accessToken: string; refreshToken: string; idToken: string }>;
 
 // The auth app leaves out the scopes the app has no permission for.
-const SCOPE = "openid profile email own-organization:read";
+const SCOPES = ["openid", "profile", "email", "own-organization:read"];
+const ACCESS_TOKEN = "urn:ietf:params:oauth:token-type:access_token";
 
 /** This app as a client of the auth app's single sign-on (the auth app's ADR-010 §2). */
 export class OidcClient {
   readonly #config: client.Configuration;
   readonly #configToSignIn: client.Configuration;
   readonly #redirectUri: string;
+  readonly #scope: string;
+  readonly #resources: readonly string[];
 
-  constructor(issuerUrl: string, clientId: string, clientSecret: string, redirectUri: string) {
+  constructor(
+    issuerUrl: string,
+    clientId: string,
+    clientSecret: string,
+    redirectUri: string,
+    otherApis: readonly OtherApi[],
+  ) {
     const configure = () => {
       const config = new client.Configuration(
         {
@@ -41,17 +51,28 @@ export class OidcClient {
     this.#configToSignIn = configure();
     client.enableNonRepudiationChecks(this.#configToSignIn);
     this.#redirectUri = redirectUri;
+    // The auth app offers every scope at every resource, its own API included (RFC 8707 §2).
+    this.#scope = [...new Set([...SCOPES, ...otherApis.flatMap((api) => api.scopes)])].join(" ");
+    this.#resources =
+      otherApis.length === 0 ? [] : [`${issuerUrl}/api`, ...new Set(otherApis.map((api) => api.identifier))];
+  }
+
+  /** What a sign-in asks the person for: scopes and APIs, separated by spaces. */
+  get asksFor(): string {
+    return [this.#scope, ...this.#resources].join(" ");
   }
 
   async authorizationUrl(request: SignInRequest): Promise<URL> {
-    return client.buildAuthorizationUrl(this.#config, {
+    const url = client.buildAuthorizationUrl(this.#config, {
       redirect_uri: this.#redirectUri,
-      scope: SCOPE,
+      scope: this.#scope,
       state: request.state,
       nonce: request.nonce,
       code_challenge: await client.calculatePKCECodeChallenge(request.codeVerifier),
       code_challenge_method: "S256",
     });
+    for (const resource of this.#resources) url.searchParams.append("resource", resource);
+    return url;
   }
 
   /** returnTo is one of the post_logout_redirect_uris the owner registered. */
@@ -77,6 +98,24 @@ export class OidcClient {
   /** Throws SignInEnded if the auth app does not take the token any more. */
   async refresh(refreshToken: string): Promise<Tokens> {
     return tokensOf(await asked(() => client.refreshTokenGrant(this.#config, refreshToken)));
+  }
+
+  /** Returns the token for the API, and the seconds it lasts (RFC 8693). */
+  async trade(accessToken: string, apiIdentifier: string): Promise<{ token: string; expiresIn: number }> {
+    const answer = await asked(() =>
+      client.genericGrantRequest(this.#config, "urn:ietf:params:oauth:grant-type:token-exchange", {
+        subject_token: accessToken,
+        subject_token_type: ACCESS_TOKEN,
+        resource: apiIdentifier,
+      }),
+    ).catch((e: unknown) => {
+      if (e instanceof AuthAppError && e.cause instanceof client.ResponseBodyError) {
+        throw new ExchangeRefused(e.cause.error, { cause: e.cause });
+      }
+      throw e;
+    });
+    if (answer.expires_in === undefined) throw new AuthAppError("a token without expires_in");
+    return { token: answer.access_token, expiresIn: answer.expires_in };
   }
 
   /** Throws unless the answer is about subject. */

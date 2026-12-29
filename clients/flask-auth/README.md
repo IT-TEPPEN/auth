@@ -75,6 +75,34 @@ def show_user(_):
 
 Dash では `html.Form(html.Button("サインアウト"), action="/auth/sign-out", method="post")`。
 
+## サインインした人の代わりに、ほかのアプリの API を呼ぶ
+
+1. 持ち主が、認証アプリのアプリの画面で、呼ぶ API のスコープを「人の代わり」で申し込む。許すかは、その API の持ち主が決める。
+2. 呼ぶ API の識別子と、そこで使うスコープを書き、`add_sign_in`（Dash は `add_sign_in_to_dash`）に渡す。
+
+   ```py
+   from teppen_flask_auth import OtherApi, add_sign_in, get_api_token
+
+   STOCK = OtherApi("https://auth.example.com/apis/api-3Fq9LmT2", "items:read")
+   add_sign_in(app, session_store, [STOCK])
+   ```
+
+3. 画面や API の関数（Dash はコールバック）の中で、トークンを受け取って呼ぶ。
+
+   ```py
+   @app.get("/stock")
+   def stock():
+       headers = {"Authorization": f"Bearer {get_api_token(STOCK)}"}
+       return requests.get("https://stock.example.com/api/items", headers=headers, timeout=10).json()
+   ```
+
+- サインインのときに、書いた API すべての同意をまとめて求める。API かスコープを書き足すと、サインイン済みの人も、次の操作でサインインに移る（認証アプリにサインイン済みなら、必要なときに同意画面だけが出る）。
+- トークンは 5 分まで使い回し、ライブラリが取り直す。アプリで保管しない。ブラウザにも渡さない。
+- サインインしていないときの扱いは、ほかの画面や API と同じ。使うことを許されていない API では 403、認証アプリにつながらないときは 503 を返す。
+- サインインしたあとに API の持ち主が許したときは、その人がサインインし直すと使えるようになる。
+- 許されたスコープだけが渡る。足りないと、呼んだ API が 403 を返す。
+- トークンは、送った相手がそのまま使える。識別子と違うアプリの URL に送らない。
+
 ## ほかのアプリに API を提供する
 
 認証アプリに登録したほかのアプリが、認証アプリのトークンで呼ぶ API を作る。サインインの設定をしていないアプリでも使える。

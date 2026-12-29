@@ -8,6 +8,17 @@ export class SignInEnded extends AuthAppError {
   override name = "SignInEnded";
 }
 
+/** The auth app's error answer of a token exchange (RFC 8693 §2.2.2). */
+export class ExchangeRefused extends AuthAppError {
+  override name = "ExchangeRefused";
+  readonly error: string;
+
+  constructor(error: string, options: ErrorOptions) {
+    super("the auth app gives no token for the API", options);
+    this.error = error;
+  }
+}
+
 /** For the app's log, without what the error quotes: that can be a token. */
 export function logError(what: string, error: unknown): void {
   console.error(`[teppen-auth] ${what}: ${describe(error)}`);

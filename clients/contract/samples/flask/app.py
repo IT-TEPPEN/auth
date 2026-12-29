@@ -1,9 +1,10 @@
+from apis import STOCK
 from flask import Flask
 from sessions import session_store
-from teppen_flask_auth import add_sign_in, get_caller, get_signed_in_user, require_scopes, require_sign_in
+from teppen_flask_auth import add_sign_in, get_api_token, get_caller, get_signed_in_user, require_scopes, require_sign_in
 
 server = Flask(__name__)
-add_sign_in(server, session_store)
+add_sign_in(server, session_store, [STOCK])
 server.before_request(require_sign_in)
 
 
@@ -16,6 +17,11 @@ def top():
 @server.route("/orders", methods=["GET", "POST"])
 def orders():
     return {"user_id": get_signed_in_user().id}
+
+
+@server.get("/stock-token")
+def stock_token():
+    return {"token": get_api_token(STOCK)}
 
 
 @server.get("/api/orders")

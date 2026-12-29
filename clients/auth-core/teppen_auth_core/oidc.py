@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, Tuple
+from typing import Any, Callable, Dict, Sequence, Tuple
 from urllib.parse import urlencode
 
 import jwt
@@ -9,9 +9,13 @@ from authlib.integrations.requests_client import OAuth2Session
 
 from .exceptions import AuthenticationServerException, RefusedByAuthAppException
 from .issuer_keys import IssuerKeys
+from .other_api import OtherApi
 from .trace import trace_headers
 
 _CLOCK_SKEW_SECONDS = 30
+_ACCESS_TOKEN = "urn:ietf:params:oauth:token-type:access_token"
+# The auth app leaves out the scopes the app has no permission for.
+_SCOPES = ("openid", "profile", "email", "own-organization:read")
 
 
 @dataclass(frozen=True)
@@ -21,6 +25,7 @@ class SignInRequest:
     state: str
     nonce: str
     code_verifier: str
+    asked_for: str
 
 
 @dataclass(frozen=True)
@@ -42,6 +47,7 @@ class OidcClient:
         client_secret: str,
         redirect_uri: str,
         keys: IssuerKeys,
+        other_apis: Sequence[OtherApi],
     ):
         self._issuer_url = issuer_url
         self._backchannel_url = backchannel_url
@@ -49,6 +55,15 @@ class OidcClient:
         self._client_secret = client_secret
         self._redirect_uri = redirect_uri
         self._keys = keys
+        # Each once, in the order given. The auth app offers every scope at every resource, its own API
+        # included (RFC 8707 §2).
+        self._scope = " ".join(dict.fromkeys((*_SCOPES, *(scope for api in other_apis for scope in api.scopes))))
+        self._resources = [f"{issuer_url}/api", *dict.fromkeys(api.identifier for api in other_apis)] if other_apis else []
+
+    @property
+    def asks_for(self) -> str:
+        """What a sign-in asks the person for: scopes and APIs, separated by spaces."""
+        return " ".join((self._scope, *self._resources))
 
     def authorization_url(self, request: SignInRequest) -> str:
         url, _ = self._session().create_authorization_url(
@@ -57,7 +72,8 @@ class OidcClient:
             nonce=request.nonce,
             code_verifier=request.code_verifier,
         )
-        return url
+        # Not given to Authlib, whose older versions write a list as one value.
+        return "&".join((url, *(urlencode({"resource": resource}) for resource in self._resources)))
 
     def sign_out_url(self, id_token: str, return_to: str) -> str:
         """return_to is one of the post_logout_redirect_uris the owner registered."""
@@ -82,10 +98,31 @@ class OidcClient:
         return _tokens(
             self._token_answer(
                 lambda session, **options: session.fetch_token(
-                    grant_type="refresh_token", refresh_token=refresh_token, **options
+                    grant_type="refresh_token",
+                    refresh_token=refresh_token,
+                    # Those granted: the auth app refuses a refresh that asks for one it left out.
+                    scope=None,
+                    **options,
                 )
             )
         )
+
+    def trade(self, access_token: str, api_identifier: str) -> Tuple[str, float]:
+        """Returns the token for the API, and the seconds it lasts (RFC 8693)."""
+        answer = self._token_answer(
+            lambda session, **options: session.fetch_token(
+                grant_type="urn:ietf:params:oauth:grant-type:token-exchange",
+                subject_token=access_token,
+                subject_token_type=_ACCESS_TOKEN,
+                resource=api_identifier,
+                scope=None,  # all that is granted there
+                **options,
+            )
+        )
+        token, expires_in = answer.get("access_token"), answer.get("expires_in")
+        if not isinstance(token, str) or not isinstance(expires_in, (int, float)):
+            raise AuthenticationServerException("Authentication server error: not a token")
+        return token, expires_in
 
     def user_info(self, access_token: str) -> Dict[str, Any]:
         try:
@@ -106,8 +143,7 @@ class OidcClient:
         return OAuth2Session(
             self._client_id,
             self._client_secret,
-            # The auth app leaves out the scopes the app has no permission for.
-            scope="openid profile email own-organization:read",
+            scope=self._scope,
             redirect_uri=self._redirect_uri,
             code_challenge_method="S256",
         )

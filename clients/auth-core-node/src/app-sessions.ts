@@ -29,14 +29,17 @@ export type SignedInUser = Readonly<{
 }>;
 
 // All times are of the clock, in seconds: every process of the app reads them.
-type Session = Readonly<{
+export type Session = Readonly<{
   user: SignedInUser;
+  access_token: string;
   refresh_token: string;
   id_token: string;
   checked_at: number;
   expires_at: number;
   // One request checks at a time: a refresh token used twice stops every sign-in of the person.
   claimed_until: number;
+  /** What the sign-in asked for (OidcClient.asksFor). */
+  asked_for: string;
 }>;
 
 /** Who is signed in to this app, by the session ID in the browser's cookie. */
@@ -50,16 +53,18 @@ export class AppSessions {
   }
 
   /** Returns the ID of a new session. */
-  async start(subject: string, tokens: Tokens): Promise<string> {
+  async start(subject: string, tokens: Tokens, askedFor: string): Promise<string> {
     const user = await this.#readUser(subject, tokens.accessToken);
     const now = clock();
     const session: Session = {
       user,
+      access_token: tokens.accessToken,
       refresh_token: tokens.refreshToken,
       id_token: tokens.idToken,
       checked_at: now,
       expires_at: now + SESSION_SECONDS,
       claimed_until: 0,
+      asked_for: askedFor,
     };
     const id = randomBytes(32).toString("base64url");
     await this.#store.add(keyOf(id), JSON.stringify(session), new Date(session.expires_at * 1000));
@@ -74,8 +79,12 @@ export class AppSessions {
     await this.#store.delete(keyOf(id));
   }
 
-  /** null if nobody is signed in any more. Throws AuthAppError if the auth app cannot be asked when it has to be. */
-  async findUser(id: string): Promise<SignedInUser | null> {
+  /**
+   * null if nobody is signed in any more, or has yet to be asked for something the app now needs. The
+   * access token is another one than refusedToken. Throws AuthAppError if the auth app cannot be asked
+   * when it has to be.
+   */
+  async find(id: string, refusedToken?: string): Promise<Session | null> {
     const key = keyOf(id);
     const giveUpAt = performance.now() + WAIT_MILLISECONDS;
     for (;;) {
@@ -83,7 +92,8 @@ export class AppSessions {
       const session = parse(text);
       const now = clock();
       if (!text || session === null || now >= session.expires_at) return null;
-      if (now < session.checked_at + CHECK_AFTER_SECONDS) return session.user;
+      if (!includesAll(session.asked_for, this.#client.asksFor)) return null;
+      if (now < session.checked_at + CHECK_AFTER_SECONDS && session.access_token !== refusedToken) return session;
       if (now >= session.claimed_until) {
         const claimed = JSON.stringify(claim(session));
         if (await this.#store.replace(key, text, claimed)) return this.#check(key, claimed, session);
@@ -99,17 +109,22 @@ export class AppSessions {
    * Asks the auth app whether the person is still signed in, and who they are now. stored is the
    * claimed text; session is what it holds without the claim.
    */
-  async #check(key: string, stored: string, session: Session): Promise<SignedInUser | null> {
+  async #check(key: string, stored: string, session: Session): Promise<Session | null> {
     try {
       const tokens = await this.#client.refresh(session.refresh_token);
       // Kept before anything else can fail: the one before may not be used again.
-      session = { ...session, refresh_token: tokens.refreshToken, id_token: tokens.idToken };
+      session = {
+        ...session,
+        access_token: tokens.accessToken,
+        refresh_token: tokens.refreshToken,
+        id_token: tokens.idToken,
+      };
       const kept = JSON.stringify(claim(session));
       if (!(await this.#store.replace(key, stored, kept))) return null; // signed out meanwhile
       stored = kept;
       const user = await this.#readUser(String(session.user.id), tokens.accessToken);
-      const checked = JSON.stringify({ ...session, user, checked_at: clock() });
-      return (await this.#store.replace(key, stored, checked)) ? user : null;
+      const checked = { ...session, user, checked_at: clock() };
+      return (await this.#store.replace(key, stored, JSON.stringify(checked))) ? checked : null;
     } catch (e) {
       if (e instanceof SignInEnded) {
         await this.#store.delete(key);
@@ -138,6 +153,12 @@ export class AppSessions {
         })) ?? null,
     };
   }
+}
+
+/** Lists separated by spaces. A session of an older version of this library has none. */
+function includesAll(asked: string | undefined, needed: string): boolean {
+  const had = new Set(asked?.split(" "));
+  return needed.split(" ").every((one) => had.has(one));
 }
 
 function clock(): number {

@@ -47,6 +47,36 @@ Express のアプリに、認証アプリ（[IT-TEPPEN/auth](https://github.com/
 <form method="post" action="/auth/sign-out"><button>サインアウト</button></form>
 ```
 
+## サインインした人の代わりに、ほかのアプリの API を呼ぶ
+
+1. 持ち主が、認証アプリのアプリの画面で、呼ぶ API のスコープを「人の代わり」で申し込む。許すかは、その API の持ち主が決める。
+2. 呼ぶ API の識別子と、そこで使うスコープを書き、`createSignIn` に渡す。
+
+   ```ts
+   const stock = { identifier: "https://auth.example.com/apis/api-3Fq9LmT2", scopes: ["items:read"] };
+   const { routes, requireSignIn, requireApiToken } = createSignIn(sessionStore, [stock]);
+   ```
+
+3. トークンを受け取って呼ぶ。
+
+   ```ts
+   import { getApiToken } from "@teppen/express-auth";
+
+   app.get("/stock", requireApiToken(stock), async (req, res) => {
+     const headers = { Authorization: `Bearer ${getApiToken(req, stock)}` };
+     const answer = await fetch("https://stock.example.com/api/items", { headers });
+     res.json(await answer.json());
+   });
+   ```
+
+- サインインのときに、書いた API すべての同意をまとめて求める。API かスコープを書き足すと、サインイン済みの人も、次の操作でサインインに移る（認証アプリにサインイン済みなら、必要なときに同意画面だけが出る）。
+- トークンは 5 分まで使い回し、ライブラリが取り直す。アプリで保管しない。ブラウザにも渡さない。
+- サインインしていないときの扱いは、ほかの画面や API と同じ。使うことを許されていない API では 403、認証アプリにつながらないときは 503 を返す。
+- サインインしたあとに API の持ち主が許したときは、その人がサインインし直すと使えるようになる。
+- 許されたスコープだけが渡る。足りないと、呼んだ API が 403 を返す。
+- トークンは、送った相手がそのまま使える。識別子と違うアプリの URL に送らない。
+- `requireApiToken` は、サインインも確かめる。`requireSignIn` と両方を付けなくてよい。
+
 ## ほかのアプリに API を提供する
 
 認証アプリに登録したほかのアプリが、認証アプリのトークンで呼ぶ API を作る。サインインの設定をしていないアプリでも使える。

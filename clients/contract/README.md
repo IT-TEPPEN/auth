@@ -41,6 +41,20 @@ Flask・Dash・Hono・Express など。ブラウザが答えをそのまま画�
 - 最長 30 日。5 分ごとに、リフレッシュして userinfo を読み直す。同時に来たリクエストのうち、認証アプリに聞くのは 1 つだけ（ほかのプロセスも含む）。
 - 置き場はアプリが用意し、読む・足す・変わっていなければ書き換える・消す、の 4 つをライブラリに渡す。鍵は Cookie の値のハッシュにする。値は JSON で、最後に確かめた時刻を `checked_at`、終わる時刻を `expires_at`（どちらも UNIX 時刻の秒）に持つ。
 
+## サインインした人の代わりに呼ぶ、ほかのアプリの API
+
+アプリは、呼ぶ API の識別子とスコープの一覧をライブラリに渡す。ライブラリは、サインインのときにまとめて頼み、アクセストークンを API ごとのトークンに換えて（認証アプリの ADR-010 の 2.1）、アプリに渡す。
+
+| ステータス | いつ |
+| --- | --- |
+| 401 | サインインしていない。本人が許可を取り消した |
+| 403 | その API を使うことを許されていない |
+| 503 | 認証アプリからトークンを取れない。サインインは消さない |
+
+- API ごとのトークンは、プロセスのメモリーだけに、最長 5 分置く。サインインを確かめてアクセストークンが新しくなったら、取り直す。
+- サインインのときに頼んだものを、サインイン状態の `asked_for`（スコープと API の識別子を空白で区切ったもの）に持つ。アプリが今要るものがそこになければ、サインインしていないものとして扱う。
+- アクセストークンが断られたら、サインインを確かめ直してから、もう一度だけ換える。
+
 ## ほかのアプリに提供する API
 
 アプリは、API ごとに、必要なスコープを書く。ライブラリは、`Authorization: Bearer` のトークンを ADR-020 の 3 のとおりに確かめ、だれが呼んだかをアプリに渡す。サインインの Cookie では通さず、トークンではサインインしたことにしない。
@@ -65,8 +79,9 @@ Flask・Dash・Hono・Express など。ブラウザが答えをそのまま画�
 | `PORT` | 127.0.0.1 で待つポート |
 | `SESSION_DB` | サインイン状態を置く SQLite のファイル。表 `app_sessions (key, value, expires_at)` はテストが作る |
 | `AUTH_ISSUER_URL`・`AUTH_APP_ID`・`AUTH_CLIENT_SECRET`・`AUTH_APP_URL`・`AUTH_API_IDENTIFIER` | ライブラリの設定 |
+| `STOCK_API` | 人の代わりに呼ぶ API の識別子。`items:read` と `items:write` を頼む |
 
-決まりの入口のほかに、`GET /orders` と `POST /orders` を持ち、サインインしている人の ID を `{"user_id": …}` で返す。`GET /api/orders`（`orders:read` が要る）と `POST /api/orders`（`orders:read` と `orders:write` が要る）は、呼んできた相手を `client_id`・`user_id`・`system_user_id`・`scopes`・`jti` で返す。
+決まりの入口のほかに、`GET /stock-token` を持ち、`STOCK_API` を呼ぶトークンを `{"token": …}` で返す（テストのため。ふつうのアプリはブラウザに渡さない）。また、`GET /orders` と `POST /orders` を持ち、サインインしている人の ID を `{"user_id": …}` で返す。`GET /api/orders`（`orders:read` が要る）と `POST /api/orders`（`orders:read` と `orders:write` が要る）は、呼んできた相手を `client_id`・`user_id`・`system_user_id`・`scopes`・`jti` で返す。
 
 ## 動かし方
 
