@@ -9,16 +9,14 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
-	"net/netip"
-	"syscall"
 	"time"
 
 	clientapp "github.com/IT-TEPPEN/auth/internal/client/app"
 	"github.com/IT-TEPPEN/auth/internal/client/domain"
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 	"github.com/IT-TEPPEN/auth/internal/platform/jwk"
+	"github.com/IT-TEPPEN/auth/internal/platform/outbound"
 )
 
 const (
@@ -26,45 +24,20 @@ const (
 	maxBytes       = 64 << 10
 )
 
-// awsMetadataV6 is the cloud's metadata service, which over IPv4 is link-local.
-var awsMetadataV6 = netip.MustParseAddr("fd00:ec2::254")
-
 // HTTPAppKeys requests URLs people registered, so it must not become a way to look into the network:
-// it reads one fixed path, follows no redirect, and does not connect to the auth app's own host or to
-// link-local addresses, whatever the name resolves to.
+// it reads one fixed path, follows no redirect, and connects only where platform/outbound allows.
 type HTTPAppKeys struct{ client *http.Client }
 
 var _ clientapp.AppKeyPort = (*HTTPAppKeys)(nil)
 
 // NewHTTPAppKeys: loopback allows apps on the auth app's own host, for development.
 func NewHTTPAppKeys(loopback bool) *HTTPAppKeys {
-	dialer := &net.Dialer{Control: func(_, address string, _ syscall.RawConn) error {
-		to, err := netip.ParseAddrPort(address)
-		if err != nil {
-			return err
-		}
-		if !allowed(to.Addr(), loopback) {
-			return fmt.Errorf("%s is not allowed", to.Addr())
-		}
-		return nil
-	}}
 	return &HTTPAppKeys{client: &http.Client{
 		Timeout: requestTimeout,
-		// No Proxy: a proxy would connect in our place, past the check above.
-		Transport:     &http.Transport{DialContext: dialer.DialContext, DisableKeepAlives: true},
+		// No Proxy: a proxy would connect in our place, past the check of the dialer.
+		Transport:     &http.Transport{DialContext: outbound.NewDialer(loopback).DialContext, DisableKeepAlives: true},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
-}
-
-func allowed(ip netip.Addr, loopback bool) bool {
-	ip = ip.Unmap().WithZone("")
-	switch {
-	case ip.IsLoopback():
-		return loopback
-	case ip.IsUnspecified(), ip.IsMulticast(), ip.IsLinkLocalUnicast(), ip == awsMetadataV6:
-		return false
-	}
-	return true
 }
 
 func (k *HTTPAppKeys) FetchFrom(ctx context.Context, url domain.AppURL) (_ domain.PublicKey, err error) {

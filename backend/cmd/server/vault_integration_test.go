@@ -211,6 +211,12 @@ func TestPostgresItemsKeepTheirFields(t *testing.T) {
 		http.StatusBadRequest, `"field":"secrets.token","code":"not_one_of"`)
 	expect(manager, "POST", path+"/versions", map[string]any{"secrets": map[string]string{"password": "second-password-0002"}}, nil,
 		http.StatusOK, `"version":2`)
+
+	expect(manager, "GET", "/api/v3/secret-kinds", nil, nil, http.StatusOK, `"label":"PostgreSQL","rotatable":true`)
+	attributes["host"], attributes["port"], postgres["secrets"] = "127.0.0.1", "1", map[string]string{"password": "x"}
+	_ = json.Unmarshal(manager.ok("POST", "/api/v3/secrets", postgres, nil), &item)
+	expect(manager, "POST", "/api/v3/secrets/"+item.ID+"/rotate", nil, nil, http.StatusConflict, "USE021")
+	expect(signedInAdmin(newClient), "GET", "/api/v3/audit-events?action=secrets:rotate", nil, nil, http.StatusOK, `"downstream":"127.0.0.1:1"`)
 }
 
 // A GitLab token's scopes are kept in GitLab's order, and its project path may be left out.

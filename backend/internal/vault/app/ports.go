@@ -69,3 +69,17 @@ type ExpiryAlertPort interface {
 type DailyJobPort interface {
 	RunOnce(ctx context.Context, job string, now time.Time, run func(ctx context.Context) error) error
 }
+
+var (
+	ErrDownstreamUnreachable   = errors.New("下流につながりません")
+	ErrDownstreamSignInRefused = errors.New("下流にサインインを断られました")
+)
+
+// PostgresPasswordPort works as the database user itself: no stronger credential is kept (ADR-016 §9).
+// Its methods return ErrDownstreamUnreachable or ErrDownstreamSignInRefused if they cannot sign in.
+type PostgresPasswordPort interface {
+	// ChangePassword has the user, signed in with its current password, change it to next.
+	ChangePassword(ctx context.Context, user domain.PostgresUser, current, next domain.SecretFields) error
+	// PasswordExpiresAt signs in with the password and reads when it stops working; nil if never.
+	PasswordExpiresAt(ctx context.Context, user domain.PostgresUser, password domain.SecretFields) (*time.Time, error)
+}

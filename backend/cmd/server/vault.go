@@ -31,7 +31,8 @@ func newVaultInternalUsecases(db *database.DB, items *vaultinfra.PostgresItemRep
 	}
 }
 
-func newItemsHTTPUsecases(items *vaultinfra.PostgresItemRepository, groups vaultapp.GroupPort, auditLog vaultapp.AuditLogPort) vaulthttp.ItemsUsecases {
+func newItemsHTTPUsecases(items *vaultinfra.PostgresItemRepository, groups vaultapp.GroupPort, auditLog vaultapp.AuditLogPort,
+	postgresPasswords vaultapp.PostgresPasswordPort) vaulthttp.ItemsUsecases {
 	sshKeys := vaultinfra.NewCryptoSSHKeyChecker()
 	return vaulthttp.ItemsUsecases{
 		ListItemsUsecase:       vaultapp.NewListItemsUsecase(vaultapp.ListItemsDeps{ItemRepository: items, GroupPort: groups}),
@@ -41,6 +42,9 @@ func newItemsHTTPUsecases(items *vaultinfra.PostgresItemRepository, groups vault
 		RegisterItemUsecase:    vaultapp.NewRegisterItemUsecase(vaultapp.RegisterItemDeps{ItemRepository: items, GroupPort: groups, SSHKeyCheckerPort: sshKeys}),
 
 		ReplaceSecretUsecase: vaultapp.NewReplaceSecretUsecase(vaultapp.ReplaceSecretDeps{ItemRepository: items, GroupPort: groups, SSHKeyCheckerPort: sshKeys}),
+		RotateSecretUsecase: vaultapp.NewRotateSecretUsecase(vaultapp.RotateSecretDeps{
+			ItemRepository: items, GroupPort: groups, PostgresPasswordPort: postgresPasswords, AuditLogPort: auditLog,
+		}),
 		ChangeItemUsecase:    vaultapp.NewChangeItemUsecase(vaultapp.ChangeItemDeps{ItemRepository: items, GroupPort: groups}),
 		SetItemActiveUsecase: vaultapp.NewSetItemActiveUsecase(vaultapp.SetItemActiveDeps{ItemRepository: items, GroupPort: groups}),
 		DeleteItemUsecase:    vaultapp.NewDeleteItemUsecase(vaultapp.DeleteItemDeps{ItemRepository: items, GroupPort: groups}),

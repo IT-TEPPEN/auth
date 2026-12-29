@@ -984,12 +984,14 @@
         "kind": "generic",
         "label": "汎用",
         "description": "欄を自由に決めます。ほかの種類に当てはまらないもの。",
+        "rotatable": false,
         "fields": null
       },
       {
         "kind": "db:postgres",
         "label": "PostgreSQL",
         "description": "データベースへの接続。",
+        "rotatable": true,
         "fields": {
           "attributes": [
             {
@@ -1062,6 +1064,7 @@
         "kind": "gitlab:project_token",
         "label": "GitLab のプロジェクトアクセストークン",
         "description": "GitLab のプロジェクトに入るトークン。",
+        "rotatable": false,
         "fields": {
           "attributes": [
             {
@@ -1146,6 +1149,7 @@
         "kind": "ssh:private_key",
         "label": "SSH（秘密鍵）",
         "description": "サーバーへの SSH 接続。秘密鍵で入ります。",
+        "rotatable": false,
         "fields": {
           "attributes": [
             {
@@ -1211,6 +1215,7 @@
         "kind": "ssh:password",
         "label": "SSH（パスワード）",
         "description": "サーバーへの SSH 接続。パスワードで入ります。",
+        "rotatable": false,
         "fields": {
           "attributes": [
             {

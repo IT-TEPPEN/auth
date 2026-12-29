@@ -38,6 +38,11 @@ export function replaceSecret(id: string, body: TNewSecretVersion) {
   return postRequest<TNewSecretVersion, TSecret>(`${secretUrl(id)}/versions`, body);
 }
 
+// The server makes the new secret, and puts it both where it is used and in the item.
+export function rotateSecret(id: string) {
+  return postRequest<undefined, TSecret>(`${secretUrl(id)}/rotate`);
+}
+
 export function changeSecretUsage(id: string, usage: TSecretUsage) {
   return patchRequest<{ usage: TSecretUsage }, TSecret>(secretUrl(id), { usage });
 }

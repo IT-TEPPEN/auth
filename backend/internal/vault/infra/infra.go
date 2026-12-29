@@ -6,6 +6,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	"github.com/IT-TEPPEN/auth/internal/platform/kms"
 	"github.com/IT-TEPPEN/auth/internal/vault/infra/internal/alert"
+	"github.com/IT-TEPPEN/auth/internal/vault/infra/internal/downstream"
 	"github.com/IT-TEPPEN/auth/internal/vault/infra/internal/postgres"
 	"github.com/IT-TEPPEN/auth/internal/vault/infra/internal/setting"
 	"github.com/IT-TEPPEN/auth/internal/vault/infra/internal/sshkey"
@@ -17,12 +18,18 @@ type (
 	FixedExpiryNotice      = setting.FixedExpiryNotice
 	LogExpiryAlert         = alert.LogExpiryAlert
 	PostgresDailyJobs      = postgres.PostgresDailyJobs
+	PostgresPasswords      = downstream.PostgresPasswords
 )
 
 func NewLogExpiryAlert() *LogExpiryAlert { return alert.NewLogExpiryAlert() }
 
 func NewPostgresDailyJobs(db *database.DB) *PostgresDailyJobs {
 	return postgres.NewPostgresDailyJobs(db)
+}
+
+// NewPostgresPasswords: loopback allows databases on the auth app's own host, for development.
+func NewPostgresPasswords(loopback bool) *PostgresPasswords {
+	return downstream.NewPostgresPasswords(loopback)
 }
 
 func NewFixedExpiryNotice() *FixedExpiryNotice { return setting.NewFixedExpiryNotice() }

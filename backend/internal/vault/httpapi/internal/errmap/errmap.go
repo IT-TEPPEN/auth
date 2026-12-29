@@ -34,6 +34,9 @@ var errorCodes = []httpx.ErrorCode{
 	{Err: app.ErrNotAllowedTakeOutSuspended, Status: http.StatusForbidden, Code: "USE016", Message: "停止中の秘密の項目は取り出せません。持ち主のグループの管理者に再開を頼んでください。"},
 	{Err: domain.ErrNoItemMatches, Status: http.StatusNotFound, Code: "USE017", Message: "条件に合う秘密の項目がありません。種類と属性を確かめてください。使えるのは、自分のグループの項目と、共有された項目だけです。"},
 	{Err: domain.ErrItemsMatchMany, Status: http.StatusConflict, Code: "USE018", Message: "条件に合う秘密の項目が 2 つ以上あります。属性を足して、1 つに絞ってください。"},
+	{Err: domain.ErrNotRotatable, Status: http.StatusUnprocessableEntity, Code: "USE019", Message: "この種類の秘密は、認証アプリからは入れ替えられません。新しい値に差し替えてください。"},
+	{Err: domain.ErrItemSuspended, Status: http.StatusConflict, Code: "USE020", Message: "停止中の秘密の項目は入れ替えられません。再開してからやり直してください。"},
+	{Err: app.ErrNotRotated, Status: http.StatusConflict, Code: "USE021", Message: "秘密を入れ替えられませんでした。属性と今の秘密の値が正しいか、認証アプリから接続先につながるかを確かめて、もう一度入れ替えてください。途中で止まっていても、続きから入れ替えます。"},
 }
 
 // Write responds 400 for input errors and 500 for unmapped errors.

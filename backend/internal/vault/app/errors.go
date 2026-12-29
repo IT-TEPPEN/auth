@@ -10,6 +10,9 @@ var (
 	ErrNotAllowedReadItem     = errors.New("秘密の項目を見る権限がありません")
 	// ErrNotAllowedReplaceSecret: only the group's members put a new version of the secret.
 	ErrNotAllowedReplaceSecret = errors.New("秘密を差し替える権限がありません")
+	// ErrNotRotated: the secret was not replaced downstream, or it is not known whether it was; the
+	// audit log and the log say why. Rotating again goes on from where it stopped.
+	ErrNotRotated = errors.New("秘密を入れ替えられませんでした")
 	// ErrNotAllowedChangeItem: only the group's managers change, suspend, resume or delete an item.
 	ErrNotAllowedChangeItem = errors.New("秘密の項目を変える権限がありません")
 	// ErrNotAllowedShareItem: only the owning group's managers share an item.
