@@ -14,6 +14,7 @@ on:
       - ".github/workflows/clients.yml"
       - ".github/workflows/publish-typescript-library.yml"
       - ".github/workflows/publish-go-library.yml"
+      - ".github/workflows/publish-aspnetcore-auth.yml"
   workflow_dispatch:
 
 jobs:
@@ -176,6 +177,25 @@ jobs:
       - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
       - run: go test -race ./...
 
+  aspnetcore-auth:
+    name: aspnetcore-auth (format, build, unit test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: clients/aspnetcore-auth
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "10.0.x"
+      # A dependency with a known vulnerability is a warning (NuGet audit), and warnings are errors.
+      - run: dotnet restore src --locked-mode
+      - run: dotnet format src --verify-no-changes
+      - run: dotnet format tests --verify-no-changes
+      - run: dotnet test tests
+      - run: dotnet pack src -c Release
+
   # clients/contract/README.md: what every library for the servers of apps does, checked over HTTP
   # on the sample app of each framework.
   server-library-contract:
@@ -185,7 +205,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sample: [fastapi, flask, dash, hono, express, nest, nethttp, gin, echo]
+        sample: [fastapi, flask, dash, hono, express, nest, nethttp, gin, echo, aspnetcore]
     steps:
       - uses: actions/checkout@v4
       - name: Build the auth app image
@@ -215,6 +235,14 @@ jobs:
         if: contains(fromJSON('["nethttp", "gin", "echo"]'), matrix.sample)
         working-directory: clients/contract/samples/go
         run: go vet ./... && go build -o bin/ ./cmd/...
+      - uses: actions/setup-dotnet@v5
+        if: matrix.sample == 'aspnetcore'
+        with:
+          dotnet-version: "10.0.x"
+      - name: Build the sample app in .NET
+        if: matrix.sample == 'aspnetcore'
+        working-directory: clients/contract/samples/aspnetcore
+        run: dotnet build -c Release
       - name: Install Chromium
         if: matrix.sample == 'dash'
         run: playwright install --with-deps chromium
