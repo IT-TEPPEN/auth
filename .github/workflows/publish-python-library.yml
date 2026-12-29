@@ -42,14 +42,14 @@ env:
   # The latest published 1.x of the auth app: the library must work with what the apps run.
   AUTH_IMAGE: iteppen/auth:1
 
-defaults:
-  run:
-    working-directory: clients/${{ inputs.library }}
-
 jobs:
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Not at the top of the file: inputs cannot be used there
+    defaults:
+      run:
+        working-directory: clients/${{ inputs.library }}
     steps:
       - uses: actions/checkout@v4
         with:
