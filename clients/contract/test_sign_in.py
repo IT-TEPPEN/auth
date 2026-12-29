@@ -211,6 +211,33 @@ def test_uses_each_refresh_token_once_whatever_fails(run_sample, gate, user):
         assert len(set(gate.refresh_tokens)) == len(gate.refresh_tokens) == 3
 
 
+def test_takes_no_answer_about_another_person(browser, sample, gate):
+    gate.other_person = "1"
+    assert browser.sign_in().status_code == 400
+    assert sample.sessions.read_all() == {}
+
+    gate.other_person = None
+    browser.sign_in()
+    sample.sessions.let_pass(CHECK_AFTER_SECONDS)
+    gate.other_person = "1"
+    assert browser.get("/orders").status_code == 503
+
+
+def test_the_person_leaves_while_the_app_asks_the_auth_app(browser, sample, gate):
+    browser.sign_in()
+    sample.sessions.let_pass(CHECK_AFTER_SECONDS)
+
+    gate.slow_path = "/oauth2/token"
+    with pytest.raises(requests.Timeout):
+        browser.get("/orders", timeout=0.3)
+    gate.slow_path = ""
+
+    assert browser.get("/orders").status_code == 200
+    sample.sessions.let_pass(CHECK_AFTER_SECONDS)
+    assert browser.get("/orders").status_code == 200
+    assert len(set(gate.refresh_tokens)) == len(gate.refresh_tokens) == 2
+
+
 def test_ends_after_30_days(browser, sample, gate):
     browser.sign_in()
 

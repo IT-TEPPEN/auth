@@ -29,7 +29,7 @@
 
 ## サーバーが画面を作るフレームワーク
 
-Flask・Dash・Hono・Express・Nest.js など。ブラウザが答えをそのまま画面に出す呼び出し（`Accept` ヘッダーに `text/html` がある）では、次のようにする。
+Flask・Dash・Hono・Express・Nest.js・Gin など。ブラウザが答えをそのまま画面に出す呼び出し（`Accept` ヘッダーに `text/html` がある）では、次のようにする。
 
 - 画面を開く GET で、サインインしていなければ、401 の代わりに `/auth/sign-in` へ移し、終わったら同じ画面に戻す。フォームの送信は 401 のまま。
 - `POST /auth/sign-out` は、`next_url` を返す代わりに、そこへ移す（これは、どのフレームワークでも）。
@@ -37,7 +37,7 @@ Flask・Dash・Hono・Express・Nest.js など。ブラウザが答えをその�
 ## サインイン状態
 
 - ブラウザには Cookie だけを渡す。JavaScript から読めず、アプリの URL が https なら `Secure` と `__Host-` を付ける。トークンはサーバーだけが持つ。
-- リフレッシュトークンは、何が失敗しても 2 回使わない。新しいものを受け取ったら、まず書き込む。
+- リフレッシュトークンは、何が失敗しても 2 回使わない。新しいものを受け取ったら、まず書き込む。待っていたブラウザがいなくなっても、更新は最後まで行う。
 - 最長 30 日。5 分ごとに、リフレッシュして userinfo を読み直す。同時に来たリクエストのうち、認証アプリに聞くのは 1 つだけ（ほかのプロセスも含む）。
 - 置き場はアプリが用意し、読む・足す・変わっていなければ書き換える・消す、の 4 つをライブラリに渡す。鍵は Cookie の値のハッシュにする。値は JSON で、最後に確かめた時刻を `checked_at`、終わる時刻を `expires_at`（どちらも UNIX 時刻の秒）に持つ。
 
@@ -92,4 +92,5 @@ pip install -r requirements.txt -e ../auth-core -e ../fastauth -e "../flask-auth
 playwright install chromium   # Dash だけ
 SAMPLE=fastapi pytest         # flask、dash も同じ
 (cd .. && npm ci && npm run build) && SAMPLE=hono pytest   # Node.js 24。express、nest も同じ
+(cd samples/go && go build -o bin/ ./cmd/...) && SAMPLE=gin pytest   # nethttp も同じ
 ```

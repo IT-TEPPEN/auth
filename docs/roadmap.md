@@ -310,7 +310,8 @@ G7 ──→ B・V・E のスイッチを本番で入れる
 | L5b | Express | `@teppen/express-auth` | L5a | ✅ #234 |
 | L5c | Nest.js | `@teppen/nest-auth`。Express の上で動くもの | L5b | ✅ #236 |
 | L5d | Vue.js | `@teppen/vue-auth`。画面のライブラリ | L3 | ✅ #238 |
-| L6 | Go | Gin・Echo | L3 | |
+| L6a | Go の中心と Gin | `clients/auth-go/`（`net/http`）と `clients/gin-auth/`。Go のライブラリを公開するワークフローも作る | L3 | ✅ #239 |
+| L6b | Echo | | L6a | |
 | L7 | .NET | ASP.NET Core | L3 | |
 
 今のライブラリ（`fastauth`・react-auth）の機能の対応は、K・A・B・C の各列に書く。

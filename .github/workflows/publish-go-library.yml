@@ -1,0 +1,98 @@
+name: Publish a Go library
+
+# Go takes a library from the repository itself: a tag is the release. The go command asks for the
+# tag clients/<library>/vX.Y.Z of a module that is not at the root (ADR-017 §5).
+#
+# Run it from the Actions page: "Publish a Go library" -> "Run workflow" on main. auth-go goes first:
+# gin-auth names the version of it that it needs.
+
+on:
+  workflow_dispatch:
+    inputs:
+      library:
+        description: "公開するライブラリ（clients/ の下のディレクトリ）"
+        type: choice
+        options:
+          - auth-go
+          - gin-auth
+      version:
+        description: "版（例：v0.1.0）"
+        type: string
+        required: true
+      dry-run:
+        description: "公開せずに確認だけ行う（タグを付けない）"
+        type: boolean
+        default: false
+
+concurrency:
+  group: publish-go-library-${{ inputs.library }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write # the tag
+
+env:
+  TAG: clients/${{ inputs.library }}/${{ inputs.version }}
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: clients/${{ inputs.library }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache-dependency-path: clients/${{ inputs.library }}/go.sum
+
+      # No reviewer approves a release, so only commits on main are published (as in release.yml).
+      - name: Require a commit on main
+        run: |
+          git fetch --quiet origin main
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::main に入っていないコミットは公開できません（$(git rev-parse --short HEAD)）"
+            exit 1
+          fi
+
+      - name: Check the version
+        run: |
+          if ! echo "$VERSION" | grep -Eq '^v[01]\.[0-9]+\.[0-9]+$'; then
+            echo "::error::版は v0.1.0 の形で書いてください（v2 以上は、モジュールのパスを変える必要があります）: $VERSION"
+            exit 1
+          fi
+          # The Go module proxy keeps a version for ever: a tag cannot be moved.
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            echo "::error::$TAG は公開済みです（タグがあります）。"
+            exit 1
+          fi
+
+      # go.mod replaces auth-go by the one beside it, which those who use the library do not see.
+      - name: Test with the published auth-go
+        if: inputs.library != 'auth-go'
+        run: |
+          needed=$(go list -m -f '{{.Version}}' github.com/IT-TEPPEN/auth/clients/auth-go)
+          if ! git rev-parse -q --verify "refs/tags/clients/auth-go/$needed" >/dev/null; then
+            echo "::error::auth-go $needed が公開されていません。先に公開してください。"
+            exit 1
+          fi
+          cp go.mod "$RUNNER_TEMP/published.mod"
+          cp go.sum "$RUNNER_TEMP/published.sum"
+          go mod edit -dropreplace github.com/IT-TEPPEN/auth/clients/auth-go "$RUNNER_TEMP/published.mod"
+          GOFLAGS=-mod=mod go test -modfile="$RUNNER_TEMP/published.mod" ./...
+
+      - run: go vet ./...
+      - run: go test -race ./...
+
+      # A tag made with GITHUB_TOKEN starts no other workflow.
+      - name: Tag the commit
+        if: ${{ !inputs.dry-run }}
+        run: |
+          git tag "$TAG" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"
+          echo "公開しました: $TAG → $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
