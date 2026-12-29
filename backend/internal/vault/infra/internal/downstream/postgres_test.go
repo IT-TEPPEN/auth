@@ -1,10 +1,25 @@
 package downstream
 
 import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"errors"
+	"io"
+	"math/big"
+	"net"
+	"strconv"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/IT-TEPPEN/auth/internal/vault/app"
 	"github.com/IT-TEPPEN/auth/internal/vault/domain"
 )
 
@@ -43,5 +58,102 @@ func TestConnStringQuotes(t *testing.T) {
 	}
 	if config.Host != "db.internal" || config.Database != `a' host='evil` || config.User != `u\' x` || config.Password != `p'\ sslmode=x` || len(config.Fallbacks) != 0 {
 		t.Errorf("config: host %q, database %q, user %q", config.Host, config.Database, config.User)
+	}
+}
+
+func TestTheCAsOfRDSAreKnown(t *testing.T) {
+	roots, known := rootsWithRDS(), 0
+	for rest := rdsRoots; ; known++ {
+		var block *pem.Block
+		if block, rest = pem.Decode(rest); block == nil {
+			break
+		}
+		ca, err := x509.ParseCertificate(block.Bytes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ca.Verify(x509.VerifyOptions{Roots: roots, CurrentTime: ca.NotBefore.Add(time.Hour)}); err != nil {
+			t.Errorf("%s: %v", ca.Subject, err)
+		}
+	}
+	if known == 0 {
+		t.Error("no CA")
+	}
+}
+
+// tlsServer answers as PostgreSQL does until TLS is set up, and tells whether it was.
+func tlsServer(t *testing.T, name string) (address *net.TCPAddr, ca *x509.Certificate, accepted <-chan bool) {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	template := &x509.Certificate{
+		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "test CA"}, DNSNames: []string{name},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour), IsCA: true, BasicConstraintsValid: true,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ca, err = x509.ParseCertificate(der); err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	answers := make(chan bool, 10)
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			request := make([]byte, 8) // SSLRequest
+			_, _ = io.ReadFull(conn, request)
+			_, _ = conn.Write([]byte("S"))
+			server := tls.Server(conn, &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}})
+			// The client sends its first message only to a server it accepts.
+			_, err = server.Read(request)
+			answers <- err == nil
+			_ = conn.Close()
+		}
+	}()
+	return listener.Addr().(*net.TCPAddr), ca, answers
+}
+
+func TestTheServersCertificateIsChecked(t *testing.T) {
+	for _, tc := range []struct {
+		sslMode, certified string
+		known, want        bool
+	}{
+		{"verify-full", "localhost", true, true},
+		{"verify-full", "localhost", false, false},
+		{"verify-full", "other.internal", true, false},
+		{"verify-ca", "other.internal", true, true},
+		{"verify-ca", "localhost", false, false},
+		{"require", "other.internal", false, true},
+	} {
+		address, ca, accepted := tlsServer(t, tc.certified)
+		passwords := NewPostgresPasswords(true)
+		if tc.known {
+			passwords.roots.AddCert(ca)
+		}
+		attributes, err := domain.NewAttributes(map[string]string{
+			"host": "localhost", "port": strconv.Itoa(address.Port), "database": "app", "username": "app", "sslmode": tc.sslMode,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		user, _ := domain.NewPostgresUser(domain.ItemKindPostgres, attributes)
+		password, _ := domain.NewPostgresPassword("x")
+		if _, err := passwords.PasswordExpiresAt(context.Background(), user, password); !errors.Is(err, app.ErrDownstreamUnreachable) {
+			t.Errorf("%+v: %v", tc, err)
+		}
+		if got := <-accepted; got != tc.want {
+			t.Errorf("%+v: accepted = %v", tc, got)
+		}
 	}
 }

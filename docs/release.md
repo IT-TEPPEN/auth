@@ -15,6 +15,8 @@ Actions の「Release」を `main` で実行し（「Run workflow」でバージ
 3. 通ったら、同じイメージを Docker Hub の `iteppen/auth` に公開する
 4. 公開できたら、そのコミットに git タグ `vX.Y.Z` を付け、GitHub のリリースを作る
 
+マイナー以上を出す前に、RDS の CA の一覧（`backend/internal/vault/infra/internal/downstream/rds-global-bundle.pem`）を、AWS が配る今のもの（URL は同じ場所の `postgres.go`）にする。古いと、新しい CA を使う RDS の秘密を入れ替えられない。
+
 タグは公開に成功したあとで付けるので、タグがあれば、その版は必ず公開されている（タグを push しても公開は始まらない）。
 
 - 公開するイメージのタグは `1.2.3`・`1.2`・`1`。`1` や `1.2` を指定すれば、互換を保ったまま修正や機能を受け取れる。`latest` は作らない

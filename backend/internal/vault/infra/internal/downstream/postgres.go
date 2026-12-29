@@ -8,6 +8,8 @@ import (
 	"crypto/pbkdf2"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/x509"
+	_ "embed"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -30,13 +32,32 @@ const connectTimeout = 5 * time.Second
 
 // PostgresPasswords connects only where platform/outbound allows. Only the log says why it failed: the
 // person who asked could learn about the network from it.
-type PostgresPasswords struct{ dialer *net.Dialer }
+type PostgresPasswords struct {
+	dialer *net.Dialer
+	// roots are the CAs a server's certificate may come from, for the sslmodes that check it.
+	roots *x509.CertPool
+}
 
 var _ app.PostgresPasswordPort = (*PostgresPasswords)(nil)
 
 // NewPostgresPasswords: loopback allows databases on the auth app's own host, for development.
 func NewPostgresPasswords(loopback bool) *PostgresPasswords {
-	return &PostgresPasswords{dialer: outbound.NewDialer(loopback)}
+	return &PostgresPasswords{dialer: outbound.NewDialer(loopback), roots: rootsWithRDS()}
+}
+
+// rdsRoots are the CAs of Amazon RDS, which systems do not have. AWS publishes the file, and adds to it:
+// https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem
+//
+//go:embed rds-global-bundle.pem
+var rdsRoots []byte
+
+func rootsWithRDS() *x509.CertPool {
+	roots, err := x509.SystemCertPool()
+	if err != nil {
+		roots = x509.NewCertPool()
+	}
+	roots.AppendCertsFromPEM(rdsRoots)
+	return roots
 }
 
 func (p *PostgresPasswords) ChangePassword(ctx context.Context, user domain.PostgresUser, current, next domain.SecretFields) (err error) {
@@ -77,6 +98,14 @@ func (p *PostgresPasswords) signedIn(ctx context.Context, user domain.PostgresUs
 	}
 	config.DialFunc = p.dialer.DialContext
 	config.ConnectTimeout = connectTimeout
+	if config.TLSConfig != nil {
+		config.TLSConfig.RootCAs = p.roots
+	}
+	for _, fallback := range config.Fallbacks {
+		if fallback.TLSConfig != nil {
+			fallback.TLSConfig.RootCAs = p.roots
+		}
+	}
 	conn, err := pgx.ConnectConfig(ctx, config)
 	var refused *pgconn.PgError
 	switch {
