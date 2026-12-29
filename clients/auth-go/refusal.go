@@ -17,6 +17,9 @@ type Refusal struct {
 
 func (r *Refusal) Error() string { return r.Message }
 
+// errSignInFirst: signing in would let the person in.
+var errSignInFirst = &Refusal{http.StatusUnauthorized, "サインインしていません。", ""}
+
 func refuse(w http.ResponseWriter, err error) {
 	var refusal *Refusal
 	if !errors.As(err, &refusal) {

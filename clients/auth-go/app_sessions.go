@@ -23,8 +23,8 @@ const (
 	waitForCheck = 10 * time.Second
 )
 
-// User is who is signed in, as the auth app said within the last minutes.
-type User struct {
+// Profile is of who is signed in, as the auth app said within the last minutes.
+type Profile struct {
 	ID int64 `json:"id"`
 	// nil for a person who has not registered a profile on the auth app.
 	Email       *string `json:"email"`
@@ -45,7 +45,7 @@ type UserOrganization struct {
 
 // session: all times are of the clock, in seconds, as every process of the app reads them.
 type session struct {
-	User         User    `json:"user"`
+	User         Profile `json:"user"`
 	AccessToken  string  `json:"access_token"`
 	RefreshToken string  `json:"refresh_token"`
 	IDToken      string  `json:"id_token"`

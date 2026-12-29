@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 import jwt
 import pytest
 import requests
-from conftest import HAS_AUTHORIZE, Browser, ok
+from conftest import CALLS_AS_SYSTEM_USER, HAS_AUTHORIZE, Browser, ok
 
 pytestmark = pytest.mark.skipif(not HAS_AUTHORIZE, reason="this library has no authorize yet (C2-2 of docs/roadmap.md)")
 
@@ -180,6 +180,7 @@ def test_lets_in_only_whom_the_api_names(relay, gate, user, sign):
     assert (res.status_code, res.headers["WWW-Authenticate"]) == (401, "Bearer")
 
 
+@pytest.mark.skipif(not CALLS_AS_SYSTEM_USER, reason="this library cannot yet (C2-2 of docs/roadmap.md)")
 def test_calls_another_app_as_its_own_system_user(relay, stock_api, stock_app, sign, gate, admin):
     v3, scope = f"{gate.url}/api/v3", {"api_id": stock_api["id"], "scope": "items:read"}
     ok(admin.session.post(f"{v3}/apps/{relay.app_id}/grants", json={**scope, "mode": "system_user"}))

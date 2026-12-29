@@ -79,8 +79,9 @@ ADR を足したら、この表にも足す。後の ADR で決め直したと�
 | [`clients/express-auth`](./clients/express-auth/) | `@teppen/express-auth`（npm。まだ公開していない） | Express のアプリ。サインインと、ほかのアプリから来たトークンの確かめ |
 | [`clients/nest-auth`](./clients/nest-auth/) | `@teppen/nest-auth`（npm。まだ公開していない） | Nest.js のアプリ。サインインと、ほかのアプリから来たトークンの確かめ |
 | [`clients/vue-auth`](./clients/vue-auth/) | `@teppen/vue-auth`（npm。まだ公開していない） | Vue.js の画面。サインインしている人の表示と、サインインへの移動 |
-| [`clients/auth-go`](./clients/auth-go/) | `github.com/IT-TEPPEN/auth/clients/auth-go`（Go。まだ公開していない） | Go のアプリ（`net/http`・Echo）。サインインと、ほかのアプリの API を呼ぶ・ほかのアプリに API を提供する |
+| [`clients/auth-go`](./clients/auth-go/) | `github.com/IT-TEPPEN/auth/clients/auth-go`（Go。まだ公開していない） | Go のアプリ（`net/http`）。サインインと、ほかのアプリの API を呼ぶ・ほかのアプリに API を提供する |
 | [`clients/gin-auth`](./clients/gin-auth/) | `github.com/IT-TEPPEN/auth/clients/gin-auth`（Go。まだ公開していない） | `auth-go` を Gin のアプリで使う |
+| [`clients/echo-auth`](./clients/echo-auth/) | `github.com/IT-TEPPEN/auth/clients/echo-auth`（Go。まだ公開していない） | `auth-go` を Echo のアプリで使う |
 | [`clients/aspnetcore-auth`](./clients/aspnetcore-auth/) | `Teppen.AspNetCore.Auth`（NuGet。まだ公開していない） | ASP.NET Core のアプリ。サインインと、ほかのアプリの API を呼ぶ・ほかのアプリに API を提供する |
 | [`clients/secrets-client`](./clients/secrets-client/) | `@teppen/secrets-client`（npm。まだ公開していない） | 秘密の保管サービスから秘密を取り出す（作っている途中） |
 

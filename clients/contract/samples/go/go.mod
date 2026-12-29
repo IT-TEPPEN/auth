@@ -11,6 +11,7 @@ require (
 )
 
 require (
+	github.com/IT-TEPPEN/auth/clients/echo-auth v0.1.0
 	github.com/bytedance/gopkg v0.1.3 // indirect
 	github.com/bytedance/sonic v1.15.0 // indirect
 	github.com/bytedance/sonic/loader v0.5.0 // indirect
@@ -53,3 +54,5 @@ require (
 replace github.com/IT-TEPPEN/auth/clients/auth-go => ../../../auth-go
 
 replace github.com/IT-TEPPEN/auth/clients/gin-auth => ../../../gin-auth
+
+replace github.com/IT-TEPPEN/auth/clients/echo-auth => ../../../echo-auth

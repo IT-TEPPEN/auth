@@ -22,7 +22,9 @@ SAMPLE = os.environ.get("SAMPLE", "fastapi")
 CHECK_AFTER_SECONDS = 300
 # Whether the library has authorize, by which one API serves people, other apps and system users. The
 # others follow (C2-2 of docs/roadmap.md).
-HAS_AUTHORIZE = SAMPLE in ("fastapi", "flask", "dash", "hono", "express", "nest")
+HAS_AUTHORIZE = SAMPLE != "aspnetcore"
+# Whether it can call other apps as a system user of its own.
+CALLS_AS_SYSTEM_USER = SAMPLE not in ("nethttp", "gin", "echo", "aspnetcore")
 
 
 def ok(res: requests.Response) -> dict:
