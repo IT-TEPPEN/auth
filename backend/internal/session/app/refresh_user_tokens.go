@@ -179,7 +179,7 @@ func (u *RefreshUserTokensUsecase) rotate(ctx context.Context, client domain.Cli
 // stillAllowed returns the person, or ErrRefreshTokenInvalid if the app may no longer sign them in,
 // or the account is gone or deactivated.
 func (u *RefreshUserTokensUsecase) stillAllowed(ctx context.Context, grant domain.AuthorizationGrant) (domain.Subject, error) {
-	allowed, err := u.deps.SSOClientPort.MaySignIn(ctx, grant.Client(), grant.Account(), grant.Scopes())
+	allowed, err := u.deps.SSOClientPort.MaySignIn(ctx, grant.Client(), grant.Account(), grant.Scopes(), grant.APIScopes())
 	switch {
 	case err != nil:
 		return domain.Subject{}, err

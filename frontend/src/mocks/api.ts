@@ -1,6 +1,7 @@
 // A fake /api for working on the screens without the server: npm run dev:mock, the unit tests
 // and the Playwright mock project all use it. It starts from fixtures.json, which was recorded
 // from the real API, and keeps changes in memory (until the page is reloaded).
+import type { TDescribedApi } from "@/features/consent/types";
 import type { TApp, TAppApprovalRequest } from "@/features/apps/types";
 import fixtures from "./fixtures.json";
 
@@ -242,7 +243,13 @@ type TMockSSO = {
   client_secrets: { id: string; name: string; active: boolean; created_by: number; created_at: string; expires_at: string }[];
 };
 
-type MockAuthorizationRequest = { id: string; app_id: string; scopes: string[]; open: boolean };
+type MockAuthorizationRequest = { id: string; app_id: string; scopes: string[]; apis: TDescribedApi[]; open: boolean };
+
+const expensesApi: TDescribedApi = {
+  id: "api-mockExp01", name: "経費精算",
+  scopes: [{ name: "expenses:read", description: "あなたの経費の明細を読む" }, { name: "expenses:submit", description: "あなたの名前で経費を申請する" }],
+};
+const stockApi: TDescribedApi = { id: "api-mockStk01", name: "在庫管理", scopes: [{ name: "items:read", description: "" }] };
 
 export class MockApi {
   role: MockRole;
@@ -251,13 +258,14 @@ export class MockApi {
   private nextId = 1000;
   // The authorization requests the consent screen shows (ADR-026 §5): open until allowed or refused.
   private authorizationRequests: MockAuthorizationRequest[] = [
-    { id: "mock-request-1", app_id: "app-a1b2c3d4", scopes: ["email", "openid", "profile", "own-organization:read"], open: true },
+    { id: "mock-request-1", app_id: "app-a1b2c3d4", scopes: ["email", "openid", "profile", "own-organization:read"], apis: [expensesApi, stockApi], open: true },
+    { id: "mock-request-2", app_id: "app-mockMon01", scopes: ["offline_access", "openid"], apis: [], open: true },
   ];
   // The apps that can act for the person signed in (ADR-026 §5).
-  private authorizedApps: { app_id: string; consented: boolean; scopes: string[]; last_used_at: string | null }[] = [
-    { app_id: "app-a1b2c3d4", consented: true, scopes: ["email", "openid", "profile"], last_used_at: now() },
-    { app_id: "app-mockExp01", consented: false, scopes: ["openid", "profile"], last_used_at: "2026-12-20T09:00:00Z" },
-    { app_id: "app-mockMon01", consented: true, scopes: ["offline_access", "openid"], last_used_at: null },
+  private authorizedApps: { app_id: string; consented: boolean; scopes: string[]; apis: TDescribedApi[]; last_used_at: string | null }[] = [
+    { app_id: "app-a1b2c3d4", consented: true, scopes: ["email", "openid", "profile"], apis: [expensesApi, stockApi], last_used_at: now() },
+    { app_id: "app-mockExp01", consented: false, scopes: ["openid", "profile"], apis: [], last_used_at: "2026-12-20T09:00:00Z" },
+    { app_id: "app-mockMon01", consented: true, scopes: ["offline_access", "openid"], apis: [], last_used_at: null },
   ];
   private routes: [string, RegExp, Handler][];
   // The SSO settings of the apps (ADR-010 §1.1), by app ID.
@@ -836,7 +844,7 @@ export class MockApi {
       ["GET", /^\/api\/v3\/authorization-requests\/([^/]+)$/, auth(({ params: [id] }) =>
         this.openAuthorizationRequest(id, (r) => {
           const a = fx.apps.items.find((x) => x.id === r.app_id)!;
-          return ok({ app: { id: a.id, name: a.name, owners: a.owners }, scopes: r.scopes });
+          return ok({ app: { id: a.id, name: a.name, approved: a.approval !== null, owners: a.owners }, scopes: r.scopes, apis: r.apis });
         }))],
       ["POST", /^\/api\/v3\/authorization-requests\/([^/]+)\/(allow|refuse)$/, auth(({ params: [id] }) =>
         this.openAuthorizationRequest(id, (r) => {

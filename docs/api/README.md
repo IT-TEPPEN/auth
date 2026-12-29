@@ -153,9 +153,9 @@ CSV では、`=`・`+`・`-`・`@` などで始まる値の先頭に `'` を付�
 | DELETE | `/api/v3/apps/{id}/sso/client-secrets/{secret_id}` | Cookie（持ち主か管理者） | client_secret を消す。答えは 204。知らない client_secret は `UCS006`（404） |
 | DELETE | `/api/v3/apps/{id}/approval` | Cookie（管理者） | アプリの承認を外す。鍵も消す。答えは 204。承認されていなければ `UAR005`（409） |
 | POST | `/api/v3/apps/{id}/stop`・`/api/v3/apps/{id}/resume` | Cookie（管理者） | アプリを止める・再開する（ADR-026 の 4）。答えは 204。止めている間は、新しいトークンを出さず、認証アプリ自身の API は渡し済みのアクセストークンも断る（ほかのアプリの API は、期限まで受け付けることがある）。リフレッシュトークンは止まり、再開しても使えない。もうその状態なら何も変えない。管理者でなければ `UCA009`（403） |
-| GET | `/api/v3/authorization-requests/{id}` | Cookie | 同意画面（ADR-026 の 5）に見せる認可リクエスト。`OIDC_ENABLED=true` のときだけ。項目は `app`（`id`・`name`・`owners`）・`scopes`（アプリに渡すスコープ）。期限が切れたか、認可コードを出したか、断ったものは `UAZ001`（404） |
+| GET | `/api/v3/authorization-requests/{id}` | Cookie | 同意画面（ADR-026 の 5）に見せる認可リクエスト。`OIDC_ENABLED=true` のときだけ。項目は `app`（`id`・`name`・`approved`（管理者が承認している）・`owners`）・`scopes`（アプリに渡す、認証アプリ自身の API のスコープ）・`apis`（アプリが本人として使う、ほかのアプリの API。`id`・`name`・`scopes`（`name`・`description`））。期限が切れたか、認可コードを出したか、断ったものは `UAZ001`（404） |
 | POST | `/api/v3/authorization-requests/{id}/allow`・`/api/v3/authorization-requests/{id}/refuse` | Cookie | 同意画面で許す・断る。答えは 204。そのあと画面は `/oauth2/authorize/callback?id={id}` に移り、アプリに認可コードか `access_denied` が渡る。開いていない認可リクエストは `UAZ001`（404） |
-| GET | `/api/v3/authorized-apps` | Cookie | 自分の代わりに動けるアプリの一覧。`OIDC_ENABLED=true` のときだけ。同意画面で許したアプリと、自分の使えるリフレッシュトークンを持つアプリ。項目は `app`（`id`・`name`・`approved`・`stopped`（管理者が止めている））・`consented`・`scopes`・`last_used_at`。最後に使われたものが先 |
+| GET | `/api/v3/authorized-apps` | Cookie | 自分の代わりに動けるアプリの一覧。`OIDC_ENABLED=true` のときだけ。同意画面で許したアプリと、自分の使えるリフレッシュトークンを持つアプリ。項目は `app`（`id`・`name`・`approved`・`stopped`（管理者が止めている））・`consented`・`scopes`・`apis`（どちらも同意画面と同じ形）・`last_used_at`。最後に使われたものが先 |
 | DELETE | `/api/v3/authorized-apps/{id}` | Cookie | 自分の同意を消し、アプリが持つ自分のリフレッシュトークンを止める（ADR-027 の 5）。答えは 204。渡し済みのアクセストークンは期限まで使える。同意も止めるトークンもなければ `UAZ002`（404） |
 | GET | `/api/v3/system-users` | Cookie | アプリが持つシステムユーザー（ADR-026）の一覧。サインインしている人なら誰でも見られる。`?app_id=` でアプリを絞る。消したものは返さない。作った順に、ページに分けずに返す |
 | GET | `/api/v3/system-users/{id}` | Cookie | システムユーザーの詳細（消したものも `deleted_at` 付きで返す）。知らない ID は `USY001`（404） |
@@ -196,6 +196,38 @@ CSV では、`=`・`+`・`-`・`@` などで始まる値の先頭に `'` を付�
 | `invalid_scope` | 400 | 割り当てられていないか、許可が止まっているスコープがある。`scope` を省いたときは、その API で使えるスコープが 1 つもない |
 | `unsupported_grant_type` | 400 | ほかの `grant_type` |
 | `server_error` | 500 | 署名の鍵がない（`KMS_KEY_ID` を設定していない、KMS に届かないなど） |
+
+### ほかのアプリの API を頼む（`/oauth2/authorize` の `resource`）
+
+アプリが、サインインした人としてほかのアプリの API を呼びたいときは、認可リクエストに、使いたい API の識別子を `resource`（RFC 8707）で付ける（ADR-010 の 2.1）。`OIDC_ENABLED=true` のときだけ。先に、アプリの画面で、API のスコープを「人の代わり」（`delegated`）で申し込んでおく。
+
+- `resource` は、API ごとに 1 つずつ、20 個まで付けられる。
+- `scope` は、頼んだ API すべてに当たる。API ごとに分けては頼めない。
+- API の持ち主が許していないスコープは、黙って外す。
+- `openid`・`profile`・`email`・`offline_access` は、`resource` に関係なく認証アプリのもの。
+- `resource` を付けたときに、認証アプリの API のスコープ（`users:read` など）も使うなら、認証アプリの API の識別子（`<ISSUER_URL>/api`）も `resource` に入れる。
+
+例：経費の API は `items:read` と `items:write` を、在庫の API は `items:read` だけを、アプリに許している。
+
+```
+scope=openid items:read items:write
+resource=<ISSUER_URL>/apis/api-経費の ID
+resource=<ISSUER_URL>/apis/api-在庫の ID
+```
+
+| API | 渡るスコープ |
+| --- | --- |
+| 認証アプリ | `openid` |
+| 経費 | `items:read`・`items:write` |
+| 在庫 | `items:read` |
+
+同意画面には、API ごとに、API の持ち主が付けた説明を見せる。頼む API を足すと、同意画面をもう一度出す（承認したアプリには出さない）。
+
+知らない API の `resource` か、20 個を超えるときは、`redirect_uri` に `invalid_target` を返す。
+
+認可コードと交換するアクセストークンは、今までどおり認証アプリの API 宛て。ほかの API 宛てのトークンは、まだ取れない（ロードマップの C1-3）。
+
+**API を持つアプリへ**：別々の API が、同じ名前のスコープを持つことがある。トークンを受け取ったら、スコープだけでなく、`aud` が自分の API の識別子であることも必ず確かめる。
 
 ### 認可コードの交換（`/oauth2/token`）
 

@@ -13,10 +13,13 @@ import (
 type AuthorizationDeps struct {
 	SSOClientPort                  SSOClientPort
 	ConsentPort                    ConsentPort
+	APIPort                        APIPort
 	AuthorizationRequestRepository domain.AuthorizationRequestRepository
 	SignInRepository               domain.SignInRepository
 	// SignInIdle is REFRESH_TOKEN_LIMIT: a sign-in ends when unused for this long (ADR-027 §2).
 	SignInIdle time.Duration
+	// ResourceAudience is the auth app's own API (ADR-026 §6).
+	ResourceAudience domain.ResourceAudience
 	// Now defaults to time.Now; tests replace it.
 	Now func() time.Time
 }
@@ -96,7 +99,7 @@ func (a authorizer) proceed(ctx context.Context, r *domain.AuthorizationRequest,
 		}
 		return Authorization{SignInFor: r.ID().String()}, nil
 	}
-	allowed, err := a.deps.SSOClientPort.MaySignIn(ctx, r.Client(), signIn.Account(), r.Scopes())
+	allowed, err := a.deps.SSOClientPort.MaySignIn(ctx, r.Client(), signIn.Account(), r.Scopes(), r.APIScopes())
 	switch {
 	case err != nil:
 		return Authorization{}, err

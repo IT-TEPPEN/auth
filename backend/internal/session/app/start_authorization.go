@@ -19,6 +19,7 @@ type StartAuthorizationInput struct {
 	ClientID            string
 	RedirectURI         string
 	Scopes              []string
+	Resources           []string // API identifiers (RFC 8707); none for the auth app's own API
 	State               string
 	Nonce               string
 	CodeChallenge       string
@@ -83,6 +84,10 @@ func (u *StartAuthorizationUsecase) values(ctx context.Context, in StartAuthoriz
 	if v.Delegated, err = requestedScopes(client.DelegatedScopes); err != nil {
 		return v, nil, err
 	}
+	v.DelegatedAPIScopes = client.DelegatedAPIScopes
+	if v.OwnAPI, v.APIs, err = u.requestedAPIs(ctx, in.Resources); err != nil {
+		return v, nil, err
+	}
 	if v.State, err = domain.NewState(in.State); err != nil {
 		return v, nil, err
 	}
@@ -112,6 +117,35 @@ func (u *StartAuthorizationUsecase) values(ctx context.Context, in StartAuthoriz
 		v.MaxAge = &maxAge
 	}
 	return v, client, nil
+}
+
+// maxResources bounds the APIs one request makes us look up.
+const maxResources = 20
+
+// requestedAPIs is ErrUnknownResource unless every resource is an API's identifier.
+func (u *StartAuthorizationUsecase) requestedAPIs(ctx context.Context, resources []string) (ownAPI bool, others []domain.APIID, err error) {
+	if len(resources) > maxResources {
+		return false, nil, ErrTooManyResources
+	}
+	for _, resource := range resources {
+		if resource == u.deps.ResourceAudience.String() {
+			ownAPI = true
+			continue
+		}
+		rawID, err := u.deps.APIPort.IDOf(ctx, resource)
+		if err != nil {
+			return false, nil, err
+		}
+		if rawID == "" {
+			return false, nil, ErrUnknownResource
+		}
+		id, err := domain.NewAPIID(rawID)
+		if err != nil {
+			return false, nil, err
+		}
+		others = append(others, id)
+	}
+	return ownAPI || len(resources) == 0, others, nil
 }
 
 // requestedScopes ignores duplicates and scopes that are not scope-tokens: nothing would grant them.

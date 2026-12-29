@@ -65,3 +65,29 @@ func TestRefreshNarrowsTheScopes(t *testing.T) {
 		t.Errorf("wider: %v", err)
 	}
 }
+
+// An app that refreshes with the scope of its request names other APIs' scopes too.
+func TestGrantNarrowsTheScopesOfEveryAPI(t *testing.T) {
+	account, _ := NewAccountID(7)
+	client, _ := NewClientID("app-1")
+	signIn, _ := NewSignInID("s1")
+	own, _ := ParseScopeSet("openid sites:read")
+	items, _ := ParseScopeSet("items:read items:write")
+	expenses, _ := NewAPIID("api-expenses")
+	grant, err := NewAuthorizationGrant(AuthorizationGrantValues{
+		Client: client, Account: account, SignIn: signIn, Scopes: own, AuthTime: time.Unix(1000, 0), Method: PasswordSignIn,
+		APIScopes: NewAPIScopes(map[APIID]ScopeSet{expenses: items}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	narrow, _ := ParseScopeSet("openid items:read")
+	got, err := grant.Narrowed(narrow)
+	if err != nil || got.Scopes().String() != "openid" || got.APIScopes().Of(expenses).String() != "items:read" {
+		t.Errorf("narrowed = %v %v, %v", got.Scopes(), got.APIScopes(), err)
+	}
+	wider, _ := ParseScopeSet("openid items:delete")
+	if _, err := grant.Narrowed(wider); !errors.Is(err, ErrScopeNotGranted) {
+		t.Errorf("wider: %v", err)
+	}
+}

@@ -117,7 +117,7 @@ func (u *ExchangeAuthorizationCodeUsecase) Run(ctx context.Context, in ExchangeA
 	}
 	// Asked with the refresh token stored: whoever takes the permission away after this finds the token
 	// to stop it, and whoever did so before is seen here.
-	allowed, err := u.deps.SSOClientPort.MaySignIn(ctx, client, grant.Account(), grant.Scopes())
+	allowed, err := u.deps.SSOClientPort.MaySignIn(ctx, client, grant.Account(), grant.Scopes(), grant.APIScopes())
 	if err != nil {
 		return ExchangeAuthorizationCodeOutput{}, err
 	}

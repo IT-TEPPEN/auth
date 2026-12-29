@@ -122,7 +122,7 @@
       ],
       "get": {
         "summary": "同意画面に見せる認可リクエスト",
-        "description": "管理者が承認していないアプリが、サインインした人に渡すものを頼んだ認可リクエスト（ADR-026 の 5）。サインインした人なら誰でも見られる。期限が切れたか、認可コードを出したか、断ったものは 404（UAZ001）。",
+        "description": "アプリが、サインインした人に渡すものを頼んだ認可リクエスト（ADR-026 の 5）。サインインした人なら誰でも見られる。期限が切れたか、認可コードを出したか、断ったものは 404（UAZ001）。",
         "operationId": "getAuthorizationRequest",
         "tags": ["authorization-requests"],
         "responses": {
@@ -1618,18 +1618,41 @@
       "AuthorizationRequest": {
         "type": "object",
         "description": "同意画面に見せるもの（ADR-026 の 5）",
-        "required": ["app", "scopes"],
+        "required": ["app", "scopes", "apis"],
         "properties": {
           "app": {
             "type": "object",
-            "required": ["id", "name", "owners"],
+            "required": ["id", "name", "approved", "owners"],
             "properties": {
               "id": {"type": "string", "description": "アプリの ID（client_id）"},
               "name": {"type": "string"},
+              "approved": {"type": "boolean", "description": "管理者が承認している。このとき同意画面が出るのは、offline_access を尋ねるため（ADR-027 の 6）"},
               "owners": {"type": "array", "description": "持ち主のアカウントの ID。小さい順", "items": {"type": "integer"}}
             }
           },
-          "scopes": {"type": "array", "description": "アプリに渡すスコープ。名前の順。頼まれても許されていないものは含まない", "items": {"type": "string"}}
+          "scopes": {"type": "array", "description": "アプリに渡す、認証アプリ自身の API のスコープ（openid などの標準のものも）。名前の順。頼まれても許されていないものは含まない", "items": {"type": "string"}},
+          "apis": {"type": "array", "description": "アプリが本人として使う、ほかのアプリの API とスコープ（認可リクエストの resource）。API の ID の順。許されていないものは含まない", "items": {"$ref": "#/components/schemas/DescribedAPI"}}
+        }
+      },
+      "DescribedAPI": {
+        "type": "object",
+        "description": "本人に見せる、API とそのスコープ（ADR-026 の 5）",
+        "required": ["id", "name", "scopes"],
+        "properties": {
+          "id": {"type": "string", "description": "API の ID"},
+          "name": {"type": "string"},
+          "scopes": {
+            "type": "array",
+            "description": "名前の順",
+            "items": {
+              "type": "object",
+              "required": ["name", "description"],
+              "properties": {
+                "name": {"type": "string"},
+                "description": {"type": "string", "description": "API の持ち主が付けた説明。なければ空"}
+              }
+            }
+          }
         }
       },
       "AuthorizedAppList": {
@@ -1640,7 +1663,7 @@
       "AuthorizedApp": {
         "type": "object",
         "description": "サインインした人の代わりに動けるアプリ（ADR-026 の 5）",
-        "required": ["app", "consented", "scopes", "last_used_at"],
+        "required": ["app", "consented", "scopes", "apis", "last_used_at"],
         "properties": {
           "app": {
             "type": "object",
@@ -1653,7 +1676,8 @@
             }
           },
           "consented": {"type": "boolean", "description": "本人が同意画面で許した"},
-          "scopes": {"type": "array", "description": "同意と、使えるリフレッシュトークンのスコープ。名前の順", "items": {"type": "string"}},
+          "scopes": {"type": "array", "description": "同意と、使えるリフレッシュトークンの、認証アプリ自身の API のスコープ（openid などの標準のものも）。名前の順", "items": {"type": "string"}},
+          "apis": {"type": "array", "description": "同意と、使えるリフレッシュトークンの、ほかのアプリの API のスコープ。API の ID の順", "items": {"$ref": "#/components/schemas/DescribedAPI"}},
           "last_used_at": {"type": ["string", "null"], "format": "date-time", "description": "アプリが最後にトークンを取った時刻。使えるリフレッシュトークンがなければ null"}
         }
       },

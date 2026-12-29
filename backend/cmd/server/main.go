@@ -278,13 +278,15 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	if err != nil {
 		return nil, fmt.Errorf("ACCESS_TOKEN_LIMIT が正しくありません: %w", err)
 	}
+	tokenAPIs := registeredAPIs{
+		findAPIInternalUsecase:        clientapp.NewFindAPIInternalUsecase(clientapp.FindAPIInternalDeps{APIRepository: apis, IssuerURL: issuerURL}),
+		describeScopesInternalUsecase: clientapp.NewDescribeScopesInternalUsecase(clientapp.DescribeScopesInternalDeps{APIRepository: apis}),
+	}
 	issueSystemUserTokenUsecase := sessionapp.NewIssueSystemUserTokenUsecase(sessionapp.IssueSystemUserTokenDeps{
 		TokenAssertionPort: tokenAssertions{checkTokenAssertionInternalUsecase: clientapp.NewCheckTokenAssertionInternalUsecase(clientapp.CheckTokenAssertionInternalDeps{
 			AppRepository: apps, TokenAssertionPort: assertions,
 		})},
-		APIPort: apiIdentifiers{findAPIInternalUsecase: clientapp.NewFindAPIInternalUsecase(clientapp.FindAPIInternalDeps{
-			APIRepository: apis, IssuerURL: issuerURL,
-		})},
+		APIPort: tokenAPIs,
 		SystemUserPort: tokenSystemUsers{
 			findSystemUserInternalUsecase: systemUserInternalUsecases.findSystemUserInternalUsecase, describeSystemUsersUsecase: systemUserHTTPUsecases.DescribeSystemUsersUsecase,
 		},
@@ -314,8 +316,9 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	refreshTokens := sessioninfra.NewPostgresRefreshTokenRepository(db)
 	activeClients := clientStatus{findAppInternalUsecase: clientapp.NewFindAppInternalUsecase(clientapp.FindAppInternalDeps{AppRepository: apps})}
 	authorization := sessionapp.AuthorizationDeps{
-		SSOClientPort:                  clients,
-		ConsentPort:                    personConsents,
+		SSOClientPort: clients,
+		ConsentPort:   personConsents,
+		APIPort:       tokenAPIs, ResourceAudience: selfAudience,
 		AuthorizationRequestRepository: authorizationRequests, SignInRepository: signIns, SignInIdle: tc.RefreshTokenLifetime,
 	}
 	var (
@@ -402,7 +405,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		},
 		authorizedAppsHTTPUsecases: sessionhttp.AuthorizedAppsUsecases{
 			ListAuthorizedAppsUsecase: sessionapp.NewListAuthorizedAppsUsecase(sessionapp.ListAuthorizedAppsDeps{
-				ConsentPort: personConsents, SSOClientPort: clients, RefreshTokenRepository: refreshTokens, SignInRepository: signIns, SignInIdle: tc.RefreshTokenLifetime,
+				ConsentPort: personConsents, SSOClientPort: clients, APIPort: tokenAPIs, RefreshTokenRepository: refreshTokens, SignInRepository: signIns, SignInIdle: tc.RefreshTokenLifetime,
 			}),
 			StopAuthorizedAppUsecase: sessionapp.NewStopAuthorizedAppUsecase(sessionapp.StopAuthorizedAppDeps{
 				ConsentPort: personConsents, RefreshTokenRepository: refreshTokens, AuditLogPort: auditLog,

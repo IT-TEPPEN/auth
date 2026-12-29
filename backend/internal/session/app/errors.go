@@ -23,6 +23,7 @@ var (
 	// ErrSystemUserNotUsable: it is not the app's, or it is deactivated or deleted.
 	ErrSystemUserNotUsable = errors.New("このシステムユーザーのトークンは取れません")
 	ErrUnknownResource     = errors.New("resource の API がありません")
+	ErrTooManyResources    = errors.New("resource が多すぎます")
 	// ErrScopeNotAssigned: the system user does not have the scope, or the app may not use it now.
 	ErrScopeNotAssigned = errors.New("システムユーザーが使えないスコープです")
 	// ErrNotStandardFormat: nothing about the token is checked, so the caller can treat it as before.

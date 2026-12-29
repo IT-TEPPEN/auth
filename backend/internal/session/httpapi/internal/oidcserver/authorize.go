@@ -79,7 +79,8 @@ func (s *Server) Authorize(ctx context.Context, r *op.ClientRequest[oidc.AuthReq
 	output, err := s.usecases.StartAuthorizationUsecase.Run(ctx, app.StartAuthorizationInput{
 		ClientID: data.ClientID, RedirectURI: data.RedirectURI, Scopes: data.Scopes, State: data.State, Nonce: data.Nonce,
 		CodeChallenge: data.CodeChallenge, CodeChallengeMethod: string(data.CodeChallengeMethod),
-		Prompt: data.Prompt, MaxAge: data.MaxAge, SignInKey: s.signInKey(r.Header),
+		Resources: resources(r.Form),
+		Prompt:    data.Prompt, MaxAge: data.MaxAge, SignInKey: s.signInKey(r.Header),
 	})
 	// The person learns why here, not from an app that was stopped. prompt=none shows them nothing.
 	if errors.Is(err, app.ErrClientStopped) && !slices.Contains(data.Prompt, oidc.PromptNone) {
@@ -89,6 +90,12 @@ func (s *Server) Authorize(ctx context.Context, r *op.ClientRequest[oidc.AuthReq
 		return nil, authorizeError(ctx, err)
 	}
 	return op.NewRedirect(next(output)), nil
+}
+
+// resources: the library reads no resource (RFC 8707). A parameter without a value counts as left out
+// (RFC 6749 §3.1).
+func resources(form url.Values) []string {
+	return slices.DeleteFunc(slices.Clone(form["resource"]), func(v string) bool { return v == "" })
 }
 
 // authorizeError: descriptions are ASCII (RFC 6749 §4.1.2.1), as on the token endpoint.
@@ -111,6 +118,10 @@ func authorizeError(ctx context.Context, err error) error {
 		return oidc.ErrLoginRequired().WithParent(err)
 	case errors.Is(err, domain.ErrOpenIDScopeRequired):
 		return oidc.ErrInvalidScope().WithParent(err).WithDescription("scope must include openid.")
+	case errors.Is(err, app.ErrUnknownResource):
+		return oidc.ErrInvalidTarget().WithParent(err).WithDescription("Each resource must be the identifier of an API.")
+	case errors.Is(err, app.ErrTooManyResources):
+		return oidc.ErrInvalidTarget().WithParent(err).WithDescription("Too many resources.")
 	case errors.Is(err, domain.ErrPKCERequired):
 		return invalid("PKCE is required: send code_challenge with code_challenge_method=S256.")
 	case errors.Is(err, app.ErrInvalidPrompt):

@@ -2,6 +2,7 @@ package model
 
 import (
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/IT-TEPPEN/auth/internal/session/domain/internal/value"
@@ -36,11 +37,18 @@ var freeScopes = []string{"openid", "profile", "email"}
 type AuthorizationRequestValues struct {
 	Client      value.ClientID
 	RedirectURI value.RedirectURI
-	// Requested are the scopes the app asked for; Delegated those it may use on behalf of a person.
-	Requested value.ScopeSet
-	Delegated value.ScopeSet
-	State     value.State
-	Nonce     value.Nonce
+	// Requested are the scopes the app asked for, of every API it names; those it may use on behalf
+	// of a person are delegated to it.
+	// Delegated and DelegatedAPIScopes are the auth app's own and other apps' APIs'.
+	Requested          value.ScopeSet
+	Delegated          value.ScopeSet
+	DelegatedAPIScopes value.APIScopes
+	// OwnAPI: the app asks for the auth app's own API, as it does by naming no resource.
+	OwnAPI bool
+	// APIs are the other apps' APIs it asks for with resource (RFC 8707).
+	APIs  []value.APIID
+	State value.State
+	Nonce value.Nonce
 	// Challenge is zero if the app sent none, which only PKCEOptional allows.
 	Challenge    value.CodeChallenge
 	PKCEOptional bool
@@ -57,6 +65,7 @@ type AuthorizationRequest struct {
 	client      value.ClientID
 	redirectURI value.RedirectURI
 	scopes      value.ScopeSet
+	apiScopes   value.APIScopes
 	state       value.State
 	nonce       value.Nonce
 	challenge   value.CodeChallenge
@@ -92,13 +101,20 @@ func NewAuthorizationRequest(id value.AuthorizationRequestID, values Authorizati
 	case values.Challenge.String() == "" && !values.PKCEOptional:
 		return nil, value.ErrPKCERequired
 	}
-	scopes, err := grantedScopes(values.Requested, values.Delegated)
+	if !values.Requested.Contains(value.OpenID) {
+		return nil, ErrOpenIDScopeRequired
+	}
+	scopes, err := values.ownScopes()
+	if err != nil {
+		return nil, err
+	}
+	apiScopes, err := values.apiScopes()
 	if err != nil {
 		return nil, err
 	}
 	now = now.Truncate(time.Microsecond) // what the database keeps
 	r := &AuthorizationRequest{
-		id: id, client: values.Client, redirectURI: values.RedirectURI, scopes: scopes,
+		id: id, client: values.Client, redirectURI: values.RedirectURI, scopes: scopes, apiScopes: apiScopes,
 		state: values.State, nonce: values.Nonce, challenge: values.Challenge,
 		interactive: values.Interactive, createdAt: now,
 	}
@@ -108,33 +124,44 @@ func NewAuthorizationRequest(id value.AuthorizationRequestID, values Authorizati
 	return r, nil
 }
 
-func grantedScopes(requested, delegated value.ScopeSet) (value.ScopeSet, error) {
-	if !requested.Contains(value.OpenID) {
-		return value.ScopeSet{}, ErrOpenIDScopeRequired
-	}
+// ownScopes: the standard scopes are the auth app's whatever API is asked for.
+func (v AuthorizationRequestValues) ownScopes() (value.ScopeSet, error) {
 	var kept []value.Scope
-	for _, s := range requested.Scopes() {
-		if isFreeScope(s) || delegated.Contains(s) {
+	for _, s := range v.Requested.Scopes() {
+		if isFreeScope(s) || v.Delegated.Contains(s) && (v.OwnAPI || s == value.OfflineAccess) {
 			kept = append(kept, s)
 		}
 	}
 	return value.NewScopeSet(kept...)
 }
 
-func isFreeScope(s value.Scope) bool {
-	for _, free := range freeScopes {
-		if s.String() == free {
-			return true
+// apiScopes: a standard scope is no other API's, even one that has a scope of that name.
+func (v AuthorizationRequestValues) apiScopes() (value.APIScopes, error) {
+	byAPI := map[value.APIID]value.ScopeSet{}
+	for _, api := range v.APIs {
+		var kept []value.Scope
+		for _, s := range v.Requested.Scopes() {
+			if !isFreeScope(s) && s != value.OfflineAccess && v.DelegatedAPIScopes.Of(api).Contains(s) {
+				kept = append(kept, s)
+			}
 		}
+		scopes, err := value.NewScopeSet(kept...)
+		if err != nil {
+			return value.APIScopes{}, err
+		}
+		byAPI[api] = scopes
 	}
-	return false
+	return value.NewAPIScopes(byAPI), nil
 }
+
+func isFreeScope(s value.Scope) bool { return slices.Contains(freeScopes, s.String()) }
 
 type AuthorizationRequestSnapshot struct {
 	ID            value.AuthorizationRequestID
 	Client        value.ClientID
 	RedirectURI   value.RedirectURI
 	Scopes        value.ScopeSet
+	APIScopes     value.APIScopes
 	State         value.State
 	Nonce         value.Nonce
 	Challenge     value.CodeChallenge
@@ -154,7 +181,7 @@ type AuthorizationRequestSnapshot struct {
 // Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
 func RestoreAuthorizationRequest(s AuthorizationRequestSnapshot) *AuthorizationRequest {
 	return &AuthorizationRequest{
-		id: s.ID, client: s.Client, redirectURI: s.RedirectURI, scopes: s.Scopes, state: s.State,
+		id: s.ID, client: s.Client, redirectURI: s.RedirectURI, scopes: s.Scopes, apiScopes: s.APIScopes, state: s.State,
 		nonce: s.Nonce, challenge: s.Challenge, signedInAfter: s.SignedInAfter, interactive: s.Interactive,
 		createdAt: s.CreatedAt, refusedAt: s.RefusedAt, codeHash: s.CodeHash, signIn: s.SignIn, account: s.Account,
 		authTime: s.AuthTime, authMethod: s.AuthMethod, codeIssuedAt: s.CodeIssuedAt, codeUsedAt: s.CodeUsedAt,
@@ -167,8 +194,11 @@ func (r *AuthorizationRequest) Client() value.ClientID { return r.client }
 
 func (r *AuthorizationRequest) RedirectURI() value.RedirectURI { return r.redirectURI }
 
-// Scopes are those the app gets.
+// Scopes are the auth app's own that the app gets.
 func (r *AuthorizationRequest) Scopes() value.ScopeSet { return r.scopes }
+
+// APIScopes are the other apps' APIs' that the app gets.
+func (r *AuthorizationRequest) APIScopes() value.APIScopes { return r.apiScopes }
 
 func (r *AuthorizationRequest) State() value.State { return r.state }
 
@@ -259,7 +289,7 @@ func (r *AuthorizationRequest) Exchange(client value.ClientID, redirectURI value
 		return value.AuthorizationGrant{}, ErrAuthorizationCodeInvalid
 	}
 	grant, err := value.NewAuthorizationGrant(value.AuthorizationGrantValues{
-		Client: r.client, Account: r.account, SignIn: r.signIn, Scopes: r.scopes, Nonce: r.nonce,
+		Client: r.client, Account: r.account, SignIn: r.signIn, Scopes: r.scopes, APIScopes: r.apiScopes, Nonce: r.nonce,
 		AuthTime: r.authTime, Method: r.authMethod,
 	})
 	if err != nil {
