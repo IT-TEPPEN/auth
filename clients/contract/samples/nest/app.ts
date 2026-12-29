@@ -3,7 +3,9 @@ import { Controller, Get, HttpCode, Module, Post, UseGuards } from "@nestjs/comm
 import { NestFactory } from "@nestjs/core";
 import {
   ApiCaller,
+  ApiToken,
   type Caller,
+  RequireApiToken,
   RequireScopes,
   type SignedInUser,
   SignInGuard,
@@ -11,6 +13,17 @@ import {
   User,
 } from "@teppen/nest-auth";
 import { sessionStore } from "../node/sessions.ts";
+
+const stock = { identifier: process.env["STOCK_API"]!, scopes: ["items:read", "items:write"] };
+
+@Controller("stock-token")
+class StockController {
+  @Get()
+  @RequireApiToken(stock)
+  read(@ApiToken(stock) token: string) {
+    return { token };
+  }
+}
 
 @Controller("orders")
 @UseGuards(SignInGuard)
@@ -44,8 +57,8 @@ class OrdersApiController {
 }
 
 @Module({
-  imports: [SignInModule.forRoot(sessionStore)],
-  controllers: [OrdersController, OrdersApiController],
+  imports: [SignInModule.forRoot(sessionStore, [stock])],
+  controllers: [StockController, OrdersController, OrdersApiController],
 })
 class AppModule {}
 

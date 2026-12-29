@@ -2,6 +2,7 @@ from .access_tokens import AccessTokens, Caller, access_tokens_from_environment
 from .app_session import SignedInUser, UserOrganization
 from .exceptions import AuthenticationServerException, RefusedByAuthAppException
 from .issuer_keys import IssuerKeys
+from .other_api import OtherApi
 from .session_store import SessionStore
 from .sign_in import SignIn, SignInSettings, settings_from_environment
 from .trace import TraceIdFilter, continue_trace, start_trace, trace_headers
@@ -12,6 +13,7 @@ __all__ = [
     "AuthenticationServerException",
     "Caller",
     "IssuerKeys",
+    "OtherApi",
     "RefusedByAuthAppException",
     "RequestRefused",
     "Route",

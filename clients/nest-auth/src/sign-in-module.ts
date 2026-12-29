@@ -1,9 +1,19 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { send, type SessionStore, SignIn, signInSettingsFromEnvironment, webRequest } from "@teppen/auth-core";
+import {
+  type OtherApi,
+  send,
+  type SessionStore,
+  SignIn,
+  signInSettingsFromEnvironment,
+  webRequest,
+} from "@teppen/auth-core";
 import { type DynamicModule, type FactoryProvider, Inject, Module, type ModuleMetadata } from "@nestjs/common";
 import { HttpAdapterHost } from "@nestjs/core";
 
-/** /auth/sign-in, /auth/callback, /auth/me and /auth/sign-out, and what SignInGuard needs. */
+/**
+ * /auth/sign-in, /auth/callback, /auth/me and /auth/sign-out, and what SignInGuard needs. otherApis are
+ * those RequireApiToken may name.
+ */
 @Module({})
 export class SignInModule {
   readonly #signIn: SignIn;
@@ -14,18 +24,19 @@ export class SignInModule {
     this.#adapterHost = adapterHost;
   }
 
-  static forRoot(sessionStore: SessionStore): DynamicModule {
-    return SignInModule.forRootAsync({ useFactory: () => sessionStore });
+  static forRoot(sessionStore: SessionStore, otherApis: readonly OtherApi[] = []): DynamicModule {
+    return SignInModule.forRootAsync({ useFactory: () => sessionStore, otherApis });
   }
 
   /** For a session store made of the app's providers, such as its database. */
   static forRootAsync(
-    store: Pick<ModuleMetadata, "imports"> & Pick<FactoryProvider<SessionStore>, "inject" | "useFactory">,
+    store: Pick<ModuleMetadata, "imports"> & Pick<FactoryProvider<SessionStore>, "inject" | "useFactory"> & { otherApis?: readonly OtherApi[] },
   ): DynamicModule {
     const signIn: FactoryProvider<SignIn> = {
       provide: SignIn,
       inject: store.inject ?? [],
-      useFactory: async (...args) => new SignIn(signInSettingsFromEnvironment(), await store.useFactory(...args)),
+      useFactory: async (...args) =>
+        new SignIn(signInSettingsFromEnvironment(), await store.useFactory(...args), store.otherApis),
     };
     return { module: SignInModule, global: true, imports: store.imports ?? [], providers: [signIn], exports: [SignIn] };
   }

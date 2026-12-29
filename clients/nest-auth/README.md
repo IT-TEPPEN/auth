@@ -68,6 +68,38 @@ Nest.js のアプリに、認証アプリ（[IT-TEPPEN/auth](https://github.com/
 <form method="post" action="/auth/sign-out"><button>サインアウト</button></form>
 ```
 
+## サインインした人の代わりに、ほかのアプリの API を呼ぶ
+
+1. 持ち主が、認証アプリのアプリの画面で、呼ぶ API のスコープを「人の代わり」で申し込む。許すかは、その API の持ち主が決める。
+2. 呼ぶ API の識別子と、そこで使うスコープを書き、`SignInModule` に渡す（`forRootAsync` では `otherApis`）。
+
+   ```ts
+   export const STOCK = { identifier: "https://auth.example.com/apis/api-3Fq9LmT2", scopes: ["items:read"] };
+
+   SignInModule.forRoot(sessionStore, [STOCK]);
+   ```
+
+3. トークンを受け取って呼ぶ。
+
+   ```ts
+   import { ApiToken, RequireApiToken } from "@teppen/nest-auth";
+
+   @Get("stock")
+   @RequireApiToken(STOCK)
+   async stock(@ApiToken(STOCK) token: string) {
+     const headers = { Authorization: `Bearer ${token}` };
+     return (await fetch("https://stock.example.com/api/items", { headers })).json();
+   }
+   ```
+
+- サインインのときに、書いた API すべての同意をまとめて求める。API かスコープを書き足すと、サインイン済みの人も、次の操作でサインインに移る（認証アプリにサインイン済みなら、必要なときに同意画面だけが出る）。
+- トークンは 5 分まで使い回し、ライブラリが取り直す。アプリで保管しない。ブラウザにも渡さない。
+- サインインしていないときの扱いは、ほかの画面や API と同じ。使うことを許されていない API では 403、認証アプリにつながらないときは 503 を返す。
+- サインインしたあとに API の持ち主が許したときは、その人がサインインし直すと使えるようになる。
+- 許されたスコープだけが渡る。足りないと、呼んだ API が 403 を返す。
+- トークンは、送った相手がそのまま使える。識別子と違うアプリの URL に送らない。
+- `@RequireApiToken` は、サインインも確かめる。`SignInGuard` と両方を付けなくてよい。
+
 ## ほかのアプリに API を提供する
 
 認証アプリに登録したほかのアプリが、認証アプリのトークンで呼ぶ API を作る。サインインの設定をしていないアプリでも使える。

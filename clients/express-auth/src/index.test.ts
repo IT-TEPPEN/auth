@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import express5, { type ErrorRequestHandler, type Express } from "express";
 import express4 from "express-4";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createSignIn, getCaller, getSignedInUser, requireScopes, type SessionStore } from "./index.js";
+import { createSignIn, getApiToken, getCaller, getSignedInUser, requireScopes, type SessionStore } from "./index.js";
 
 // What the contract (clients/contract) leaves to each framework: how an app puts the parts together.
 const store: SessionStore = {
@@ -103,7 +103,8 @@ describe.each([
 
 it("tells when nobody was let in", async () => {
   const app = express5();
-  const attempts = [getSignedInUser, getCaller].map((get) => (req: Parameters<typeof get>[0]) => get(req));
+  const stock = { identifier: "https://auth.example.com/apis/api-stock001", scopes: ["items:read"] };
+  const attempts = [getSignedInUser, getCaller, (req: Parameters<typeof getCaller>[0]) => getApiToken(req, stock)];
   app.get("/", (req, res) => {
     for (const attempt of attempts) expect(() => attempt(req)).toThrow("使ってください");
     res.send("told");

@@ -5,6 +5,7 @@ import { APP_GUARD, NestFactory } from "@nestjs/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ApiCaller,
+  ApiToken,
   type Caller,
   RequireScopes,
   type SessionStore,
@@ -159,11 +160,17 @@ it("tells nobody's name without the guard", async () => {
     caller(@ApiCaller() caller: Caller) {
       return caller;
     }
+
+    @Get("stock")
+    stock(@ApiToken({ identifier: "https://auth.example.com/apis/api-stock001", scopes: ["items:read"] }) token: string) {
+      return token;
+    }
   }
   await start({ controllers: [OpenController] });
 
   expect((await ask("/user")).status).toBe(500);
   expect((await ask("/caller")).status).toBe(500);
+  expect((await ask("/stock")).status).toBe(500);
 });
 
 it("does not start with a part of the settings", async () => {

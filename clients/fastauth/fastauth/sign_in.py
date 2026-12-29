@@ -4,6 +4,7 @@ from typing import Callable
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
 from teppen_auth_core import (
+    OtherApi,
     RequestRefused,
     SessionStore,
     SignedInUser,
@@ -21,12 +22,13 @@ from .env import (
     AUTH_APP_URL,
     AUTH_CLIENT_SECRET,
     AUTH_ISSUER_URL,
+    AUTH_OTHER_APIS,
     AUTH_SESSION_STORE,
 )
 from .imported import import_variable
 from .issuer_keys import issuer_keys
 
-__all__ = ["SignedInUser", "UserOrganization", "get_signed_in_user", "sign_in_router"]
+__all__ = ["OtherApi", "SignedInUser", "UserOrganization", "api_token_for", "get_signed_in_user", "sign_in_router"]
 
 
 @lru_cache(maxsize=None)
@@ -48,7 +50,12 @@ def _sign_in() -> SignIn:
         client_secret=AUTH_CLIENT_SECRET,
         app_url=AUTH_APP_URL,
     )
-    return SignIn(settings, import_variable("AUTH_SESSION_STORE", AUTH_SESSION_STORE, SessionStore), issuer_keys())
+    return SignIn(
+        settings,
+        import_variable("AUTH_SESSION_STORE", AUTH_SESSION_STORE, SessionStore),
+        issuer_keys(),
+        [] if AUTH_OTHER_APIS is None else import_variable("AUTH_OTHER_APIS", AUTH_OTHER_APIS, list),
+    )
 
 
 def get_signed_in_user(request: Request) -> SignedInUser:
@@ -57,6 +64,19 @@ def get_signed_in_user(request: Request) -> SignedInUser:
         return _sign_in().signed_in_user(_web_request(request))
     except RequestRefused as e:
         raise HTTPException(e.status, e.message)
+
+
+def api_token_for(api: OtherApi) -> Callable[[Request], str]:
+    """Depends(api_token_for(api)) is the token to call api with as the person who is signed in. api is
+    in AUTH_OTHER_APIS."""
+
+    def api_token(request: Request) -> str:
+        try:
+            return _sign_in().api_token(_web_request(request), api)
+        except RequestRefused as e:
+            raise HTTPException(e.status, e.message)
+
+    return api_token
 
 
 def sign_in_router() -> APIRouter:

@@ -7,13 +7,15 @@ import secrets
 from dataclasses import asdict, dataclass
 from html import escape
 from http.cookies import SimpleCookie
-from typing import Dict, Optional, Tuple
+from typing import Dict, Optional, Sequence, Tuple
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 
-from .app_session import SESSION_SECONDS, AppSessions, SignedInUser
+from .api_tokens import ApiTokens
+from .app_session import SESSION_SECONDS, AppSessions, Session, SignedInUser
 from .exceptions import AuthenticationServerException, RefusedByAuthAppException
 from .issuer_keys import IssuerKeys
 from .oidc import OidcClient, SignInRequest
+from .other_api import OtherApi
 from .session_store import SessionStore
 from .web import RequestRefused, Route, WebAnswer, WebRequest, json_answer
 
@@ -59,7 +61,9 @@ def settings_from_environment() -> SignInSettings:
 class SignIn:
     """People sign in to this app with the auth app, as clients/contract/README.md says."""
 
-    def __init__(self, settings: SignInSettings, store: SessionStore, keys: IssuerKeys):
+    def __init__(
+        self, settings: SignInSettings, store: SessionStore, keys: IssuerKeys, other_apis: Sequence[OtherApi] = ()
+    ):
         self._app_url = settings.app_url
         self._is_https = settings.app_url.startswith("https://")
         # __Host-: no other host of the domain can set it.
@@ -71,8 +75,11 @@ class SignIn:
             settings.client_secret,
             f"{settings.app_url}/auth/callback",
             keys,
+            other_apis,
         )
         self._sessions = AppSessions(store, self._client)
+        self._other_apis = frozenset(other_apis)
+        self._api_tokens = ApiTokens(self._client)
 
     def routes(self) -> Tuple[Route, ...]:
         """What the framework serves, right under the app's URL."""
@@ -85,19 +92,42 @@ class SignIn:
 
     def signed_in_user(self, request: WebRequest) -> SignedInUser:
         """Raises RequestRefused unless a person signed in to this app may make the request."""
+        return self._session(request).user
+
+    def api_token(self, request: WebRequest, api: OtherApi) -> str:
+        """The token to call api with as the person who makes the request. Raises RequestRefused also if
+        there is none to have."""
+        if api not in self._other_apis:
+            raise ValueError(f"{api} は、サインインのときに頼む API に入っていません。")
+        session = self._session(request)
+        try:
+            try:
+                return self._api_tokens.get(session.access_token, api)
+            except RefusedByAuthAppException as e:
+                if e.error != "invalid_request":
+                    raise
+            # The access token is no longer taken: the sign-in may be over.
+            return self._api_tokens.get(self._session(request, session.access_token).access_token, api)
+        except AuthenticationServerException as e:
+            _logger.error("no token for %s", api.identifier, exc_info=e)
+            if isinstance(e, RefusedByAuthAppException) and e.error == "invalid_target":
+                raise RequestRefused(403, "このアプリは、あなたの代わりにほかのアプリを使うことを許されていません。")
+            raise RequestRefused(503, "認証アプリから、ほかのアプリを使うためのトークンを取れません。")
+
+    def _session(self, request: WebRequest, refused_token: Optional[str] = None) -> Session:
         session_id = request.cookies.get(self._session_cookie)
         if not session_id:
             raise RequestRefused(401, "サインインしていません。")
         if request.method not in ("GET", "HEAD", "OPTIONS"):
             self._refuse_other_pages(request)
         try:
-            user = self._sessions.find_user(session_id)
+            session = self._sessions.find(session_id, refused_token)
         except AuthenticationServerException as e:
             _logger.error("cannot tell whether a person is still signed in", exc_info=e)
             raise RequestRefused(503, "認証アプリに、サインインを確かめられません。")
-        if user is None:
+        if session is None:
             raise RequestRefused(401, "サインインしていません。")
-        return user
+        return session
 
     def refuse(self, request: WebRequest, refused: RequestRefused) -> WebAnswer:
         """The answer of a server that makes its own pages: who opens one is sent to sign in."""
@@ -113,7 +143,9 @@ class SignIn:
 
     def _start(self, request: WebRequest) -> WebAnswer:
         return_to = _path_of_app(_parameters(request).get("return_to", "/"))
-        asked = SignInRequest(secrets.token_urlsafe(32), secrets.token_urlsafe(32), secrets.token_urlsafe(48))
+        asked = SignInRequest(
+            secrets.token_urlsafe(32), secrets.token_urlsafe(32), secrets.token_urlsafe(48), self._client.asks_for
+        )
         return _redirect(
             self._client.authorization_url(asked),
             self._cookie(
@@ -140,7 +172,7 @@ class SignIn:
             return self._failed("認証アプリでサインインできませんでした。", return_to)
         try:
             subject, tokens = self._client.exchange(asked, request.query)
-            session_id = self._sessions.start(subject, tokens)
+            session_id = self._sessions.start(subject, tokens, asked.asked_for)
         except AuthenticationServerException as e:
             _logger.error("a person cannot be signed in", exc_info=e)
             if isinstance(e, RefusedByAuthAppException):
@@ -243,7 +275,7 @@ def _decode(cookie: str) -> Optional[dict]:
         value = json.loads(base64.urlsafe_b64decode(cookie))
     except ValueError:
         return None
-    names = {"state", "nonce", "code_verifier", "return_to"}
+    names = {"state", "nonce", "code_verifier", "asked_for", "return_to"}
     if not isinstance(value, dict) or set(value) != names or not all(isinstance(v, str) for v in value.values()):
         return None
     return value

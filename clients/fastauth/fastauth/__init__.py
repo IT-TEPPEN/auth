@@ -9,5 +9,5 @@ from .api_auth import ApiAuth
 from .caller import Caller, get_caller
 from .key_store import KeyStore, file_key_store
 from .setup_page import auth_setup_router
-from .sign_in import SignedInUser, UserOrganization, get_signed_in_user, sign_in_router
+from .sign_in import OtherApi, SignedInUser, UserOrganization, api_token_for, get_signed_in_user, sign_in_router
 from .trace import TraceIdFilter, TraceMiddleware, start_trace, trace_headers

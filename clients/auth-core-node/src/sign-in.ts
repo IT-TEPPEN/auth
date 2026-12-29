@@ -1,9 +1,11 @@
 import { randomBytes } from "node:crypto";
-import { AppSessions, SESSION_SECONDS, type SignedInUser } from "./app-sessions.js";
-import { AuthAppError, logError, SignInEnded } from "./auth-app-error.js";
+import { ApiTokens } from "./api-tokens.js";
+import { AppSessions, SESSION_SECONDS, type Session, type SignedInUser } from "./app-sessions.js";
+import { AuthAppError, ExchangeRefused, logError, SignInEnded } from "./auth-app-error.js";
 import { cookie, readCookies } from "./cookies.js";
 import { readEnvironment } from "./environment.js";
 import { OidcClient, type SignInRequest } from "./oidc-client.js";
+import type { OtherApi } from "./other-api.js";
 import { RequestRefused } from "./request-refused.js";
 import type { SessionStore } from "./session-store.js";
 
@@ -33,8 +35,10 @@ export class SignIn {
   readonly #sessionCookie: string;
   readonly #client: OidcClient;
   readonly #sessions: AppSessions;
+  readonly #otherApis: readonly OtherApi[];
+  readonly #apiTokens: ApiTokens;
 
-  constructor(settings: SignInSettings, store: SessionStore) {
+  constructor(settings: SignInSettings, store: SessionStore, otherApis: readonly OtherApi[] = []) {
     this.#appUrl = settings.appUrl;
     this.#origin = originOf(settings.appUrl);
     this.#isHttps = settings.appUrl.startsWith("https://");
@@ -45,8 +49,11 @@ export class SignIn {
       settings.appId,
       settings.clientSecret,
       `${settings.appUrl}/auth/callback`,
+      otherApis,
     );
     this.#sessions = new AppSessions(store, this.#client);
+    this.#otherApis = otherApis;
+    this.#apiTokens = new ApiTokens(this.#client);
     this.routes = [
       { method: "GET", path: "/auth/sign-in", answer: (request) => this.#start(request) },
       { method: "GET", path: "/auth/callback", answer: (request) => this.#comeBack(request) },
@@ -63,19 +70,49 @@ export class SignIn {
 
   /** Throws RequestRefused unless a person signed in to this app may make the request. */
   async signedInUser(request: Request): Promise<SignedInUser> {
+    return (await this.#session(request)).user;
+  }
+
+  /**
+   * The token to call api with as the person who makes the request. Throws RequestRefused also if there
+   * is none to have.
+   */
+  async apiToken(request: Request, api: OtherApi): Promise<string> {
+    if (!this.#otherApis.includes(api)) {
+      throw new Error(`${api.identifier} は、サインインのときに頼む API に入っていません。`);
+    }
+    const { access_token: accessToken } = await this.#session(request);
+    try {
+      return await this.#apiTokens.get(accessToken, api.identifier).catch(async (e: unknown) => {
+        if (!(e instanceof ExchangeRefused) || e.error !== "invalid_request") throw e;
+        // The access token is no longer taken: the sign-in may be over.
+        const renewed = await this.#session(request, accessToken);
+        return this.#apiTokens.get(renewed.access_token, api.identifier);
+      });
+    } catch (e) {
+      if (!(e instanceof AuthAppError)) throw e;
+      logError(`no token for ${api.identifier}`, e);
+      if (e instanceof ExchangeRefused && e.error === "invalid_target") {
+        throw new RequestRefused(403, "このアプリは、あなたの代わりにほかのアプリを使うことを許されていません。");
+      }
+      throw new RequestRefused(503, "認証アプリから、ほかのアプリを使うためのトークンを取れません。");
+    }
+  }
+
+  async #session(request: Request, refusedToken?: string): Promise<Session> {
     const id = readCookies(request).get(this.#sessionCookie);
     if (!id) throw new RequestRefused(401, "サインインしていません。");
     if (!["GET", "HEAD", "OPTIONS"].includes(request.method)) this.#refuseOtherPages(request);
-    let user: SignedInUser | null;
+    let session: Session | null;
     try {
-      user = await this.#sessions.findUser(id);
+      session = await this.#sessions.find(id, refusedToken);
     } catch (e) {
       if (!(e instanceof AuthAppError)) throw e;
       logError("cannot tell whether a person is still signed in", e);
       throw new RequestRefused(503, "認証アプリに、サインインを確かめられません。");
     }
-    if (user === null) throw new RequestRefused(401, "サインインしていません。");
-    return user;
+    if (session === null) throw new RequestRefused(401, "サインインしていません。");
+    return session;
   }
 
   /** The answer of a server that makes its own pages: who opens one is sent to sign in. */
@@ -93,7 +130,12 @@ export class SignIn {
   }
 
   async #start(request: Request): Promise<Response> {
-    const asked: SignInRequest = { state: random(32), nonce: random(32), codeVerifier: random(48) };
+    const asked: SignInRequest = {
+      state: random(32),
+      nonce: random(32),
+      codeVerifier: random(48),
+      askedFor: this.#client.asksFor,
+    };
     const returnTo = pathOfApp(new URL(request.url).searchParams.get("return_to") ?? "/");
     const url = await this.#client.authorizationUrl(asked);
     return redirect(
@@ -131,7 +173,7 @@ export class SignIn {
     let id: string;
     try {
       const { subject, tokens } = await this.#client.exchange(asked, search);
-      id = await this.#sessions.start(subject, tokens);
+      id = await this.#sessions.start(subject, tokens, asked.askedFor);
     } catch (e) {
       if (!(e instanceof AuthAppError)) throw e;
       logError("a person cannot be signed in", e);
@@ -265,16 +307,16 @@ function random(bytes: number): string {
 type Remembered = Readonly<{ asked: SignInRequest; returnTo: string }>;
 
 function encode({ asked, returnTo }: Remembered): string {
-  return Buffer.from(JSON.stringify([asked.state, asked.nonce, asked.codeVerifier, returnTo])).toString("base64url");
+  const { state, nonce, codeVerifier, askedFor } = asked;
+  return Buffer.from(JSON.stringify([state, nonce, codeVerifier, askedFor, returnTo])).toString("base64url");
 }
 
 function decode(value: string | undefined): Remembered | null {
   try {
-    const [state, nonce, codeVerifier, returnTo, ...rest] = JSON.parse(
-      Buffer.from(value ?? "", "base64url").toString(),
-    );
-    if (rest.length > 0 || ![state, nonce, codeVerifier, returnTo].every((v) => typeof v === "string")) return null;
-    return { asked: { state, nonce, codeVerifier }, returnTo };
+    const values: unknown = JSON.parse(Buffer.from(value ?? "", "base64url").toString());
+    if (!Array.isArray(values) || values.length !== 5 || !values.every((v) => typeof v === "string")) return null;
+    const [state, nonce, codeVerifier, askedFor, returnTo] = values as [string, string, string, string, string];
+    return { asked: { state, nonce, codeVerifier, askedFor }, returnTo };
   } catch {
     return null;
   }
