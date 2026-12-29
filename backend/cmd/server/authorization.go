@@ -54,6 +54,29 @@ func (c ssoClients) Find(ctx context.Context, id sessiondomain.ClientID) (*sessi
 	}, nil
 }
 
+// approvedApps implements session's ApprovedAppPort with the client use case.
+type approvedApps struct {
+	findApprovedAppInternalUsecase *clientapp.FindApprovedAppInternalUsecase
+}
+
+func (a approvedApps) Find(ctx context.Context, id sessiondomain.ClientID) (*sessionapp.ApprovedApp, error) {
+	output, err := a.findApprovedAppInternalUsecase.Run(ctx, clientapp.FindApprovedAppInternalInput{AppID: id.String()})
+	if err != nil || output.App == nil {
+		return nil, err
+	}
+	_, delegated, err := splitScopes(output.App.DelegatedAPIScopes)
+	if err != nil {
+		return nil, err
+	}
+	app := &sessionapp.ApprovedApp{DelegatedAPIScopes: delegated}
+	if output.App.APIIdentifier != "" {
+		if app.API, err = sessiondomain.NewResourceAudience(output.App.APIIdentifier); err != nil {
+			return nil, err
+		}
+	}
+	return app, nil
+}
+
 // clientStatus implements session's ClientStatusPort with the client use case.
 type clientStatus struct {
 	findAppInternalUsecase *clientapp.FindAppInternalUsecase

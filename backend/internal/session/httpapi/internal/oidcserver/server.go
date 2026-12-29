@@ -37,13 +37,14 @@ type Usecases struct {
 	FindClientUsecase           *app.FindClientUsecase
 	StartAuthorizationUsecase   *app.StartAuthorizationUsecase
 	ResumeAuthorizationUsecase  *app.ResumeAuthorizationUsecase
-	// ExchangeAuthorizationCodeUsecase, RefreshUserTokensUsecase and ExchangeAccessTokenUsecase are nil while OIDC_ENABLED=false:
-	// the token endpoint then serves system users alone.
+	// These four are nil while OIDC_ENABLED=false: the token endpoint then serves system users alone.
 	ExchangeAuthorizationCodeUsecase *app.ExchangeAuthorizationCodeUsecase
 	RefreshUserTokensUsecase         *app.RefreshUserTokensUsecase
 	ExchangeAccessTokenUsecase       *app.ExchangeAccessTokenUsecase
-	ReadUserInfoUsecase              *app.ReadUserInfoUsecase
-	EndSessionUsecase                *app.EndSessionUsecase
+	ExchangeReceivedTokenUsecase     *app.ExchangeReceivedTokenUsecase
+
+	ReadUserInfoUsecase *app.ReadUserInfoUsecase
+	EndSessionUsecase   *app.EndSessionUsecase
 }
 
 // Server implements what is built so far; every other method answers as unimplemented and has no route.
@@ -98,21 +99,22 @@ func (s *Server) Keys(ctx context.Context, _ *op.Request[struct{}]) (*op.Respons
 
 func (s *Server) Discovery(context.Context, *op.Request[struct{}]) (*op.Response, error) {
 	return cached(&oidc.DiscoveryConfiguration{
-		Issuer:                            s.issuer,
-		AuthorizationEndpoint:             s.issuer + AuthorizationPath,
-		TokenEndpoint:                     s.issuer + TokenPath,
-		UserinfoEndpoint:                  s.issuer + UserinfoPath,
-		EndSessionEndpoint:                s.issuer + EndSessionPath,
-		JwksURI:                           s.issuer + JWKSPath,
-		ScopesSupported:                   domain.SupportedScopes(),
-		ResponseTypesSupported:            []string{string(oidc.ResponseTypeCode)},
-		ResponseModesSupported:            []string{string(oidc.ResponseModeQuery)},
-		GrantTypesSupported:               []oidc.GrantType{oidc.GrantTypeCode, oidc.GrantTypeRefreshToken, oidc.GrantTypeTokenExchange, oidc.GrantTypeBearer},
-		SubjectTypesSupported:             []string{"public"},
-		IDTokenSigningAlgValuesSupported:  []string{"RS256"},
-		TokenEndpointAuthMethodsSupported: []oidc.AuthMethod{oidc.AuthMethodBasic, oidc.AuthMethodPost, oidc.AuthMethodNone},
-		ClaimsSupported:                   domain.SupportedClaims(),
-		CodeChallengeMethodsSupported:     []oidc.CodeChallengeMethod{oidc.CodeChallengeMethodS256},
+		Issuer:                                     s.issuer,
+		AuthorizationEndpoint:                      s.issuer + AuthorizationPath,
+		TokenEndpoint:                              s.issuer + TokenPath,
+		UserinfoEndpoint:                           s.issuer + UserinfoPath,
+		EndSessionEndpoint:                         s.issuer + EndSessionPath,
+		JwksURI:                                    s.issuer + JWKSPath,
+		ScopesSupported:                            domain.SupportedScopes(),
+		ResponseTypesSupported:                     []string{string(oidc.ResponseTypeCode)},
+		ResponseModesSupported:                     []string{string(oidc.ResponseModeQuery)},
+		GrantTypesSupported:                        []oidc.GrantType{oidc.GrantTypeCode, oidc.GrantTypeRefreshToken, oidc.GrantTypeTokenExchange, oidc.GrantTypeBearer},
+		SubjectTypesSupported:                      []string{"public"},
+		IDTokenSigningAlgValuesSupported:           []string{"RS256"},
+		TokenEndpointAuthMethodsSupported:          []oidc.AuthMethod{oidc.AuthMethodBasic, oidc.AuthMethodPost, oidc.AuthMethodPrivateKeyJWT, oidc.AuthMethodNone},
+		TokenEndpointAuthSigningAlgValuesSupported: []string{"RS256", "ES256", "EdDSA"},
+		ClaimsSupported:                            domain.SupportedClaims(),
+		CodeChallengeMethodsSupported:              []oidc.CodeChallengeMethod{oidc.CodeChallengeMethodS256},
 	}), nil
 }
 

@@ -326,6 +326,29 @@ resource=<ISSUER_URL>/apis/api-在庫の ID
 | `invalid_scope` | 400 | その API で許されていないスコープを送った |
 | `unsupported_grant_type` | 400 | `OIDC_ENABLED=false` のとき |
 
+#### 受け取ったトークンの交換
+
+人の代わりに呼ばれたアプリが、受け取ったトークンを次のアプリの API 宛てに換え、同じ人としてその API を呼ぶ（例：勤怠 → 経費 → 会計の、経費）。管理者が承認したアプリ（ADR-026 の 8）だけ。項目は上と同じで、次だけが違う。
+
+| 項目 | 内容 |
+| --- | --- |
+| `subject_token` | 自分の API が受け取った、期限内のアクセストークン |
+| `client_assertion_type` | `urn:ietf:params:oauth:client-assertion-type:jwt-bearer` |
+| `client_assertion` | 承認された鍵で署名した JWT。`iss` と `sub` がアプリの ID、ほかは「システムユーザーのトークン」の `assertion` と同じ |
+| `client_id` | 省略できる。`client_secret` は送らない |
+
+- 渡るのは、次の API の持ち主が、このアプリに「人の代わり」で許しているスコープ。本人の同意は求めない。認証アプリ自身の API 宛てには換えられない。
+- トークンの `sub` は本人、`client_id` はこのアプリ。`act` に、このアプリから、本人がサインインしたアプリまでを順に入れる。例：`{"sub": "<経費>", "act": {"sub": "<勤怠>"}}`。受け手が許すかを決めるのに使ってよいのは、いちばん外側だけ（RFC 8693 の 4.1）。
+- 期限は、受け取ったトークンの期限を超えない。
+- 本人がサインアウトする、勤怠への許可を取り消す、途中のアプリの承認が外れるか止められると、換えられない。
+
+| `error` | ステータス | いつ |
+| --- | --- | --- |
+| `invalid_client` | 401 | `client_assertion` を確かめられない。アプリが承認されていないか、止められている |
+| `invalid_request` | 400 | `subject_token` が違う・期限切れ・このアプリの API 宛てではない・人の代わりのものではない。もとのサインインが続いていない。通ったアプリが 5 つを超える |
+| `invalid_target` | 400 | `resource` がない・2 つ以上ある・知らない API・このアプリに「人の代わり」で許されていない API |
+| `invalid_scope` | 400 | その API で許されていないスコープを送った |
+
 ### ユーザー情報（`/oauth2/userinfo`）
 
 アプリが、サインインした人の今の情報を、アクセストークンで読む（OIDC Core の 5.3）。`OIDC_ENABLED=true` のときだけ。`GET` か `POST` で、アクセストークンは `Authorization: Bearer` で送る（`POST` は本文の `access_token` でもよい）。

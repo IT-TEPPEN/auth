@@ -102,13 +102,14 @@ func TestDiscovery(t *testing.T) {
 	}
 	for name, want := range map[string][]string{
 		// Only the code flow, and PKCE only with S256 (ADR-010 §2).
-		"response_types_supported":              {"code"},
-		"grant_types_supported":                 {"authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:token-exchange", "urn:ietf:params:oauth:grant-type:jwt-bearer"},
-		"code_challenge_methods_supported":      {"S256"},
-		"subject_types_supported":               {"public"},
-		"id_token_signing_alg_values_supported": {"RS256"},
-		"token_endpoint_auth_methods_supported": {"client_secret_basic", "client_secret_post", "none"},
-		"scopes_supported":                      domain.SupportedScopes(),
+		"response_types_supported":                         {"code"},
+		"grant_types_supported":                            {"authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:token-exchange", "urn:ietf:params:oauth:grant-type:jwt-bearer"},
+		"code_challenge_methods_supported":                 {"S256"},
+		"subject_types_supported":                          {"public"},
+		"id_token_signing_alg_values_supported":            {"RS256"},
+		"token_endpoint_auth_methods_supported":            {"client_secret_basic", "client_secret_post", "private_key_jwt", "none"},
+		"token_endpoint_auth_signing_alg_values_supported": {"RS256", "ES256", "EdDSA"},
+		"scopes_supported":                                 domain.SupportedScopes(),
 	} {
 		if got := stringList(d[name]); !slices.Equal(got, want) {
 			t.Errorf("%s = %v, want %v", name, got, want)

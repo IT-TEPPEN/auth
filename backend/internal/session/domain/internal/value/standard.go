@@ -246,6 +246,12 @@ func NewAccessTokenLifetime(d time.Duration) (AccessTokenLifetime, error) {
 	return AccessTokenLifetime{d: d}, nil
 }
 
+// Until shortens the lifetime of a token issued at issuedAt to end by end. It is
+// ErrInvalidAccessTokenLifetime if none is left.
+func (l AccessTokenLifetime) Until(end, issuedAt time.Time) (AccessTokenLifetime, error) {
+	return NewAccessTokenLifetime(min(l.d, end.Sub(issuedAt.Truncate(time.Second)).Truncate(time.Second)))
+}
+
 func (l AccessTokenLifetime) Duration() time.Duration { return l.d }
 
 func (l AccessTokenLifetime) IsZero() bool { return l.d == 0 }
