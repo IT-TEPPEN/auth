@@ -44,7 +44,7 @@ internal sealed partial class SignInHandler(
         }
         catch (RequestRefusedException e)
         {
-            await e.AnswerAsync(Response);
+            await e.AnswerAsync(Context);
         }
         return true;
     }
@@ -54,7 +54,12 @@ internal sealed partial class SignInHandler(
         try
         {
             var session = await signIn.FindSessionAsync(Context);
-            var principal = new ClaimsPrincipal(new SignedInIdentity(session.User));
+            var principal = new ClaimsPrincipal(new WhoIdentity(new Person
+            {
+                Id = session.User.Id,
+                Profile = session.User,
+                TokenFor = api => signIn.GetApiTokenAsync(Context, api),
+            }, Scheme));
             return AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme));
         }
         catch (RequestRefusedException e)
@@ -69,7 +74,7 @@ internal sealed partial class SignInHandler(
     {
         var result = await HandleAuthenticateOnceAsync();
         var refused = result.Failure as RequestRefusedException ?? RequestRefusedException.NotSignedIn();
-        await refused.AnswerPersonAsync(Context, settings);
+        await refused.AnswerAsync(Context, settings);
     }
 
     private Task StartAsync()
@@ -163,13 +168,8 @@ internal sealed partial class SignInHandler(
         await Response.WriteAsJsonAsync(new { next_url = nextUrl }, Json.Options);
     }
 
-    private Task ShowFailureAsync(string why, string returnTo)
-    {
-        Response.StatusCode = StatusCodes.Status400BadRequest;
-        Response.ContentType = "text/html; charset=utf-8";
-        Response.Headers.CacheControl = "no-store";
-        Response.Headers.ContentSecurityPolicy = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'";
-        return Response.WriteAsync($$"""
+    private Task ShowFailureAsync(string why, string returnTo) =>
+        Response.WritePageAsync(StatusCodes.Status400BadRequest, $$"""
             <!DOCTYPE html>
             <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
             <title>サインインできませんでした</title>
@@ -177,7 +177,6 @@ internal sealed partial class SignInHandler(
             </head><body><h1>サインインできませんでした</h1><p>{{why}}</p>
             <p><a href="{{HtmlEncoder.Default.Encode(SignInUrl(settings, returnTo))}}">もう一度サインインする</a></p></body></html>
             """);
-    }
 
     /// <summary>One for each sign-in under way, such as those of two tabs.</summary>
     private string RequestCookie(string state) => $"{settings.SessionCookie}_{state[..Math.Min(16, state.Length)]}";

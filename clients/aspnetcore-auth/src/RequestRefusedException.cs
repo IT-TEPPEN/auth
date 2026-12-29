@@ -17,11 +17,22 @@ public sealed class RequestRefusedException : Exception
 
     internal string? WwwAuthenticate { get; }
 
-    internal static RequestRefusedException NotSignedIn() =>
-        new(StatusCodes.Status401Unauthorized, "サインインしていません。");
+    /// <summary>Signing in would let the person in.</summary>
+    private bool AsksToSignIn { get; init; }
 
-    internal Task AnswerAsync(HttpResponse response)
+    internal static RequestRefusedException NotSignedIn() =>
+        new(StatusCodes.Status401Unauthorized, "サインインしていません。") { AsksToSignIn = true };
+
+    /// <param name="context"></param>
+    /// <param name="signIn">Who opens a page without being signed in is sent there. null: nobody is.</param>
+    internal Task AnswerAsync(HttpContext context, SignInSettings? signIn = null)
     {
+        var (request, response) = (context.Request, context.Response);
+        if (signIn is not null && AsksToSignIn && HttpMethods.IsGet(request.Method) && request.IsForAPage())
+        {
+            response.RedirectTo(SignInHandler.SignInUrl(signIn, request.GetEncodedPathAndQuery()));
+            return Task.CompletedTask;
+        }
         response.StatusCode = StatusCode;
         response.Headers.CacheControl = "no-store";
         if (WwwAuthenticate is not null)
@@ -30,21 +41,9 @@ public sealed class RequestRefusedException : Exception
         }
         return response.WriteAsJsonAsync(new { detail = Message });
     }
-
-    /// <summary>Who opens a page without being signed in is sent to sign in.</summary>
-    internal Task AnswerPersonAsync(HttpContext context, SignInSettings settings)
-    {
-        if (StatusCode != StatusCodes.Status401Unauthorized
-            || !HttpMethods.IsGet(context.Request.Method) || !context.Request.IsForAPage())
-        {
-            return AnswerAsync(context.Response);
-        }
-        context.Response.RedirectTo(SignInHandler.SignInUrl(settings, context.Request.GetEncodedPathAndQuery()));
-        return Task.CompletedTask;
-    }
 }
 
-internal sealed class RequestRefusedHandler(SignInSettings settings) : IExceptionHandler
+internal sealed class RequestRefusedHandler(SignInSettings? signIn = null) : IExceptionHandler
 {
     public async ValueTask<bool> TryHandleAsync(
         HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
@@ -53,7 +52,7 @@ internal sealed class RequestRefusedHandler(SignInSettings settings) : IExceptio
         {
             return false;
         }
-        await refused.AnswerPersonAsync(httpContext, settings);
+        await refused.AnswerAsync(httpContext, signIn);
         return true;
     }
 }
@@ -70,5 +69,14 @@ internal static class HttpExtensions
         response.StatusCode = StatusCodes.Status303SeeOther;
         response.Headers.CacheControl = "no-store";
         response.Headers.Location = url;
+    }
+
+    public static Task WritePageAsync(this HttpResponse response, int status, string html)
+    {
+        response.StatusCode = status;
+        response.ContentType = "text/html; charset=utf-8";
+        response.Headers.CacheControl = "no-store";
+        response.Headers.ContentSecurityPolicy = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'";
+        return response.WriteAsync(html);
     }
 }

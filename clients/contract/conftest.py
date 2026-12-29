@@ -20,9 +20,9 @@ from support.stack import AuthStack, StackSettings
 
 SAMPLE = os.environ.get("SAMPLE", "fastapi")
 CHECK_AFTER_SECONDS = 300
-# Whether the library has authorize, by which one API serves people, other apps and system users. The
-# others follow (C2-2 of docs/roadmap.md).
-HAS_AUTHORIZE = SAMPLE != "aspnetcore"
+# Whether the library calls other apps as a system user of the app itself. That of ASP.NET Core follows
+# (C2-2 of docs/roadmap.md).
+CALLS_AS_SYSTEM_USER = SAMPLE != "aspnetcore"
 
 
 def ok(res: requests.Response) -> dict:

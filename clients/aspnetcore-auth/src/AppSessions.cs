@@ -9,7 +9,7 @@ namespace Teppen.AspNetCore.Auth;
 /// <summary>All times are of the clock, in seconds, as every process of the app reads them.</summary>
 internal sealed record Session
 {
-    public required SignedInUser User { get; init; }
+    public required Profile User { get; init; }
     public required string AccessToken { get; init; }
     public required string RefreshToken { get; init; }
     public required string IdToken { get; init; }
