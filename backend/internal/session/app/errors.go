@@ -69,4 +69,10 @@ var (
 	ErrRefreshTokenInvalid = domain.ErrRefreshTokenInvalid
 	ErrRefreshTokenReused  = domain.ErrRefreshTokenReused
 	ErrScopeNotGranted     = domain.ErrScopeNotGranted
+	ErrAPINotGranted       = domain.ErrAPINotGranted
+	// ErrPublicClient: only an app with a client_secret may trade access tokens (ADR-010 §2.1).
+	ErrPublicClient = errors.New("client_secret のないアプリは、アクセストークンを交換できません")
+	// ErrSubjectTokenInvalid: it is no access token the app got for a person, or what the app was
+	// allowed with it has ended.
+	ErrSubjectTokenInvalid = errors.New("交換できないアクセストークンです")
 )

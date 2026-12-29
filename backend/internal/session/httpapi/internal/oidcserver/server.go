@@ -37,10 +37,11 @@ type Usecases struct {
 	FindClientUsecase           *app.FindClientUsecase
 	StartAuthorizationUsecase   *app.StartAuthorizationUsecase
 	ResumeAuthorizationUsecase  *app.ResumeAuthorizationUsecase
-	// ExchangeAuthorizationCodeUsecase and RefreshUserTokensUsecase are nil while OIDC_ENABLED=false:
+	// ExchangeAuthorizationCodeUsecase, RefreshUserTokensUsecase and ExchangeAccessTokenUsecase are nil while OIDC_ENABLED=false:
 	// the token endpoint then serves system users alone.
 	ExchangeAuthorizationCodeUsecase *app.ExchangeAuthorizationCodeUsecase
 	RefreshUserTokensUsecase         *app.RefreshUserTokensUsecase
+	ExchangeAccessTokenUsecase       *app.ExchangeAccessTokenUsecase
 	ReadUserInfoUsecase              *app.ReadUserInfoUsecase
 	EndSessionUsecase                *app.EndSessionUsecase
 }
@@ -106,7 +107,7 @@ func (s *Server) Discovery(context.Context, *op.Request[struct{}]) (*op.Response
 		ScopesSupported:                   domain.SupportedScopes(),
 		ResponseTypesSupported:            []string{string(oidc.ResponseTypeCode)},
 		ResponseModesSupported:            []string{string(oidc.ResponseModeQuery)},
-		GrantTypesSupported:               []oidc.GrantType{oidc.GrantTypeCode, oidc.GrantTypeRefreshToken, oidc.GrantTypeBearer},
+		GrantTypesSupported:               []oidc.GrantType{oidc.GrantTypeCode, oidc.GrantTypeRefreshToken, oidc.GrantTypeTokenExchange, oidc.GrantTypeBearer},
 		SubjectTypesSupported:             []string{"public"},
 		IDTokenSigningAlgValuesSupported:  []string{"RS256"},
 		TokenEndpointAuthMethodsSupported: []oidc.AuthMethod{oidc.AuthMethodBasic, oidc.AuthMethodPost, oidc.AuthMethodNone},

@@ -102,8 +102,10 @@ type (
 	AuthorizationRequestValues   = model.AuthorizationRequestValues
 	AuthorizationRequestSnapshot = model.AuthorizationRequestSnapshot
 
-	RefreshToken         = model.RefreshToken
-	RefreshTokenSnapshot = model.RefreshTokenSnapshot
+	RefreshToken              = model.RefreshToken
+	RefreshTokenSnapshot      = model.RefreshTokenSnapshot
+	IssuedAccessToken         = model.IssuedAccessToken
+	IssuedAccessTokenSnapshot = model.IssuedAccessTokenSnapshot
 
 	Event                 = model.Event
 	SignedOut             = model.SignedOut
@@ -129,6 +131,7 @@ var (
 	ErrAuthorizationCodeReused      = model.ErrAuthorizationCodeReused
 	ErrRefreshTokenInvalid          = model.ErrRefreshTokenInvalid
 	ErrRefreshTokenReused           = model.ErrRefreshTokenReused
+	ErrAPINotGranted                = model.ErrAPINotGranted
 )
 
 func NewCodeVerifier(s string) (CodeVerifier, error) { return value.NewCodeVerifier(s) }
@@ -146,6 +149,14 @@ func NewAuthorizationRequest(id AuthorizationRequestID, values AuthorizationRequ
 
 func NewRefreshToken(id RefreshTokenID, grant AuthorizationGrant, request AuthorizationRequestID, token RefreshTokenHash, now time.Time) (*RefreshToken, error) {
 	return model.NewRefreshToken(id, grant, request, token, now)
+}
+
+func NewIssuedAccessToken(token StandardAccessToken, refreshToken RefreshTokenID, grant AuthorizationGrant) (*IssuedAccessToken, error) {
+	return model.NewIssuedAccessToken(token, refreshToken, grant)
+}
+
+func RestoreIssuedAccessToken(s IssuedAccessTokenSnapshot) *IssuedAccessToken {
+	return model.RestoreIssuedAccessToken(s)
 }
 
 func RestoreRefreshToken(s RefreshTokenSnapshot) *RefreshToken { return model.RestoreRefreshToken(s) }
@@ -337,6 +348,7 @@ type (
 
 	AuthorizationRequestRepository = repository.AuthorizationRequestRepository
 	RefreshTokenRepository         = repository.RefreshTokenRepository
+	IssuedAccessTokenRepository    = repository.IssuedAccessTokenRepository
 	SigningKeyRepository           = repository.SigningKeyRepository
 	NewKeyPair                     = repository.NewKeyPair
 )
