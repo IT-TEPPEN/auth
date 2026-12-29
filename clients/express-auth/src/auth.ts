@@ -10,11 +10,13 @@ export type HandlerFor<W> = (who: W, req: Request, res: Response, next: NextFunc
  * another app calls for, if its token has all of the scopes. SystemUser lets in the system users of
  * other apps. Nobody else gets in.
  * requireSignIn lets nobody in without signing in, and sends who opens a page to sign in.
+ * fetchAsSystemUser(identifier of an API) is fetch for that API, as a system user of this app.
  */
 export function createAuth(options: AuthOptions): {
   routes: Router;
   authorize: <A extends Allowed>(...allowed: A) => (handler: HandlerFor<Who<A>>) => RequestHandler;
   requireSignIn: RequestHandler;
+  fetchAsSystemUser: Auth["fetchAsSystemUser"];
 } {
   const auth = new Auth(options);
 
@@ -46,6 +48,7 @@ export function createAuth(options: AuthOptions): {
           await handler(who, req, res, next);
         });
     },
+    fetchAsSystemUser: (...api) => auth.fetchAsSystemUser(...api),
     requireSignIn: guarded(async (req, _res, next) => {
       await auth.requireSignIn(webRequest(req));
       next();

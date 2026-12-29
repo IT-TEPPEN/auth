@@ -1,7 +1,7 @@
 import "reflect-metadata";
-import { Controller, Get, HttpCode, Module, Post } from "@nestjs/common";
+import { Controller, Get, HttpCode, Inject, Module, Post, Query } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
-import { Authorize, AuthModule, Person, SystemUser, Who } from "@teppen/nest-auth";
+import { Auth, Authorize, AuthModule, Person, SystemUser, Who } from "@teppen/nest-auth";
 import { show } from "../node/callers.ts";
 import { keyStore } from "../node/keys.ts";
 import { sessionStore } from "../node/sessions.ts";
@@ -30,6 +30,8 @@ class PagesController {
 
 @Controller("api")
 class ApiController {
+  constructor(@Inject(Auth) private readonly auth: Auth) {}
+
   @Get("orders")
   @Authorize(Person, SystemUser, { scopes: ["orders:read"] })
   read(@Who() who: Person | SystemUser) {
@@ -53,6 +55,13 @@ class ApiController {
   @Authorize(SystemUser, { scopes: ["orders:read"] })
   batch(@Who() who: SystemUser) {
     return show(who);
+  }
+
+  @Get("batch-items")
+  @Authorize(SystemUser, { scopes: ["orders:read"] })
+  async batchItems(@Query("system_user_id") systemUserId: string) {
+    const stockFetch = this.auth.fetchAsSystemUser(stock.identifier, systemUserId);
+    return (await stockFetch(process.env["STOCK_URL"]!)).json();
   }
 }
 
