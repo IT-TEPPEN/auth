@@ -7,6 +7,7 @@
 | フレームワーク | ライブラリ |
 | --- | --- |
 | Hono | [`@teppen/hono-auth`](https://github.com/IT-TEPPEN/auth/tree/main/clients/hono-auth) |
+| Express | [`@teppen/express-auth`](https://github.com/IT-TEPPEN/auth/tree/main/clients/express-auth) |
 
 動きは [`clients/contract`](https://github.com/IT-TEPPEN/auth/tree/main/clients/contract) の決まりのとおり。
 
@@ -20,7 +21,7 @@ CREATE TABLE app_sessions (key text PRIMARY KEY, value text NOT NULL, expires_at
 
 ```ts
 // sessions.ts（PostgreSQL の pg の例）
-import type { SessionStore } from "@teppen/hono-auth";
+import type { SessionStore } from "@teppen/hono-auth"; // Express では @teppen/express-auth
 import { pool } from "./db.js";
 
 export const sessionStore: SessionStore = {

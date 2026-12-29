@@ -6,7 +6,8 @@
   "workspaces": [
     "secrets-client",
     "auth-core-node",
-    "hono-auth"
+    "hono-auth",
+    "express-auth"
   ],
   "engines": {
     "node": ">=24"
