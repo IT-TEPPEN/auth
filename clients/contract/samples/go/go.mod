@@ -6,6 +6,7 @@ require (
 	github.com/IT-TEPPEN/auth/clients/auth-go v0.1.0
 	github.com/IT-TEPPEN/auth/clients/gin-auth v0.1.0
 	github.com/gin-gonic/gin v1.12.0
+	github.com/labstack/echo/v5 v5.5.0
 	modernc.org/sqlite v1.64.0
 )
 

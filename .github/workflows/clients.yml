@@ -185,7 +185,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sample: [fastapi, flask, dash, hono, express, nest, nethttp, gin]
+        sample: [fastapi, flask, dash, hono, express, nest, nethttp, gin, echo]
     steps:
       - uses: actions/checkout@v4
       - name: Build the auth app image
@@ -207,12 +207,12 @@ jobs:
         working-directory: clients
         run: npm ci --no-audit --no-fund && npm run build
       - uses: actions/setup-go@v5
-        if: contains(fromJSON('["nethttp", "gin"]'), matrix.sample)
+        if: contains(fromJSON('["nethttp", "gin", "echo"]'), matrix.sample)
         with:
           go-version: stable
           cache-dependency-path: clients/contract/samples/go/go.sum
       - name: Build the sample apps in Go
-        if: contains(fromJSON('["nethttp", "gin"]'), matrix.sample)
+        if: contains(fromJSON('["nethttp", "gin", "echo"]'), matrix.sample)
         working-directory: clients/contract/samples/go
         run: go vet ./... && go build -o bin/ ./cmd/...
       - name: Install Chromium
