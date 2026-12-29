@@ -11,7 +11,7 @@ import F_Secrets_ReplaceForm from "./f-secret-replace-form";
 import F_Secrets_Shares from "./f-secret-shares";
 import { useGroupNames } from "./group-names";
 import { groupToOpenIn, secretPath } from "./paths";
-import { changeSecretUsage, deleteSecret, setSecretActive, useRefreshSecrets, useSWRSecret, useSWRSecretKinds } from "./requests";
+import { changeSecretUsage, deleteSecret, rotateSecret, setSecretActive, useRefreshSecrets, useSWRSecret, useSWRSecretKinds } from "./requests";
 import { sshFingerprint } from "./ssh-keys";
 import { TSecret, TSecretUsage } from "./types";
 
@@ -45,7 +45,18 @@ function Loaded(props: { secret: TSecret; group: TGroup; abilities: TGroupAbilit
   const owner = useGroupNames().name(secret.group_id);
   const [replacing, setReplacing] = useState(false);
   const { data: kinds } = useSWRSecretKinds();
-  const publicKeys = (kinds?.find((k) => k.kind === secret.kind)?.fields?.attributes ?? []).filter((f) => f.format === "ssh_public_key").map((f) => f.name);
+  const kind = kinds?.find((k) => k.kind === secret.kind);
+  const { run, error: rotateError, sending: rotating } = useSecretChange(secret.id);
+  const publicKeys = (kind?.fields?.attributes ?? []).filter((f) => f.format === "ssh_public_key").map((f) => f.name);
+
+  const onRotate = () => {
+    if (
+      confirm(
+        `「${secret.name}」のパスワードを、新しいものに入れ替えますか。\n今のパスワードは、すぐに使えなくなります。認証アプリから取り出さず、設定ファイルなどに書いて使っているアプリは、つながらなくなります。`
+      )
+    )
+      run(() => rotateSecret(secret.id));
+  };
 
   return (
     <div className="flex flex-col gap-5">
@@ -62,7 +73,7 @@ function Loaded(props: { secret: TSecret; group: TGroup; abilities: TGroupAbilit
         <dl className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-500">
           <div className="flex gap-1">
             <dt>種類</dt>
-            <dd>{kinds?.find((k) => k.kind === secret.kind)?.label ?? secret.kind}</dd>
+            <dd>{kind?.label ?? secret.kind}</dd>
           </div>
           <div className="flex gap-1">
             <dt>ID</dt>
@@ -117,12 +128,24 @@ function Loaded(props: { secret: TSecret; group: TGroup; abilities: TGroupAbilit
           action={
             abilities.member &&
             !replacing && (
-              <button type="button" className={`shrink-0 ${button}`} onClick={() => setReplacing(true)}>
-                差し替える
-              </button>
+              <div className="flex shrink-0 flex-wrap justify-end gap-2">
+                {kind?.rotatable && secret.status === "active" && (
+                  <button type="button" className={button} disabled={rotating} onClick={onRotate}>
+                    {rotating ? "入れ替えています…" : "今すぐ入れ替える"}
+                  </button>
+                )}
+                <button type="button" className={button} disabled={rotating} onClick={() => setReplacing(true)}>
+                  差し替える
+                </button>
+              </div>
             )
           }
         >
+          {rotateError && !replacing && (
+            <p role="alert" className="mb-3 whitespace-pre-line text-sm text-red-600">
+              {rotateError}
+            </p>
+          )}
           {replacing ? (
             <F_Secrets_ReplaceForm secret={secret} onClose={() => setReplacing(false)} />
           ) : (

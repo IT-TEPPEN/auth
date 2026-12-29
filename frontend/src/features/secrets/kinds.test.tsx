@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderApp } from "@/test/render";
 
 const registerForm = () => screen.getByRole("form", { name: "秘密の項目の登録" });
@@ -51,6 +51,45 @@ describe("kinds of secret items", () => {
     await user.click(within(replace).getByRole("button", { name: "差し替える" }));
     const value = await screen.findByRole("region", { name: "秘密の値" });
     await waitFor(() => expect(within(value).getByText("2")).toBeTruthy());
+  });
+
+  it("rotates a PostgreSQL password after asking, and says why it could not", async () => {
+    const user = userEvent.setup();
+    const asked = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const register = async (host: string) => {
+      const { unmount } = renderApp("/groups/group-mockSales01/secrets/new", "user");
+      const form = await screen.findByRole("form", { name: "秘密の項目の登録" });
+      await user.click(within(form).getByLabelText(/^PostgreSQL/));
+      await user.type(within(form).getByLabelText(/^名前/), "本番 DB");
+      await user.type(within(form).getByLabelText("ホスト名"), host);
+      await user.type(within(form).getByLabelText("データベース"), "app");
+      await user.type(within(form).getByLabelText("ユーザー名"), "app");
+      await user.type(within(form).getByLabelText("パスワード"), "pg-password");
+      await user.click(within(form).getByRole("button", { name: "登録する" }));
+      return { value: await screen.findByRole("region", { name: "秘密の値" }), unmount };
+    };
+
+    const { value, unmount } = await register("db.internal");
+    await user.click(within(value).getByRole("button", { name: "今すぐ入れ替える" }));
+    expect(asked).toHaveBeenCalledOnce();
+    expect(within(value).getByText("1")).toBeTruthy();
+    asked.mockReturnValue(true);
+    await user.click(within(value).getByRole("button", { name: "今すぐ入れ替える" }));
+    await waitFor(() => expect(within(value).getByText("2")).toBeTruthy());
+    unmount();
+
+    const unreachable = await register("db.invalid");
+    await user.click(within(unreachable.value).getByRole("button", { name: "今すぐ入れ替える" }));
+    expect((await within(unreachable.value).findByRole("alert")).textContent).toMatch(/^\[USE021\]/);
+    expect(within(unreachable.value).getByText("1")).toBeTruthy();
+    asked.mockRestore();
+  });
+
+  it("offers to rotate only the kinds that can", async () => {
+    renderApp("/groups/group-mockSales01/secrets/secret-mockSlack01", "user");
+    const value = await screen.findByRole("region", { name: "秘密の値" });
+    expect(within(value).getByRole("button", { name: "差し替える" })).toBeTruthy();
+    expect(within(value).queryByRole("button", { name: "今すぐ入れ替える" })).toBeNull();
   });
 
   it("registers a GitLab token with its scopes, and warns of an http URL", async () => {

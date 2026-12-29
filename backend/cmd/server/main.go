@@ -207,7 +207,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	itemsHTTPUsecases := newItemsHTTPUsecases(itemRepository, groupRoles{
 		findGroupInternalUsecase: groupInternalUsecases.findGroupInternalUsecase, listGroupsOfMemberInternalUsecase: groupInternalUsecases.listGroupsOfMemberInternalUsecase,
 		findGroupOfSystemUserInternalUsecase: groupInternalUsecases.findGroupOfSystemUserInternalUsecase,
-	}, auditLog)
+	}, auditLog, vaultinfra.NewPostgresPasswords(cfg.IsDevelopment()))
 
 	tc := cfg.Token
 	subjects := subjectReader{getAccountInternalUsecase: accountInternalUsecases.getAccountInternalUsecase, getOrganizationNamesInternalUsecase: organizationInternalUsecases.getOrganizationNamesInternalUsecase}

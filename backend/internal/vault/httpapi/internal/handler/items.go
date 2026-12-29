@@ -22,6 +22,7 @@ type ItemsUsecases struct {
 	RegisterItemUsecase    *app.RegisterItemUsecase
 
 	ReplaceSecretUsecase *app.ReplaceSecretUsecase
+	RotateSecretUsecase  *app.RotateSecretUsecase
 	ChangeItemUsecase    *app.ChangeItemUsecase
 	SetItemActiveUsecase *app.SetItemActiveUsecase
 	DeleteItemUsecase    *app.DeleteItemUsecase
@@ -52,6 +53,7 @@ func (h *ItemsHandler) RegisterV3(v3 *gin.RouterGroup) {
 	secrets.GET("/:id", h.getItem)
 	secrets.POST("", h.registerItem)
 	secrets.POST("/:id/versions", h.replaceSecret)
+	secrets.POST("/:id/rotate", h.rotateSecret)
 	secrets.PATCH("/:id", h.changeItem)
 	secrets.POST("/:id/suspend", h.setItemActive(false))
 	secrets.POST("/:id/resume", h.setItemActive(true))
@@ -108,7 +110,7 @@ func (h *ItemsHandler) listItemKinds(c *gin.Context) {
 		if !kind.TakesAnyFields() {
 			fields = gin.H{"attributes": kindFieldsBody(kind.AttributeFields()), "secrets": kindFieldsBody(kind.SecretFields())}
 		}
-		kinds[i] = gin.H{"kind": kind.String(), "label": kind.Label(), "description": kind.Description(), "fields": fields}
+		kinds[i] = gin.H{"kind": kind.String(), "label": kind.Label(), "description": kind.Description(), "rotatable": kind.Rotatable(), "fields": fields}
 	}
 	c.JSON(http.StatusOK, gin.H{"items": kinds})
 }
@@ -157,6 +159,11 @@ func (h *ItemsHandler) replaceSecret(c *gin.Context) {
 		return
 	}
 	output, err := h.usecases.ReplaceSecretUsecase.Run(c, in)
+	h.respond(c, output.Item, err)
+}
+
+func (h *ItemsHandler) rotateSecret(c *gin.Context) {
+	output, err := h.usecases.RotateSecretUsecase.Run(c, app.RotateSecretInput{Actor: httpx.PrincipalOf(c), ItemID: c.Param("id")})
 	h.respond(c, output.Item, err)
 }
 

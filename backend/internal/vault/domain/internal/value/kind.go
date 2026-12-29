@@ -143,6 +143,8 @@ type kindDefinition struct {
 	description string
 	// fields is nil for a kind that takes any fields.
 	fields *kindFields
+	// rotatable: the secret can replace itself downstream (ADR-016 §9).
+	rotatable bool
 }
 
 // kindFields are the fields of a kind: those required must be there, and no other field is taken.
@@ -170,6 +172,7 @@ var kinds = map[ItemKind]kindDefinition{
 	ItemKindPostgres: {
 		label:       "PostgreSQL",
 		description: "データベースへの接続。",
+		rotatable:   true,
 		fields: &kindFields{
 			attributes: []KindField{
 				text("host", "ホスト名"),
@@ -236,6 +239,9 @@ func ParseItemKind(s string) (ItemKind, error) {
 func (k ItemKind) String() string      { return k.value }
 func (k ItemKind) Label() string       { return kinds[k].label }
 func (k ItemKind) Description() string { return kinds[k].description }
+
+// Rotatable tells whether the auth app can have a secret of the kind replace itself downstream.
+func (k ItemKind) Rotatable() bool { return kinds[k].rotatable }
 
 // TakesAnyFields is true for a kind without fields of its own (generic).
 func (k ItemKind) TakesAnyFields() bool { return kinds[k].fields == nil }

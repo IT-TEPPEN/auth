@@ -29,6 +29,11 @@ type ItemRepository interface {
 	// model.ErrItemChanged if another request changed the item meanwhile. Nothing is stored if change
 	// fails or makes no event.
 	Update(ctx context.Context, id value.ItemID, change func(context.Context, *model.Item) error) error
+	// PrepareSecret stores the secret as the version after the item's current one, which stays current:
+	// OpenSecret opens it, and the next new version takes its place. A secret prepared before is kept
+	// instead of this one, as downstream may take it already. It returns model.ErrItemNotFound, or
+	// model.ErrItemChanged if the item has another current version.
+	PrepareSecret(ctx context.Context, item *model.Item, secret value.SecretFields) error
 	// Find returns nil if the item does not exist. It never opens the secret.
 	Find(ctx context.Context, id value.ItemID) (*model.Item, error)
 	// OpenSecret opens a version of the item's secret, asking the master key each time (ADR-016 §3).

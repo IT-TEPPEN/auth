@@ -147,7 +147,9 @@ func (r *PostgresItemRepository) Update(ctx context.Context, id domain.ItemID, c
 		if sealed != nil {
 			if _, err := querier.Exec(ctx, `
 				INSERT INTO secret_item_versions (item_id, version, expires_at, ciphertext, encrypted_key, created_at)
-				VALUES ($1, $2, $3, $4, $5, $6)`,
+				VALUES ($1, $2, $3, $4, $5, $6)
+				ON CONFLICT (item_id, version) DO UPDATE -- a prepared secret
+				SET expires_at = EXCLUDED.expires_at, ciphertext = EXCLUDED.ciphertext, encrypted_key = EXCLUDED.encrypted_key, created_at = EXCLUDED.created_at`,
 				id.String(), item.Version(), item.ExpiresAt(), sealed.Ciphertext, sealed.EncryptedKey, item.UpdatedAt()); err != nil {
 				return err
 			}
@@ -158,6 +160,32 @@ func (r *PostgresItemRepository) Update(ctx context.Context, id domain.ItemID, c
 			}
 		}
 		return r.record(ctx, item)
+	})
+}
+
+func (r *PostgresItemRepository) PrepareSecret(ctx context.Context, item *domain.Item, secret domain.SecretFields) (err error) {
+	defer derrors.Wrap(&err, "vault.PostgresItemRepository.PrepareSecret")
+	version := item.Version() + 1
+	sealed, err := r.envelope.Seal(ctx, secret.Plaintext(), sealingContext(item, version))
+	if err != nil {
+		return err
+	}
+	return r.db.WithinTx(ctx, func(ctx context.Context) error {
+		var current int64
+		err := r.db.Q(ctx).QueryRow(ctx, `SELECT version FROM secret_items WHERE id = $1 FOR UPDATE`, item.ID().String()).Scan(&current)
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			return domain.ErrItemNotFound
+		case err != nil:
+			return err
+		case current != item.Version():
+			return domain.ErrItemChanged
+		}
+		_, err = r.db.Q(ctx).Exec(ctx, `
+			INSERT INTO secret_item_versions (item_id, version, ciphertext, encrypted_key, created_at)
+			VALUES ($1, $2, $3, $4, now()) ON CONFLICT (item_id, version) DO NOTHING`,
+			item.ID().String(), version, sealed.Ciphertext, sealed.EncryptedKey)
+		return err
 	})
 }
 

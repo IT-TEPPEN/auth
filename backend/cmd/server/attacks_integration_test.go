@@ -320,6 +320,7 @@ func TestAttackSecretItemsOfAnotherGroup(t *testing.T) {
 
 	expect(outsider, "GET", itemPath, nil, nil, http.StatusForbidden, "USE002")
 	expect(outsider, "POST", itemPath+"/versions", map[string]any{"secrets": map[string]string{"password": "mine"}}, nil, http.StatusForbidden, "USE008")
+	expect(outsider, "POST", itemPath+"/rotate", nil, nil, http.StatusForbidden, "USE008")
 	expect(outsider, "PATCH", itemPath, map[string]any{"usage": "shown"}, nil, http.StatusForbidden, "USE009")
 	expect(outsider, "POST", itemPath+"/suspend", nil, nil, http.StatusForbidden, "USE009")
 	expect(outsider, "DELETE", itemPath, nil, nil, http.StatusForbidden, "USE009")
@@ -343,6 +344,7 @@ func TestAttackSecretItemsOfAnotherGroup(t *testing.T) {
 	manager.ok("DELETE", fmt.Sprintf("%s/members/%d", groupPath, memberID), nil, nil)
 	expect(member, "GET", itemPath, nil, nil, http.StatusForbidden, "USE002")
 	expect(member, "POST", itemPath+"/versions", map[string]any{"secrets": map[string]string{"password": "mine"}}, nil, http.StatusForbidden, "USE008")
+	expect(member, "POST", itemPath+"/rotate", nil, nil, http.StatusForbidden, "USE008")
 	expect(member, "GET", "/api/v3/secrets", nil, nil, http.StatusOK, `{"items":[]}`)
 }
 
