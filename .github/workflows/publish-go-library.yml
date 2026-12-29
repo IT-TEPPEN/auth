@@ -4,7 +4,7 @@ name: Publish a Go library
 # tag clients/<library>/vX.Y.Z of a module that is not at the root (ADR-017 §5).
 #
 # Run it from the Actions page: "Publish a Go library" -> "Run workflow" on main. auth-go goes first:
-# gin-auth names the version of it that it needs.
+# the others name the version of it that they need.
 
 on:
   workflow_dispatch:
@@ -15,6 +15,7 @@ on:
         options:
           - auth-go
           - gin-auth
+          - echo-auth
       version:
         description: "版（例：v0.1.0）"
         type: string

@@ -14,13 +14,16 @@ const (
 )
 
 // apiTokens are those this process holds for the APIs of other apps, each traded for the access token
-// of a session.
+// of a session, or for the one a caller of this app came with.
 type apiTokens struct {
-	authApp *authApp
+	trade tradeToken
 
 	mu   sync.Mutex
 	kept map[apiTokenKey]keptToken
 }
+
+// tradeToken returns the token for the API (RFC 8693).
+type tradeToken func(ctx context.Context, accessToken, apiIdentifier string) (issuedToken, error)
 
 type apiTokenKey struct{ accessToken, apiIdentifier string }
 
@@ -29,8 +32,8 @@ type keptToken struct {
 	until time.Time
 }
 
-func newAPITokens(authApp *authApp) *apiTokens {
-	return &apiTokens{authApp: authApp, kept: map[apiTokenKey]keptToken{}}
+func newAPITokens(trade tradeToken) *apiTokens {
+	return &apiTokens{trade: trade, kept: map[apiTokenKey]keptToken{}}
 }
 
 func (t *apiTokens) get(ctx context.Context, accessToken, apiIdentifier string) (string, error) {
@@ -42,7 +45,7 @@ func (t *apiTokens) get(ctx context.Context, accessToken, apiIdentifier string) 
 	if askedAt.Before(kept.until) {
 		return kept.token, nil
 	}
-	token, lasts, err := t.authApp.trade(ctx, accessToken, apiIdentifier)
+	issued, err := t.trade(ctx, accessToken, apiIdentifier)
 	if err != nil {
 		return "", err
 	}
@@ -53,6 +56,6 @@ func (t *apiTokens) get(ctx context.Context, accessToken, apiIdentifier string) 
 			delete(t.kept, other)
 		}
 	}
-	t.kept[key] = keptToken{token: token, until: askedAt.Add(min(keepAPITokensFor, lasts-renewBefore))}
-	return token, nil
+	t.kept[key] = keptToken{token: issued.token, until: askedAt.Add(min(keepAPITokensFor, issued.lasts-renewBefore))}
+	return issued.token, nil
 }

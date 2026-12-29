@@ -160,7 +160,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        library: [auth-go, gin-auth]
+        library: [auth-go, gin-auth, echo-auth]
     defaults:
       run:
         working-directory: clients/${{ matrix.library }}

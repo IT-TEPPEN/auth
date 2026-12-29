@@ -2,12 +2,12 @@
 
 Go のアプリに、認証アプリ（[IT-TEPPEN/auth](https://github.com/IT-TEPPEN/auth)）のシングルサインオンでサインインする。認証アプリの `OIDC_ENABLED=true` のときに使える。パッケージ名は `teppenauth`。
 
-標準の `net/http` のミドルウェアとして動く。フレームワークを使わないアプリは、これだけでよい。
+標準の `net/http` で動く。フレームワークを使わないアプリは、これだけでよい。
 
 | フレームワーク | 使うもの |
 | --- | --- |
-| `net/http`、同じ形のミドルウェアを使うもの（chi など） | このライブラリ |
-| Echo（v5） | このライブラリ（つなぎ方は下の「Echo で使う」） |
+| `net/http`、`http.Handler` を使うもの（chi など） | このライブラリ |
+| Echo（v5） | このライブラリと [`echo-auth`](https://github.com/IT-TEPPEN/auth/tree/main/clients/echo-auth) |
 | Gin | このライブラリと [`gin-auth`](https://github.com/IT-TEPPEN/auth/tree/main/clients/gin-auth) |
 
 Go 1.25 以上。まだ公開していない（タグがない）。
@@ -34,28 +34,21 @@ Go 1.25 以上。まだ公開していない（タグがない）。
 5. アプリに組み込む。
 
    ```go
-   settings, err := teppenauth.SettingsFromEnvironment()
-   if err != nil {
-   	return err
-   }
-   signIn, err := teppenauth.NewSignIn(settings, sessions)
+   auth, err := teppenauth.New(teppenauth.Options{SessionStore: sessions})
    if err != nil {
    	return err
    }
 
    mux := http.NewServeMux()
-   signIn.AddRoutes(mux) // /auth/sign-in など
-   mux.Handle("GET /orders", signIn.Require(http.HandlerFunc(orders)))
+   auth.AddRoutes(mux) // /auth/sign-in など
+   mux.Handle("GET /orders", auth.AuthorizePerson()(orders))
    ```
 
    ```go
-   func orders(w http.ResponseWriter, r *http.Request) {
-   	user := teppenauth.UserFrom(r.Context())
-   	...
+   func orders(who teppenauth.Person, w http.ResponseWriter, r *http.Request) {
+   	... // who.ID、who.Profile.Name など
    }
    ```
-
-   アプリ全体で求めるときは、`http.ListenAndServe(address, signIn.Require(mux))` とする。サインインの入口は、このときも通る。
 
 サインアウトは、`/auth/sign-out` に POST するフォームを置く。認証アプリからもサインアウトして、アプリのトップに戻る。スクリプトから呼ぶと `{"next_url": …}` を返すので、画面をその URL に移す。
 
@@ -63,29 +56,64 @@ Go 1.25 以上。まだ公開していない（タグがない）。
 <form method="post" action="/auth/sign-out"><button>サインアウト</button></form>
 ```
 
-## Echo で使う
+## 通す相手を決める（`Authorize…`）
 
-Echo の `WrapHandler` と `WrapMiddleware` で、そのままつながる。
+API ごとに、通す相手を書く。書いた相手だけが通る。
 
 ```go
-e := echo.New()
-for _, route := range signIn.Routes() { // /auth/sign-in など
-	e.Add(route.Method, route.Path, echo.WrapHandler(route.Handler))
-}
+// 人。画面からだけ
+mux.Handle("GET /settings", auth.AuthorizePerson()(settings))
 
-// サインインした人だけ
-people := e.Group("", echo.WrapMiddleware(signIn.Require))
-people.GET("/orders", func(c *echo.Context) error {
-	user := teppenauth.UserFrom(c.Request().Context())
-	...
-})
+// 人。画面からも、ほかのアプリ経由でも
+mux.Handle("GET /orders", auth.AuthorizePerson("orders:read")(orders))
 
-// ほかのアプリに提供する API
-e.GET("/api/orders", ordersAPI, echo.WrapMiddleware(api.RequireScopes("orders:read")))
+// システムユーザーだけ
+mux.Handle("POST /import", auth.AuthorizeSystemUser("orders:write")(runImport))
+
+// どちらも
+mux.Handle("GET /summary", auth.AuthorizePersonOrSystemUser("orders:read")(summary))
 ```
 
-- `e.Use(echo.WrapMiddleware(signIn.Require))` は、書く順番に関係なくすべてのルートに効く。ほかのアプリに提供する API があるアプリでは、上のように `Group` で分ける。
-- `signIn.Refuse(c.Response(), c.Request(), err)` で答えたあとは、`nil` を返す。
+だれが来たかは、最初の引数で受け取る。
+
+```go
+func orders(who teppenauth.Person, w http.ResponseWriter, r *http.Request)
+func runImport(who teppenauth.SystemUser, w http.ResponseWriter, r *http.Request)
+
+func summary(who teppenauth.Who, w http.ResponseWriter, r *http.Request) {
+	switch who := who.(type) {
+	case teppenauth.Person:
+	case teppenauth.SystemUser:
+	}
+}
+```
+
+| 項目 | `Person`（人） | `SystemUser`（システムユーザー。人はいない） |
+| --- | --- | --- |
+| `ID` | その人の ID | システムユーザーの ID（`sysuser-…`） |
+| `ClientID` | 呼んできたアプリの ID。画面から直接なら `""` | 呼んできたアプリの ID |
+| `Scopes`・`JTI` | そのアプリのトークンのスコープと ID。直接なら空 | 同じ |
+| `Profile` | 画面から直接のときだけ：`Email`・`Name`・`LastName`・`FirstName`・`EmployeeNum`・`PHSNumber`・`Organizations`。ほかのアプリ経由なら `nil` | ない |
+| `TokenFor(ctx, API)` | その人として、ほかのアプリの API を呼ぶトークン | ない |
+
+- スコープを書くと、ほかのアプリに開く。書かなければ、ほかのアプリは通らない。
+- `AuthorizeSystemUser` のスコープの書き忘れと、相手に合わない処理は、コンパイルのエラーになる。設定が足りなければ、`Authorize…` が起動のときに panic する。
+- どのデータを見せてよいかは、このライブラリは確かめない。`who` を見て、アプリが決める。
+- 認証アプリでプロフィールを登録していない人は、氏名と番号が `nil`。`Organizations` は、持ち主が認証アプリの画面で `own-organization:read` を「人の代わり」として申し込むまで `nil`。
+- 監査ログに `ClientID`・`ID`・`JTI` を残すと、`JTI` から、認証アプリがトークンを出したときの記録をたどれる。
+- 画面を開く GET で、サインインしていなければ、サインインに移る。それ以外は 401。ほかのアプリは、トークンが正しくなければ 401、スコープが足りないか、書いていない相手なら 403。認証アプリに確かめられなければ 503。
+
+### 全体でサインインを求める
+
+`Authorize…` を書き忘れた画面も守るには、`auth.RequireSignIn` で全体を包む。`/auth/sign-in` や `/auth-setup` は、このときも通る。
+
+`RequireSignIn` は、サインインした人だけを通す。**ほかのアプリに開く API は、外に置く。** 中に置くと、ほかのアプリは 401 になる。
+
+```go
+root := http.NewServeMux()
+root.Handle("/api/", apis)                   // ほかのアプリに開く API
+root.Handle("/", auth.RequireSignIn(pages))  // 残り
+```
 
 ## サインイン状態の置き場
 
@@ -130,66 +158,75 @@ func (s Sessions) Delete(ctx context.Context, key string) error {
 
 `Replace` は、値が `oldValue` のままのときだけ書き換え、書き換えたかを返す。**読んでから書く 2 つの文に分けない。** 同じリフレッシュトークンを 2 回使うと、認証アプリは盗まれたとみなし、その人のサインインをすべてのアプリで止めるため。
 
-## サインインした人の代わりに、ほかのアプリの API を呼ぶ
+## 来た人として、ほかのアプリの API を呼ぶ
 
-呼ぶ API を `NewSignIn` に渡しておくと、サインインのときにまとめて許可を求める。
+1. 持ち主が、認証アプリのアプリの画面で、呼ぶ API のスコープを「人の代わり」で申し込む。許すかは、その API の持ち主が決める。
+2. 呼ぶ API の識別子と、そこで使うスコープを `OtherAPIs` で渡す。
 
-```go
-stock := teppenauth.OtherAPI{
-	Identifier: "https://auth.example.com/apis/api-a1b2c3d4", // 呼ぶ API の識別子
-	Scopes:     []string{"items:read"},
-}
-signIn, err := teppenauth.NewSignIn(settings, sessions, stock)
-```
+   ```go
+   var stock = teppenauth.OtherAPI{
+   	Identifier: "https://auth.example.com/apis/api-3Fq9LmT2",
+   	Scopes:     []string{"items:read"},
+   }
 
-```go
-token, err := signIn.APIToken(r, stock)
-if err != nil {
-	signIn.Refuse(w, r, err) // サインインに移る、または 401・403・503
-	return
-}
-// Authorization: Bearer <token> を付けて呼ぶ
-```
+   auth, err := teppenauth.New(teppenauth.Options{
+   	SessionStore: sessions,
+   	OtherAPIs:    []teppenauth.OtherAPI{stock},
+   })
+   ```
 
-- 持ち主が、認証アプリの画面で、そのスコープを「人の代わり」として申し込んでおく。
-- トークンは使い回されるので、呼ぶたびに `APIToken` を使ってよい。ブラウザには渡さない。
+3. `TokenFor` でトークンを受け取って呼ぶ。来た人が画面から直接でも、ほかのアプリ経由でも、同じ書き方。
+
+   ```go
+   token, err := who.TokenFor(r.Context(), stock)
+   if err != nil {
+   	auth.Refuse(w, r, err) // サインインに移る、または 401・403・503
+   	return
+   }
+   // Authorization: Bearer <token> を付けて呼ぶ
+   ```
+
+- 画面から直接来た人は、サインインのときに、書いた API すべての同意をまとめて求める。API かスコープを書き足すと、サインイン済みの人も、次の操作でサインインに移る（認証アプリにサインイン済みなら、必要なときに同意画面だけが出る）。
+- ほかのアプリ経由で来た人として、さらに次の API を呼ぶ（例：勤怠 → 経費 → 会計の、経費）には、「アプリの承認」も要る。本人の同意画面は出ない。
+- トークンは 5 分まで使い回し、ライブラリが取り直す。アプリで保管しない。ブラウザにも渡さない。
+- 許されたスコープだけが渡る。足りないと、呼んだ API が 403 を返す。1 つも許されていない API なら 403。
+- サインインや許可が続いていなければ 401、認証アプリからトークンを取れない（承認が済んでいないときも）なら 503。503 のわけはログに出る。
+- サインインしたあとに API の持ち主が許したときは、その人がサインインし直すと使えるようになる。
+- トークンは、送った相手がそのまま使える。識別子と違うアプリの URL に送らない。
 
 ## ほかのアプリに API を提供する
 
-認証アプリに登録したほかのアプリが、認証アプリのトークンで呼ぶ API を作る。サインインの設定をしていないアプリでも使える。
+認証アプリに登録したほかのアプリが、認証アプリのトークンで呼ぶ API を作る。サインインを使わないアプリでは、`SessionStore` を渡さなくてよい。
 
 1. 持ち主が、認証アプリの画面で API とスコープを登録する。
 2. 環境変数 `AUTH_ISSUER_URL`（認証アプリの公開 URL）と `AUTH_API_IDENTIFIER`（登録した API の識別子）を設定する。
-3. 必要なスコープを書く。
+3. 必要なスコープを `Authorize…` に書く（「通す相手を決める」）。
+
+## アプリの承認
+
+ほかのアプリ経由で来た人として、さらに次のアプリの API を呼ぶには、認証アプリの管理者にアプリを承認してもらう。鍵を作ることと、公開鍵を認証アプリに見せることは、このライブラリがする。
+
+1. 環境変数 `AUTH_ISSUER_URL` と `AUTH_APP_ID`（認証アプリが払い出したアプリの ID）を設定する。
+2. 鍵の置き場を `KeyStore` で渡す。
 
    ```go
-   settings, err := teppenauth.APISettingsFromEnvironment()
-   if err != nil {
-   	return err
-   }
-   api := teppenauth.NewAPI(settings)
-
-   mux.Handle("GET /api/orders", api.RequireScopes("orders:read")(http.HandlerFunc(ordersAPI)))
+   auth, err := teppenauth.New(teppenauth.Options{
+   	SessionStore: sessions,
+   	KeyStore:     teppenauth.FileKeyStore("/data/auth/app-key.json"),
+   })
    ```
 
-   ```go
-   func ordersAPI(w http.ResponseWriter, r *http.Request) {
-   	caller := teppenauth.CallerFrom(r.Context())
-   	...
-   }
-   ```
+3. 持ち主が、認証アプリのアプリの画面で「アプリの URL」を入れ、「承認」で申し込む。認証アプリのサーバーが、`<アプリの URL>/auth-setup/jwks.json` から公開鍵を取る。
+4. 管理者が承認すると使えるようになる。`<アプリの URL>/auth-setup` に「承認済み」と出る。
 
-- `Caller` の項目は `ClientID`（呼んできたアプリの ID）・`UserID`（人の代わりに呼んだとき）・`SystemUserID`（システムユーザーとして呼んだとき）・`Scopes`・`JTI`。
-- どのデータを見せてよいかは、このライブラリは確かめない。`Caller` を見て、アプリが決める。
-- `NewAPI` は、アプリで 1 つだけ作る（認証アプリの鍵を持つため）。
-- この API は、`signIn.Require` の外に置く。中に置くと、ほかのアプリは 401 になる。
+- **鍵の置き場は、コンテナを作り直しても消えず、アプリのすべてのサーバーが同じものを読み書きする場所にする。** 秘密の鍵が入る。DB などに置くなら、`Read` と `Write` を持つ `KeyStore` を渡す（`Read` は、まだなければ `""` を返す。`Write` は、渡された文字列で丸ごと置き換える）。
+- どちらの URL も、サインインなしで開ける。出すのは公開してよい情報だけ。
+- 鍵を入れ替えるときは、認証アプリの画面で「鍵を入れ替える」を押す。承認されるまでは、いまの鍵を使う。鍵がもれたときは、先に管理者に承認を外してもらう。
 
 ## 動き
 
 - サインインしていない人が画面を開くと、サインインに移り、終わると同じ画面に戻る。スクリプトからの呼び出しには 401 を返す。
 - 入口、答えのステータス、5 分ごとの確認は、[すべてのライブラリに共通の決まり](https://github.com/IT-TEPPEN/auth/tree/main/clients/contract) のとおり。
-- `User` の `ID` のほかは `nil` がありうる。`Organizations` は、持ち主が認証アプリの画面で `own-organization:read` を「人の代わり」として申し込むまで `nil`。
-- `UserFrom` と `CallerFrom` は、ミドルウェアを付け忘れた処理で呼ぶと panic する。
 - ログは `log/slog` の標準のロガーに出す。
 - 同じホスト名でポートだけが違うアプリとは、Cookie が共有される。アプリごとにホスト名を分ける。
 

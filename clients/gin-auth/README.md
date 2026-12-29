@@ -10,30 +10,20 @@ go get github.com/IT-TEPPEN/auth/clients/gin-auth
 
 ```go
 r := gin.Default()
-ginauth.AddRoutes(r, signIn) // /auth/sign-in など
+ginauth.AddRoutes(r, auth) // /auth/sign-in など
 
-// サインインした人だけ
-people := r.Group("/", ginauth.Middleware(signIn.Require))
-people.GET("/orders", func(c *gin.Context) {
-	user := teppenauth.UserFrom(c.Request.Context())
-	...
-})
-
-// 人の代わりに、ほかのアプリの API を呼ぶ
-people.GET("/stock", func(c *gin.Context) {
-	token, err := signIn.APIToken(c.Request, stock)
+// 人。画面からも、ほかのアプリ経由でも
+r.GET("/orders", ginauth.AuthorizePerson(auth, "orders:read")(func(who teppenauth.Person, c *gin.Context) {
+	// その人として、ほかのアプリの API を呼ぶ
+	token, err := who.TokenFor(c.Request.Context(), stock)
 	if err != nil {
-		signIn.Refuse(c.Writer, c.Request, err)
+		auth.Refuse(c.Writer, c.Request, err)
 		return
 	}
 	...
-})
-
-// ほかのアプリに提供する API
-r.GET("/api/orders", ginauth.Middleware(api.RequireScopes("orders:read")), func(c *gin.Context) {
-	caller := teppenauth.CallerFrom(c.Request.Context())
-	...
-})
+}))
 ```
 
-アプリ全体でサインインを求めるときは `r.Use(ginauth.Middleware(signIn.Require))` とし、ほかのアプリに提供する API は、それより前に登録する。
+`AuthorizeSystemUser` と `AuthorizePersonOrSystemUser` も、`auth-go` と同じ。
+
+全体でサインインを求めるときは `r.Use(ginauth.RequireSignIn(auth))` とする。**ほかのアプリに開く API は、それより前に登録する。** 後ろに登録すると、ほかのアプリは 401 になる。

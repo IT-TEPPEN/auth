@@ -4,20 +4,16 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 )
 
-// OtherAPI is an API of another app that this app calls as the person who is signed in (the auth app's
-// ADR-010 §2.1), and the scopes it needs there.
+// OtherAPI is an API of another app that this app calls as a person (the auth app's ADR-010 §2.1), and the
+// scopes it needs there.
 type OtherAPI struct {
 	Identifier string
 	Scopes     []string
@@ -32,36 +28,16 @@ type signInRequest struct {
 
 type tokens struct{ access, refresh, id string }
 
-// authAppError: the auth app gave no answer the app can use.
-type authAppError struct {
-	refusedWith string // the error code (RFC 6749 §5.2), if it gave one
-	cause       error
-}
-
-func (e *authAppError) Error() string {
-	if e.refusedWith != "" {
-		return "the auth app refused: " + e.refusedWith
-	}
-	return "the auth app gave no answer to use: " + e.cause.Error()
-}
-
-func (e *authAppError) Unwrap() error { return e.cause }
-
-func refusedWith(err error, code string) bool {
-	var refused *authAppError
-	return errors.As(err, &refused) && refused.refusedWith == code
-}
-
 // authApp is the auth app's single sign-on, for this app as a client (the auth app's ADR-010 §2).
 type authApp struct {
-	settings  Settings
-	client    *http.Client
+	settings  signInSettings
+	oauth2    *oauth2Endpoints
 	keys      *issuerKeys
 	scope     string
 	resources []string
 }
 
-func newAuthApp(settings Settings, otherAPIs []OtherAPI) *authApp {
+func newAuthApp(settings signInSettings, otherAPIs []OtherAPI) *authApp {
 	// The auth app leaves out the scopes the app has no permission for.
 	scopes := []string{"openid", "profile", "email", "own-organization:read"}
 	var resources []string
@@ -81,7 +57,7 @@ func newAuthApp(settings Settings, otherAPIs []OtherAPI) *authApp {
 	}
 	return &authApp{
 		settings:  settings,
-		client:    newHTTPClient(10 * time.Second),
+		oauth2:    newOAuth2Endpoints(settings.IssuerURL),
 		keys:      newIssuerKeys(settings.IssuerURL),
 		scope:     strings.Join(scopes, " "),
 		resources: resources,
@@ -163,8 +139,8 @@ func (a *authApp) refresh(ctx context.Context, refreshToken string) (tokens, err
 	return answer.tokens()
 }
 
-// trade returns the token for the API, and how long it lasts (RFC 8693).
-func (a *authApp) trade(ctx context.Context, accessToken, apiIdentifier string) (string, time.Duration, error) {
+// trade returns the token for the API (RFC 8693).
+func (a *authApp) trade(ctx context.Context, accessToken, apiIdentifier string) (issuedToken, error) {
 	answer, err := a.token(ctx, url.Values{
 		"grant_type":         {"urn:ietf:params:oauth:grant-type:token-exchange"},
 		"subject_token":      {accessToken},
@@ -172,20 +148,12 @@ func (a *authApp) trade(ctx context.Context, accessToken, apiIdentifier string) 
 		"resource":           {apiIdentifier},
 	})
 	if err != nil {
-		return "", 0, err
+		return issuedToken{}, err
 	}
-	if answer.AccessToken == "" || answer.ExpiresIn == 0 {
-		return "", 0, &authAppError{cause: errors.New("no token, or without expires_in")}
-	}
-	return answer.AccessToken, time.Duration(answer.ExpiresIn) * time.Second, nil
+	return answer.issued()
 }
 
-func (a *authApp) userInfo(ctx context.Context, accessToken string, userID int64) (User, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.settings.IssuerURL+"/oauth2/userinfo", nil)
-	if err != nil {
-		return User{}, err
-	}
-	req.Header.Set("Authorization", "Bearer "+accessToken)
+func (a *authApp) userInfo(ctx context.Context, accessToken string, userID int64) (Profile, error) {
 	var claims struct {
 		Subject       string             `json:"sub"`
 		Email         *string            `json:"email"`
@@ -196,24 +164,17 @@ func (a *authApp) userInfo(ctx context.Context, accessToken string, userID int64
 		PHSNumber     *string            `json:"phs_number"`
 		Organizations []UserOrganization `json:"organizations"`
 	}
-	if err := a.ask(req, &claims); err != nil {
-		return User{}, err
+	if err := a.oauth2.get(ctx, "/oauth2/userinfo", "Bearer "+accessToken, &claims); err != nil {
+		return Profile{}, err
 	}
 	// OIDC Core §5.3.2: the answer may not be about another person.
 	if claims.Subject != strconv.FormatInt(userID, 10) {
-		return User{}, &authAppError{cause: errors.New("userinfo of another person")}
+		return Profile{}, &authAppError{cause: errors.New("userinfo of another person")}
 	}
-	return User{
+	return Profile{
 		ID: userID, Email: claims.Email, Name: claims.Name, LastName: claims.FamilyName, FirstName: claims.GivenName,
 		EmployeeNum: claims.EmployeeNum, PHSNumber: claims.PHSNumber, Organizations: claims.Organizations,
 	}, nil
-}
-
-type tokenAnswer struct {
-	AccessToken  string `json:"access_token"`
-	RefreshToken string `json:"refresh_token"`
-	IDToken      string `json:"id_token"`
-	ExpiresIn    int64  `json:"expires_in"`
 }
 
 func (t tokenAnswer) tokens() (tokens, error) {
@@ -224,38 +185,10 @@ func (t tokenAnswer) tokens() (tokens, error) {
 }
 
 func (a *authApp) token(ctx context.Context, form url.Values) (tokenAnswer, error) {
-	body := strings.NewReader(form.Encode())
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.settings.IssuerURL+"/oauth2/token", body)
-	if err != nil {
-		return tokenAnswer{}, err
-	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.SetBasicAuth(url.QueryEscape(a.settings.AppID), url.QueryEscape(a.settings.ClientSecret)) // RFC 6749 §2.3.1
+	// RFC 6749 §2.3.1
+	secret := url.QueryEscape(a.settings.AppID) + ":" + url.QueryEscape(a.settings.ClientSecret)
 	var answer tokenAnswer
-	err = a.ask(req, &answer)
+	basic := "Basic " + base64.StdEncoding.EncodeToString([]byte(secret))
+	err := a.oauth2.post(ctx, "/oauth2/token", basic, form, &answer)
 	return answer, err
-}
-
-// ask writes the answer to answer. No error quotes it: it can hold tokens.
-func (a *authApp) ask(req *http.Request, answer any) error {
-	res, err := a.client.Do(req)
-	if err != nil {
-		return &authAppError{cause: err}
-	}
-	defer func() { _ = res.Body.Close() }()
-	body, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
-	if err != nil {
-		return &authAppError{cause: err}
-	}
-	if res.StatusCode != http.StatusOK {
-		var refused struct {
-			Error string `json:"error"`
-		}
-		_ = json.Unmarshal(body, &refused) // the status tells enough
-		return &authAppError{refusedWith: refused.Error, cause: fmt.Errorf("status %d", res.StatusCode)}
-	}
-	if json.Unmarshal(body, answer) != nil {
-		return &authAppError{cause: errors.New("not the JSON it should be")}
-	}
-	return nil
 }
