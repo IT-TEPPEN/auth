@@ -17,7 +17,7 @@ export type UserOrganization = Readonly<{ id: number; name: string; full_name: s
  * Who is signed in, as the auth app said within the last minutes. Without a profile there, the names
  * and numbers are null; organizations is null if the app may not read them.
  */
-export type SignedInUser = Readonly<{
+export type Profile = Readonly<{
   id: number;
   email: string | null;
   name: string | null;
@@ -30,7 +30,7 @@ export type SignedInUser = Readonly<{
 
 // All times are of the clock, in seconds: every process of the app reads them.
 export type Session = Readonly<{
-  user: SignedInUser;
+  user: Profile;
   access_token: string;
   refresh_token: string;
   id_token: string;
@@ -135,7 +135,7 @@ export class AppSessions {
     }
   }
 
-  async #readUser(subject: string, accessToken: string): Promise<SignedInUser> {
+  async #readUser(subject: string, accessToken: string): Promise<Profile> {
     const claims = await this.#client.userInfo(accessToken, subject);
     return {
       id: Number(subject),

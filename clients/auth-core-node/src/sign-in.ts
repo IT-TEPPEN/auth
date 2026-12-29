@@ -1,12 +1,14 @@
 import { randomBytes } from "node:crypto";
 import { ApiTokens } from "./api-tokens.js";
-import { AppSessions, SESSION_SECONDS, type Session, type SignedInUser } from "./app-sessions.js";
-import { AuthAppError, ExchangeRefused, logError, SignInEnded } from "./auth-app-error.js";
+import { AppSessions, SESSION_SECONDS, type Session, type Profile } from "./app-sessions.js";
+import { AuthAppError, logError, RefusedByAuthApp, SignInEnded } from "./auth-app-error.js";
 import { cookie, readCookies } from "./cookies.js";
 import { readEnvironment } from "./environment.js";
+import { escapeHtml } from "./html.js";
 import { OidcClient, type SignInRequest } from "./oidc-client.js";
 import type { OtherApi } from "./other-api.js";
-import { RequestRefused } from "./request-refused.js";
+import { NotSignedIn, RequestRefused } from "./request-refused.js";
+import type { Route } from "./route.js";
 import type { SessionStore } from "./session-store.js";
 
 export type SignInSettings = Readonly<{
@@ -15,12 +17,6 @@ export type SignInSettings = Readonly<{
   clientSecret: string;
   /** This app's own URL, as browsers see it. */
   appUrl: string;
-}>;
-
-export type Route = Readonly<{
-  method: "GET" | "POST";
-  path: string;
-  answer: (request: Request) => Promise<Response>;
 }>;
 
 const SIGN_IN_SECONDS = 600; // the auth app keeps the request as long
@@ -53,7 +49,7 @@ export class SignIn {
     );
     this.#sessions = new AppSessions(store, this.#client);
     this.#otherApis = otherApis;
-    this.#apiTokens = new ApiTokens(this.#client);
+    this.#apiTokens = new ApiTokens((token, api) => this.#client.trade(token, api));
     this.routes = [
       { method: "GET", path: "/auth/sign-in", answer: (request) => this.#start(request) },
       { method: "GET", path: "/auth/callback", answer: (request) => this.#comeBack(request) },
@@ -62,14 +58,8 @@ export class SignIn {
     ];
   }
 
-  /** An app that asks everybody to sign in still has to let them: it leaves these requests to routes. */
-  isToSignIn(request: Request): boolean {
-    const { pathname } = new URL(request.url);
-    return this.routes.some(({ path }) => path === pathname);
-  }
-
   /** Throws RequestRefused unless a person signed in to this app may make the request. */
-  async signedInUser(request: Request): Promise<SignedInUser> {
+  async profile(request: Request): Promise<Profile> {
     return (await this.#session(request)).user;
   }
 
@@ -84,7 +74,7 @@ export class SignIn {
     const { access_token: accessToken } = await this.#session(request);
     try {
       return await this.#apiTokens.get(accessToken, api.identifier).catch(async (e: unknown) => {
-        if (!(e instanceof ExchangeRefused) || e.error !== "invalid_request") throw e;
+        if (!(e instanceof RefusedByAuthApp) || e.error !== "invalid_request") throw e;
         // The access token is no longer taken: the sign-in may be over.
         const renewed = await this.#session(request, accessToken);
         return this.#apiTokens.get(renewed.access_token, api.identifier);
@@ -92,7 +82,7 @@ export class SignIn {
     } catch (e) {
       if (!(e instanceof AuthAppError)) throw e;
       logError(`no token for ${api.identifier}`, e);
-      if (e instanceof ExchangeRefused && e.error === "invalid_target") {
+      if (e instanceof RefusedByAuthApp && e.error === "invalid_target") {
         throw new RequestRefused(403, "このアプリは、あなたの代わりにほかのアプリを使うことを許されていません。");
       }
       throw new RequestRefused(503, "認証アプリから、ほかのアプリを使うためのトークンを取れません。");
@@ -101,7 +91,7 @@ export class SignIn {
 
   async #session(request: Request, refusedToken?: string): Promise<Session> {
     const id = readCookies(request).get(this.#sessionCookie);
-    if (!id) throw new RequestRefused(401, "サインインしていません。");
+    if (!id) throw new NotSignedIn();
     if (!["GET", "HEAD", "OPTIONS"].includes(request.method)) this.#refuseOtherPages(request);
     let session: Session | null;
     try {
@@ -111,13 +101,15 @@ export class SignIn {
       logError("cannot tell whether a person is still signed in", e);
       throw new RequestRefused(503, "認証アプリに、サインインを確かめられません。");
     }
-    if (session === null) throw new RequestRefused(401, "サインインしていません。");
+    if (session === null) throw new NotSignedIn();
     return session;
   }
 
   /** The answer of a server that makes its own pages: who opens one is sent to sign in. */
   refuse(request: Request, refused: RequestRefused): Response {
-    if (refused.status !== 401 || request.method !== "GET" || !showsAPage(request)) return refused.response();
+    if (!(refused instanceof NotSignedIn) || request.method !== "GET" || !showsAPage(request)) {
+      return refused.response();
+    }
     const { pathname, search } = new URL(request.url);
     return redirect(this.#signInUrl(pathname + search));
   }
@@ -190,7 +182,7 @@ export class SignIn {
   }
 
   async #me(request: Request): Promise<Response> {
-    return json(await this.signedInUser(request));
+    return json(await this.profile(request));
   }
 
   /**
@@ -230,7 +222,7 @@ export class SignIn {
 <title>サインインできませんでした</title>
 <style>body{font:15px/1.7 system-ui,sans-serif;color:#0f172a;max-width:560px;margin:0 auto;padding:48px 20px}</style>
 </head><body><h1>サインインできませんでした</h1><p>${why}</p>
-<p><a href="${this.#signInUrl(returnTo).replaceAll("&", "&amp;").replaceAll('"', "&quot;")}">もう一度サインインする</a></p></body></html>`,
+<p><a href="${escapeHtml(this.#signInUrl(returnTo))}">もう一度サインインする</a></p></body></html>`,
       {
         status: 400,
         headers: {

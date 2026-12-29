@@ -26,37 +26,36 @@ Nest.js のアプリに、認証アプリ（[IT-TEPPEN/auth](https://github.com/
 5. アプリに組み込む。
 
    ```ts
-   import { SignInModule } from "@teppen/nest-auth";
+   import { AuthModule } from "@teppen/nest-auth";
    import { sessionStore } from "./sessions.js";
 
    @Module({
-     imports: [SignInModule.forRoot(sessionStore)], // /auth/sign-in などと、SignInGuard が使うもの
+     imports: [AuthModule.forRoot({ sessionStore })], // /auth/sign-in などと、@Authorize が使うもの
      controllers: [OrdersController],
    })
    export class AppModule {}
    ```
 
    ```ts
-   import { type SignedInUser, SignInGuard, User } from "@teppen/nest-auth";
+   import { Authorize, Person, Who } from "@teppen/nest-auth";
 
    @Controller("orders")
-   @UseGuards(SignInGuard)
    export class OrdersController {
      @Get()
-     list(@User() user: SignedInUser) {
-       return `${user.name} さん`;
+     @Authorize(Person)
+     list(@Who() who: Person) {
+       return `${who.profile?.name} さん`;
      }
    }
    ```
 
-- アプリ全体で求めるときは、`providers` に `{ provide: APP_GUARD, useClass: SignInGuard }` を足す。
 - 置き場を、アプリのデータベースなどのプロバイダーから作るときは、`forRootAsync` を使う。
 
   ```ts
-  SignInModule.forRootAsync({
+  AuthModule.forRootAsync({
     imports: [DatabaseModule],
     inject: [Database],
-    useFactory: (db: Database) => createSessionStore(db),
+    useFactory: (db: Database) => ({ sessionStore: createSessionStore(db) }),
   });
   ```
 
@@ -68,68 +67,120 @@ Nest.js のアプリに、認証アプリ（[IT-TEPPEN/auth](https://github.com/
 <form method="post" action="/auth/sign-out"><button>サインアウト</button></form>
 ```
 
-## サインインした人の代わりに、ほかのアプリの API を呼ぶ
+## 通す相手を決める（`@Authorize`）
+
+API ごとに、通す相手を書く。書いた相手だけが通る。
+
+```ts
+import { Authorize, Person, SystemUser, Who } from "@teppen/nest-auth";
+
+@Controller()
+export class OrdersController {
+  // 人。画面からだけ
+  @Get("settings")
+  @Authorize(Person)
+  settings(@Who() who: Person) { ... }
+
+  // 人。画面からも、ほかのアプリ経由でも
+  @Get("orders")
+  @Authorize(Person, { scopes: ["orders:read"] })
+  orders(@Who() who: Person) { ... }
+
+  // システムユーザーだけ
+  @Post("import")
+  @Authorize(SystemUser, { scopes: ["orders:write"] })
+  import(@Who() who: SystemUser) { ... }
+
+  // どちらも
+  @Get("summary")
+  @Authorize(Person, SystemUser, { scopes: ["orders:read"] })
+  summary(@Who() who: Person | SystemUser) { ... }
+}
+```
+
+| 項目 | `Person`（人） | `SystemUser`（システムユーザー。人はいない） |
+| --- | --- | --- |
+| `id` | その人の ID | システムユーザーの ID（`sysuser-…`） |
+| `clientId` | 呼んできたアプリの ID。画面から直接なら `null` | 呼んできたアプリの ID |
+| `scopes`・`jti` | そのアプリのトークンのスコープと ID。直接なら、空と `null` | 同じ |
+| `profile` | 画面から直接のときだけ：`email`・`name`・`last_name`・`first_name`・`employee_num`・`phs_number`・`organizations`（`id`・`name`・`full_name` の一覧）。ほかのアプリ経由なら `null` | ない |
+| `tokenFor(API)` | その人として、ほかのアプリの API を呼ぶトークン | ない |
+
+- どちらも通すときは、`who instanceof Person` で見分ける。
+- `scopes` を書くと、ほかのアプリに開く。書かなければ、ほかのアプリは通らない。
+- 何も書かないか、`SystemUser` に `scopes` を書き忘れると、型のエラーになり、起動もしない。
+- どのデータを見せてよいかは、このライブラリは確かめない。`who` を見て、アプリが決める。
+- `who` の型は、`@Authorize` に書いた相手と同じにする。違っていても、型チェックでは見つからない。
+- `@Authorize` は、コントローラーにも付けられる。メソッドにも付けると、そのメソッドではメソッドのものだけが効く。
+- 認証アプリでプロフィールを登録していない人は、氏名と番号が `null`。`organizations` は、持ち主が認証アプリの画面で `own-organization:read` を「人の代わり」として申し込むまで `null`。
+- 監査ログに `clientId`・`id`・`jti` を残すと、`jti` から、認証アプリがトークンを出したときの記録をたどれる。
+- 画面を開く GET で、サインインしていなければ、サインインに移る。それ以外は 401。ほかのアプリは、トークンが正しくなければ 401、スコープが足りないか、書いていない相手なら 403。認証アプリに確かめられなければ 503。
+
+### 全体でサインインを求める
+
+`@Authorize` を書き忘れた処理も守るには、`providers` に `{ provide: APP_GUARD, useClass: SignInGuard }` を足す。`@Authorize` を付けた処理は、`SignInGuard` ではなく、`@Authorize` に書いた相手で決まる。
+
+## 来た人として、ほかのアプリの API を呼ぶ
 
 1. 持ち主が、認証アプリのアプリの画面で、呼ぶ API のスコープを「人の代わり」で申し込む。許すかは、その API の持ち主が決める。
-2. 呼ぶ API の識別子と、そこで使うスコープを書き、`SignInModule` に渡す（`forRootAsync` では `otherApis`）。
+2. 呼ぶ API の識別子と、そこで使うスコープを書き、`AuthModule` に `otherApis` で渡す。
 
    ```ts
    export const STOCK = { identifier: "https://auth.example.com/apis/api-3Fq9LmT2", scopes: ["items:read"] };
 
-   SignInModule.forRoot(sessionStore, [STOCK]);
+   AuthModule.forRoot({ sessionStore, otherApis: [STOCK] });
    ```
 
-3. トークンを受け取って呼ぶ。
+3. `tokenFor` でトークンを受け取って呼ぶ。来た人が画面から直接でも、ほかのアプリ経由でも、同じ書き方。
 
    ```ts
-   import { ApiToken, RequireApiToken } from "@teppen/nest-auth";
-
    @Get("stock")
-   @RequireApiToken(STOCK)
-   async stock(@ApiToken(STOCK) token: string) {
-     const headers = { Authorization: `Bearer ${token}` };
+   @Authorize(Person, { scopes: ["orders:read"] })
+   async stock(@Who() who: Person) {
+     const headers = { Authorization: `Bearer ${await who.tokenFor(STOCK)}` };
      return (await fetch("https://stock.example.com/api/items", { headers })).json();
    }
    ```
 
-- サインインのときに、書いた API すべての同意をまとめて求める。API かスコープを書き足すと、サインイン済みの人も、次の操作でサインインに移る（認証アプリにサインイン済みなら、必要なときに同意画面だけが出る）。
+- 画面から直接来た人は、サインインのときに、書いた API すべての同意をまとめて求める。API かスコープを書き足すと、サインイン済みの人も、次の操作でサインインに移る（認証アプリにサインイン済みなら、必要なときに同意画面だけが出る）。
+- ほかのアプリ経由で来た人として、さらに次の API を呼ぶ（例：勤怠 → 経費 → 会計の、経費）には、「アプリの承認」も要る。本人の同意画面は出ない。
 - トークンは 5 分まで使い回し、ライブラリが取り直す。アプリで保管しない。ブラウザにも渡さない。
-- サインインしていないときの扱いは、ほかの画面や API と同じ。使うことを許されていない API では 403、認証アプリにつながらないときは 503 を返す。
+- 許されたスコープだけが渡る。足りないと、呼んだ API が 403 を返す。1 つも許されていない API なら、`tokenFor` が 403 で終える。
+- サインインや許可が続いていなければ 401、認証アプリからトークンを取れない（承認が済んでいないときも）なら 503 で終える。503 のわけはログに出る。
 - サインインしたあとに API の持ち主が許したときは、その人がサインインし直すと使えるようになる。
-- 許されたスコープだけが渡る。足りないと、呼んだ API が 403 を返す。
 - トークンは、送った相手がそのまま使える。識別子と違うアプリの URL に送らない。
-- `@RequireApiToken` は、サインインも確かめる。`SignInGuard` と両方を付けなくてよい。
 
 ## ほかのアプリに API を提供する
 
-認証アプリに登録したほかのアプリが、認証アプリのトークンで呼ぶ API を作る。サインインの設定をしていないアプリでも使える。
+認証アプリに登録したほかのアプリが、認証アプリのトークンで呼ぶ API を作る。サインインを使わないアプリでは、`sessionStore` を渡さなくてよい。
 
 1. 持ち主が、認証アプリの画面で API とスコープを登録する。
 2. 環境変数 `AUTH_ISSUER_URL`（認証アプリの公開 URL）と `AUTH_API_IDENTIFIER`（登録した API の識別子）を設定する。
-3. 必要なスコープを書く。
+3. 必要なスコープを `scopes` で書く（「通す相手を決める」）。
+
+## アプリの承認
+
+ほかのアプリ経由で来た人として、さらに次のアプリの API を呼ぶには、認証アプリの管理者にアプリを承認してもらう。鍵を作ることと、公開鍵を認証アプリに見せることは、このライブラリがする。
+
+1. 環境変数 `AUTH_ISSUER_URL` と `AUTH_APP_ID`（認証アプリが払い出したアプリの ID）を設定する。
+2. 鍵の置き場を、`AuthModule` に `keyStore` で渡す。
 
    ```ts
-   import { ApiCaller, type Caller, RequireScopes } from "@teppen/nest-auth";
+   import { AuthModule, fileKeyStore } from "@teppen/nest-auth";
 
-   @Controller("api/orders")
-   export class OrdersApiController {
-     @Get()
-     @RequireScopes("orders:read")
-     list(@ApiCaller() caller: Caller) {
-       ...
-     }
-   }
+   AuthModule.forRoot({ sessionStore, keyStore: fileKeyStore("/data/auth/app-key.json") });
    ```
 
-- `@RequireScopes` は、コントローラーにも付けられる。メソッドにも付けると、両方のスコープが要る。
-- `caller` の項目は `client_id`（呼んできたアプリの ID）・`user_id`（人の代わりに呼んだとき）・`system_user_id`（システムユーザーとして呼んだとき）・`scopes`・`jti`。
-- どのデータを見せてよいかは、このライブラリは確かめない。`caller` を見て、アプリが決める。
-- `SignInGuard` でアプリ全体にサインインを求めていても、`@RequireScopes` を付けた API は、トークンだけで確かめる。
+3. 持ち主が、認証アプリのアプリの画面で「アプリの URL」を入れ、「承認」で申し込む。認証アプリのサーバーが、`<アプリの URL>/auth-setup/jwks.json` から公開鍵を取る。
+4. 管理者が承認すると使えるようになる。`<アプリの URL>/auth-setup` に「承認済み」と出る。
+
+- **鍵の置き場は、コンテナを作り直しても消えず、アプリのすべてのサーバーが同じものを読み書きする場所にする。** 秘密の鍵が入る。DB などに置くなら、`read` と `write` を持つ `KeyStore` を渡す（`read` は、まだなければ `null` を返す。`write` は、渡された文字列で丸ごと置き換える）。
+- どちらの URL も、サインインなしで開ける。出すのは公開してよい情報だけ。
+- 鍵を入れ替えるときは、認証アプリの画面で「鍵を入れ替える」を押す。承認されるまでは、いまの鍵を使う。鍵がもれたときは、先に管理者に承認を外してもらう。
 
 ## 動き
 
 - サインインしていない人が画面を開くと、サインインに移り、終わると同じ画面に戻る。スクリプトからの呼び出しには 401 を返す。
 - 入口、答えのステータス、5 分ごとの確認は、[すべてのライブラリに共通の決まり](https://github.com/IT-TEPPEN/auth/tree/main/clients/contract) のとおり。
 - 断るときは `HttpException` を投げるので、答えの形は、アプリの例外フィルターで変えられる。
-- `SignedInUser` の項目は `id`・`email`・`name`・`last_name`・`first_name`・`employee_num`・`phs_number`・`organizations`（`id`・`name`・`full_name` の一覧）。`id` のほかは `null` がありうる。`organizations` は、持ち主が認証アプリの画面で `own-organization:read` を「人の代わり」として申し込むまで `null`。
 - 同じホスト名でポートだけが違うアプリとは、Cookie が共有される。アプリごとにホスト名を分ける。

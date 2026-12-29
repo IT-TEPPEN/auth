@@ -1,24 +1,29 @@
-import { createSignIn, getApiToken, getCaller, getSignedInUser, requireScopes } from "@teppen/express-auth";
-import express, { type RequestHandler } from "express";
+import { createAuth, Person, SystemUser } from "@teppen/express-auth";
+import express from "express";
+import { show } from "../node/callers.ts";
+import { keyStore } from "../node/keys.ts";
 import { sessionStore } from "../node/sessions.ts";
 
 const stock = { identifier: process.env["STOCK_API"]!, scopes: ["items:read", "items:write"] };
-const { routes, requireSignIn, requireApiToken } = createSignIn(sessionStore, [stock]);
+const { routes, authorize } = createAuth({ sessionStore, keyStore, otherApis: [stock] });
+const read = { scopes: ["orders:read"] } as const;
+const write = { scopes: ["orders:read", "orders:write"] } as const;
 
-const showUser: RequestHandler = (req, res) => {
-  res.json({ user_id: getSignedInUser(req).id });
-};
-const showCaller: RequestHandler = (req, res) => {
-  res.json(getCaller(req));
-};
+const showUser = authorize(Person)((who, _req, res) => res.json({ user_id: who.id }));
 
 const app = express();
 app.use(routes);
-app.route("/orders").all(requireSignIn).get(showUser).post(showUser);
-app.get("/stock-token", requireApiToken(stock), (req, res) => {
-  res.json({ token: getApiToken(req, stock) });
-});
-app.get("/api/orders", requireScopes("orders:read"), showCaller);
-app.post("/api/orders", requireScopes("orders:read", "orders:write"), showCaller);
+app.route("/orders").get(showUser).post(showUser);
+app.get(
+  "/stock-token",
+  authorize(Person)(async (who, _req, res) => res.json({ token: await who.tokenFor(stock) })),
+);
+app.get("/api/orders", authorize(Person, SystemUser, read)((who, _req, res) => res.json(show(who))));
+app.post("/api/orders", authorize(Person, SystemUser, write)((who, _req, res) => res.json(show(who))));
+app.get(
+  "/api/stock-token",
+  authorize(Person, read)(async (who, _req, res) => res.json({ token: await who.tokenFor(stock) })),
+);
+app.get("/api/batch", authorize(SystemUser, read)((who, _req, res) => res.json(show(who))));
 
 app.listen(Number(process.env["PORT"]), "127.0.0.1");

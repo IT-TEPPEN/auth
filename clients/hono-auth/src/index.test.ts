@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { except } from "hono/combine";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createSignIn, requireScopes, type SessionStore } from "./index.js";
+import { createAuth, Person, type SessionStore, SystemUser } from "./index.js";
 
 // What the contract (clients/contract) leaves to each framework: how an app puts the parts together.
 const store: SessionStore = {
@@ -22,12 +22,12 @@ afterEach(() => vi.unstubAllEnvs());
 describe("an app that asks everybody to sign in", () => {
   function app(): Hono {
     vi.stubEnv("AUTH_API_IDENTIFIER", "https://auth.example.com/apis/api-a1b2c3d4");
-    const { routes, requireSignIn } = createSignIn(store);
+    const { routes, requireSignIn, authorize } = createAuth({ sessionStore: store });
     const app = new Hono();
     app.use(except("/api/*", requireSignIn));
     app.route("/", routes);
     app.get("/orders", (c) => c.text("orders"));
-    app.get("/api/orders", requireScopes("orders:read"), (c) => c.text("orders"));
+    app.get("/api/orders", authorize(Person, { scopes: ["orders:read"] }), (c) => c.text("orders"));
     return app;
   }
 
@@ -39,12 +39,21 @@ describe("an app that asks everybody to sign in", () => {
   it("asks the callers of its API for a token instead", async () => {
     const response = await app().request("/api/orders");
 
-    expect(response.headers.get("WWW-Authenticate")).toBe("Bearer");
+    expect(response.status).toBe(401);
+    const withToken = await app().request("/api/orders", { headers: { Authorization: "Bearer x" } });
+    expect(withToken.headers.get("WWW-Authenticate")).toBe('Bearer error="invalid_token"');
   });
 });
 
 it("does not start with a part of the settings", () => {
   vi.stubEnv("AUTH_CLIENT_SECRET", "");
 
-  expect(() => createSignIn(store)).toThrow("AUTH_CLIENT_SECRET");
+  expect(() => createAuth({ sessionStore: store })).toThrow("AUTH_CLIENT_SECRET");
+});
+
+it("does not start with an API that needs settings the app has not", () => {
+  const { authorize } = createAuth({});
+
+  expect(() => authorize(Person)).toThrow("sessionStore");
+  expect(() => authorize(SystemUser, { scopes: ["orders:read"] })).toThrow("AUTH_API_IDENTIFIER");
 });

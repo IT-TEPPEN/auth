@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { SignIn, type SessionStore } from "./index.js";
+import type { SessionStore } from "./session-store.js";
+import { SignIn } from "./sign-in.js";
 
 // How people sign in is tested through the frameworks in clients/contract. This is what it cannot
 // reach there: it runs on http.
