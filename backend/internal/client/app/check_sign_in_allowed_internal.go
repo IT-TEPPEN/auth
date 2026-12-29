@@ -24,7 +24,13 @@ type CheckSignInAllowedInternalDeps struct {
 type CheckSignInAllowedInternalInput struct {
 	AppID     string
 	AccountID int64
-	Scopes    []string
+	Scopes    []APIScope
+}
+
+// APIScope names a scope and the API it belongs to; the standard scopes belong to the auth app's.
+type APIScope struct {
+	APIID string
+	Scope string
 }
 
 type CheckSignInAllowedInternalOutput struct {
@@ -56,7 +62,7 @@ func (u *CheckSignInAllowedInternalUsecase) Run(ctx context.Context, in CheckSig
 	}
 	return CheckSignInAllowedInternalOutput{Allowed: app.MaySignIn(consent, scopes, u.deps.Now())}, nil
 }
-func consentValues(rawApp string, rawAccount int64, rawScopes []string) (domain.ConsentID, []domain.ScopeName, error) {
+func consentValues(rawApp string, rawAccount int64, rawScopes []APIScope) (domain.ConsentID, []domain.APIScope, error) {
 	app, err := domain.NewAppID(rawApp)
 	if err != nil {
 		return domain.ConsentID{}, nil, err
@@ -69,9 +75,9 @@ func consentValues(rawApp string, rawAccount int64, rawScopes []string) (domain.
 	if err != nil {
 		return domain.ConsentID{}, nil, err
 	}
-	scopes := make([]domain.ScopeName, len(rawScopes))
+	scopes := make([]domain.APIScope, len(rawScopes))
 	for i, raw := range rawScopes {
-		if scopes[i], err = domain.NewScopeName(raw); err != nil {
+		if scopes[i], err = domain.NewAPIScope(raw.APIID, raw.Scope); err != nil {
 			return domain.ConsentID{}, nil, err
 		}
 	}

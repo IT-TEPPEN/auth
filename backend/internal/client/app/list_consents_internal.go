@@ -28,7 +28,7 @@ type ListConsentsInternalOutput struct {
 
 type AppConsent struct {
 	AppID  string
-	Scopes []string // with offline_access while it lasts
+	Scopes []APIScope // with offline_access while it lasts
 }
 
 func NewListConsentsInternalUsecase(deps ListConsentsInternalDeps) *ListConsentsInternalUsecase {
@@ -50,7 +50,11 @@ func (u *ListConsentsInternalUsecase) Run(ctx context.Context, in ListConsentsIn
 	}
 	var out ListConsentsInternalOutput
 	for _, c := range consents {
-		out.Consents = append(out.Consents, AppConsent{AppID: c.ID().App().String(), Scopes: scopeNameStrings(c.ScopesAt(u.deps.Now()))})
+		consent := AppConsent{AppID: c.ID().App().String()}
+		for _, s := range c.ScopesAt(u.deps.Now()) {
+			consent.Scopes = append(consent.Scopes, APIScope{APIID: s.API().String(), Scope: s.Name().String()})
+		}
+		out.Consents = append(out.Consents, consent)
 	}
 	return out, nil
 }

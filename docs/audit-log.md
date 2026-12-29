@@ -120,8 +120,8 @@
 | `apps:withdraw_approval` | 管理者がアプリの承認を外した。鍵も消す。`on_request_by_approved_app` で許した許可は、許可を変えずに止まる（許可ごとには残さない。ADR-026 の 8） | 管理者 | `not_allowed` | `key_thumbprint`（消した鍵） |
 | `apps:stop` | 管理者がアプリを止めた（ADR-026 の 4）。リフレッシュトークンも止まる。もう止まっていれば残さない | 管理者 | `not_allowed` | |
 | `apps:resume` | 管理者が、止めたアプリを再開した。止まっていなければ残さない | 管理者 | `not_allowed` | |
-| `apps:consent` | 本人が同意画面で、管理者が承認していないアプリにスコープを許した（ADR-026 の 5）。今まで許したものに足すときだけ残す | 本人 | | `scopes`（許しているすべて）・`added_scopes`（今回足したもの） |
-| `apps:revoke_consent` | 本人が、アプリに許したものをすべて取り消した（ADR-026 の 5）。何も許していなければ残さない | 本人 | | `scopes`（取り消したもの） |
+| `apps:consent` | 本人が同意画面で、管理者が承認していないアプリにスコープを許した（ADR-026 の 5）。今まで許したものに足すときだけ残す | 本人 | | `scopes`（許しているすべて）・`added_scopes`（今回足したもの）。どちらも `api_id`・`scope` の一覧（同じ名前のスコープを持つ API を見分けるため。`openid` などは認証アプリ自身の API のもの） |
+| `apps:revoke_consent` | 本人が、アプリに許したものをすべて取り消した（ADR-026 の 5）。何も許していなければ残さない | 本人 | | `scopes`（取り消したもの。`api_id`・`scope` の一覧） |
 | `apps:read_approval_requests` | 管理者でない人が、承認の申し込みの一覧を読もうとした（断ったときだけ残す） | 本人 | `not_allowed` | |
 | `apps:read` | 持ち主でない人が、アプリか、その SSO の設定を見ようとした（断ったときだけ残す。見たことは残さない） | 本人 | `not_allowed` | |
 

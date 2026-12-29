@@ -24,7 +24,7 @@ type ssoClients struct {
 
 func (c ssoClients) MaySignIn(ctx context.Context, id sessiondomain.ClientID, account sessiondomain.AccountID, scopes sessiondomain.ScopeSet) (bool, error) {
 	output, err := c.checkSignInAllowedInternalUsecase.Run(ctx, clientapp.CheckSignInAllowedInternalInput{
-		AppID: id.String(), AccountID: account.Int64(), Scopes: scopeStrings(scopes),
+		AppID: id.String(), AccountID: account.Int64(), Scopes: ownScopes(scopes),
 	})
 	return output.Allowed, err
 }
@@ -85,7 +85,7 @@ func newConsents(repository clientdomain.ConsentRepository) consents {
 
 func (c consents) Give(ctx context.Context, client sessiondomain.ClientID, account sessiondomain.AccountID, scopes sessiondomain.ScopeSet) error {
 	return c.giveConsentInternalUsecase.Run(ctx, clientapp.GiveConsentInternalInput{
-		AppID: client.String(), AccountID: account.Int64(), Scopes: scopeStrings(scopes),
+		AppID: client.String(), AccountID: account.Int64(), Scopes: ownScopes(scopes),
 	})
 }
 
@@ -100,7 +100,11 @@ func (c consents) GivenBy(ctx context.Context, account sessiondomain.AccountID) 
 		if err != nil {
 			return nil, err
 		}
-		if given[client], err = sessiondomain.ParseScopeSet(strings.Join(consent.Scopes, " ")); err != nil {
+		var names []string
+		for _, s := range consent.Scopes {
+			names = append(names, s.Scope)
+		}
+		if given[client], err = sessiondomain.ParseScopeSet(strings.Join(names, " ")); err != nil {
 			return nil, err
 		}
 	}
@@ -111,12 +115,13 @@ func (c consents) Revoke(ctx context.Context, client sessiondomain.ClientID, acc
 	return c.revokeConsentInternalUsecase.Run(ctx, clientapp.RevokeConsentInternalInput{AppID: client.String(), AccountID: account.Int64()})
 }
 
-func scopeStrings(scopes sessiondomain.ScopeSet) []string {
-	var names []string
+// ownScopes: every scope a sign-in asks for is of the auth app's own API.
+func ownScopes(scopes sessiondomain.ScopeSet) []clientapp.APIScope {
+	var own []clientapp.APIScope
 	for _, s := range scopes.Scopes() {
-		names = append(names, s.String())
+		own = append(own, clientapp.APIScope{APIID: clientdomain.SelfAPIID.String(), Scope: s.String()})
 	}
-	return names
+	return own
 }
 
 // cleanUpInterval: the rows are small, and a few hours more do no harm.

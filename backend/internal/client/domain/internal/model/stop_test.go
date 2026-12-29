@@ -15,7 +15,7 @@ func TestAStoppedAppSignsNobodyIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	openid := scopeNames(t, "openid")
+	openid := ownScopes(t, "openid")
 	consent := NoConsent(id)
 	consent.Give(openid, now)
 	if !a.MaySignIn(consent, openid, now) {

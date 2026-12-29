@@ -232,12 +232,12 @@ func TestAppsSignInWithApprovalOrConsent(t *testing.T) {
 		t.Fatal(err)
 	}
 	none, given := NoConsent(id), NoConsent(id)
-	given.Give(scopeNames(t, "openid", "profile"), soon)
-	scopes := scopeNames(t, "openid", "profile")
+	given.Give(ownScopes(t, "openid", "profile"), soon)
+	scopes := ownScopes(t, "openid", "profile")
 	if !approvedTestApp(t).MaySignIn(none, scopes, soon) {
 		t.Error("approved")
 	}
-	if requestedApp(t).MaySignIn(none, scopes, soon) || requestedApp(t).MaySignIn(given, scopeNames(t, "openid", "email"), soon) {
+	if requestedApp(t).MaySignIn(none, scopes, soon) || requestedApp(t).MaySignIn(given, ownScopes(t, "openid", "email"), soon) {
 		t.Error("not approved, not allowed")
 	}
 	if !requestedApp(t).MaySignIn(given, scopes, soon) {
@@ -255,7 +255,7 @@ func TestOfflineAccessNeedsApprovalAndConsent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	scopes := scopeNames(t, "openid", "offline_access")
+	scopes := ownScopes(t, "openid", "offline_access")
 	none, given := NoConsent(id), NoConsent(id)
 	given.Give(scopes, soon)
 	if approvedTestApp(t).MaySignIn(none, scopes, soon) {

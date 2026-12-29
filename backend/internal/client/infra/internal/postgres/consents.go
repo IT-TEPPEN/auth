@@ -14,7 +14,8 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/platform/derrors"
 )
 
-// PostgresConsentRepository stores consents in consents.
+// PostgresConsentRepository stores consents in consents, with the auth app's own scopes, and other
+// APIs' scopes in consent_api_scopes.
 type PostgresConsentRepository struct {
 	db       *database.DB
 	recorder audit.Recorder[domain.Event]
@@ -57,23 +58,42 @@ func (r *PostgresConsentRepository) update(ctx context.Context, id domain.Consen
 		if len(consent.Events()) == 0 {
 			return nil
 		}
-		scopes := scopeStrings(consent.Scopes())
+		var own, apis, names []string
+		for _, s := range consent.Scopes() {
+			if s.API() == domain.SelfAPIID {
+				own = append(own, s.Name().String())
+			} else {
+				apis, names = append(apis, s.API().String()), append(names, s.Name().String())
+			}
+		}
+		if own == nil {
+			own = []string{} // the column is NOT NULL
+		}
 		if consent.IsEmpty() {
 			_, err = r.db.Q(ctx).Exec(ctx, `DELETE FROM consents WHERE app_id = $1 AND user_id = $2`, id.App().String(), id.Account().Int64())
 		} else if stored {
 			_, err = r.db.Q(ctx).Exec(ctx, `
 				UPDATE consents SET scopes = $3, offline_access_given_at = $4, updated_at = $5 WHERE app_id = $1 AND user_id = $2`,
-				id.App().String(), id.Account().Int64(), scopes, nullTime(consent.OfflineAccessGivenAt()), consent.UpdatedAt())
+				id.App().String(), id.Account().Int64(), own, nullTime(consent.OfflineAccessGivenAt()), consent.UpdatedAt())
 		} else {
 			_, err = r.db.Q(ctx).Exec(ctx, `
 				INSERT INTO consents (app_id, user_id, scopes, offline_access_given_at, updated_at) VALUES ($1, $2, $3, $4, $5)`,
-				id.App().String(), id.Account().Int64(), scopes, nullTime(consent.OfflineAccessGivenAt()), consent.UpdatedAt())
+				id.App().String(), id.Account().Int64(), own, nullTime(consent.OfflineAccessGivenAt()), consent.UpdatedAt())
 			if constraint, ok := database.UniqueViolation(err); ok && constraint == "consents_pkey" {
 				return errConsentCreated
 			}
 		}
 		if err != nil {
 			return err
+		}
+		// Scopes are only added; taking them back deletes the consent, and these with it.
+		if len(apis) > 0 {
+			if _, err := r.db.Q(ctx).Exec(ctx, `
+				INSERT INTO consent_api_scopes (app_id, user_id, api_id, scope)
+				SELECT $1, $2, api_id, scope FROM unnest($3::text[], $4::text[]) AS s (api_id, scope)
+				ON CONFLICT DO NOTHING`, id.App().String(), id.Account().Int64(), apis, names); err != nil {
+				return err
+			}
 		}
 		return r.recorder.Record(ctx, consent.Events()...)
 	})
@@ -82,60 +102,68 @@ func (r *PostgresConsentRepository) update(ctx context.Context, id domain.Consen
 func (r *PostgresConsentRepository) ListByAccount(ctx context.Context, account domain.AccountID) (_ []*domain.Consent, err error) {
 	defer derrors.Wrap(&err, "client.PostgresConsentRepository.ListByAccount")
 	rows, err := r.db.Q(ctx).Query(ctx, `
-		SELECT app_id, scopes, offline_access_given_at, updated_at FROM consents WHERE user_id = $1 ORDER BY app_id`, account.Int64())
+		SELECT app_id, scopes, offline_access_given_at, updated_at,
+		       ARRAY(SELECT api_id FROM consent_api_scopes s WHERE s.app_id = c.app_id AND s.user_id = c.user_id ORDER BY api_id, scope),
+		       ARRAY(SELECT scope FROM consent_api_scopes s WHERE s.app_id = c.app_id AND s.user_id = c.user_id ORDER BY api_id, scope)
+		  FROM consents c WHERE user_id = $1 ORDER BY app_id`, account.Int64())
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (*domain.Consent, error) {
 		var (
-			app     string
-			scopes  []string
-			offline *time.Time
-			updated time.Time
+			app         string
+			own         []string
+			offline     *time.Time
+			updated     time.Time
+			apis, names []string
 		)
-		if err := row.Scan(&app, &scopes, &offline, &updated); err != nil {
+		if err := row.Scan(&app, &own, &offline, &updated, &apis, &names); err != nil {
 			return nil, err
 		}
 		id, err := domain.NewConsentID(domain.RestoreAppID(app), account)
 		if err != nil {
 			return nil, err
 		}
-		return restoreConsent(id, scopes, offline, updated), nil
+		return restoreConsent(id, own, apis, names, offline, updated), nil
 	})
 }
 
 // find reports whether the consent is stored; one that is not is domain.NoConsent.
 func (r *PostgresConsentRepository) find(ctx context.Context, sql string, id domain.ConsentID) (*domain.Consent, bool, error) {
 	var (
-		scopes  []string
-		offline *time.Time
-		updated time.Time
+		own         []string
+		offline     *time.Time
+		updated     time.Time
+		apis, names []string
 	)
-	err := r.db.Q(ctx).QueryRow(ctx, sql, id.App().String(), id.Account().Int64()).Scan(&scopes, &offline, &updated)
+	err := r.db.Q(ctx).QueryRow(ctx, sql, id.App().String(), id.Account().Int64()).Scan(&own, &offline, &updated)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.NoConsent(id), false, nil
 	}
 	if err != nil {
 		return nil, false, err
 	}
-	return restoreConsent(id, scopes, offline, updated), true, nil
+	// Read once the consent is locked: one query for both would miss what the lock waited for.
+	if err := r.db.Q(ctx).QueryRow(ctx, `
+		SELECT ARRAY(SELECT api_id FROM consent_api_scopes WHERE app_id = $1 AND user_id = $2 ORDER BY api_id, scope),
+		       ARRAY(SELECT scope FROM consent_api_scopes WHERE app_id = $1 AND user_id = $2 ORDER BY api_id, scope)`,
+		id.App().String(), id.Account().Int64()).Scan(&apis, &names); err != nil {
+		return nil, false, err
+	}
+	return restoreConsent(id, own, apis, names, offline, updated), true, nil
 }
 
-func restoreConsent(id domain.ConsentID, scopes []string, offline *time.Time, updated time.Time) *domain.Consent {
+// restoreConsent: apis[i] and names[i] are one scope of another app's API.
+func restoreConsent(id domain.ConsentID, own, apis, names []string, offline *time.Time, updated time.Time) *domain.Consent {
 	s := domain.ConsentSnapshot{ID: id, UpdatedAt: updated}
 	if offline != nil {
 		s.OfflineAccessGivenAt = *offline
 	}
-	for _, name := range scopes {
-		s.Scopes = append(s.Scopes, domain.RestoreScopeName(name))
+	for _, name := range own {
+		s.Scopes = append(s.Scopes, domain.RestoreAPIScope(domain.SelfAPIID.String(), name))
+	}
+	for i := range apis {
+		s.Scopes = append(s.Scopes, domain.RestoreAPIScope(apis[i], names[i]))
 	}
 	return domain.RestoreConsent(s)
-}
-
-func scopeStrings(scopes []domain.ScopeName) []string {
-	names := make([]string, len(scopes))
-	for i, s := range scopes {
-		names[i] = s.String()
-	}
-	return names
 }

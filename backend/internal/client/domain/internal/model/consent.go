@@ -2,7 +2,6 @@ package model
 
 import (
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/IT-TEPPEN/auth/internal/client/domain/internal/value"
@@ -12,12 +11,15 @@ import (
 // person sees it again (ADR-027 §6).
 const OfflineAccessLifetime = 365 * 24 * time.Hour
 
+var offlineAccess = value.RestoreAPIScope(value.SelfAPIID.String(), value.OfflineAccess.String())
+
 // Consent is what a person allowed an app to receive on their behalf on the consent screen
-// (ADR-026 §5): one per person and app. Allowing more scopes adds them. offline_access is kept apart,
+// (ADR-026 §5): one per person and app. Allowing more scopes adds them; a scope of one API is not the
+// scope of the same name of another. offline_access is kept apart,
 // with when it was allowed, because it lasts OfflineAccessLifetime.
 type Consent struct {
 	id                   value.ConsentID
-	scopes               []value.ScopeName // sorted, without offline_access
+	scopes               []value.APIScope // sorted, without offline_access
 	offlineAccessGivenAt time.Time
 	updatedAt            time.Time
 	events               []Event
@@ -28,7 +30,7 @@ func NoConsent(id value.ConsentID) *Consent { return &Consent{id: id} }
 
 type ConsentSnapshot struct {
 	ID                   value.ConsentID
-	Scopes               []value.ScopeName
+	Scopes               []value.APIScope
 	OfflineAccessGivenAt time.Time
 	UpdatedAt            time.Time
 }
@@ -36,17 +38,17 @@ type ConsentSnapshot struct {
 // Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
 func RestoreConsent(s ConsentSnapshot) *Consent {
 	c := &Consent{id: s.ID, scopes: slices.Clone(s.Scopes), offlineAccessGivenAt: s.OfflineAccessGivenAt, updatedAt: s.UpdatedAt}
-	slices.SortFunc(c.scopes, compareScopeNames)
+	slices.SortFunc(c.scopes, value.APIScope.Compare)
 	return c
 }
 
 // Give adds the scopes the person allowed now; it changes nothing if they had allowed them all.
 // offline_access, allowed again, lasts from now.
-func (c *Consent) Give(scopes []value.ScopeName, now time.Time) {
-	var added []value.ScopeName
+func (c *Consent) Give(scopes []value.APIScope, now time.Time) {
+	var added []value.APIScope
 	for _, s := range scopes {
 		switch {
-		case s == value.OfflineAccess:
+		case s.IsOfflineAccess():
 			if !slices.Contains(added, s) {
 				added = append(added, s)
 			}
@@ -58,11 +60,11 @@ func (c *Consent) Give(scopes []value.ScopeName, now time.Time) {
 	if len(added) == 0 {
 		return
 	}
-	if slices.Contains(added, value.OfflineAccess) {
+	if slices.Contains(added, offlineAccess) {
 		c.offlineAccessGivenAt = now
 	}
-	slices.SortFunc(added, compareScopeNames)
-	slices.SortFunc(c.scopes, compareScopeNames)
+	slices.SortFunc(added, value.APIScope.Compare)
+	slices.SortFunc(c.scopes, value.APIScope.Compare)
 	c.updatedAt = now
 	c.events = append(c.events, ConsentGiven{Account: c.id.Account(), App: c.id.App(), Added: added, Scopes: c.Scopes()})
 }
@@ -74,8 +76,8 @@ func (c *Consent) Revoke(now time.Time) {
 	}
 	revoked := c.Scopes()
 	if !c.offlineAccessGivenAt.IsZero() {
-		revoked = append(revoked, value.OfflineAccess)
-		slices.SortFunc(revoked, compareScopeNames)
+		revoked = append(revoked, offlineAccess)
+		slices.SortFunc(revoked, value.APIScope.Compare)
 	}
 	c.scopes, c.offlineAccessGivenAt, c.updatedAt = nil, time.Time{}, now
 	c.events = append(c.events, ConsentRevoked{Account: c.id.Account(), App: c.id.App(), Scopes: revoked})
@@ -86,20 +88,20 @@ func (c *Consent) IsEmpty() bool { return len(c.scopes) == 0 && c.offlineAccessG
 
 // ScopesAt are what the person allows the app at now, sorted; offline_access among them while it
 // lasts.
-func (c *Consent) ScopesAt(now time.Time) []value.ScopeName {
+func (c *Consent) ScopesAt(now time.Time) []value.APIScope {
 	scopes := c.Scopes()
-	if c.Covers([]value.ScopeName{value.OfflineAccess}, now) {
-		scopes = append(scopes, value.OfflineAccess)
-		slices.SortFunc(scopes, compareScopeNames)
+	if c.Covers([]value.APIScope{offlineAccess}, now) {
+		scopes = append(scopes, offlineAccess)
+		slices.SortFunc(scopes, value.APIScope.Compare)
 	}
 	return scopes
 }
 
 // Covers: the person has allowed the app every one of the scopes; offline_access within
 // OfflineAccessLifetime.
-func (c *Consent) Covers(scopes []value.ScopeName, now time.Time) bool {
+func (c *Consent) Covers(scopes []value.APIScope, now time.Time) bool {
 	for _, s := range scopes {
-		if s == value.OfflineAccess {
+		if s.IsOfflineAccess() {
 			if c.offlineAccessGivenAt.IsZero() || !now.Before(c.offlineAccessGivenAt.Add(OfflineAccessLifetime)) {
 				return false
 			}
@@ -112,8 +114,8 @@ func (c *Consent) Covers(scopes []value.ScopeName, now time.Time) bool {
 
 func (c *Consent) ID() value.ConsentID { return c.id }
 
-// Scopes are sorted by name, without offline_access.
-func (c *Consent) Scopes() []value.ScopeName { return slices.Clone(c.scopes) }
+// Scopes are sorted by API, then by name, without offline_access.
+func (c *Consent) Scopes() []value.APIScope { return slices.Clone(c.scopes) }
 
 // OfflineAccessGivenAt is when the person last allowed offline_access; zero if never.
 func (c *Consent) OfflineAccessGivenAt() time.Time { return c.offlineAccessGivenAt }
@@ -122,5 +124,3 @@ func (c *Consent) OfflineAccessGivenAt() time.Time { return c.offlineAccessGiven
 func (c *Consent) UpdatedAt() time.Time { return c.updatedAt }
 
 func (c *Consent) Events() []Event { return slices.Clone(c.events) }
-
-func compareScopeNames(a, b value.ScopeName) int { return strings.Compare(a.String(), b.String()) }
