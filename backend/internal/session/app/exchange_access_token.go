@@ -13,7 +13,8 @@ import (
 )
 
 // ExchangeAccessTokenUsecase: an app trades the access token it got for a person for one of another
-// app's API, to call it as that person (POST /oauth2/token, RFC 8693, ADR-010 §2.1).
+// app's API, to call it as that person (POST /oauth2/token, RFC 8693, ADR-010 §2.1). The app called
+// may go on with ExchangeReceivedTokenUsecase.
 type ExchangeAccessTokenUsecase struct{ deps ExchangeAccessTokenDeps }
 
 type ExchangeAccessTokenDeps struct {
@@ -98,6 +99,13 @@ func (u *ExchangeAccessTokenUsecase) Run(ctx context.Context, in ExchangeAccessT
 		ID: id, IssuedAt: now, Lifetime: u.deps.AccessTokenLifetime,
 	})
 	if err != nil {
+		return ExchangeAccessTokenOutput{}, err
+	}
+	traded, err := issued.Traded(token)
+	if err != nil {
+		return ExchangeAccessTokenOutput{}, err
+	}
+	if err := u.deps.IssuedAccessTokenRepository.Create(ctx, traded); err != nil {
 		return ExchangeAccessTokenOutput{}, err
 	}
 	signed, err := u.deps.StandardAccessTokenCodecPort.Issue(ctx, token)

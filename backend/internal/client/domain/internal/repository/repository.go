@@ -16,6 +16,8 @@ type APIRepository interface {
 	List(ctx context.Context) ([]*model.API, error)
 	// Find returns nil if the API does not exist.
 	Find(ctx context.Context, id value.APIID) (*model.API, error)
+	// FindByApp returns nil if the app has no API.
+	FindByApp(ctx context.Context, app value.AppID) (*model.API, error)
 	// Create and Update store the API's events with it, in the audit log. They return
 	// model.ErrDuplicateIdentifier if another API has the identifier; Create returns
 	// model.ErrDuplicateAPIID if another API has the ID, and model.ErrAppHasAPI if the app has one.

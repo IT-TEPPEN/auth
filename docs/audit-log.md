@@ -81,7 +81,7 @@
 
 | 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
 | --- | --- | --- | --- | --- |
-| `user_tokens:issue` | アプリが、認可コードかリフレッシュトークンを、サインインした人のトークンに換えたか、アクセストークンをほかの API 宛てに換えた（`POST /oauth2/token`。ADR-010 の 2・2.1、ADR-027 の 7）。`target` は `users/<ユーザー ID>` | 本人 | | `grant_type`（`authorization_code`・`refresh_token`・`urn:ietf:params:oauth:grant-type:token-exchange`）・`jti`（出したアクセストークン）・`client_id`（アプリ）・`aud`・`scope`。アクセストークンの交換では、`subject_jti`（換える前のトークン）も |
+| `user_tokens:issue` | アプリが、認可コードかリフレッシュトークンを、サインインした人のトークンに換えたか、アクセストークンをほかの API 宛てに換えた（`POST /oauth2/token`。ADR-010 の 2・2.1、ADR-027 の 7）。`target` は `users/<ユーザー ID>` | 本人 | | `grant_type`（`authorization_code`・`refresh_token`・`urn:ietf:params:oauth:grant-type:token-exchange`）・`jti`（出したアクセストークン）・`client_id`（アプリ）・`aud`・`scope`。アクセストークンの交換では、`subject_jti`（換える前のトークン）も。呼ばれたアプリが受け取ったトークンを換えたときは、`actors`（呼んでいるアプリから、本人がサインインしたアプリまで）も |
 | 同上（`failure`） | ほかのアプリに出したアクセストークンが、交換に送られてきた（ADR-010 の 2.1）。断るだけで、何も止めない。`target` はトークンの本人 | `anonymous` | `token_of_another_app` | `client_id`（送ってきたアプリ）・`issued_to`（トークンを出したアプリ）・`subject_jti` |
 | 同上（`failure`） | 一度使った認可コードが、また送られてきた。断り、そのコードから出したリフレッシュトークンを止める。サインインは止めない（ADR-010 の 2） | `anonymous` | `code_reused` | `client_id`（送ってきたアプリ）・`issued_to`（コードを出したアプリ） |
 | 同上（`failure`） | 入れ替えてから 30 秒を過ぎたリフレッシュトークンが、また送られてきた。断り、そのサインインから出たリフレッシュトークンをすべて止める。サインインは止めない（ADR-027 の 5・7） | `anonymous` | `refresh_token_reused` | `client_id`（送ってきたアプリ）・`issued_to`（トークンを出したアプリ） |

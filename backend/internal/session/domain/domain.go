@@ -212,6 +212,7 @@ type (
 	APIID                     = value.APIID
 	APIScopes                 = value.APIScopes
 	TokenSubject              = value.TokenSubject
+	ActorChain                = value.ActorChain
 	TokenID                   = value.TokenID
 	AccessTokenLifetime       = value.AccessTokenLifetime
 	StandardAccessToken       = value.StandardAccessToken
@@ -264,9 +265,13 @@ var (
 	ErrInvalidTokenSubject        = value.ErrInvalidTokenSubject
 	ErrInvalidAccessTokenLifetime = value.ErrInvalidAccessTokenLifetime
 	ErrInvalidStandardAccessToken = value.ErrInvalidStandardAccessToken
+	ErrInvalidActorChain          = value.ErrInvalidActorChain
+	ErrTooManyActors              = value.ErrTooManyActors
 )
 
 func NewClientID(s string) (ClientID, error) { return value.NewClientID(s) }
+
+func NewActorChain(clients ...ClientID) (ActorChain, error) { return value.NewActorChain(clients...) }
 
 func NewResourceAudience(s string) (ResourceAudience, error) { return value.NewResourceAudience(s) }
 

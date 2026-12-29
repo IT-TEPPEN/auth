@@ -10,8 +10,8 @@ import (
 // ErrAPINotGranted: the app did not get the API with the sign-in, or may no longer use it.
 var ErrAPINotGranted = errors.New("アプリは、この API を使うことを許されていません")
 
-// IssuedAccessToken is what is kept of an access token an app got for a person. The app may trade the
-// token for tokens of other apps' APIs while the refresh token it came with stands (ADR-010 §2.1).
+// IssuedAccessToken is what is kept of an access token an app got for a person. It may be traded for
+// tokens of other apps' APIs while the refresh token it came with, or came from, stands (ADR-010 §2.1).
 type IssuedAccessToken struct {
 	id           value.TokenID
 	refreshToken value.RefreshTokenID
@@ -30,6 +30,15 @@ func NewIssuedAccessToken(token value.StandardAccessToken, refreshToken value.Re
 	return &IssuedAccessToken{
 		id: token.JWTID(), refreshToken: refreshToken, apiScopes: grant.APIScopes(), expiresAt: token.ExpiresAt(),
 	}, nil
+}
+
+// Traded is what is kept of token, which an app got for this one. It gives the app no API by itself: the
+// app it is sent to has its own (ADR-010 §2.1).
+func (t *IssuedAccessToken) Traded(token value.StandardAccessToken) (*IssuedAccessToken, error) {
+	if token.IsZero() {
+		return nil, value.ErrInvalidStandardAccessToken
+	}
+	return &IssuedAccessToken{id: token.JWTID(), refreshToken: t.refreshToken, expiresAt: token.ExpiresAt()}, nil
 }
 
 type IssuedAccessTokenSnapshot struct {
