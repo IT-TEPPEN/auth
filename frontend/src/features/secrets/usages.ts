@@ -9,6 +9,11 @@ export const usages: { value: TSecretUsage; label: string; description: string }
 
 export const usageLabel = (usage: TSecretUsage) => usages.find((u) => u.value === usage)?.label ?? usage;
 
+// The intervals the API takes (ADR-016 §9); null is never.
+export const rotationIntervals: (number | null)[] = [null, 30, 90, 180, 365];
+
+export const rotationIntervalLabel = (days: number | null) => (days === null ? "しない" : `${days} 日ごと`);
+
 export const displayTime = (at: string) => new Date(at).toLocaleString();
 
 // Whole days until at, counting a part of a day as a day.

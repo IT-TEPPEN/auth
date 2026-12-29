@@ -155,7 +155,8 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	accountStatus := accountReader{getAccountInternalUsecase: accountInternalUsecases.getAccountInternalUsecase}
 	systemUserInternalUsecases := newSystemUserInternalUsecases(systemUserRepository, accountStatus)
 	groupInternalUsecases := newGroupInternalUsecases(groupRepository, accountStatus)
-	vaultInternalUsecases := newVaultInternalUsecases(db, itemRepository)
+	postgresPasswords := vaultinfra.NewPostgresPasswords(cfg.IsDevelopment())
+	vaultInternalUsecases := newVaultInternalUsecases(db, itemRepository, postgresPasswords, auditLog)
 
 	accountHTTPUsecases := newAccountHTTPUsecases(accountPorts{
 		accounts: accountRepository,
@@ -207,7 +208,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	itemsHTTPUsecases := newItemsHTTPUsecases(itemRepository, groupRoles{
 		findGroupInternalUsecase: groupInternalUsecases.findGroupInternalUsecase, listGroupsOfMemberInternalUsecase: groupInternalUsecases.listGroupsOfMemberInternalUsecase,
 		findGroupOfSystemUserInternalUsecase: groupInternalUsecases.findGroupOfSystemUserInternalUsecase,
-	}, auditLog, vaultinfra.NewPostgresPasswords(cfg.IsDevelopment()))
+	}, auditLog, postgresPasswords)
 
 	tc := cfg.Token
 	subjects := subjectReader{getAccountInternalUsecase: accountInternalUsecases.getAccountInternalUsecase, getOrganizationNamesInternalUsecase: organizationInternalUsecases.getOrganizationNamesInternalUsecase}
@@ -256,7 +257,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 			accessTokenKeys, keepSigningKeysInterval)
 	}
 	if cfg.Secrets.Enabled {
-		alertExpiringItems(ctx, vaultInternalUsecases.alertExpiringItemsInternalUsecase, alertExpiringItemsInterval)
+		runDailyJobs(ctx, dailyJobsInterval, vaultInternalUsecases.alertExpiringItemsInternalUsecase, vaultInternalUsecases.rotateDueItemsInternalUsecase)
 	}
 	signingKeysHTTPUsecases := sessionhttp.SigningKeysUsecases{
 		ListSigningKeysUsecase:   sessionapp.NewListSigningKeysUsecase(sessionapp.ListSigningKeysDeps{SigningKeyRepository: signingKeys}),

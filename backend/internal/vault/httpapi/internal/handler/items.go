@@ -21,11 +21,12 @@ type ItemsUsecases struct {
 	GetItemUsecase         *app.GetItemUsecase
 	RegisterItemUsecase    *app.RegisterItemUsecase
 
-	ReplaceSecretUsecase *app.ReplaceSecretUsecase
-	RotateSecretUsecase  *app.RotateSecretUsecase
-	ChangeItemUsecase    *app.ChangeItemUsecase
-	SetItemActiveUsecase *app.SetItemActiveUsecase
-	DeleteItemUsecase    *app.DeleteItemUsecase
+	ReplaceSecretUsecase          *app.ReplaceSecretUsecase
+	RotateSecretUsecase           *app.RotateSecretUsecase
+	ChangeItemUsecase             *app.ChangeItemUsecase
+	ChangeRotationIntervalUsecase *app.ChangeRotationIntervalUsecase
+	SetItemActiveUsecase          *app.SetItemActiveUsecase
+	DeleteItemUsecase             *app.DeleteItemUsecase
 
 	ShareItemUsecase   *app.ShareItemUsecase
 	UnshareItemUsecase *app.UnshareItemUsecase
@@ -54,6 +55,7 @@ func (h *ItemsHandler) RegisterV3(v3 *gin.RouterGroup) {
 	secrets.POST("", h.registerItem)
 	secrets.POST("/:id/versions", h.replaceSecret)
 	secrets.POST("/:id/rotate", h.rotateSecret)
+	secrets.PUT("/:id/rotation-interval", h.changeRotationInterval)
 	secrets.PATCH("/:id", h.changeItem)
 	secrets.POST("/:id/suspend", h.setItemActive(false))
 	secrets.POST("/:id/resume", h.setItemActive(true))
@@ -167,6 +169,23 @@ func (h *ItemsHandler) rotateSecret(c *gin.Context) {
 	h.respond(c, output.Item, err)
 }
 
+func (h *ItemsHandler) changeRotationInterval(c *gin.Context) {
+	body, ok := httpx.ReadBody(c)
+	if !ok {
+		return
+	}
+	in := app.ChangeRotationIntervalInput{Actor: httpx.PrincipalOf(c), ItemID: c.Param("id")}
+	if body.Has("days") {
+		days := body.Int("days", true)
+		in.Days = &days
+	}
+	if body.Answered(c) {
+		return
+	}
+	output, err := h.usecases.ChangeRotationIntervalUsecase.Run(c, in)
+	h.respond(c, output.Item, err)
+}
+
 func (h *ItemsHandler) changeItem(c *gin.Context) {
 	body, ok := httpx.ReadBody(c)
 	if !ok {
@@ -272,20 +291,23 @@ func (h *ItemsHandler) registerItem(c *gin.Context) {
 // itemBody shows everything but the secret: the names of its fields are not shown either.
 func itemBody(item *domain.Item, expiry domain.ExpiryState) gin.H {
 	return gin.H{
-		"id":         item.ID().String(),
-		"group_id":   item.GroupID().String(),
-		"kind":       item.Kind().String(),
-		"name":       item.Name().String(),
-		"tags":       domain.Tags(item.Tags()),
-		"usage":      item.Usage().String(),
-		"attributes": item.Attributes().Map(),
-		"status":     item.Status().String(),
-		"version":    item.Version(),
-		"expires_at": timestampOrNil(item.ExpiresAt()),
-		"expiry":     expiry.String(),
-		"shares":     sharesBody(item.Shares()),
-		"created_at": httpx.Timestamp(item.CreatedAt()),
-		"updated_at": httpx.Timestamp(item.UpdatedAt()),
+		"id":                     item.ID().String(),
+		"group_id":               item.GroupID().String(),
+		"kind":                   item.Kind().String(),
+		"name":                   item.Name().String(),
+		"tags":                   domain.Tags(item.Tags()),
+		"usage":                  item.Usage().String(),
+		"attributes":             item.Attributes().Map(),
+		"status":                 item.Status().String(),
+		"version":                item.Version(),
+		"expires_at":             timestampOrNil(item.ExpiresAt()),
+		"expiry":                 expiry.String(),
+		"rotation_interval_days": item.RotationInterval().Days(),
+		"next_rotation_at":       timestampOrNil(item.NextRotationAt()),
+		"rotation_failed_at":     timestampOrNil(item.RotationFailedAt()),
+		"shares":                 sharesBody(item.Shares()),
+		"created_at":             httpx.Timestamp(item.CreatedAt()),
+		"updated_at":             httpx.Timestamp(item.UpdatedAt()),
 	}
 }
 

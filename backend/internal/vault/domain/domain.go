@@ -32,6 +32,7 @@ type (
 	// TakeOutCondition is made with NewTakeOutCondition.
 	TakeOutCondition = value.TakeOutCondition
 	PostgresUser     = value.PostgresUser
+	RotationInterval = value.RotationInterval
 )
 
 const (
@@ -75,6 +76,9 @@ func NewSecretFields(fields map[string]string) (SecretFields, error) {
 	return value.NewSecretFields(fields)
 }
 
+// NewRotationInterval returns a *validation.Error that names the days field.
+func NewRotationInterval(days int) (RotationInterval, error) { return value.NewRotationInterval(days) }
+
 func NewPostgresUser(kind ItemKind, attributes Attributes) (PostgresUser, error) {
 	return value.NewPostgresUser(kind, attributes)
 }
@@ -112,6 +116,8 @@ func RestoreAttributes(encoded string) Attributes { return value.RestoreAttribut
 
 func RestoreSecretFields(encoded []byte) SecretFields { return value.RestoreSecretFields(encoded) }
 
+func RestoreRotationInterval(days *int) RotationInterval { return value.RestoreRotationInterval(days) }
+
 func RestoreShare(group GroupID, expiresAt *time.Time, createdAt time.Time) Share {
 	return value.RestoreShare(group, expiresAt, createdAt)
 }
@@ -122,16 +128,18 @@ type (
 	Item         = model.Item
 	ItemSnapshot = model.ItemSnapshot
 
-	Event          = model.Event
-	ItemCreated    = model.ItemCreated
-	SecretReplaced = model.SecretReplaced
-	SecretRotated  = model.SecretRotated
-	ItemChanged    = model.ItemChanged
-	ItemSuspended  = model.ItemSuspended
-	ItemResumed    = model.ItemResumed
-	ItemDeleted    = model.ItemDeleted
-	ItemShared     = model.ItemShared
-	ItemUnshared   = model.ItemUnshared
+	Event                   = model.Event
+	ItemCreated             = model.ItemCreated
+	SecretReplaced          = model.SecretReplaced
+	SecretRotated           = model.SecretRotated
+	RotationFailed          = model.RotationFailed
+	RotationIntervalChanged = model.RotationIntervalChanged
+	ItemChanged             = model.ItemChanged
+	ItemSuspended           = model.ItemSuspended
+	ItemResumed             = model.ItemResumed
+	ItemDeleted             = model.ItemDeleted
+	ItemShared              = model.ItemShared
+	ItemUnshared            = model.ItemUnshared
 )
 
 var (

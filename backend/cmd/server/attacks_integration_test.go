@@ -323,6 +323,7 @@ func TestAttackSecretItemsOfAnotherGroup(t *testing.T) {
 	expect(outsider, "POST", itemPath+"/rotate", nil, nil, http.StatusForbidden, "USE008")
 	expect(outsider, "PATCH", itemPath, map[string]any{"usage": "shown"}, nil, http.StatusForbidden, "USE009")
 	expect(outsider, "POST", itemPath+"/suspend", nil, nil, http.StatusForbidden, "USE009")
+	expect(outsider, "PUT", itemPath+"/rotation-interval", map[string]any{"days": 30}, nil, http.StatusForbidden, "USE009")
 	expect(outsider, "DELETE", itemPath, nil, nil, http.StatusForbidden, "USE009")
 	expect(outsider, "GET", "/api/v3/secrets?group_id="+group.ID, nil, nil, http.StatusOK, `{"items":[]}`)
 	// An item registered into a group of one's own does not move another group's item.
@@ -330,6 +331,7 @@ func TestAttackSecretItemsOfAnotherGroup(t *testing.T) {
 
 	expect(member, "PATCH", itemPath, map[string]any{"usage": "shown"}, nil, http.StatusForbidden, "USE009")
 	expect(member, "POST", itemPath+"/suspend", nil, nil, http.StatusForbidden, "USE009")
+	expect(member, "PUT", itemPath+"/rotation-interval", map[string]any{"days": 30}, nil, http.StatusForbidden, "USE009")
 	expect(member, "DELETE", itemPath, nil, nil, http.StatusForbidden, "USE009")
 
 	for _, c := range []*client{member, manager} {

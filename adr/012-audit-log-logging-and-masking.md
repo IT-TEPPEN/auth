@@ -179,6 +179,7 @@ CloudWatch Logs のメトリクスフィルター（JSON の項目で数える�
 | 監査ログを書けなかった | 1 件でも |
 | 管理者権限の付与 | 1 件ごとに知らせる（任意） |
 | 秘密の期限が近い・切れた（ADR-016 の 9） | `event` が `secret_expiry` の行。1 日 1 回（0 時 UTC から 1 時間のうち）、使っている項目ごとに 1 行。期限が近いと `WARN`、切れたら `ERROR`。項目は `item_id`・`item_name`・`group_id` で分かる |
+| 秘密を自動で入れ替えられなかった（ADR-016 の 9） | `event` が `secret_rotation_failed` の行（`ERROR`）。1 件でも。直るまで毎日出る。項目は `item_id`・`item_name`・`group_id` で分かる |
 
 ### 7. DB 側の監査（任意）
 

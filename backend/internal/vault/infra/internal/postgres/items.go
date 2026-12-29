@@ -131,8 +131,10 @@ func (r *PostgresItemRepository) Update(ctx context.Context, id domain.ItemID, c
 			return r.record(ctx, item)
 		}
 		if _, err := querier.Exec(ctx, `
-			UPDATE secret_items SET usage = $2, status = $3, version = $4, updated_at = $5 WHERE id = $1`,
-			id.String(), item.Usage().String(), item.Status().String(), item.Version(), item.UpdatedAt()); err != nil {
+			UPDATE secret_items SET usage = $2, status = $3, version = $4, updated_at = $5,
+			       rotation_interval_days = $6, rotation_failed_at = $7 WHERE id = $1`,
+			id.String(), item.Usage().String(), item.Status().String(), item.Version(), item.UpdatedAt(),
+			item.RotationInterval().Days(), item.RotationFailedAt()); err != nil {
 			return err
 		}
 		if item.SharesChanged() {
@@ -206,7 +208,7 @@ func duplicate(err error) error {
 
 const selectItems = `
 	SELECT i.id, i.group_id, i.kind, i.name, i.tags, i.usage, i.attributes::text, i.status, i.version,
-	       v.expires_at, i.created_at, i.updated_at,
+	       v.expires_at, v.created_at, i.rotation_interval_days, i.rotation_failed_at, i.created_at, i.updated_at,
 	       ARRAY(SELECT s.group_id FROM secret_item_shares s WHERE s.item_id = i.id ORDER BY s.created_at, s.group_id),
 	       ARRAY(SELECT s.expires_at FROM secret_item_shares s WHERE s.item_id = i.id ORDER BY s.created_at, s.group_id),
 	       ARRAY(SELECT s.created_at FROM secret_item_shares s WHERE s.item_id = i.id ORDER BY s.created_at, s.group_id)
@@ -302,14 +304,16 @@ func scanItem(row pgx.CollectableRow) (*domain.Item, error) {
 		id, group, kind, name, usage, attributes, status string
 		tags                                             []string
 		version                                          int64
-		expiresAt                                        *time.Time
+		expiresAt, rotationFailedAt                      *time.Time
+		secretSince                                      time.Time
+		rotationInterval                                 *int
 		created, updated                                 time.Time
 		shareGroups                                      []string
 		shareExpiries                                    []*time.Time
 		shareCreated                                     []time.Time
 	)
 	if err := row.Scan(&id, &group, &kind, &name, &tags, &usage, &attributes, &status, &version,
-		&expiresAt, &created, &updated, &shareGroups, &shareExpiries, &shareCreated); err != nil {
+		&expiresAt, &secretSince, &rotationInterval, &rotationFailedAt, &created, &updated, &shareGroups, &shareExpiries, &shareCreated); err != nil {
 		return nil, err
 	}
 	shares := make([]domain.Share, len(shareGroups))
@@ -336,6 +340,7 @@ func scanItem(row pgx.CollectableRow) (*domain.Item, error) {
 		ID: domain.RestoreItemID(id), GroupID: domain.RestoreGroupID(group), Kind: itemKind,
 		Name: domain.RestoreItemName(name), Tags: itemTags, Usage: itemUsage,
 		Attributes: domain.RestoreAttributes(attributes), Status: itemStatus, Version: version,
-		ExpiresAt: expiresAt, CreatedAt: created, UpdatedAt: updated, Shares: shares,
+		ExpiresAt: expiresAt, SecretSince: secretSince, RotationInterval: domain.RestoreRotationInterval(rotationInterval),
+		RotationFailedAt: rotationFailedAt, CreatedAt: created, UpdatedAt: updated, Shares: shares,
 	}), nil
 }

@@ -16,6 +16,7 @@ import (
 
 	"github.com/IT-TEPPEN/auth/internal/platform/audit"
 	"github.com/IT-TEPPEN/auth/internal/platform/principal/principaltest"
+	"github.com/IT-TEPPEN/auth/internal/platform/validation"
 	"github.com/IT-TEPPEN/auth/internal/vault/app"
 	"github.com/IT-TEPPEN/auth/internal/vault/domain"
 	"github.com/IT-TEPPEN/auth/internal/vault/infra"
@@ -273,5 +274,154 @@ func TestWhatIsNotRotated(t *testing.T) {
 	}
 	if !r.signsIn(firstPassword) {
 		t.Error("the password changed")
+	}
+}
+
+type rotationAlerts struct{ causes map[string]error }
+
+func (a rotationAlerts) Alert(_ context.Context, item *domain.Item, cause error) error {
+	a.causes[item.Name().String()] = cause
+	return nil
+}
+
+func TestTheAuthAppRotatesTheItemsWhoseIntervalHasPassed(t *testing.T) {
+	ctx := context.Background()
+	r := newRotations(t)
+	manager := principaltest.User(1, false)
+	day := 24 * time.Hour
+	registered := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC) // the fixture's
+	interval := app.NewChangeRotationIntervalUsecase(app.ChangeRotationIntervalDeps{
+		ItemRepository: r.items, GroupPort: groups{"group-a": {1: app.Manager, 2: app.Member}},
+	})
+	choose := func(id string, days int64) *domain.Item {
+		t.Helper()
+		out, err := interval.Run(ctx, app.ChangeRotationIntervalInput{Actor: manager, ItemID: id, Days: &days})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out.Item
+	}
+	if next := choose(r.id, 30).NextRotationAt(); next == nil || !next.Equal(registered.Add(30*day)) {
+		t.Errorf("next rotation %v", next)
+	}
+	closed, stopped := r.item("closed port", "1"), r.item("stopped", r.server.Port())
+	never := r.item("never", r.server.Port())
+	choose(closed, 30)
+	choose(stopped, 30)
+	if _, err := r.setActive.Run(ctx, app.SetItemActiveInput{Actor: manager, ItemID: stopped}); err != nil {
+		t.Fatal(err)
+	}
+	version := func(id string) int64 {
+		t.Helper()
+		itemID, _ := domain.NewItemID(id)
+		item, err := r.items.Find(ctx, itemID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return item.Version()
+	}
+	runAt := func(now time.Time) map[string]error {
+		t.Helper()
+		alerts := rotationAlerts{causes: map[string]error{}}
+		var wg sync.WaitGroup
+		// The servers ask at the same time; one of them rotates.
+		usecases := make([]*app.RotateDueItemsInternalUsecase, 3)
+		for i := range usecases {
+			usecases[i] = app.NewRotateDueItemsInternalUsecase(app.RotateDueItemsInternalDeps{
+				ItemRepository: r.items, PostgresPasswordPort: infra.NewPostgresPasswords(true), AuditLogPort: r.events,
+				RotationAlertPort: alerts, DailyJobPort: infra.NewPostgresDailyJobs(r.db), Now: func() time.Time { return now },
+			})
+		}
+		for _, u := range usecases {
+			wg.Go(func() {
+				if err := u.Run(ctx); err != nil {
+					t.Error(err)
+				}
+			})
+		}
+		wg.Wait()
+		return alerts.causes
+	}
+
+	if causes := runAt(registered.Add(29 * day)); len(causes) != 0 || version(r.id) != 1 {
+		t.Errorf("before the day: version %d, alerts %v", version(r.id), causes)
+	}
+	// An hour of the day does not matter: the job runs a little earlier than it did last time.
+	due := registered.Add(30*day + time.Minute)
+	causes := runAt(due)
+	if version(r.id) != 2 || !r.signsIn(r.password(2)) || r.signsIn(firstPassword) {
+		t.Error("the item is not rotated")
+	}
+	if len(causes) != 1 || !errors.Is(causes["closed port"], app.ErrDownstreamUnreachable) {
+		t.Errorf("alerts %v", causes)
+	}
+	if version(stopped) != 1 || version(never) != 1 {
+		t.Error("a suspended item, or one without an interval, is rotated")
+	}
+	closedID, _ := domain.NewItemID(closed)
+	if item, _ := r.items.Find(ctx, closedID); item.RotationFailedAt() == nil || !item.RotationFailedAt().Equal(due) || item.Version() != 1 {
+		t.Errorf("the failed item: %v", item.RotationFailedAt())
+	}
+	bySystem := map[audit.Result]int{}
+	for _, e := range r.events.events {
+		if e.Action == "secrets:rotate" && e.Actor == audit.SystemActor {
+			bySystem[e.Result]++
+		}
+	}
+	if bySystem[audit.Success] != 1 || bySystem[audit.Failure] != 1 {
+		t.Errorf("audit %v", bySystem)
+	}
+
+	if causes := runAt(due.Add(time.Hour)); len(causes) != 0 {
+		t.Errorf("again on the same day: %v", causes)
+	}
+	if causes := runAt(due.Add(day)); len(causes) != 1 || version(r.id) != 2 {
+		t.Errorf("the next day: version %d, alerts %v", version(r.id), causes)
+	}
+	if runAt(registered.Add(60 * day)); version(r.id) != 3 {
+		t.Errorf("after another interval: version %d", version(r.id))
+	}
+
+	// Replacing the secret by hand clears the failure.
+	out, err := r.replace.Run(ctx, app.ReplaceSecretInput{Actor: manager, ItemID: closed, Secrets: map[string]string{"password": "by hand"}})
+	if err != nil || out.Item.RotationFailedAt() != nil || out.Item.RotationInterval().IsZero() {
+		t.Errorf("after replacing: %v", err)
+	}
+}
+
+func TestWhoChoosesTheRotationInterval(t *testing.T) {
+	ctx := context.Background()
+	r := newRotations(t)
+	interval := app.NewChangeRotationIntervalUsecase(app.ChangeRotationIntervalDeps{
+		ItemRepository: r.items, GroupPort: groups{"group-a": {1: app.Manager, 2: app.Member}},
+	})
+	generic, err := r.register.Run(ctx, input(principaltest.User(2, false), "group-a", "generic"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	days, odd := int64(90), int64(31)
+	for _, tc := range []struct {
+		actor int64
+		id    string
+		days  *int64
+		want  error
+	}{
+		{2, r.id, &days, app.ErrNotAllowedChangeItem},
+		{1, generic.Item.ID().String(), &days, domain.ErrNotRotatable},
+		{1, generic.Item.ID().String(), nil, nil},
+		{1, r.id, &days, nil},
+		{1, r.id, nil, nil},
+	} {
+		_, err := interval.Run(ctx, app.ChangeRotationIntervalInput{Actor: principaltest.User(tc.actor, false), ItemID: tc.id, Days: tc.days})
+		if !errors.Is(err, tc.want) {
+			t.Errorf("%+v: %v", tc, err)
+		}
+	}
+	if e := r.lastEvent(); e.Action != "secrets:update" || e.Result != audit.Success {
+		t.Errorf("event %+v", e)
+	}
+	var invalid *validation.Error
+	if _, err := interval.Run(ctx, app.ChangeRotationIntervalInput{Actor: principaltest.User(1, false), ItemID: r.id, Days: &odd}); !errors.As(err, &invalid) {
+		t.Errorf("31 days: %v", err)
 	}
 }

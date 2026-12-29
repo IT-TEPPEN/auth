@@ -140,6 +140,7 @@ var routeAudit = map[string]auditing{
 	"POST /api/v3/secrets":                                        records("secrets:create"),
 	"POST /api/v3/secrets/:id/versions":                           records("secrets:replace"),
 	"PATCH /api/v3/secrets/:id":                                   records("secrets:update"),
+	"PUT /api/v3/secrets/:id/rotation-interval":                   records("secrets:update"),
 	"POST /api/v3/secrets/:id/rotate":                             records("secrets:rotate"),
 	"POST /api/v3/secrets/:id/suspend":                            records("secrets:suspend"),
 	"POST /api/v3/secrets/:id/resume":                             records("secrets:resume"),

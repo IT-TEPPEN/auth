@@ -76,12 +76,18 @@ describe("kinds of secret items", () => {
     asked.mockReturnValue(true);
     await user.click(within(value).getByRole("button", { name: "今すぐ入れ替える" }));
     await waitFor(() => expect(within(value).getByText("2")).toBeTruthy());
+
+    const manage = screen.getByRole("region", { name: "管理" });
+    await user.selectOptions(within(manage).getByLabelText("自動の入れ替え"), "90");
+    await user.click(within(manage).getByRole("button", { name: "間隔を変える" }));
+    expect(await within(value).findByText("90 日ごと")).toBeTruthy();
     unmount();
 
     const unreachable = await register("db.invalid");
     await user.click(within(unreachable.value).getByRole("button", { name: "今すぐ入れ替える" }));
     expect((await within(unreachable.value).findByRole("alert")).textContent).toMatch(/^\[USE021\]/);
     expect(within(unreachable.value).getByText("1")).toBeTruthy();
+    expect(await screen.findByText("入れ替えに失敗")).toBeTruthy();
     asked.mockRestore();
   });
 

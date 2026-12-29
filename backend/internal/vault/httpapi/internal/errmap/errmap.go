@@ -24,7 +24,7 @@ var errorCodes = []httpx.ErrorCode{
 	{Err: domain.ErrAlreadyExpired, Status: http.StatusUnprocessableEntity, Code: "USE006", Message: "期限の過ぎた秘密は預けられません。"},
 	{Err: domain.ErrItemChanged, Status: http.StatusConflict, Code: "USE007", Message: "秘密の項目がほかの操作で先に変わりました。読み直してからやり直してください。"},
 	{Err: app.ErrNotAllowedReplaceSecret, Status: http.StatusForbidden, Code: "USE008", Message: "この秘密を差し替える権限がありません。持ち主のグループのメンバーだけが差し替えられます。"},
-	{Err: app.ErrNotAllowedChangeItem, Status: http.StatusForbidden, Code: "USE009", Message: "この秘密の項目を変える権限がありません。持ち主のグループの管理者だけが、使い方の変更・停止・再開・削除をできます。"},
+	{Err: app.ErrNotAllowedChangeItem, Status: http.StatusForbidden, Code: "USE009", Message: "この秘密の項目を変える権限がありません。持ち主のグループの管理者だけが、使い方と自動の入れ替えの変更・停止・再開・削除をできます。"},
 	{Err: domain.ErrShareWithOwner, Status: http.StatusUnprocessableEntity, Code: "USE010", Message: "持ち主のグループには共有できません。"},
 	{Err: domain.ErrShareAlreadyExpired, Status: http.StatusUnprocessableEntity, Code: "USE011", Message: "期限の過ぎた共有はできません。"},
 	{Err: app.ErrNotAllowedShareItem, Status: http.StatusForbidden, Code: "USE012", Message: "この秘密の項目を共有する権限がありません。持ち主のグループの管理者だけが共有できます。"},

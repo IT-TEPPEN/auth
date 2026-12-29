@@ -17,11 +17,14 @@ type (
 	CryptoSSHKeyChecker    = sshkey.CryptoSSHKeyChecker
 	FixedExpiryNotice      = setting.FixedExpiryNotice
 	LogExpiryAlert         = alert.LogExpiryAlert
+	LogRotationAlert       = alert.LogRotationAlert
 	PostgresDailyJobs      = postgres.PostgresDailyJobs
 	PostgresPasswords      = downstream.PostgresPasswords
 )
 
 func NewLogExpiryAlert() *LogExpiryAlert { return alert.NewLogExpiryAlert() }
+
+func NewLogRotationAlert() *LogRotationAlert { return alert.NewLogRotationAlert() }
 
 func NewPostgresDailyJobs(db *database.DB) *PostgresDailyJobs {
 	return postgres.NewPostgresDailyJobs(db)
