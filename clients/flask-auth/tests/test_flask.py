@@ -1,6 +1,7 @@
 import pytest
 from flask import Blueprint, Flask
-from teppen_flask_auth import SessionStore, add_sign_in, get_signed_in_user, require_sign_in
+from teppen_flask_auth import SessionStore, add_sign_in, get_signed_in_user, require_scopes, require_sign_in
+from teppen_flask_auth.caller import _access_tokens
 
 SETTINGS = {
     "AUTH_ISSUER_URL": "https://auth.example.com",
@@ -18,6 +19,8 @@ NOBODY = SessionStore(
 def settings(monkeypatch):
     for name, value in SETTINGS.items():
         monkeypatch.setenv(name, value)
+    monkeypatch.setenv("AUTH_API_IDENTIFIER", "https://auth.example.com/apis/api-a1b2c3d4")
+    _access_tokens.cache_clear()
 
 
 def test_asks_to_sign_in_only_where_the_app_says():
@@ -40,3 +43,10 @@ def test_names_the_setting_that_is_missing(monkeypatch, missing):
 
     with pytest.raises(Exception, match=missing):
         add_sign_in(Flask(__name__), NOBODY)
+
+
+def test_an_api_needs_its_settings_from_the_start(monkeypatch):
+    monkeypatch.delenv("AUTH_API_IDENTIFIER")
+
+    with pytest.raises(Exception, match="AUTH_API_IDENTIFIER"):
+        require_scopes("orders:read")

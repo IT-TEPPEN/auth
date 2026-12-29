@@ -75,6 +75,30 @@ def show_user(_):
 
 Dash では `html.Form(html.Button("サインアウト"), action="/auth/sign-out", method="post")`。
 
+## ほかのアプリに API を提供する
+
+認証アプリに登録したほかのアプリが、認証アプリのトークンで呼ぶ API を作る。サインインの設定をしていないアプリでも使える。
+
+1. 持ち主が、認証アプリの画面で API とスコープを登録する。
+2. 環境変数 `AUTH_ISSUER_URL`（認証アプリの公開 URL）と `AUTH_API_IDENTIFIER`（登録した API の識別子）を設定する。
+3. 必要なスコープを書く。
+
+   ```py
+   from teppen_flask_auth import get_caller, require_scopes
+
+   @app.get("/api/orders")
+   @require_scopes("orders:read")
+   def orders():
+       caller = get_caller()
+       ...
+   ```
+
+   Dash では、`@app.server.get("/api/orders")` のように、Dash の中の Flask に作る。
+
+- `caller` の項目は `client_id`（呼んできたアプリの ID）・`user_id`（人の代わりに呼んだとき）・`system_user_id`（システムユーザーとして呼んだとき）・`scopes`・`jti`。
+- どのデータを見せてよいかは、このライブラリは確かめない。`caller` を見て、アプリが決める。
+- `app.before_request(require_sign_in)` でアプリ全体にサインインを求めていても、`require_scopes` を付けた API は、トークンだけで確かめる。
+
 ## 動き
 
 - サインインしていない人が画面を開くと、サインインに移り、終わると同じ画面に戻る。スクリプトからの呼び出しには 401 を返す。

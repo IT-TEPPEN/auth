@@ -1,3 +1,4 @@
+import json
 from dataclasses import dataclass
 from typing import Callable, Mapping, Optional, Tuple
 
@@ -36,7 +37,19 @@ class Route:
 class RequestRefused(Exception):
     """The request may not go on; answered with status."""
 
-    def __init__(self, status: int, message: str):
+    def __init__(self, status: int, message: str, headers: Tuple[Tuple[str, str], ...] = ()):
         super().__init__(message)
         self.status = status
         self.message = message
+        self.headers = headers
+
+    def answer(self) -> WebAnswer:
+        return json_answer(self.status, {"detail": self.message}, *self.headers)
+
+
+def json_answer(status: int, value: dict, *headers: Tuple[str, str]) -> WebAnswer:
+    return WebAnswer(
+        status,
+        (("Content-Type", "application/json"), ("Cache-Control", "no-store"), *headers),
+        json.dumps(value, ensure_ascii=False),
+    )

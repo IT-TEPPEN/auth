@@ -89,6 +89,8 @@ class SampleApp:
     url: str  # the first process, which browsers see
     other_url: str
     sessions: Sessions
+    api_id: str
+    api_identifier: str
 
 
 def _free_port() -> int:
@@ -140,17 +142,28 @@ def run_sample(_open_gate, admin, tmp_path_factory) -> Callable:
         secret = {"name": "contract", "expires_in_days": 1}
         grant = {"api_id": "api-selfauth", "scope": "own-organization:read", "mode": "delegated"}
         ok(admin.session.post(f"{apps}/{app_id}/grants", json=grant))
+        scopes = [
+            {"name": name, "description": name, "grant_policy": "on_request"} for name in ("orders:read", "orders:write")
+        ]
+        api = ok(admin.session.post(f"{issuer_url}/api/v3/apis", json={"app_id": app_id, "name": "注文", "scopes": scopes}))
         sessions = Sessions(tmp_path_factory.mktemp("sample") / "sessions.db")
         env = {
             "AUTH_ISSUER_URL": issuer_url,
             "AUTH_APP_ID": app_id,
             "AUTH_CLIENT_SECRET": ok(admin.session.post(f"{apps}/{app_id}/sso/client-secrets", json=secret))["value"],
             "AUTH_APP_URL": app_url,
+            "AUTH_API_IDENTIFIER": api["identifier"],
             "SESSION_DB": str(sessions.path),
             "NO_PROXY": "127.0.0.1",
         }
         with _running(ports, env):
-            yield SampleApp(f"http://127.0.0.1:{ports[0]}", f"http://127.0.0.1:{ports[1]}", sessions)
+            yield SampleApp(
+                url=f"http://127.0.0.1:{ports[0]}",
+                other_url=f"http://127.0.0.1:{ports[1]}",
+                sessions=sessions,
+                api_id=api["id"],
+                api_identifier=api["identifier"],
+            )
 
     return run
 

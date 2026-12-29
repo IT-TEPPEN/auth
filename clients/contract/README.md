@@ -40,6 +40,21 @@ Flask・Dash など。ブラウザが答えをそのまま画面に出す呼び�
 - 最長 30 日。5 分ごとに、リフレッシュして userinfo を読み直す。同時に来たリクエストのうち、認証アプリに聞くのは 1 つだけ（ほかのプロセスも含む）。
 - 置き場はアプリが用意し、読む・足す・変わっていなければ書き換える・消す、の 4 つをライブラリに渡す。鍵は Cookie の値のハッシュにする。値は JSON で、最後に確かめた時刻を `checked_at`、終わる時刻を `expires_at`（どちらも UNIX 時刻の秒）に持つ。
 
+## ほかのアプリに提供する API
+
+アプリは、API ごとに、必要なスコープを書く。ライブラリは、`Authorization: Bearer` のトークンを ADR-020 の 3 のとおりに確かめ、だれが呼んだかをアプリに渡す。サインインの Cookie では通さず、トークンではサインインしたことにしない。
+
+| ステータス | いつ | `WWW-Authenticate` |
+| --- | --- | --- |
+| 401 | トークンがない | `Bearer` |
+| 401 | この API のトークンでない、期限が切れた | `Bearer error="invalid_token"` |
+| 403 | 必要なスコープが 1 つでも足りない | `Bearer error="insufficient_scope", scope="<必要なスコープ>"` |
+| 503 | 認証アプリから、確かめる鍵を取れない | |
+
+- 渡すものは、呼んできたアプリの ID、人の ID かシステムユーザーの ID のどちらか一方、スコープ、トークンの ID（`jti`）。
+- スコープを書いていない API は、だれも通さない。
+- 鍵は 1 時間使い回す。知らない鍵の名前が来ても、取り直すのは 1 分に 1 回まで。
+
 ## 見本のアプリ
 
 `samples/<名前>/start.sh` で動く。次の環境変数を受け取る。
@@ -48,9 +63,9 @@ Flask・Dash など。ブラウザが答えをそのまま画面に出す呼び�
 | --- | --- |
 | `PORT` | 127.0.0.1 で待つポート |
 | `SESSION_DB` | サインイン状態を置く SQLite のファイル。表 `app_sessions (key, value, expires_at)` はテストが作る |
-| `AUTH_ISSUER_URL`・`AUTH_APP_ID`・`AUTH_CLIENT_SECRET`・`AUTH_APP_URL` | ライブラリの設定 |
+| `AUTH_ISSUER_URL`・`AUTH_APP_ID`・`AUTH_CLIENT_SECRET`・`AUTH_APP_URL`・`AUTH_API_IDENTIFIER` | ライブラリの設定 |
 
-決まりの入口のほかに、`GET /orders` と `POST /orders` を持ち、サインインしている人の ID を `{"user_id": …}` で返す。
+決まりの入口のほかに、`GET /orders` と `POST /orders` を持ち、サインインしている人の ID を `{"user_id": …}` で返す。`GET /api/orders`（`orders:read` が要る）と `POST /api/orders`（`orders:read` と `orders:write` が要る）は、呼んできた相手を `client_id`・`user_id`・`system_user_id`・`scopes`・`jti` で返す。
 
 ## 動かし方
 
