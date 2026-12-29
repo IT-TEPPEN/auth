@@ -29,7 +29,7 @@
 
 ## サーバーが画面を作るフレームワーク
 
-Flask・Dash・Hono・Express・Nest.js・Gin など。ブラウザが答えをそのまま画面に出す呼び出し（`Accept` ヘッダーに `text/html` がある）では、次のようにする。
+Flask・Dash・Hono・Express・Nest.js・Gin・ASP.NET Core など。ブラウザが答えをそのまま画面に出す呼び出し（`Accept` ヘッダーに `text/html` がある）では、次のようにする。
 
 - 画面を開く GET で、サインインしていなければ、401 の代わりに `/auth/sign-in` へ移し、終わったら同じ画面に戻す。フォームの送信は 401 のまま。
 - `POST /auth/sign-out` は、`next_url` を返す代わりに、そこへ移す（これは、どのフレームワークでも）。
@@ -110,4 +110,5 @@ playwright install chromium   # Dash だけ
 SAMPLE=fastapi pytest         # flask、dash も同じ
 (cd .. && npm ci && npm run build) && SAMPLE=hono pytest   # Node.js 24。express、nest も同じ
 (cd samples/go && go build -o bin/ ./cmd/...) && SAMPLE=gin pytest   # nethttp、echo も同じ
+dotnet build -c Release samples/aspnetcore && SAMPLE=aspnetcore pytest   # .NET 10
 ```
