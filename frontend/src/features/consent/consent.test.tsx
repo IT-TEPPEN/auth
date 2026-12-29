@@ -41,6 +41,14 @@ describe("consent screen", () => {
     expect(assign).toHaveBeenCalledWith("/oauth2/authorize/callback?id=mock-request-1");
   });
 
+  it("does not warn of an app an administrator approved, which asks for offline_access", async () => {
+    renderApp("/consent?authorization_request=mock-request-2", "user");
+    const section = await screen.findByRole("region", { name: "監視 に渡すもの" });
+    expect(within(section).getByRole("note").textContent).toContain("管理者が承認したアプリです");
+    expect(within(section).queryByText(/確認していません/)).toBeNull();
+    expect(within(section).getByText("あなたがいないときも、あなたの権限で動くこと（最長 1 年）")).toBeTruthy();
+  });
+
   it("goes on when refused too, and says so once the request is closed", async () => {
     const user = userEvent.setup();
     const { api } = renderApp("/consent?authorization_request=mock-request-1", "user");

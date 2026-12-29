@@ -21,6 +21,7 @@ type GetAuthorizationRequestInput struct {
 type GetAuthorizationRequestOutput struct {
 	ClientID string
 	AppName  string
+	Approved bool     // by an administrator
 	Owners   []int64  // account IDs
 	Scopes   []string // the auth app's own
 	APIs     []DescribedAPI
@@ -37,7 +38,7 @@ func (u *GetAuthorizationRequestUsecase) Run(ctx context.Context, in GetAuthoriz
 	if err != nil {
 		return GetAuthorizationRequestOutput{}, err
 	}
-	out := GetAuthorizationRequestOutput{ClientID: r.Client().String(), AppName: client.Name, Owners: client.Owners}
+	out := GetAuthorizationRequestOutput{ClientID: r.Client().String(), AppName: client.Name, Approved: client.Approved, Owners: client.Owners}
 	for _, s := range r.Scopes().Scopes() {
 		out.Scopes = append(out.Scopes, s.String())
 	}

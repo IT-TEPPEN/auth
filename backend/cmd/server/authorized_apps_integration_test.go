@@ -54,6 +54,14 @@ func TestPeopleStopTheAppsThatActForThem(t *testing.T) {
 		if to != nil && to.Path == "/consent" {
 			asked = true
 			request := to.Query().Get("authorization_request")
+			shown := readJSON[struct {
+				App struct {
+					Approved bool `json:"approved"`
+				} `json:"app"`
+			}](t, user.ok("GET", "/api/v3/authorization-requests/"+request, nil, nil))
+			if shown.App.Approved != (id == approved) {
+				t.Errorf("the consent screen of %s: approved = %v", id, shown.App.Approved)
+			}
 			user.ok("POST", "/api/v3/authorization-requests/"+request+"/allow", nil, nil)
 			_, to = browse(t, user, "/oauth2/authorize/callback?id="+request)
 		}

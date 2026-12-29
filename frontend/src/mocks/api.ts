@@ -259,6 +259,7 @@ export class MockApi {
   // The authorization requests the consent screen shows (ADR-026 §5): open until allowed or refused.
   private authorizationRequests: MockAuthorizationRequest[] = [
     { id: "mock-request-1", app_id: "app-a1b2c3d4", scopes: ["email", "openid", "profile", "own-organization:read"], apis: [expensesApi, stockApi], open: true },
+    { id: "mock-request-2", app_id: "app-mockMon01", scopes: ["offline_access", "openid"], apis: [], open: true },
   ];
   // The apps that can act for the person signed in (ADR-026 §5).
   private authorizedApps: { app_id: string; consented: boolean; scopes: string[]; apis: TDescribedApi[]; last_used_at: string | null }[] = [
@@ -843,7 +844,7 @@ export class MockApi {
       ["GET", /^\/api\/v3\/authorization-requests\/([^/]+)$/, auth(({ params: [id] }) =>
         this.openAuthorizationRequest(id, (r) => {
           const a = fx.apps.items.find((x) => x.id === r.app_id)!;
-          return ok({ app: { id: a.id, name: a.name, owners: a.owners }, scopes: r.scopes, apis: r.apis });
+          return ok({ app: { id: a.id, name: a.name, approved: a.approval !== null, owners: a.owners }, scopes: r.scopes, apis: r.apis });
         }))],
       ["POST", /^\/api\/v3\/authorization-requests\/([^/]+)\/(allow|refuse)$/, auth(({ params: [id] }) =>
         this.openAuthorizationRequest(id, (r) => {

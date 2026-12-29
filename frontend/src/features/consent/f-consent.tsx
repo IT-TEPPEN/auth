@@ -47,9 +47,15 @@ export default function F_Consent() {
         <p className="text-sm text-slate-700">
           <span className="font-bold">{request.app.name}</span> が、あなたとしてサインインし、次のものを受け取ろうとしています。
         </p>
-        <p role="note" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-          このアプリは管理者が確認していません。作った人を確かめ、覚えのないアプリなら許可しないでください。
-        </p>
+        {request.app.approved ? (
+          <p role="note" className="rounded-md border border-slate-200 bg-white p-3 text-sm text-slate-700">
+            管理者が承認したアプリです。あなたがいないときも動くため、許可を確かめています。
+          </p>
+        ) : (
+          <p role="note" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            このアプリは管理者が確認していません。作った人を確かめ、覚えのないアプリなら許可しないでください。
+          </p>
+        )}
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
           <dt className="text-slate-500">作った人</dt>
           <dd className="whitespace-pre-line">{request.app.owners.map(accountLabel).join("\n")}</dd>

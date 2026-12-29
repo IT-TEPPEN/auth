@@ -122,7 +122,7 @@
       ],
       "get": {
         "summary": "同意画面に見せる認可リクエスト",
-        "description": "管理者が承認していないアプリが、サインインした人に渡すものを頼んだ認可リクエスト（ADR-026 の 5）。サインインした人なら誰でも見られる。期限が切れたか、認可コードを出したか、断ったものは 404（UAZ001）。",
+        "description": "アプリが、サインインした人に渡すものを頼んだ認可リクエスト（ADR-026 の 5）。サインインした人なら誰でも見られる。期限が切れたか、認可コードを出したか、断ったものは 404（UAZ001）。",
         "operationId": "getAuthorizationRequest",
         "tags": ["authorization-requests"],
         "responses": {
@@ -1622,10 +1622,11 @@
         "properties": {
           "app": {
             "type": "object",
-            "required": ["id", "name", "owners"],
+            "required": ["id", "name", "approved", "owners"],
             "properties": {
               "id": {"type": "string", "description": "アプリの ID（client_id）"},
               "name": {"type": "string"},
+              "approved": {"type": "boolean", "description": "管理者が承認している。このとき同意画面が出るのは、offline_access を尋ねるため（ADR-027 の 6）"},
               "owners": {"type": "array", "description": "持ち主のアカウントの ID。小さい順", "items": {"type": "integer"}}
             }
           },
