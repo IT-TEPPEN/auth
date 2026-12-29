@@ -1,0 +1,101 @@
+name: Publish aspnetcore-auth
+
+# Builds clients/aspnetcore-auth, publishes it to NuGet and only then tags the commit
+# (aspnetcore-auth-vX.Y.Z, ADR-017 §5), as release.yml does for the server: a tag always names a
+# published version. The version published is the <Version> in its .csproj.
+#
+# Run it from the Actions page: "Publish aspnetcore-auth" -> "Run workflow" on main.
+#
+# NuGet Trusted Publishing (OIDC) is used, so no API key is stored. It must be registered once on
+# nuget.org, Account -> Trusted Publishing -> Add new trusted publishing policy:
+#   Repository Owner:  IT-TEPPEN
+#   Repository:        auth
+#   Workflow File:     publish-aspnetcore-auth.yml
+#   Environment:       (empty)
+# and the nuget.org user name of who registered it goes into the repository variable NUGET_USER.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: "公開せずに確認だけ行う（テストとビルドまで）"
+        type: boolean
+        default: false
+
+concurrency:
+  group: publish-aspnetcore-auth
+  cancel-in-progress: false
+
+permissions:
+  contents: write # the tag
+  id-token: write # NuGet Trusted Publishing (OIDC)
+
+defaults:
+  run:
+    working-directory: clients/aspnetcore-auth
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Decide version
+        id: version
+        run: |
+          version=$(dotnet msbuild src -getProperty:Version)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=aspnetcore-auth-v$version" >> "$GITHUB_OUTPUT"
+          echo "公開するバージョン: $version" >> "$GITHUB_STEP_SUMMARY"
+
+      # No reviewer approves a release, so only commits on main are published (as in release.yml).
+      - name: Require a commit on main
+        run: |
+          git fetch --quiet origin main
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::main に入っていないコミットは公開できません（$(git rev-parse --short HEAD)）"
+            exit 1
+          fi
+
+      - name: Refuse a tagged version
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            echo "::error::$TAG は公開済みです（タグがあります）。.csproj の Version を上げてください。"
+            exit 1
+          fi
+
+      - run: dotnet restore src --locked-mode
+      - run: dotnet test tests
+      - run: dotnet pack src -c Release -o "$RUNNER_TEMP/package"
+
+      - name: Get a short-lived API key
+        id: login
+        if: ${{ !inputs.dry-run }}
+        uses: NuGet/login@v1
+        with:
+          user: ${{ vars.NUGET_USER }}
+
+      # NuGet refuses a version it already has.
+      - name: Publish to NuGet
+        if: ${{ !inputs.dry-run }}
+        env:
+          API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push "$RUNNER_TEMP"/package/*.nupkg --api-key "$API_KEY" --source https://api.nuget.org/v3/index.json
+
+      # A tag made with GITHUB_TOKEN starts no other workflow.
+      - name: Tag the commit
+        if: ${{ !inputs.dry-run }}
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          git tag "$TAG" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"
+          echo "公開しました: $TAG → $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
