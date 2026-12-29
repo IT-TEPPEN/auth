@@ -9,11 +9,13 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
  * calls for, if its token has all of the scopes. SystemUser lets in the system users of other apps.
  * Nobody else gets in. c.var.who is who makes the request.
  * requireSignIn lets nobody in without signing in, and sends who opens a page to sign in.
+ * fetchAsSystemUser(identifier of an API) is fetch for that API, as a system user of this app.
  */
 export function createAuth(options: AuthOptions): {
   routes: Hono;
   authorize: <A extends Allowed>(...allowed: A) => MiddlewareHandler<{ Variables: { who: Who<A> } }>;
   requireSignIn: MiddlewareHandler;
+  fetchAsSystemUser: Auth["fetchAsSystemUser"];
 } {
   const auth = new Auth(options);
   const routes = new Hono();
@@ -37,6 +39,7 @@ export function createAuth(options: AuthOptions): {
         return next();
       };
     },
+    fetchAsSystemUser: (...api) => auth.fetchAsSystemUser(...api),
     requireSignIn: async (c, next) => {
       try {
         await auth.requireSignIn(c.req.raw);

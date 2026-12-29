@@ -10,11 +10,16 @@ import type { Route } from "./route.js";
 import type { SessionStore } from "./session-store.js";
 import { SetupPage } from "./setup-page.js";
 import { SignIn, signInSettingsFromEnvironment } from "./sign-in.js";
+import { fetchWith } from "./system-user-fetch.js";
+import { SystemUserTokens } from "./system-user-tokens.js";
 
 export type AuthOptions = Readonly<{
   /** For people to sign in to this app. */
   sessionStore?: SessionStore;
-  /** For the approval of this app, which it needs to go on to other apps for those who come from one. */
+  /**
+   * For the approval of this app, which it needs to go on to other apps for those who come from one, and
+   * to call them as a system user of its own.
+   */
   keyStore?: KeyStore;
   /** Those a Person who signs in can have tokens for. */
   otherApis?: readonly OtherApi[];
@@ -26,12 +31,14 @@ export class Auth {
   readonly routes: readonly Route[];
   readonly #signIn: SignIn | null;
   readonly #callerApiTokens: CallerApiTokens | null;
+  readonly #systemUserTokens: SystemUserTokens | null;
   #accessTokens: AccessTokens | null = null;
 
   constructor({ sessionStore, keyStore, otherApis }: AuthOptions) {
     this.#signIn = sessionStore ? new SignIn(signInSettingsFromEnvironment(), sessionStore, otherApis) : null;
     const app = keyStore ? registeredAppFromEnvironment(keyStore) : null;
     this.#callerApiTokens = app && new CallerApiTokens(app);
+    this.#systemUserTokens = app && new SystemUserTokens(app);
     this.routes = [...(this.#signIn?.routes ?? []), ...(app ? new SetupPage(app).routes : [])];
   }
 
@@ -73,6 +80,25 @@ export class Auth {
   /** The answer to a request that was refused. */
   refuse(request: Request, refused: RequestRefused): Response {
     return this.#signIn?.refuse(request, refused) ?? refused.response();
+  }
+
+  /**
+   * fetch for the API of another app: calls it as a system user of this app. apiIdentifier is the
+   * identifier of that API, as the auth app shows it.
+   */
+  fetchAsSystemUser(apiIdentifier: string, systemUserId = process.env["AUTH_SYSTEM_USER_ID"]): typeof fetch {
+    return fetchWith(() => {
+      if (this.#systemUserTokens === null) {
+        throw new Error("システムユーザーとして API を呼ぶには、アプリの鍵の置き場（keyStore）が必要です。");
+      }
+      // Refused only when it is used: an app has none until it has run and been approved.
+      if (!systemUserId) {
+        throw new Error(
+          "API を呼ぶには、環境変数 AUTH_SYSTEM_USER_ID が必要です。認証アプリのアプリの画面で作ったシステムユーザーの ID を設定してください。",
+        );
+      }
+      return this.#systemUserTokens.of(systemUserId, apiIdentifier);
+    });
   }
 
   #signedIn(): SignIn {
