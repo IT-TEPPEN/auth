@@ -160,7 +160,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sample: [fastapi, flask, dash]
+        sample: [fastapi, flask, dash, hono]
     steps:
       - uses: actions/checkout@v4
       - name: Build the auth app image
@@ -171,6 +171,16 @@ jobs:
       - name: Install
         working-directory: clients/contract
         run: pip install -r requirements.txt -e ../auth-core -e ../fastauth -e "../flask-auth[dash]"
+      - uses: actions/setup-node@v4
+        if: matrix.sample == 'hono'
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: clients/package-lock.json
+      - name: Build the Node.js libraries
+        if: matrix.sample == 'hono'
+        working-directory: clients
+        run: npm ci --no-audit --no-fund && npm run build
       - name: Install Chromium
         if: matrix.sample == 'dash'
         run: playwright install --with-deps chromium

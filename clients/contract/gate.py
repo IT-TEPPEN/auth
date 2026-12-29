@@ -29,10 +29,12 @@ class Gate:
         self.key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
         self.times_asked_for_keys = 0
         self.shut = False
+        self.shut_path = ""  # one that gives no answer while the others do
         # Changes the answer of /oauth2/token to a code.
         self.change_tokens: Optional[Callable[[Dict[str, object]], Dict[str, object]]] = None
         self.tokens: List[Dict[str, object]] = []  # the auth app's answers, before the change
         self.refreshes = 0
+        self.refresh_tokens: List[str] = []  # as the app sent them
         self._behind = ""
         self._lock = threading.Lock()
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
@@ -47,14 +49,15 @@ class Gate:
         self._server.server_close()
 
     def reset(self) -> None:
-        self.shut, self.change_tokens, self.tokens, self.refreshes = False, None, [], 0
-        self.times_asked_for_keys = 0
+        self.shut, self.shut_path, self.change_tokens = False, "", None
+        self.tokens, self.refreshes, self.refresh_tokens, self.times_asked_for_keys = [], 0, [], 0
 
     def _pass(self, method: str, target: str, headers: Dict[str, str], body: bytes) -> _Answer:
         form = parse_qs(body.decode()) if urlsplit(target).path == "/oauth2/token" else {}
         if form.get("grant_type") == ["refresh_token"]:
             with self._lock:
                 self.refreshes += 1
+                self.refresh_tokens += form["refresh_token"]
         res = requests.request(
             method, f"{self._behind}{target}", headers=headers, data=body, allow_redirects=False, timeout=20
         )
@@ -74,7 +77,7 @@ class Gate:
         class Handler(BaseHTTPRequestHandler):
             def _answer(self) -> None:
                 body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
-                if gate.shut:
+                if gate.shut or urlsplit(self.path).path == gate.shut_path:
                     self.close_connection = True  # no answer at all
                     return
                 headers = {k: v for k, v in self.headers.items() if k.lower() not in ("host", "connection")}

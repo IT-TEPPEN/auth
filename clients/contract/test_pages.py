@@ -6,7 +6,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from conftest import SAMPLE
 
-pytestmark = pytest.mark.skipif(SAMPLE not in ("flask", "dash"), reason="its pages come from elsewhere")
+pytestmark = pytest.mark.skipif(SAMPLE == "fastapi", reason="its pages come from elsewhere")
 
 PAGE = {"Accept": "text/html,application/xhtml+xml,*/*;q=0.8"}
 
