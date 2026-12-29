@@ -1,10 +1,10 @@
 from types import SimpleNamespace
 
 import pytest
+import teppen_auth_core.system_user_tokens
 
 import fastauth.api_auth
 import fastauth.request
-import fastauth.system_user_token
 from conftest import response, tokens_sent
 from fastauth import get_organization, get_organizations, get_user, get_users
 from fastauth.exceptions import (
@@ -76,7 +76,7 @@ def test_none_is_only_for_what_is_not_there(without_registration, api):
 
 def test_the_token_is_used_until_just_before_it_expires(approve, api, auth_app, monkeypatch):
     clock = SimpleNamespace(now=1000.0)
-    monkeypatch.setattr(fastauth.system_user_token, "time", SimpleNamespace(monotonic=lambda: clock.now))
+    monkeypatch.setattr(teppen_auth_core.system_user_tokens, "time", SimpleNamespace(monotonic=lambda: clock.now))
     approve()
     api.answers += [response(200, USER) for _ in range(3)]
 

@@ -1,9 +1,11 @@
+import os
 from typing import Union
 
+import requests
 from apis import STOCK
 from callers import show
 from fastapi import Depends, FastAPI
-from fastauth import Person, SystemUser, auth_setup_router, authorize, sign_in_router
+from fastauth import ApiAuth, Person, SystemUser, auth_setup_router, authorize, sign_in_router
 
 app = FastAPI()
 app.include_router(sign_in_router())
@@ -41,3 +43,9 @@ def stock_token_for_apps_too(who: Person = Depends(authorize(Person, scopes=["or
 @app.get("/api/batch")
 def batch(who: SystemUser = Depends(authorize(SystemUser, scopes=["orders:read"]))):
     return show(who)
+
+
+@app.get("/api/batch-items")
+def batch_items(system_user_id: str, who: SystemUser = Depends(authorize(SystemUser, scopes=["orders:read"]))):
+    stock_api = ApiAuth(STOCK.identifier, system_user_id)
+    return requests.get(os.environ["STOCK_URL"], auth=stock_api, timeout=10).json()

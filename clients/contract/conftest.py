@@ -6,7 +6,9 @@ import subprocess
 import time
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Thread
 from typing import Callable, Dict, Iterator, List, Optional
 from urllib.parse import parse_qs, urlsplit
 
@@ -139,8 +141,45 @@ def stock_api(_open_gate, admin) -> dict:
     return ok(admin.session.post(f"{v3}/apis", json={"app_id": app_id, "name": "在庫", "scopes": scopes}))
 
 
+class StockApp:
+    """The app of stock_api. Keeps the tokens it was called with, and refuses the first refuses of them."""
+
+    def __init__(self) -> None:
+        self.tokens: List[str] = []
+        self.refuses = 0
+        app = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                app.tokens.append(self.headers.get("Authorization", "").removeprefix("Bearer "))
+                self.send_response(401 if len(app.tokens) <= app.refuses else 200)
+                self.end_headers()
+                self.wfile.write(b'{"items": 3}')
+
+            def log_message(self, *_) -> None:
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.server.server_port}/items"
+        Thread(target=self.server.serve_forever, daemon=True).start()
+
+
 @pytest.fixture(scope="session")
-def run_sample(_open_gate, admin, stock_api, tmp_path_factory) -> Callable:
+def _stock_app() -> Iterator[StockApp]:
+    app = StockApp()
+    yield app
+    app.server.shutdown()
+
+
+@pytest.fixture
+def stock_app(_stock_app) -> StockApp:
+    _stock_app.tokens.clear()
+    _stock_app.refuses = 0
+    return _stock_app
+
+
+@pytest.fixture(scope="session")
+def run_sample(_open_gate, admin, stock_api, _stock_app, tmp_path_factory) -> Callable:
     """Registers an app at app_url and runs the sample as that app."""
     issuer_url = _open_gate[0].url
 
@@ -173,6 +212,7 @@ def run_sample(_open_gate, admin, stock_api, tmp_path_factory) -> Callable:
             "AUTH_APP_URL": app_url,
             "AUTH_API_IDENTIFIER": api["identifier"],
             "STOCK_API": stock_api["identifier"],
+            "STOCK_URL": _stock_app.url,
             "SESSION_DB": str(sessions.path),
             "KEY_FILE": str(sessions.path.with_name("app-key.json")),
             "NO_PROXY": "127.0.0.1",

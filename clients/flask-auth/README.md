@@ -154,6 +154,31 @@ def summary(who: Union[Person, SystemUser]): ...
 - サインインしたあとに API の持ち主が許したときは、その人がサインインし直すと使えるようになる。
 - トークンは、送った相手がそのまま使える。識別子と違うアプリの URL に送らない。
 
+## システムユーザーとして、ほかのアプリの API を呼ぶ
+
+夜間の集計など、人がいない処理から呼ぶときに使う。人から来た操作では、上の `who.token_for` を使う。
+
+1. アプリの承認を済ませる（下）。
+2. 持ち主が、認証アプリのアプリの画面で、呼ぶ API のスコープを「システムユーザー」として申し込む。許すかは、その API の持ち主が決める。
+3. 持ち主が、システムユーザーを作り、2 のスコープを割り当てる。
+4. システムユーザーの ID を、環境変数 `AUTH_SYSTEM_USER_ID` に設定する（例：`sysuser-…`）。
+5. `requests` の `auth` に渡して呼ぶ。
+
+   ```py
+   import requests
+   from teppen_flask_auth import ApiAuth
+
+   stock_api = ApiAuth("https://auth.example.com/apis/api-3Fq9LmT2")  # 呼ぶ API の識別子
+
+   with app.app_context():  # 画面や API の関数の中では要らない。Dash では app.server.app_context()
+       requests.get("https://stock.example.com/items", auth=stock_api, timeout=10)
+   ```
+
+- トークンは期限の前まで使い回す。401 で断られたら、取り直して 1 回だけ送り直す。それでも断られたときと、403 などは、答えをそのまま返す。
+- トークンが取れないときは、送らずに例外にする。承認されていなければ `AppNotApprovedException`、断られたら（スコープが割り当てられていないなど）`RefusedByAuthAppException`、ほかは `AuthenticationServerException`（前の 2 つも、この一種）。
+- API ごとにシステムユーザーを分けるときは、`ApiAuth(識別子, system_user_id="sysuser-…")` と書く。
+- トークンは、書いた URL の相手に渡る。識別子と違うアプリの URL を書かない。`requests.Session` の `auth` に入れるなら、その API だけを呼ぶ Session にする。
+
 ## ほかのアプリに API を提供する
 
 認証アプリに登録したほかのアプリが、認証アプリのトークンで呼ぶ API を作る。サインインの設定をしていないアプリでも使える。
@@ -164,7 +189,7 @@ def summary(who: Union[Person, SystemUser]): ...
 
 ## アプリの承認
 
-ほかのアプリ経由で来た人として、さらに次のアプリの API を呼ぶには、認証アプリの管理者にアプリを承認してもらう。鍵を作ることと、公開鍵を認証アプリに見せることは、このライブラリがする。
+ほかのアプリ経由で来た人として、さらに次のアプリの API を呼ぶときと、システムユーザーとしてほかのアプリの API を呼ぶときは、認証アプリの管理者にアプリを承認してもらう。鍵を作ることと、公開鍵を認証アプリに見せることは、このライブラリがする。
 
 1. 環境変数 `AUTH_ISSUER_URL` と `AUTH_APP_ID`（認証アプリが払い出したアプリの ID）を設定する。
 2. 鍵の置き場を渡す。

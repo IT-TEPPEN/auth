@@ -1,11 +1,8 @@
 import threading
 import time
-from functools import lru_cache
-from typing import Optional
+from typing import Dict, Optional, Tuple
 
-from teppen_auth_core import RegisteredApp
-
-from .registered_app import registered_app
+from .registered_app import RegisteredApp
 
 _RENEW_BEFORE_SECONDS = 60
 
@@ -49,6 +46,17 @@ class SystemUserToken:
         self._token, self._renew_at = token, requested_at + expires_in - _RENEW_BEFORE_SECONDS
 
 
-@lru_cache(maxsize=None)
-def system_user_token(system_user_id: str, api_identifier: str) -> SystemUserToken:
-    return SystemUserToken(registered_app(), system_user_id, api_identifier)
+class SystemUserTokens:
+    """The tokens this process holds as the system users of the app. Only for an approved app."""
+
+    def __init__(self, app: RegisteredApp):
+        self._app = app
+        self._lock = threading.Lock()
+        self._tokens: Dict[Tuple[str, str], SystemUserToken] = {}
+
+    def of(self, system_user_id: str, api_identifier: str) -> SystemUserToken:
+        with self._lock:
+            key = system_user_id, api_identifier
+            if key not in self._tokens:
+                self._tokens[key] = SystemUserToken(self._app, system_user_id, api_identifier)
+            return self._tokens[key]
