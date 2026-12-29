@@ -3,7 +3,10 @@ import { Auth, type AuthOptions, send, webRequest } from "@teppen/auth-core";
 import { type DynamicModule, type FactoryProvider, Inject, Module, type ModuleMetadata } from "@nestjs/common";
 import { HttpAdapterHost } from "@nestjs/core";
 
-/** The routes under /auth and /auth-setup, and what Authorize and SignInGuard need. */
+/**
+ * The routes under /auth and /auth-setup, and Auth: what Authorize and SignInGuard need, and
+ * fetchAsSystemUser for the providers of the app.
+ */
 @Module({})
 export class AuthModule {
   readonly #auth: Auth;

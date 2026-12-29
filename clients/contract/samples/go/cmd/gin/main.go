@@ -12,41 +12,43 @@ import (
 )
 
 func main() {
-	signIn, err := samples.NewSignIn()
-	if err != nil {
-		log.Fatal(err)
-	}
-	api, err := samples.NewAPI()
-	if err != nil {
-		log.Fatal(err)
-	}
-
+	auth := samples.NewAuth()
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()
-	ginauth.AddRoutes(r, signIn)
+	ginauth.AddRoutes(r, auth)
 
-	people := r.Group("/", ginauth.Middleware(signIn.Require))
-	people.GET("/orders", showUser)
-	people.POST("/orders", showUser)
-	people.GET("/stock-token", func(c *gin.Context) {
-		token, err := signIn.APIToken(c.Request, samples.Stock())
+	r.GET("/orders", ginauth.AuthorizePerson(auth)(showPerson))
+	r.POST("/orders", ginauth.AuthorizePerson(auth)(showPerson))
+
+	stockToken := func(who teppenauth.Person, c *gin.Context) {
+		token, err := who.TokenFor(c.Request.Context(), samples.Stock())
 		if err != nil {
-			signIn.Refuse(c.Writer, c.Request, err)
+			auth.Refuse(c.Writer, c.Request, err)
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"token": token})
-	})
+	}
+	r.GET("/stock-token", ginauth.AuthorizePerson(auth)(stockToken))
+	r.GET("/api/stock-token", ginauth.AuthorizePerson(auth, "orders:read")(stockToken))
 
-	r.GET("/api/orders", ginauth.Middleware(api.RequireScopes("orders:read")), showCaller)
-	r.POST("/api/orders", ginauth.Middleware(api.RequireScopes("orders:read", "orders:write")), showCaller)
+	r.GET("/api/orders", ginauth.AuthorizePersonOrSystemUser(auth, "orders:read")(show[teppenauth.Who]))
+	r.POST("/api/orders", ginauth.AuthorizePersonOrSystemUser(auth, "orders:read", "orders:write")(show[teppenauth.Who]))
+	r.GET("/api/batch", ginauth.AuthorizeSystemUser(auth, "orders:read")(show[teppenauth.SystemUser]))
+	r.GET("/api/batch-items", ginauth.AuthorizeSystemUser(auth, "orders:read")(
+		func(_ teppenauth.SystemUser, c *gin.Context) {
+			items, err := samples.StockItems(c.Request.Context(), auth, c.Query("system_user_id"))
+			if err != nil {
+				_ = c.AbortWithError(http.StatusInternalServerError, err)
+				return
+			}
+			c.JSON(http.StatusOK, items)
+		}))
 
 	log.Fatal(r.Run(samples.Address()))
 }
 
-func showUser(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"user_id": teppenauth.UserFrom(c.Request.Context()).ID})
+func showPerson(who teppenauth.Person, c *gin.Context) {
+	c.JSON(http.StatusOK, gin.H{"user_id": who.ID})
 }
 
-func showCaller(c *gin.Context) {
-	c.JSON(http.StatusOK, teppenauth.CallerFrom(c.Request.Context()))
-}
+func show[W teppenauth.Who](who W, c *gin.Context) { c.JSON(http.StatusOK, samples.Show(who)) }

@@ -23,8 +23,8 @@ const (
 	waitForCheck = 10 * time.Second
 )
 
-// User is who is signed in, as the auth app said within the last minutes.
-type User struct {
+// Profile is of who is signed in, as the auth app said within the last minutes.
+type Profile struct {
 	ID int64 `json:"id"`
 	// nil for a person who has not registered a profile on the auth app.
 	Email       *string `json:"email"`
@@ -45,7 +45,7 @@ type UserOrganization struct {
 
 // session: all times are of the clock, in seconds, as every process of the app reads them.
 type session struct {
-	User         User    `json:"user"`
+	User         Profile `json:"user"`
 	AccessToken  string  `json:"access_token"`
 	RefreshToken string  `json:"refresh_token"`
 	IDToken      string  `json:"id_token"`
@@ -95,7 +95,7 @@ func (s *appSessions) end(ctx context.Context, id string) error {
 // errNotSignedIn: nobody is signed in any more, or has yet to be asked for something the app now needs.
 var errNotSignedIn = errors.New("not signed in")
 
-// find returns errNotSignedIn, or an authAppError if the auth app cannot be asked when it has to be. The
+// find returns errNotSignedIn, or an AuthAppError if the auth app cannot be asked when it has to be. The
 // access token is another one than refusedToken.
 func (s *appSessions) find(ctx context.Context, id, refusedToken string) (session, error) {
 	key := storeKey(id)
@@ -131,7 +131,7 @@ func (s *appSessions) find(ctx context.Context, id, refusedToken string) (sessio
 			continue
 		}
 		if time.Now().After(giveUpAt) {
-			return session{}, &authAppError{cause: errors.New("another request is still asking")}
+			return session{}, &AuthAppError{cause: errors.New("another request is still asking")}
 		}
 		select {
 		case <-ctx.Done():

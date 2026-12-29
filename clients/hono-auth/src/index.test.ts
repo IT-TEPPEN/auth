@@ -57,3 +57,14 @@ it("does not start with an API that needs settings the app has not", () => {
   expect(() => authorize(Person)).toThrow("sessionStore");
   expect(() => authorize(SystemUser, { scopes: ["orders:read"] })).toThrow("AUTH_API_IDENTIFIER");
 });
+
+it("tells what is missing to call as a system user only when it is used", async () => {
+  vi.stubEnv("AUTH_SYSTEM_USER_ID", "");
+  const stock = "https://auth.example.com/apis/api-stock001";
+  const keyStore = { read: async () => null, write: async () => {} };
+
+  await expect(createAuth({}).fetchAsSystemUser(stock)("https://stock.example.com")).rejects.toThrow("keyStore");
+  await expect(createAuth({ keyStore }).fetchAsSystemUser(stock)("https://stock.example.com")).rejects.toThrow(
+    "AUTH_SYSTEM_USER_ID",
+  );
+});
