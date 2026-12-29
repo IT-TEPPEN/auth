@@ -6,6 +6,8 @@ from typing import Callable, Dict, List, Mapping, Optional
 from urllib.parse import parse_qs, urlsplit
 
 import requests
+from cryptography.hazmat.primitives.asymmetric import rsa
+from jwt.algorithms import RSAAlgorithm
 
 _NOT_PASSED_ON = {"connection", "content-encoding", "content-length", "date", "server", "transfer-encoding"}
 
@@ -19,9 +21,13 @@ class _Answer:
 
 class Gate:
     """Stands in front of the auth app at the auth app's own URL: counts what the app asks, and can
-    be shut or change the answers."""
+    be shut or change the answers. The tests can sign as the auth app: its keys have one of theirs."""
+
+    KEY_ID = "of-the-tests"
 
     def __init__(self) -> None:
+        self.key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        self.times_asked_for_keys = 0
         self.shut = False
         # Changes the answer of /oauth2/token to a code.
         self.change_tokens: Optional[Callable[[Dict[str, object]], Dict[str, object]]] = None
@@ -42,6 +48,7 @@ class Gate:
 
     def reset(self) -> None:
         self.shut, self.change_tokens, self.tokens, self.refreshes = False, None, [], 0
+        self.times_asked_for_keys = 0
 
     def _pass(self, method: str, target: str, headers: Dict[str, str], body: bytes) -> _Answer:
         form = parse_qs(body.decode()) if urlsplit(target).path == "/oauth2/token" else {}
@@ -55,6 +62,12 @@ class Gate:
             self.tokens.append(res.json())
             if self.change_tokens is not None:
                 return _Answer(res.status_code, res.raw.headers, json.dumps(self.change_tokens(res.json())).encode())
+        if urlsplit(target).path == "/.well-known/jwks.json" and res.ok:
+            self.times_asked_for_keys += 1
+            jwk = json.loads(RSAAlgorithm.to_jwk(self.key.public_key()))
+            ours = {"kty": "RSA", "n": jwk["n"], "e": jwk["e"], "kid": self.KEY_ID, "alg": "RS256", "use": "sig"}
+            keys = {"keys": [*res.json()["keys"], ours]}
+            return _Answer(res.status_code, res.raw.headers, json.dumps(keys).encode())
         return _Answer(res.status_code, res.raw.headers, res.content)
 
     def _handler(gate) -> type:

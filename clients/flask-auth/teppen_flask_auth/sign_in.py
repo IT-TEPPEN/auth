@@ -13,6 +13,9 @@ from teppen_auth_core import (
     settings_from_environment,
 )
 
+from .caller import is_for_callers
+from .web import response
+
 _NAME = "teppen_auth"
 
 
@@ -20,7 +23,7 @@ def add_sign_in(app: Flask, session_store: SessionStore) -> None:
     """Adds /auth/sign-in, /auth/callback, /auth/me and /auth/sign-out. Which pages ask to sign in is
     up to require_sign_in and get_signed_in_user."""
     settings = settings_from_environment()
-    sign_in = SignIn(settings, session_store, IssuerKeys(f"{settings.issuer_url}/.well-known/jwks.json"))
+    sign_in = SignIn(settings, session_store, IssuerKeys.of(settings.issuer_url))
     blueprint = Blueprint(_NAME, __name__)
     for route in sign_in.routes():
         blueprint.add_url_rule(
@@ -38,19 +41,19 @@ def get_signed_in_user() -> SignedInUser:
         try:
             setattr(g, _NAME, sign_in.signed_in_user(asked))
         except RequestRefused as e:
-            abort(_response(sign_in.refuse(asked, e)))
+            abort(response(sign_in.refuse(asked, e)))
     return g.get(_NAME)
 
 
 def require_sign_in() -> None:
     """app.before_request(require_sign_in) lets nobody in without signing in; so does that of a
-    blueprint, for its pages."""
-    if request.blueprint != _NAME:
+    blueprint, for its pages. The API for other apps (require_scopes) is left to their tokens."""
+    if request.blueprint != _NAME and not is_for_callers(request.endpoint):
         get_signed_in_user()
 
 
 def _view(answer: Callable[[WebRequest], WebAnswer]) -> Callable[[], Response]:
-    return lambda: _response(answer(_web_request()))
+    return lambda: response(answer(_web_request()))
 
 
 def _web_request() -> WebRequest:
@@ -62,7 +65,3 @@ def _web_request() -> WebRequest:
         accept=request.headers.get("Accept", ""),
         cookies=request.cookies,
     )
-
-
-def _response(answer: WebAnswer) -> Response:
-    return Response(answer.body, answer.status, list(answer.headers))

@@ -1,2 +1,3 @@
-// The client comes with L2 (docs/roadmap.md), once the secrets service can hand secrets out (V7).
-export {};
+export { AuthAppUnavailableError, SecretsClientError, TakeOutRefusedError, TokenRefusedError } from "./errors.js";
+export { type ItemChoice, type ItemCondition, SecretsClient, type SecretsClientOptions } from "./secrets-client.js";
+export type { TakenOutSecret } from "./taken-out-secret.js";

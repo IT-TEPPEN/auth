@@ -1,6 +1,6 @@
 from dash import Dash, Input, Output, html
 from sessions import session_store
-from teppen_flask_auth import get_signed_in_user
+from teppen_flask_auth import get_caller, get_signed_in_user, require_scopes
 from teppen_flask_auth.dash import add_sign_in_to_dash
 
 app = Dash(__name__)
@@ -29,3 +29,20 @@ def order(clicks):
 @server.route("/orders", methods=["GET", "POST"])
 def orders():
     return {"user_id": get_signed_in_user().id}
+
+
+@server.get("/api/orders")
+@require_scopes("orders:read")
+def read_orders():
+    return show_caller()
+
+
+@server.post("/api/orders")
+@require_scopes("orders:read", "orders:write")
+def add_order():
+    return show_caller()
+
+
+def show_caller():
+    caller = get_caller()
+    return {**vars(caller), "scopes": list(caller.scopes)}
