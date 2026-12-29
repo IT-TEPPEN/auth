@@ -1,5 +1,6 @@
 import json
 import threading
+import time
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable, Dict, List, Mapping, Optional
@@ -30,8 +31,10 @@ class Gate:
         self.times_asked_for_keys = 0
         self.shut = False
         self.shut_path = ""  # one that gives no answer while the others do
+        self.slow_path = ""  # one whose answer takes a second to come back
         # Changes the answer of /oauth2/token to a code.
         self.change_tokens: Optional[Callable[[Dict[str, object]], Dict[str, object]]] = None
+        self.other_person: Optional[str] = None  # whom /oauth2/userinfo is about instead
         self.tokens: List[Dict[str, object]] = []  # the auth app's answers, before the change
         self.refreshes = 0
         self.refresh_tokens: List[str] = []  # as the app sent them
@@ -50,6 +53,7 @@ class Gate:
         self._server.server_close()
 
     def reset(self) -> None:
+        self.slow_path, self.other_person = "", None
         self.shut, self.shut_path, self.change_tokens = False, "", None
         self.tokens, self.refreshes, self.refresh_tokens, self.times_asked_for_keys = [], 0, [], 0
         self.exchanged = []
@@ -68,6 +72,9 @@ class Gate:
             self.tokens.append(res.json())
             if self.change_tokens is not None:
                 return _Answer(res.status_code, res.raw.headers, json.dumps(self.change_tokens(res.json())).encode())
+        if urlsplit(target).path == "/oauth2/userinfo" and res.ok and self.other_person is not None:
+            changed = {**res.json(), "sub": self.other_person}
+            return _Answer(res.status_code, res.raw.headers, json.dumps(changed).encode())
         if urlsplit(target).path == "/.well-known/jwks.json" and res.ok:
             self.times_asked_for_keys += 1
             jwk = json.loads(RSAAlgorithm.to_jwk(self.key.public_key()))
@@ -85,6 +92,8 @@ class Gate:
                     return
                 headers = {k: v for k, v in self.headers.items() if k.lower() not in ("host", "connection")}
                 res = gate._pass(self.command, self.path, headers, body)
+                if urlsplit(self.path).path == gate.slow_path:
+                    time.sleep(1)
                 self.send_response(res.status)
                 for name, value in res.headers.items():
                     if name.lower() not in _NOT_PASSED_ON:
