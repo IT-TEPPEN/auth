@@ -266,6 +266,34 @@ requests.get("https://stock.example.com/items", auth=stock_api, timeout=10)
 - 自分のアプリの画面からの呼び出しは、`decode_v2` で確かめる。トークンの形が違うので、画面用とほかのアプリ用で、API の入口を分ける。
 - トークンが正しくなければ 401、スコープが足りなければ 403、認証アプリから鍵を取れなければ 503 を返す。`scopes` を書かない API は、だれも通さず 500 を返す。
 
+## 呼んできた人の代わりに、さらにほかのアプリの API を呼ぶ
+
+勤怠が山田さんの代わりに経費を呼び、経費が同じ山田さんとして会計を呼ぶ、というときの経費の側。
+
+1. 「アプリの承認」と「ほかのアプリに API を提供する」を済ませる。
+2. 持ち主が、認証アプリのアプリの画面で、次の API のスコープを「人の代わり」として申し込む。許すかは、その API の持ち主が決める。
+3. 自分の API に必要なスコープを `scopes` に書き、次の API 宛てのトークンを受け取る。
+
+   ```py
+   import requests
+   from fastapi import Security
+   from fastauth import OtherApi, api_token_for_caller
+
+   ACCOUNTING = OtherApi("https://auth.example.com/apis/api-3Fq9LmT2", "entries:read")  # 識別子と、要るスコープ
+
+   @app.get("/orders")
+   def orders(token: str = Security(api_token_for_caller(ACCOUNTING), scopes=["orders:read"])):
+       headers = {"Authorization": f"Bearer {token}"}
+       return requests.get("https://accounting.example.com/entries", headers=headers, timeout=10).json()
+   ```
+
+   だれが呼んだかも要るときは、`caller: Caller = Security(get_caller, scopes=["orders:read"])` を並べて書く。
+
+- 使えるのは、人の代わりに呼ばれたときだけ。システムユーザーとして呼ばれると 403 を返す。
+- 次の API のスコープは、持ち主に「人の代わり」で許してもらう。書いたスコープを 1 つでも許されていなければ、403 を返す。本人の同意画面は出ない。
+- 本人がサインアウトするか許可を取り消すと、401 を返す。承認が済んでいないときと、認証アプリにつながらないときは 503 を返し、わけをログに出す。
+- トークンは 5 分まで使い回し、ライブラリが取り直す。識別子と違うアプリの URL に送らない。
+
 ## アプリをまたいでログをたどる
 
 1 回の操作で複数のアプリが動いたとき、各アプリのログを同じ ID（トレース ID）で探せるようにする。
@@ -308,6 +336,7 @@ logging.basicConfig(level=logging.INFO, handlers=[handler])
 - `get_user` などが、承認されたアプリではトークンを付けて呼ぶ
 - ほかのアプリの API を呼ぶ仕組み（`ApiAuth`）を足した
 - ほかのアプリに API を提供する仕組み（`get_caller`）と、環境変数 `AUTH_API_IDENTIFIER` を足した
+- 呼んできた人の代わりに、さらにほかのアプリの API を呼ぶ仕組み（`api_token_for_caller`）を足した
 - アプリをまたいでログをたどる仕組み（`TraceMiddleware`・`TraceIdFilter`・`trace_headers`・`start_trace`）を足した
 - `AUTH_APP_ID` か `AUTH_API_IDENTIFIER` を設定したアプリは、`HOST_RESOURCE_APP` がなくても起動する。そのときは、`decode_v2` などはどのトークンも受け付けない
 - **承認を使わないアプリでも変わること**

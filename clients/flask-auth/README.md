@@ -127,6 +127,52 @@ Dash では `html.Form(html.Button("サインアウト"), action="/auth/sign-out
 - どのデータを見せてよいかは、このライブラリは確かめない。`caller` を見て、アプリが決める。
 - `app.before_request(require_sign_in)` でアプリ全体にサインインを求めていても、`require_scopes` を付けた API は、トークンだけで確かめる。
 
+## アプリの承認
+
+呼んできた人の代わりに、さらにほかのアプリを呼ぶ（下）には、認証アプリの管理者にアプリを承認してもらう。鍵を作ることと、公開鍵を認証アプリに見せることは、このライブラリがする。
+
+1. 環境変数 `AUTH_ISSUER_URL` と `AUTH_APP_ID`（認証アプリが払い出したアプリの ID）を設定する。
+2. 鍵の置き場を渡す。
+
+   ```py
+   from teppen_flask_auth import add_auth_setup, file_key_store
+
+   add_auth_setup(app, file_key_store("/data/auth/app-key.json"))  # Dash では app.server を渡す
+   ```
+
+3. 持ち主が、認証アプリのアプリの画面で「アプリの URL」を入れ、「承認」で申し込む。認証アプリのサーバーが、`<アプリの URL>/auth-setup/jwks.json` から公開鍵を取る。
+4. 管理者が承認すると使えるようになる。`<アプリの URL>/auth-setup` に「承認済み」と出る。
+
+- **鍵の置き場は、コンテナを作り直しても消えず、アプリのすべてのサーバーが同じものを読み書きする場所にする。** 秘密の鍵が入る。DB などに置くなら、`KeyStore(read=…, write=…)` を渡す（`read` は、まだなければ `None` を返す。`write` は、渡された文字列で丸ごと置き換える）。
+- どちらの URL も、サインインなしで開ける。出すのは公開してよい情報だけ。
+- 鍵を入れ替えるときは、認証アプリの画面で「鍵を入れ替える」を押す。承認されるまでは、いまの鍵を使う。鍵がもれたときは、先に管理者に承認を外してもらう。
+
+## 呼んできた人の代わりに、さらにほかのアプリの API を呼ぶ
+
+勤怠が山田さんの代わりに経費を呼び、経費が同じ山田さんとして会計を呼ぶ、というときの経費の側。
+
+1. 「アプリの承認」と「ほかのアプリに API を提供する」を済ませる。
+2. 持ち主が、認証アプリのアプリの画面で、次の API のスコープを「人の代わり」で申し込む。許すかは、その API の持ち主が決める。
+3. `require_scopes` を付けた関数の中で、次の API 宛てのトークンを受け取る。
+
+   ```py
+   import requests
+   from teppen_flask_auth import OtherApi, get_api_token_for_caller, require_scopes
+
+   ACCOUNTING = OtherApi("https://auth.example.com/apis/api-3Fq9LmT2", "entries:read")  # 識別子と、要るスコープ
+
+   @app.get("/api/orders")
+   @require_scopes("orders:read")
+   def orders():
+       headers = {"Authorization": f"Bearer {get_api_token_for_caller(ACCOUNTING)}"}
+       return requests.get("https://accounting.example.com/entries", headers=headers, timeout=10).json()
+   ```
+
+- 使えるのは、人の代わりに呼ばれたときだけ。システムユーザーとして呼ばれると 403 を返す。
+- 次の API のスコープは、持ち主に「人の代わり」で許してもらう。書いたスコープを 1 つでも許されていなければ、403 を返す。本人の同意画面は出ない。
+- 本人がサインアウトするか許可を取り消すと、401 を返す。承認が済んでいないときと、認証アプリにつながらないときは 503 を返し、わけをログに出す。
+- トークンは 5 分まで使い回し、ライブラリが取り直す。識別子と違うアプリの URL に送らない。
+
 ## 動き
 
 - サインインしていない人が画面を開くと、サインインに移り、終わると同じ画面に戻る。スクリプトからの呼び出しには 401 を返す。

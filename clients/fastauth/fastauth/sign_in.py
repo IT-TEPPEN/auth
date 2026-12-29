@@ -2,7 +2,6 @@ from functools import lru_cache
 from typing import Callable
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import Response
 from teppen_auth_core import (
     OtherApi,
     RequestRefused,
@@ -11,8 +10,6 @@ from teppen_auth_core import (
     SignIn,
     SignInSettings,
     UserOrganization,
-    WebAnswer,
-    WebRequest,
 )
 
 from .env import (
@@ -27,6 +24,7 @@ from .env import (
 )
 from .imported import import_variable
 from .issuer_keys import issuer_keys
+from .web import endpoint, web_request
 
 __all__ = ["OtherApi", "SignedInUser", "UserOrganization", "api_token_for", "get_signed_in_user", "sign_in_router"]
 
@@ -61,7 +59,7 @@ def _sign_in() -> SignIn:
 def get_signed_in_user(request: Request) -> SignedInUser:
     """Depends(get_signed_in_user) lets in the people who are signed in to this app."""
     try:
-        return _sign_in().signed_in_user(_web_request(request))
+        return _sign_in().signed_in_user(web_request(request))
     except RequestRefused as e:
         raise HTTPException(e.status, e.message)
 
@@ -72,7 +70,7 @@ def api_token_for(api: OtherApi) -> Callable[[Request], str]:
 
     def api_token(request: Request) -> str:
         try:
-            return _sign_in().api_token(_web_request(request), api)
+            return _sign_in().api_token(web_request(request), api)
         except RequestRefused as e:
             raise HTTPException(e.status, e.message)
 
@@ -84,27 +82,5 @@ def sign_in_router() -> APIRouter:
     /auth/me and /auth/sign-out, for the pages of the app."""
     router = APIRouter(include_in_schema=False)
     for route in _sign_in().routes():
-        router.add_api_route(route.path, _endpoint(route.answer), methods=[route.method])
+        router.add_api_route(route.path, endpoint(route.answer), methods=[route.method])
     return router
-
-
-def _endpoint(answer: Callable[[WebRequest], WebAnswer]) -> Callable[[Request], Response]:
-    def endpoint(request: Request) -> Response:
-        answered = answer(_web_request(request))
-        res = Response(answered.body, answered.status)
-        for name, value in answered.headers:
-            res.headers.append(name, value)
-        return res
-
-    return endpoint
-
-
-def _web_request(request: Request) -> WebRequest:
-    return WebRequest(
-        method=request.method,
-        path=request.url.path,
-        query=request.url.query,
-        origin=request.headers.get("Origin"),
-        accept=request.headers.get("Accept", ""),
-        cookies=request.cookies,
-    )

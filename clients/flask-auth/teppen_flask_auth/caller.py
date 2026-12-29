@@ -2,11 +2,13 @@ from functools import lru_cache, wraps
 from typing import Any, Callable, Optional, TypeVar
 
 from flask import abort, current_app, g, request
-from teppen_auth_core import AccessTokens, Caller, RequestRefused, access_tokens_from_environment
+from teppen_auth_core import AccessTokens, Caller, CallerApiTokens, OtherApi, RequestRefused, access_tokens_from_environment
 
+from .setup_page import NAME as _SETUP
 from .web import response
 
 _NAME = "teppen_auth_caller"
+_TOKEN = "teppen_auth_caller_token"
 _FOR_CALLERS = "_teppen_auth_for_callers"
 
 View = TypeVar("View", bound=Callable[..., Any])
@@ -32,6 +34,7 @@ def require_scopes(scope: str, *more: str) -> Callable[[View], View]:
             except RequestRefused as e:
                 abort(response(e.answer()))
             setattr(g, _NAME, caller)
+            setattr(g, _TOKEN, token)
             return view(*args, **kwargs)
 
         setattr(checked, _FOR_CALLERS, True)
@@ -45,6 +48,19 @@ def get_caller() -> Caller:
     if _NAME not in g:
         raise Exception("get_caller は、require_scopes を付けた関数の中で使ってください。")
     return g.get(_NAME)
+
+
+def get_api_token_for_caller(api: OtherApi) -> str:
+    """The token to call api with as the person the caller calls for, in a view that require_scopes is
+    on. Ends the request if there is none."""
+    caller = get_caller()
+    tokens: Optional[CallerApiTokens] = current_app.extensions.get(_SETUP)
+    if tokens is None:
+        raise Exception("get_api_token_for_caller を使うアプリには、add_auth_setup も必要です。")
+    try:
+        return tokens.get(caller, g.get(_TOKEN), api)
+    except RequestRefused as e:
+        abort(response(e.answer()))
 
 
 def is_for_callers(endpoint: Optional[str]) -> bool:

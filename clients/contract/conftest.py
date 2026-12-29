@@ -171,6 +171,7 @@ def run_sample(_open_gate, admin, stock_api, tmp_path_factory) -> Callable:
             "AUTH_API_IDENTIFIER": api["identifier"],
             "STOCK_API": stock_api["identifier"],
             "SESSION_DB": str(sessions.path),
+            "KEY_FILE": str(sessions.path.with_name("app-key.json")),
             "NO_PROXY": "127.0.0.1",
         }
         with _running(ports, env):

@@ -79,7 +79,7 @@ class SignIn:
         )
         self._sessions = AppSessions(store, self._client)
         self._other_apis = frozenset(other_apis)
-        self._api_tokens = ApiTokens(self._client)
+        self._api_tokens = ApiTokens(self._client.trade)
 
     def routes(self) -> Tuple[Route, ...]:
         """What the framework serves, right under the app's URL."""

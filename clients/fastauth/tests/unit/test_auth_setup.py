@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 import fastauth.registered_app
 from fastauth import KeyStore, auth_setup_router
-from fastauth.app_key import AppKey
+from teppen_auth_core.app_key import AppKey
 
 APP_ID = "app-a1b2c3d4"
 

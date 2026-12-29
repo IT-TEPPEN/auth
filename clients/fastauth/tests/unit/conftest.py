@@ -85,12 +85,12 @@ def response(status_code, body):
 
 @pytest.fixture
 def auth_app(monkeypatch):
-    import fastauth.oauth2
+    import teppen_auth_core.oauth2
 
     fake = AuthApp()
     # Only where the auth app is called: the tests post with requests themselves.
     monkeypatch.setattr(
-        fastauth.oauth2, "requests", SimpleNamespace(post=fake.post, RequestException=requests.RequestException)
+        teppen_auth_core.oauth2, "requests", SimpleNamespace(post=fake.post, RequestException=requests.RequestException)
     )
     return fake
 

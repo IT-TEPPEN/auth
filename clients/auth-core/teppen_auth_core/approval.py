@@ -23,8 +23,10 @@ class Approval:
         return self.newly_approved() or (self.keys.approved if self.approved_status == KeyStatus.APPROVED else None)
 
 
-def get_approval(keys: AppKeys, app_id: str, issuer_url: str) -> Approval:
+def get_approval(keys: AppKeys, app_id: str, issuer_url: str, backchannel_url: str) -> Approval:
     def status_of(key: Optional[AppKey]) -> KeyStatus:
-        return KeyStatus.UNKNOWN if key is None else get_key_status(key, app_id, issuer_url)
+        return KeyStatus.UNKNOWN if key is None else get_key_status(
+            key, app_id, issuer_url, backchannel_url
+        )
 
     return Approval(keys, approved_status=status_of(keys.approved), next_status=status_of(keys.next))

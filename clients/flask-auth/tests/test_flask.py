@@ -1,6 +1,14 @@
 import pytest
 from flask import Blueprint, Flask
-from teppen_flask_auth import SessionStore, add_sign_in, get_signed_in_user, require_scopes, require_sign_in
+from teppen_flask_auth import (
+    KeyStore,
+    SessionStore,
+    add_auth_setup,
+    add_sign_in,
+    get_signed_in_user,
+    require_scopes,
+    require_sign_in,
+)
 from teppen_flask_auth.caller import _access_tokens
 
 SETTINGS = {
@@ -50,3 +58,11 @@ def test_an_api_needs_its_settings_from_the_start(monkeypatch):
 
     with pytest.raises(Exception, match="AUTH_API_IDENTIFIER"):
         require_scopes("orders:read")
+
+
+@pytest.mark.parametrize("missing", ["AUTH_ISSUER_URL", "AUTH_APP_ID"])
+def test_the_approval_names_the_setting_that_is_missing(monkeypatch, missing):
+    monkeypatch.delenv(missing)
+
+    with pytest.raises(Exception, match=missing):
+        add_auth_setup(Flask(__name__), KeyStore(read=lambda: None, write=lambda text: None))
