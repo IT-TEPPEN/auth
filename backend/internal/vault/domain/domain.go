@@ -31,6 +31,7 @@ type (
 	Share        = value.Share
 	// TakeOutCondition is made with NewTakeOutCondition.
 	TakeOutCondition = value.TakeOutCondition
+	PostgresUser     = value.PostgresUser
 )
 
 const (
@@ -72,6 +73,14 @@ func ValidateUsage(s string) (Usage, error) { return value.ValidateUsage(s) }
 
 func NewSecretFields(fields map[string]string) (SecretFields, error) {
 	return value.NewSecretFields(fields)
+}
+
+func NewPostgresUser(kind ItemKind, attributes Attributes) (PostgresUser, error) {
+	return value.NewPostgresUser(kind, attributes)
+}
+
+func NewPostgresPassword(password string) (SecretFields, error) {
+	return value.NewPostgresPassword(password)
 }
 
 func NewItemName(s string) (ItemName, error) { return value.NewItemName(s) }
@@ -116,6 +125,7 @@ type (
 	Event          = model.Event
 	ItemCreated    = model.ItemCreated
 	SecretReplaced = model.SecretReplaced
+	SecretRotated  = model.SecretRotated
 	ItemChanged    = model.ItemChanged
 	ItemSuspended  = model.ItemSuspended
 	ItemResumed    = model.ItemResumed
@@ -130,6 +140,8 @@ var (
 	ErrDuplicateItemName = model.ErrDuplicateItemName
 	ErrAlreadyExpired    = model.ErrAlreadyExpired
 	ErrItemChanged       = model.ErrItemChanged
+	ErrNotRotatable      = model.ErrNotRotatable
+	ErrItemSuspended     = model.ErrItemSuspended
 
 	ErrShareWithOwner      = model.ErrShareWithOwner
 	ErrShareAlreadyExpired = value.ErrShareAlreadyExpired

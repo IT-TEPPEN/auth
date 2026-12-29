@@ -23,6 +23,10 @@ var (
 	// ErrShareWithOwner: an item is not shared with the group that owns it.
 	ErrShareWithOwner = errors.New("持ち主のグループには共有できません")
 	ErrShareNotFound  = errors.New("このグループには共有されていません")
+	// ErrNotRotatable: secrets of the item's kind are replaced only by hand.
+	ErrNotRotatable = errors.New("この種類の秘密は、認証アプリからは入れ替えられません")
+	// ErrItemSuspended: a suspended item is not used, not even to rotate it.
+	ErrItemSuspended = errors.New("秘密の項目は停止中です")
 )
 
 // Item is a secret, with what is needed to connect with it (ADR-016 §2), owned by a group
@@ -139,11 +143,37 @@ func (i *Item) Replace(by value.AccountID, secret value.SecretFields, expiresAt 
 	if err := i.kind.CheckSecrets(secret); err != nil {
 		return err
 	}
+	i.putVersion(secret, expiresAt, now)
+	i.events = append(i.events, SecretReplaced{By: by, Item: i.id, Version: i.version})
+	return nil
+}
+
+func (i *Item) putVersion(secret value.SecretFields, expiresAt *time.Time, now time.Time) {
 	i.version++
 	i.toSeal = secret
 	i.expiresAt = cloneTime(expiresAt)
 	i.updatedAt = now
-	i.events = append(i.events, SecretReplaced{By: by, Item: i.id, Version: i.version})
+}
+
+// CheckRotatable is asked before anything changes downstream.
+func (i *Item) CheckRotatable() error {
+	switch {
+	case !i.kind.Rotatable():
+		return ErrNotRotatable
+	case i.status != value.StatusActive:
+		return ErrItemSuspended
+	}
+	return nil
+}
+
+// Rotate puts in the item the secret that downstream (its address) takes already: an item suspended
+// meanwhile takes it too, or the secret would be lost.
+func (i *Item) Rotate(by value.AccountID, secret value.SecretFields, expiresAt *time.Time, downstream string, now time.Time) error {
+	if err := i.kind.CheckSecrets(secret); err != nil {
+		return err
+	}
+	i.putVersion(secret, expiresAt, now)
+	i.events = append(i.events, SecretRotated{By: by, Item: i.id, Version: i.version, Downstream: downstream})
 	return nil
 }
 

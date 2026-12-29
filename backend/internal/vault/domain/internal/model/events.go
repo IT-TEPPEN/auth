@@ -27,6 +27,14 @@ type SecretReplaced struct {
 	Version int64
 }
 
+// SecretRotated: a person had the secret replaced downstream (its address) and in the item.
+type SecretRotated struct {
+	By         value.AccountID
+	Item       value.ItemID
+	Version    int64
+	Downstream string
+}
+
 // ItemChanged: a person changed how the item is used.
 type ItemChanged struct {
 	By                      value.AccountID
@@ -70,6 +78,7 @@ type ItemUnshared struct {
 
 func (ItemCreated) itemEvent()    {}
 func (SecretReplaced) itemEvent() {}
+func (SecretRotated) itemEvent()  {}
 func (ItemChanged) itemEvent()    {}
 func (ItemSuspended) itemEvent()  {}
 func (ItemResumed) itemEvent()    {}

@@ -1127,6 +1127,19 @@ export class MockApi {
           Object.assign(s, { version: s.version + 1, expires_at: body.expires_at ?? null, updated_at: now() });
           return null;
         }))],
+      ["POST", /^\/api\/v3\/secrets\/([^/]+)\/rotate$/, secrets(({ params: [id] }) =>
+        changeSecret(id, byMembers, notAllowedToReplace, (s) => {
+          if (!fx.secretKinds.items.find((k) => k.kind === s.kind)?.rotatable) {
+            return problem(422, "USE019", "この種類の秘密は、認証アプリからは入れ替えられません。新しい値に差し替えてください。");
+          }
+          if (s.status !== "active") return problem(409, "USE020", "停止中の秘密の項目は入れ替えられません。再開してからやり直してください。");
+          // No server answers under the reserved name .invalid (RFC 2606).
+          if ((s.attributes as Record<string, string>).host?.endsWith(".invalid")) {
+            return problem(409, "USE021", "秘密を入れ替えられませんでした。属性と今の秘密の値が正しいか、認証アプリから接続先につながるかを確かめて、もう一度入れ替えてください。途中で止まっていても、続きから入れ替えます。");
+          }
+          Object.assign(s, { version: s.version + 1, expires_at: null, updated_at: now() });
+          return null;
+        }))],
       ["PATCH", /^\/api\/v3\/secrets\/([^/]+)$/, secrets(({ params: [id], body }) =>
         inputProblem(usages.includes(String(body.usage)) ? [] : [notOneOf("usage")]) ??
         changeSecret(id, byManagers, notAllowedToChange, (s) => {

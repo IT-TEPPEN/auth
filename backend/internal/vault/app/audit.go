@@ -12,12 +12,15 @@ import (
 const (
 	actionCreateItem    = "secrets:create"
 	actionReplaceSecret = "secrets:replace"
-	actionUpdateItem    = "secrets:update"
-	actionSuspendItem   = "secrets:suspend"
-	actionResumeItem    = "secrets:resume"
-	actionDeleteItem    = "secrets:delete"
-	actionShareItem     = "secrets:share"
-	actionUnshareItem   = "secrets:unshare"
+	// actionRotateSecret is recorded when it fails too: whoever rotates makes the auth app connect to
+	// a host that people chose.
+	actionRotateSecret = "secrets:rotate"
+	actionUpdateItem   = "secrets:update"
+	actionSuspendItem  = "secrets:suspend"
+	actionResumeItem   = "secrets:resume"
+	actionDeleteItem   = "secrets:delete"
+	actionShareItem    = "secrets:share"
+	actionUnshareItem  = "secrets:unshare"
 	// actionReadItem is recorded only when refused.
 	actionReadItem = "secrets:read"
 	// actionTakeOut is recorded each time, refused or not (ADR-016 §10).
@@ -42,6 +45,8 @@ func AuditEventOf(event domain.Event) (audit.Event, error) {
 		}, nil
 	case domain.SecretReplaced:
 		return itemEvent(e.By, actionReplaceSecret, e.Item, map[string]any{"version": e.Version}), nil
+	case domain.SecretRotated:
+		return itemEvent(e.By, actionRotateSecret, e.Item, map[string]any{"version": e.Version, "downstream": e.Downstream}), nil
 	case domain.ItemChanged:
 		return itemEvent(e.By, actionUpdateItem, e.Item, map[string]any{
 			"before": map[string]any{"usage": e.UsageBefore.String()}, "after": map[string]any{"usage": e.UsageAfter.String()},

@@ -1297,6 +1297,27 @@
         }
       }
     },
+    "/secrets/{id}/rotate": {
+      "x-switch": "SECRETS_ENABLED",
+      "post": {
+        "summary": "秘密を、接続先と項目の両方で入れ替える",
+        "description": "認証アプリが新しい秘密を作り、今の秘密で接続先にサインインして、秘密を自分で変える（ADR-016 の 9）。接続先で使えることを確かめてから、項目の新しい版にする。期限は、接続先が決めている日時にする。入れ替えると、前の秘密はその場で使えなくなる。できるのは、GET /api/v3/secret-kinds の rotatable が true の種類だけ。持ち主のグループのメンバーと、管理者権限を持つユーザーができる。権限がなければ 403（USE008）、知らない ID は 404（USE001）、入れ替えられない種類は 422（USE019）、停止中は 409（USE020）、ほかの操作で先に変わっていれば 409（USE007）、入れ替えられなければ 409（USE021。もう一度呼ぶと、止まったところから続ける）。監査ログに、断ったときも失敗したときも secrets:rotate を残す。",
+        "operationId": "rotateSecret",
+        "tags": ["secrets"],
+        "parameters": [{"name": "id", "in": "path", "required": true, "description": "項目の ID", "schema": {"type": "string"}}],
+        "responses": {
+          "200": {
+            "description": "変えたあとの項目（秘密の値は含まない）",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Secret"}}}
+          },
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"},
+          "422": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
     "/secrets/{id}/suspend": {
       "x-switch": "SECRETS_ENABLED",
       "post": {
@@ -2029,11 +2050,12 @@
       },
       "SecretKindInfo": {
         "type": "object",
-        "required": ["kind", "label", "description", "fields"],
+        "required": ["kind", "label", "description", "rotatable", "fields"],
         "properties": {
           "kind": {"$ref": "#/components/schemas/SecretKind"},
           "label": {"type": "string", "description": "人に見せる名前"},
           "description": {"type": "string"},
+          "rotatable": {"type": "boolean", "description": "true なら、認証アプリが秘密を入れ替えられる（POST /api/v3/secrets/{id}/rotate）"},
           "fields": {
             "type": ["object", "null"],
             "description": "種類が持つ欄。required の欄は空にできず、ほかの欄は受け付けない。null なら欄は自由（generic）",

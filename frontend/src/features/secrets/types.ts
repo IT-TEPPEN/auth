@@ -34,6 +34,8 @@ export type TSecretKindInfo = {
   kind: string;
   label: string;
   description: string;
+  // The server can replace a secret of the kind where it is used (ADR-016 §9).
+  rotatable: boolean;
   // null for a kind that takes any fields (generic).
   fields: { attributes: TSecretKindField[]; secrets: TSecretKindField[] } | null;
 };
