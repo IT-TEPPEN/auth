@@ -28,7 +28,11 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/vault/domain"
 )
 
-const connectTimeout = 5 * time.Second
+const (
+	connectTimeout = 5 * time.Second
+	// maxAttempts to change a role: each one refused means that another session's change went through.
+	maxAttempts = 10
+)
 
 // PostgresPasswords connects only where platform/outbound allows. Only the log says why it failed: the
 // person who asked could learn about the network from it.
@@ -72,9 +76,21 @@ func (p *PostgresPasswords) ChangePassword(ctx context.Context, user domain.Post
 			return err
 		}
 		// ALTER ROLE takes no parameters; a verifier has no character to escape.
-		_, err = conn.Exec(ctx, `ALTER ROLE SESSION_USER PASSWORD '`+verifier+`'`)
+		alter := `ALTER ROLE SESSION_USER PASSWORD '` + verifier + `'`
+		for range maxAttempts {
+			if _, err = conn.Exec(ctx, alter); !changedMeanwhile(err) {
+				break
+			}
+		}
 		return err
 	})
+}
+
+// changedMeanwhile: the server refuses, instead of queueing, a change of a role that another session
+// has just changed. It has no code of its own for this, and does not translate the message.
+func changedMeanwhile(err error) bool {
+	var refused *pgconn.PgError
+	return errors.As(err, &refused) && refused.Code == "XX000" && refused.Message == "tuple concurrently updated"
 }
 
 func (p *PostgresPasswords) PasswordExpiresAt(ctx context.Context, user domain.PostgresUser, password domain.SecretFields) (at *time.Time, err error) {
