@@ -61,4 +61,6 @@ pip install -e . -r requirements-test.txt
 pytest
 ```
 
+PostgreSQL の鍵の置き場のテストは、環境変数 `TEST_POSTGRES_URL`（空の DB の URL）があるときだけ動く。表 `app_keys` を作り直すので、アプリの DB を向けない。
+
 フレームワークを通したテストは、`clients/contract` にある。
