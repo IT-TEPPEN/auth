@@ -85,7 +85,7 @@ func filterDetails(f domain.Filter) map[string]any {
 		d["result"] = f.Result.String()
 	}
 	for k, v := range map[string]string{
-		"actor_id": f.ActorID, "action": f.Action, "target_type": f.TargetType, "target_id": f.TargetID,
+		"actor_id": f.ActorID, "action": f.Action, "target_type": f.TargetType, "target_id": f.TargetID, "app_id": f.App,
 	} {
 		if v != "" {
 			d[k] = v

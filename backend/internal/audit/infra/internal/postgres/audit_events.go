@@ -17,6 +17,16 @@ func NewPostgresAuditEventRepository(db *database.DB) *PostgresAuditEventReposit
 	return &PostgresAuditEventRepository{db: db}
 }
 
+// involvesApp: the record of a system user or an API names its app only where it was created, and that
+// of a grant names the API.
+const involvesApp = `(details->>'client_id' = $%[1]d OR details->>'app_id' = $%[1]d OR details->>'issued_to' = $%[1]d
+	OR details->'actors' ? $%[1]d
+	OR (target_type = 'apps' AND target_id = $%[1]d)
+	OR (target_type, target_id) IN (SELECT target_type, target_id FROM audit_events
+		WHERE action IN ('system_users:create', 'apis:create') AND result = 'success' AND details->>'app_id' = $%[1]d)
+	OR details->>'api_id' IN (SELECT target_id FROM audit_events
+		WHERE action = 'apis:create' AND result = 'success' AND details->>'app_id' = $%[1]d))`
+
 func (r *PostgresAuditEventRepository) Find(ctx context.Context, f domain.Filter, limit int) (_ []*domain.Entry, err error) {
 	defer derrors.Wrap(&err, "audit.PostgresAuditEventRepository.Find")
 	var where []string
@@ -51,6 +61,9 @@ func (r *PostgresAuditEventRepository) Find(ctx context.Context, f domain.Filter
 	}
 	if f.Result != nil {
 		add("result = $%d", f.Result.String())
+	}
+	if f.App != "" {
+		add(involvesApp, f.App)
 	}
 	if f.BeforeID > 0 {
 		add("id < $%d", f.BeforeID)

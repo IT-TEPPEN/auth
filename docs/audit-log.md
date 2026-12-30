@@ -82,6 +82,8 @@
 | 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
 | --- | --- | --- | --- | --- |
 | `user_tokens:issue` | アプリが、認可コードかリフレッシュトークンを、サインインした人のトークンに換えたか、アクセストークンをほかの API 宛てに換えた（`POST /oauth2/token`。ADR-010 の 2・2.1、ADR-027 の 7）。`target` は `users/<ユーザー ID>` | 本人 | | `grant_type`（`authorization_code`・`refresh_token`・`urn:ietf:params:oauth:grant-type:token-exchange`）・`jti`（出したアクセストークン）・`client_id`（アプリ）・`aud`・`scope`。アクセストークンの交換では、`subject_jti`（換える前のトークン）も。呼ばれたアプリが受け取ったトークンを換えたときは、`actors`（呼んでいるアプリから、本人がサインインしたアプリまで）も |
+| 同上（`denied`） | アクセストークンの交換で、アプリ本人と渡されたトークンは確かめられたが、許されていないので断った。トークンやサインインが終わっているときと、アプリを確かめられないとき（承認を外された・止められたアプリを含む）は残さない（リクエストログに出る） | 本人 | `not_allowed` | `grant_type`・`client_id`（アプリ）・`aud`・`scope`（頼んだもの。形が正しくなければ空）・`subject_jti`（渡されたトークン）・`refused`（断った理由。`resource`：その API を許されていないか、API がない、`scope`：スコープを許されていない、`approval`：途中で通ったアプリの承認が外されたか、止められた、`actors`：通ったアプリが多すぎる）。呼ばれたアプリの交換では、`actors`（成功のときと同じ）も。`approval` のときは、`not_approved`（そのアプリ）も |
+| 同上（`failure`） | 交換できる宛先でないアクセストークンが、交換に送られてきた。断るだけで、何も止めない。アプリの組み込みの誤りか、盗んだトークンか、`issued_to` と `issued_for` で見分ける。`target` はトークンの本人 | `anonymous` | `token_of_another_api` | `client_id`（送ってきたアプリ）・`issued_to`（トークンを出したアプリ）・`issued_for`（トークンの宛先）・`subject_jti` |
 | 同上（`failure`） | ほかのアプリに出したアクセストークンが、交換に送られてきた（ADR-010 の 2.1）。断るだけで、何も止めない。`target` はトークンの本人 | `anonymous` | `token_of_another_app` | `client_id`（送ってきたアプリ）・`issued_to`（トークンを出したアプリ）・`subject_jti` |
 | 同上（`failure`） | 一度使った認可コードが、また送られてきた。断り、そのコードから出したリフレッシュトークンを止める。サインインは止めない（ADR-010 の 2） | `anonymous` | `code_reused` | `client_id`（送ってきたアプリ）・`issued_to`（コードを出したアプリ） |
 | 同上（`failure`） | 入れ替えてから 30 秒を過ぎたリフレッシュトークンが、また送られてきた。断り、そのサインインから出たリフレッシュトークンをすべて止める。サインインは止めない（ADR-027 の 5・7） | `anonymous` | `refresh_token_reused` | `client_id`（送ってきたアプリ）・`issued_to`（トークンを出したアプリ） |
@@ -174,14 +176,14 @@
 
 | 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
 | --- | --- | --- | --- | --- |
-| `audit_events:export` | 管理者の画面から CSV に書き出した | 管理者 | | 絞り込みの条件（`from`・`to`・`actor_type`・`actor_id`・`action`・`target_type`・`target_id`・`result` のうち指定したもの）と、書き出した件数（`count`） |
+| `audit_events:export` | 管理者の画面から CSV に書き出した | 管理者 | | 絞り込みの条件（`from`・`to`・`actor_type`・`actor_id`・`action`・`target_type`・`target_id`・`result`・`app_id` のうち指定したもの）と、書き出した件数（`count`） |
 | `audit_events:list` | 管理者でない人が一覧を見ようとした（断ったときだけ残す。管理者が見たことは残さない） | 本人 | `not_allowed` | |
 
 ## 権限がなく断った操作（`denied`）
 
 権限がなく 403 で断った操作は、上の操作の名前で、`result` を `denied`、`reason` を `not_allowed` にして残す。
 
-- 例外は `system_user_tokens:issue`。答えは 400（RFC 6749 の 5.2）で、ユースケースが自分で記録する。
+- 例外は `system_user_tokens:issue` と `user_tokens:issue`。答えは 400（RFC 6749 の 5.2）で、ユースケースが自分で記録する。
 - 記録するのは、エラーを HTTP に変換する共通の処理（`platform/httpx` の `WriteError`）。ユースケースは、権限がないエラーを `audit.Deny` で包んで返すだけで、自分では記録しない。
 - `target` は、断った時点で分かっているもの（リクエストの ID）。まだない対象（作成）は空。システムユーザーの作成では、`details` に `app_id` を入れる。組織への割り当てでは、`details` に `organization_id` を入れる。グループのメンバー・管理者の出し入れと、アプリの持ち主の出し入れでは、`details` に `account_id` を、グループのシステムユーザーの出し入れでは `system_user_id` を入れる。API の作成では、`details` に `app_id` を入れる。
 - 断った時点で、対象があるかどうかは確かめていない（存在しない ID でも、権限がなければ断って残す）。

@@ -198,6 +198,9 @@ test("an approved app gets a scope on request, which stops when the app's approv
   const menu = page.getByRole("navigation", { name: "アプリのメニュー" });
   await menu.getByRole("link", { name: /^概要/ }).click();
   await page.getByRole("region", { name: "承認", exact: true }).getByRole("button", { name: "承認を外す" }).click();
+  const confirming = page.getByRole("dialog", { name: `「${name}」の承認を外しますか` });
+  await expect(confirming.getByRole("region", { name: "使えなくなること" })).toContainText("comment");
+  await confirming.getByRole("button", { name: "承認を外す" }).click();
   await expect(page.getByRole("region", { name: "承認", exact: true })).toContainText("未承認");
   await menu.getByRole("link", { name: /^使う API/ }).click();
   await expect(using.getByRole("row", { name: /comment/ })).toContainText("止まっている（アプリの承認がない）");

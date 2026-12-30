@@ -16,7 +16,7 @@ export function queryToParams(query: TServerSideQuery): { params: TAuditEventPar
   return { params };
 }
 
-const eqNames: (keyof TAuditEventParams)[] = ["actor_type", "actor_id", "action", "target_type", "target_id", "result"];
+const eqNames: (keyof TAuditEventParams)[] = ["actor_type", "actor_id", "action", "target_type", "target_id", "result", "app_id"];
 
 function paramName(f: TFilter): keyof TAuditEventParams | undefined {
   if (f.key === "occurred_at") return f.operator === "gte" ? "from" : f.operator === "lt" ? "to" : undefined;

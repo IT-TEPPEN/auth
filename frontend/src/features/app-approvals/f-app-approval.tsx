@@ -1,15 +1,13 @@
 import { useState } from "react";
-import { useSWRConfig } from "swr";
 import { TAppAbilities } from "@/features/apps/abilities";
 import { useSWRApp } from "@/features/apps/requests";
 import { TApp, TAppApprovalRequest } from "@/features/apps/types";
-import { describeApiError } from "@/features/common/api-error";
 import { useAccountLabel } from "@/features/users/account-label";
 import { UI_Dialog } from "@/ui/dialog";
 import { displayTime } from "./display-time";
 import { Fact, Facts, KeyFact, RepositoryFact } from "./facts";
 import F_AppApprovals_RequestForm from "./f-request-form";
-import { withdrawAppApproval } from "./requests";
+import F_AppApprovals_WithdrawButton from "./f-withdraw-approval";
 
 const badge = "whitespace-nowrap rounded px-2 py-0.5 text-xs font-medium";
 
@@ -18,33 +16,10 @@ const badge = "whitespace-nowrap rounded px-2 py-0.5 text-xs font-medium";
 export default function F_AppApprovals_OfApp(props: { app: TApp; abilities: TAppAbilities }) {
   const { app, abilities } = props;
   const accountLabel = useAccountLabel(app.approval ? [app.approval.approved_by] : []);
-  const { mutate } = useSWRConfig();
-  const [message, setMessage] = useState("");
-  const [sending, setSending] = useState(false);
   const [requesting, setRequesting] = useState(false);
   const refreshApp = useSWRApp(app.id).mutate;
   const request = app.approval_request;
   const owner = abilities.me !== null && app.owners.includes(abilities.me);
-
-  const withdraw = async () => {
-    if (
-      !confirm(`アプリ「${app.name}」の承認を外しますか。鍵も消え、持ち主がもう一度申し込んで承認を受けるまで、承認がない状態になります。`)
-    )
-      return;
-    setMessage("");
-    setSending(true);
-    try {
-      await withdrawAppApproval(app.id);
-    } catch (err) {
-      setMessage(describeApiError(err).message);
-    } finally {
-      await refreshApp();
-      // The grants approved because the app is approved stop with the approval.
-      await mutate(`/api/v3/apps/${encodeURIComponent(app.id)}/grants`);
-      await mutate("/api/v3/apps");
-      setSending(false);
-    }
-  };
 
   return (
     <div className="flex flex-col gap-3 text-sm">
@@ -60,16 +35,7 @@ export default function F_AppApprovals_OfApp(props: { app: TApp; abilities: TApp
             <RepositoryFact url={app.approval.repository_url} />
             <KeyFact thumbprint={app.approval.key_thumbprint} appUrl={app.approval.app_url} />
           </Facts>
-          {abilities.admin && (
-            <button
-              type="button"
-              disabled={sending}
-              className="rounded-md border border-red-300 bg-white px-3 py-1.5 text-sm text-red-700 hover:bg-red-50 disabled:opacity-50"
-              onClick={withdraw}
-            >
-              承認を外す
-            </button>
-          )}
+          {abilities.admin && <F_AppApprovals_WithdrawButton app={app} />}
         </div>
       ) : (
         <p className="text-slate-600">
@@ -98,11 +64,6 @@ export default function F_AppApprovals_OfApp(props: { app: TApp; abilities: TApp
           }}
         />
       </UI_Dialog>
-      {message && (
-        <p role="alert" className="text-red-600">
-          {message}
-        </p>
-      )}
     </div>
   );
 }

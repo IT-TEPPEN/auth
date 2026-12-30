@@ -280,6 +280,9 @@ describe("grants", () => {
 
     await tab(user, /^概要/);
     await user.click(within(await region("承認")).getByRole("button", { name: "承認を外す" }));
+    const dialog = await screen.findByRole("dialog", { name: "「監視」の承認を外しますか" });
+    expect((await within(dialog).findByRole("region", { name: "使えなくなること" })).textContent).toContain("「社内 Wiki」の pages:comment を使うこと");
+    await user.click(within(dialog).getByRole("button", { name: "承認を外す" }));
     await tab(user, /^使う API/);
     await waitFor(async () => expect((await row("使う API", /pages:comment/)).textContent).toContain("止まっている（アプリの承認がない）"));
   });

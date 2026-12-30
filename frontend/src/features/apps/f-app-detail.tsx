@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router";
 import { useSWRApis } from "@/features/apis/requests";
 import F_Grants_OfApi from "@/features/grants/f-grants-of-api";
 import F_Grants_OfApp from "@/features/grants/f-grants-of-app";
@@ -81,6 +82,14 @@ function Loaded(props: { app: TApp; tab: TAppTab; systemUserId: string | null })
                 名前・説明・URL を変える
               </button>
             )}
+            {abilities.admin && (
+              <Link
+                to={`/admin/audit-events?app_id=${encodeURIComponent(app.id)}`}
+                className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-100"
+              >
+                このアプリの記録を見る
+              </Link>
+            )}
             {abilities.admin && !app.stopped && <F_Apps_StopButton app={app} />}
           </div>
         </div>
@@ -111,7 +120,7 @@ function Loaded(props: { app: TApp; tab: TAppTab; systemUserId: string | null })
         ))}
       {tab === "grants" && (
         <section aria-label="使う API">
-          <F_Grants_OfApp appId={app.id} owns={abilities.owns} />
+          <F_Grants_OfApp appId={app.id} approved={app.approval !== null} owns={abilities.owns} />
         </section>
       )}
       {tab === "api" && <PublishedApi app={app} abilities={abilities} apiId={api?.id ?? null} />}

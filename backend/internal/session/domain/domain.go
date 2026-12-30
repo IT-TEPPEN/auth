@@ -183,6 +183,8 @@ var (
 	ErrNotStandardToken = claims.ErrNotStandardToken
 )
 
+type WrongAudienceError = claims.WrongAudienceError
+
 func AccessClaims(s Subject, audience Audience) map[string]any {
 	return claims.AccessClaims(s, audience)
 }

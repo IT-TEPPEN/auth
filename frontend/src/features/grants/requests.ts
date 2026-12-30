@@ -12,9 +12,9 @@ export function useSWRAppGrants(appId: string) {
   return useSWR<TGrant[]>(appGrantsUrl(appId), items);
 }
 
-// The apps that use or asked for the API's scopes, oldest request first.
-export function useSWRApiGrants(apiId: string) {
-  return useSWR<TGrant[]>(apiGrantsUrl(apiId), items);
+// The apps that use or asked for the API's scopes, oldest request first. null asks for nothing.
+export function useSWRApiGrants(apiId: string | null) {
+  return useSWR<TGrant[]>(apiId === null ? null : apiGrantsUrl(apiId), items);
 }
 
 // Answers 201 with a new request, 200 with the one the app had (a rejected one is asked again).
