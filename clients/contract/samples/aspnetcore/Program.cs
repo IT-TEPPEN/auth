@@ -9,6 +9,7 @@ builder.Services.AddDbContextFactory<AppDb>(db => db.UseSqlite($"Data Source={bu
 builder.Services.AddTeppenAuth(builder.Configuration)
     .AddSignIn<Sessions>(stock)
     .AddFileKeyStore(builder.Configuration["KEY_FILE"]!);
+builder.Services.AddHttpClient("stock").CallAsSystemUser(stock.Identifier);
 builder.Services.AddProblemDetails();
 builder.Services.AddControllers();
 
@@ -19,6 +20,11 @@ app.MapGet("/orders", (Person who) => new { user_id = who.Id }).AuthorizePerson(
 app.MapPost("/orders", (Person who) => new { user_id = who.Id }).AuthorizePerson();
 app.MapGet("/stock-token", StockToken).AuthorizePerson();
 app.MapGet("/api/stock-token", StockToken).AuthorizePerson("orders:read");
+app.MapGet("/api/batch-items", async (string system_user_id, IHttpClientFactory clients) =>
+{
+    app.Configuration["AUTH_SYSTEM_USER_ID"] = system_user_id; // the tests make it only while the sample runs
+    return await clients.CreateClient("stock").GetFromJsonAsync<object>(app.Configuration["STOCK_URL"]);
+}).AuthorizeSystemUser("orders:read");
 app.MapControllers();
 
 app.Run();

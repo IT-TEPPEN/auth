@@ -71,8 +71,8 @@ public sealed class TeppenAuthBuilder
     }
 
     /// <summary>
-    /// For the approval of this app, which it needs to go on to other apps for those who come from one. It
-    /// needs AUTH_APP_ID.
+    /// For the approval of this app, which it needs to go on to other apps for those who come from one, and to
+    /// call them as a system user of its own (CallAsSystemUser). It needs AUTH_APP_ID.
     /// </summary>
     /// <typeparam name="TKeyStore">One object of it serves the whole app.</typeparam>
     public TeppenAuthBuilder AddKeyStore<TKeyStore>() where TKeyStore : class, IKeyStore
@@ -97,6 +97,8 @@ public sealed class TeppenAuthBuilder
             appId, provider.GetRequiredService<OAuth2Endpoints>(), provider.GetRequiredService<AppKeyRepository>(),
             provider.GetRequiredService<TimeProvider>()));
         _services.AddSingleton<CallerApiTokens>();
+        _services.AddSingleton(provider => new SystemUserTokens(
+            provider.GetRequiredService<RegisteredApp>(), _configuration, provider.GetRequiredService<TimeProvider>()));
         _services.AddAuthentication()
             .AddScheme<AuthenticationSchemeOptions, SetupHandler>(SetupHandler.Scheme, null);
         return this;

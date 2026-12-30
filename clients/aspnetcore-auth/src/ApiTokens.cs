@@ -13,7 +13,7 @@ internal sealed class ApiTokens(Func<string, string, Task<IssuedToken>> trade, T
     // The access token of a session is replaced as often, so what the person or the API's owner took back
     // stops here as soon as the sign-in would.
     private static readonly TimeSpan KeepFor = TimeSpan.FromMinutes(5);
-    private static readonly TimeSpan RenewBefore = TimeSpan.FromMinutes(1);
+    internal static readonly TimeSpan RenewBefore = TimeSpan.FromMinutes(1);
 
     private readonly ConcurrentDictionary<(string AccessToken, string Api), (string Token, DateTimeOffset Until)> _kept = new();
 
