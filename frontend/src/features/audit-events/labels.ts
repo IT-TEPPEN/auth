@@ -33,6 +33,12 @@ export function actorText(e: TAuditEvent): string {
   return e.actor_id ? `${label} ${e.actor_id}` : label;
 }
 
+// The app that did it, or that it was done to; "" for neither. An event may involve other apps too.
+export function appIdOf(e: TAuditEvent): string {
+  const id = e.details.client_id ?? e.details.app_id ?? (e.target_type === "apps" ? e.target_id : null);
+  return typeof id === "string" ? id : "";
+}
+
 export function targetText(e: TAuditEvent): string {
   if (e.target_email) return e.target_name ? `${e.target_name}（${e.target_email}）` : e.target_email;
   if (!e.target_type) return "";

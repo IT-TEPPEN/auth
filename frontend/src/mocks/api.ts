@@ -309,7 +309,8 @@ export class MockApi {
       (!action || (action.endsWith(":") ? e.action.startsWith(action) : e.action === action)) &&
       (["actor_type", "actor_id", "target_type", "target_id", "result"] as const).every(
         (k) => !query.get(k) || e[k] === query.get(k)
-      )
+      ) &&
+      (!query.get("app_id") || JSON.stringify([e.target_id, e.details]).includes(`"${query.get("app_id")}"`))
     );
   }
 

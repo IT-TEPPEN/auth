@@ -226,6 +226,30 @@ func (f *fixture) resign(t *testing.T, raw string, change func(map[string]any)) 
 	return input + "." + base64.RawURLEncoding.EncodeToString(sig)
 }
 
+func TestWrongAudienceTellsTheToken(t *testing.T) {
+	f := newFixtureWithKey(t, "k1")
+	other := must(domain.NewResourceAudience("https://other.example.internal"))
+	issued := f.userToken(t)
+	raw := must(f.tokens.Issue(context.Background(), issued))
+	_, err := f.tokens.Verify(context.Background(), raw, other)
+	if wrong := new(domain.WrongAudienceError); !errors.As(err, &wrong) || wrong.Token != issued {
+		t.Errorf("err = %v, want one with %+v", err, issued)
+	}
+	// Not one that has ended, nor one this server did not issue.
+	f.now = f.now.Add(time.Hour)
+	if _, err := f.tokens.Verify(context.Background(), raw, other); errors.Is(err, domain.ErrTokenAudience) {
+		t.Errorf("expired = %v", err)
+	}
+	f.now = f.now.Add(-time.Hour)
+	parts := strings.Split(raw, ".")
+	forged := parts[0] + "." + parts[1] + "." + strings.Split(must(f.tokens.Issue(context.Background(), must(domain.NewStandardAccessToken(domain.StandardAccessTokenClaims{
+		Subject: issued.Subject(), Client: issued.Client(), Audience: other, ID: issued.JWTID(), IssuedAt: f.now, Lifetime: must(domain.NewAccessTokenLifetime(time.Minute)),
+	})))), ".")[2]
+	if _, err := f.tokens.Verify(context.Background(), forged, other); errors.Is(err, domain.ErrTokenAudience) {
+		t.Errorf("forged = %v", err)
+	}
+}
+
 func TestStandardAccessTokenRejects(t *testing.T) {
 	ctx := context.Background()
 	for name, tc := range map[string]struct {

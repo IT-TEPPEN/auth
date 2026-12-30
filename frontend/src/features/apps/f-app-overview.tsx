@@ -86,7 +86,7 @@ export default function F_Apps_Overview(props: { app: TApp; abilities: TAppAbili
         <UI_Card_Section title="持ち主">
           <F_Apps_Owners app={app} abilities={abilities} />
         </UI_Card_Section>
-        <UI_Card_Section title="承認" description="人がいないところで動かすときに要ります。">
+        <UI_Card_Section title="承認" description="人がいないところで動かすときと、ほかのアプリから呼ばれて、さらに次の API を呼ぶときに要ります。">
           <F_AppApprovals_OfApp app={app} abilities={abilities} />
         </UI_Card_Section>
       </div>

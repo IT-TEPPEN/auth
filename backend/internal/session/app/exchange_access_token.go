@@ -83,7 +83,12 @@ func (u *ExchangeAccessTokenUsecase) Run(ctx context.Context, in ExchangeAccessT
 		return ExchangeAccessTokenOutput{}, err
 	}
 	audience, scopes, err := u.scopesAt(ctx, client, issued, in)
-	if err != nil {
+	switch {
+	case errors.Is(err, ErrUnknownResource), errors.Is(err, ErrAPINotGranted):
+		return ExchangeAccessTokenOutput{}, u.deny(ctx, accessTokenExchangeDenied(client, subject, in, refusedResource), err)
+	case errors.Is(err, ErrScopeNotGranted):
+		return ExchangeAccessTokenOutput{}, u.deny(ctx, accessTokenExchangeDenied(client, subject, in, refusedScope), err)
+	case err != nil:
 		return ExchangeAccessTokenOutput{}, err
 	}
 	random, err := secret.RandomString(tokenIDLength)
@@ -119,11 +124,22 @@ func (u *ExchangeAccessTokenUsecase) Run(ctx context.Context, in ExchangeAccessT
 	return ExchangeAccessTokenOutput{AccessToken: signed, Token: token}, nil
 }
 
+// deny is reason, once event is recorded.
+func (u *ExchangeAccessTokenUsecase) deny(ctx context.Context, event audit.Event, reason error) error {
+	if err := u.deps.AuditLogPort.Record(ctx, event); err != nil {
+		return err
+	}
+	return reason
+}
+
 // subjectToken checks the token the app sent, which must have been issued to it for a person. One
-// issued to another app is recorded: it may have been stolen.
+// issued to another app, or for another API, is recorded: it may have been stolen.
 func (u *ExchangeAccessTokenUsecase) subjectToken(ctx context.Context, client domain.ClientID, raw string) (domain.StandardAccessToken, *domain.IssuedAccessToken, error) {
 	token, err := u.deps.StandardAccessTokenCodecPort.Verify(ctx, raw, u.deps.ResourceAudience)
+	var other *domain.WrongAudienceError
 	switch {
+	case errors.As(err, &other):
+		return domain.StandardAccessToken{}, nil, u.deny(ctx, tokenOfAnotherAPI(other.Token, client), fmt.Errorf("%w: %w", ErrSubjectTokenInvalid, err))
 	case errors.Is(err, domain.ErrTokenExpired), errors.Is(err, domain.ErrTokenMissing), errors.Is(err, domain.ErrNotStandardToken),
 		errors.Is(err, domain.ErrTokenInvalid), errors.Is(err, domain.ErrTokenAudience):
 		return domain.StandardAccessToken{}, nil, fmt.Errorf("%w: %w", ErrSubjectTokenInvalid, err)
@@ -131,10 +147,7 @@ func (u *ExchangeAccessTokenUsecase) subjectToken(ctx context.Context, client do
 		return domain.StandardAccessToken{}, nil, err
 	}
 	if token.Client() != client {
-		if err := u.deps.AuditLogPort.Record(ctx, tokenOfAnotherApp(token, client)); err != nil {
-			return domain.StandardAccessToken{}, nil, err
-		}
-		return domain.StandardAccessToken{}, nil, ErrSubjectTokenInvalid
+		return domain.StandardAccessToken{}, nil, u.deny(ctx, tokenOfAnotherApp(token, client), ErrSubjectTokenInvalid)
 	}
 	issued, err := u.deps.IssuedAccessTokenRepository.Find(ctx, token.JWTID())
 	switch {
@@ -221,19 +234,9 @@ func accessTokenExchanged(token, traded domain.StandardAccessToken) audit.Event 
 	return event
 }
 
-// tokenOfAnotherApp names the app that sent the token, and the one it was issued to.
-func tokenOfAnotherApp(token domain.StandardAccessToken, sentBy domain.ClientID) audit.Event {
-	target := &audit.Target{Type: "users", ID: token.Subject().String()}
-	if _, ok := token.Subject().AccountID(); !ok {
-		target.Type = "system_users"
-	}
-	return audit.Event{
-		Actor: audit.AnonymousActor, Action: actionIssueUserTokens, Target: target,
-		Result: audit.Failure, Reason: reasonTokenOfAnotherApp,
-		Details: map[string]any{
-			"client_id": sentBy.String(), "issued_to": token.Client().String(), "subject_jti": token.JWTID().String(),
-		},
-	}
+// accessTokenExchangeDenied: a part of in that is malformed is left empty.
+func accessTokenExchangeDenied(client domain.ClientID, subject domain.StandardAccessToken, in ExchangeAccessTokenInput, refused string) audit.Event {
+	audience, _ := domain.NewResourceAudience(in.Resource)
+	scopes, _ := domain.ParseScopeSet(in.Scope)
+	return userTokensDenied(subject, client, audience, scopes, refused)
 }
-
-const reasonTokenOfAnotherApp = "token_of_another_app"

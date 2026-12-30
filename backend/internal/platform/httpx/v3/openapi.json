@@ -23,6 +23,7 @@
           {"$ref": "#/components/parameters/target_type"},
           {"$ref": "#/components/parameters/target_id"},
           {"$ref": "#/components/parameters/result"},
+          {"$ref": "#/components/parameters/app_id"},
           {"name": "cursor", "in": "query", "description": "前のページの next_cursor。中身を読んだり作ったりしない", "schema": {"type": "string"}}
         ],
         "responses": {
@@ -50,7 +51,8 @@
           {"$ref": "#/components/parameters/action"},
           {"$ref": "#/components/parameters/target_type"},
           {"$ref": "#/components/parameters/target_id"},
-          {"$ref": "#/components/parameters/result"}
+          {"$ref": "#/components/parameters/result"},
+          {"$ref": "#/components/parameters/app_id"}
         ],
         "responses": {
           "200": {
@@ -1462,7 +1464,8 @@
       "action": {"name": "action", "in": "query", "description": "users:create のように 1 つ、または users: のようにコロンで終えるとそのリソースの操作すべて", "schema": {"type": "string"}},
       "target_type": {"name": "target_type", "in": "query", "schema": {"type": "string"}},
       "target_id": {"name": "target_id", "in": "query", "schema": {"type": "string"}},
-      "result": {"name": "result", "in": "query", "schema": {"$ref": "#/components/schemas/Result"}}
+      "result": {"name": "result", "in": "query", "schema": {"$ref": "#/components/schemas/Result"}},
+      "app_id": {"name": "app_id", "in": "query", "description": "アプリに関わる記録：アプリが取ったか断られたトークン、アプリを通ったトークン、アプリ・そのシステムユーザー・API・許可への操作", "schema": {"type": "string"}}
     },
     "responses": {
       "Problem": {

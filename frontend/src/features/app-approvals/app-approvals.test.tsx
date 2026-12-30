@@ -192,9 +192,51 @@ describe("app approvals", () => {
     expect(within(approval).getByText("https://monitoring.example.com/auth-setup/jwks.json")).toBeTruthy();
     await user.click(within(approval).getByRole("button", { name: "承認を外す" }));
 
-    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("アプリ「監視」の承認を外しますか。鍵も消え"));
+    const dialog = await screen.findByRole("dialog", { name: "「監視」の承認を外しますか" });
+    // It publishes no API, so no app calls it, and it has no scope for its system users.
+    expect((await within(dialog).findByRole("region", { name: "使えなくなること" })).textContent).toContain("今の許可では、ありません。");
+    expect(appOf(api, "app-mockMon01").approval).not.toBeNull();
+    await user.click(within(dialog).getByRole("button", { name: "承認を外す" }));
+
     expect(await within(approval).findByText("未承認")).toBeTruthy();
     expect(appOf(api, "app-mockMon01").approval).toBeNull();
+  });
+
+  it("tells what stops with the approval, and what goes on", async () => {
+    const user = userEvent.setup();
+    const { api, router } = renderApp("/", "admin");
+    api.handle("POST", "/api/v3/apis", { app_id: "app-mockExp01", name: "経費", scopes: [{ name: "items:read", grant_policy: "on_request" }] });
+    const own = (api.handle("GET", "/api/v3/apis").body as { items: { id: string; app_id: string }[] }).items.find((a) => a.app_id === "app-mockExp01")!;
+    api.handle("POST", "/api/v3/apps/app-mockExp01/grants", { api_id: "api-a1b2c3d4", scope: "pages:read", mode: "delegated" });
+    api.handle("POST", "/api/v3/apps/app-a1b2c3d4/grants", { api_id: own.id, scope: "items:read", mode: "delegated" });
+    api.handle("POST", "/api/v3/apps/app-mockExp01/sso", { client_type: "public", redirect_uris: ["https://expenses.example.com/callback"] });
+    await act(() => router.navigate("/apps/app-mockExp01"));
+
+    await user.click(within(await region("承認")).getByRole("button", { name: "承認を外す" }));
+    const items = async (name: string) =>
+      within(await screen.findByRole("region", { name }))
+        .getAllByRole("listitem")
+        .map((i) => i.textContent);
+    expect(await items("使えなくなること")).toEqual([
+      "ほかのアプリから呼ばれたときに、続けて「社内 Wiki」の API を呼ぶこと",
+      "システムユーザーで、「認証アプリ」「社内 Wiki」の API を呼ぶこと",
+    ]);
+    expect(await items("今までどおり使えること")).toEqual([
+      "サインインして使うこと（はじめての人などには、同意画面が出ます）",
+      "「社内 Wiki」が、このアプリの API を呼ぶこと",
+      "サインインした人の代わりに、「社内 Wiki」の API を呼ぶこと",
+    ]);
+
+    await user.click(screen.getByRole("button", { name: "やめる" }));
+    expect(appOf(api, "app-mockExp01").approval).not.toBeNull();
+
+    // Without it, the screen of the APIs tells what still waits for the approval.
+    api.handle("DELETE", "/api/v3/apps/app-mockExp01/approval");
+    await act(() => router.navigate("/"));
+    await act(() => router.navigate("/apps/app-mockExp01/grants"));
+    const note = within(await region("使う API"));
+    await waitFor(() => expect(note.getByRole("note").textContent).toContain("続けてこれらの API を呼ぶこと"));
+    expect(note.getByRole("note").textContent).toContain("システムユーザーで呼ぶこと");
   });
 
   it("shows an owner the approval without the button to withdraw it", async () => {

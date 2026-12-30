@@ -1,18 +1,20 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ServerSideTable, TServerSideColumn } from "@teppen/react-ui";
+import { useSWRApps } from "@/features/apps/requests";
+import { TApp } from "@/features/apps/types";
 import { describeApiError } from "@/features/common/api-error";
-import { actorText, actorTypeLabels, resultLabels, targetText, targetTypes } from "./labels";
+import { actorText, actorTypeLabels, appIdOf, resultLabels, targetText, targetTypes } from "./labels";
 import { queryToParams } from "./query";
 import { downloadAuditEventsCsv, useSWRAuditEvents } from "./requests";
 import { TAuditEvent, TAuditEventParams } from "./types";
 
-type TRow = Omit<TAuditEvent, "occurred_at"> & { occurred_at: Date; actor: string; target: string };
+type TRow = Omit<TAuditEvent, "occurred_at"> & { occurred_at: Date; actor: string; target: string; app_id: string };
 
 const options = (labels: Record<string, string>) => Object.entries(labels).map(([value, label]) => ({ value, label }));
 
 // Only the conditions the API takes are offered: the period as from (以降) and to (より前), one value
 // for each other column, and only AND.
-const cols: TServerSideColumn<TRow>[] = [
+const colsWith = (apps: TApp[]): TServerSideColumn<TRow>[] => [
   {
     key: "occurred_at",
     type: "datetime",
@@ -47,12 +49,19 @@ const cols: TServerSideColumn<TRow>[] = [
     render: (v, row) => `${resultLabels[v as TAuditEvent["result"]] ?? v}${row.reason ? `（${row.reason}）` : ""}`,
     filterOperators: ["eq"],
   },
+  {
+    key: "app_id",
+    type: "select",
+    label: "アプリ",
+    options: apps.map((a) => ({ value: a.id, label: a.name })),
+    filterOperators: ["eq"],
+  },
   { key: "ip", type: "string", label: "IP" },
 ];
 
 const initialCondition = {
-  hiddenColumns: ["actor_type", "actor_id", "target_type", "target_id"],
-  columnWidths: { occurred_at: 200, actor: 240, action: 190, target: 220, result: 180, ip: 120 },
+  hiddenColumns: ["actor_type", "actor_id", "target_type", "target_id", "app_id"],
+  columnWidths: { occurred_at: 200, actor: 240, action: 190, target: 220, app_id: 160, result: 180, ip: 120 },
 };
 
 function Detail(props: { row: TRow }) {
@@ -78,14 +87,24 @@ function Detail(props: { row: TRow }) {
   );
 }
 
-export default function F_AuditEvents_Table() {
+// appId is the app to show the events of at first, or null.
+export default function F_AuditEvents_Table(props: { appId: string | null }) {
+  const { data: apps, error } = useSWRApps();
+  // The apps' names are known once, before the table takes its first condition.
+  if (!apps && !error) return <></>;
+  return <Loaded key={props.appId} appId={props.appId} apps={apps ?? []} />;
+}
+
+function Loaded(props: { appId: string | null; apps: TApp[] }) {
+  const { appId, apps } = props;
+  const cols = useMemo(() => colsWith(apps), [apps]);
   const [params, setParams] = useState<TAuditEventParams | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const { data, error, size, setSize, isValidating } = useSWRAuditEvents(params);
 
   const rows: TRow[] = (data ?? []).flatMap((page) =>
-    page.items.map((e) => ({ ...e, occurred_at: new Date(e.occurred_at), actor: actorText(e), target: targetText(e) }))
+    page.items.map((e) => ({ ...e, occurred_at: new Date(e.occurred_at), actor: actorText(e), target: targetText(e), app_id: appIdOf(e) }))
   );
   const message = problem ?? (error ? describeApiError(error).message : null);
 
@@ -99,7 +118,10 @@ export default function F_AuditEvents_Table() {
       <ServerSideTable
         rows={rows}
         cols={cols}
-        initialCondition={initialCondition}
+        initialCondition={{
+          ...initialCondition,
+          ...(appId && { filters: [{ key: "app_id", operator: "eq", value: appId }] }),
+        }}
         columnSelector
         filterModes={["and"]}
         onQueryChange={(query) => {

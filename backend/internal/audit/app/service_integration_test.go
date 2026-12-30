@@ -161,6 +161,56 @@ func TestFilters(t *testing.T) {
 	}
 }
 
+// Everything about an app: what it did and was refused, what went through it, and what was decided on
+// it, its system users and its API.
+func TestEventsOfAnApp(t *testing.T) {
+	ctx := context.Background()
+	svc, pool := setup(t)
+	for i, e := range []struct{ action, target, result, details string }{
+		{"apps:approve", "apps/app-a", "success", `{}`},
+		{"apps:approve", "apps/app-b", "success", `{}`},
+		{"apis:create", "apis/api-a", "success", `{"app_id": "app-a"}`},
+		{"apis:create", "apis/api-b", "success", `{"app_id": "app-b"}`},
+		{"system_users:create", "system_users/su-a", "success", `{"app_id": "app-a"}`},
+		{"system_users:create", "system_users/su-b", "success", `{"app_id": "app-b"}`},
+		{"system_users:deactivate", "system_users/su-a", "success", `{}`},
+		{"system_users:deactivate", "system_users/su-b", "success", `{}`},
+		{"apis:update", "apis/api-a", "success", `{}`},
+		{"apis:update", "apis/api-b", "success", `{}`},
+		{"grants:approve", "grants/uses", "success", `{"app_id": "app-a", "api_id": "api-b"}`},
+		{"grants:approve", "grants/used", "success", `{"app_id": "app-b", "api_id": "api-a"}`},
+		{"grants:approve", "grants/other", "success", `{"app_id": "app-b", "api_id": "api-b"}`},
+		{"user_tokens:issue", "users/1", "success", `{"client_id": "app-a"}`},
+		{"user_tokens:issue", "users/2", "success", `{"client_id": "app-b"}`},
+		{"user_tokens:issue", "users/3", "denied", `{"client_id": "app-b", "actors": ["app-b", "app-a"]}`},
+		{"user_tokens:issue", "users/4", "failure", `{"client_id": "app-b", "issued_to": "app-a"}`},
+		{"user_tokens:issue", "users/5", "success", `{"client_id": "app-a-2"}`},
+		{"sites:create", "sites/1", "success", `{}`},
+	} {
+		kind, id, _ := strings.Cut(e.target, "/")
+		if _, err := pool.Exec(ctx, `INSERT INTO audit_events (occurred_at, actor_type, action, target_type, target_id, result, details)
+			VALUES ($1, 'system', $2, $3, $4, $5, $6)`, day.AddDate(0, 0, i), e.action, kind, id, e.result, e.details); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page, err := svc.List(ctx, admin, app.FilterInput{AppID: "app-a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, e := range page.Events {
+		got = append(got, e.TargetType+"/"+e.TargetID)
+	}
+	want := "users/4 users/3 users/1 grants/used grants/uses apis/api-a system_users/su-a system_users/su-a apis/api-a apps/app-a"
+	if strings.Join(got, " ") != want {
+		t.Errorf("got  %s\nwant %s", strings.Join(got, " "), want)
+	}
+	page, err = svc.List(ctx, admin, app.FilterInput{AppID: "app-a", Result: "denied"})
+	if err != nil || len(page.Events) != 1 || page.Events[0].TargetID != "3" {
+		t.Errorf("denied = %+v, %v", page.Events, err)
+	}
+}
+
 func TestPages(t *testing.T) {
 	ctx := context.Background()
 	svc, pool := setup(t)

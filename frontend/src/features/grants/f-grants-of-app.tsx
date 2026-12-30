@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router";
 import { useSWRApis } from "@/features/apis/requests";
 import { grantPolicyLabel } from "@/features/apis/labels";
 import { TApi, TApiScope } from "@/features/apis/types";
@@ -19,8 +20,8 @@ const scopeLabel = (api: TApi, scope: TApiScope) =>
 const apiLabel = (api: TApi | undefined) => (api ? (api.built_in ? `${api.name}（認証アプリ自身）` : api.name) : "（消えた API）");
 
 // The scopes of other apps' APIs the app uses or asked for (ADR-026 §3). Owners ask and revoke.
-export default function F_Grants_OfApp(props: { appId: string; owns: boolean }) {
-  const { appId, owns } = props;
+export default function F_Grants_OfApp(props: { appId: string; approved: boolean; owns: boolean }) {
+  const { appId, approved, owns } = props;
   const grants = useSWRAppGrants(appId);
   const apis = useSWRApis();
   const { run, error, sending } = useGrantAction(grants.mutate);
@@ -37,6 +38,15 @@ export default function F_Grants_OfApp(props: { appId: string; owns: boolean }) 
   if (!grants.data || !apis.data) return <></>;
   const apiOf = (id: string) => apis.data!.find((a) => a.id === id);
   const others = apis.data.filter((a) => a.app_id !== appId);
+
+  // Granted, but refused until an administrator approves the app (ADR-010 §2.1, ADR-026 §8).
+  const granted = (mode: TGrantMode) => grants.data!.some((g) => g.mode === mode && g.status === "approved");
+  const waiting = approved
+    ? []
+    : [
+        ...(granted("delegated") && apis.data.some((a) => a.app_id === appId) ? ["ほかのアプリから呼ばれたときに、続けてこれらの API を呼ぶこと"] : []),
+        ...(granted("system_user") ? ["システムユーザーで呼ぶこと"] : []),
+      ];
 
   const revoke = (g: TGrant) => {
     const what = g.status === "approved" ? "許可" : "申し込み";
@@ -58,6 +68,22 @@ export default function F_Grants_OfApp(props: { appId: string; owns: boolean }) 
           </button>
         )}
       </div>
+      {waiting.length > 0 && (
+        <div role="note" className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          <p>
+            次のことには、許可のほかに、
+            <Link to={`/apps/${encodeURIComponent(appId)}`} className="underline">
+              管理者の承認
+            </Link>
+            が要ります。
+          </p>
+          <ul className="mt-1 list-disc pl-5">
+            {waiting.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       {grants.data.length === 0 ? (
         <p className="rounded-lg border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">ほかのアプリの API は、まだ使っていません。</p>
       ) : (
@@ -208,7 +234,7 @@ function RequestForm(props: {
         ))}
       </div>
       <p className="text-xs text-slate-500">
-        人の代わり：サインインした人のトークンで呼ぶ。システムユーザー：アプリのシステムユーザーで呼ぶ（システムユーザーで呼ぶ仕組みは、これから足します）。
+        人の代わり：サインインした人のトークンで呼ぶ。システムユーザー：アプリのシステムユーザーで呼ぶ（管理者の承認も要ります）。
       </p>
       <div>
         <button
