@@ -8,15 +8,14 @@ import (
 
 const (
 	AuthorizationDetailsTypeMaxLength = 64
-	// MaxAuthorizationDetailsTypes per API: the types tell kinds of operations apart, and what may be
-	// done is inside each.
+	// MaxAuthorizationDetailsTypes per API: an API usually needs one.
 	MaxAuthorizationDetailsTypes = 10
 )
 
 var authorizationDetailsType = regexp.MustCompile(`^[a-z][a-z0-9_.:-]*$`)
 
-// AuthorizationDetailsType is the type of an element of authorization_details (RFC 9396 §2). The API
-// decides what the element holds.
+// AuthorizationDetailsType is the type of an element of authorization_details (RFC 9396 §2): it
+// names how the element is written, not what it allows, which the grantor writes in each.
 type AuthorizationDetailsType struct{ value string }
 
 func NewAuthorizationDetailsType(s string) (AuthorizationDetailsType, error) {

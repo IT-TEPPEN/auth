@@ -8,7 +8,7 @@ import (
 	"github.com/IT-TEPPEN/auth/internal/client/domain/internal/value"
 )
 
-var ErrNoAuthorizationDetailsType = errors.New("受け付ける操作の種類がありません")
+var ErrNoAuthorizationDetailsType = errors.New("authorization_details の type の名前がありません")
 
 // TokenGrantReceiver is an administrator's word that the API may receive token grants (ADR-010 §1.3):
 // it can then take out the secrets of whoever grants it one.

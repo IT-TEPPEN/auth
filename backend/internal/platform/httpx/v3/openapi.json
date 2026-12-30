@@ -712,7 +712,7 @@
       "x-switch": "TOKEN_GRANTS_ENABLED",
       "put": {
         "summary": "API を一時トークンの受け手として承認する",
-        "description": "管理者権限を持つユーザーだけができる（ADR-010 の 1.3）。受け手は、一時トークンを渡した側の秘密を取り出せる。もう承認されていれば、操作の種類を丸ごと置き換える（同じなら何も変えない）。version は上がらない。入力の誤りは、権限より先に 400（UCM001）。権限がなければ 403（UAP010）、知らない API は 404（UAP001）、認証アプリ自身の API は 409（UAP007）。監査ログに apis:approve_token_grant_receiver を残す。",
+        "description": "管理者権限を持つユーザーだけができる（ADR-010 の 1.3）。受け手は、一時トークンを渡した側の秘密を取り出せる。もう承認されていれば、type の名前を丸ごと置き換える（同じなら何も変えない）。version は上がらない。入力の誤りは、権限より先に 400（UCM001）。権限がなければ 403（UAP010）、知らない API は 404（UAP001）、認証アプリ自身の API は 409（UAP007）。監査ログに apis:approve_token_grant_receiver を残す。",
         "operationId": "approveTokenGrantReceiver",
         "tags": ["apis"],
         "parameters": [
@@ -722,7 +722,7 @@
           "type": "object",
           "required": ["authorization_details_types"],
           "properties": {
-            "authorization_details_types": {"type": "array", "minItems": 1, "maxItems": 10, "description": "受け付ける操作の種類（RFC 9396 の authorization_details の type）。重ならないこと", "items": {"type": "string", "maxLength": 64, "pattern": "^[a-z][a-z0-9_.:-]*$"}}
+            "authorization_details_types": {"type": "array", "minItems": 1, "maxItems": 10, "description": "権限の書き方の名前（RFC 9396 の authorization_details の type）。許す操作ではない。重ならないこと", "items": {"type": "string", "maxLength": 64, "pattern": "^[a-z][a-z0-9_.:-]*$"}}
           }
         }}}},
         "responses": {
@@ -1628,7 +1628,7 @@
         "description": "一時トークンの受け手としての承認（ADR-010 の 1.3）。承認されていなければ null。TOKEN_GRANTS_ENABLED=true のときだけ返し、認証アプリ自身の API にはない",
         "required": ["authorization_details_types", "approved_by", "approved_at"],
         "properties": {
-          "authorization_details_types": {"type": "array", "description": "受け付ける操作の種類（RFC 9396 の authorization_details の type）", "items": {"type": "string"}},
+          "authorization_details_types": {"type": "array", "description": "権限の書き方の名前（RFC 9396 の authorization_details の type）。許す操作ではない", "items": {"type": "string"}},
           "approved_by": {"type": "integer", "description": "承認した管理者のアカウントの ID"},
           "approved_at": {"type": "string", "format": "date-time"}
         }

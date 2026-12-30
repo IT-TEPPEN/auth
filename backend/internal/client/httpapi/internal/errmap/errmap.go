@@ -138,7 +138,7 @@ func inputErrors(invalid *validation.Error) []httpx.InputError {
 				e.Message = "同じ URL があります。"
 			}
 			if strings.HasPrefix(field.Field, "authorization_details_types.") {
-				e.Message = "同じ種類があります。"
+				e.Message = "同じ名前があります。"
 			}
 		default:
 			e.Code, e.Message = httpx.InputInvalidFormat, formatMessage(field.Field)

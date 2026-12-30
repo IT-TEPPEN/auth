@@ -22,38 +22,53 @@ export default function F_Apis_TokenGrantReceiver(props: {
   const close = () => setOpen(null);
 
   return (
-    <section aria-label="一時トークンの受け手" className="flex flex-wrap items-start justify-between gap-4 border-t border-slate-100 pt-4 text-sm">
-      <div className="min-w-0">
-        <h3 className="font-medium">一時トークンの受け手</h3>
-        {receiver ? (
-          <>
-            <p className="mt-1">
-              受け付ける操作の種類：<span className="break-all font-mono">{receiver.authorization_details_types.join("、")}</span>
-            </p>
-            <p className="mt-1 text-xs text-slate-500">
-              承認した人：{accountLabel(receiver.approved_by)}（{displayTime(receiver.approved_at)}）
-            </p>
-          </>
-        ) : (
-          <p className="mt-1 text-slate-500">
-            承認されていません。
-            {!admin && "一時トークンを受け取るには、受け付ける操作の種類を決めて、管理者に承認を頼んでください。"}
-          </p>
-        )}
+    <section aria-label="一時トークンの受け取り" className="flex flex-col gap-3 border-t border-slate-100 pt-4 text-sm">
+      <div>
+        <h3 className="font-medium">一時トークンの受け取り</h3>
+        <p className="mt-1 text-xs text-slate-500">
+          ほかのアプリから一時トークンを受け取って動く API（MCP など）に要ります。
+        </p>
       </div>
+      {receiver ? (
+        <dl className="flex flex-col gap-2">
+          <div>
+            <dt className="text-xs text-slate-500">状態</dt>
+            <dd>
+              受け取れます
+              <span className="ml-2 text-xs text-slate-500">
+                認めた人：{accountLabel(receiver.approved_by)}（{displayTime(receiver.approved_at)}）
+              </span>
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-slate-500">権限の書き方の名前（type）</dt>
+            <dd className="break-all font-mono">{receiver.authorization_details_types.join("、")}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-slate-500">許す操作</dt>
+            <dd>ここでは決めません。渡す側のアプリが、一時トークンを出すたびに決めます。</dd>
+          </div>
+        </dl>
+      ) : (
+        <p>まだ受け取れません。{!admin && "使うには、管理者に頼んで認めてもらってください。"}</p>
+      )}
       {admin && (
         <div className="flex gap-2">
           <button type="button" className={button} onClick={() => setOpen("approve")}>
-            {receiver ? "種類を変える" : "受け手として承認する"}
+            {receiver ? "名前を変える" : "受け取りを認める"}
           </button>
           {receiver && (
             <button type="button" className={`${button} text-red-700`} onClick={() => setOpen("withdraw")}>
-              承認を外す
+              受け取りを止める
             </button>
           )}
         </div>
       )}
-      <UI_Dialog title={`「${api.name}」を受け手として承認しますか`} open={open === "approve"} onClose={close}>
+      <UI_Dialog
+        title={receiver ? "権限の書き方の名前を変える" : `「${api.name}」に一時トークンの受け取りを認めますか`}
+        open={open === "approve"}
+        onClose={close}
+      >
         {open === "approve" && (
           <ApproveForm
             initial={receiver?.authorization_details_types ?? []}
@@ -62,11 +77,11 @@ export default function F_Apis_TokenGrantReceiver(props: {
           />
         )}
       </UI_Dialog>
-      <UI_Dialog title={`「${api.name}」の受け手の承認を外しますか`} open={open === "withdraw"} onClose={close}>
+      <UI_Dialog title={`「${api.name}」の一時トークンの受け取りを止めますか`} open={open === "withdraw"} onClose={close}>
         {open === "withdraw" && (
           <Confirm
-            effects={["この API を宛先にした一時トークンを、新しく出せなくなります。", "いつでも承認し直せます。"]}
-            label="承認を外す"
+            effects={["この API を宛先にした一時トークンを、新しく出せなくなります。", "いつでも認め直せます。"]}
+            label="受け取りを止める"
             run={() => withdrawTokenGrantReceiver(api.id).then(onChanged)}
             onClose={close}
           />
@@ -77,31 +92,59 @@ export default function F_Apis_TokenGrantReceiver(props: {
 }
 
 function ApproveForm(props: { initial: string[]; send: (types: string[]) => Promise<unknown>; onClose: () => void }) {
-  const [text, setText] = useState(props.initial.join("\n"));
-  const types = text.split(/\s+/).filter((t) => t !== "");
+  const changing = props.initial.length > 0;
+  const [names, setNames] = useState(changing ? props.initial : [""]);
+  const typed = names.map((n) => n.trim()).filter((n) => n !== "");
   return (
     <Confirm
-      effects={[
-        "この API は、一時トークンを渡したシステムの秘密を取り出せるようになります。",
-        "アプリの持ち主と、動かしている場所を確かめてから承認してください。",
-      ]}
-      label="承認する"
-      run={() => props.send(types)}
+      effects={
+        changing
+          ? []
+          : [
+              "認めると、この API は、一時トークンを渡したアプリの秘密（GitLab のトークンなど）を取り出せます。",
+              "持ち主と、動かしている場所を確かめてから認めてください。",
+            ]
+      }
+      label={changing ? "保存する" : "認める"}
+      run={() => props.send(typed)}
       onClose={props.onClose}
     >
-      <label className="text-sm">
-        <span className="mb-1 block font-medium">受け付ける操作の種類（1 行に 1 つ）</span>
-        <textarea
-          className="w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 font-mono text-sm"
-          rows={3}
-          placeholder="gitlab_mcp"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-        />
-        <span className="text-xs text-slate-500">
-          アプリの持ち主が決めた名前（authorization_details の type）。英小文字で始め、英小文字・数字・_ . - : だけ。
-        </span>
-      </label>
+      <fieldset className="flex flex-col gap-2 text-sm">
+        <legend className="mb-1 font-medium">権限の書き方の名前（type）</legend>
+        <p className="text-xs text-slate-500">
+          この API の持ち主が決めた名前を入れます（例：gitlab_mcp）。普通は 1 つです。英小文字で始め、英小文字・数字・_ . - : だけ。
+        </p>
+        {names.map((name, i) => (
+          <div key={i} className="flex items-center gap-2">
+            <input
+              aria-label={`名前 ${i + 1}`}
+              className="w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 font-mono text-sm"
+              type="text"
+              value={name}
+              onChange={(e) => setNames(names.map((n, at) => (at === i ? e.target.value : n)))}
+            />
+            {names.length > 1 && (
+              <button type="button" className="shrink-0 text-xs text-red-700 hover:underline" onClick={() => setNames(names.filter((_, at) => at !== i))}>
+                {`名前 ${i + 1} を消す`}
+              </button>
+            )}
+          </div>
+        ))}
+        <div>
+          <button type="button" className="text-xs text-sky-700 hover:underline" onClick={() => setNames([...names, ""])}>
+            別の書き方の名前も足す
+          </button>
+        </div>
+      </fieldset>
+      <div className="rounded-md bg-slate-50 p-3 text-xs text-slate-600">
+        <p>どの操作を許すかは、ここでは決めません。渡す側のアプリが、一時トークンを出すたびに書きます。</p>
+        <p className="mt-2">一時トークンを出すときの例（ここで決めるのは type だけ）：</p>
+        <pre className="mt-1 whitespace-pre-wrap break-all font-mono">
+          {"{ "}
+          <b className="text-slate-900">{`"type": "${typed[0] ?? "gitlab_mcp"}"`}</b>
+          {', "issues": [123], "actions": ["get_issue"] }'}
+        </pre>
+      </div>
     </Confirm>
   );
 }
@@ -123,11 +166,13 @@ function Confirm(props: { effects: string[]; label: string; run: () => Promise<u
   };
   return (
     <div className="flex flex-col gap-4">
-      <ul className="list-disc space-y-1 pl-5 text-sm text-slate-700">
-        {props.effects.map((e) => (
-          <li key={e}>{e}</li>
-        ))}
-      </ul>
+      {props.effects.length > 0 && (
+        <ul className="list-disc space-y-1 pl-5 text-sm text-slate-700">
+          {props.effects.map((e) => (
+            <li key={e}>{e}</li>
+          ))}
+        </ul>
+      )}
       {props.children}
       {message && (
         <p role="alert" className="whitespace-pre-line text-sm text-red-600">

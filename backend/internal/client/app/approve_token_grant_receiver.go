@@ -13,7 +13,7 @@ import (
 )
 
 // ApproveTokenGrantReceiverUsecase: an administrator approves an API as a receiver of token grants, for
-// some types of operations, or replaces the types (PUT /api/v3/apis/{id}/token-grant-receiver, ADR-010
+// with the types of authorization_details it takes, or replaces them (PUT /api/v3/apis/{id}/token-grant-receiver, ADR-010
 // §1.3). Input errors are answered before the permission, as in ChangeAPIUsecase.
 type ApproveTokenGrantReceiverUsecase struct {
 	deps ApproveTokenGrantReceiverDeps
