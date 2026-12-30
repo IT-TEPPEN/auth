@@ -1,8 +1,11 @@
 namespace Teppen.AspNetCore.Auth;
 
 /// <summary>The app needs the approval of an administrator of the auth app (its ADR-026 §8).</summary>
-internal sealed class AppNotApprovedException(string appId, string issuerUrl)
-    : Exception($"アプリ {appId} は、認証アプリで承認されていません。{issuerUrl}/apps/{appId} で申し込んでください。");
+public sealed class AppNotApprovedException : Exception
+{
+    internal AppNotApprovedException(string appId, string issuerUrl)
+        : base($"アプリ {appId} は、認証アプリで承認されていません。{issuerUrl}/apps/{appId} で申し込んでください。") { }
+}
 
 /// <summary>This app, as registered on the auth app, with the key it proves itself with.</summary>
 internal sealed class RegisteredApp(string appId, OAuth2Endpoints oauth2, AppKeyRepository keys, TimeProvider time)
@@ -31,8 +34,12 @@ internal sealed class RegisteredApp(string appId, OAuth2Endpoints oauth2, AppKey
     public Dictionary<string, string> ClientAssertion(AppKey key) => new()
     {
         ["client_assertion_type"] = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
-        ["client_assertion"] = key.Assertion(appId, appId, oauth2.IssuerUrl, time.GetUtcNow()),
+        ["client_assertion"] = Assertion(key, appId),
     };
+
+    /// <summary>What the app says of subject, signed with key (RFC 7523 §3).</summary>
+    public string Assertion(AppKey key, string subject) =>
+        key.Assertion(appId, subject, oauth2.IssuerUrl, time.GetUtcNow());
 
     /// <summary>The token the auth app gives for form, signed with the approved key.</summary>
     /// <param name="form"></param>

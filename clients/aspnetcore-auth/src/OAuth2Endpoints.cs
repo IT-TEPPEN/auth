@@ -5,9 +5,9 @@ using System.Text.Json;
 namespace Teppen.AspNetCore.Auth;
 
 /// <summary>The auth app gave no answer the app can use.</summary>
-internal sealed class AuthAppException : Exception
+public sealed class AuthAppException : Exception
 {
-    public AuthAppException(string message, Exception? inner = null) : base(message, inner) { }
+    internal AuthAppException(string message, Exception? inner = null) : base(message, inner) { }
 
     private AuthAppException(string refusedWith, string? why) : base($"the auth app refused: {refusedWith}: {why}") =>
         RefusedWith = refusedWith;
@@ -15,7 +15,7 @@ internal sealed class AuthAppException : Exception
     /// <summary>The error code (RFC 6749 §5.2), if it gave one.</summary>
     public string? RefusedWith { get; }
 
-    public static AuthAppException Refused(string with, string? why) => new(with, why);
+    internal static AuthAppException Refused(string with, string? why) => new(with, why);
 }
 
 internal sealed record IssuedToken(string Token, TimeSpan Lasts);

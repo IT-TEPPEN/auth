@@ -180,6 +180,35 @@ public class Sessions(IDbContextFactory<AppDb> databases) : ISessionStore
 - サインインしたあとに API の持ち主が許したときは、その人がサインインし直すと使えるようになる。
 - トークンは、送った相手がそのまま使える。識別子と違うアプリの URL に送らない。
 
+## システムユーザーとして、ほかのアプリの API を呼ぶ
+
+夜間の集計など、人がいない処理から呼ぶときに使う。**人から来た操作では、必ず `who.TokenForAsync` を使う。** アプリのシステムユーザーで呼ぶと、その人には見えないはずのデータまで取れてしまう。`SystemUser` から呼ばれたときは `TokenForAsync` がない。次の API も、アプリ自身のシステムユーザーで呼ぶ。
+
+1. アプリの承認を済ませる（下）。
+2. 持ち主が、認証アプリのアプリの画面で、呼ぶ API のスコープを「システムユーザー」として申し込む。許すかは、その API の持ち主が決める。
+3. 持ち主が、システムユーザーを作り、2 のスコープを割り当てる。
+4. システムユーザーの ID を、環境変数 `AUTH_SYSTEM_USER_ID` に設定する（例：`sysuser-…`）。
+5. `AddHttpClient` で作る `HttpClient` に `CallAsSystemUser` を付ける。
+
+   ```csharp
+   builder.Services.AddHttpClient<StockClient>(client => client.BaseAddress = new Uri("https://stock.example.com"))
+       .CallAsSystemUser("https://auth.example.com/apis/api-3Fq9LmT2"); // 呼ぶ API の識別子
+   ```
+
+   ```csharp
+   public class StockClient(HttpClient http)
+   {
+       public Task<Item[]?> ItemsAsync() => http.GetFromJsonAsync<Item[]>("/items");
+   }
+   ```
+
+- トークンは期限の前まで使い回す。401 で断られたら、取り直して 1 回だけ送り直す。それでも断られたときと、403 などは、答えをそのまま返す。
+- `StreamContent` など、もう一度読めるとは限らない本文は送り直さず、401 をそのまま返す。次の呼び出しは、新しいトークンで送る。
+- トークンが取れないときは、送らずに例外を投げる。承認されていなければ `AppNotApprovedException`、ほかは `AuthAppException`（断られたときは `RefusedWith` にわけが入る。スコープが割り当てられていないなど）。
+- API ごとにシステムユーザーを分けるときは、`CallAsSystemUser(識別子, "sysuser-…")` と書く。
+- トークンは、書いた URL の相手に渡る。識別子と違うアプリの URL を呼ばない。転送された先には渡さない。
+- 同期の `Send` では使えない。
+
 ## ほかのアプリに API を提供する
 
 認証アプリに登録したほかのアプリが、認証アプリのトークンで呼ぶ API を作る。サインインを使わないアプリでは、`AddSignIn` を書かなくてよい。
@@ -190,7 +219,7 @@ public class Sessions(IDbContextFactory<AppDb> databases) : ISessionStore
 
 ## アプリの承認
 
-ほかのアプリ経由で来た人として、さらに次のアプリの API を呼ぶときは、認証アプリの管理者にアプリを承認してもらう。鍵を作ることと、公開鍵を認証アプリに見せることは、このライブラリがする。
+ほかのアプリ経由で来た人として、さらに次のアプリの API を呼ぶときと、システムユーザーとしてほかのアプリの API を呼ぶときは、認証アプリの管理者にアプリを承認してもらう。鍵を作ることと、公開鍵を認証アプリに見せることは、このライブラリがする。
 
 1. 環境変数 `AUTH_ISSUER_URL` と `AUTH_APP_ID`（認証アプリが払い出したアプリの ID）を設定する。
 2. 鍵の置き場を渡す。
