@@ -1,4 +1,5 @@
 import { useState } from "react";
+import F_Apis_TokenGrantReceiver from "@/features/apis/f-token-grant-receiver";
 import { grantPolicyLabel } from "@/features/apis/labels";
 import { changeApi, createApi, useSWRApis } from "@/features/apis/requests";
 import { TApi } from "@/features/apis/types";
@@ -112,6 +113,9 @@ export default function F_Apps_Api(props: { app: TApp; abilities: TAppAbilities 
             ))}
           </tbody>
         </table>
+      )}
+      {api.token_grant_receiver !== undefined && (
+        <F_Apis_TokenGrantReceiver api={api} receiver={api.token_grant_receiver} admin={abilities.admin} onChanged={() => mutate()} />
       )}
     </div>
   );

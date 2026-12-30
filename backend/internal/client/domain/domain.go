@@ -70,8 +70,9 @@ const (
 	ApprovalRequestIDPrefix       = value.ApprovalRequestIDPrefix
 	ApprovalRequestIDRandomLength = value.ApprovalRequestIDRandomLength
 
-	MaxRedirectURIs = value.MaxRedirectURIs
-	MaxScopes       = value.MaxScopes
+	MaxRedirectURIs              = value.MaxRedirectURIs
+	MaxScopes                    = value.MaxScopes
+	MaxAuthorizationDetailsTypes = value.MaxAuthorizationDetailsTypes
 
 	ClientSecretIDPrefix       = value.ClientSecretIDPrefix
 	ClientSecretIDRandomLength = value.ClientSecretIDRandomLength
@@ -154,6 +155,18 @@ func NewAPIName(s string) (APIName, error) { return value.NewAPIName(s) }
 
 func NewDescription(s string) (Description, error) { return value.NewDescription(s) }
 
+func NewAuthorizationDetailsType(s string) (AuthorizationDetailsType, error) {
+	return value.NewAuthorizationDetailsType(s)
+}
+
+func RestoreAuthorizationDetailsType(s string) AuthorizationDetailsType {
+	return value.RestoreAuthorizationDetailsType(s)
+}
+
+func AuthorizationDetailsTypeStrings(types []AuthorizationDetailsType) []string {
+	return value.AuthorizationDetailsTypeStrings(types)
+}
+
 func NewScopeName(s string) (ScopeName, error) { return value.NewScopeName(s) }
 
 // NewIssuerURL takes ISSUER_URL, the base of the API identifiers (ADR-026 §6).
@@ -220,8 +233,10 @@ func RestoreClientSecretHash(s string) ClientSecretHash { return value.RestoreCl
 // Entities (internal/model)
 
 type (
-	API         = model.API
-	APISnapshot = model.APISnapshot
+	API                      = model.API
+	APISnapshot              = model.APISnapshot
+	TokenGrantReceiver       = model.TokenGrantReceiver
+	AuthorizationDetailsType = value.AuthorizationDetailsType
 
 	Event          = model.Event
 	APIRegistered  = model.APIRegistered
@@ -236,15 +251,17 @@ type (
 	OwnerAdded   = model.OwnerAdded
 	OwnerRemoved = model.OwnerRemoved
 
-	Approval             = model.Approval
-	ApprovalRequest      = model.ApprovalRequest
-	AppApprovalRequested = model.AppApprovalRequested
-	AppApproved          = model.AppApproved
-	AppApprovalRejected  = model.AppApprovalRejected
-	AppApprovalWithdrawn = model.AppApprovalWithdrawn
-	AppStop              = model.Stop
-	AppStopped           = model.AppStopped
-	AppResumed           = model.AppResumed
+	Approval                    = model.Approval
+	ApprovalRequest             = model.ApprovalRequest
+	AppApprovalRequested        = model.AppApprovalRequested
+	AppApproved                 = model.AppApproved
+	AppApprovalRejected         = model.AppApprovalRejected
+	AppApprovalWithdrawn        = model.AppApprovalWithdrawn
+	AppStop                     = model.Stop
+	AppStopped                  = model.AppStopped
+	TokenGrantReceiverApproved  = model.TokenGrantReceiverApproved
+	TokenGrantReceiverWithdrawn = model.TokenGrantReceiverWithdrawn
+	AppResumed                  = model.AppResumed
 
 	SSOSettings         = model.SSOSettings
 	SSOSettingsSnapshot = model.SSOSettingsSnapshot

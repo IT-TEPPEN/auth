@@ -33,6 +33,7 @@ const fieldLabels: Record<string, string> = {
   usecase: "アプリ",
   description: "説明",
   scopes: "スコープ",
+  authorization_details_types: "操作の種類",
 };
 
 // Japanese for the messages FastAPI writes in English.

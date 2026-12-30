@@ -29,7 +29,7 @@ var (
 // and is checked by the repository.
 //
 //   - The identifier is built from ISSUER_URL and the ID (ADR-026 §6). People do not change it.
-//   - The version goes up with every change.
+//   - The version goes up with every change of the name, the description or the scopes.
 type API struct {
 	id          value.APIID
 	app         value.AppID // zero for the auth app's own APIs
@@ -40,6 +40,8 @@ type API struct {
 	createdAt   time.Time
 	updatedAt   time.Time
 	events      []Event
+
+	tokenGrantReceiver *TokenGrantReceiver
 }
 
 type selfAPI struct {
@@ -174,6 +176,8 @@ type APISnapshot struct {
 	Version     int64
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	// TokenGrantReceiver is nil unless approved.
+	TokenGrantReceiver *TokenGrantReceiver
 }
 
 // Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
@@ -181,6 +185,7 @@ func RestoreAPI(s APISnapshot) *API {
 	return &API{
 		id: s.ID, app: s.App, name: s.Name, description: s.Description,
 		scopes: slices.Clone(s.Scopes), version: s.Version, createdAt: s.CreatedAt, updatedAt: s.UpdatedAt,
+		tokenGrantReceiver: cloneReceiver(s.TokenGrantReceiver),
 	}
 }
 

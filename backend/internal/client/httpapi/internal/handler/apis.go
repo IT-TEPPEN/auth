@@ -13,10 +13,12 @@ import (
 )
 
 type APIsUsecases struct {
-	ListAPIsUsecase    *app.ListAPIsUsecase
-	GetAPIUsecase      *app.GetAPIUsecase
-	RegisterAPIUsecase *app.RegisterAPIUsecase
-	ChangeAPIUsecase   *app.ChangeAPIUsecase
+	ListAPIsUsecase                   *app.ListAPIsUsecase
+	GetAPIUsecase                     *app.GetAPIUsecase
+	RegisterAPIUsecase                *app.RegisterAPIUsecase
+	ChangeAPIUsecase                  *app.ChangeAPIUsecase
+	ApproveTokenGrantReceiverUsecase  *app.ApproveTokenGrantReceiverUsecase
+	WithdrawTokenGrantReceiverUsecase *app.WithdrawTokenGrantReceiverUsecase
 }
 
 // APIsHandler serves the APIs under /api/v3/apis (ADR-025 §6, ADR-026 §1).
@@ -24,11 +26,13 @@ type APIsHandler struct {
 	usecases      APIsUsecases
 	requireSignIn gin.HandlerFunc
 	issuerURL     domain.IssuerURL
+	// serveTokenGrants also shows whether an API is a receiver of them.
+	serveTokenGrants bool
 }
 
 // issuerURL is ISSUER_URL, which the identifiers in the bodies are built from.
-func NewAPIsHandler(usecases APIsUsecases, requireSignIn gin.HandlerFunc, issuerURL domain.IssuerURL) *APIsHandler {
-	return &APIsHandler{usecases: usecases, requireSignIn: requireSignIn, issuerURL: issuerURL}
+func NewAPIsHandler(usecases APIsUsecases, requireSignIn gin.HandlerFunc, issuerURL domain.IssuerURL, serveTokenGrants bool) *APIsHandler {
+	return &APIsHandler{usecases: usecases, requireSignIn: requireSignIn, issuerURL: issuerURL, serveTokenGrants: serveTokenGrants}
 }
 
 func (h *APIsHandler) RegisterV3(v3 *gin.RouterGroup) {
@@ -37,6 +41,38 @@ func (h *APIsHandler) RegisterV3(v3 *gin.RouterGroup) {
 	apis.GET("/:id", h.getAPI)
 	apis.POST("", h.registerAPI)
 	apis.PATCH("/:id", h.changeAPI)
+	if h.serveTokenGrants {
+		apis.PUT("/:id/token-grant-receiver", h.approveTokenGrantReceiver)
+		apis.DELETE("/:id/token-grant-receiver", h.withdrawTokenGrantReceiver)
+	}
+}
+
+func (h *APIsHandler) approveTokenGrantReceiver(c *gin.Context) {
+	body, ok := httpx.ReadBody(c)
+	if !ok {
+		return
+	}
+	in := app.ApproveTokenGrantReceiverInput{
+		Actor: httpx.PrincipalOf(c), APIID: c.Param("id"), AuthorizationDetailsTypes: body.Strings("authorization_details_types"),
+	}
+	if body.Answered(c) {
+		return
+	}
+	output, err := h.usecases.ApproveTokenGrantReceiverUsecase.Run(c, in)
+	if err != nil {
+		errmap.Write(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, h.apiBody(output.API))
+}
+
+func (h *APIsHandler) withdrawTokenGrantReceiver(c *gin.Context) {
+	err := h.usecases.WithdrawTokenGrantReceiverUsecase.Run(c, app.WithdrawTokenGrantReceiverInput{Actor: httpx.PrincipalOf(c), APIID: c.Param("id")})
+	if err != nil {
+		errmap.Write(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
 }
 
 func (h *APIsHandler) listAPIs(c *gin.Context) {
@@ -134,7 +170,7 @@ func (h *APIsHandler) apiBody(api *domain.API) gin.H {
 	if !api.IsSelf() {
 		appID = api.App().String()
 	}
-	return gin.H{
+	body := gin.H{
 		"id":          api.ID().String(),
 		"app_id":      appID,
 		"identifier":  api.Identifier(h.issuerURL).String(),
@@ -146,5 +182,21 @@ func (h *APIsHandler) apiBody(api *domain.API) gin.H {
 		"version":    api.Version(),
 		"created_at": httpx.Timestamp(api.CreatedAt()),
 		"updated_at": httpx.Timestamp(api.UpdatedAt()),
+	}
+	if h.serveTokenGrants && !api.IsSelf() {
+		body["token_grant_receiver"] = tokenGrantReceiverBody(api.TokenGrantReceiver())
+	}
+	return body
+}
+
+// tokenGrantReceiverBody is null for an API not approved.
+func tokenGrantReceiverBody(receiver *domain.TokenGrantReceiver) any {
+	if receiver == nil {
+		return nil
+	}
+	return gin.H{
+		"authorization_details_types": domain.AuthorizationDetailsTypeStrings(receiver.Types),
+		"approved_by":                 receiver.ApprovedBy.Int64(),
+		"approved_at":                 httpx.Timestamp(receiver.ApprovedAt),
 	}
 }

@@ -52,6 +52,9 @@ type Config struct {
 	KMS     KMSConfig
 	Secrets SecretsConfig
 	OIDC    OIDCConfig
+	// TokenGrantsEnabled (TOKEN_GRANTS_ENABLED=true) serves the token grants (ADR-015). Off by default:
+	// while they are being built, no route or screen of theirs is served.
+	TokenGrantsEnabled bool
 }
 
 // OIDCConfig is single sign-on with OIDC (ADR-010 §2). The JWKS is served whatever the switch: the
@@ -167,6 +170,7 @@ func Load() Config {
 			Enabled:             os.Getenv("OIDC_ENABLED") == "true",
 			PKCEOptionalClients: list("OIDC_PKCE_OPTIONAL_CLIENTS"),
 		},
+		TokenGrantsEnabled: os.Getenv("TOKEN_GRANTS_ENABLED") == "true",
 	}
 }
 

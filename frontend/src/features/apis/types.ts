@@ -7,6 +7,9 @@ export type TGrantPolicy = "after_approval" | "on_request" | "on_request_by_appr
 
 export type TApiScope = { name: string; description: string; grant_policy: TGrantPolicy };
 
+// An administrator's approval of an API as a receiver of token grants (ADR-010 §1.3).
+export type TTokenGrantReceiver = { authorization_details_types: string[]; approved_by: number; approved_at: string };
+
 export type TApi = {
   id: string;
   // The app the API belongs to; null for the auth app's own API.
@@ -17,6 +20,9 @@ export type TApi = {
   scopes: TApiScope[];
   // The auth app's own API: kept by the server, nobody changes it.
   built_in: boolean;
+  // null until an administrator approves the API. Absent while the server serves no token grants
+  // (TOKEN_GRANTS_ENABLED=false), and in the auth app's own API.
+  token_grant_receiver?: TTokenGrantReceiver | null;
   version: number;
   created_at: string;
   updated_at: string;

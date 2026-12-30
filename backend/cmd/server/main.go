@@ -381,6 +381,9 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		GetAPIUsecase:      clientapp.NewGetAPIUsecase(clientapp.GetAPIDeps{APIRepository: apis}),
 		RegisterAPIUsecase: clientapp.NewRegisterAPIUsecase(clientapp.RegisterAPIDeps{APIRepository: apis, AppRepository: apps}),
 		ChangeAPIUsecase:   clientapp.NewChangeAPIUsecase(clientapp.ChangeAPIDeps{APIRepository: apis, AppRepository: apps, IssuerURL: issuerURL}),
+
+		ApproveTokenGrantReceiverUsecase:  clientapp.NewApproveTokenGrantReceiverUsecase(clientapp.ApproveTokenGrantReceiverDeps{APIRepository: apis}),
+		WithdrawTokenGrantReceiverUsecase: clientapp.NewWithdrawTokenGrantReceiverUsecase(clientapp.WithdrawTokenGrantReceiverDeps{APIRepository: apis}),
 	}
 
 	return newRouter(cfg, services{
@@ -494,7 +497,7 @@ func newRouter(cfg config.Config, s services) http.Handler {
 	v3 := api.Group("/v3")
 	auditHandler.RegisterV3(v3)
 	sessionhttp.NewSigningKeysHandler(s.signingKeysHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
-	clienthttp.NewAPIsHandler(s.apisHTTPUsecases, sessionHandler.RequireSignIn(), s.issuerURL).RegisterV3(v3)
+	clienthttp.NewAPIsHandler(s.apisHTTPUsecases, sessionHandler.RequireSignIn(), s.issuerURL, cfg.TokenGrantsEnabled).RegisterV3(v3)
 	clienthttp.NewAppsHandler(s.appsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
 	clienthttp.NewGrantsHandler(s.grantsHTTPUsecases, sessionHandler.RequireSignIn()).RegisterV3(v3)
 	approvals := clienthttp.NewApprovalsHandler(s.approvalsHTTPUsecases, sessionHandler.RequireSignIn())

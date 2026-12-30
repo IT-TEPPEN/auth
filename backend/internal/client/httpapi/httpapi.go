@@ -24,8 +24,8 @@ type (
 )
 
 // issuerURL is ISSUER_URL, which the identifiers in the bodies are built from.
-func NewAPIsHandler(usecases APIsUsecases, requireSignIn gin.HandlerFunc, issuerURL domain.IssuerURL) *APIsHandler {
-	return handler.NewAPIsHandler(usecases, requireSignIn, issuerURL)
+func NewAPIsHandler(usecases APIsUsecases, requireSignIn gin.HandlerFunc, issuerURL domain.IssuerURL, serveTokenGrants bool) *APIsHandler {
+	return handler.NewAPIsHandler(usecases, requireSignIn, issuerURL, serveTokenGrants)
 }
 
 func NewAppsHandler(usecases AppsUsecases, requireSignIn gin.HandlerFunc) *AppsHandler {

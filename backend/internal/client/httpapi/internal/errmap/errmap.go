@@ -26,6 +26,8 @@ var errorCodes = []httpx.ErrorCode{
 	{Err: domain.ErrAppHasAPI, Status: http.StatusConflict, Code: "UAP008", Message: "このアプリには、もう API があります。"},
 	{Err: domain.ErrScopeInUse, Status: http.StatusConflict, Code: "UAP009", Message: "許可か申し込みのあるスコープは消せません。先に取り消してください。"},
 
+	{Err: app.ErrNotAllowedApproveTokenGrantReceiver, Status: http.StatusForbidden, Code: "UAP010", Message: "一時トークンの受け手を承認したり、外したりする権限がありません。"},
+
 	{Err: domain.ErrGrantNotFound, Status: http.StatusNotFound, Code: "UAG001", Message: "指定された許可はありません。"},
 	{Err: domain.ErrNoSuchScope, Status: http.StatusNotFound, Code: "UAG002", Message: "API に、指定されたスコープはありません。"},
 	{Err: app.ErrNotAllowedReadGrants, Status: http.StatusForbidden, Code: "UAG003", Message: "この許可の一覧を見る権限がありません。"},
@@ -135,6 +137,9 @@ func inputErrors(invalid *validation.Error) []httpx.InputError {
 			if isRedirectURI(field.Field) {
 				e.Message = "同じ URL があります。"
 			}
+			if strings.HasPrefix(field.Field, "authorization_details_types.") {
+				e.Message = "同じ種類があります。"
+			}
 		default:
 			e.Code, e.Message = httpx.InputInvalidFormat, formatMessage(field.Field)
 		}
@@ -144,7 +149,7 @@ func inputErrors(invalid *validation.Error) []httpx.InputError {
 }
 
 // lists are the fields whose length is a count.
-var lists = map[string]bool{"scopes": true, "redirect_uris": true, "post_logout_redirect_uris": true}
+var lists = map[string]bool{"scopes": true, "redirect_uris": true, "post_logout_redirect_uris": true, "authorization_details_types": true}
 
 func isRedirectURI(field string) bool {
 	return strings.HasPrefix(field, "redirect_uris.") || strings.HasPrefix(field, "post_logout_redirect_uris.")
@@ -170,7 +175,7 @@ func formatMessage(field string) string {
 		return "delegated か system_user にしてください。"
 	case "client_type":
 		return "confidential か public にしてください。"
-	default: // the scope names (ADR-025 §3)
+	default: // the scope names (ADR-025 §3) and the types of authorization_details
 		return "英小文字で始め、英小文字・数字・_ . - : だけにしてください。"
 	}
 }

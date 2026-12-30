@@ -14,6 +14,9 @@ const (
 	actionCreateAPI = "apis:create"
 	actionUpdateAPI = "apis:update"
 
+	actionApproveTokenGrantReceiver  = "apis:approve_token_grant_receiver"
+	actionWithdrawTokenGrantReceiver = "apis:withdraw_token_grant_receiver"
+
 	actionCreateApp   = "apps:create"
 	actionUpdateApp   = "apps:update"
 	actionAddOwner    = "apps:add_owner"
@@ -129,6 +132,15 @@ func AuditEventOf(event domain.Event) (audit.Event, error) {
 		return audit.Event{
 			Actor: audit.SystemActor, Action: actionUpdateAPI, Target: apiTarget(e.API), Result: audit.Success,
 			Details: map[string]any{"before": before, "after": after},
+		}, nil
+	case domain.TokenGrantReceiverApproved:
+		return audit.Event{
+			Actor: audit.UserActor(e.By.Int64()), Action: actionApproveTokenGrantReceiver, Target: apiTarget(e.API), Result: audit.Success,
+			Details: map[string]any{"authorization_details_types": domain.AuthorizationDetailsTypeStrings(e.Types)},
+		}, nil
+	case domain.TokenGrantReceiverWithdrawn:
+		return audit.Event{
+			Actor: audit.UserActor(e.By.Int64()), Action: actionWithdrawTokenGrantReceiver, Target: apiTarget(e.API), Result: audit.Success,
 		}, nil
 	case domain.AppCreated:
 		return audit.Event{

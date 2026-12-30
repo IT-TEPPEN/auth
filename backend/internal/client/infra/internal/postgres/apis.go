@@ -39,6 +39,7 @@ func (r *PostgresAPIRepository) NextID(_ context.Context) (_ domain.APIID, err e
 
 const selectAPIs = `
 	SELECT id, COALESCE(app_id, ''), name, description, version, created_at, updated_at,
+	       token_grant_types, token_grant_approved_by, token_grant_approved_at,
 	       COALESCE((SELECT json_agg(json_build_object('name', s.name, 'description', s.description, 'grant_policy', s.grant_policy) ORDER BY s.position)
 	                   FROM api_scopes s WHERE s.api_id = apis.id), '[]')
 	  FROM apis`
@@ -89,9 +90,18 @@ func (r *PostgresAPIRepository) Update(ctx context.Context, id domain.APIID, cha
 		if len(api.Events()) == 0 {
 			return nil
 		}
+		var types []string // NULL unless approved
+		var approvedBy *int64
+		var approvedAt *time.Time
+		if receiver := api.TokenGrantReceiver(); receiver != nil {
+			by := receiver.ApprovedBy.Int64()
+			types, approvedBy, approvedAt = domain.AuthorizationDetailsTypeStrings(receiver.Types), &by, &receiver.ApprovedAt
+		}
 		_, err = r.db.Q(ctx).Exec(ctx, `
-			UPDATE apis SET name = $2, description = $3, version = $4, updated_at = $5 WHERE id = $1`,
-			api.ID().String(), api.Name().String(), api.Description().String(), api.Version(), api.UpdatedAt())
+			UPDATE apis SET name = $2, description = $3, version = $4, updated_at = $5,
+			                token_grant_types = $6, token_grant_approved_by = $7, token_grant_approved_at = $8 WHERE id = $1`,
+			api.ID().String(), api.Name().String(), api.Description().String(), api.Version(), api.UpdatedAt(),
+			types, approvedBy, approvedAt)
 		if err != nil {
 			return err
 		}
@@ -151,19 +161,29 @@ func (r *PostgresAPIRepository) query(ctx context.Context, sql string, args ...a
 			id, app, name, description string
 			version                    int64
 			created, updated           time.Time
+			types                      []string
+			approvedBy                 *int64
+			approvedAt                 *time.Time
 			scopeRows                  []scopeRow
 		)
-		if err := row.Scan(&id, &app, &name, &description, &version, &created, &updated, &scopeRows); err != nil {
+		if err := row.Scan(&id, &app, &name, &description, &version, &created, &updated, &types, &approvedBy, &approvedAt, &scopeRows); err != nil {
 			return nil, err
 		}
 		scopes := make([]domain.Scope, len(scopeRows))
 		for i, scope := range scopeRows {
 			scopes[i] = domain.NewScope(domain.RestoreScopeName(scope.Name), domain.RestoreDescription(scope.Description), domain.RestoreGrantPolicy(scope.GrantPolicy))
 		}
+		var receiver *domain.TokenGrantReceiver
+		if approvedBy != nil {
+			receiver = &domain.TokenGrantReceiver{ApprovedBy: domain.RestoreAccountID(*approvedBy), ApprovedAt: *approvedAt}
+			for _, t := range types {
+				receiver.Types = append(receiver.Types, domain.RestoreAuthorizationDetailsType(t))
+			}
+		}
 		return domain.RestoreAPI(domain.APISnapshot{
 			ID: domain.RestoreAPIID(id), App: domain.RestoreAppID(app), Name: domain.RestoreAPIName(name),
 			Description: domain.RestoreDescription(description), Scopes: scopes, Version: version,
-			CreatedAt: created, UpdatedAt: updated,
+			CreatedAt: created, UpdatedAt: updated, TokenGrantReceiver: receiver,
 		}), nil
 	})
 }

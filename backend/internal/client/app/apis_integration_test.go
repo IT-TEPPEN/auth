@@ -432,3 +432,109 @@ func TestChangeAPIRefusals(t *testing.T) {
 		t.Errorf("stored = %s, events = %+v", describe(stored), f.events.events)
 	}
 }
+
+func (f *apisFixture) approveReceiver(actor principal.Principal, id string, types ...string) (*domain.API, error) {
+	u := app.NewApproveTokenGrantReceiverUsecase(app.ApproveTokenGrantReceiverDeps{APIRepository: f.apis, Now: func() time.Time { return f.now }})
+	out, err := u.Run(context.Background(), app.ApproveTokenGrantReceiverInput{Actor: actor, APIID: id, AuthorizationDetailsTypes: types})
+	return out.API, err
+}
+
+func (f *apisFixture) withdrawReceiver(actor principal.Principal, id string) error {
+	u := app.NewWithdrawTokenGrantReceiverUsecase(app.WithdrawTokenGrantReceiverDeps{APIRepository: f.apis, Now: func() time.Time { return f.now }})
+	return u.Run(context.Background(), app.WithdrawTokenGrantReceiverInput{Actor: actor, APIID: id})
+}
+
+func TestAdministratorsApproveTokenGrantReceivers(t *testing.T) {
+	f := newAPIs(t)
+	registered, err := f.register(apiOwner, f.newApp(t, "gitlab-mcp"), ordersAPI)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := registered.ID().String()
+	f.events.events = nil
+	receiver := func() *domain.TokenGrantReceiver {
+		t.Helper()
+		api, err := f.get(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return api.TokenGrantReceiver()
+	}
+	if receiver() != nil {
+		t.Error("a new API is approved")
+	}
+	for range 2 { // the second changes nothing
+		if _, err := f.approveReceiver(apiAdmin, id, "gitlab_mcp", "gitlab_mcp_read"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// What the owner changes later leaves the approval as it is.
+	name := "GitLab"
+	if _, err := f.change(apiOwner, id, 1, nil, app.ChangeAPIInput{Name: &name}); err != nil {
+		t.Fatal(err)
+	}
+	if got := receiver(); got == nil || !slices.Equal(domain.AuthorizationDetailsTypeStrings(got.Types), []string{"gitlab_mcp", "gitlab_mcp_read"}) ||
+		got.ApprovedBy.Int64() != 1 || !got.ApprovedAt.Equal(f.now) {
+		t.Errorf("receiver = %+v", got)
+	}
+	for range 2 {
+		if err := f.withdrawReceiver(apiAdmin, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if receiver() != nil {
+		t.Error("still approved after the withdrawal")
+	}
+	var actions []string
+	for _, e := range f.events.events {
+		actions = append(actions, e.Action)
+	}
+	if !slices.Equal(actions, []string{"apis:approve_token_grant_receiver", "apis:update", "apis:withdraw_token_grant_receiver"}) {
+		t.Fatalf("actions = %v", actions)
+	}
+	if e := f.events.events[0]; e.Actor != audit.UserActor(1) || e.Target.ID != id ||
+		!slices.Equal(e.Details["authorization_details_types"].([]string), []string{"gitlab_mcp", "gitlab_mcp_read"}) {
+		t.Errorf("event = %+v", e)
+	}
+}
+
+func TestApproveTokenGrantReceiverRefusals(t *testing.T) {
+	f := newAPIs(t)
+	if err := f.keep(); err != nil {
+		t.Fatal(err)
+	}
+	registered, err := f.register(apiOwner, f.newApp(t, "gitlab-mcp"), ordersAPI)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := registered.ID().String()
+	f.events.events = nil
+
+	// Being the owner is not enough.
+	var denial *audit.Denial
+	if _, err := f.approveReceiver(apiOwner, id, "gitlab_mcp"); !errors.Is(err, app.ErrNotAllowedApproveTokenGrantReceiver) ||
+		!errors.As(err, &denial) || denial.Action != "apis:approve_token_grant_receiver" || denial.Target.ID != id {
+		t.Errorf("the owner approves: %v", err)
+	}
+	if err := f.withdrawReceiver(apiOwner, id); !errors.Is(err, app.ErrNotAllowedApproveTokenGrantReceiver) ||
+		!errors.As(err, &denial) || denial.Action != "apis:withdraw_token_grant_receiver" {
+		t.Errorf("the owner withdraws: %v", err)
+	}
+	if _, err := f.approveReceiver(apiAdmin, domain.SelfAPIID.String(), "gitlab_mcp"); !errors.Is(err, domain.ErrSelfAPIImmutable) {
+		t.Errorf("the auth app's own API: %v", err)
+	}
+	if _, err := f.approveReceiver(apiAdmin, "api-unknown1", "gitlab_mcp"); !errors.Is(err, domain.ErrAPINotFound) {
+		t.Errorf("unknown: %v", err)
+	}
+	for name, types := range map[string][]string{
+		"none": nil, "format": {"GitLab"}, "duplicate": {"a", "a"}, "too many": strings.Split("a,b,c,d,e,f,g,h,i,j,k", ","),
+	} {
+		var invalid *validation.Error
+		if _, err := f.approveReceiver(apiAdmin, id, types...); !errors.As(err, &invalid) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if len(f.events.events) != 0 {
+		t.Errorf("events = %+v", f.events.events)
+	}
+}

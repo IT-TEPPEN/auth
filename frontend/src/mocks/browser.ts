@@ -16,7 +16,7 @@ function initialRole(): MockRole {
 }
 
 export async function startMockWorker() {
-  const api = new MockApi(initialRole());
+  const api = new MockApi(initialRole(), { secretsEnabled: true, tokenGrantsEnabled: true });
   await setupWorker(...handlersFor(() => api)).start({ onUnhandledRequest: "bypass", quiet: true });
   console.info(`[mock] /api is answered by src/mocks (role: ${api.role}). Change it with ?mock-role=...`);
 }

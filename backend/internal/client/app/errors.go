@@ -4,14 +4,16 @@ import "errors"
 
 // httpapi maps these errors to HTTP responses.
 var (
-	ErrNotAllowedRegisterAPI  = errors.New("このアプリに API を作る権限がありません")
-	ErrNotAllowedChangeAPI    = errors.New("この API を変える権限がありません")
-	ErrNotAllowedReadApp      = errors.New("アプリを見る権限がありません")
-	ErrNotAllowedChangeApp    = errors.New("アプリを変える権限がありません")
-	ErrNotAllowedRequestGrant = errors.New("このアプリでスコープを申し込む権限がありません")
-	ErrNotAllowedDecideGrant  = errors.New("この申し込みを許す・断る権限がありません")
-	ErrNotAllowedRevokeGrant  = errors.New("この許可を取り消す権限がありません")
-	ErrNotAllowedReadGrants   = errors.New("許可と申し込みを見る権限がありません")
+	ErrNotAllowedRegisterAPI = errors.New("このアプリに API を作る権限がありません")
+	ErrNotAllowedChangeAPI   = errors.New("この API を変える権限がありません")
+	// ErrNotAllowedApproveTokenGrantReceiver: also withdrawing it.
+	ErrNotAllowedApproveTokenGrantReceiver = errors.New("一時トークンの受け手を承認する権限がありません")
+	ErrNotAllowedReadApp                   = errors.New("アプリを見る権限がありません")
+	ErrNotAllowedChangeApp                 = errors.New("アプリを変える権限がありません")
+	ErrNotAllowedRequestGrant              = errors.New("このアプリでスコープを申し込む権限がありません")
+	ErrNotAllowedDecideGrant               = errors.New("この申し込みを許す・断る権限がありません")
+	ErrNotAllowedRevokeGrant               = errors.New("この許可を取り消す権限がありません")
+	ErrNotAllowedReadGrants                = errors.New("許可と申し込みを見る権限がありません")
 	// ErrNotAllowedStopApp: also resuming; both are for administrators only (ADR-026 §4).
 	ErrNotAllowedStopApp    = errors.New("アプリを止めたり、再開したりする権限がありません")
 	ErrNotAllowedApproveApp = errors.New("アプリを承認する権限がありません")

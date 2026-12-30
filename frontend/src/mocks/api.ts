@@ -2,6 +2,7 @@
 // and the Playwright mock project all use it. It starts from fixtures.json, which was recorded
 // from the real API, and keeps changes in memory (until the page is reloaded).
 import type { TDescribedApi } from "@/features/consent/types";
+import type { TTokenGrantReceiver } from "@/features/apis/types";
 import type { TApp, TAppApprovalRequest } from "@/features/apps/types";
 import fixtures from "./fixtures.json";
 
@@ -235,7 +236,7 @@ function isPublicJWK(text: string): boolean {
 }
 
 // The server's switches (config): off, their paths are not there.
-export type MockSwitches = { secretsEnabled: boolean; oidcEnabled?: boolean };
+export type MockSwitches = { secretsEnabled: boolean; oidcEnabled?: boolean; tokenGrantsEnabled?: boolean };
 
 type TMockSSO = {
   client_id: string; client_type: string; redirect_uris: string[]; post_logout_redirect_uris: string[]; version: number;
@@ -343,9 +344,13 @@ export class MockApi {
       Object.assign(s, { is_active: active, version: s.version + 1, updated_at: now() });
     };
     type App = Fixtures["apps"]["items"][number];
-    type Api = Fixtures["apis"]["items"][number];
+    type Api = Fixtures["apis"]["items"][number] & { token_grant_receiver?: TTokenGrantReceiver | null };
+    const apiAnswer = (api: Api): Api =>
+      this.switches.tokenGrantsEnabled && !api.built_in ? { ...api, token_grant_receiver: api.token_grant_receiver ?? null } : api;
     // As the API: who may change an app, then the change itself; a change answers with the app.
     const ownsApp = (a: App) => this.role === "admin" || a.owners.includes(Number(this.claims().id));
+    const tokenGrants = (h: Handler): Handler =>
+      this.switches.tokenGrantsEnabled ? auth(h) : () => problem(404, "UCM002", "API が見つかりません。");
     const oidc = (h: Handler): Handler =>
       this.switches.oidcEnabled ?? true ? auth(h) : () => problem(404, "UCM002", "API が見つかりません。");
     // The app's settings to see (or change), after the checks of the API.
@@ -692,7 +697,7 @@ export class MockApi {
       })],
 
       // ---- APIs (ADR-025, ADR-026): anyone signed in reads them ----
-      ["GET", /^\/api\/v3\/apis$/, auth(() => ok(fx.apis))],
+      ["GET", /^\/api\/v3\/apis$/, auth(() => ok({ items: fx.apis.items.map(apiAnswer) }))],
       ["POST", /^\/api\/v3\/apis$/, auth(({ body }) => {
         const bad = apiInputErrors({ name: "", ...body });
         if (bad) return bad;
@@ -704,7 +709,7 @@ export class MockApi {
         const api: Api = { id, app_id: a.id, identifier: `https://auth.example.com/apis/${id}`, name: String(body.name),
           description: String(body.description ?? ""), scopes: scopesOf(body), built_in: false, version: 1, created_at: now(), updated_at: now() };
         fx.apis.items.push(api);
-        return { ...ok(api, 201), headers: { Location: `/api/v3/apis/${id}` } };
+        return { ...ok(apiAnswer(api), 201), headers: { Location: `/api/v3/apis/${id}` } };
       })],
       ["PATCH", /^\/api\/v3\/apis\/([^/]+)$/, auth(({ params: [id], body }) => {
         const bad = apiInputErrors(body);
@@ -725,7 +730,28 @@ export class MockApi {
           version: api.version + 1,
           updated_at: now(),
         });
-        return ok(api);
+        return ok(apiAnswer(api));
+      })],
+      ["PUT", /^\/api\/v3\/apis\/([^/]+)\/token-grant-receiver$/, tokenGrants(({ params: [id], body }) => {
+        const types = (body.authorization_details_types ?? []) as string[];
+        const bad = inputProblem([
+          ...(types.length === 0 ? [{ field: "authorization_details_types", code: "too_short", message: "1 つ以上入れてください。" }] : []),
+          ...types.flatMap((t, i) => /^[a-z][a-z0-9_.:-]*$/.test(t) ? [] : [{ field: `authorization_details_types.${i}`, code: "invalid_format",
+            message: "英小文字で始め、英小文字・数字・_ . - : だけにしてください。" }]),
+        ]);
+        if (bad) return bad;
+        const api: Api | undefined = fx.apis.items.find((x) => x.id === id);
+        if (!api) return problem(404, "UAP001", "指定された API はありません。");
+        if (this.role !== "admin") return problem(403, "UAP010", "一時トークンの受け手を承認したり、外したりする権限がありません。");
+        api.token_grant_receiver = { authorization_details_types: types, approved_by: Number(this.claims().id), approved_at: now() };
+        return ok(apiAnswer(api));
+      })],
+      ["DELETE", /^\/api\/v3\/apis\/([^/]+)\/token-grant-receiver$/, tokenGrants(({ params: [id] }) => {
+        const api: Api | undefined = fx.apis.items.find((x) => x.id === id);
+        if (!api) return problem(404, "UAP001", "指定された API はありません。");
+        if (this.role !== "admin") return problem(403, "UAP010", "一時トークンの受け手を承認したり、外したりする権限がありません。");
+        api.token_grant_receiver = null;
+        return noContent;
       })],
 
       // ---- apps (ADR-026): owners and admins see an app ----

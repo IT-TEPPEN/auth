@@ -38,6 +38,19 @@ type SelfAPIChanged struct {
 	ScopesBefore, ScopesAfter []value.Scope
 }
 
+// TokenGrantReceiverApproved and TokenGrantReceiverWithdrawn: an administrator decided whether the API
+// receives token grants (ADR-010 §1.3). Types are those it receives from now on.
+type TokenGrantReceiverApproved struct {
+	By    value.AccountID
+	API   value.APIID
+	Types []value.AuthorizationDetailsType
+}
+
+type TokenGrantReceiverWithdrawn struct {
+	By  value.AccountID
+	API value.APIID
+}
+
 // AppCreated: a person made an app and became its owner.
 type AppCreated struct {
 	By   value.AccountID
@@ -107,19 +120,21 @@ type GrantRevoked struct {
 	Status value.GrantStatus
 }
 
-func (APIRegistered) clientEvent()         {}
-func (APIChanged) clientEvent()            {}
-func (SelfAPICreated) clientEvent()        {}
-func (SelfAPIChanged) clientEvent()        {}
-func (AppCreated) clientEvent()            {}
-func (AppChanged) clientEvent()            {}
-func (OwnerAdded) clientEvent()            {}
-func (OwnerRemoved) clientEvent()          {}
-func (GrantRequested) clientEvent()        {}
-func (GrantApproved) clientEvent()         {}
-func (GrantApprovedByPolicy) clientEvent() {}
-func (GrantRejected) clientEvent()         {}
-func (GrantRevoked) clientEvent()          {}
+func (APIRegistered) clientEvent()               {}
+func (APIChanged) clientEvent()                  {}
+func (SelfAPICreated) clientEvent()              {}
+func (SelfAPIChanged) clientEvent()              {}
+func (TokenGrantReceiverApproved) clientEvent()  {}
+func (TokenGrantReceiverWithdrawn) clientEvent() {}
+func (AppCreated) clientEvent()                  {}
+func (AppChanged) clientEvent()                  {}
+func (OwnerAdded) clientEvent()                  {}
+func (OwnerRemoved) clientEvent()                {}
+func (GrantRequested) clientEvent()              {}
+func (GrantApproved) clientEvent()               {}
+func (GrantApprovedByPolicy) clientEvent()       {}
+func (GrantRejected) clientEvent()               {}
+func (GrantRevoked) clientEvent()                {}
 
 // AppApprovalRequested: an owner requested the approval (ADR-026 §8). URL is where the key was taken
 // from, zero if the owner pasted it.
