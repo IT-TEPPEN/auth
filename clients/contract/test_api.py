@@ -5,7 +5,7 @@ from functools import partial
 import jwt
 import pytest
 import requests
-from conftest import HAS_AUTHORIZE, ok
+from conftest import ok
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from jwt.algorithms import ECAlgorithm
 
@@ -127,15 +127,6 @@ def test_refuses_what_is_not_a_token(sample):
     res = call(sample, "x")
 
     assert (res.status_code, res.headers["WWW-Authenticate"]) == (401, INVALID)
-
-
-@pytest.mark.skipif(HAS_AUTHORIZE, reason="its sample lets people in there too: test_authorize.py")
-def test_a_person_signed_in_to_the_app_needs_a_token_too(browser):
-    browser.sign_in()
-
-    res = browser.get("/api/orders", headers={"Accept": "text/html"})
-
-    assert (res.status_code, res.headers["WWW-Authenticate"]) == (401, "Bearer")
 
 
 def test_a_token_does_not_sign_in(sample, token):

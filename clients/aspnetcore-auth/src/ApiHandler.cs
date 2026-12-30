@@ -4,13 +4,14 @@ using System.Text.Encodings.Web;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
 namespace Teppen.AspNetCore.Auth;
 
-/// <summary>Tells which app calls, by the auth app's token it sends (the auth app's ADR-020 §3).</summary>
+/// <summary>Tells who calls from another app, by the auth app's token it sends (the auth app's ADR-020 §3).</summary>
 internal sealed partial class ApiHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory loggerFactory, UrlEncoder encoder,
     ApiSettings settings, IssuerKeys keys)
@@ -18,22 +19,27 @@ internal sealed partial class ApiHandler(
 {
     public new const string Scheme = "TeppenApi";
 
+    /// <returns>"" where there should be one, and null if the request says nothing of a token.</returns>
+    public static string? TokenOf(HttpRequest request) =>
+        Bearer().Match(request.Headers.Authorization.ToString()) is { Success: true } bearer ? bearer.Groups[1].Value : null;
+
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
-        // The only scheme of an app is its default one: [Authorize] alone must not let every app in.
-        if (RequiredScopes().Length == 0)
-        {
-            return AuthenticateResult.NoResult();
-        }
-        var bearer = Bearer().Match(Request.Headers.Authorization.ToString());
-        if (!bearer.Success)
+        // [Authorize] alone must not let every app in.
+        if (AuthorizeWhoAttribute.Of(Context.GetEndpoint()) is not { Scopes.Count: > 0 } whom
+            || TokenOf(Request) is not { Length: > 0 } token)
         {
             return AuthenticateResult.NoResult();
         }
         try
         {
-            var identity = new CallerIdentity(await ReadAsync(bearer.Groups[1].Value));
-            return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme));
+            var who = await ReadAsync(token);
+            RefuseOthers(who, whom);
+            return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(new WhoIdentity(who, Scheme)), Scheme));
+        }
+        catch (RequestRefusedException e)
+        {
+            return AuthenticateResult.Fail(e);
         }
         catch (NoKeysException e)
         {
@@ -54,23 +60,27 @@ internal sealed partial class ApiHandler(
         var result = await HandleAuthenticateOnceAsync();
         var refused = result.Failure as RequestRefusedException
             ?? new RequestRefusedException(StatusCodes.Status401Unauthorized, "トークンがありません。", "Bearer");
-        await refused.AnswerAsync(Response);
+        await refused.AnswerAsync(Context);
     }
 
-    protected override Task HandleForbiddenAsync(AuthenticationProperties properties)
+    /// <exception cref="RequestRefusedException"></exception>
+    private static void RefuseOthers(Who who, AuthorizeWhoAttribute whom)
     {
-        var scopes = string.Join(' ', RequiredScopes());
-        var refused = new RequestRefusedException(
-            StatusCodes.Status403Forbidden, "トークンのスコープが足りません。",
-            $"Bearer error=\"insufficient_scope\", scope=\"{scopes}\"");
-        return refused.AnswerAsync(Response);
+        if (whom.Scopes.Except(who.Scopes).Any())
+        {
+            throw new RequestRefusedException(
+                StatusCodes.Status403Forbidden, "トークンのスコープが足りません。",
+                $"Bearer error=\"insufficient_scope\", scope=\"{string.Join(' ', whom.Scopes)}\"");
+        }
+        if (!whom.LetsIn.IsInstanceOfType(who))
+        {
+            throw new RequestRefusedException(StatusCodes.Status403Forbidden, who is Person
+                ? "この API は、人の代わりには呼べません。システムユーザーとして呼んでください。"
+                : "この API は、システムユーザーとしては呼べません。人の代わりに呼んでください。");
+        }
     }
 
-    private string[] RequiredScopes() =>
-        [.. (Context.GetEndpoint()?.Metadata.GetOrderedMetadata<RequireScopesAttribute>() ?? [])
-            .SelectMany(required => required.Scopes).Distinct()];
-
-    private async Task<Caller> ReadAsync(string token)
+    private async Task<Who> ReadAsync(string token)
     {
         // The auth app signs ID tokens with the same keys.
         var claims = await keys.ReadAsync<Claims>(token, settings.Identifier, AccessToken().IsMatch);
@@ -78,21 +88,31 @@ internal sealed partial class ApiHandler(
         {
             throw new SecurityTokenException("no client_id or jti");
         }
-        var isPerson = UserId().IsMatch(claims.Sub ?? "");
-        long userId = 0;
-        if (isPerson
-            ? !long.TryParse(claims.Sub, NumberStyles.None, CultureInfo.InvariantCulture, out userId)
-            : claims.Sub?.StartsWith("sysuser-", StringComparison.Ordinal) != true)
+        var scopes = (claims.Scope ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (claims.Sub?.StartsWith("sysuser-", StringComparison.Ordinal) == true)
+        {
+            return new SystemUser { Id = claims.Sub, ClientId = claims.ClientId, Scopes = scopes, Jti = claims.Jti };
+        }
+        if (!UserId().IsMatch(claims.Sub ?? "")
+            || !long.TryParse(claims.Sub, NumberStyles.None, CultureInfo.InvariantCulture, out var userId))
         {
             throw new SecurityTokenException("sub is neither a user nor a system user");
         }
-        var scopes = (claims.Scope ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        return new Caller(claims.ClientId, isPerson ? userId : null, isPerson ? null : claims.Sub, scopes, claims.Jti);
+        return new Person
+        {
+            Id = userId,
+            ClientId = claims.ClientId,
+            Scopes = scopes,
+            Jti = claims.Jti,
+            TokenFor = api => Context.RequestServices.GetService<CallerApiTokens>()?.GetAsync(token, api)
+                ?? throw new InvalidOperationException(
+                    "ほかのアプリから来た人として次の API を呼ぶには、AddTeppenAuth に続けて AddKeyStore（アプリの鍵の置き場）が必要です。"),
+        };
     }
 
     private sealed record Claims(string? Sub, string? ClientId, string? Jti, string? Scope);
 
-    [GeneratedRegex(@"^Bearer +(\S+)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^Bearer(?: +(.*))?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Bearer();
 
     [GeneratedRegex(@"^(application/)?at\+jwt\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

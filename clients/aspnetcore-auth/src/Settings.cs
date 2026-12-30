@@ -33,16 +33,16 @@ internal sealed record SignInSettings(
     }
 }
 
-internal sealed record ApiSettings(string IssuerUrl, string Identifier)
+internal sealed record ApiSettings(string Identifier)
 {
     public static ApiSettings Read(IConfiguration configuration)
     {
-        var values = configuration.ReadAll("ほかのアプリへの API の提供", "AUTH_ISSUER_URL", "AUTH_API_IDENTIFIER");
-        return new ApiSettings(values[0], values[1]);
+        var values = configuration.ReadAll("ほかのアプリへの API の提供", "AUTH_API_IDENTIFIER");
+        return new ApiSettings(values[0]);
     }
 }
 
-file static class ConfigurationExtensions
+internal static class ConfigurationExtensions
 {
     public static string[] ReadAll(this IConfiguration configuration, string what, params string[] names)
     {
