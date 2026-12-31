@@ -13,7 +13,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// The current API (/api and /api/v2, outside V3Prefix; ADR-018 §2) answers around its endpoints as
+// The current API (/api outside V3Prefix; ADR-018 §2) answers around its endpoints as
 // FastAPI on Starlette 0.41 does, and clients rely on it: CORS, the API documents, 404 and 405
 // responses, the redirect for a trailing slash, reading the request body, and the 500 response.
 // This file keeps those answers.
@@ -194,7 +194,7 @@ type corsPolicy struct {
 	origins  map[string]bool
 }
 
-// newCORSPolicy allows every origin for an empty list (docs/design-concerns.md).
+// newCORSPolicy allows every origin for an empty list (docs/design-concerns.md 9).
 func newCORSPolicy(origins []string) corsPolicy {
 	p := corsPolicy{allowAll: len(origins) == 0, origins: map[string]bool{}}
 	for _, o := range origins {

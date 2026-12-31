@@ -58,7 +58,7 @@ type Config struct {
 }
 
 // OIDCConfig is single sign-on with OIDC (ADR-010 §2). The JWKS is served whatever the switch: the
-// standard-format tokens of columns A and E are verified with it too.
+// standard-format tokens of system users are verified with it too.
 type OIDCConfig struct {
 	// Enabled (OIDC_ENABLED=true) serves the OIDC routes. Off by default: while they are being
 	// built, no route of theirs is served.

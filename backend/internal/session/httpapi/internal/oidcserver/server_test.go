@@ -58,7 +58,7 @@ func TestJWKSWithoutKeys(t *testing.T) {
 }
 
 // An unreadable database is an error, not an empty list that other applications would cache and
-// then refuse every token (ADR-021 §8). The cause stays in the log, out of the answer.
+// then refuse every token (ADR-021 §7). The cause stays in the log, out of the answer.
 func TestJWKSWhenTheKeysCannotBeRead(t *testing.T) {
 	w := serve(t, keyRings{err: errors.New("dial tcp 10.0.0.5:5432: connection refused")}, JWKSPath)
 	if w.Code != http.StatusInternalServerError {

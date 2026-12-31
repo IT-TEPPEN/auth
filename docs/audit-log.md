@@ -1,10 +1,7 @@
 # 監査ログの操作の一覧
 
-監査ログ（`audit_events`）に残す操作と、それぞれの中身。決まりは [ADR-012](../adr/012-audit-log-logging-and-masking.md) の 4。
-
-- どの API がどの操作を残すかは、`backend/cmd/server/routes_audit_test.go` の `routeAudit` にある。
-- 操作の名前は、各コンテキストのユースケース（`internal/*/app/audit.go`）で定義する。この一覧に載っていない操作をコードに足すと、テスト（`TestAuditActionsAreDocumented`）が落ちる。
-- 管理者は、管理者メニューの「監査ログ」で見られる（期間・誰が・何に対して・操作・結果で絞り込み、CSV で書き出す）。API は `GET /api/v3/audit-events` と `GET /api/v3/audit-events/export`（`docs/api` を参照。旧 `/api/audit-events` はやめる予定）。
+監査ログを読む人のための、残す操作と、それぞれの中身の一覧。残し方の決まりは [ADR-012](../adr/012-audit-log-logging-and-masking.md) の 4。
+管理者メニューの「監査ログ」で見られる。
 
 ## 共通
 
@@ -183,8 +180,7 @@
 
 権限がなく 403 で断った操作は、上の操作の名前で、`result` を `denied`、`reason` を `not_allowed` にして残す。
 
-- 例外は `system_user_tokens:issue` と `user_tokens:issue`。答えは 400（RFC 6749 の 5.2）で、ユースケースが自分で記録する。
-- 記録するのは、エラーを HTTP に変換する共通の処理（`platform/httpx` の `WriteError`）。ユースケースは、権限がないエラーを `audit.Deny` で包んで返すだけで、自分では記録しない。
+- `system_user_tokens:issue` と `user_tokens:issue` は、403 ではなく 400（RFC 6749 の 5.2）で断る。
 - `target` は、断った時点で分かっているもの（リクエストの ID）。まだない対象（作成）は空。システムユーザーの作成では、`details` に `app_id` を入れる。組織への割り当てでは、`details` に `organization_id` を入れる。グループのメンバー・管理者の出し入れと、アプリの持ち主の出し入れでは、`details` に `account_id` を、グループのシステムユーザーの出し入れでは `system_user_id` を入れる。API の作成では、`details` に `app_id` を入れる。
 - 断った時点で、対象があるかどうかは確かめていない（存在しない ID でも、権限がなければ断って残す）。
 - 上の一覧にない操作で、断ったときだけ残すもの：
@@ -195,7 +191,6 @@
 | `users:read`・`organizations:read`・`sites:read` | アクセストークンのスコープが足りない（`/api/users`・`/api/organizations`・`/api/sites` の GET） | そのシステムユーザー | `not_allowed` | `scope`（トークンのスコープ） |
 
 - 権限ではない 403 は残さない：認証がない（`Not authenticated`）、ユーザー情報がまだ登録されていない（他アプリ用のトークン）。認証なしの呼び出しは、監査ログでなくリクエストのログの `credentials` で見る（ADR-012）。
-- 新しく権限で断るエラーは、名前を `ErrNotAllowed…` で始め、ユースケースで `audit.Deny` を使う。守っていないとテスト（`internal/archtest` の `TestRefusalsAreRecorded`）が落ちる。
 
 ## 記録しないもの
 

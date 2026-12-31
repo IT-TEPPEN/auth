@@ -1,5 +1,5 @@
-// Package errmap maps audit log errors to the API contract (status, error code and message, in the
-// form of the other APIs; see design-concerns 3). Error codes are written only here.
+// Package errmap maps audit log errors to the API contract (status, error code and message). Error
+// codes are written only here.
 package errmap
 
 import (

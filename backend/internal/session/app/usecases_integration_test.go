@@ -227,7 +227,7 @@ func TestRefreshKeepsUsedRefreshTokenValidUntilSignOut(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Concurrent refreshes with the same token all succeed (docs/design-concerns.md).
+	// Concurrent refreshes with the same token all succeed (docs/follow-ups.md).
 	for i := 0; i < 2; i++ {
 		if _, err := svc.Refresh(ctx, tokens.RefreshToken); err != nil {
 			t.Fatalf("%d 回目: err = %v", i+1, err)

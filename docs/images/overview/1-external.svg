@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" font-family="'Noto Sans CJK JP','Hiragino Sans','Yu Gothic',sans-serif" font-size="14">
 <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#333"/></marker></defs>
 <rect width="1200" height="760" fill="#fff"/>
-<text x="20" y="34" font-size="20" font-weight="bold">全体像 1：認証アプリと、外のシステムのやりとり</text>
+<text x="20" y="34" font-size="20" font-weight="bold">認証アプリと、外のシステムのやりとり</text>
 <text x="20" y="58" fill="#555">矢印は「呼ぶ向き」。ラベルは使う入口と形。（例）は今考えている使い手で、認証アプリはその名前を知らない</text>
 
 <!-- auth app -->
 <rect x="430" y="200" width="340" height="330" rx="12" fill="#eefaf0" stroke="#2e8b57" stroke-width="2.5"/>
 <text x="600" y="232" text-anchor="middle" font-size="18" font-weight="bold" fill="#1d6b40">認証アプリ</text>
-<text x="600" y="256" text-anchor="middle" font-size="12" fill="#555">（中の分け方は 全体像 2）</text>
+
 <g font-size="13">
 <rect x="456" y="276" width="288" height="44" rx="6" fill="#fff" stroke="#2e8b57"/><text x="470" y="303">画面</text>
 <rect x="456" y="332" width="288" height="44" rx="6" fill="#fff" stroke="#2e8b57"/><text x="470" y="359">/oauth2/*（標準の形）</text>
@@ -18,7 +18,7 @@
 <!-- left -->
 <g>
 <rect x="20" y="90" width="300" height="80" rx="10" fill="#fafafa" stroke="#999"/>
-<text x="36" y="118" font-weight="bold">人（ブラウザ）</text><text x="36" y="142" font-size="12" fill="#555">管理と承認：グループ、秘密の登録、</text><text x="36" y="160" font-size="12" fill="#555">システムユーザーの登録の承認</text>
+<text x="36" y="118" font-weight="bold">人（ブラウザ）</text><text x="36" y="142" font-size="12" fill="#555">管理と承認：グループ、秘密の登録、</text><text x="36" y="160" font-size="12" fill="#555">アプリの承認</text>
 <rect x="20" y="210" width="300" height="100" rx="10" fill="#eef4ff" stroke="#4a78c2"/>
 <text x="36" y="238" font-weight="bold">アプリ（SSO）</text><text x="36" y="260" font-size="12" fill="#555">人がサインインし、人の代わりに操作する</text><text x="36" y="280" font-size="12" fill="#555">（例）AI 基盤、運用管理アプリ</text>
 <rect x="20" y="350" width="300" height="110" rx="10" fill="#eef4ff" stroke="#4a78c2"/>
@@ -69,8 +69,8 @@
 </g>
 <rect x="20" y="660" width="1160" height="92" rx="8" fill="#fafafa" stroke="#bbb"/>
 <g font-size="12">
-<text x="34" y="682">① 画面と /api/v3（いつものサインイン）　② OIDC でサインイン、人の代わりのトークン（/oauth2。列 B・C）　③ 人の代わりの操作（/api/v3。トークンに人とアプリ）</text>
-<text x="34" y="702">④ client_credentials（/oauth2/token。鍵の署名かアクセスキー。一時トークンもここ）　⑤ 秘密の取り出し（/api/v3）・一時トークンの打ち切り（/oauth2/revoke）</text>
+<text x="34" y="682">① 画面と /api/v3（いつものサインイン）　② OIDC でサインイン、人の代わりのトークン（/oauth2）　③ 人の代わりの操作（/api/v3。トークンに人とアプリ）</text>
+<text x="34" y="702">④ アプリの鍵で署名して、トークンを取る（/oauth2/token。RFC 7523。一時トークンもここ）　⑤ 秘密の取り出し（/api/v3）・一時トークンの打ち切り（/oauth2/revoke）</text>
 <text x="34" y="722">⑥ 操作のたびの確かめ（/oauth2/introspect）　⑦ 交換（/oauth2/token。RFC 8693）　⑧ 秘密の取り出し（/api/v3。交換で得たトークン）　⑨ データ鍵の暗号化と復号</text>
 <text x="34" y="742">⑩ 秘密の入れ替え（GitLab の self_rotate など）　⑪ 秘密で呼ぶ　⑫ 一時トークンを渡す　⑬ 一時トークンで呼ぶ（認証アプリを通らない）</text>
 </g>

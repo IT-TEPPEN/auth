@@ -1,4 +1,4 @@
-// GET /api/v3/audit-events (docs/api/README.md, ADR-018). Empty values are null.
+// GET /api/v3/audit-events (ADR-018). Empty values are null.
 export type TAuditEvent = {
   id: number;
   occurred_at: string;
