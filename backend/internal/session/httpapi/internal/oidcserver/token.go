@@ -2,10 +2,13 @@ package oidcserver
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/zitadel/oidc/v3/pkg/oidc"
@@ -13,6 +16,7 @@ import (
 
 	"github.com/IT-TEPPEN/auth/internal/platform/httpx"
 	"github.com/IT-TEPPEN/auth/internal/session/app"
+	"github.com/IT-TEPPEN/auth/internal/session/domain"
 )
 
 // oauth2 is the /oauth2 group.
@@ -251,44 +255,99 @@ func (s *Server) exchangeReceivedToken(ctx context.Context, in app.ExchangeRecei
 }
 
 // JWTProfile is the JWT bearer grant (RFC 7523 §2.1), by which an app gets a token as its system
-// user (ADR-026 §8). The parameters are read here, from the body only: the library does not know
-// resource (RFC 8707), and takes them from the URL too. Descriptions are ASCII (RFC 6749 §5.2):
-// standard clients fail on others.
+// user (ADR-026 §8), for itself or, with authorization_details, to hand to others (ADR-015). The
+// parameters are read here, from the body only: the library does not know resource (RFC 8707), and
+// takes them from the URL too. Descriptions are ASCII (RFC 6749 §5.2): standard clients fail on others.
 func (s *Server) JWTProfile(ctx context.Context, r *op.Request[oidc.JWTProfileGrantRequest]) (*op.Response, error) {
-	assertion, err := single(r.PostForm, "assertion")
-	if err != nil {
-		return nil, err
-	}
-	scope, err := single(r.PostForm, "scope")
-	if err != nil {
-		return nil, err
+	var assertion, scope, authorizationDetails, expiresIn string
+	for name, value := range map[string]*string{
+		"assertion": &assertion, "scope": &scope, "authorization_details": &authorizationDetails, "expires_in": &expiresIn,
+	} {
+		v, err := single(r.PostForm, name)
+		if err != nil {
+			return nil, err
+		}
+		*value = v
 	}
 	if len(r.PostForm["resource"]) > 1 {
 		return nil, oidc.ErrInvalidTarget().WithDescription("Send only one resource.")
 	}
+	resource := r.PostForm.Get("resource")
+	if authorizationDetails != "" {
+		if scope != "" {
+			return nil, oidc.ErrInvalidScope().WithDescription("Send no scope with authorization_details, which say what the token allows.")
+		}
+		return s.issueTokenGrant(ctx, assertion, resource, authorizationDetails, expiresIn)
+	}
 	output, err := s.usecases.IssueSystemUserTokenUsecase.Run(ctx, app.IssueSystemUserTokenInput{
-		Assertion: assertion, Resource: r.PostForm.Get("resource"), Scope: scope,
+		Assertion: assertion, Resource: resource, Scope: scope,
 	})
-	switch {
-	case errors.Is(err, app.ErrInvalidAssertion):
-		return nil, oidc.ErrInvalidGrant().WithParent(err).
-			WithDescription("The assertion could not be verified. Sign it with the key of an approved app and check iss, aud and exp.")
-	case errors.Is(err, app.ErrSystemUserNotUsable):
-		return nil, oidc.ErrInvalidGrant().WithParent(err).
-			WithDescription("sub must be an active system user of the app.")
-	case errors.Is(err, app.ErrUnknownResource):
-		return nil, oidc.ErrInvalidTarget().WithParent(err).WithDescription("resource must be the identifier of an API.")
-	case errors.Is(err, app.ErrScopeNotAssigned):
-		return nil, oidc.ErrInvalidScope().WithParent(err).
-			WithDescription("Ask only for scopes that are assigned to the system user and in effect.")
-	case err != nil:
-		return nil, serverError(ctx, err)
+	if err != nil {
+		return nil, systemUserTokenError(ctx, err)
 	}
 	token := output.Token
 	return op.NewResponse(tokenResponse{
 		AccessToken: output.AccessToken, TokenType: oidc.BearerToken,
 		ExpiresIn: int64(token.ExpiresAt().Sub(token.IssuedAt()).Seconds()), Scope: token.Scopes().String(),
 	}), nil
+}
+
+// issueTokenGrant answers with the authorization_details as they were granted (RFC 9396 §7), which is
+// as they were sent, and with no scope: the token has none.
+func (s *Server) issueTokenGrant(ctx context.Context, assertion, resource, authorizationDetails, expiresIn string) (*op.Response, error) {
+	if s.usecases.IssueTokenGrantUsecase == nil {
+		return nil, invalidAuthorizationDetails().WithDescription("authorization_details is not supported.")
+	}
+	in := app.IssueTokenGrantInput{Assertion: assertion, Resource: resource, AuthorizationDetails: authorizationDetails}
+	if expiresIn != "" {
+		seconds, err := strconv.ParseInt(expiresIn, 10, 32)
+		if err != nil || seconds == 0 {
+			return nil, invalidExpiresIn()
+		}
+		in.ExpiresIn = time.Duration(seconds) * time.Second
+	}
+	output, err := s.usecases.IssueTokenGrantUsecase.Run(ctx, in)
+	switch {
+	case errors.Is(err, app.ErrInvalidAuthorizationDetails):
+		return nil, invalidAuthorizationDetails().WithParent(err).WithDescription("authorization_details must be a JSON array of objects, " +
+			"each with the resource as its type, and in source_networks, the networks the token may be used from: CIDR, of /8 or narrower.")
+	case errors.Is(err, domain.ErrInvalidAccessTokenLifetime):
+		return nil, invalidExpiresIn().WithParent(err)
+	case err != nil:
+		return nil, systemUserTokenError(ctx, err)
+	}
+	token := output.Token
+	return op.NewResponse(tokenGrantResponse{
+		AccessToken: output.AccessToken, TokenType: oidc.BearerToken,
+		ExpiresIn:            int64(token.ExpiresAt().Sub(token.IssuedAt()).Seconds()),
+		AuthorizationDetails: json.RawMessage(authorizationDetails),
+	}), nil
+}
+
+// invalidAuthorizationDetails is the error of RFC 9396 §5.
+func invalidAuthorizationDetails() *oidc.Error {
+	return &oidc.Error{ErrorType: "invalid_authorization_details"}
+}
+
+func invalidExpiresIn() *oidc.Error {
+	return oidc.ErrInvalidRequest().WithDescription("expires_in must be from 1 to %d, in seconds.", int(domain.MaxAccessTokenLifetime.Seconds()))
+}
+
+func systemUserTokenError(ctx context.Context, err error) error {
+	switch {
+	case errors.Is(err, app.ErrInvalidAssertion):
+		return oidc.ErrInvalidGrant().WithParent(err).
+			WithDescription("The assertion could not be verified. Sign it with the key of an approved app and check iss, aud and exp.")
+	case errors.Is(err, app.ErrSystemUserNotUsable):
+		return oidc.ErrInvalidGrant().WithParent(err).
+			WithDescription("sub must be an active system user of the app.")
+	case errors.Is(err, app.ErrUnknownResource):
+		return oidc.ErrInvalidTarget().WithParent(err).WithDescription("resource must be the identifier of an API.")
+	case errors.Is(err, app.ErrScopeNotAssigned):
+		return oidc.ErrInvalidScope().WithParent(err).
+			WithDescription("Ask only for scopes that are assigned to the system user and in effect.")
+	}
+	return serverError(ctx, err)
 }
 
 // unauthenticated answers invalid_client with 401 (RFC 6749 §5.2).
@@ -303,6 +362,13 @@ type tokenResponse struct {
 	Scope           string         `json:"scope"`
 	IDToken         string         `json:"id_token,omitempty"`
 	RefreshToken    string         `json:"refresh_token,omitempty"`
+}
+
+type tokenGrantResponse struct {
+	AccessToken          string          `json:"access_token"`
+	TokenType            string          `json:"token_type"`
+	ExpiresIn            int64           `json:"expires_in"`
+	AuthorizationDetails json.RawMessage `json:"authorization_details"`
 }
 
 // single reads a parameter that may be sent once (RFC 6749 §3.2).

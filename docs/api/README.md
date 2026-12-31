@@ -197,6 +197,44 @@ CSV では、`=`・`+`・`-`・`@` などで始まる値の先頭に `'` を付�
 | `unsupported_grant_type` | 400 | ほかの `grant_type` |
 | `server_error` | 500 | 署名の鍵がない（`KMS_KEY_ID` を設定していない、KMS に届かないなど） |
 
+### 一時トークン（`/oauth2/token` の `authorization_details`）
+
+承認されたアプリが、できることと使ってよい場所を絞ったトークンを取り、ほかのもの（AI エージェントなど）に渡す（ADR-015）。`TOKEN_GRANTS_ENABLED=true` のときだけ。上の「システムユーザーのトークン」に、次を足して送る。
+
+| 項目 | 内容 |
+| --- | --- |
+| `authorization_details` | できること。1 つ以上のオブジェクトの JSON の配列（RFC 9396） |
+| `expires_in` | 期限（秒。1〜3600）。省くと、システムユーザーのトークンと同じ |
+
+どのオブジェクトにも、次の 2 つを書く。ほかの項目は、受け手の API が決める。認証アプリは中身を見ず、そのまま監査ログに残し、受け手に渡す。秘密は書かない。
+
+| 項目 | 内容 |
+| --- | --- |
+| `type` | `resource` と同じ、受け手の API の識別子 |
+| `source_networks` | トークンを使ってよい場所。CIDR の配列（1 つ以上）。`/8` より広い範囲は断る |
+
+```json
+[{
+  "type": "https://auth.example/apis/api-Ab12Cd34",
+  "source_networks": ["10.20.0.0/16"],
+  "project": "team/app",
+  "issues": [12],
+  "actions": ["read", "comment"]
+}]
+```
+
+- `scope` は付けない。システムユーザーは、受け手の API のスコープを 1 つ以上使えなければならない。
+- 答えは `access_token`・`token_type`・`expires_in`・`authorization_details`。`scope` はない。
+- **できることも、スコープも、トークンには入っていない。** 一時トークンに対応していない API は、スコープが足りないトークンとして断る。受け手が中身を聞く口は、まだない（[roadmap](../roadmap.md) の E2）。
+
+エラーは、システムユーザーのトークンと同じものに、次を足す。
+
+| `error` | ステータス | いつ |
+| --- | --- | --- |
+| `invalid_authorization_details` | 400 | 上の形でない。`TOKEN_GRANTS_ENABLED` が `false` |
+| `invalid_request` | 400 | `expires_in` が 1〜3600 でない |
+| `invalid_scope` | 400 | `scope` を付けた |
+
 ### ほかのアプリの API を頼む（`/oauth2/authorize` の `resource`）
 
 アプリが、サインインした人としてほかのアプリの API を呼びたいときは、認可リクエストに、使いたい API の識別子を `resource`（RFC 8707）で付ける（ADR-010 の 2.1）。`OIDC_ENABLED=true` のときだけ。先に、アプリの画面で、API のスコープを「人の代わり」（`delegated`）で申し込んでおく。
@@ -454,6 +492,7 @@ Go 版だけの設定:
 - `KMS_KEY_ID` は、本番で標準形式の署名の鍵（ADR-021）を暗号化するための AWS KMS の鍵（鍵の ID・ARN・エイリアス。例：`alias/auth`）。リージョンと資格情報は AWS の既定（ECS では `AWS_REGION` とタスクロール）を使う。タスクロールには、この鍵への `kms:GenerateDataKey` と `kms:Decrypt` だけを許す（ADR-021 の 5）。`LOCAL_KMS_KEY` と一緒には設定できない。設定すると、起動時と 1 分ごとに標準形式の署名の鍵を確かめ、足りなければ作る（ADR-021 の 3。最初の起動で 2 本）。KMS に届かないなどで用意できないときは、エラーのログを出して起動する（旧形式のトークンと画面は、この鍵を使わない）。設定しないと、システムユーザーのトークン（`POST /oauth2/token`）は取れず、`server_error`（500）を返す。秘密の保管サービス（ADR-016）は、これとは別の鍵（`SECRETS_KMS_KEY_ID`）を使う。
 - `API_AUTH_REQUIRED=true` で、認証なしで読めた API（ユーザーと組織の参照）を、認証なしなら断る（ADR-010 の 3）。既定は `false`。入れる前に、リクエストのログの `credentials` で、認証なしで呼ぶアプリがなくなったのを確かめる（探し方は [upgrade](../upgrade.md)）。
 - `SECRETS_ENABLED=true` で、秘密の保管サービスとグループ（ADR-016・022）を使えるようにする。既定は `false`。作っている途中なので、設定しない。
+- `TOKEN_GRANTS_ENABLED=true` で、一時トークン（ADR-015）を発行できるようにする。既定は `false`。作っている途中なので、設定しない。
 - `SECRETS_KMS_KEY_ID` は、秘密の保管サービスの秘密を暗号化する AWS KMS の鍵（形は `KMS_KEY_ID` と同じ）。署名の鍵とは別の鍵にする（同じ値では起動しない）。秘密用の鍵だけを無効にすれば、サインインとトークンの発行を止めずに、秘密の取り出しだけを止められる（ADR-016 の 3）。`SECRETS_ENABLED=true` のときは必須（`APP_ENV=development` では、代わりに `LOCAL_KMS_KEY` でもよい）。`LOCAL_KMS_KEY` と一緒には設定できない。
 - `OIDC_PKCE_OPTIONAL_CLIENTS` は、PKCE を付けなくてよいアプリの `client_id`（カンマ区切り）。OpenID の適合性テストのためのもので（ADR-010 の 2）、confidential のアプリにだけ効く。`APP_ENV=development` 以外で設定すると起動しない。
 - `LOG_FORMAT` でログの形を選ぶ。`json`（既定）か `text`。それ以外の値では起動しない（ADR-012）。既定は 1.2.x までは `text` だった。テキストのログのままにしたい環境は `LOG_FORMAT=text` を指定する。

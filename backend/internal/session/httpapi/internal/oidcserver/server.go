@@ -42,6 +42,8 @@ type Usecases struct {
 	RefreshUserTokensUsecase         *app.RefreshUserTokensUsecase
 	ExchangeAccessTokenUsecase       *app.ExchangeAccessTokenUsecase
 	ExchangeReceivedTokenUsecase     *app.ExchangeReceivedTokenUsecase
+	// IssueTokenGrantUsecase is nil while TOKEN_GRANTS_ENABLED=false.
+	IssueTokenGrantUsecase *app.IssueTokenGrantUsecase
 
 	ReadUserInfoUsecase *app.ReadUserInfoUsecase
 	EndSessionUsecase   *app.EndSessionUsecase

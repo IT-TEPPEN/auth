@@ -56,6 +56,7 @@ Go 版の版を上げる手順と、1 つ前の版に戻す手順。
 | `OIDC_ENABLED=true` | SSO | 本番は関門 G7（[roadmap](./roadmap.md) の 3）のあと。サインインしている人は、一度だけサインインし直す。認証アプリの画面を iframe に出せなくなるので、埋め込んでいるアプリには別のウィンドウで開くように変えてもらう |
 | `API_AUTH_REQUIRED=true` | ユーザーと組織の参照を、認証なしなら断る | 認証なしで呼ぶアプリがなくなったのを、ログで確かめる（下）。fastauth 0.4.0 より前の `get_user`・`get_organization` は、断られると、エラーではなく「見つからない」と同じ `None` を返す |
 | `SECRETS_ENABLED=true` | 秘密の保管とグループ | 本番で入れてよい時期は [roadmap](./roadmap.md) の 3。`SECRETS_KMS_KEY_ID` に、`KMS_KEY_ID` とは別の鍵を設定する |
+| `TOKEN_GRANTS_ENABLED=true` | 一時トークン | 本番では、まだ入れない。入れてよい時期は [roadmap](./roadmap.md) の 3 |
 
 - アプリの承認を使うには、認証アプリのサーバーから、アプリの URL に接続できる必要がある（プロキシの設定は使わない）。
 - 預かった PostgreSQL のパスワードを画面から入れ替えるには、認証アプリのサーバーから、その DB に接続できる必要がある（セキュリティグループなど）。

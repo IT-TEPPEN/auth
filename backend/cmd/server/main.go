@@ -36,6 +36,8 @@ import (
 	clientdomain "github.com/IT-TEPPEN/auth/internal/client/domain"
 	clienthttp "github.com/IT-TEPPEN/auth/internal/client/httpapi"
 	clientinfra "github.com/IT-TEPPEN/auth/internal/client/infra"
+	grantapp "github.com/IT-TEPPEN/auth/internal/grant/app"
+	grantinfra "github.com/IT-TEPPEN/auth/internal/grant/infra"
 	grouphttp "github.com/IT-TEPPEN/auth/internal/group/httpapi"
 	groupinfra "github.com/IT-TEPPEN/auth/internal/group/infra"
 	orghttp "github.com/IT-TEPPEN/auth/internal/organization/httpapi"
@@ -285,13 +287,27 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	appAssertions := tokenAssertions{checkTokenAssertionInternalUsecase: clientapp.NewCheckTokenAssertionInternalUsecase(clientapp.CheckTokenAssertionInternalDeps{
 		AppRepository: apps, TokenAssertionPort: assertions,
 	})}
+	systemUsersOfTokens := tokenSystemUsers{
+		findSystemUserInternalUsecase: systemUserInternalUsecases.findSystemUserInternalUsecase, describeSystemUsersUsecase: systemUserHTTPUsecases.DescribeSystemUsersUsecase,
+	}
 	issueSystemUserTokenUsecase := sessionapp.NewIssueSystemUserTokenUsecase(sessionapp.IssueSystemUserTokenDeps{
-		TokenAssertionPort: appAssertions, APIPort: tokenAPIs,
-		SystemUserPort: tokenSystemUsers{
-			findSystemUserInternalUsecase: systemUserInternalUsecases.findSystemUserInternalUsecase, describeSystemUsersUsecase: systemUserHTTPUsecases.DescribeSystemUsersUsecase,
-		},
+		TokenAssertionPort: appAssertions, APIPort: tokenAPIs, SystemUserPort: systemUsersOfTokens,
 		StandardAccessTokenCodecPort: standardTokens, AuditLogPort: auditLog, AccessTokenLifetime: standardLifetime,
 	})
+	var issueTokenGrantUsecase *sessionapp.IssueTokenGrantUsecase
+	if cfg.TokenGrantsEnabled {
+		tokenGrantRepository := grantinfra.NewPostgresTokenGrantRepository(db)
+		issueTokenGrantUsecase = sessionapp.NewIssueTokenGrantUsecase(sessionapp.IssueTokenGrantDeps{
+			TokenAssertionPort: appAssertions, APIPort: tokenAPIs, SystemUserPort: systemUsersOfTokens,
+			TokenGrantPort: tokenGrants{createTokenGrantInternalUsecase: grantapp.NewCreateTokenGrantInternalUsecase(grantapp.CreateTokenGrantInternalDeps{
+				TokenGrantRepository: tokenGrantRepository,
+			})},
+			StandardAccessTokenCodecPort: standardTokens, AuditLogPort: auditLog, AccessTokenLifetime: standardLifetime,
+		})
+		every(ctx, cleanUpInterval, grantapp.NewDeleteExpiredTokenGrantsInternalUsecase(grantapp.DeleteExpiredTokenGrantsInternalDeps{
+			TokenGrantRepository: tokenGrantRepository,
+		}).Run, "期限の切れた一時トークンの許可を消せません")
+	}
 	selfAudience, err := sessiondomain.NewResourceAudience(issuerURL.APIIdentifier(clientdomain.SelfAPIID).String())
 	if err != nil {
 		return nil, fmt.Errorf("認証アプリ自身の API の識別子が正しくありません: %w", err)
@@ -408,6 +424,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		},
 		oidcHTTPUsecases: sessionhttp.OIDCUsecases{
 			IssueSystemUserTokenUsecase:      issueSystemUserTokenUsecase,
+			IssueTokenGrantUsecase:           issueTokenGrantUsecase,
 			GetStandardJWKSUsecase:           sessionapp.NewGetStandardJWKSUsecase(sessionapp.GetStandardJWKSDeps{SigningKeyRepository: signingKeys}),
 			FindClientUsecase:                sessionapp.NewFindClientUsecase(authorization),
 			StartAuthorizationUsecase:        sessionapp.NewStartAuthorizationUsecase(authorization),

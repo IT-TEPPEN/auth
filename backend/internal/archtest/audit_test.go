@@ -40,6 +40,9 @@ var auditExempt = map[string]string{
 	"session.DeleteEndedRefreshTokensInternalUsecase.Run":           "サインインの上限を過ぎて誰も使えない行を消すだけ",
 	"session.ExchangeAuthorizationCodeUsecase.startRefreshToken":    "同じ Run の user_tokens:issue に含まれる。失敗すると記録の前に止まり、アプリには何も渡さない",
 	"session.RefuseAuthorizationUsecase.Run":                        "アプリに何も渡さずに認可リクエストを閉じるだけ",
+	// Token grants (ADR-015): the session context records the token that stands for one.
+	"grant.CreateTokenGrantInternalUsecase.Run":         "一時トークンの発行の記録（session の system_user_tokens:issue）に含まれる。記録できなければ、トークンを渡さない",
+	"grant.DeleteExpiredTokenGrantsInternalUsecase.Run": "期限が切れた一時トークンの許可を消すだけ",
 }
 
 // recordingPorts call another context's use cases, which record their own changes. The repositories
