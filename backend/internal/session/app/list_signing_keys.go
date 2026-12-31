@@ -11,7 +11,7 @@ import (
 )
 
 // ListSigningKeysUsecase: an administrator lists the keys with their purpose, state and schedule
-// (GET /api/v3/signing-keys, K4-5, ADR-021 §8), to see what happened to them. Retired and revoked
+// (GET /api/v3/signing-keys, ADR-021 §6), to see what happened to them. Retired and revoked
 // keys are listed too. Only a refusal is recorded in the audit log.
 type ListSigningKeysUsecase struct{ deps ListSigningKeysDeps }
 

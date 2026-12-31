@@ -20,14 +20,14 @@
   <rect x="270" y="80" width="360" height="330" rx="10" fill="#eef4ff" stroke="#4a78c2" stroke-width="2"/>
   <text x="286" y="106" font-size="17" font-weight="bold" fill="#2a4f8f">A. AI 基盤</text>
   <text x="290" y="140"><tspan font-weight="bold">①</tspan> space A を作る</text>
-  <text x="290" y="174"><tspan font-weight="bold">②</tspan> space A 用のシステムユーザーを申し込む</text>
-  <text x="310" y="194" fill="#555" font-size="12">鍵のペアは AI 基盤の中で作る</text>
+  <text x="290" y="174"><tspan font-weight="bold">②</tspan> space A 用のシステムユーザーを作る</text>
+  <text x="310" y="194" fill="#555" font-size="12">鍵は、承認された AI 基盤が 1 つ持つ</text>
   <text x="290" y="228"><tspan font-weight="bold">③</tspan> space A に人を足す</text>
   <text x="290" y="262"><tspan font-weight="bold">④</tspan> 接続を登録する（GitLab のトークンなど）</text>
   <text x="290" y="296"><tspan font-weight="bold">⑤</tspan> 使えるツールと制約を決める</text>
   <text x="310" y="316" fill="#555" font-size="12">一時トークンを頼むたびに、認証アプリに書いて送る</text>
-  <text x="290" y="356" fill="#555" font-size="12">①③④ は、AI 基盤が人の OAuth で認証アプリを操作する</text>
-  <text x="290" y="376" fill="#555" font-size="12">（列 B・C1 のあと。それまでは認証アプリの画面で行う）</text>
+  <text x="290" y="356" fill="#555" font-size="12">①〜④ は、これから作る「人の代わりの操作」で行う</text>
+  <text x="290" y="376" fill="#555" font-size="12">（それまでは、認証アプリの画面で行う）</text>
 
   <!-- boundary -->
   <rect x="270" y="440" width="360" height="150" rx="10" fill="#fff6e8" stroke="#d08a1c" stroke-width="2"/>
@@ -43,7 +43,7 @@
   <text x="726" y="146" font-weight="bold">グループ「space A」</text>
   <text x="726" y="176">・① で作られる。作った人が管理者</text>
   <text x="726" y="206">・システムユーザー「space A 用」</text>
-  <text x="746" y="226" fill="#555" font-size="12">② をグループの管理者が承認するとできる。公開鍵だけを持つ</text>
+  <text x="746" y="226" fill="#555" font-size="12">② で作られる。トークンは、AI 基盤が自分の鍵で取る</text>
   <text x="746" y="242" fill="#555" font-size="12">スコープ：gitlab-mcp（受け手の API）、secrets:read</text>
   <text x="726" y="270">・メンバー：③ で足した人</text>
   <text x="726" y="296">・秘密：④ で登録した GitLab のトークン</text>

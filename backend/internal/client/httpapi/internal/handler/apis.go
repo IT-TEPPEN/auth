@@ -19,7 +19,7 @@ type APIsUsecases struct {
 	ChangeAPIUsecase   *app.ChangeAPIUsecase
 }
 
-// APIsHandler serves the APIs under /api/v3/apis (ADR-025 §6, ADR-026 §1).
+// APIsHandler serves the APIs under /api/v3/apis (ADR-025 §5, ADR-026 §1).
 type APIsHandler struct {
 	usecases      APIsUsecases
 	requireSignIn gin.HandlerFunc

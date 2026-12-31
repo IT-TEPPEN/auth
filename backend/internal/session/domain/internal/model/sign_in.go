@@ -110,5 +110,5 @@ func (s *SignIn) Use(now time.Time, idle time.Duration) error {
 	return nil
 }
 
-// End stops the sign-in: signing out of this application's screen, or of an application (B5).
+// End stops the sign-in: signing out of this application's screen, or of an application.
 func (s *SignIn) End() { s.ended = true }

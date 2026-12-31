@@ -1,5 +1,5 @@
 // Package domain is the public entry point of the client context's domain layer: the apps and their
-// owners (ADR-026 §1), the APIs that receive tokens (ADR-010 §1.3, ADR-025), the grants of
+// owners (ADR-026 §1), the APIs that receive tokens (ADR-010 §1.2, ADR-025), the grants of
 // their scopes to apps (ADR-026 §4), and the apps' SSO settings (ADR-010 §1.1).
 package domain
 

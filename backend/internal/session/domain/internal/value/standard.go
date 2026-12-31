@@ -45,7 +45,7 @@ func (c ClientID) String() string { return c.value }
 
 func (c ClientID) IsZero() bool { return c.value == "" }
 
-// ResourceAudience identifies a registered API (track A1): an absolute URI without a fragment, as
+// ResourceAudience identifies a registered API (ADR-025): an absolute URI without a fragment, as
 // the resource parameter of RFC 8707 §2. It is a type of its own so that a legacy Audience
 // ("authentication", a host name) can never go into a standard token.
 type ResourceAudience struct{ value string }
@@ -232,7 +232,7 @@ func (id TokenID) String() string { return id.value }
 func (id TokenID) IsZero() bool { return id.value == "" }
 
 // MaxAccessTokenLifetime bounds every standard access token, which cannot be revoked once issued.
-// Each grant (A4, B4) chooses its lifetime within it.
+// Each grant chooses its lifetime within it.
 const MaxAccessTokenLifetime = time.Hour
 
 // AccessTokenLifetime is positive and at most MaxAccessTokenLifetime, in whole seconds (exp and
