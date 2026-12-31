@@ -48,8 +48,7 @@ Accepted（2026-12）
 
     | パッケージ | 中身 |
     | --- | --- |
-    | `@teppen/token-grant-mcp` | MCP の部品（ADR-015 の 7）。下の 2 つを使う |
-    | `@teppen/token-grant-receiver` | 一時トークンの受け手（ADR-015 の 7）。下を使う |
+    | `@teppen/token-grant-receiver` | 一時トークンの受け手（ADR-015 の 8）。下を使う |
     | `@teppen/secrets-client` | トークンを取る、秘密を取り出す（ADR-016）、エラーの形 |
   - アプリのサーバーでサインインを受け持つライブラリは、言語ごとに作る：Python（FastAPI・Flask・Dash）、Node.js（Express・Hono・Nest.js）、Go（Gin・Echo）、.NET（ASP.NET Core）。画面は React のほかに Vue.js。Django は、使うアプリが出てから考える。
     - 標準の OIDC のライブラリだけでは、無効になった人を 5 分以内に締め出す確認を、アプリごとに書くことになる。間違えやすいので、ライブラリが持つ。
@@ -67,7 +66,6 @@ Accepted（2026-12）
 
 - 認証アプリの API の約束は、`apitest`（HTTP だけで外から確かめるテスト）で CI とリリースのたびに確かめる（今のまま）。
 - このリポジトリのライブラリは、リリースのたびに、その版の認証アプリのイメージに向けてテストを流す。
-- 受け手用のライブラリには、**適合テスト**（TypeScript 以外で作った受け手〔境界 MCP など〕も、決まりを満たしているかを確かめるテスト）を、ライブラリと一緒に出す。
 
 ## Consequences
 
