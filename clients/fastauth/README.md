@@ -347,7 +347,7 @@ logging.basicConfig(level=logging.INFO, handlers=[handler])
 | 0.3.x | 3.10 以上 | 1.x |
 | 0.2.x | 3.10 以上 | 1.x（`AuthClientV2` は 1.4.0 まで） |
 
-- 認証アプリの API の認証を必須にする（`API_AUTH_REQUIRED=true`。認証アプリの `docs/roadmap.md` の A6）と、`get_user`・`get_users`・`get_organization`・`get_organizations` は、0.4.0 以上で承認を受けたアプリだけが使える。
+- 認証アプリの API の認証を必須にする（`API_AUTH_REQUIRED=true`）と、`get_user`・`get_users`・`get_organization`・`get_organizations` は、0.4.0 以上で承認を受けたアプリだけが使える。
 
 ## 0.4.0 での変更点（未公開）
 

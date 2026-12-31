@@ -45,9 +45,3 @@ We will use the following development environment stack:
 - Requires Docker knowledge for troubleshooting
 - Higher resource usage compared to native development
 - Potential networking complexity in containerized environment
-
-## Compliance
-This decision follows ADR-002 Technology Selection Policy:
-- All selected technologies are stable versions
-- Using latest patch versions as of selection date
-- Focus on developer productivity and environment consistency

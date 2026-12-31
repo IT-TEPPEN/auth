@@ -9,7 +9,7 @@ import (
 )
 
 // expiredRequestRetention keeps a request this long after it expires: a code traded twice is still
-// recognised as one, and the tokens of the first trade can be stopped (RFC 6749 §4.1.2, B4).
+// recognised as one, and the tokens of the first trade can be stopped (RFC 6749 §4.1.2).
 const expiredRequestRetention = 24 * time.Hour
 
 // DeleteExpiredAuthorizationRequestsInternalUsecase removes the authorization requests no one can use any

@@ -47,9 +47,3 @@ We will use the following backend technology stack:
 ### Negative
 - Steeper learning curve for developers unfamiliar with Go
 - Less extensive ecosystem compared to Node.js or Python
-
-## Compliance
-This decision follows ADR-002 Technology Selection Policy:
-- All selected technologies are stable versions
-- Using latest patch versions as of selection date
-- Focus on security and performance for authentication use cases

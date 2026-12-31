@@ -12,7 +12,7 @@ import (
 )
 
 // RotateSigningKeysUsecase: an administrator makes the next key sign now instead of waiting for
-// the schedule (POST /api/v3/signing-keys/rotate, K4-5, ADR-021 §8). The current key verifies only:
+// the schedule (POST /api/v3/signing-keys/rotate, ADR-021 §6). The current key verifies only:
 // the tokens it signed stay valid until they expire. Then a new next key is made, as after a
 // revocation (RevokeSigningKeyUsecase).
 type RotateSigningKeysUsecase struct{ deps RotateSigningKeysDeps }

@@ -23,7 +23,7 @@ var (
 	ErrSelfAPIImmutable = errors.New("認証アプリ自身の API は変えられません")
 )
 
-// API is a receiver of tokens (ADR-010 §1.3): tokens for it carry its identifier as aud and some
+// API is a receiver of tokens (ADR-010 §1.2): tokens for it carry its identifier as aud and some
 // of its scopes. It is a facet of an app, whose owners change it (ADR-026 §1); the auth app's own
 // API belongs to no app. Each API is its own aggregate; that an app has one API at most spans APIs
 // and is checked by the repository.

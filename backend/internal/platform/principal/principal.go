@@ -2,8 +2,7 @@
 // (ADR-019). The session middleware sets it; handlers pass it to the use cases, which check
 // permissions with it and name it in the audit log. It does no I/O, so app may import it (ADR-007).
 //
-// The fields are unexported and read through methods, so that later fields (scopes in track A,
-// the acting party "act" in tracks C and E) do not change the callers.
+// The fields are unexported and read through methods, so that adding one does not change the callers.
 package principal
 
 import (
@@ -27,7 +26,7 @@ type Principal struct {
 	// id is the user's account ID in decimal or the system user's ID; empty when anonymous.
 	id        string
 	accountID int64
-	// admin is taken from the access token for now; design-concerns 4 decides whether to read the database.
+	// admin is what the access token says, not the current value (docs/design-concerns.md 4).
 	admin bool
 }
 

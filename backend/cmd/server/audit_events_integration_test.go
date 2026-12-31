@@ -106,7 +106,7 @@ func TestAuditEventsScreenAPI(t *testing.T) {
 		t.Errorf("time = %q", rows[1][1])
 	}
 
-	// The old paths are deprecated in favour of /api/v3 (ADR-018 §7).
+	// The old paths are deprecated in favour of /api/v3 (ADR-018 §5).
 	for path, successor := range map[string]string{"/api/audit-events": "/api/v3/audit-events", "/api/audit-events/export": "/api/v3/audit-events/export"} {
 		req, _ := http.NewRequest("GET", server.URL+path+"?action=none:", nil)
 		res, err := admin.http.Do(req)

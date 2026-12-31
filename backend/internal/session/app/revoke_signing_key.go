@@ -12,7 +12,7 @@ import (
 )
 
 // RevokeSigningKeyUsecase: an administrator stops a leaked key at once (POST
-// /api/v3/signing-keys/{kid}/revoke, K4-5, ADR-021 §4 and §8). If it was signing, the next key
+// /api/v3/signing-keys/{kid}/revoke, ADR-021 §4 and §6). If it was signing, the next key
 // signs in its place; then a new next key is made.
 //
 // The revocation is stored first and on its own: it needs neither KMS nor a new key, so it stands

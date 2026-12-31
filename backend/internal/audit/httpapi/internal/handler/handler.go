@@ -29,7 +29,7 @@ func NewHandler(usecases Usecases, requireSignIn gin.HandlerFunc) *Handler {
 	return &Handler{usecases: usecases, requireSignIn: requireSignIn}
 }
 
-// deprecatedSince is when /api/audit-events was deprecated in favour of /api/v3 (ADR-018 §7). It
+// deprecatedSince is when /api/audit-events was deprecated in favour of /api/v3 (ADR-018 §5). It
 // is removed in 2.0.0.
 var deprecatedSince = time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC)
 

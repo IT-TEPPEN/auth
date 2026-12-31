@@ -194,7 +194,7 @@ type corsPolicy struct {
 	origins  map[string]bool
 }
 
-// newCORSPolicy allows every origin for an empty list (docs/design-concerns.md).
+// newCORSPolicy allows every origin for an empty list (docs/design-concerns.md 9).
 func newCORSPolicy(origins []string) corsPolicy {
 	p := corsPolicy{allowAll: len(origins) == 0, origins: map[string]bool{}}
 	for _, o := range origins {
