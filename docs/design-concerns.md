@@ -28,7 +28,7 @@
 
 **今**
 
-- `CORS_ALLOWED_ORIGINS` を設定しないと、すべての Origin を許す。Cookie が付いたリクエストには、その Origin をそのまま返し、`Access-Control-Allow-Credentials: true` を付ける（`platform/httpx/fastapi.go`。1.0 からの動き）。
+- `CORS_ALLOWED_ORIGINS` を設定しないと、すべての Origin を許す。Cookie が付いたリクエストには、その Origin をそのまま返し、`Access-Control-Allow-Credentials: true` を付ける（`platform/httpx/fastapi.go`）。
 - Cookie は `SameSite=Lax`。
 
 **なぜ問題か**

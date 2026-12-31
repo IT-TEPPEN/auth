@@ -8,7 +8,7 @@ Accepted
 ## Context
 - リクエストの処理で DB などが失敗すると、エラーはそのまま（`return err`）返り、ログには元のエラーの文字列だけが残っていた。どのユースケースの、どの操作で失敗したかが分からなかった。
 - app が判別してよいエラーは domain（と app 自身）のものだけにしたい。app が DB のエラーで分岐すると、app が infra（DB のライブラリ）に依存する。
-- 応答の形式（フロントがエラーをフォームの項目に対応づける形）は、今は Python 版と同じでなければならない。将来は形式を変えるかもしれない。
+- 応答の形式は、API によって違い（`/api` と `/api/v3`）、変わることがある。
 
 Go では、エラーを「どの層で起きたか」で型に分けることは少ない。呼ぶ側が分岐に使うのは、エラーの意味（見つからない、重複、入力の誤りなど）だからである。
 
@@ -57,11 +57,7 @@ func (r *PostgresSiteRepository) Create(ctx context.Context, site *domain.Site) 
 
 - domain と app のエラーは、表示用の文章や HTTP のステータスを持たない。入力の誤りは、項目名と種類（未入力・短い・長い・形式）と上限・下限を持つ。
 - 文章と応答の形式は、各コンテキストの `httpapi/internal/errmap` が作る。
-- 今の形式は Python 版と同じにする（フロントが Python 版の形式で作られているため）。
-  - 形の誤り（422）: `{"detail":[{"type","loc":["body","<項目>"],"msg","input"}]}`
-  - 値の誤り（400）: `{"detail":[{"name":"<項目>","type","msg"}]}`
-  - それ以外: `{"detail":"[<コード>] <メッセージ>"}`
-- 新しい API（`/api/v3`）の形式は ADR-018 で決めた（RFC 9457 の Problem Details に、項目ごとの `field` と `code` を足す）。変えるのは `errmap` と `platform/httpx` だけで、domain と app は変えない。
+- `/api` は今の形式（[docs/api](../docs/api/README.md) の「エラーの形」）を変えない。`/api/v3` は ADR-018 の 3。変えるのは `errmap` と `platform/httpx` だけで、domain と app は変えない。
 
 ### 5. 中断（context）を下まで届ける
 
@@ -71,9 +67,8 @@ func (r *PostgresSiteRepository) Create(ctx context.Context, site *domain.Site) 
 
 ### 6. 入力の誤りは、まとめて返す
 
-- 形の誤り（必須か、文字列か）は、すべての項目をまとめて 422 で返す（FastAPI と同じ）。
-- 値の誤りは、1 回の確認で、すべての項目をまとめて 400 で返す。
-- 例外は、管理者によるユーザー作成。メールアドレスが正しくなければ、そのエラーだけを返す（Python 版と同じ）。
+- 見つけた誤りは、すべての項目をまとめて返す。
+- `/api` では、形の誤り（必須か、文字列か）と値の誤りを、別々に返す（422 と 400）。管理者によるユーザー作成は、メールアドレスが正しくなければ、そのエラーだけを返す。
 
 ## Consequences
 

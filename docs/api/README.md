@@ -261,7 +261,7 @@ resource=<ISSUER_URL>/apis/api-在庫の ID
 
 - `/api/v3`：RFC 9457 の `application/problem+json`。項目とコードは ADR-018 の 3。
 - `/oauth2/*`：RFC 6749 の 5.2 の形（上の各節）。
-- `/api`：次の 3 つの形（FastAPI と同じ）。
+- `/api`：次の 3 つの形。
 
 ```json
 // 業務エラー（400 / 401 / 403 / 404 / 409）: 先頭にエラーコードが付く
@@ -270,7 +270,7 @@ resource=<ISSUER_URL>/apis/api-在庫の ID
 // 入力チェックのエラー（400）
 {"detail": [{"msg": "1文字以上で入力してください。", "name": "username", "type": "string_too_short"}]}
 
-// クエリパラメータの欠落など（422）: FastAPI 標準の形
+// クエリパラメータの欠落など（422）
 {"detail": [{"loc": ["query", "url"], "type": "missing", "msg": "Field required", "input": null}]}
 ```
 
