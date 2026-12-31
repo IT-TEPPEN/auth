@@ -1,7 +1,7 @@
 # 開発ガイド
 
 開発環境の作り方、よく使うコマンド、テストの流し方。
-バックエンドの構成は [backend-architecture.md](./backend-architecture.md)、API と設定は [api](./api/)、リリースは [release.md](./release.md)。
+中の構成は [system-overview.md](./system-overview.md) の 2 と ADR-007、API と設定は [api](./api/)、リリースは [release.md](./release.md)。
 
 ## 開発環境
 
