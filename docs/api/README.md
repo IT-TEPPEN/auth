@@ -78,26 +78,33 @@ API の一覧と、入力・答えの形は、サーバーが返す仕様書（O
 
 | 項目 | 内容 |
 | --- | --- |
-| `authorization_details` | できること。1 つ以上のオブジェクトの JSON の配列（RFC 9396） |
+| `authorization_details` | 許すこと。1 つ以上のオブジェクトの JSON の配列（RFC 9396） |
 | `expires_in` | 期限（秒。1〜3600）。省くと、システムユーザーのトークンと同じ |
 
-どのオブジェクトにも、次の 2 つを書く。ほかの項目は、受け手の API が決める。認証アプリは中身を見ず、そのまま監査ログに残し、受け手に渡す。秘密は書かない。
-
-| 項目 | 内容 |
-| --- | --- |
-| `type` | `resource` と同じ、受け手の API の識別子 |
-| `source_networks` | トークンを使ってよい場所。CIDR の配列（1 つ以上）。`/8` より広い範囲は断る |
+1 つのオブジェクトは、「この操作を、この対象に、この条件で」と読む。組み合わせを分けたいときは、オブジェクトを足す。
 
 ```json
 [{
+  "version": 1,
   "type": "https://auth.example/apis/api-Ab12Cd34",
-  "source_networks": ["10.20.0.0/16"],
-  "project": "team/app",
-  "issues": [12],
-  "actions": ["read", "comment"]
+  "actions": ["read_issue", "comment_issue"],
+  "targets": {"project": "team/app", "issues": [12]},
+  "conditions": {"source_networks": ["10.20.0.0/16"]}
 }]
 ```
 
+| 項目 | 意味 | 中身を決める | 認証アプリが確かめること |
+| --- | --- | --- | --- |
+| `version` | この表の形の版 | 認証アプリ | `1` であること |
+| `type` | どの API への許可か | 認証アプリ | `resource` と同じ識別子であること |
+| `actions` | してよい操作 | 受け手の API | 空でない文字列が 1 つ以上あること |
+| `targets` | 操作してよい対象 | 受け手の API | オブジェクトであること。中身は見ない |
+| `conditions` | 受け入れる条件 | 認証アプリ | 下の項目だけがあること |
+| `conditions.source_networks` | トークンを使ってよい場所 | 認証アプリ | CIDR が 1 つ以上あること。`/8` より広い範囲は断る |
+
+- すべて必須。ほかの項目があれば断る。
+- 受け手の API は、`actions` と `targets` の書き方を、使う人に知らせておく。知らない `version`・操作・対象があれば、読み飛ばさずに断る。
+- 許すことは、監査ログにそのまま残り、受け手に渡る。秘密は書かない。
 - `scope` は付けない。システムユーザーは、受け手の API のスコープを 1 つ以上使えなければならない。
 - 答えは `access_token`・`token_type`・`expires_in`・`authorization_details`。`scope` はない。
 - **できることも、スコープも、トークンには入っていない。** 一時トークンに対応していない API は、スコープが足りないトークンとして断る。受け手が中身を聞く口は、まだない（[roadmap](../roadmap.md) の E2）。
@@ -335,6 +342,7 @@ resource=<ISSUER_URL>/apis/api-在庫の ID
 | `KMS_KEY_ID` | | 標準形式の署名の鍵を暗号化する AWS KMS の鍵（下） |
 | `SECRETS_ENABLED` | `false` | `true` で、秘密の保管とグループを使えるようにする。`SECRETS_KMS_KEY_ID` が要る。入れる前にすることは [upgrade](../upgrade.md) |
 | `SECRETS_KMS_KEY_ID` | | 預かった秘密を暗号化する AWS KMS の鍵（下） |
+| `TOKEN_GRANTS_ENABLED` | `false` | `true` で、一時トークンを発行できるようにする。まだ入れない（[upgrade](../upgrade.md)） |
 | `LOG_FORMAT` | `json` | `json` か `text` |
 | `PORT` | `8080`（配布するイメージは `8000`） | 待ち受けるポート |
 | `FRONTEND_DIR` | `./frontend/dist`（配布するイメージは設定済み） | 画面のファイルの置き場所。空なら画面を返さない |

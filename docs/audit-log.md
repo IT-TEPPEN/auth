@@ -71,7 +71,7 @@
 
 | 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
 | --- | --- | --- | --- | --- |
-| `system_user_tokens:issue` | アプリが、システムユーザーのトークンを取った（`POST /oauth2/token`。ADR-026 の 8）。`target` は `system_users/<sysuser-…>` | そのシステムユーザー | | `jti`・`client_id`（アプリ）・`sub`・`aud`・`scope`。ほかに渡す一時トークン（ADR-015）では、`scope` の代わりに、`authorization_details`（できることと、使ってよい場所）・`expires_at` |
+| `system_user_tokens:issue` | アプリが、システムユーザーのトークンを取った（`POST /oauth2/token`。ADR-026 の 8）。`target` は `system_users/<sysuser-…>` | そのシステムユーザー | | `jti`・`client_id`（アプリ）・`sub`・`aud`・`scope`。ほかに渡す一時トークン（ADR-015）では、`scope` の代わりに、`authorization_details`（許すことと、使ってよい場所）・`expires_at` |
 | 同上（`denied`） | アプリの署名は正しいが、断った。アプリが承認されていないときと、署名を確かめられないときは、どのアプリか分からないので残さない（リクエストログに出る） | `anonymous`（アプリが挙げたシステムユーザーが、そのアプリのものとは限らないため） | `not_allowed` | `client_id`・`sub`・`aud`・`scope`（形が正しくないものは空）・`refused`（断ったところ。`sub`・`resource`・`scope`） |
 
 ## サインインした人のトークン（`user_tokens:`）

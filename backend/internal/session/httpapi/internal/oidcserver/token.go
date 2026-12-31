@@ -310,7 +310,8 @@ func (s *Server) issueTokenGrant(ctx context.Context, assertion, resource, autho
 	switch {
 	case errors.Is(err, app.ErrInvalidAuthorizationDetails):
 		return nil, invalidAuthorizationDetails().WithParent(err).WithDescription("authorization_details must be a JSON array of objects, " +
-			"each with the resource as its type, and in source_networks, the networks the token may be used from: CIDR, of /8 or narrower.")
+			"each with these members and no other: version (1), type (the resource), actions (one or more strings), targets (an object), " +
+			"and conditions (an object with source_networks only: one or more networks in CIDR, of /8 or narrower).")
 	case errors.Is(err, domain.ErrInvalidAccessTokenLifetime):
 		return nil, invalidExpiresIn().WithParent(err)
 	case err != nil:

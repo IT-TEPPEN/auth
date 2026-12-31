@@ -70,7 +70,7 @@ func (s tokenGrantScene) ask(t *testing.T, more url.Values) (int, map[string]any
 }
 
 func (s tokenGrantScene) reading(pages string) string {
-	return `[{"type": "` + s.wiki + `", "source_networks": ["10.20.0.0/16"], "pages": [` + pages + `]}]`
+	return `[{"version": 1, "type": "` + s.wiki + `", "actions": ["read"], "targets": {"pages": [` + pages + `]}, "conditions": {"source_networks": ["10.20.0.0/16"]}}]`
 }
 
 // An app gets a token to hand to others: what it allows, and from where, is kept and recorded, and is
@@ -83,7 +83,7 @@ func TestAppsIssueTokensToHandToOthers(t *testing.T) {
 
 	status, got := scene.ask(t, details("12"))
 	granted, _ := json.Marshal(got["authorization_details"])
-	want := `[{"pages":[12],"source_networks":["10.20.0.0/16"],"type":"` + scene.wiki + `"}]`
+	want := `[{"actions":["read"],"conditions":{"source_networks":["10.20.0.0/16"]},"targets":{"pages":[12]},"type":"` + scene.wiki + `","version":1}]`
 	if _, hasScope := got["scope"]; status != http.StatusOK || got["token_type"] != "Bearer" || got["expires_in"] != 3600.0 || string(granted) != want || hasScope {
 		t.Fatalf("token = %d %v", status, got)
 	}
@@ -92,7 +92,7 @@ func TestAppsIssueTokensToHandToOthers(t *testing.T) {
 	if jose["typ"] != "at+jwt" || claims["sub"] != scene.orchestrator || claims["client_id"] != scene.app {
 		t.Errorf("header %v, claims %v", jose, claims)
 	}
-	for _, name := range []string{"scope", "authorization_details", "source_networks"} {
+	for _, name := range []string{"scope", "authorization_details", "actions"} {
 		if _, ok := claims[name]; ok {
 			t.Errorf("the token has %s: %v", name, claims)
 		}
@@ -114,7 +114,7 @@ func TestAppsIssueTokensToHandToOthers(t *testing.T) {
 
 	// The auth app's own API does not ask what a token allows: the system user's scope there does not help.
 	self := scene.issuer + "/api"
-	status, got = scene.ask(t, url.Values{"resource": {self}, "authorization_details": {`[{"type":"` + self + `","source_networks":["10.20.0.0/16"]}]`}})
+	status, got = scene.ask(t, url.Values{"resource": {self}, "authorization_details": {strings.ReplaceAll(scene.reading("12"), scene.wiki, self)}})
 	if status != http.StatusOK {
 		t.Fatalf("token for the auth app = %d %v", status, got)
 	}
@@ -177,8 +177,13 @@ func TestAppsMayNotHandOverWhatTheyLack(t *testing.T) {
 	}
 	const invalidDetails = "invalid_authorization_details"
 	refused("not JSON", invalidDetails, url.Values{"authorization_details": {"pages:read"}})
-	refused("no place", invalidDetails, url.Values{"authorization_details": {`[{"type":"` + scene.wiki + `"}]`}})
-	refused("another API", invalidDetails, url.Values{"authorization_details": {`[{"type":"pages","source_networks":["10.0.0.0/8"]}]`}})
+	for name, change := range map[string][2]string{
+		"another version": {`"version": 1`, `"version": 2`},
+		"another API":     {scene.wiki, scene.issuer + "/api"},
+		"any place":       {"10.20.0.0/16", "0.0.0.0/0"},
+	} {
+		refused(name, invalidDetails, url.Values{"authorization_details": {strings.Replace(scene.reading("12"), change[0], change[1], 1)}})
+	}
 	refused("details twice", "invalid_request", url.Values{"authorization_details": {scene.reading("12"), scene.reading("13")}})
 	refused("with a scope", "invalid_scope", url.Values{"scope": {"pages:read"}})
 	for _, expiresIn := range []string{"0", "-1", "3601", "9223372037", "600s"} {
