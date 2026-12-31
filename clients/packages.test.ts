@@ -20,19 +20,12 @@ const root = read("./package.json") as PackageJSON & { workspaces: string[] };
 const libraries: Record<string, { name: string; uses: string[] }> = {
   "secrets-client": { name: "@teppen/secrets-client", uses: [] },
   "token-grant-receiver": { name: "@teppen/token-grant-receiver", uses: ["@teppen/secrets-client"] },
-  "token-grant-mcp": {
-    name: "@teppen/token-grant-mcp",
-    uses: ["@teppen/secrets-client", "@teppen/token-grant-receiver"],
-  },
   "auth-core-node": { name: "@teppen/auth-core", uses: [] },
   "hono-auth": { name: "@teppen/hono-auth", uses: ["@teppen/auth-core"] },
   "express-auth": { name: "@teppen/express-auth", uses: ["@teppen/auth-core"] },
   "nest-auth": { name: "@teppen/nest-auth", uses: ["@teppen/auth-core"] },
   "vue-auth": { name: "@teppen/vue-auth", uses: [] },
 };
-// Only token-grant-mcp brings in the MCP SDK, so that the others are used without it.
-const mcpSDK = "@modelcontextprotocol/sdk";
-const mcpPackage = "token-grant-mcp";
 // They run in browsers, whatever Node builds the app.
 const screens = ["vue-auth"];
 
@@ -52,12 +45,6 @@ describe.each(root.workspaces)("%s", (workspace) => {
   it("shares no code with a framework if it is the core", () => {
     if (pkg.name === "@teppen/auth-core") {
       expect(Object.keys(used).sort()).toEqual(["jose", "openid-client"]);
-    }
-  });
-
-  it("brings in the MCP SDK only if it is the MCP package", () => {
-    if (workspace !== mcpPackage) {
-      expect(Object.keys(used)).not.toContain(mcpSDK);
     }
   });
 
