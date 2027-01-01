@@ -24,8 +24,9 @@ type NotifierPort interface {
 
 // SessionRevokerPort ends sessions in the session context.
 type SessionRevokerPort interface {
-	// RevokeAll ends every session of the account, in this application and in the others, and returns how
-	// many refresh sessions it deleted.
+	// EndAllSignIns signs the account out everywhere. Apps allowed to act while the person is away go on.
+	EndAllSignIns(ctx context.Context, accountID int64) error
+	// RevokeAll stops those apps too, and returns how many refresh sessions it deleted.
 	RevokeAll(ctx context.Context, accountID int64) (int64, error)
 }
 

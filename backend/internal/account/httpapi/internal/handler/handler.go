@@ -216,7 +216,7 @@ func (h *Handler) updatePassword(c *gin.Context) {
 		errmap.Write(c, err)
 		return
 	}
-	// The browser's own session was revoked with the others; it goes on with a new one.
+	// The browser's own sign-in ended with the others; it goes on with a new one.
 	if err := h.sessions.StartSession(c, actor.AccountID()); err != nil {
 		errmap.Write(c, err)
 		return

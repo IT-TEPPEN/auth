@@ -33,7 +33,7 @@
 <text x="796" y="376" font-size="12" fill="#c0392b">サインインが終わっても残る。止まる：</text>
 <text x="796" y="394" font-size="12" fill="#c0392b">使わずに 90 日、許してから 1 年、無効化・</text>
 <text x="796" y="412" font-size="12" fill="#c0392b">削除、アプリを止める、許可の取り消し、</text>
-<text x="796" y="430" font-size="12" fill="#c0392b">使い回し、パスワードの変更・再設定</text>
+<text x="796" y="430" font-size="12" fill="#c0392b">使い回し</text>
 <line x1="470" y1="230" x2="200" y2="298" stroke="#333" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#a)"/><text x="250" y="258" font-size="12">従う（表は別）</text>
 <line x1="550" y1="230" x2="550" y2="298" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/><text x="558" y="268" font-size="12">ぶら下がる</text>
 <line x1="640" y1="230" x2="900" y2="298" stroke="#333" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#a)"/>

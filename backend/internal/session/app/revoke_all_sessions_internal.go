@@ -8,8 +8,8 @@ import (
 )
 
 // RevokeAllSessionsInternalUsecase deletes every refresh session of an account, for this application and
-// the others, and revokes its sign-ins (ADR-027 §5). The account context runs it when the account is
-// deactivated or deleted, recording the count of refresh sessions itself, and when its password changes.
+// the others, and revokes its sign-ins, offline_access included (ADR-027 §5). The account context runs it
+// when the account is deactivated or deleted, and records the count of refresh sessions itself.
 type RevokeAllSessionsInternalUsecase struct{ deps RevokeAllSessionsInternalDeps }
 
 type RevokeAllSessionsInternalDeps struct {

@@ -8,30 +8,13 @@ import { useSWRAuthorizedApps } from "@/features/authorized-apps/requests";
 import { TAuthorizedApp } from "@/features/authorized-apps/types";
 import { UI_Form_Submit } from "@/ui/form";
 import { useState } from "react";
-
-// A new password stops these too, and nobody is there to notice (ADR-027 §5).
-const runsWhileAway = (a: TAuthorizedApp) => a.last_used_at !== null && a.scopes.includes("offline_access");
+import { Link } from "react-router";
 
 export default function F_PasswordUpdateForm() {
-  const { data: apps, mutate } = useSWRAuthorizedApps();
-  const running = Array.isArray(apps) ? apps.filter(runsWhileAway).map((a) => a.app.name) : [];
-  const [stopped, setStopped] = useState<string[] | null>(null);
-  const { register, onSubmitPasswordUpdate, error } = useHookPasswordUpdateForm(() => {
-    setStopped(running);
-    mutate();
-  });
+  const [changed, setChanged] = useState(false);
+  const { register, onSubmitPasswordUpdate, error } = useHookPasswordUpdateForm(() => setChanged(true));
 
-  if (stopped) {
-    return (
-      <div role="status" className="mt-8 rounded-md border border-emerald-200 bg-emerald-50 p-4 text-sm leading-6 text-emerald-900">
-        <p className="font-medium">パスワードを変更しました。</p>
-        <p>この端末は、サインインしたままです。ほかの端末は、まもなくサインアウトされます。</p>
-        {stopped.length > 0 && (
-          <AppNames names={stopped}>次のアプリは、あなたがいないときの動きが止まりました。続けて使うには、一度開いてください。</AppNames>
-        )}
-      </div>
-    );
-  }
+  if (changed) return <Changed />;
 
   return (
     <form className="mt-8" onSubmit={onSubmitPasswordUpdate}>
@@ -45,12 +28,7 @@ export default function F_PasswordUpdateForm() {
         <F_Input_NewPasswordConfirm register={register("newPasswordConfirm")} />
       </div>
 
-      <div role="note" className="mt-5 rounded-md border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900">
-        <p>変更すると、この端末のほかは、すべてサインアウトされます。</p>
-        {running.length > 0 && (
-          <AppNames names={running}>次のアプリは、あなたがいないときの動きが止まります。続けて使うには、変更したあとに一度開いてください。</AppNames>
-        )}
-      </div>
+      <p className="mt-5 text-sm leading-6 text-slate-600">変更すると、この端末のほかは、すべてサインアウトされます。</p>
 
       {error && (
         <div className="mt-5">
@@ -65,15 +43,32 @@ export default function F_PasswordUpdateForm() {
   );
 }
 
-function AppNames({ names, children }: { names: string[]; children: string }) {
+// A new password does not stop these: if someone else allowed one, only the person can tell (ADR-027 §5).
+const runsWhileAway = (a: TAuthorizedApp) => a.last_used_at !== null && a.scopes.includes("offline_access");
+
+function Changed() {
+  const { data: apps } = useSWRAuthorizedApps();
+  const running = Array.isArray(apps) ? apps.filter(runsWhileAway) : [];
+
   return (
-    <>
-      <p className="mt-2">{children}</p>
-      <ul className="mt-1 list-disc pl-5 font-medium">
-        {names.map((name, i) => (
-          <li key={i}>{name}</li>
-        ))}
-      </ul>
-    </>
+    <div className="mt-8 flex flex-col gap-5 text-sm leading-6">
+      <div role="status" className="rounded-md border border-emerald-200 bg-emerald-50 p-4 text-emerald-900">
+        <p className="font-medium">パスワードを変更しました。</p>
+        <p>この端末は、サインインしたままです。ほかの端末は、まもなくサインアウトされます。</p>
+      </div>
+      {running.length > 0 && (
+        <div role="note" className="rounded-md border border-amber-200 bg-amber-50 p-4 text-amber-900">
+          <p>次のアプリは、あなたがいないときも動き続けています。心当たりがなければ、止めてください。</p>
+          <ul className="mt-1 list-disc pl-5 font-medium">
+            {running.map((a) => (
+              <li key={a.app.id}>{a.app.name}</li>
+            ))}
+          </ul>
+          <Link to="/management-session" className="mt-2 inline-block font-medium underline">
+            あなたの代わりに動けるアプリを見る
+          </Link>
+        </div>
+      )}
+    </div>
   );
 }

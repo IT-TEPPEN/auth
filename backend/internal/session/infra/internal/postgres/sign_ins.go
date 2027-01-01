@@ -95,6 +95,12 @@ func (r *PostgresSignInRepository) find(ctx context.Context, column, value, lock
 	}), nil
 }
 
+func (r *PostgresSignInRepository) EndAll(ctx context.Context, account domain.AccountID) (err error) {
+	defer derrors.Wrap(&err, "session.PostgresSignInRepository.EndAll")
+	_, err = r.db.Q(ctx).Exec(ctx, `UPDATE sign_ins SET ended = true WHERE user_id = $1 AND NOT ended`, account.Int64())
+	return err
+}
+
 func (r *PostgresSignInRepository) RevokeAll(ctx context.Context, account domain.AccountID) (err error) {
 	defer derrors.Wrap(&err, "session.PostgresSignInRepository.RevokeAll")
 	_, err = r.db.Q(ctx).Exec(ctx, `UPDATE sign_ins SET ended = true, revoked = true WHERE user_id = $1 AND NOT revoked`, account.Int64())

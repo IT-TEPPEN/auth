@@ -26,7 +26,8 @@ var writeMethod = regexp.MustCompile(`^(Create|Update|Save|Delete|Record|Remove|
 var auditExempt = map[string]string{
 	// Tokens for users: the sign-in itself is recorded (auth:sign_in). Refreshing extends it.
 	"session.tokenIssuer.issueFor":                 "サインインの記録（account の auth:sign_in）に含まれる。リフレッシュは記録しない",
-	"session.RevokeAllSessionsInternalUsecase.Run": "account が、止めるきっかけ（users:deactivate・users:delete・users:change_password・users:set_password）を記録する（ADR-013、ADR-027 の 5）",
+	"session.RevokeAllSessionsInternalUsecase.Run": "account が、止めるきっかけ（users:deactivate・users:delete）を記録する（ADR-013、ADR-027 の 5）",
+	"session.EndAllSignInsInternalUsecase.Run":     "account が、止めるきっかけ（users:change_password・users:set_password）を記録する（ADR-027 の 5）",
 	// Accounts: the change of the account that stops the sessions is recorded by AccountRepository.
 	"account.SetUserActiveUsecase.Run": "セッションの停止は、無効化の記録（users:deactivate）に数を残す",
 	"account.DeleteUserUsecase.Run":    "セッションの停止は、削除の記録（users:delete）に数を残す",

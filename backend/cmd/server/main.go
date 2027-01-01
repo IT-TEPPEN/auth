@@ -167,9 +167,14 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 			checkOrganizationExistsInternalUsecase: organizationInternalUsecases.checkOrganizationExistsInternalUsecase,
 			listOrganizationNamesInternalUsecase:   organizationInternalUsecases.listOrganizationNamesInternalUsecase,
 		},
-		sessions: sessionRevoker{revokeAllSessionsInternalUsecase: sessionapp.NewRevokeAllSessionsInternalUsecase(sessionapp.RevokeAllSessionsInternalDeps{
-			RefreshSessionRepository: refreshSessions, SignInRepository: signIns,
-		})},
+		sessions: sessionRevoker{
+			endAllSignInsInternalUsecase: sessionapp.NewEndAllSignInsInternalUsecase(sessionapp.EndAllSignInsInternalDeps{
+				RefreshSessionRepository: refreshSessions, SignInRepository: signIns,
+			}),
+			revokeAllSessionsInternalUsecase: sessionapp.NewRevokeAllSessionsInternalUsecase(sessionapp.RevokeAllSessionsInternalDeps{
+				RefreshSessionRepository: refreshSessions, SignInRepository: signIns,
+			}),
+		},
 		systemUsers: managedSystemUsers{
 			listSolelyManagedSystemUsersInternalUsecase:    systemUserInternalUsecases.listSolelyManagedSystemUsersInternalUsecase,
 			deactivateUnmanagedSystemUserInternalUsecase:   systemUserInternalUsecases.deactivateUnmanagedSystemUserInternalUsecase,

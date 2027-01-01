@@ -540,7 +540,8 @@ export class MockApi {
       ["POST", /^\/api\/auth\/reset-password-send-url$/, () => ok(null, 201)],
       ["POST", /^\/api\/auth\/reset-password$/, () => ok(null, 201)],
       ["PATCH", /^\/api\/auth\/password$/, auth(() => {
-        for (const a of this.authorizedApps) a.last_used_at = null;
+        // Only what runs while the person is away goes on.
+        for (const a of this.authorizedApps) if (!a.scopes.includes("offline_access")) a.last_used_at = null;
         return noContent;
       })],
       ["POST", /^\/api\/auth\/users$/, auth(({ body }) => {

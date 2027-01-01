@@ -16,6 +16,8 @@ export default function F_UpdatePasswordForm() {
         新しいパスワードを設定してください。
         <br />
         サインイン中の端末があれば、すべてサインアウトされます。
+        <br />
+        あなたがいないときも動くアプリは、そのまま動きます。サインインしたあと、「セッション管理」で止められます。
       </UI_Text_P>
 
       <div className="mt-8">

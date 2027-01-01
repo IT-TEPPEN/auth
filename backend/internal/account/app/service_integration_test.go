@@ -143,7 +143,19 @@ func (s *sentMail) linkCode(t *testing.T) string {
 type revokedSessions struct {
 	mu       sync.Mutex
 	accounts []int64
-	err      error
+	// signedOut lists the accounts whose sign-ins ended, with nothing else revoked.
+	signedOut []int64
+	err       error
+}
+
+func (r *revokedSessions) EndAllSignIns(_ context.Context, accountID int64) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.err != nil {
+		return r.err
+	}
+	r.signedOut = append(r.signedOut, accountID)
+	return nil
 }
 
 func (r *revokedSessions) RevokeAll(_ context.Context, accountID int64) (int64, error) {
@@ -732,9 +744,9 @@ func TestResetPasswordKeepsTokenWhenPasswordIsInvalid(t *testing.T) {
 	}
 }
 
-// A new password, by changing it or through the emailed link, revokes the user's sessions; a refused one
-// does not. If they cannot be revoked, the password stays (ADR-027 §5).
-func TestNewPasswordRevokesTheSessions(t *testing.T) {
+// A new password, by changing it or through the emailed link, ends the user's sign-ins and revokes
+// nothing else; a refused one does neither. If they cannot end, the password stays (ADR-027 §5).
+func TestNewPasswordEndsTheSignIns(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
 	account, err := f.svc.SignUp(ctx, "user@example.com", "first-password")
@@ -743,10 +755,10 @@ func TestNewPasswordRevokesTheSessions(t *testing.T) {
 	}
 	id := account.ID().Int64()
 	user := principaltest.User(id, false)
-	revoked := func(when string, want ...int64) {
+	signedOut := func(when string, want ...int64) {
 		t.Helper()
-		if !slices.Equal(f.sessions.accounts, want) {
-			t.Errorf("%s: revoked %v, want %v", when, f.sessions.accounts, want)
+		if !slices.Equal(f.sessions.signedOut, want) || len(f.sessions.accounts) != 0 {
+			t.Errorf("%s: signed out %v and revoked %v, want %v and none", when, f.sessions.signedOut, f.sessions.accounts, want)
 		}
 	}
 	current, wrong, short, second, third := "first-password", "wrong-password", "short", "second-password", "third-password"
@@ -758,21 +770,21 @@ func TestNewPasswordRevokesTheSessions(t *testing.T) {
 	if err := f.svc.UpdatePassword(ctx, user, &current, &short); !errors.As(err, &ve) {
 		t.Fatalf("short password: %v", err)
 	}
-	revoked("refused")
+	signedOut("refused")
 
 	f.sessions.err = errors.New("session context down")
 	if err := f.svc.UpdatePassword(ctx, user, &current, &second); !errors.Is(err, f.sessions.err) {
-		t.Fatalf("sessions not revoked: %v", err)
+		t.Fatalf("sign-ins not ended: %v", err)
 	}
 	f.sessions.err = nil
 	if _, err := f.svc.SignIn(ctx, "user@example.com", current, app.Origin{}); err != nil {
-		t.Errorf("the password changed without revoking: %v", err)
+		t.Errorf("the password changed without ending them: %v", err)
 	}
 
 	if err := f.svc.UpdatePassword(ctx, user, &current, &second); err != nil {
 		t.Fatal(err)
 	}
-	revoked("changed", id)
+	signedOut("changed", id)
 
 	if err := f.svc.SendPasswordResetLink(ctx, "user@example.com"); err != nil {
 		t.Fatal(err)
@@ -784,11 +796,11 @@ func TestNewPasswordRevokesTheSessions(t *testing.T) {
 	if err := f.svc.ResetPassword(ctx, token, short); !errors.As(err, &ve) {
 		t.Fatalf("short password: %v", err)
 	}
-	revoked("reset refused", id)
+	signedOut("reset refused", id)
 	if err := f.svc.ResetPassword(ctx, token, third); err != nil {
 		t.Fatal(err)
 	}
-	revoked("reset", id, id)
+	signedOut("reset", id, id)
 }
 
 func TestCreateUserIsAtomic(t *testing.T) {
