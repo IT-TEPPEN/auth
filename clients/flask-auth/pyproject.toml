@@ -11,14 +11,14 @@ license = "MIT"
 license-files = ["LICENCE"]
 authors = [{ name = "Yasufumi Kamiyama" }]
 requires-python = ">=3.10"
-# Unpinned as in teppen-fastauth: the app chooses the versions.
+# The oldest versions the tests pass with: the app chooses among them and the later ones.
 dependencies = [
-    "Flask",
+    "Flask>=3.0",
     "teppen-auth-core>=0.1.0",
 ]
 
 [project.optional-dependencies]
-dash = ["dash"]
+dash = ["dash>=3"]
 
 [project.urls]
 Homepage = "https://github.com/IT-TEPPEN/auth/tree/main/clients/flask-auth"
@@ -26,6 +26,9 @@ Repository = "https://github.com/IT-TEPPEN/auth"
 
 [tool.setuptools]
 packages = ["teppen_flask_auth"]
+
+[tool.setuptools.package-data]
+teppen_flask_auth = ["py.typed"]
 
 [tool.pytest.ini_options]
 addopts = "-ra --strict-markers"

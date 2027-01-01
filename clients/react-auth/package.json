@@ -1,6 +1,6 @@
 {
   "name": "@teppen/react-auth",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Library for integration with proprietary authentication apps, dedicated to react.",
   "main": "dist/src/index.js",
   "types": "dist/index.d.ts",
