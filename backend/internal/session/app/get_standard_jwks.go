@@ -9,7 +9,7 @@ import (
 )
 
 // GetStandardJWKSUsecase: other applications fetch the public keys that verify standard-format
-// tokens (GET /.well-known/jwks.json, B1, ADR-021 §8). No sign-in, no writes.
+// tokens (GET /.well-known/jwks.json, ADR-021 §7). No sign-in, no writes.
 //
 // It reads the database on every call instead of keeping the keys in memory: the callers cache
 // the result for an hour, so calls are rare, and a revoked key leaves the list at once.

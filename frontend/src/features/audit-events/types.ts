@@ -1,4 +1,4 @@
-// GET /api/v3/audit-events (docs/api/README.md, ADR-018). Empty values are null.
+// GET /api/v3/audit-events (ADR-018). Empty values are null.
 export type TAuditEvent = {
   id: number;
   occurred_at: string;
@@ -29,5 +29,5 @@ export type TAuditEventPage = {
 // The query parameters of GET /api/v3/audit-events, without the cursor. from and to are RFC 3339;
 // from is included and to is not.
 export type TAuditEventParams = Partial<
-  Record<"from" | "to" | "actor_type" | "actor_id" | "action" | "target_type" | "target_id" | "result", string>
+  Record<"from" | "to" | "actor_type" | "actor_id" | "action" | "target_type" | "target_id" | "result" | "app_id", string>
 >;

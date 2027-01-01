@@ -150,6 +150,16 @@ func TestAppsTradeAccessTokensForOtherAPIs(t *testing.T) {
 		trade(name, c.form, http.StatusBadRequest, c.want)
 	}
 
+	// Recorded: what the app may not have, and each token of another API above.
+	for record, want := range map[string]int{"denied resource": 4, "denied scope": 1, "failure ": 2} {
+		var n int
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM audit_events WHERE action = 'user_tokens:issue' AND result || ' ' || coalesce(details->>'refused', '') = $1
+			AND target_id = $2 AND details->>'client_id' = $3 AND (result = 'denied' AND actor_id = $2 OR reason = 'token_of_another_api' AND details->>'issued_to' = $3)`,
+			record, userID, app).Scan(&n); err != nil || n != want {
+			t.Errorf("audit of %s = %d, %v, want %d", record, n, err, want)
+		}
+	}
+
 	// The app proves itself, and trades only its own tokens.
 	if status, _, answer := exchange(t, server, form(signedIn.AccessToken, expenses, nil), app, "wrong"); status != http.StatusUnauthorized || answer.Error != "invalid_client" {
 		t.Errorf("wrong client_secret = %d %+v", status, answer)

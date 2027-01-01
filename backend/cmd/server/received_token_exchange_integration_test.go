@@ -9,9 +9,13 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // A request of a person goes from app to app: an approved app trades the token it was called with, to
@@ -114,6 +118,25 @@ func TestApprovedAppsGoOnToOtherAPIs(t *testing.T) {
 		}
 		return answer
 	}
+	// refused are the records of the refusals, newest last, without the IDs of the tokens.
+	refused := func() []string {
+		t.Helper()
+		rows, err := pool.Query(ctx, `SELECT concat_ws(' ', result, reason, actor_type || '/' || coalesce(actor_id, ''), target_id, details->>'client_id',
+			details->>'refused', details->>'aud', details->>'scope', details->>'actors', details->>'not_approved', details->>'issued_to', details->>'issued_for')
+			FROM audit_events WHERE action = 'user_tokens:issue' AND result <> 'success' ORDER BY id`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		records, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return records
+	}
+	denied := func(client, part, aud, scope, actors, more string) string {
+		return "denied not_allowed user/" + userID + " " + userID + " " + client + " " + part + " " + aud + " " + scope + " " + actors + more
+	}
+	chain := func(apps ...string) string { return `["` + strings.Join(apps, `", "`) + `"]` }
 	asExpenses := func() url.Values { return signed(expensesKey, expenses, expenses) }
 	asAccounting := func() url.Values { return signed(accountingKey, accounting, accounting) }
 
@@ -171,6 +194,29 @@ func TestApprovedAppsGoOnToOtherAPIs(t *testing.T) {
 	} {
 		goOn(name, c.form, c.proof, c.status, c.want)
 	}
+	// Recorded: what an app that proved itself may not have, and a token that was not for it. The rest
+	// of the refusals tell nothing to act on.
+	through := chain(expenses, attendance)
+	want := []string{
+		denied(expenses, "resource", toStaff, "", through, ""),
+		denied(expenses, "resource", issuer+"/api", "", through, ""),
+		denied(expenses, "resource", issuer+"/apis/api-unknown1", "", through, ""),
+		denied(expenses, "scope", toAccounting, "items:delete", through, ""),
+		"failure token_of_another_api anonymous/ " + userID + " " + expenses + " " + expenses + " " + toAccounting,
+		"failure token_of_another_api anonymous/ " + userID + " " + expenses + " " + attendance + " " + issuer + "/api",
+	}
+	records := refused()
+	slices.Sort(records)
+	slices.Sort(want)
+	if !slices.Equal(records, want) {
+		t.Errorf("records =\n%s\nwant\n%s", strings.Join(records, "\n"), strings.Join(want, "\n"))
+	}
+	newest := func(name, want string) {
+		t.Helper()
+		if records := refused(); records[len(records)-1] != want {
+			t.Errorf("%s: record = %s\nwant %s", name, records[len(records)-1], want)
+		}
+	}
 	// The app that signs people in cannot go on with a token it was not called with.
 	if status, _, answer := exchange(t, server, form(received, toAccounting, nil), attendance, clientSecret); status != http.StatusBadRequest || answer.Error != "invalid_request" {
 		t.Errorf("attendance trades what it sent = %d %+v", status, answer)
@@ -181,6 +227,7 @@ func TestApprovedAppsGoOnToOtherAPIs(t *testing.T) {
 	token = goOn("the fourth app", form(token.AccessToken, toAccounting, nil), asExpenses(), http.StatusOK, "")
 	token = goOn("the fifth app", form(token.AccessToken, toExpenses, nil), asAccounting(), http.StatusOK, "")
 	goOn("the sixth app", form(token.AccessToken, toAccounting, nil), asExpenses(), http.StatusBadRequest, "invalid_request")
+	newest("the sixth app", denied(expenses, "actors", toAccounting, "", chain(expenses, accounting, expenses, accounting, expenses, attendance), ""))
 
 	owner.ok("DELETE", "/api/v3/grants/"+reads, nil, nil)
 	if answer := goOn("one grant left", form(received, toAccounting, nil), asExpenses(), http.StatusOK, ""); answer.Scope != "items:write" {
@@ -191,13 +238,19 @@ func TestApprovedAppsGoOnToOtherAPIs(t *testing.T) {
 	admin.ok("POST", "/api/v3/apps/"+expenses+"/stop", nil, nil)
 	goOn("a stopped app", form(received, toAccounting, nil), asExpenses(), http.StatusUnauthorized, "invalid_client")
 	goOn("after a stopped app", form(second.AccessToken, toStaff, nil), asAccounting(), http.StatusBadRequest, "invalid_request")
+	newest("after a stopped app", denied(accounting, "approval", toStaff, "", chain(accounting, expenses, attendance), " "+expenses))
 	admin.ok("POST", "/api/v3/apps/"+expenses+"/resume", nil, nil)
 	goOn("after the app goes on", form(second.AccessToken, toStaff, nil), asAccounting(), http.StatusOK, "")
 
 	// The person's sign-out ends it for every app.
+	before := len(refused())
 	user.ok("DELETE", "/api/auth/sign-in", nil, nil)
 	goOn("signed out", form(received, toAccounting, nil), asExpenses(), http.StatusBadRequest, "invalid_request")
 	goOn("signed out, further on", form(second.AccessToken, toStaff, nil), asAccounting(), http.StatusBadRequest, "invalid_request")
+
+	if n := len(refused()); n != before {
+		t.Errorf("a sign-out left %d records", n-before)
+	}
 
 	// So does taking the permission away from the app they signed in to, and the approval of one between.
 	again := call(signIn(), toExpenses)

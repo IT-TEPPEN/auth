@@ -97,4 +97,4 @@ const client = await secrets.use(
 
 | このライブラリ | 認証アプリ |
 | --- | --- |
-| 0.1 | 1.4.0 の次の版から。`SECRETS_ENABLED=true` のとき |
+| 0.1 | 1.5.0 から。`SECRETS_ENABLED=true` のとき |

@@ -10,9 +10,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 import jwt
 import pytest
 import requests
-from conftest import HAS_AUTHORIZE, Browser, ok
-
-pytestmark = pytest.mark.skipif(not HAS_AUTHORIZE, reason="this library has no authorize yet (C2-2 of docs/roadmap.md)")
+from conftest import Browser, ok
 
 
 def claims(token):

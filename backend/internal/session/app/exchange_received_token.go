@@ -67,22 +67,31 @@ func (u *ExchangeReceivedTokenUsecase) Run(ctx context.Context, in ExchangeRecei
 		return ExchangeReceivedTokenOutput{}, err
 	}
 	now := u.deps.Now()
-	received, issued, err := u.receivedToken(ctx, app.API, in.SubjectToken)
+	received, issued, err := u.receivedToken(ctx, client, app.API, in.SubjectToken)
 	if err != nil {
 		return ExchangeReceivedTokenOutput{}, err
 	}
-	if err := u.checkAppsBefore(ctx, received); err != nil {
+	request := newReceivedTokenExchange(client, received, in)
+	if err := u.checkAppsBefore(ctx, request); err != nil {
 		return ExchangeReceivedTokenOutput{}, err
 	}
 	if err := u.checkSignIn(ctx, issued, now); err != nil {
 		return ExchangeReceivedTokenOutput{}, err
 	}
 	audience, scopes, err := u.scopesAt(ctx, app, in)
-	if err != nil {
+	switch {
+	case errors.Is(err, ErrUnknownResource), errors.Is(err, ErrAPINotGranted):
+		return ExchangeReceivedTokenOutput{}, u.deny(ctx, request.denied(refusedResource), err)
+	case errors.Is(err, ErrScopeNotGranted):
+		return ExchangeReceivedTokenOutput{}, u.deny(ctx, request.denied(refusedScope), err)
+	case err != nil:
 		return ExchangeReceivedTokenOutput{}, err
 	}
 	actors, err := received.ActorsAt(client)
-	if err != nil {
+	switch {
+	case errors.Is(err, ErrTooManyActors):
+		return ExchangeReceivedTokenOutput{}, u.deny(ctx, request.denied(refusedActors), err)
+	case err != nil:
 		return ExchangeReceivedTokenOutput{}, err
 	}
 	lifetime, err := u.deps.AccessTokenLifetime.Until(received.ExpiresAt(), now)
@@ -122,6 +131,14 @@ func (u *ExchangeReceivedTokenUsecase) Run(ctx context.Context, in ExchangeRecei
 	return ExchangeReceivedTokenOutput{AccessToken: signed, Token: token}, nil
 }
 
+// deny is reason, once event is recorded.
+func (u *ExchangeReceivedTokenUsecase) deny(ctx context.Context, event audit.Event, reason error) error {
+	if err := u.deps.AuditLogPort.Record(ctx, event); err != nil {
+		return err
+	}
+	return reason
+}
+
 // authenticate returns the app that signed assertion about itself (private_key_jwt, OIDC Core §9). An
 // assertion about one of its system users asks for another kind of token.
 func (u *ExchangeReceivedTokenUsecase) authenticate(ctx context.Context, clientID, assertion string) (domain.ClientID, *ApprovedApp, error) {
@@ -144,10 +161,14 @@ func (u *ExchangeReceivedTokenUsecase) authenticate(ctx context.Context, clientI
 	return signed.App, app, nil
 }
 
-// receivedToken checks that the token was for api, the app's own, and for a person.
-func (u *ExchangeReceivedTokenUsecase) receivedToken(ctx context.Context, api domain.ResourceAudience, raw string) (domain.StandardAccessToken, *domain.IssuedAccessToken, error) {
+// receivedToken checks that the token was for api, client's own, and for a person. One for another API
+// is recorded: it may have been stolen.
+func (u *ExchangeReceivedTokenUsecase) receivedToken(ctx context.Context, client domain.ClientID, api domain.ResourceAudience, raw string) (domain.StandardAccessToken, *domain.IssuedAccessToken, error) {
 	token, err := u.deps.StandardAccessTokenCodecPort.Verify(ctx, raw, api)
+	var other *domain.WrongAudienceError
 	switch {
+	case errors.As(err, &other):
+		return domain.StandardAccessToken{}, nil, u.deny(ctx, tokenOfAnotherAPI(other.Token, client), fmt.Errorf("%w: %w", ErrSubjectTokenInvalid, err))
 	case errors.Is(err, domain.ErrTokenExpired), errors.Is(err, domain.ErrTokenMissing), errors.Is(err, domain.ErrNotStandardToken),
 		errors.Is(err, domain.ErrTokenInvalid), errors.Is(err, domain.ErrTokenAudience):
 		return domain.StandardAccessToken{}, nil, fmt.Errorf("%w: %w", ErrSubjectTokenInvalid, err)
@@ -166,15 +187,15 @@ func (u *ExchangeReceivedTokenUsecase) receivedToken(ctx context.Context, api do
 
 // checkAppsBefore is ErrSubjectTokenInvalid if an app the request came through is no longer approved,
 // or was stopped. The first, which the person signed in to, needs no approval: see checkSignIn.
-func (u *ExchangeReceivedTokenUsecase) checkAppsBefore(ctx context.Context, received domain.StandardAccessToken) error {
-	clients := received.Actors().Clients()
+func (u *ExchangeReceivedTokenUsecase) checkAppsBefore(ctx context.Context, request receivedTokenExchange) error {
+	clients := request.received.Actors().Clients()
 	for _, client := range clients[:max(len(clients)-1, 0)] {
 		app, err := u.deps.ApprovedAppPort.Find(ctx, client)
 		switch {
 		case err != nil:
 			return err
 		case app == nil:
-			return ErrSubjectTokenInvalid
+			return u.deny(ctx, request.deniedFor(client), ErrSubjectTokenInvalid)
 		}
 	}
 	return nil
@@ -253,10 +274,47 @@ func (u *ExchangeReceivedTokenUsecase) scopesAt(ctx context.Context, app *Approv
 func receivedTokenExchanged(token, received domain.StandardAccessToken) audit.Event {
 	event := userTokensIssued(token, grantTokenExchange)
 	event.Details["subject_jti"] = received.JWTID().String()
-	var actors []string
-	for _, client := range token.Actors().Clients() {
-		actors = append(actors, client.String())
-	}
-	event.Details["actors"] = actors
+	event.Details["actors"] = clientIDs(token.Actors().Clients())
 	return event
+}
+
+// receivedTokenExchange is what an app asks for with a token it was called with. A part that is
+// malformed is zero.
+type receivedTokenExchange struct {
+	client   domain.ClientID
+	received domain.StandardAccessToken
+	audience domain.ResourceAudience
+	scopes   domain.ScopeSet
+}
+
+func newReceivedTokenExchange(client domain.ClientID, received domain.StandardAccessToken, in ExchangeReceivedTokenInput) receivedTokenExchange {
+	r := receivedTokenExchange{client: client, received: received}
+	r.audience, _ = domain.NewResourceAudience(in.Resource)
+	r.scopes, _ = domain.ParseScopeSet(in.Scope)
+	return r
+}
+
+func (r receivedTokenExchange) denied(refused string) audit.Event {
+	event := userTokensDenied(r.received, r.client, r.audience, r.scopes, refused)
+	before := r.received.Actors().Clients()
+	if len(before) == 0 {
+		before = []domain.ClientID{r.received.Client()}
+	}
+	event.Details["actors"] = append([]string{r.client.String()}, clientIDs(before)...)
+	return event
+}
+
+// deniedFor names the app the request came through that is not approved now, or was stopped.
+func (r receivedTokenExchange) deniedFor(notApproved domain.ClientID) audit.Event {
+	event := r.denied(refusedApproval)
+	event.Details["not_approved"] = notApproved.String()
+	return event
+}
+
+func clientIDs(clients []domain.ClientID) []string {
+	ids := make([]string, len(clients))
+	for i, client := range clients {
+		ids[i] = client.String()
+	}
+	return ids
 }

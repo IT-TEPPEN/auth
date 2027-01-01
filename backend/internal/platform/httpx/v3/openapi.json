@@ -23,6 +23,7 @@
           {"$ref": "#/components/parameters/target_type"},
           {"$ref": "#/components/parameters/target_id"},
           {"$ref": "#/components/parameters/result"},
+          {"$ref": "#/components/parameters/app_id"},
           {"name": "cursor", "in": "query", "description": "前のページの next_cursor。中身を読んだり作ったりしない", "schema": {"type": "string"}}
         ],
         "responses": {
@@ -50,7 +51,8 @@
           {"$ref": "#/components/parameters/action"},
           {"$ref": "#/components/parameters/target_type"},
           {"$ref": "#/components/parameters/target_id"},
-          {"$ref": "#/components/parameters/result"}
+          {"$ref": "#/components/parameters/result"},
+          {"$ref": "#/components/parameters/app_id"}
         ],
         "responses": {
           "200": {
@@ -101,7 +103,7 @@
     "/signing-keys/rotate": {
       "post": {
         "summary": "次の署名の鍵を今すぐ使う（管理者だけ）",
-        "description": "決まった入れ替え（30 日）を待たずに、次の鍵を署名に上げる（ADR-021 の 8）。今の鍵は確かめるだけになり、今の鍵で署名したトークンは期限まで使える（失効との違い）。次の鍵が公開されて 1 日たっていなくても許す（キャッシュの古いアプリでは、最大 1 時間「知らない鍵」になる）。そのあと新しい次の鍵を作る。監査ログに signing_keys:rotate と signing_keys:create を残す。次の鍵がなければ 409（USK006）。",
+        "description": "決まった入れ替え（30 日）を待たずに、次の鍵を署名に上げる（ADR-021 の 6）。今の鍵は確かめるだけになり、今の鍵で署名したトークンは期限まで使える（失効との違い）。次の鍵が公開されて 1 日たっていなくても許す（キャッシュの古いアプリでは、最大 1 時間「知らない鍵」になる）。そのあと新しい次の鍵を作る。監査ログに signing_keys:rotate と signing_keys:create を残す。次の鍵がなければ 409（USK006）。",
         "operationId": "rotateSigningKeys",
         "tags": ["signing-keys"],
         "responses": {
@@ -1488,7 +1490,8 @@
       "action": {"name": "action", "in": "query", "description": "users:create のように 1 つ、または users: のようにコロンで終えるとそのリソースの操作すべて", "schema": {"type": "string"}},
       "target_type": {"name": "target_type", "in": "query", "schema": {"type": "string"}},
       "target_id": {"name": "target_id", "in": "query", "schema": {"type": "string"}},
-      "result": {"name": "result", "in": "query", "schema": {"$ref": "#/components/schemas/Result"}}
+      "result": {"name": "result", "in": "query", "schema": {"$ref": "#/components/schemas/Result"}},
+      "app_id": {"name": "app_id", "in": "query", "description": "アプリに関わる記録：アプリが取ったか断られたトークン、アプリを通ったトークン、アプリ・そのシステムユーザー・API・許可への操作", "schema": {"type": "string"}}
     },
     "responses": {
       "Problem": {

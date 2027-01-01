@@ -1,1 +1,6 @@
 pytest==8.3.5
+# The clients that apps give to the key stores
+boto3==1.45.10
+psycopg[binary]==3.3.11
+psycopg2-binary==2.9.13
+SQLAlchemy==2.0.59

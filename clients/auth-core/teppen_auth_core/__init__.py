@@ -3,6 +3,7 @@ from .app_keys import AppKeyRepository
 from .app_session import Profile, UserOrganization
 from .approval import Approval
 from .authorizer import Admission, Authorizer
+from .aws_secrets_manager_key_store import aws_secrets_manager_key_store
 from .caller_api_tokens import CallerApiTokens
 from .exceptions import AppNotApprovedException, AuthenticationServerException, RefusedByAuthAppException
 from .issuer_keys import IssuerKeys
@@ -10,6 +11,7 @@ from .identities import Person, SystemUser
 from .key_status import KeyStatus
 from .key_store import KeyStore, file_key_store
 from .other_api import OtherApi
+from .postgres_key_store import postgres_key_store
 from .registered_app import RegisteredApp, registered_app_from_environment
 from .session_store import SessionStore
 from .setup_page import SetupPage
@@ -51,8 +53,10 @@ __all__ = [
     "WebAnswer",
     "WebRequest",
     "access_tokens_from_environment",
+    "aws_secrets_manager_key_store",
     "continue_trace",
     "file_key_store",
+    "postgres_key_store",
     "registered_app_from_environment",
     "settings_from_environment",
     "start_trace",

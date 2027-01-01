@@ -2,7 +2,7 @@
 
 Express のアプリに、認証アプリ（[IT-TEPPEN/auth](https://github.com/IT-TEPPEN/auth)）のシングルサインオンでサインインする。認証アプリの `OIDC_ENABLED=true` のときに使える。
 
-- Node.js 24 以上、Express 4・5。npm には、まだ公開していない。
+- Node.js 24 以上、Express 4・5。認証アプリは 1.5.0 以上の 1.x。
 
 ## 使い方
 
@@ -165,9 +165,41 @@ app.get("/summary", authorize(Person, SystemUser, { scopes: ["orders:read"] })((
 3. 持ち主が、認証アプリのアプリの画面で「アプリの URL」を入れ、「承認」で申し込む。認証アプリのサーバーが、`<アプリの URL>/auth-setup/jwks.json` から公開鍵を取る。
 4. 管理者が承認すると使えるようになる。`<アプリの URL>/auth-setup` に「承認済み」と出る。
 
-- **鍵の置き場は、コンテナを作り直しても消えず、アプリのすべてのサーバーが同じものを読み書きする場所にする。** 秘密の鍵が入る。DB などに置くなら、`read` と `write` を持つ `KeyStore` を渡す（`read` は、まだなければ `null` を返す。`write` は、渡された文字列で丸ごと置き換える）。
+- 鍵の置き場は、ファイルのほかに PostgreSQL と AWS Secrets Manager も選べる（下の「鍵の置き場」）。
 - どちらの URL も、サインインなしで開ける。出すのは公開してよい情報だけ。
 - 鍵を入れ替えるときは、認証アプリの画面で「鍵を入れ替える」を押す。承認されるまでは、いまの鍵を使う。鍵がもれたときは、先に管理者に承認を外してもらう。
+
+### 鍵の置き場
+
+秘密の鍵を置く場所は、必ず指定する。**コンテナを作り直しても消えず、アプリのすべてのサーバーが同じものを読み書きする場所にする。** そうでないと、承認をやり直すことになる。ファイル・PostgreSQL・AWS Secrets Manager は、ライブラリの関数で使える。
+
+PostgreSQL（表はアプリが作る。鍵は AWS KMS で暗号化して入れる）：
+
+```sql
+CREATE TABLE app_keys (app_id text PRIMARY KEY, ciphertext bytea NOT NULL);
+```
+
+```ts
+import { KMS } from "@aws-sdk/client-kms"; // KMSClient ではない
+import { postgresKeyStore } from "@teppen/express-auth";
+import { Pool } from "pg";
+
+const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+export const keyStore = postgresKeyStore(pool, process.env.AUTH_APP_ID!, new KMS(), "alias/myapp"); // KMS の鍵の別名か ARN
+```
+
+AWS Secrets Manager：
+
+```ts
+import { SecretsManager } from "@aws-sdk/client-secrets-manager"; // SecretsManagerClient ではない
+import { awsSecretsManagerKeyStore } from "@teppen/express-auth";
+
+export const keyStore = awsSecretsManagerKeyStore(new SecretsManager(), "myapp/app-key"); // シークレットの名前か ARN
+```
+
+- PostgreSQL に置くときの KMS の鍵は、アプリごとに作る（対称キー）。アプリの IAM ロールに、その鍵への `kms:Encrypt` と `kms:Decrypt` を許す。認証アプリの `KMS_KEY_ID` の鍵は使わない。別の KMS の鍵に替えるときは、`app_keys` の行を消して、もう一度承認を申し込む。
+- AWS Secrets Manager のシークレットは、値のないまま先に作っておく（ライブラリは作らない）。自動ローテーションは付けない。アプリの IAM ロールに、`secretsmanager:GetSecretValue` と `secretsmanager:PutSecretValue`（カスタマー管理の KMS キーを使うなら、`kms:Decrypt` と `kms:GenerateDataKey` も）を許す。
+- ほかの場所に置くなら、`read` と `write` を持つ `KeyStore` を渡す（`read` は、まだなければ `null` を返す。`write` は、渡された文字列で丸ごと置き換える）。
 
 ## 動き
 

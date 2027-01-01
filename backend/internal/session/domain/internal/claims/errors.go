@@ -3,6 +3,8 @@ package claims
 import (
 	"errors"
 	"fmt"
+
+	"github.com/IT-TEPPEN/auth/internal/session/domain/internal/value"
 )
 
 // Token verification errors, returned by the TokenCodec port.
@@ -15,3 +17,11 @@ var (
 	// access token.
 	ErrNotStandardToken = fmt.Errorf("%w: 標準形式ではありません", ErrTokenInvalid)
 )
+
+// WrongAudienceError is an ErrTokenAudience that tells which token it was: one this server issued, not
+// yet ended, for another audience.
+type WrongAudienceError struct{ Token value.StandardAccessToken }
+
+func (e *WrongAudienceError) Error() string { return ErrTokenAudience.Error() }
+
+func (e *WrongAudienceError) Unwrap() error { return ErrTokenAudience }

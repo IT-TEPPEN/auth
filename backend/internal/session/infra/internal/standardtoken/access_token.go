@@ -85,7 +85,13 @@ func (t *StandardAccessTokens) Verify(ctx context.Context, raw string, audience 
 	)
 	claims := jwt.MapClaims{}
 	if _, err := parser.ParseWithClaims(raw, claims, func(tok *jwt.Token) (any, error) { return keyFor(t.keys, tok) }); err != nil {
-		return domain.StandardAccessToken{}, rejection(err)
+		rejected := rejection(err)
+		if errors.Is(rejected, domain.ErrTokenAudience) && !errors.Is(err, jwt.ErrTokenInvalidIssuer) {
+			if token, ok := forAnotherAudience(claims); ok {
+				return domain.StandardAccessToken{}, &domain.WrongAudienceError{Token: token}
+			}
+		}
+		return domain.StandardAccessToken{}, rejected
 	}
 	tok, err := readStandardAccessToken(claims, audience)
 	if err != nil {
@@ -236,6 +242,20 @@ func readStandardAccessToken(c jwt.MapClaims, audience domain.ResourceAudience) 
 		Subject: subject, Client: client, Actors: actors, Audience: audience, Scopes: scopes, ID: id,
 		IssuedAt: iat.Time, Lifetime: lifetime,
 	})
+}
+
+// forAnotherAudience reads the token of claims for the audience it names.
+func forAnotherAudience(claims jwt.MapClaims) (domain.StandardAccessToken, bool) {
+	named, err := claims.GetAudience()
+	if err != nil || len(named) != 1 {
+		return domain.StandardAccessToken{}, false
+	}
+	audience, err := domain.NewResourceAudience(named[0])
+	if err != nil {
+		return domain.StandardAccessToken{}, false
+	}
+	token, err := readStandardAccessToken(claims, audience)
+	return token, err == nil
 }
 
 // readLifetime is exp - iat.

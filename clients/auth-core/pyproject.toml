@@ -11,12 +11,12 @@ license = "MIT"
 license-files = ["LICENCE"]
 authors = [{ name = "Yasufumi Kamiyama" }]
 requires-python = ">=3.10"
-# Unpinned as in teppen-fastauth: the app chooses the versions.
+# The oldest versions the tests pass with: the app chooses among them and the later ones.
 dependencies = [
-    "PyJWT",
-    "cryptography",
-    "requests",
-    "Authlib",
+    "PyJWT>=2.8",
+    "cryptography>=42",
+    "requests>=2.31",
+    "Authlib>=1.3",
 ]
 
 [project.urls]
@@ -25,6 +25,9 @@ Repository = "https://github.com/IT-TEPPEN/auth"
 
 [tool.setuptools]
 packages = ["teppen_auth_core"]
+
+[tool.setuptools.package-data]
+teppen_auth_core = ["py.typed"]
 
 [tool.pytest.ini_options]
 addopts = "-ra --strict-markers"

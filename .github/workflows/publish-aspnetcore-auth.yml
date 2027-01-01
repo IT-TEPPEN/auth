@@ -8,11 +8,13 @@ name: Publish aspnetcore-auth
 #
 # NuGet Trusted Publishing (OIDC) is used, so no API key is stored. It must be registered once on
 # nuget.org, Account -> Trusted Publishing -> Add new trusted publishing policy:
+#   Package Owner:     teppen
+#   Scopes:            Push new packages and package versions
+#   Glob pattern:      Teppen.AspNetCore.Auth
 #   Repository Owner:  IT-TEPPEN
 #   Repository:        auth
 #   Workflow File:     publish-aspnetcore-auth.yml
 #   Environment:       (empty)
-# and the nuget.org user name of who registered it goes into the repository variable NUGET_USER.
 
 on:
   workflow_dispatch:
@@ -81,7 +83,7 @@ jobs:
         if: ${{ !inputs.dry-run }}
         uses: NuGet/login@v1
         with:
-          user: ${{ vars.NUGET_USER }}
+          user: teppen # who registered the policy on nuget.org
 
       # NuGet refuses a version it already has.
       - name: Publish to NuGet

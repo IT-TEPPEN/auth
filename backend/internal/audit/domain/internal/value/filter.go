@@ -49,6 +49,8 @@ type Filter struct {
 	TargetType string
 	TargetID   string
 	Result     *Result
+	// App is the ID of an app: the events it took part in, and those about it or what it owns.
+	App string
 	// BeforeID pages back from the newest: only events with a smaller ID. 0 starts at the newest.
 	BeforeID int64
 }

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { renderApp } from "@/test/render";
@@ -19,7 +19,7 @@ describe("audit log screen", () => {
     expect(within(first).getByText("権限なし（not_allowed）")).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "さらに読み込む" }));
-    await waitFor(() => expect(rows()).toHaveLength(4));
+    await waitFor(() => expect(rows()).toHaveLength(6));
     expect(within(rows()[3]).getByText("サインインしていない人")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "さらに読み込む" })).toBeNull();
   });
@@ -36,6 +36,20 @@ describe("audit log screen", () => {
 
     await waitFor(() => expect(rows()).toHaveLength(1));
     expect(within(rows()[0]).getByText("失敗（incorrect_password）")).toBeTruthy();
+  });
+
+  it("shows everything about an app from the link on its screen", async () => {
+    const { router } = renderApp("/apps/app-mockExp01", "admin");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("link", { name: "このアプリの記録を見る" }));
+
+    // Another app's exchange, for a request that came through this one.
+    expect(await screen.findByText("user_tokens:issue")).toBeTruthy();
+    expect(rows()).toHaveLength(1);
+
+    await act(() => router.navigate("/admin/audit-events?app_id=app-mockMon01"));
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    expect(within(rows()[1]).getByText("apps:approve")).toBeTruthy();
   });
 
   it("shows what was recorded under a row when it is opened", async () => {

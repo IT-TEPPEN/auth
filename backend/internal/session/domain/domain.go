@@ -106,6 +106,7 @@ type (
 	RefreshTokenSnapshot      = model.RefreshTokenSnapshot
 	IssuedAccessToken         = model.IssuedAccessToken
 	IssuedAccessTokenSnapshot = model.IssuedAccessTokenSnapshot
+	TemporaryToken            = model.TemporaryToken
 
 	Event                 = model.Event
 	SignedOut             = model.SignedOut
@@ -155,6 +156,11 @@ func NewIssuedAccessToken(token StandardAccessToken, refreshToken RefreshTokenID
 	return model.NewIssuedAccessToken(token, refreshToken, grant)
 }
 
+func NewTemporaryToken(id TokenID, app ClientID, systemUser TokenSubject, details AuthorizationDetails,
+	lifetime AccessTokenLifetime, now time.Time) (*TemporaryToken, error) {
+	return model.NewTemporaryToken(id, app, systemUser, details, lifetime, now)
+}
+
 func RestoreIssuedAccessToken(s IssuedAccessTokenSnapshot) *IssuedAccessToken {
 	return model.RestoreIssuedAccessToken(s)
 }
@@ -182,6 +188,8 @@ var (
 	ErrTokenAudience    = claims.ErrTokenAudience
 	ErrNotStandardToken = claims.ErrNotStandardToken
 )
+
+type WrongAudienceError = claims.WrongAudienceError
 
 func AccessClaims(s Subject, audience Audience) map[string]any {
 	return claims.AccessClaims(s, audience)
@@ -217,6 +225,7 @@ type (
 	AccessTokenLifetime       = value.AccessTokenLifetime
 	StandardAccessToken       = value.StandardAccessToken
 	StandardAccessTokenClaims = value.StandardAccessTokenClaims
+	AuthorizationDetails      = value.AuthorizationDetails
 	IDToken                   = value.IDToken
 	IDTokenHint               = value.IDTokenHint
 	AuthorizationGrant        = value.AuthorizationGrant
@@ -267,6 +276,8 @@ var (
 	ErrInvalidStandardAccessToken = value.ErrInvalidStandardAccessToken
 	ErrInvalidActorChain          = value.ErrInvalidActorChain
 	ErrTooManyActors              = value.ErrTooManyActors
+
+	ErrInvalidAuthorizationDetails = value.ErrInvalidAuthorizationDetails
 )
 
 func NewClientID(s string) (ClientID, error) { return value.NewClientID(s) }
@@ -274,6 +285,10 @@ func NewClientID(s string) (ClientID, error) { return value.NewClientID(s) }
 func NewActorChain(clients ...ClientID) (ActorChain, error) { return value.NewActorChain(clients...) }
 
 func NewResourceAudience(s string) (ResourceAudience, error) { return value.NewResourceAudience(s) }
+
+func ParseAuthorizationDetails(api ResourceAudience, raw string) (AuthorizationDetails, error) {
+	return value.ParseAuthorizationDetails(api, raw)
+}
 
 func NewScope(s string) (Scope, error) { return value.NewScope(s) }
 
@@ -354,6 +369,7 @@ type (
 	AuthorizationRequestRepository = repository.AuthorizationRequestRepository
 	RefreshTokenRepository         = repository.RefreshTokenRepository
 	IssuedAccessTokenRepository    = repository.IssuedAccessTokenRepository
+	TemporaryTokenRepository       = repository.TemporaryTokenRepository
 	SigningKeyRepository           = repository.SigningKeyRepository
 	NewKeyPair                     = repository.NewKeyPair
 )

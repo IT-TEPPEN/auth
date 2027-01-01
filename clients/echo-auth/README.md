@@ -2,7 +2,7 @@
 
 [`auth-go`](https://github.com/IT-TEPPEN/auth/tree/main/clients/auth-go) を Echo（v5）のアプリで使うためのつなぎ。設定、サインイン状態の置き場、動きは `auth-go` の README のとおり。パッケージ名は `echoauth`。
 
-Go 1.26 以上。まだ公開していない（タグがない）。
+Go 1.26 以上。認証アプリは 1.5.0 以上の 1.x。
 
 ```bash
 go get github.com/IT-TEPPEN/auth/clients/echo-auth

@@ -10,7 +10,7 @@ Go のアプリに、認証アプリ（[IT-TEPPEN/auth](https://github.com/IT-TE
 | Echo（v5） | このライブラリと [`echo-auth`](https://github.com/IT-TEPPEN/auth/tree/main/clients/echo-auth) |
 | Gin | このライブラリと [`gin-auth`](https://github.com/IT-TEPPEN/auth/tree/main/clients/gin-auth) |
 
-Go 1.25 以上。まだ公開していない（タグがない）。
+Go 1.25 以上。認証アプリは 1.5.0 以上の 1.x。
 
 ## 使い方
 

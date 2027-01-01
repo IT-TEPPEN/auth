@@ -29,7 +29,9 @@ Actions の「Release」を `main` で実行し（「Run workflow」でバージ
 
 - 公開は、ライブラリのワークフロー（react-auth は「Publish react-auth」、fastauth は「Publish fastauth」、ほかの Python のライブラリは「Publish a Python library」、ワークスペースの TypeScript のライブラリは「Publish a TypeScript library」、Go のライブラリは「Publish a Go library」でライブラリを選ぶ。ASP.NET Core は「Publish aspnetcore-auth」）を `main` で実行して行う。公開に成功したら、ワークフローがタグ `<ライブラリ名>-v<版>`（例：`react-auth-v0.3.1`。Go だけは `clients/auth-go/v0.1.0` の形）を付ける。サーバーのタグ `vX.Y.Z` とは別に出す
 - npm・PyPI・NuGet には Trusted Publishing（GitHub Actions の OIDC）で公開し、トークンを置かない
-- npm の Trusted Publishing は、npm にあるパッケージにしか設定できない。新しいパッケージは、最初に中身のない `0.0.1` を手で公開して設定し（`0.0.1` は使わないよう deprecate する）、本物は `0.1.0` からワークフローで公開する
+- npm の Trusted Publishing は、npm にあるパッケージにしか設定できない。新しいパッケージは、最初に中身のない `0.0.1` を手で公開して設定し（`0.0.1` は使わないよう deprecate する）、本物は `0.1.0` からワークフローで公開する。設定（`npm trust`）は、48 時間以内に公開しないと失効するので、公開の直前に行う
+- PyPI と NuGet は、まだないパッケージも先に登録できる。PyPI で公開前に登録できるのは、1 つのワークフローにつき 1 つずつ。2 つ以上あるときは、1 つ目を公開してから次を登録する
+- npm と NuGet は、ワークフローが成功してから入れられるようになるまで、時間がかかることがある
 - 番号は semver。対応する認証アプリの版は、各ライブラリの README に書く
 - PR のたびに Actions の「Clients」で確かめる
 
@@ -46,5 +48,5 @@ Actions の「Release」を `main` で実行し（「Run workflow」でバージ
 - マイグレーションを含む版はマイナー以上にする。1.2.0 からは、1 つ前の版にイメージを戻すだけで戻せるようにする（ADR-014）。戻せない版は、リリースノートにそう書き、戻すときはデータベースのスナップショットから戻す
 - 今の認証の流れを OIDC などに置き換えて、古い API をなくすときに `2.0.0` にする
 - 古い使い方をなくす前に、「やめる予定」にしてから最低 3 か月置く（ADR-017 の 2。安全を優先するときは短くすることがある）
-- **例外**：使っている環境がもうない機能（切り替えのためだけの機能など）は、ログで使われていないことを確かめたうえで、マイナーで外してよい。例：1.2.0 の `import-legacy`・`LEGACY_DATABASE_URL`、列 A のあとの `/api/v2/tokens`（ADR-020 の 5）
+- **例外**：使っている環境がもうない機能（切り替えのためだけの機能など）は、ログで使われていないことを確かめたうえで、マイナーで外してよい。例：1.5.0 の `/api/v2`
 - apitest は、項目や API が足されることは許す（足された項目を外して比べる）。消したり意味を変えたりしたら落ちるので、そのときはメジャーにする

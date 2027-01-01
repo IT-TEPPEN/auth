@@ -52,10 +52,13 @@ type Config struct {
 	KMS     KMSConfig
 	Secrets SecretsConfig
 	OIDC    OIDCConfig
+	// TemporaryTokensEnabled (TEMPORARY_TOKENS_ENABLED=true) issues tokens for an app to hand to others
+	// (ADR-015). Off by default: while they are being built, the token endpoint refuses to.
+	TemporaryTokensEnabled bool
 }
 
 // OIDCConfig is single sign-on with OIDC (ADR-010 §2). The JWKS is served whatever the switch: the
-// standard-format tokens of columns A and E are verified with it too.
+// standard-format tokens of system users are verified with it too.
 type OIDCConfig struct {
 	// Enabled (OIDC_ENABLED=true) serves the OIDC routes. Off by default: while they are being
 	// built, no route of theirs is served.
@@ -167,6 +170,7 @@ func Load() Config {
 			Enabled:             os.Getenv("OIDC_ENABLED") == "true",
 			PKCEOptionalClients: list("OIDC_PKCE_OPTIONAL_CLIENTS"),
 		},
+		TemporaryTokensEnabled: os.Getenv("TEMPORARY_TOKENS_ENABLED") == "true",
 	}
 }
 

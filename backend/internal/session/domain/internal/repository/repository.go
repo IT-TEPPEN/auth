@@ -96,6 +96,12 @@ type IssuedAccessTokenRepository interface {
 	DeleteExpiredBefore(ctx context.Context, t time.Time) (int64, error)
 }
 
+// TemporaryTokenRepository keeps what the temporary tokens allow (ADR-015), which the tokens do not say.
+type TemporaryTokenRepository interface {
+	Create(ctx context.Context, t *model.TemporaryToken) error
+	DeleteExpiredBefore(ctx context.Context, t time.Time) error
+}
+
 // NewKeyPair makes a key pair for the ring being changed. The private half never leaves infra.
 type NewKeyPair func() (value.KeyID, value.SigningPublicKey, error)
 

@@ -57,7 +57,7 @@ Flask・Dash・Hono・Express・Nest.js・Gin・ASP.NET Core など。ブラウ�
 
 ## ほかのアプリに提供する API
 
-アプリは、API ごとに、必要なスコープを書く。ライブラリは、`Authorization: Bearer` のトークンを ADR-020 の 3 のとおりに確かめ、だれが呼んだかをアプリに渡す。サインインの Cookie では通さず、トークンではサインインしたことにしない。
+アプリは、API ごとに、必要なスコープを書く。ライブラリは、`Authorization: Bearer` のトークンを ADR-020 の 3 のとおりに確かめ、だれが呼んだかをアプリに渡す。トークンではサインインしたことにしない。
 
 | ステータス | いつ | `WWW-Authenticate` |
 | --- | --- | --- |
@@ -71,8 +71,6 @@ Flask・Dash・Hono・Express・Nest.js・Gin・ASP.NET Core など。ブラウ�
 - 鍵は 1 時間使い回す。知らない鍵の名前が来ても、取り直すのは 1 分に 1 回まで。
 
 ## 通す相手を決める（`authorize`）
-
-ASP.NET Core のライブラリには、まだない。認証アプリの `docs/roadmap.md` の C2-2 でこの形にする。それまでは、上の 2 つの節のとおり、画面用とほかのアプリ用に API を分ける。
 
 アプリは、API ごとに通す相手を書く。人（`Person`）とシステムユーザー（`SystemUser`）の 2 つで、書いた相手だけが通る。必要なスコープを書いた API だけが、ほかのアプリに開く。
 

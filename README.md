@@ -1,7 +1,7 @@
 # auth
 
 社内で使う認証アプリ。ユーザーのサインインと、システム間連携の認証（システムユーザー）を 1 か所にまとめる。
-OpenID Connect によるシングルサインオン、認可、秘密の保管へ広げていく（計画は [docs/roadmap.md](./docs/roadmap.md)）。
+OpenID Connect によるシングルサインオンと、秘密の保管へ広げていく（計画は [docs/roadmap.md](./docs/roadmap.md)）。
 
 - バックエンド：Go + Gin + PostgreSQL
 - フロントエンド：React + TypeScript + Vite + Tailwind CSS（Go のサーバーが SPA として返す）
@@ -25,49 +25,48 @@ make dev
 | 知りたいこと | 文書 |
 | --- | --- |
 | 開発環境・コマンド・テスト | [docs/development-guide.md](./docs/development-guide.md) |
-| バックエンドのコンテキストと、そのつながり | [docs/backend-architecture.md](./docs/backend-architecture.md)（層の決まりは ADR-007） |
-| API の一覧・エラーの形・設定（環境変数） | [docs/api](./docs/api/)。サーバーの `/docs`・`/api/v3/openapi.json` でも見られる |
-| データベースの設計とマイグレーションの決まり | [docs/database](./docs/database/) |
+| 外とのつながりと、バックエンドのコンテキストの分け方 | [docs/system-overview.md](./docs/system-overview.md)（層の決まりは ADR-007） |
+| ほかのアプリとの約束・設定（環境変数） | [docs/api](./docs/api/)。API の一覧は、サーバーの `/docs` と `/api/v3/openapi.json` |
+| テーブルを足す・変えるときの決まり | [docs/database](./docs/database/) |
 | 監査ログに残す操作 | [docs/audit-log.md](./docs/audit-log.md) |
 | ほかのアプリとの約束を確かめるテスト | [apitest](./apitest/) |
 | リリースの手順と版の付け方 | [docs/release.md](./docs/release.md) |
 | 本番の版の更新と切り戻し | [docs/upgrade.md](./docs/upgrade.md) |
-| 何をどの順番で作るか・進み具合 | [docs/roadmap.md](./docs/roadmap.md) |
+| これから何をどの順番で作るか | [docs/roadmap.md](./docs/roadmap.md) |
 | 決めたことと理由 | [adr/](./adr/)（下の一覧） |
 | まだ決めていない設計の懸念 | [docs/design-concerns.md](./docs/design-concerns.md) |
 | あとで直す小さな課題 | [docs/follow-ups.md](./docs/follow-ups.md) |
 
 ### ADR
 
-| # | 内容 | 状態 |
-| --- | --- | --- |
-| [001](./adr/001-api-versioning-strategy.md) | API のバージョニング（大半は 010・017・018 で置き換え） | Accepted |
-| [002](./adr/002-technology-selection-policy.md)〜[005](./adr/005-development-environment-stack.md) | 技術の選び方と、フロントエンド・バックエンド・開発環境の技術 | Accepted |
-| [006](./adr/006-backend-development-standards.md) | バックエンドの開発標準（DDD・TDD・コメント） | Accepted |
-| [007](./adr/007-backend-package-structure.md) | バックエンドのパッケージ構成とドメインモデルの作り方 | Accepted |
-| [008](./adr/008-error-handling.md) | エラーの扱い | Accepted |
-| [009](./adr/009-organization-hierarchy-aggregate.md) | 組織体系を 1 つの集約にする | Accepted |
-| [010](./adr/010-oidc-clients-and-api-authentication.md) | OIDC、システムユーザー、API の認証必須化（誰が登録・承認するかは 026 で置き換え） | Accepted |
-| [011](./adr/011-central-authorization.md) | 認可を認証アプリにまとめる | Proposed |
-| [012](./adr/012-audit-log-logging-and-masking.md) | 監査ログ・アプリのログ・マスキング | Accepted |
-| [013](./adr/013-user-deactivation-and-deletion.md) | ユーザーの無効化と削除 | Accepted |
-| [014](./adr/014-rollback-to-previous-version.md) | 1 つ前の版への切り戻し | Accepted |
-| [015](./adr/015-token-grants.md) | 一時トークンの許可 | Accepted |
-| [016](./adr/016-secrets-service.md) | 秘密の保管サービス | Accepted |
-| [017](./adr/017-compatibility-policy.md) | 互換性の方針（サーバーとライブラリ） | Accepted |
-| [018](./adr/018-new-api-shape.md) | 新しい API の置き場所・エラーの形・仕様書（`/api/v3`） | Accepted |
-| [019](./adr/019-request-principal.md) | リクエストの利用者（Principal） | Accepted |
-| [020](./adr/020-token-formats.md) | トークンの形式（旧形式の凍結と標準形式） | Accepted |
-| [021](./adr/021-signing-keys.md) | 署名の鍵の管理 | Accepted |
-| [022](./adr/022-groups.md) | グループ | Accepted |
-| [023](./adr/023-consistency-boundaries.md) | 強い整合性と弱い整合性の境目 | Accepted |
-| [024](./adr/024-system-user-keys.md) | システムユーザーの鍵と、呼び出し元の確かめ方（承認する人は 026 で置き換え） | Accepted |
-| [025](./adr/025-api-registration.md) | API の登録（宛先の識別子とスコープ。識別子と登録する人は 026 で置き換え） | Accepted |
-| [026](./adr/026-apps-and-approvals.md) | アプリの登録と持ち主、管理者の承認が要る範囲 | Accepted |
-| [027](./adr/027-sign-ins.md) | サインイン（認証アプリのサインイン状態）、リフレッシュトークンの入れ替え、`offline_access` | Accepted |
-| [028](./adr/028-user-claims.md) | ユーザーの属性とクレーム（ID トークン・userinfo） | Accepted |
+| # | 内容 |
+| --- | --- |
+| [002](./adr/002-technology-selection-policy.md)〜[005](./adr/005-development-environment-stack.md) | 技術の選び方と、フロントエンド・バックエンド・開発環境の技術 |
+| [006](./adr/006-backend-development-standards.md) | バックエンドの開発の進め方（DDD と TDD） |
+| [007](./adr/007-backend-package-structure.md) | バックエンドのパッケージ構成とドメインモデルの作り方 |
+| [008](./adr/008-error-handling.md) | エラーの扱い |
+| [009](./adr/009-organization-hierarchy-aggregate.md) | 組織体系を 1 つの集約にする |
+| [010](./adr/010-oidc-clients-and-api-authentication.md) | OIDC、システムユーザー、API の認証必須化 |
+| [011](./adr/011-central-authorization.md) | 認可を認証アプリにまとめる（見送り） |
+| [012](./adr/012-audit-log-logging-and-masking.md) | 監査ログ・アプリのログ・マスキング |
+| [013](./adr/013-user-deactivation-and-deletion.md) | ユーザーの無効化と削除 |
+| [014](./adr/014-rollback-to-previous-version.md) | 1 つ前の版への切り戻し |
+| [015](./adr/015-temporary-tokens.md) | 一時トークン |
+| [016](./adr/016-secrets-service.md) | 秘密の保管サービス |
+| [017](./adr/017-compatibility-policy.md) | 互換性の方針（サーバーとライブラリ） |
+| [018](./adr/018-new-api-shape.md) | 新しい API の置き場所・エラーの形・仕様書（`/api/v3`） |
+| [019](./adr/019-request-principal.md) | リクエストの利用者（Principal） |
+| [020](./adr/020-token-formats.md) | トークンの形式（旧形式の凍結と標準形式） |
+| [021](./adr/021-signing-keys.md) | 署名の鍵の管理 |
+| [022](./adr/022-groups.md) | グループ |
+| [023](./adr/023-consistency-boundaries.md) | 強い整合性と弱い整合性の境目 |
+| [024](./adr/024-system-user-keys.md) | システムユーザーの鍵と、呼び出し元の確かめ方 |
+| [025](./adr/025-api-registration.md) | API の登録（宛先の識別子とスコープ） |
+| [026](./adr/026-apps-and-approvals.md) | アプリの登録と持ち主、管理者の承認が要る範囲 |
+| [027](./adr/027-sign-ins.md) | サインイン（認証アプリのサインイン状態）、リフレッシュトークンの入れ替え、`offline_access` |
+| [028](./adr/028-user-claims.md) | ユーザーの属性とクレーム（ID トークン・userinfo） |
 
-ADR を足したら、この表にも足す。後の ADR で決め直したときは、前の ADR の Status と該当箇所に、置き換えた ADR を書く。
+ADR を足したら、この表にも足す。決め直したときは、前の決定と「置き換えた」という注記を残さず、本文を今の決定に書き直す（経緯は git にある）。すべて置き換わった ADR は消す。番号は使い回さない。
 
 ## ほかのアプリ向けのライブラリ（`clients/`）
 
@@ -75,15 +74,16 @@ ADR を足したら、この表にも足す。後の ADR で決め直したと�
 | --- | --- | --- |
 | [`clients/react-auth`](./clients/react-auth/) | `@teppen/react-auth`（npm） | React の画面。サインインとトークンの取り直し |
 | [`clients/fastauth`](./clients/fastauth/) | `teppen-fastauth`（PyPI） | FastAPI の API。トークンの確かめ、システムユーザーのトークンの取得、ユーザーと組織の参照 |
-| [`clients/hono-auth`](./clients/hono-auth/) | `@teppen/hono-auth`（npm。まだ公開していない） | Hono のアプリ。サインインと、ほかのアプリから来たトークンの確かめ |
-| [`clients/express-auth`](./clients/express-auth/) | `@teppen/express-auth`（npm。まだ公開していない） | Express のアプリ。サインインと、ほかのアプリから来たトークンの確かめ |
-| [`clients/nest-auth`](./clients/nest-auth/) | `@teppen/nest-auth`（npm。まだ公開していない） | Nest.js のアプリ。サインインと、ほかのアプリから来たトークンの確かめ |
-| [`clients/vue-auth`](./clients/vue-auth/) | `@teppen/vue-auth`（npm。まだ公開していない） | Vue.js の画面。サインインしている人の表示と、サインインへの移動 |
-| [`clients/auth-go`](./clients/auth-go/) | `github.com/IT-TEPPEN/auth/clients/auth-go`（Go。まだ公開していない） | Go のアプリ（`net/http`）。サインインと、ほかのアプリの API を呼ぶ・ほかのアプリに API を提供する |
-| [`clients/gin-auth`](./clients/gin-auth/) | `github.com/IT-TEPPEN/auth/clients/gin-auth`（Go。まだ公開していない） | `auth-go` を Gin のアプリで使う |
-| [`clients/echo-auth`](./clients/echo-auth/) | `github.com/IT-TEPPEN/auth/clients/echo-auth`（Go。まだ公開していない） | `auth-go` を Echo のアプリで使う |
-| [`clients/aspnetcore-auth`](./clients/aspnetcore-auth/) | `Teppen.AspNetCore.Auth`（NuGet。まだ公開していない） | ASP.NET Core のアプリ。サインインと、ほかのアプリの API を呼ぶ・ほかのアプリに API を提供する |
-| [`clients/secrets-client`](./clients/secrets-client/) | `@teppen/secrets-client`（npm。まだ公開していない） | 秘密の保管サービスから秘密を取り出す（作っている途中） |
+| [`clients/flask-auth`](./clients/flask-auth/) | `teppen-flask-auth`（PyPI） | Flask と Dash のアプリ。サインインと、ほかのアプリの API を呼ぶ・ほかのアプリに API を提供する |
+| [`clients/hono-auth`](./clients/hono-auth/) | `@teppen/hono-auth`（npm） | Hono のアプリ。サインインと、ほかのアプリから来たトークンの確かめ |
+| [`clients/express-auth`](./clients/express-auth/) | `@teppen/express-auth`（npm） | Express のアプリ。サインインと、ほかのアプリから来たトークンの確かめ |
+| [`clients/nest-auth`](./clients/nest-auth/) | `@teppen/nest-auth`（npm） | Nest.js のアプリ。サインインと、ほかのアプリから来たトークンの確かめ |
+| [`clients/vue-auth`](./clients/vue-auth/) | `@teppen/vue-auth`（npm） | Vue.js の画面。サインインしている人の表示と、サインインへの移動 |
+| [`clients/auth-go`](./clients/auth-go/) | `github.com/IT-TEPPEN/auth/clients/auth-go`（Go） | Go のアプリ（`net/http`）。サインインと、ほかのアプリの API を呼ぶ・ほかのアプリに API を提供する |
+| [`clients/gin-auth`](./clients/gin-auth/) | `github.com/IT-TEPPEN/auth/clients/gin-auth`（Go） | `auth-go` を Gin のアプリで使う |
+| [`clients/echo-auth`](./clients/echo-auth/) | `github.com/IT-TEPPEN/auth/clients/echo-auth`（Go） | `auth-go` を Echo のアプリで使う |
+| [`clients/aspnetcore-auth`](./clients/aspnetcore-auth/) | `Teppen.AspNetCore.Auth`（NuGet） | ASP.NET Core のアプリ。サインインと、ほかのアプリの API を呼ぶ・ほかのアプリに API を提供する |
+| [`clients/secrets-client`](./clients/secrets-client/) | `@teppen/secrets-client`（npm） | 秘密の保管サービスから秘密を取り出す（作っている途中） |
 
 サーバーの変更と同じ PR で直す（ADR-017 の 5）。公開の手順は [docs/release.md](./docs/release.md)。
 

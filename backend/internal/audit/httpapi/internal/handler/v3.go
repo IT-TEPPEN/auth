@@ -100,6 +100,7 @@ func filterV3(c *gin.Context, paged bool) (app.FilterInput, bool) {
 	f.Action = c.Query("action")
 	f.TargetType = c.Query("target_type")
 	f.TargetID = c.Query("target_id")
+	f.AppID = c.Query("app_id")
 	if len(errs) > 0 {
 		httpx.WriteInputErrors(c, errs)
 		return f, false
