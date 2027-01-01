@@ -208,10 +208,16 @@ func (h *Handler) updatePassword(c *gin.Context) {
 	if !ok {
 		return
 	}
+	actor := httpx.PrincipalOf(c)
 	err := h.usecases.UpdatePasswordUsecase.Run(c, app.UpdatePasswordInput{
-		Actor: httpx.PrincipalOf(c), Current: body["password"], New: body["new_password"],
+		Actor: actor, Current: body["password"], New: body["new_password"],
 	})
 	if err != nil {
+		errmap.Write(c, err)
+		return
+	}
+	// The browser's own session was revoked with the others; it goes on with a new one.
+	if err := h.sessions.StartSession(c, actor.AccountID()); err != nil {
 		errmap.Write(c, err)
 		return
 	}

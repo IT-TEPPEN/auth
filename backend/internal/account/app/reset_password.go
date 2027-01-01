@@ -10,12 +10,14 @@ import (
 )
 
 // ResetPasswordUsecase sets the new password with the token that ExchangeResetCodeUsecase gave
-// (POST /api/auth/reset-password). The token works once; an invalid password keeps it.
+// (POST /api/auth/reset-password). The token works once; an invalid password keeps it. Every session of
+// the user is revoked, in the same transaction (ADR-023, ADR-027 §5).
 type ResetPasswordUsecase struct{ deps ResetPasswordDeps }
 
 type ResetPasswordDeps struct {
 	AccountRepository  domain.AccountRepository
 	PasswordHasherPort PasswordHasherPort
+	SessionRevokerPort SessionRevokerPort
 	// Now defaults to time.Now; tests replace it.
 	Now func() time.Time
 }
@@ -53,6 +55,9 @@ func (u *ResetPasswordUsecase) Run(ctx context.Context, input ResetPasswordInput
 		}
 		hash, err := newPasswordHash(ctx, u.deps.PasswordHasherPort, &input.Password)
 		if err != nil {
+			return err
+		}
+		if _, err := u.deps.SessionRevokerPort.RevokeAll(ctx, a.ID().Int64()); err != nil {
 			return err
 		}
 		return a.ResetPassword(token, hash, now)

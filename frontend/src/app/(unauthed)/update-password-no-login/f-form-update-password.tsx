@@ -14,6 +14,8 @@ export default function F_UpdatePasswordForm() {
     <>
       <UI_Text_P design={{ lineHeight: "2" }}>
         新しいパスワードを設定してください。
+        <br />
+        サインイン中の端末があれば、すべてサインアウトされます。
       </UI_Text_P>
 
       <div className="mt-8">

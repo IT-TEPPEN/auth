@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -314,10 +315,10 @@ func newFixtureWithAdmin(t *testing.T, adminEmail string) fixture {
 		AccountRepository: f.accounts,
 	})
 	f.svc.resetPassword = app.NewResetPasswordUsecase(app.ResetPasswordDeps{
-		AccountRepository: f.accounts, PasswordHasherPort: infra.Argon2PasswordHasher{},
+		AccountRepository: f.accounts, PasswordHasherPort: infra.Argon2PasswordHasher{}, SessionRevokerPort: f.sessions,
 	})
 	f.svc.updatePassword = app.NewUpdatePasswordUsecase(app.UpdatePasswordDeps{
-		AccountRepository: f.accounts, PasswordHasherPort: infra.Argon2PasswordHasher{}, AuditLogPort: f.audit,
+		AccountRepository: f.accounts, PasswordHasherPort: infra.Argon2PasswordHasher{}, SessionRevokerPort: f.sessions, AuditLogPort: f.audit,
 	})
 	f.svc.sendVerificationCode = app.NewSendVerificationCodeUsecase(app.SendVerificationCodeDeps{
 		AccountRepository: f.accounts, NotifierPort: f.mail,
@@ -729,6 +730,65 @@ func TestResetPasswordKeepsTokenWhenPasswordIsInvalid(t *testing.T) {
 	if err := f.svc.ResetPassword(ctx, next, "long-enough-password"); err != nil {
 		t.Errorf("やり直し: err = %v", err)
 	}
+}
+
+// A new password, by changing it or through the emailed link, revokes the user's sessions; a refused one
+// does not. If they cannot be revoked, the password stays (ADR-027 §5).
+func TestNewPasswordRevokesTheSessions(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	account, err := f.svc.SignUp(ctx, "user@example.com", "first-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := account.ID().Int64()
+	user := principaltest.User(id, false)
+	revoked := func(when string, want ...int64) {
+		t.Helper()
+		if !slices.Equal(f.sessions.accounts, want) {
+			t.Errorf("%s: revoked %v, want %v", when, f.sessions.accounts, want)
+		}
+	}
+	current, wrong, short, second, third := "first-password", "wrong-password", "short", "second-password", "third-password"
+
+	if err := f.svc.UpdatePassword(ctx, user, &wrong, &second); !errors.Is(err, app.ErrWrongCurrentPassword) {
+		t.Fatalf("wrong current password: %v", err)
+	}
+	var ve *validation.Error
+	if err := f.svc.UpdatePassword(ctx, user, &current, &short); !errors.As(err, &ve) {
+		t.Fatalf("short password: %v", err)
+	}
+	revoked("refused")
+
+	f.sessions.err = errors.New("session context down")
+	if err := f.svc.UpdatePassword(ctx, user, &current, &second); !errors.Is(err, f.sessions.err) {
+		t.Fatalf("sessions not revoked: %v", err)
+	}
+	f.sessions.err = nil
+	if _, err := f.svc.SignIn(ctx, "user@example.com", current, app.Origin{}); err != nil {
+		t.Errorf("the password changed without revoking: %v", err)
+	}
+
+	if err := f.svc.UpdatePassword(ctx, user, &current, &second); err != nil {
+		t.Fatal(err)
+	}
+	revoked("changed", id)
+
+	if err := f.svc.SendPasswordResetLink(ctx, "user@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	token, _, err := f.svc.ExchangeResetCode(ctx, f.mail.linkCode(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.ResetPassword(ctx, token, short); !errors.As(err, &ve) {
+		t.Fatalf("short password: %v", err)
+	}
+	revoked("reset refused", id)
+	if err := f.svc.ResetPassword(ctx, token, third); err != nil {
+		t.Fatal(err)
+	}
+	revoked("reset", id, id)
 }
 
 func TestCreateUserIsAtomic(t *testing.T) {

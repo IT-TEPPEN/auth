@@ -265,7 +265,7 @@ export class MockApi {
   private authorizedApps: { app_id: string; consented: boolean; scopes: string[]; apis: TDescribedApi[]; last_used_at: string | null }[] = [
     { app_id: "app-a1b2c3d4", consented: true, scopes: ["email", "openid", "profile"], apis: [expensesApi, stockApi], last_used_at: now() },
     { app_id: "app-mockExp01", consented: false, scopes: ["openid", "profile"], apis: [], last_used_at: "2026-12-20T09:00:00Z" },
-    { app_id: "app-mockMon01", consented: true, scopes: ["offline_access", "openid"], apis: [], last_used_at: null },
+    { app_id: "app-mockMon01", consented: true, scopes: ["offline_access", "openid"], apis: [], last_used_at: "2026-12-20T09:00:00Z" },
   ];
   private routes: [string, RegExp, Handler][];
   // The SSO settings of the apps (ADR-010 §1.1), by app ID.
@@ -539,7 +539,10 @@ export class MockApi {
       ["GET", /^\/api\/auth\/validate-code$/, () => ok(null)],
       ["POST", /^\/api\/auth\/reset-password-send-url$/, () => ok(null, 201)],
       ["POST", /^\/api\/auth\/reset-password$/, () => ok(null, 201)],
-      ["PATCH", /^\/api\/auth\/password$/, auth(() => noContent)],
+      ["PATCH", /^\/api\/auth\/password$/, auth(() => {
+        for (const a of this.authorizedApps) a.last_used_at = null;
+        return noContent;
+      })],
       ["POST", /^\/api\/auth\/users$/, auth(({ body }) => {
         const bad = userInfoErrors(body);
         if (bad) return bad;

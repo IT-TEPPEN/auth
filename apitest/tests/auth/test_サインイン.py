@@ -100,6 +100,21 @@ def test_正常系_パスワードを変更すると新しいパスワードで�
     assert old.status_code == 400
 
 
+def test_正常系_パスワードを変更すると変更した端末のほかはサインアウトされる(api, base_url, user1):
+    other = api.sign_in(user1.email, user1.password).session
+    copied = {"refresh_token": user1.session.cookies.get("refresh_token")}
+
+    user1.session.patch(
+        f"{base_url}/auth/password",
+        json={"password": user1.password, "new_password": unique("new-pw")},
+    )
+
+    assert other.post(f"{base_url}/auth/refresh").status_code == 401
+    # 変更した端末から前に写し取られたトークンも使えない
+    assert requests.post(f"{base_url}/auth/refresh", cookies=copied).status_code == 401
+    assert user1.session.post(f"{base_url}/auth/refresh").status_code == 201
+
+
 def test_異常系_現在のパスワードが違うとパスワードを変更できない(base_url, user1):
     response = user1.session.patch(
         f"{base_url}/auth/password",

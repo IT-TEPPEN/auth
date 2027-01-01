@@ -34,7 +34,7 @@ const F_Users_SwitchActiveButton = memo(function SwitchActiveButton({
           !confirm(
             `${name}さんのほかに、有効な管理者や持ち主がいないものがあります。\n${unmanagedLines(unmanaged)}\n\n` +
               (unmanaged.systemUsers.length > 0
-                ? "これらのシステムユーザーも止めます。止めたシステムユーザーは、アクセスキーでトークンを取れなくなります。" +
+                ? "これらのシステムユーザーも止めます。止めたシステムユーザーは、トークンを取れなくなります。" +
                   `${name}さんを有効に戻しても、止まったままです（管理者が確かめてから動かします）。\n`
                 : "") +
               (unmanaged.groups.length > 0

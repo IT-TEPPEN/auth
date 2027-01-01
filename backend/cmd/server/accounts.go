@@ -72,10 +72,10 @@ func newAccountHTTPUsecases(p accountPorts) accounthttp.Usecases {
 			AccountRepository: accounts,
 		}),
 		ResetPasswordUsecase: accountapp.NewResetPasswordUsecase(accountapp.ResetPasswordDeps{
-			AccountRepository: accounts, PasswordHasherPort: p.hasher,
+			AccountRepository: accounts, PasswordHasherPort: p.hasher, SessionRevokerPort: p.sessions,
 		}),
 		UpdatePasswordUsecase: accountapp.NewUpdatePasswordUsecase(accountapp.UpdatePasswordDeps{
-			AccountRepository: accounts, PasswordHasherPort: p.hasher, AuditLogPort: p.auditLog,
+			AccountRepository: accounts, PasswordHasherPort: p.hasher, SessionRevokerPort: p.sessions, AuditLogPort: p.auditLog,
 		}),
 		SendVerificationCodeUsecase: accountapp.NewSendVerificationCodeUsecase(accountapp.SendVerificationCodeDeps{
 			AccountRepository: accounts, NotifierPort: p.notifier,

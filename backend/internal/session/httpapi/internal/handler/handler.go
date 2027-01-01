@@ -105,7 +105,8 @@ func noteCookie(c *gin.Context) {
 	}
 }
 
-// StartSession is used by the account context once the password is accepted (sign-in and sign-up).
+// StartSession is used by the account context once the password is accepted (sign-in, sign-up
+// and a change of the password).
 func (h *Handler) StartSession(c *gin.Context, accountID int64) error {
 	output, err := h.usecases.StartSignInUsecase.Run(c, app.StartSignInInput{AccountID: accountID})
 	if err != nil {

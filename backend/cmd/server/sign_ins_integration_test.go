@@ -120,3 +120,79 @@ func TestSignIns(t *testing.T) {
 		t.Errorf("%d sign-ins left open, %v", open, err)
 	}
 }
+
+// Changing the password ends every sign-in, and what came from them: the other browser, a copy of this
+// one's cookies, and apps acting while the person is away. This browser goes on with a new sign-in, and
+// the app gets new tokens without asking (ADR-027 §5).
+func TestChangingThePasswordEndsEverySignIn(t *testing.T) {
+	t.Setenv("OIDC_ENABLED", "true")
+	pool := signingKeysDB(t)
+	newClient := startServer(t, pool, testLocalKey)
+	here, _ := signedUp(newClient, "owner@example.com", "A001")
+	clientID := approvedApp(t, newClient, here, "経費")
+	here.ok("POST", "/api/v3/apps/"+clientID+"/sso", map[string]any{"client_type": "public", "redirect_uris": []string{expenseCallback}}, nil)
+	elsewhere := newClient()
+	elsewhere.ok("POST", "/api/auth/sign-in", map[string]any{"email": "owner@example.com", "password": "user-password"}, nil)
+	app := newClient()
+	authorize := authorizePath(clientID, url.Values{"scope": {"openid offline_access"}})
+	trade := func(code string) (int, tokenAnswer) {
+		t.Helper()
+		status, _, answer := exchange(t, app, codeForm(code, url.Values{"client_id": {clientID}}), "", "")
+		return status, answer
+	}
+	codeFrom := func(c *client, path string) string {
+		t.Helper()
+		status, to := browse(t, c, path)
+		if status != http.StatusFound || to.Query().Get("code") == "" {
+			t.Fatalf("authorize = %d %v", status, to)
+		}
+		return to.Query().Get("code")
+	}
+
+	// The app acts while the person is away, from a sign-in that ended long ago and from the other browser.
+	signedOut := newClient()
+	signedOut.ok("POST", "/api/auth/sign-in", map[string]any{"email": "owner@example.com", "password": "user-password"}, nil)
+	_, consent := browse(t, signedOut, authorize)
+	request := consent.Query().Get("authorization_request")
+	signedOut.ok("POST", "/api/v3/authorization-requests/"+request+"/allow", nil, nil)
+	var away []string
+	for _, code := range []string{
+		codeFrom(signedOut, "/oauth2/authorize/callback?id="+request), codeFrom(elsewhere, authorize),
+	} {
+		status, answer := trade(code)
+		if status != http.StatusOK || answer.RefreshToken == "" {
+			t.Fatalf("exchange = %d %+v", status, answer)
+		}
+		away = append(away, answer.RefreshToken)
+	}
+	signedOut.ok("DELETE", "/api/auth/sign-in", nil, nil)
+	untraded := codeFrom(elsewhere, authorize)
+
+	u, _ := url.Parse(here.base)
+	copied := newClient()
+	copied.http.Jar.SetCookies(u, here.http.Jar.Cookies(u))
+
+	here.ok("PATCH", "/api/auth/password", map[string]any{"password": "user-password", "new_password": "another-password"}, nil)
+
+	for name, c := range map[string]*client{"the other browser": elsewhere, "the copied cookies": copied} {
+		if status, body := c.do("POST", "/api/auth/refresh", nil, nil); status != http.StatusUnauthorized {
+			t.Errorf("%s: refresh = %d %s", name, status, body)
+		}
+		if status, to := browse(t, c, authorize); to == nil || to.Path != "/sign-in" {
+			t.Errorf("%s: authorize = %d %v, want the sign-in screen", name, status, to)
+		}
+	}
+	for i, token := range away {
+		if status, _, answer := exchange(t, app, refreshForm(token, clientID, nil), "", ""); status != http.StatusBadRequest || answer.Error != "invalid_grant" {
+			t.Errorf("offline token %d = %d %+v", i, status, answer)
+		}
+	}
+	if status, answer := trade(untraded); status != http.StatusBadRequest || answer.Error != "invalid_grant" {
+		t.Errorf("code from before = %d %+v", status, answer)
+	}
+
+	here.ok("POST", "/api/auth/refresh", nil, nil)
+	if status, answer := trade(codeFrom(here, authorize)); status != http.StatusOK || answer.Scope != "offline_access openid" {
+		t.Errorf("the app again = %d %+v", status, answer)
+	}
+}
