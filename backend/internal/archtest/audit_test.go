@@ -37,6 +37,7 @@ var auditExempt = map[string]string{
 	"session.authorizer.currentSignIn":                              "サインインを延ばすだけ。リフレッシュと同じく記録しない",
 	"session.DeleteExpiredAuthorizationRequestsInternalUsecase.Run": "期限が切れて誰も使えない行を消すだけ",
 	"session.DeleteExpiredAccessTokensInternalUsecase.Run":          "期限が切れたトークンの、出した記録を消すだけ",
+	"session.DeleteExpiredTemporaryTokensInternalUsecase.Run":       "期限が切れて誰も使えない行を消すだけ",
 	"session.DeleteEndedRefreshTokensInternalUsecase.Run":           "サインインの上限を過ぎて誰も使えない行を消すだけ",
 	"session.ExchangeAuthorizationCodeUsecase.startRefreshToken":    "同じ Run の user_tokens:issue に含まれる。失敗すると記録の前に止まり、アプリには何も渡さない",
 	"session.RefuseAuthorizationUsecase.Run":                        "アプリに何も渡さずに認可リクエストを閉じるだけ",

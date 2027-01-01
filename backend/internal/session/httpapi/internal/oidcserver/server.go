@@ -42,6 +42,8 @@ type Usecases struct {
 	RefreshUserTokensUsecase         *app.RefreshUserTokensUsecase
 	ExchangeAccessTokenUsecase       *app.ExchangeAccessTokenUsecase
 	ExchangeReceivedTokenUsecase     *app.ExchangeReceivedTokenUsecase
+	// IssueTemporaryTokenUsecase is nil while TEMPORARY_TOKENS_ENABLED=false.
+	IssueTemporaryTokenUsecase *app.IssueTemporaryTokenUsecase
 
 	ReadUserInfoUsecase *app.ReadUserInfoUsecase
 	EndSessionUsecase   *app.EndSessionUsecase
