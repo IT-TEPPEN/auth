@@ -343,13 +343,12 @@ logging.basicConfig(level=logging.INFO, handlers=[handler])
 
 | fastauth | Python | 認証アプリ（[IT-TEPPEN/auth](https://github.com/IT-TEPPEN/auth)） |
 | --- | --- | --- |
-| 0.4.x（未公開） | 3.10 以上 | 1.x（アプリの承認とトークンは、1.5.0 から） |
-| 0.3.x | 3.10 以上 | 1.x |
+| 0.4.x | 3.10 以上 | 1.x（アプリの承認とトークンは、1.5.0 から） |
 | 0.2.x | 3.10 以上 | 1.x（`AuthClientV2` は 1.4.0 まで） |
 
 - 認証アプリの API の認証を必須にする（`API_AUTH_REQUIRED=true`）と、`get_user`・`get_users`・`get_organization`・`get_organizations` は、0.4.0 以上で承認を受けたアプリだけが使える。
 
-## 0.4.0 での変更点（未公開）
+## 0.4.0 での変更点（0.2.x から上げる場合）
 
 - シングルサインオンでサインインする仕組み（`sign_in_router`）と、環境変数 `AUTH_CLIENT_SECRET`・`AUTH_APP_URL`・`AUTH_SESSION_STORE` を足した。依存に `teppen-auth-core` が増えた
 - 来た人として、ほかのアプリの API を呼ぶ仕組み（`Person.token_for`）と、環境変数 `AUTH_OTHER_APIS` を足した
@@ -364,10 +363,8 @@ logging.basicConfig(level=logging.INFO, handlers=[handler])
   - `get_users`・`get_organizations` は、断られたときに、型の検証エラーではなく `AuthenticationServerException` にする
   - `phs_number`（内線番号）が空のユーザーを読めるようにした。値は `None` になる
   - 30 秒答えがなければ、待つのをやめる
-
-## 0.3.0 での変更点
-
-- `AuthClientV2` をなくした。認証アプリが、アクセスキーでトークンを出す古いシステムユーザーの機能（`/api/v2/tokens`）を 1.5.0 でなくしたため
+  - `AuthClientV2` をなくした。認証アプリが、アクセスキーでトークンを出す古いシステムユーザーの機能（`/api/v2/tokens`）を 1.5.0 でなくしたため
+  - 依存に下限を付けた（FastAPI 0.123、Pydantic 2.7、PyJWT 2.8 など）
 
 ## 0.2.3 での変更点
 
