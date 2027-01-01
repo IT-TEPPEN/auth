@@ -36,8 +36,6 @@ import (
 	clientdomain "github.com/IT-TEPPEN/auth/internal/client/domain"
 	clienthttp "github.com/IT-TEPPEN/auth/internal/client/httpapi"
 	clientinfra "github.com/IT-TEPPEN/auth/internal/client/infra"
-	grantapp "github.com/IT-TEPPEN/auth/internal/grant/app"
-	grantinfra "github.com/IT-TEPPEN/auth/internal/grant/infra"
 	grouphttp "github.com/IT-TEPPEN/auth/internal/group/httpapi"
 	groupinfra "github.com/IT-TEPPEN/auth/internal/group/infra"
 	orghttp "github.com/IT-TEPPEN/auth/internal/organization/httpapi"
@@ -294,19 +292,16 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		TokenAssertionPort: appAssertions, APIPort: tokenAPIs, SystemUserPort: systemUsersOfTokens,
 		StandardAccessTokenCodecPort: standardTokens, AuditLogPort: auditLog, AccessTokenLifetime: standardLifetime,
 	})
-	var issueTokenGrantUsecase *sessionapp.IssueTokenGrantUsecase
-	if cfg.TokenGrantsEnabled {
-		tokenGrantRepository := grantinfra.NewPostgresTokenGrantRepository(db)
-		issueTokenGrantUsecase = sessionapp.NewIssueTokenGrantUsecase(sessionapp.IssueTokenGrantDeps{
-			TokenAssertionPort: appAssertions, APIPort: tokenAPIs, SystemUserPort: systemUsersOfTokens,
-			TokenGrantPort: tokenGrants{createTokenGrantInternalUsecase: grantapp.NewCreateTokenGrantInternalUsecase(grantapp.CreateTokenGrantInternalDeps{
-				TokenGrantRepository: tokenGrantRepository,
-			})},
+	var issueTemporaryTokenUsecase *sessionapp.IssueTemporaryTokenUsecase
+	if cfg.TemporaryTokensEnabled {
+		temporaryTokens := sessioninfra.NewPostgresTemporaryTokenRepository(db)
+		issueTemporaryTokenUsecase = sessionapp.NewIssueTemporaryTokenUsecase(sessionapp.IssueTemporaryTokenDeps{
+			TokenAssertionPort: appAssertions, APIPort: tokenAPIs, SystemUserPort: systemUsersOfTokens, TemporaryTokenRepository: temporaryTokens,
 			StandardAccessTokenCodecPort: standardTokens, AuditLogPort: auditLog, AccessTokenLifetime: standardLifetime,
 		})
-		every(ctx, cleanUpInterval, grantapp.NewDeleteExpiredTokenGrantsInternalUsecase(grantapp.DeleteExpiredTokenGrantsInternalDeps{
-			TokenGrantRepository: tokenGrantRepository,
-		}).Run, "期限の切れた一時トークンの許可を消せません")
+		every(ctx, cleanUpInterval, sessionapp.NewDeleteExpiredTemporaryTokensInternalUsecase(sessionapp.DeleteExpiredTemporaryTokensInternalDeps{
+			TemporaryTokenRepository: temporaryTokens,
+		}).Run, "期限の切れた一時トークンを消せません")
 	}
 	selfAudience, err := sessiondomain.NewResourceAudience(issuerURL.APIIdentifier(clientdomain.SelfAPIID).String())
 	if err != nil {
@@ -424,7 +419,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		},
 		oidcHTTPUsecases: sessionhttp.OIDCUsecases{
 			IssueSystemUserTokenUsecase:      issueSystemUserTokenUsecase,
-			IssueTokenGrantUsecase:           issueTokenGrantUsecase,
+			IssueTemporaryTokenUsecase:       issueTemporaryTokenUsecase,
 			GetStandardJWKSUsecase:           sessionapp.NewGetStandardJWKSUsecase(sessionapp.GetStandardJWKSDeps{SigningKeyRepository: signingKeys}),
 			FindClientUsecase:                sessionapp.NewFindClientUsecase(authorization),
 			StartAuthorizationUsecase:        sessionapp.NewStartAuthorizationUsecase(authorization),

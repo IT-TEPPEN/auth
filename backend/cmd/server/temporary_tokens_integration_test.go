@@ -4,22 +4,22 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"net/url"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	grantapp "github.com/IT-TEPPEN/auth/internal/grant/app"
-	grantinfra "github.com/IT-TEPPEN/auth/internal/grant/infra"
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
+	sessionapp "github.com/IT-TEPPEN/auth/internal/session/app"
+	sessioninfra "github.com/IT-TEPPEN/auth/internal/session/infra"
 )
 
-// tokenGrantScene is an app whose system user may read a wiki, and the auth app's users.
-type tokenGrantScene struct {
+// temporaryTokenScene is an app whose system user may read a wiki, and the auth app's users.
+type temporaryTokenScene struct {
 	newClient         func() *client
 	admin             *client
 	issuer, wiki      string // wiki is the identifier of its API
@@ -28,7 +28,7 @@ type tokenGrantScene struct {
 	asIdle            func() string // a system user of the app without a scope
 }
 
-func newTokenGrantScene(t *testing.T, newClient func() *client) tokenGrantScene {
+func newTemporaryTokenScene(t *testing.T, newClient func() *client) temporaryTokenScene {
 	t.Helper()
 	issuer := os.Getenv("ISSUER_URL")
 	admin, key := signedInAdmin(newClient), newAppKey(t)
@@ -47,7 +47,7 @@ func newTokenGrantScene(t *testing.T, newClient func() *client) tokenGrantScene 
 	}
 	orchestrator, idle := systemUserOf(t, admin, app, "orchestrator"), systemUserOf(t, admin, app, "idle")
 	admin.ok("PATCH", "/api/v3/system-users/"+orchestrator, map[string]any{"version": 1, "scopes": assigned}, nil)
-	return tokenGrantScene{
+	return temporaryTokenScene{
 		newClient: newClient, admin: admin, issuer: issuer, wiki: issuer + "/apis/" + wiki, app: app, orchestrator: orchestrator,
 		asOrchestrator: func() string { return key.asking(app, orchestrator, issuer) },
 		asIdle:         func() string { return key.asking(app, idle, issuer) },
@@ -55,7 +55,7 @@ func newTokenGrantScene(t *testing.T, newClient func() *client) tokenGrantScene 
 }
 
 // ask asks for a token for the wiki; more replaces the parameters, and nil leaves one out.
-func (s tokenGrantScene) ask(t *testing.T, more url.Values) (int, map[string]any) {
+func (s temporaryTokenScene) ask(t *testing.T, more url.Values) (int, map[string]any) {
 	t.Helper()
 	form := url.Values{"grant_type": {jwtBearer}, "assertion": {s.asOrchestrator()}, "resource": {s.wiki}}
 	for name, values := range more {
@@ -69,22 +69,21 @@ func (s tokenGrantScene) ask(t *testing.T, more url.Values) (int, map[string]any
 	return status, readJSON[map[string]any](t, body)
 }
 
-func (s tokenGrantScene) reading(pages string) string {
-	return `[{"version": 1, "type": "` + s.wiki + `", "actions": ["read"], "targets": {"pages": [` + pages + `]}, "conditions": {"source_networks": ["10.20.0.0/16"]}}]`
+func (s temporaryTokenScene) reading(pages string) string {
+	return `[{"version":1,"type":"` + s.wiki + `","actions":["read"],"targets":{"pages":[` + pages + `]},"conditions":{"source_networks":["10.20.0.0/16"]}}]`
 }
 
 // An app gets a token to hand to others: what it allows, and from where, is kept and recorded, and is
 // not in the token, which gives nothing to an API that does not ask (ADR-015).
 func TestAppsIssueTokensToHandToOthers(t *testing.T) {
-	t.Setenv("TOKEN_GRANTS_ENABLED", "true")
+	t.Setenv("TEMPORARY_TOKENS_ENABLED", "true")
 	ctx, pool := context.Background(), signingKeysDB(t)
-	scene := newTokenGrantScene(t, startServer(t, pool, testLocalKey))
+	scene := newTemporaryTokenScene(t, startServer(t, pool, testLocalKey))
 	details := func(pages string) url.Values { return url.Values{"authorization_details": {scene.reading(pages)}} }
 
 	status, got := scene.ask(t, details("12"))
-	granted, _ := json.Marshal(got["authorization_details"])
-	want := `[{"actions":["read"],"conditions":{"source_networks":["10.20.0.0/16"]},"targets":{"pages":[12]},"type":"` + scene.wiki + `","version":1}]`
-	if _, hasScope := got["scope"]; status != http.StatusOK || got["token_type"] != "Bearer" || got["expires_in"] != 3600.0 || string(granted) != want || hasScope {
+	want := readJSON[any](t, []byte(scene.reading("12")))
+	if _, hasScope := got["scope"]; status != http.StatusOK || got["token_type"] != "Bearer" || got["expires_in"] != 3600.0 || !reflect.DeepEqual(got["authorization_details"], want) || hasScope {
 		t.Fatalf("token = %d %v", status, got)
 	}
 	token := got["access_token"].(string)
@@ -100,11 +99,11 @@ func TestAppsIssueTokensToHandToOthers(t *testing.T) {
 
 	var app, systemUser, api, kept string
 	var expiresAt time.Time
-	if err := pool.QueryRow(ctx, `SELECT app_id, system_user_id, api_identifier, authorization_details, expires_at FROM token_grants WHERE id = $1`, claims["jti"]).
+	if err := pool.QueryRow(ctx, `SELECT app_id, system_user_id, api_identifier, authorization_details, expires_at FROM issued_temporary_tokens WHERE id = $1`, claims["jti"]).
 		Scan(&app, &systemUser, &api, &kept, &expiresAt); err != nil {
 		t.Fatal(err)
 	}
-	if app != scene.app || systemUser != scene.orchestrator || api != scene.wiki || kept != want || float64(expiresAt.Unix()) != claims["exp"] {
+	if app != scene.app || systemUser != scene.orchestrator || api != scene.wiki || kept != scene.reading("12") || float64(expiresAt.Unix()) != claims["exp"] {
 		t.Errorf("kept = %s %s %s %s %s", app, systemUser, api, kept, expiresAt)
 	}
 
@@ -140,31 +139,30 @@ func TestAppsIssueTokensToHandToOthers(t *testing.T) {
 			continue
 		}
 		record := readJSON[map[string]any](t, []byte(recorded))
-		allowed, _ := json.Marshal(record["authorization_details"])
 		_, hasScope := record["scope"]
 		if actor != scene.orchestrator || record["jti"] != claims["jti"] || record["client_id"] != scene.app || record["aud"] != scene.wiki ||
-			string(allowed) != want || record["expires_at"] != expiresAt.UTC().Format(time.RFC3339) || hasScope {
+			!reflect.DeepEqual(record["authorization_details"], want) || record["expires_at"] != expiresAt.UTC().Format(time.RFC3339) || hasScope {
 			t.Errorf("record = %s %s", actor, recorded)
 		}
 	}
 
-	cleanUp := grantapp.NewDeleteExpiredTokenGrantsInternalUsecase(grantapp.DeleteExpiredTokenGrantsInternalDeps{
-		TokenGrantRepository: grantinfra.NewPostgresTokenGrantRepository(database.NewDB(pool)),
-		Now:                  func() time.Time { return time.Now().Add(30 * time.Minute) },
+	cleanUp := sessionapp.NewDeleteExpiredTemporaryTokensInternalUsecase(sessionapp.DeleteExpiredTemporaryTokensInternalDeps{
+		TemporaryTokenRepository: sessioninfra.NewPostgresTemporaryTokenRepository(database.NewDB(pool)),
+		Now:                      func() time.Time { return time.Now().Add(30 * time.Minute) },
 	})
 	if err := cleanUp.Run(ctx); err != nil {
 		t.Fatal(err)
 	}
 	var left int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM token_grants`).Scan(&left); err != nil || left != 2 {
-		t.Errorf("after half an hour, %d grants are left, want the 2 of an hour (%v)", left, err)
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM issued_temporary_tokens`).Scan(&left); err != nil || left != 2 {
+		t.Errorf("after half an hour, %d tokens are left, want the 2 of an hour (%v)", left, err)
 	}
 }
 
 func TestAppsMayNotHandOverWhatTheyLack(t *testing.T) {
-	t.Setenv("TOKEN_GRANTS_ENABLED", "true")
+	t.Setenv("TEMPORARY_TOKENS_ENABLED", "true")
 	ctx, pool := context.Background(), signingKeysDB(t)
-	scene := newTokenGrantScene(t, startServer(t, pool, testLocalKey))
+	scene := newTemporaryTokenScene(t, startServer(t, pool, testLocalKey))
 	refused := func(name, code string, more url.Values) {
 		t.Helper()
 		if _, ok := more["authorization_details"]; !ok {
@@ -178,7 +176,7 @@ func TestAppsMayNotHandOverWhatTheyLack(t *testing.T) {
 	const invalidDetails = "invalid_authorization_details"
 	refused("not JSON", invalidDetails, url.Values{"authorization_details": {"pages:read"}})
 	for name, change := range map[string][2]string{
-		"another version": {`"version": 1`, `"version": 2`},
+		"another version": {`"version":1`, `"version":2`},
 		"another API":     {scene.wiki, scene.issuer + "/api"},
 		"any place":       {"10.20.0.0/16", "0.0.0.0/0"},
 	} {
@@ -198,20 +196,20 @@ func TestAppsMayNotHandOverWhatTheyLack(t *testing.T) {
 
 	var kept int
 	var recorded []string
-	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM token_grants),
+	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM issued_temporary_tokens),
 		(SELECT array_agg(result || ' ' || (details->>'refused') ORDER BY id) FROM audit_events WHERE action = 'system_user_tokens:issue')`).Scan(&kept, &recorded); err != nil {
 		t.Fatal(err)
 	}
 	if want := []string{"denied resource", "denied resource", "denied scope", "denied sub"}; kept != 0 || !slices.Equal(recorded, want) {
-		t.Errorf("kept %d grants; recorded %v, want %v", kept, recorded, want)
+		t.Errorf("kept %d tokens; recorded %v, want %v", kept, recorded, want)
 	}
 }
 
 // Ignoring authorization_details would answer a token that allows everything.
-func TestTokenGrantsAreRefusedWhileOff(t *testing.T) {
-	scene := newTokenGrantScene(t, startServer(t, signingKeysDB(t), testLocalKey))
+func TestTemporaryTokensAreRefusedWhileOff(t *testing.T) {
+	scene := newTemporaryTokenScene(t, startServer(t, signingKeysDB(t), testLocalKey))
 	if status, got := scene.ask(t, url.Values{"authorization_details": {scene.reading("12")}}); status != http.StatusBadRequest || got["error"] != "invalid_authorization_details" {
-		t.Errorf("token grant = %d %v", status, got)
+		t.Errorf("temporary token = %d %v", status, got)
 	}
 	if status, got := scene.ask(t, nil); status != http.StatusOK || got["scope"] != "pages:read" {
 		t.Errorf("its own token = %d %v", status, got)

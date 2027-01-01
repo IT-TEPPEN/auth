@@ -74,7 +74,7 @@ API の一覧と、入力・答えの形は、サーバーが返す仕様書（O
 
 ### 一時トークン（`/oauth2/token` の `authorization_details`）
 
-承認されたアプリが、できることと使ってよい場所を絞ったトークンを取り、ほかのもの（AI エージェントなど）に渡す（ADR-015）。`TOKEN_GRANTS_ENABLED=true` のときだけ。上の「システムユーザーのトークン」に、次を足して送る。
+承認されたアプリが、できることと使ってよい場所を絞ったトークンを取り、ほかのもの（AI エージェントなど）に渡す（ADR-015）。`TEMPORARY_TOKENS_ENABLED=true` のときだけ。上の「システムユーザーのトークン」に、次を足して送る。
 
 | 項目 | 内容 |
 | --- | --- |
@@ -113,7 +113,7 @@ API の一覧と、入力・答えの形は、サーバーが返す仕様書（O
 
 | `error` | ステータス | いつ |
 | --- | --- | --- |
-| `invalid_authorization_details` | 400 | 上の形でない。`TOKEN_GRANTS_ENABLED` が `false` |
+| `invalid_authorization_details` | 400 | 上の形でない。`TEMPORARY_TOKENS_ENABLED` が `false` |
 | `invalid_request` | 400 | `expires_in` が 1〜3600 でない |
 | `invalid_scope` | 400 | `scope` を付けた |
 
@@ -342,7 +342,7 @@ resource=<ISSUER_URL>/apis/api-在庫の ID
 | `KMS_KEY_ID` | | 標準形式の署名の鍵を暗号化する AWS KMS の鍵（下） |
 | `SECRETS_ENABLED` | `false` | `true` で、秘密の保管とグループを使えるようにする。`SECRETS_KMS_KEY_ID` が要る。入れる前にすることは [upgrade](../upgrade.md) |
 | `SECRETS_KMS_KEY_ID` | | 預かった秘密を暗号化する AWS KMS の鍵（下） |
-| `TOKEN_GRANTS_ENABLED` | `false` | `true` で、一時トークンを発行できるようにする。まだ入れない（[upgrade](../upgrade.md)） |
+| `TEMPORARY_TOKENS_ENABLED` | `false` | `true` で、一時トークンを発行できるようにする。まだ入れない（[upgrade](../upgrade.md)） |
 | `LOG_FORMAT` | `json` | `json` か `text` |
 | `PORT` | `8080`（配布するイメージは `8000`） | 待ち受けるポート |
 | `FRONTEND_DIR` | `./frontend/dist`（配布するイメージは設定済み） | 画面のファイルの置き場所。空なら画面を返さない |

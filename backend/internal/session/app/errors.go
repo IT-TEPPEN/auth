@@ -26,8 +26,6 @@ var (
 	ErrTooManyResources    = errors.New("resource が多すぎます")
 	// ErrScopeNotAssigned: the system user does not have the scope, or the app may not use it now.
 	ErrScopeNotAssigned = errors.New("システムユーザーが使えないスコープです")
-	// ErrInvalidAuthorizationDetails: they do not say what the token allows at the API, and from where.
-	ErrInvalidAuthorizationDetails = errors.New("authorization_details が正しくありません")
 	// ErrNotStandardFormat: nothing about the token is checked, so the caller can treat it as before.
 	ErrNotStandardFormat = errors.New("標準形式のアクセストークンではありません")
 	// ErrNotAllowedOperation: the access token lacks the operation's scope.

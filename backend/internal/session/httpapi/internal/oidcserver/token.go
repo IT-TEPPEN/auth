@@ -2,7 +2,6 @@ package oidcserver
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -277,7 +276,7 @@ func (s *Server) JWTProfile(ctx context.Context, r *op.Request[oidc.JWTProfileGr
 		if scope != "" {
 			return nil, oidc.ErrInvalidScope().WithDescription("Send no scope with authorization_details, which say what the token allows.")
 		}
-		return s.issueTokenGrant(ctx, assertion, resource, authorizationDetails, expiresIn)
+		return s.issueTemporaryToken(ctx, assertion, resource, authorizationDetails, expiresIn)
 	}
 	output, err := s.usecases.IssueSystemUserTokenUsecase.Run(ctx, app.IssueSystemUserTokenInput{
 		Assertion: assertion, Resource: resource, Scope: scope,
@@ -292,13 +291,13 @@ func (s *Server) JWTProfile(ctx context.Context, r *op.Request[oidc.JWTProfileGr
 	}), nil
 }
 
-// issueTokenGrant answers with the authorization_details as they were granted (RFC 9396 §7), which is
-// as they were sent, and with no scope: the token has none.
-func (s *Server) issueTokenGrant(ctx context.Context, assertion, resource, authorizationDetails, expiresIn string) (*op.Response, error) {
-	if s.usecases.IssueTokenGrantUsecase == nil {
+// issueTemporaryToken answers with the authorization_details as they were granted (RFC 9396 §7), and
+// with no scope: the token has none.
+func (s *Server) issueTemporaryToken(ctx context.Context, assertion, resource, authorizationDetails, expiresIn string) (*op.Response, error) {
+	if s.usecases.IssueTemporaryTokenUsecase == nil {
 		return nil, invalidAuthorizationDetails().WithDescription("authorization_details is not supported.")
 	}
-	in := app.IssueTokenGrantInput{Assertion: assertion, Resource: resource, AuthorizationDetails: authorizationDetails}
+	in := app.IssueTemporaryTokenInput{Assertion: assertion, Resource: resource, AuthorizationDetails: authorizationDetails}
 	if expiresIn != "" {
 		seconds, err := strconv.ParseInt(expiresIn, 10, 32)
 		if err != nil || seconds == 0 {
@@ -306,9 +305,9 @@ func (s *Server) issueTokenGrant(ctx context.Context, assertion, resource, autho
 		}
 		in.ExpiresIn = time.Duration(seconds) * time.Second
 	}
-	output, err := s.usecases.IssueTokenGrantUsecase.Run(ctx, in)
+	output, err := s.usecases.IssueTemporaryTokenUsecase.Run(ctx, in)
 	switch {
-	case errors.Is(err, app.ErrInvalidAuthorizationDetails):
+	case errors.Is(err, domain.ErrInvalidAuthorizationDetails):
 		return nil, invalidAuthorizationDetails().WithParent(err).WithDescription("authorization_details must be a JSON array of objects, " +
 			"each with these members and no other: version (1), type (the resource), actions (one or more strings), targets (an object), " +
 			"and conditions (an object with source_networks only: one or more networks in CIDR, of /8 or narrower).")
@@ -317,11 +316,11 @@ func (s *Server) issueTokenGrant(ctx context.Context, assertion, resource, autho
 	case err != nil:
 		return nil, systemUserTokenError(ctx, err)
 	}
-	token := output.Token
-	return op.NewResponse(tokenGrantResponse{
+	token := output.Token.AccessToken()
+	return op.NewResponse(temporaryTokenResponse{
 		AccessToken: output.AccessToken, TokenType: oidc.BearerToken,
 		ExpiresIn:            int64(token.ExpiresAt().Sub(token.IssuedAt()).Seconds()),
-		AuthorizationDetails: json.RawMessage(authorizationDetails),
+		AuthorizationDetails: output.Token.AuthorizationDetails(),
 	}), nil
 }
 
@@ -365,11 +364,11 @@ type tokenResponse struct {
 	RefreshToken    string         `json:"refresh_token,omitempty"`
 }
 
-type tokenGrantResponse struct {
-	AccessToken          string          `json:"access_token"`
-	TokenType            string          `json:"token_type"`
-	ExpiresIn            int64           `json:"expires_in"`
-	AuthorizationDetails json.RawMessage `json:"authorization_details"`
+type temporaryTokenResponse struct {
+	AccessToken          string                      `json:"access_token"`
+	TokenType            string                      `json:"token_type"`
+	ExpiresIn            int64                       `json:"expires_in"`
+	AuthorizationDetails domain.AuthorizationDetails `json:"authorization_details"`
 }
 
 // single reads a parameter that may be sent once (RFC 6749 §3.2).

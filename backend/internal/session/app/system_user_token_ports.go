@@ -35,10 +35,3 @@ type SystemUser struct {
 	// Scopes are those in effect, by API ID (ADR-026 §4).
 	Scopes map[string][]string
 }
-
-// TokenGrantPort keeps what the tokens that an app hands to others allow (ADR-015), in the grant context.
-type TokenGrantPort interface {
-	// Create returns ErrInvalidAuthorizationDetails unless authorizationDetails is JSON that says what
-	// token allows at its audience, and from where.
-	Create(ctx context.Context, token domain.StandardAccessToken, authorizationDetails string) error
-}

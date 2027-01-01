@@ -19,7 +19,7 @@ const root = read("./package.json") as PackageJSON & { workspaces: string[] };
 // The library of each directory, and the libraries it uses.
 const libraries: Record<string, { name: string; uses: string[] }> = {
   "secrets-client": { name: "@teppen/secrets-client", uses: [] },
-  "token-grant-receiver": { name: "@teppen/token-grant-receiver", uses: ["@teppen/secrets-client"] },
+  "temporary-token-receiver": { name: "@teppen/temporary-token-receiver", uses: ["@teppen/secrets-client"] },
   "auth-core-node": { name: "@teppen/auth-core", uses: [] },
   "hono-auth": { name: "@teppen/hono-auth", uses: ["@teppen/auth-core"] },
   "express-auth": { name: "@teppen/express-auth", uses: ["@teppen/auth-core"] },

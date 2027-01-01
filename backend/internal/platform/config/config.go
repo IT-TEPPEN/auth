@@ -52,9 +52,9 @@ type Config struct {
 	KMS     KMSConfig
 	Secrets SecretsConfig
 	OIDC    OIDCConfig
-	// TokenGrantsEnabled (TOKEN_GRANTS_ENABLED=true) issues tokens for an app to hand to others
+	// TemporaryTokensEnabled (TEMPORARY_TOKENS_ENABLED=true) issues tokens for an app to hand to others
 	// (ADR-015). Off by default: while they are being built, the token endpoint refuses to.
-	TokenGrantsEnabled bool
+	TemporaryTokensEnabled bool
 }
 
 // OIDCConfig is single sign-on with OIDC (ADR-010 §2). The JWKS is served whatever the switch: the
@@ -170,7 +170,7 @@ func Load() Config {
 			Enabled:             os.Getenv("OIDC_ENABLED") == "true",
 			PKCEOptionalClients: list("OIDC_PKCE_OPTIONAL_CLIENTS"),
 		},
-		TokenGrantsEnabled: os.Getenv("TOKEN_GRANTS_ENABLED") == "true",
+		TemporaryTokensEnabled: os.Getenv("TEMPORARY_TOKENS_ENABLED") == "true",
 	}
 }
 
