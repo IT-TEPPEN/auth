@@ -4,20 +4,20 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "teppen-fastauth"
-version = "0.3.0"
+version = "0.4.0"
 description = "Authentication Library for FastAPI"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENCE"]
 authors = [{ name = "Yasufumi Kamiyama" }]
 requires-python = ">=3.10"
-# Unpinned as in 0.2.2: the app chooses the versions.
+# The oldest versions the tests pass with: the app chooses among them and the later ones.
 dependencies = [
-    "fastapi",
-    "pydantic",
-    "PyJWT",
-    "cryptography",
-    "requests",
+    "fastapi>=0.123",
+    "pydantic>=2.7",
+    "PyJWT>=2.8",
+    "cryptography>=42",
+    "requests>=2.31",
     "teppen-auth-core>=0.1.0",
 ]
 
@@ -27,6 +27,9 @@ Repository = "https://github.com/IT-TEPPEN/auth"
 
 [tool.setuptools]
 packages = ["fastauth"]
+
+[tool.setuptools.package-data]
+fastauth = ["py.typed"]
 
 [tool.pytest.ini_options]
 addopts = "-ra --strict-markers"

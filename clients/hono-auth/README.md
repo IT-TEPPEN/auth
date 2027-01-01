@@ -2,7 +2,7 @@
 
 Hono のアプリに、認証アプリ（[IT-TEPPEN/auth](https://github.com/IT-TEPPEN/auth)）のシングルサインオンでサインインする。認証アプリの `OIDC_ENABLED=true` のときに使える。
 
-- Node.js 24 以上。npm には、まだ公開していない。
+- Node.js 24 以上、Hono 4.7 以上。認証アプリは 1.5.0 以上の 1.x。
 
 ## 使い方
 

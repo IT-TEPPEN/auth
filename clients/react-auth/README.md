@@ -226,7 +226,7 @@ export default function RootLayout({
 | 0.4.x の `/sso` | 1.5.0 以上の 1.x。`OIDC_ENABLED=true` | サーバーは、共通の決まりに合うライブラリ（FastAPI なら `fastauth` 0.4.0 以上） |
 | 0.3.x、0.4.x の `/sso` でないほう | 1.x | リフレッシュ用のページに URL でリフレッシュトークンを渡す流れを使う。この流れは 2.0.0 でなくす予定（認証アプリの `docs/roadmap.md`） |
 
-## 0.4.0 での変更点（未公開）
+## 0.4.0 での変更点
 
 - 認証アプリの SSO でサインインする入口（`@teppen/react-auth/sso`）を足した。`@teppen/react-auth` は変わらない
 

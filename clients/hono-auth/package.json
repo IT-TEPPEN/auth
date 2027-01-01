@@ -33,7 +33,7 @@
     "@teppen/auth-core": "^0.1.0"
   },
   "peerDependencies": {
-    "hono": "^4.0.0 || ^5.0.0"
+    "hono": "^4.7.0 || ^5.0.0"
   },
   "devDependencies": {
     "hono": "^5.0.6"
