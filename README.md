@@ -51,7 +51,7 @@ make dev
 | [012](./adr/012-audit-log-logging-and-masking.md) | 監査ログ・アプリのログ・マスキング |
 | [013](./adr/013-user-deactivation-and-deletion.md) | ユーザーの無効化と削除 |
 | [014](./adr/014-rollback-to-previous-version.md) | 1 つ前の版への切り戻し |
-| [015](./adr/015-token-grants.md) | 一時トークンの許可 |
+| [015](./adr/015-temporary-tokens.md) | 一時トークン |
 | [016](./adr/016-secrets-service.md) | 秘密の保管サービス |
 | [017](./adr/017-compatibility-policy.md) | 互換性の方針（サーバーとライブラリ） |
 | [018](./adr/018-new-api-shape.md) | 新しい API の置き場所・エラーの形・仕様書（`/api/v3`） |

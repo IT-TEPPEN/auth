@@ -285,13 +285,24 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 	appAssertions := tokenAssertions{checkTokenAssertionInternalUsecase: clientapp.NewCheckTokenAssertionInternalUsecase(clientapp.CheckTokenAssertionInternalDeps{
 		AppRepository: apps, TokenAssertionPort: assertions,
 	})}
+	systemUsersOfTokens := tokenSystemUsers{
+		findSystemUserInternalUsecase: systemUserInternalUsecases.findSystemUserInternalUsecase, describeSystemUsersUsecase: systemUserHTTPUsecases.DescribeSystemUsersUsecase,
+	}
 	issueSystemUserTokenUsecase := sessionapp.NewIssueSystemUserTokenUsecase(sessionapp.IssueSystemUserTokenDeps{
-		TokenAssertionPort: appAssertions, APIPort: tokenAPIs,
-		SystemUserPort: tokenSystemUsers{
-			findSystemUserInternalUsecase: systemUserInternalUsecases.findSystemUserInternalUsecase, describeSystemUsersUsecase: systemUserHTTPUsecases.DescribeSystemUsersUsecase,
-		},
+		TokenAssertionPort: appAssertions, APIPort: tokenAPIs, SystemUserPort: systemUsersOfTokens,
 		StandardAccessTokenCodecPort: standardTokens, AuditLogPort: auditLog, AccessTokenLifetime: standardLifetime,
 	})
+	var issueTemporaryTokenUsecase *sessionapp.IssueTemporaryTokenUsecase
+	if cfg.TemporaryTokensEnabled {
+		temporaryTokens := sessioninfra.NewPostgresTemporaryTokenRepository(db)
+		issueTemporaryTokenUsecase = sessionapp.NewIssueTemporaryTokenUsecase(sessionapp.IssueTemporaryTokenDeps{
+			TokenAssertionPort: appAssertions, APIPort: tokenAPIs, SystemUserPort: systemUsersOfTokens, TemporaryTokenRepository: temporaryTokens,
+			StandardAccessTokenCodecPort: standardTokens, AuditLogPort: auditLog, AccessTokenLifetime: standardLifetime,
+		})
+		every(ctx, cleanUpInterval, sessionapp.NewDeleteExpiredTemporaryTokensInternalUsecase(sessionapp.DeleteExpiredTemporaryTokensInternalDeps{
+			TemporaryTokenRepository: temporaryTokens,
+		}).Run, "期限の切れた一時トークンを消せません")
+	}
 	selfAudience, err := sessiondomain.NewResourceAudience(issuerURL.APIIdentifier(clientdomain.SelfAPIID).String())
 	if err != nil {
 		return nil, fmt.Errorf("認証アプリ自身の API の識別子が正しくありません: %w", err)
@@ -408,6 +419,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		},
 		oidcHTTPUsecases: sessionhttp.OIDCUsecases{
 			IssueSystemUserTokenUsecase:      issueSystemUserTokenUsecase,
+			IssueTemporaryTokenUsecase:       issueTemporaryTokenUsecase,
 			GetStandardJWKSUsecase:           sessionapp.NewGetStandardJWKSUsecase(sessionapp.GetStandardJWKSDeps{SigningKeyRepository: signingKeys}),
 			FindClientUsecase:                sessionapp.NewFindClientUsecase(authorization),
 			StartAuthorizationUsecase:        sessionapp.NewStartAuthorizationUsecase(authorization),
