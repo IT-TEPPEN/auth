@@ -20,14 +20,17 @@ import (
 
 // oauth2 is the /oauth2 group.
 func (s *Server) RegisterToken(oauth2 *gin.RouterGroup) {
-	oauth2.POST(strings.TrimPrefix(TokenPath, "/oauth2"), func(c *gin.Context) {
-		c.Header("Cache-Control", "no-store")
-		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, httpx.MaxBodyBytes)
-		if c.GetHeader("Authorization") != "" {
-			c.Writer = challenging{c.Writer}
-		}
-		s.routes(c)
-	})
+	oauth2.POST(strings.TrimPrefix(TokenPath, "/oauth2"), s.fromApp)
+}
+
+// fromApp serves a form in which an app authenticates itself.
+func (s *Server) fromApp(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, httpx.MaxBodyBytes)
+	if c.GetHeader("Authorization") != "" {
+		c.Writer = challenging{c.Writer}
+	}
+	s.routes(c)
 }
 
 // challenging adds the challenge to a 401 for an app that authenticated with the Authorization header
@@ -230,8 +233,7 @@ func (s *Server) exchangeReceivedToken(ctx context.Context, in app.ExchangeRecei
 	output, err := s.usecases.ExchangeReceivedTokenUsecase.Run(ctx, in)
 	switch {
 	case errors.Is(err, app.ErrClientNotAuthenticated):
-		return nil, unauthenticated(oidc.ErrInvalidClient().WithParent(err).
-			WithDescription("client_assertion could not be verified. Sign it with the key of an approved app, with the app as iss and sub, and check aud and exp."))
+		return nil, unverifiedAssertion(err)
 	case errors.Is(err, app.ErrSubjectTokenInvalid):
 		return nil, oidc.ErrInvalidRequest().WithParent(err).
 			WithDescription("subject_token must be an unexpired access token for the API of this app and for a person whose sign-in goes on.")
@@ -352,6 +354,12 @@ func systemUserTokenError(ctx context.Context, err error) error {
 
 // unauthenticated answers invalid_client with 401 (RFC 6749 §5.2).
 func unauthenticated(e *oidc.Error) error { return op.AsStatusError(e, http.StatusUnauthorized) }
+
+// unverifiedAssertion refuses a client_assertion by which an approved app authenticates itself.
+func unverifiedAssertion(err error) error {
+	return unauthenticated(oidc.ErrInvalidClient().WithParent(err).
+		WithDescription("client_assertion could not be verified. Sign it with the key of an approved app, with the app as iss and sub, and check aud and exp."))
+}
 
 type tokenResponse struct {
 	AccessToken string `json:"access_token"`

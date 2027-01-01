@@ -42,6 +42,7 @@ var openRoutes = map[string]bool{
 	"POST /api/auth/refresh":  true,
 	"POST /oauth2/key-status": true,
 	"POST /oauth2/token":      true,
+	"POST /oauth2/introspect": true,
 	// An app sends the browser here; the user signs in on the way if needed.
 	"GET /oauth2/authorize":          true,
 	"POST /oauth2/authorize":         true,

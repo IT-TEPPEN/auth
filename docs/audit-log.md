@@ -74,6 +74,12 @@
 | `system_user_tokens:issue` | アプリが、システムユーザーのトークンを取った（`POST /oauth2/token`。ADR-026 の 8）。`target` は `system_users/<sysuser-…>` | そのシステムユーザー | | `jti`・`client_id`（アプリ）・`sub`・`aud`・`scope`。ほかに渡す一時トークン（ADR-015）では、`scope` の代わりに、`authorization_details`（許すことと、使ってよい場所）・`expires_at` |
 | 同上（`denied`） | アプリの署名は正しいが、断った。アプリが承認されていないときと、署名を確かめられないときは、どのアプリか分からないので残さない（リクエストログに出る） | `anonymous`（アプリが挙げたシステムユーザーが、そのアプリのものとは限らないため） | `not_allowed` | `client_id`・`sub`・`aud`・`scope`（形が正しくないものは空）・`refused`（断ったところ。`sub`・`resource`・`scope`） |
 
+## トークンの確かめ（`tokens:`）
+
+| 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |
+| --- | --- | --- | --- | --- |
+| `tokens:introspect`（`failure` だけ） | アプリが、自分の API 宛てでないアクセストークンについて聞いてきた（`POST /oauth2/introspect`。ADR-015 の 7）。無効と答えるだけで、何も止めない。渡された側の間違いか、盗んだトークンか、`client_id` と `issued_for` で見分ける。ほかの確かめは、操作のたびに来るので残さない。`target` はトークンの本人 | `anonymous` | `token_of_another_api` | `client_id`（聞いてきたアプリ）・`issued_to`（トークンを出したアプリ）・`issued_for`（トークンの宛先）・`subject_jti` |
+
 ## サインインした人のトークン（`user_tokens:`）
 
 | 操作 | いつ | actor | 失敗の理由（`reason`） | `details` |

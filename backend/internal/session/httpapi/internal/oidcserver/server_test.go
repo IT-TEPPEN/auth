@@ -33,8 +33,12 @@ const issuer = "https://auth.example.internal"
 func serve(t *testing.T, repository keyRings, path string) *httptest.ResponseRecorder {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
+	return serveWith(Usecases{GetStandardJWKSUsecase: app.NewGetStandardJWKSUsecase(app.GetStandardJWKSDeps{SigningKeyRepository: repository})}, path)
+}
+
+func serveWith(usecases Usecases, path string) *httptest.ResponseRecorder {
 	router := gin.New()
-	s := New(Usecases{GetStandardJWKSUsecase: app.NewGetStandardJWKSUsecase(app.GetStandardJWKSDeps{SigningKeyRepository: repository})}, issuer, false, "sign_in")
+	s := New(usecases, issuer, false, "sign_in")
 	wellKnown := router.Group("/.well-known")
 	s.RegisterJWKS(wellKnown)
 	s.RegisterDiscovery(wellKnown)
@@ -123,6 +127,18 @@ func TestDiscovery(t *testing.T) {
 	}
 	if d["request_uri_parameter_supported"] != false {
 		t.Errorf("request_uri_parameter_supported = %v", d["request_uri_parameter_supported"])
+	}
+}
+
+func TestDiscoveryOfIntrospection(t *testing.T) {
+	w := serveWith(Usecases{IntrospectTemporaryTokenUsecase: app.NewIntrospectTemporaryTokenUsecase(app.IntrospectTemporaryTokenDeps{})}, DiscoveryPath)
+	var d map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &d); err != nil {
+		t.Fatal(err)
+	}
+	if d["introspection_endpoint"] != issuer+"/oauth2/introspect" || !slices.Equal(stringList(d["introspection_endpoint_auth_methods_supported"]), []string{"private_key_jwt"}) ||
+		!slices.Equal(stringList(d["introspection_endpoint_auth_signing_alg_values_supported"]), []string{"RS256", "ES256", "EdDSA"}) {
+		t.Errorf("discovery = %v", d)
 	}
 }
 

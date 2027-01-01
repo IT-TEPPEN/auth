@@ -62,7 +62,7 @@ func NewExchangeReceivedTokenUsecase(deps ExchangeReceivedTokenDeps) *ExchangeRe
 // one traded.
 func (u *ExchangeReceivedTokenUsecase) Run(ctx context.Context, in ExchangeReceivedTokenInput) (_ ExchangeReceivedTokenOutput, err error) {
 	defer derrors.Wrap(&err, "session.ExchangeReceivedTokenUsecase.Run")
-	client, app, err := u.authenticate(ctx, in.ClientID, in.ClientAssertion)
+	client, app, err := authenticateApprovedApp(ctx, u.deps.TokenAssertionPort, u.deps.ApprovedAppPort, in.ClientID, in.ClientAssertion)
 	if err != nil {
 		return ExchangeReceivedTokenOutput{}, err
 	}
@@ -139,28 +139,6 @@ func (u *ExchangeReceivedTokenUsecase) deny(ctx context.Context, event audit.Eve
 	return reason
 }
 
-// authenticate returns the app that signed assertion about itself (private_key_jwt, OIDC Core §9). An
-// assertion about one of its system users asks for another kind of token.
-func (u *ExchangeReceivedTokenUsecase) authenticate(ctx context.Context, clientID, assertion string) (domain.ClientID, *ApprovedApp, error) {
-	signed, err := u.deps.TokenAssertionPort.Check(ctx, assertion)
-	switch {
-	case errors.Is(err, ErrInvalidAssertion):
-		return domain.ClientID{}, nil, fmt.Errorf("%w: %w", ErrClientNotAuthenticated, err)
-	case err != nil:
-		return domain.ClientID{}, nil, err
-	case signed.Subject != signed.App.String(), clientID != "" && clientID != signed.App.String():
-		return domain.ClientID{}, nil, ErrClientNotAuthenticated
-	}
-	app, err := u.deps.ApprovedAppPort.Find(ctx, signed.App)
-	switch {
-	case err != nil:
-		return domain.ClientID{}, nil, err
-	case app == nil:
-		return domain.ClientID{}, nil, ErrClientNotAuthenticated
-	}
-	return signed.App, app, nil
-}
-
 // receivedToken checks that the token was for api, client's own, and for a person. One for another API
 // is recorded: it may have been stolen.
 func (u *ExchangeReceivedTokenUsecase) receivedToken(ctx context.Context, client domain.ClientID, api domain.ResourceAudience, raw string) (domain.StandardAccessToken, *domain.IssuedAccessToken, error) {
@@ -169,8 +147,7 @@ func (u *ExchangeReceivedTokenUsecase) receivedToken(ctx context.Context, client
 	switch {
 	case errors.As(err, &other):
 		return domain.StandardAccessToken{}, nil, u.deny(ctx, tokenOfAnotherAPI(other.Token, client), fmt.Errorf("%w: %w", ErrSubjectTokenInvalid, err))
-	case errors.Is(err, domain.ErrTokenExpired), errors.Is(err, domain.ErrTokenMissing), errors.Is(err, domain.ErrNotStandardToken),
-		errors.Is(err, domain.ErrTokenInvalid), errors.Is(err, domain.ErrTokenAudience):
+	case refusesToken(err):
 		return domain.StandardAccessToken{}, nil, fmt.Errorf("%w: %w", ErrSubjectTokenInvalid, err)
 	case err != nil:
 		return domain.StandardAccessToken{}, nil, err

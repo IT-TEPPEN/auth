@@ -32,7 +32,7 @@ const (
 var algorithms = map[string]string{"RS256": "RSA", "ES256": "EC", "EdDSA": "OKP"}
 
 // JWTClientAssertions accepts assertions addressed to the auth app: to ISSUER_URL, or to the
-// endpoint the app called. One addressed to the token endpoint asks for a token only.
+// endpoint the app called, which is the token endpoint for an app that asks about a token too.
 type JWTClientAssertions struct {
 	keyStatusAudiences []string
 	tokenAudiences     []string

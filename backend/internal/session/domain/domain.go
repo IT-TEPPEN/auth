@@ -161,6 +161,10 @@ func NewTemporaryToken(id TokenID, app ClientID, systemUser TokenSubject, detail
 	return model.NewTemporaryToken(id, app, systemUser, details, lifetime, now)
 }
 
+func RestoreTemporaryToken(accessToken StandardAccessToken, details AuthorizationDetails) *TemporaryToken {
+	return model.RestoreTemporaryToken(accessToken, details)
+}
+
 func RestoreIssuedAccessToken(s IssuedAccessTokenSnapshot) *IssuedAccessToken {
 	return model.RestoreIssuedAccessToken(s)
 }
