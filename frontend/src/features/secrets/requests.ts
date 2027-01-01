@@ -47,6 +47,11 @@ export function changeSecretUsage(id: string, usage: TSecretUsage) {
   return patchRequest<{ usage: TSecretUsage }, TSecret>(secretUrl(id), { usage });
 }
 
+// null: the server does not rotate it by itself.
+export function changeRotationInterval(id: string, days: number | null) {
+  return putRequest<{ days: number | null }, TSecret>(`${secretUrl(id)}/rotation-interval`, { days });
+}
+
 export function setSecretActive(id: string, active: boolean) {
   return postRequest<undefined, TSecret>(`${secretUrl(id)}/${active ? "resume" : "suspend"}`);
 }

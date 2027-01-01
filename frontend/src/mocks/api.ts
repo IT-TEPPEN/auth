@@ -12,10 +12,14 @@ export const mockRoles: MockRole[] = ["admin", "user", "anonymous", "unverified"
 export type MockResponse = { status: number; body?: unknown; text?: string; headers?: Record<string, string> };
 type Json = Record<string, unknown>;
 // A secret item as the API answers it; the recorded ones are narrower than what can be registered.
+type RotationField = "rotation_interval_days" | "next_rotation_at" | "rotation_failed_at";
 type Share = { group_id: string; expires_at: string | null; created_at: string };
-type Secret = Omit<(typeof fixtures)["secrets"]["items"][number], "attributes" | "expires_at" | "shares"> & {
+type Secret = Omit<(typeof fixtures)["secrets"]["items"][number], "attributes" | "expires_at" | "shares" | RotationField> & {
   attributes: Record<string, string | undefined>;
   expires_at: string | null;
+  rotation_interval_days: number | null;
+  next_rotation_at: string | null;
+  rotation_failed_at: string | null;
   shares: Share[];
 };
 type Grant = Omit<(typeof fixtures)["grants"]["items"][number], "decided_by" | "decided_at" | "approved_by_policy"> & {
@@ -436,7 +440,7 @@ export class MockApi {
       return { ...s, expiry };
     };
     const notAllowedToReplace = problem(403, "USE008", "この秘密を差し替える権限がありません。持ち主のグループのメンバーだけが差し替えられます。");
-    const notAllowedToChange = problem(403, "USE009", "この秘密の項目を変える権限がありません。持ち主のグループの管理者だけが、使い方の変更・停止・再開・削除をできます。");
+    const notAllowedToChange = problem(403, "USE009", "この秘密の項目を変える権限がありません。持ち主のグループの管理者だけが、使い方と自動の入れ替えの変更・停止・再開・削除をできます。");
     // A change answers with the item after it; allowed tells who may make it.
     const changeSecret = (id: string, allowed: (s: Secret) => boolean, notAllowed: MockResponse, change: (s: Secret) => MockResponse | null): MockResponse => {
       const s = fx.secrets.items.find((x) => x.id === id);
@@ -448,6 +452,8 @@ export class MockApi {
       Object.assign(s, draft);
       return ok(secretBody(s));
     };
+    // Counted from now, which is right only for an item whose secret is new.
+    const nextRotation = (days: number | null) => (days === null ? null : new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString());
     const byMembers = (s: Secret) => inGroup(s.group_id, "members");
     const byManagers = (s: Secret) => inGroup(s.group_id, "managers");
     const setSecretStatus = (id: string, status: "active" | "suspended") =>
@@ -1115,7 +1121,8 @@ export class MockApi {
         if (expired(body.expires_at)) return problem(422, "USE006", "期限の過ぎた秘密は預けられません。");
         const s: Secret = { id: `secret-mock${++this.nextId}`, group_id: groupId, kind: String(body.kind), name: String(body.name),
           tags: (body.tags ?? []) as string[], usage: String(body.usage), attributes: keptAttributes(String(body.kind), (body.attributes ?? {}) as Record<string, string>),
-          status: "active", version: 1, expires_at: (body.expires_at ?? null) as string | null, shares: [], created_at: now(), updated_at: now() };
+          status: "active", version: 1, expires_at: (body.expires_at ?? null) as string | null, rotation_interval_days: null, next_rotation_at: null, rotation_failed_at: null,
+          shares: [], created_at: now(), updated_at: now() };
         fx.secrets.items.push(s);
         return { ...ok(secretBody(s), 201), headers: { Location: `/api/v3/secrets/${s.id}` } };
       })],
@@ -1125,7 +1132,7 @@ export class MockApi {
           const bad = inputProblem(kindSecretsErrors(s.kind, (body.secrets ?? {}) as Json));
           if (bad) return bad;
           if (expired(body.expires_at)) return problem(422, "USE006", "期限の過ぎた秘密は預けられません。");
-          Object.assign(s, { version: s.version + 1, expires_at: body.expires_at ?? null, updated_at: now() });
+          Object.assign(s, { version: s.version + 1, expires_at: body.expires_at ?? null, next_rotation_at: nextRotation(s.rotation_interval_days), rotation_failed_at: null, updated_at: now() });
           return null;
         }))],
       ["POST", /^\/api\/v3\/secrets\/([^/]+)\/rotate$/, secrets(({ params: [id] }) =>
@@ -1136,9 +1143,21 @@ export class MockApi {
           if (s.status !== "active") return problem(409, "USE020", "停止中の秘密の項目は入れ替えられません。再開してからやり直してください。");
           // No server answers under the reserved name .invalid (RFC 2606).
           if ((s.attributes as Record<string, string>).host?.endsWith(".invalid")) {
+            fx.secrets.items.find((x) => x.id === s.id)!.rotation_failed_at = now();
             return problem(409, "USE021", "秘密を入れ替えられませんでした。属性と今の秘密の値が正しいか、認証アプリから接続先につながるかを確かめて、もう一度入れ替えてください。途中で止まっていても、続きから入れ替えます。");
           }
-          Object.assign(s, { version: s.version + 1, expires_at: null, updated_at: now() });
+          Object.assign(s, { version: s.version + 1, expires_at: null, next_rotation_at: nextRotation(s.rotation_interval_days), rotation_failed_at: null, updated_at: now() });
+          return null;
+        }))],
+      ["PUT", /^\/api\/v3\/secrets\/([^/]+)\/rotation-interval$/, secrets(({ params: [id], body }) =>
+        inputProblem([null, 30, 90, 180, 365].includes((body.days ?? null) as number | null) ? [] : [notOneOf("days")]) ??
+        changeSecret(id, byManagers, notAllowedToChange, (s) => {
+          const days = (body.days ?? null) as number | null;
+          if (days === s.rotation_interval_days) return null;
+          if (!fx.secretKinds.items.find((k) => k.kind === s.kind)?.rotatable) {
+            return problem(422, "USE019", "この種類の秘密は、認証アプリからは入れ替えられません。新しい値に差し替えてください。");
+          }
+          Object.assign(s, { rotation_interval_days: days, next_rotation_at: nextRotation(days), updated_at: now() });
           return null;
         }))],
       ["PATCH", /^\/api\/v3\/secrets\/([^/]+)$/, secrets(({ params: [id], body }) =>

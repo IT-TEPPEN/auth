@@ -27,12 +27,28 @@ type SecretReplaced struct {
 	Version int64
 }
 
-// SecretRotated: a person had the secret replaced downstream (its address) and in the item.
+// SecretRotated: the secret was replaced downstream (its address) and in the item. By is zero when the
+// auth app did it by itself.
 type SecretRotated struct {
 	By         value.AccountID
 	Item       value.ItemID
 	Version    int64
 	Downstream string
+}
+
+// RotationFailed: as SecretRotated, but the secret stayed. Reason is the code of the audit log.
+type RotationFailed struct {
+	By         value.AccountID
+	Item       value.ItemID
+	Downstream string
+	Reason     string
+}
+
+// RotationIntervalChanged: a person changed how often the auth app rotates the secret by itself.
+type RotationIntervalChanged struct {
+	By            value.AccountID
+	Item          value.ItemID
+	Before, After value.RotationInterval
 }
 
 // ItemChanged: a person changed how the item is used.
@@ -76,12 +92,14 @@ type ItemUnshared struct {
 	Group value.GroupID
 }
 
-func (ItemCreated) itemEvent()    {}
-func (SecretReplaced) itemEvent() {}
-func (SecretRotated) itemEvent()  {}
-func (ItemChanged) itemEvent()    {}
-func (ItemSuspended) itemEvent()  {}
-func (ItemResumed) itemEvent()    {}
-func (ItemDeleted) itemEvent()    {}
-func (ItemShared) itemEvent()     {}
-func (ItemUnshared) itemEvent()   {}
+func (ItemCreated) itemEvent()             {}
+func (SecretReplaced) itemEvent()          {}
+func (SecretRotated) itemEvent()           {}
+func (RotationFailed) itemEvent()          {}
+func (RotationIntervalChanged) itemEvent() {}
+func (ItemChanged) itemEvent()             {}
+func (ItemSuspended) itemEvent()           {}
+func (ItemResumed) itemEvent()             {}
+func (ItemDeleted) itemEvent()             {}
+func (ItemShared) itemEvent()              {}
+func (ItemUnshared) itemEvent()            {}

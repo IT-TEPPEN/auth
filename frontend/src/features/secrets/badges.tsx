@@ -24,6 +24,11 @@ export function F_Secrets_ExpiryBadge(props: { secret: TSecret }) {
   }
 }
 
+export function F_Secrets_RotationBadge(props: { secret: TSecret }) {
+  if (!props.secret.rotation_failed_at) return <></>;
+  return <span className={`${badge} bg-red-100 text-red-800`}>入れ替えに失敗</span>;
+}
+
 export function F_Secrets_Tags(props: { tags: string[] }) {
   return (
     <>

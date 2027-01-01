@@ -21,6 +21,8 @@ export function useSecretChange(id: string) {
       return true;
     } catch (err) {
       setError(describeApiError(err, { withFields: true }).message);
+      // A rotation that fails leaves its mark in the item.
+      refreshSecrets();
       return false;
     } finally {
       setSending(false);

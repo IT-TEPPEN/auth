@@ -4,14 +4,14 @@ import { describeApiError } from "@/features/common/api-error";
 import { TGroupAbilities } from "@/features/groups/abilities";
 import { TGroup } from "@/features/groups/types";
 import { UI_Card_Section } from "@/ui/card";
-import { F_Secrets_ExpiryBadge, F_Secrets_StatusBadge, F_Secrets_Tags, F_Secrets_UsageBadge } from "./badges";
-import { daysLeft, displayTime, usageLabel, usages } from "./usages";
+import { F_Secrets_ExpiryBadge, F_Secrets_RotationBadge, F_Secrets_StatusBadge, F_Secrets_Tags, F_Secrets_UsageBadge } from "./badges";
+import { daysLeft, displayTime, rotationIntervalLabel, rotationIntervals, usageLabel, usages } from "./usages";
 import { useSecretChange } from "./change";
 import F_Secrets_ReplaceForm from "./f-secret-replace-form";
 import F_Secrets_Shares from "./f-secret-shares";
 import { useGroupNames } from "./group-names";
 import { groupToOpenIn, secretPath } from "./paths";
-import { changeSecretUsage, deleteSecret, rotateSecret, setSecretActive, useRefreshSecrets, useSWRSecret, useSWRSecretKinds } from "./requests";
+import { changeRotationInterval, changeSecretUsage, deleteSecret, rotateSecret, setSecretActive, useRefreshSecrets, useSWRSecret, useSWRSecretKinds } from "./requests";
 import { sshFingerprint } from "./ssh-keys";
 import { TSecret, TSecretUsage } from "./types";
 
@@ -69,6 +69,7 @@ function Loaded(props: { secret: TSecret; group: TGroup; abilities: TGroupAbilit
           <F_Secrets_UsageBadge usage={secret.usage} />
           <F_Secrets_StatusBadge secret={secret} />
           <F_Secrets_ExpiryBadge secret={secret} />
+          <F_Secrets_RotationBadge secret={secret} />
         </div>
         <dl className="mt-1 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-500">
           <div className="flex gap-1">
@@ -161,6 +162,21 @@ function Loaded(props: { secret: TSecret; group: TGroup; abilities: TGroupAbilit
                   {secret.expiry === "expiring" && secret.expires_at && <span className="ml-2 text-amber-700">あと {daysLeft(secret.expires_at)} 日</span>}
                 </dd>
               </div>
+              {kind?.rotatable && (
+                <div className="flex gap-4">
+                  <dt className="w-1/3 shrink-0 text-slate-500">自動の入れ替え</dt>
+                  <dd>
+                    {rotationIntervalLabel(secret.rotation_interval_days)}
+                    {secret.next_rotation_at && <span className="ml-2 text-slate-500">{nextRotationText(secret, secret.next_rotation_at)}</span>}
+                  </dd>
+                </div>
+              )}
+              {secret.rotation_failed_at && !rotateError && (
+                <p className="mt-2 rounded-md bg-red-50 px-3 py-2 text-red-900">
+                  {displayTime(secret.rotation_failed_at)} の入れ替えに失敗しました。接続先につながるか、今のパスワードが正しいかを確かめて、「今すぐ入れ替える」を押してください。
+                  {secret.next_rotation_at && new Date(secret.next_rotation_at) <= new Date() && "自動の入れ替えは、次の日にもう一度試みます。"}
+                </p>
+              )}
             </dl>
           )}
         </UI_Card_Section>
@@ -168,22 +184,38 @@ function Loaded(props: { secret: TSecret; group: TGroup; abilities: TGroupAbilit
 
       <F_Secrets_Shares secret={secret} group={group} managesItem={abilities.manages} managesGroup={props.abilities.manages} />
 
-      {abilities.manages && <ManagerActions secret={secret} group={group} />}
+      {abilities.manages && <ManagerActions secret={secret} group={group} rotatable={kind?.rotatable ?? false} />}
     </div>
   );
 }
 
-function ManagerActions(props: { secret: TSecret; group: TGroup }) {
+function nextRotationText(secret: TSecret, next: string): string {
+  if (secret.status === "suspended") return "再開するまで入れ替えません";
+  return new Date(next) > new Date() ? `次は ${new Date(next).toLocaleDateString()}` : "次の朝 9 時台に入れ替えます";
+}
+
+function ManagerActions(props: { secret: TSecret; group: TGroup; rotatable: boolean }) {
   const { secret, group } = props;
   const navigate = useNavigate();
   const refreshSecrets = useRefreshSecrets();
   const { run, error, sending } = useSecretChange(secret.id);
   const [usage, setUsage] = useState<TSecretUsage>(secret.usage);
+  const [rotationInterval, setRotationInterval] = useState(secret.rotation_interval_days);
   const [deleteError, setDeleteError] = useState("");
 
   const onChangeUsage = () => {
     if (usage === "shown" && !confirm(`「${secret.name}」を ${usageLabel("shown")} に変えますか。グループのメンバーが値を見られるようになります。`)) return;
     run(() => changeSecretUsage(secret.id, usage));
+  };
+  const onChangeInterval = () => {
+    if (
+      secret.rotation_interval_days === null &&
+      !confirm(
+        `「${secret.name}」のパスワードを、${rotationIntervalLabel(rotationInterval)}に自動で入れ替えますか。\n前に変えてから、もうその日数がたっていれば、次の朝に入れ替えます。\n認証アプリから取り出さず、設定ファイルなどに書いて使っているアプリは、入れ替えるとつながらなくなります。`
+      )
+    )
+      return;
+    run(() => changeRotationInterval(secret.id, rotationInterval));
   };
   const onDelete = async () => {
     if (!confirm(`「${secret.name}」を削除しますか。秘密の値も、すぐ前の版も消え、元に戻せません。`)) return;
@@ -217,6 +249,25 @@ function ManagerActions(props: { secret: TSecret; group: TGroup }) {
             使い方を変える
           </button>
         </div>
+        {props.rotatable && (
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="自動の入れ替え"
+              className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm"
+              value={rotationInterval ?? ""}
+              onChange={(e) => setRotationInterval(e.target.value === "" ? null : Number(e.target.value))}
+            >
+              {rotationIntervals.map((days) => (
+                <option key={days ?? ""} value={days ?? ""}>
+                  {days === null ? "自動では入れ替えない" : `${rotationIntervalLabel(days)}に入れ替える`}
+                </option>
+              ))}
+            </select>
+            <button type="button" className={button} disabled={sending || rotationInterval === secret.rotation_interval_days} onClick={onChangeInterval}>
+              間隔を変える
+            </button>
+          </div>
+        )}
         <div className="flex flex-wrap gap-2">
           {secret.status === "active" ? (
             <button type="button" className={button} disabled={sending} onClick={() => run(() => setSecretActive(secret.id, false))}>

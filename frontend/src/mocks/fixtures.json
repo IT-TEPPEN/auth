@@ -958,6 +958,9 @@
         "status": "active",
         "version": 2,
         "expires_at": null,
+        "rotation_interval_days": null,
+        "next_rotation_at": null,
+        "rotation_failed_at": null,
         "shares": [
           {
             "group_id": "group-mockGeneral01",
@@ -985,6 +988,9 @@
         "status": "suspended",
         "version": 1,
         "expires_at": "2027-06-30T00:00:00Z",
+        "rotation_interval_days": null,
+        "next_rotation_at": null,
+        "rotation_failed_at": null,
         "shares": [],
         "created_at": "2026-12-06T09:00:00Z",
         "updated_at": "2026-12-08T09:00:00Z"
@@ -1004,6 +1010,9 @@
         "status": "active",
         "version": 1,
         "expires_at": "2027-03-31T00:00:00Z",
+        "rotation_interval_days": null,
+        "next_rotation_at": null,
+        "rotation_failed_at": null,
         "shares": [
           {
             "group_id": "group-mockSales01",
@@ -1025,6 +1034,9 @@
         "status": "active",
         "version": 1,
         "expires_at": null,
+        "rotation_interval_days": null,
+        "next_rotation_at": null,
+        "rotation_failed_at": null,
         "shares": [],
         "created_at": "2026-12-09T09:00:00Z",
         "updated_at": "2026-12-09T09:00:00Z"

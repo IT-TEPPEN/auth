@@ -1320,6 +1320,32 @@
         }
       }
     },
+    "/secrets/{id}/rotation-interval": {
+      "x-switch": "SECRETS_ENABLED",
+      "put": {
+        "summary": "秘密を自動で入れ替える間隔を決める",
+        "description": "今の版にした日から days 日たつと、認証アプリが自動で入れ替える（ADR-016 の 9。入れ替え方は POST /api/v3/secrets/{id}/rotate と同じ）。null なら自動では入れ替えない。1 日 1 回（0 時 UTC から 1 時間のうち）動き、失敗すると rotation_failed_at に残して、次の日にもう一度試みる。停止中の項目は、再開するまで入れ替えない。持ち主のグループの管理者と、管理者権限を持つユーザーができる。入力の誤りは、権限より先に 400（UCM001）。権限がなければ 403（USE009。監査ログに secrets:update の拒否を残す）、知らない ID は 404（USE001）、入れ替えられない種類は 422（USE019）、ほかの操作で先に変わっていれば 409（USE007）。変わったら secrets:update を残す。",
+        "operationId": "changeSecretRotationInterval",
+        "tags": ["secrets"],
+        "parameters": [{"name": "id", "in": "path", "required": true, "description": "項目の ID", "schema": {"type": "string"}}],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SecretRotationInterval"}}}
+        },
+        "responses": {
+          "200": {
+            "description": "変えたあとの項目（秘密の値は含まない）",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Secret"}}}
+          },
+          "400": {"$ref": "#/components/responses/Problem"},
+          "401": {"$ref": "#/components/responses/Problem"},
+          "403": {"$ref": "#/components/responses/Problem"},
+          "404": {"$ref": "#/components/responses/Problem"},
+          "409": {"$ref": "#/components/responses/Problem"},
+          "422": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
     "/secrets/{id}/suspend": {
       "x-switch": "SECRETS_ENABLED",
       "post": {
@@ -2086,7 +2112,7 @@
       "Secret": {
         "type": "object",
         "description": "項目の決まりは ADR-016 の 2。秘密の値と、秘密の欄の名前は含まない",
-        "required": ["id", "group_id", "kind", "name", "tags", "usage", "attributes", "status", "version", "expires_at", "expiry", "shares", "created_at", "updated_at"],
+        "required": ["id", "group_id", "kind", "name", "tags", "usage", "attributes", "status", "version", "expires_at", "expiry", "rotation_interval_days", "next_rotation_at", "rotation_failed_at", "shares", "created_at", "updated_at"],
         "properties": {
           "id": {"type": "string"},
           "group_id": {"type": "string", "description": "持ち主のグループ"},
@@ -2099,6 +2125,9 @@
           "version": {"type": "integer", "description": "秘密の版。差し替えるたびに 1 増える"},
           "expires_at": {"type": ["string", "null"], "format": "date-time", "description": "今の版の秘密が使えなくなる日時。なければ null"},
           "expiry": {"type": "string", "enum": ["none", "valid", "expiring", "expired"], "description": "答えたときの期限の状態（ADR-016 の 9）。none：期限なし。valid：期限はまだ先。expiring：期限が近い（今は 30 日を切った）。expired：期限が過ぎた"},
+          "rotation_interval_days": {"type": ["integer", "null"], "description": "自動で入れ替える間隔（日）。null なら自動では入れ替えない"},
+          "next_rotation_at": {"type": ["string", "null"], "format": "date-time", "description": "自動で入れ替える日。過ぎていれば、次に動くときに入れ替える。自動で入れ替えなければ null"},
+          "rotation_failed_at": {"type": ["string", "null"], "format": "date-time", "description": "最後の入れ替えが失敗した日時（手で始めたものも）。そのあと秘密が新しくなれば null"},
           "shares": {"type": "array", "items": {"$ref": "#/components/schemas/SecretShare"}, "description": "項目を共有したグループ。共有した順"},
           "created_at": {"type": "string", "format": "date-time"},
           "updated_at": {"type": "string", "format": "date-time"}
@@ -2177,6 +2206,11 @@
         "type": "object",
         "required": ["usage"],
         "properties": {"usage": {"$ref": "#/components/schemas/SecretUsage"}}
+      },
+      "SecretRotationInterval": {
+        "type": "object",
+        "required": ["days"],
+        "properties": {"days": {"type": ["integer", "null"], "enum": [30, 90, 180, 365, null]}}
       }
     }
   }

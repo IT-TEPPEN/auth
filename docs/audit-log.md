@@ -160,8 +160,8 @@
 | --- | --- | --- | --- | --- |
 | `secrets:create` | 秘密の項目を登録した（ADR-016 の 6）。断ったときは、対象が登録しようとしたグループ（`groups/<group-…>`）。ないグループは 404 で、記録しない | 管理者かグループのメンバー | `not_allowed` | `group_id`・`kind`・`name`・`usage` |
 | `secrets:replace` | 秘密を差し替えた（新しい版。ADR-016 の 6） | 管理者か、持ち主のグループのメンバー | `not_allowed` | `version`（新しい版） |
-| `secrets:rotate` | 認証アプリが、接続先と項目の秘密を入れ替えた（ADR-016 の 9）。失敗も残す。同じ人の失敗が続くときは、接続先を変えながら社内のネットワークを調べていないかを、`downstream` で確かめる | 管理者か、持ち主のグループのメンバー | `not_allowed`・`unreachable`（接続先につながらない）・`sign_in_refused`（接続先がサインインを断った）・`change_refused`（接続先が変更を断った、または結果が分からない）・`not_stored`（接続先では変わったが、項目に入れられなかった。もう一度入れ替えると続きから行う） | `downstream`（接続先のホスト名とポート）。成功のとき `version`（新しい版） |
-| `secrets:update` | 使い方を変えた（変わったときだけ。ADR-016 の 5） | 管理者か、持ち主のグループの管理者 | `not_allowed` | `before`・`after`（`usage`） |
+| `secrets:rotate` | 認証アプリが、接続先と項目の秘密を入れ替えた（ADR-016 の 9）。自動の入れ替えは、行った人が `system`。失敗も残す。同じ人の失敗が続くときは、接続先を変えながら社内のネットワークを調べていないかを、`downstream` で確かめる | 管理者か、持ち主のグループのメンバー | `not_allowed`・`unreachable`（接続先につながらない）・`sign_in_refused`（接続先がサインインを断った）・`change_refused`（接続先が変更を断った、または結果が分からない）・`not_stored`（接続先では変わったが、項目に入れられなかった。もう一度入れ替えると続きから行う） | `downstream`（接続先のホスト名とポート）。成功のとき `version`（新しい版） |
+| `secrets:update` | 使い方か、自動で入れ替える間隔を変えた（変わったときだけ。ADR-016 の 5・9） | 管理者か、持ち主のグループの管理者 | `not_allowed` | `before`・`after`（`usage` か `rotation_interval_days`。`null` は自動では入れ替えない） |
 | `secrets:suspend`・`secrets:resume` | 項目を停止した・再開した（変わったときだけ。ADR-016 の 2）。グループのただ 1 人の管理者を強制で無効・削除したときも、そのグループの項目をすべて `secrets:suspend` で止める（ADR-016 の 4） | 管理者か、持ち主のグループの管理者。強制で止めたときは、強制した管理者 | `not_allowed` | |
 | `secrets:delete` | 項目を、秘密のすべての版と共有ごと削除した | 管理者か、持ち主のグループの管理者 | `not_allowed` | `group_id`・`name` |
 | `secrets:share` | 項目をほかのグループに共有した、または共有の期限を変えた（変わったときだけ。ADR-016 の 7） | 管理者か、持ち主のグループの管理者 | `not_allowed` | `group_id`（共有したグループ）・`expires_at`（なければ null） |

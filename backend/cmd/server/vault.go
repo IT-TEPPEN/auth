@@ -18,15 +18,21 @@ type vaultInternalUsecases struct {
 	suspendGroupItemsInternalUsecase *vaultapp.SuspendGroupItemsInternalUsecase
 	// run by every server, while SECRETS_ENABLED is on
 	alertExpiringItemsInternalUsecase *vaultapp.AlertExpiringItemsInternalUsecase
+	rotateDueItemsInternalUsecase     *vaultapp.RotateDueItemsInternalUsecase
 }
 
-func newVaultInternalUsecases(db *database.DB, items *vaultinfra.PostgresItemRepository) vaultInternalUsecases {
+func newVaultInternalUsecases(db *database.DB, items *vaultinfra.PostgresItemRepository, postgresPasswords vaultapp.PostgresPasswordPort,
+	auditLog vaultapp.AuditLogPort) vaultInternalUsecases {
 	return vaultInternalUsecases{
 		hasGroupItemsInternalUsecase:     vaultapp.NewHasGroupItemsInternalUsecase(vaultapp.HasGroupItemsInternalDeps{ItemRepository: items}),
 		suspendGroupItemsInternalUsecase: vaultapp.NewSuspendGroupItemsInternalUsecase(vaultapp.SuspendGroupItemsInternalDeps{ItemRepository: items}),
 		alertExpiringItemsInternalUsecase: vaultapp.NewAlertExpiringItemsInternalUsecase(vaultapp.AlertExpiringItemsInternalDeps{
 			ItemRepository: items, ExpiryNoticePort: vaultinfra.NewFixedExpiryNotice(), ExpiryAlertPort: vaultinfra.NewLogExpiryAlert(),
 			DailyJobPort: vaultinfra.NewPostgresDailyJobs(db),
+		}),
+		rotateDueItemsInternalUsecase: vaultapp.NewRotateDueItemsInternalUsecase(vaultapp.RotateDueItemsInternalDeps{
+			ItemRepository: items, PostgresPasswordPort: postgresPasswords, AuditLogPort: auditLog,
+			RotationAlertPort: vaultinfra.NewLogRotationAlert(), DailyJobPort: vaultinfra.NewPostgresDailyJobs(db),
 		}),
 	}
 }
@@ -45,12 +51,13 @@ func newItemsHTTPUsecases(items *vaultinfra.PostgresItemRepository, groups vault
 		RotateSecretUsecase: vaultapp.NewRotateSecretUsecase(vaultapp.RotateSecretDeps{
 			ItemRepository: items, GroupPort: groups, PostgresPasswordPort: postgresPasswords, AuditLogPort: auditLog,
 		}),
-		ChangeItemUsecase:    vaultapp.NewChangeItemUsecase(vaultapp.ChangeItemDeps{ItemRepository: items, GroupPort: groups}),
-		SetItemActiveUsecase: vaultapp.NewSetItemActiveUsecase(vaultapp.SetItemActiveDeps{ItemRepository: items, GroupPort: groups}),
-		DeleteItemUsecase:    vaultapp.NewDeleteItemUsecase(vaultapp.DeleteItemDeps{ItemRepository: items, GroupPort: groups}),
-		ShareItemUsecase:     vaultapp.NewShareItemUsecase(vaultapp.ShareItemDeps{ItemRepository: items, GroupPort: groups}),
-		UnshareItemUsecase:   vaultapp.NewUnshareItemUsecase(vaultapp.UnshareItemDeps{ItemRepository: items, GroupPort: groups}),
-		TakeOutItemUsecase:   vaultapp.NewTakeOutItemUsecase(vaultapp.TakeOutItemDeps{ItemRepository: items, GroupPort: groups, AuditLogPort: auditLog}),
+		ChangeItemUsecase:             vaultapp.NewChangeItemUsecase(vaultapp.ChangeItemDeps{ItemRepository: items, GroupPort: groups}),
+		ChangeRotationIntervalUsecase: vaultapp.NewChangeRotationIntervalUsecase(vaultapp.ChangeRotationIntervalDeps{ItemRepository: items, GroupPort: groups}),
+		SetItemActiveUsecase:          vaultapp.NewSetItemActiveUsecase(vaultapp.SetItemActiveDeps{ItemRepository: items, GroupPort: groups}),
+		DeleteItemUsecase:             vaultapp.NewDeleteItemUsecase(vaultapp.DeleteItemDeps{ItemRepository: items, GroupPort: groups}),
+		ShareItemUsecase:              vaultapp.NewShareItemUsecase(vaultapp.ShareItemDeps{ItemRepository: items, GroupPort: groups}),
+		UnshareItemUsecase:            vaultapp.NewUnshareItemUsecase(vaultapp.UnshareItemDeps{ItemRepository: items, GroupPort: groups}),
+		TakeOutItemUsecase:            vaultapp.NewTakeOutItemUsecase(vaultapp.TakeOutItemDeps{ItemRepository: items, GroupPort: groups, AuditLogPort: auditLog}),
 		TakeOutMatchingItemUsecase: vaultapp.NewTakeOutMatchingItemUsecase(vaultapp.TakeOutMatchingItemDeps{
 			ItemRepository: items, GroupPort: groups, AuditLogPort: auditLog,
 		}),

@@ -15,6 +15,11 @@ export type TSecret = {
   expires_at: string | null;
   // As the server tells it when it answers (ADR-016 §9): the screens do not know how near is near.
   expiry: "none" | "valid" | "expiring" | "expired";
+  // How often the server rotates the secret by itself, and the day it will next; null if it does not.
+  rotation_interval_days: number | null;
+  next_rotation_at: string | null;
+  // When the last rotation failed, until the secret is replaced.
+  rotation_failed_at: string | null;
   // The groups it is shared with, oldest first (ADR-016 §7).
   shares: TSecretShare[];
   created_at: string;

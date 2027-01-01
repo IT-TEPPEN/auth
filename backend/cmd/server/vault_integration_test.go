@@ -216,6 +216,10 @@ func TestPostgresItemsKeepTheirFields(t *testing.T) {
 	attributes["host"], attributes["port"], postgres["secrets"] = "127.0.0.1", "1", map[string]string{"password": "x"}
 	_ = json.Unmarshal(manager.ok("POST", "/api/v3/secrets", postgres, nil), &item)
 	expect(manager, "POST", "/api/v3/secrets/"+item.ID+"/rotate", nil, nil, http.StatusConflict, "USE021")
+	interval := "/api/v3/secrets/" + item.ID + "/rotation-interval"
+	expect(manager, "PUT", interval, map[string]any{"days": 31}, nil, http.StatusBadRequest, `"field":"days","code":"not_one_of"`)
+	expect(manager, "PUT", interval, map[string]any{"days": 90}, nil, http.StatusOK, `"rotation_interval_days":90`)
+	expect(manager, "PUT", interval, map[string]any{"days": nil}, nil, http.StatusOK, `"next_rotation_at":null`)
 	expect(signedInAdmin(newClient), "GET", "/api/v3/audit-events?action=secrets:rotate", nil, nil, http.StatusOK, `"downstream":"127.0.0.1:1"`)
 }
 

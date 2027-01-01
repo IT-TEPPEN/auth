@@ -64,8 +64,15 @@ type ExpiryAlertPort interface {
 	Alert(ctx context.Context, item *domain.Item, state domain.ExpiryState) error
 }
 
+// RotationAlertPort writes, for the alarms (ADR-012 §6), that the auth app could not rotate an item's
+// secret by itself.
+type RotationAlertPort interface {
+	Alert(ctx context.Context, item *domain.Item, cause error) error
+}
+
 // DailyJobPort runs a job on one server at a time, once on each day (UTC): on the other servers, and
-// later on that day, it does nothing (ADR-016 §9).
+// later on that day, it does nothing (ADR-016 §9). It runs again if run failed or the server
+// stopped. run is not in a transaction.
 type DailyJobPort interface {
 	RunOnce(ctx context.Context, job string, now time.Time, run func(ctx context.Context) error) error
 }

@@ -43,10 +43,14 @@ type Item struct {
 	status     value.Status
 	version    int64
 	expiresAt  *time.Time
-	createdAt  time.Time
-	updatedAt  time.Time
-	deleted    bool
-	shares     []value.Share
+	// secretSince is when the current version was put in.
+	secretSince      time.Time
+	rotationInterval value.RotationInterval
+	rotationFailedAt *time.Time
+	createdAt        time.Time
+	updatedAt        time.Time
+	deleted          bool
+	shares           []value.Share
 
 	events        []Event
 	sharesChanged bool
@@ -70,26 +74,29 @@ func NewItem(id value.ItemID, values value.ItemValues, by value.AccountID, now t
 	return &Item{
 		id: id, group: values.GroupID, kind: values.Kind, name: values.Name, tags: slices.Clone(values.Tags),
 		usage: values.Usage, attributes: values.Attributes, status: value.StatusActive,
-		version: 1, expiresAt: cloneTime(values.ExpiresAt), createdAt: now, updatedAt: now,
+		version: 1, expiresAt: cloneTime(values.ExpiresAt), secretSince: now, createdAt: now, updatedAt: now,
 		toSeal: values.Secrets,
 		events: []Event{ItemCreated{By: by, Item: id, Group: values.GroupID, Kind: values.Kind, Name: values.Name, Usage: values.Usage}},
 	}, nil
 }
 
 type ItemSnapshot struct {
-	ID         value.ItemID
-	GroupID    value.GroupID
-	Kind       value.ItemKind
-	Name       value.ItemName
-	Tags       []value.Tag
-	Usage      value.Usage
-	Attributes value.Attributes
-	Status     value.Status
-	Version    int64
-	ExpiresAt  *time.Time
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
-	Shares     []value.Share
+	ID               value.ItemID
+	GroupID          value.GroupID
+	Kind             value.ItemKind
+	Name             value.ItemName
+	Tags             []value.Tag
+	Usage            value.Usage
+	Attributes       value.Attributes
+	Status           value.Status
+	Version          int64
+	ExpiresAt        *time.Time
+	SecretSince      time.Time
+	RotationInterval value.RotationInterval
+	RotationFailedAt *time.Time
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	Shares           []value.Share
 }
 
 // Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
@@ -97,6 +104,7 @@ func RestoreItem(s ItemSnapshot) *Item {
 	return &Item{
 		id: s.ID, group: s.GroupID, kind: s.Kind, name: s.Name, tags: slices.Clone(s.Tags), usage: s.Usage,
 		attributes: s.Attributes, status: s.Status, version: s.Version, expiresAt: cloneTime(s.ExpiresAt),
+		secretSince: s.SecretSince, rotationInterval: s.RotationInterval, rotationFailedAt: cloneTime(s.RotationFailedAt),
 		createdAt: s.CreatedAt, updatedAt: s.UpdatedAt, shares: slices.Clone(s.Shares),
 	}
 }
@@ -122,6 +130,27 @@ func (i *Item) Version() int64 { return i.version }
 
 // ExpiresAt is when the current version stops working, or nil.
 func (i *Item) ExpiresAt() *time.Time { return cloneTime(i.expiresAt) }
+
+// RotationInterval is how often the auth app rotates the secret by itself.
+func (i *Item) RotationInterval() value.RotationInterval { return i.rotationInterval }
+
+// RotationFailedAt is when the last rotation failed, or nil once the secret was replaced since.
+func (i *Item) RotationFailedAt() *time.Time { return cloneTime(i.rotationFailedAt) }
+
+// NextRotationAt is the day the auth app rotates the secret by itself, or nil if it does not.
+func (i *Item) NextRotationAt() *time.Time {
+	if i.rotationInterval.IsZero() {
+		return nil
+	}
+	at := i.rotationInterval.After(i.secretSince)
+	return &at
+}
+
+// RotationDue: a suspended item waits until it is resumed.
+func (i *Item) RotationDue(now time.Time) bool {
+	next := i.NextRotationAt()
+	return i.CheckRotatable() == nil && next != nil && !next.After(now)
+}
 
 func (i *Item) CreatedAt() time.Time { return i.createdAt }
 
@@ -152,6 +181,8 @@ func (i *Item) putVersion(secret value.SecretFields, expiresAt *time.Time, now t
 	i.version++
 	i.toSeal = secret
 	i.expiresAt = cloneTime(expiresAt)
+	i.secretSince = now
+	i.rotationFailedAt = nil
 	i.updatedAt = now
 }
 
@@ -174,6 +205,27 @@ func (i *Item) Rotate(by value.AccountID, secret value.SecretFields, expiresAt *
 	}
 	i.putVersion(secret, expiresAt, now)
 	i.events = append(i.events, SecretRotated{By: by, Item: i.id, Version: i.version, Downstream: downstream})
+	return nil
+}
+
+// FailRotation keeps that a rotation failed; the secret stays.
+func (i *Item) FailRotation(by value.AccountID, downstream, reason string, now time.Time) {
+	i.rotationFailedAt = &now
+	i.events = append(i.events, RotationFailed{By: by, Item: i.id, Downstream: downstream, Reason: reason})
+}
+
+// ChangeRotationInterval changes how often the auth app rotates the secret by itself; the same interval
+// changes nothing.
+func (i *Item) ChangeRotationInterval(by value.AccountID, interval value.RotationInterval, now time.Time) error {
+	if interval == i.rotationInterval {
+		return nil
+	}
+	if !i.kind.Rotatable() {
+		return ErrNotRotatable
+	}
+	i.events = append(i.events, RotationIntervalChanged{By: by, Item: i.id, Before: i.rotationInterval, After: interval})
+	i.rotationInterval = interval
+	i.updatedAt = now
 	return nil
 }
 

@@ -46,7 +46,15 @@ func AuditEventOf(event domain.Event) (audit.Event, error) {
 	case domain.SecretReplaced:
 		return itemEvent(e.By, actionReplaceSecret, e.Item, map[string]any{"version": e.Version}), nil
 	case domain.SecretRotated:
-		return itemEvent(e.By, actionRotateSecret, e.Item, map[string]any{"version": e.Version, "downstream": e.Downstream}), nil
+		return rotationEvent(e.By, e.Item, map[string]any{"version": e.Version, "downstream": e.Downstream}), nil
+	case domain.RotationFailed:
+		failure := rotationEvent(e.By, e.Item, map[string]any{"downstream": e.Downstream})
+		failure.Result, failure.Reason = audit.Failure, e.Reason
+		return failure, nil
+	case domain.RotationIntervalChanged:
+		return itemEvent(e.By, actionUpdateItem, e.Item, map[string]any{
+			"before": map[string]any{"rotation_interval_days": e.Before.Days()}, "after": map[string]any{"rotation_interval_days": e.After.Days()},
+		}), nil
 	case domain.ItemChanged:
 		return itemEvent(e.By, actionUpdateItem, e.Item, map[string]any{
 			"before": map[string]any{"usage": e.UsageBefore.String()}, "after": map[string]any{"usage": e.UsageAfter.String()},
@@ -71,4 +79,13 @@ func AuditEventOf(event domain.Event) (audit.Event, error) {
 
 func itemEvent(by domain.AccountID, action string, item domain.ItemID, details map[string]any) audit.Event {
 	return audit.Event{Actor: audit.UserActor(by.Int64()), Action: action, Target: itemTarget(item), Result: audit.Success, Details: details}
+}
+
+// rotationEvent: by is zero when the auth app rotated by itself.
+func rotationEvent(by domain.AccountID, item domain.ItemID, details map[string]any) audit.Event {
+	event := itemEvent(by, actionRotateSecret, item, details)
+	if by.IsZero() {
+		event.Actor = audit.SystemActor
+	}
+	return event
 }
