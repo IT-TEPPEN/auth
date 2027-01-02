@@ -52,8 +52,8 @@ type Config struct {
 	KMS     KMSConfig
 	Secrets SecretsConfig
 	OIDC    OIDCConfig
-	// TemporaryTokensEnabled (TEMPORARY_TOKENS_ENABLED=true) issues tokens for an app to hand to others
-	// (ADR-015). Off by default: while they are being built, the token endpoint refuses to.
+	// TemporaryTokensEnabled (TEMPORARY_TOKENS_ENABLED=true) issues tokens for an app to hand to others,
+	// and tells APIs what they allow (ADR-015). Off by default, while they are being built.
 	TemporaryTokensEnabled bool
 }
 

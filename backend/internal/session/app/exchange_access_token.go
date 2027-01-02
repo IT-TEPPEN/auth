@@ -140,8 +140,7 @@ func (u *ExchangeAccessTokenUsecase) subjectToken(ctx context.Context, client do
 	switch {
 	case errors.As(err, &other):
 		return domain.StandardAccessToken{}, nil, u.deny(ctx, tokenOfAnotherAPI(other.Token, client), fmt.Errorf("%w: %w", ErrSubjectTokenInvalid, err))
-	case errors.Is(err, domain.ErrTokenExpired), errors.Is(err, domain.ErrTokenMissing), errors.Is(err, domain.ErrNotStandardToken),
-		errors.Is(err, domain.ErrTokenInvalid), errors.Is(err, domain.ErrTokenAudience):
+	case refusesToken(err):
 		return domain.StandardAccessToken{}, nil, fmt.Errorf("%w: %w", ErrSubjectTokenInvalid, err)
 	case err != nil:
 		return domain.StandardAccessToken{}, nil, err

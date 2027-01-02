@@ -292,12 +292,22 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		TokenAssertionPort: appAssertions, APIPort: tokenAPIs, SystemUserPort: systemUsersOfTokens,
 		StandardAccessTokenCodecPort: standardTokens, AuditLogPort: auditLog, AccessTokenLifetime: standardLifetime,
 	})
-	var issueTemporaryTokenUsecase *sessionapp.IssueTemporaryTokenUsecase
+	approvedAppsOfTokens := approvedApps{findApprovedAppInternalUsecase: clientapp.NewFindApprovedAppInternalUsecase(clientapp.FindApprovedAppInternalDeps{
+		AppRepository: apps, APIRepository: apis, GrantRepository: grants, IssuerURL: issuerURL,
+	})}
+	var (
+		issueTemporaryTokenUsecase      *sessionapp.IssueTemporaryTokenUsecase
+		introspectTemporaryTokenUsecase *sessionapp.IntrospectTemporaryTokenUsecase
+	)
 	if cfg.TemporaryTokensEnabled {
 		temporaryTokens := sessioninfra.NewPostgresTemporaryTokenRepository(db)
 		issueTemporaryTokenUsecase = sessionapp.NewIssueTemporaryTokenUsecase(sessionapp.IssueTemporaryTokenDeps{
 			TokenAssertionPort: appAssertions, APIPort: tokenAPIs, SystemUserPort: systemUsersOfTokens, TemporaryTokenRepository: temporaryTokens,
 			StandardAccessTokenCodecPort: standardTokens, AuditLogPort: auditLog, AccessTokenLifetime: standardLifetime,
+		})
+		introspectTemporaryTokenUsecase = sessionapp.NewIntrospectTemporaryTokenUsecase(sessionapp.IntrospectTemporaryTokenDeps{
+			TokenAssertionPort: appAssertions, ApprovedAppPort: approvedAppsOfTokens, SystemUserPort: systemUsersOfTokens, APIPort: tokenAPIs,
+			TemporaryTokenRepository: temporaryTokens, StandardAccessTokenCodecPort: standardTokens, AuditLogPort: auditLog,
 		})
 		every(ctx, cleanUpInterval, sessionapp.NewDeleteExpiredTemporaryTokensInternalUsecase(sessionapp.DeleteExpiredTemporaryTokensInternalDeps{
 			TemporaryTokenRepository: temporaryTokens,
@@ -364,10 +374,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 			ResourceAudience: selfAudience,
 		})
 		exchangeReceivedTokenUsecase = sessionapp.NewExchangeReceivedTokenUsecase(sessionapp.ExchangeReceivedTokenDeps{
-			TokenAssertionPort: appAssertions,
-			ApprovedAppPort: approvedApps{findApprovedAppInternalUsecase: clientapp.NewFindApprovedAppInternalUsecase(clientapp.FindApprovedAppInternalDeps{
-				AppRepository: apps, APIRepository: apis, GrantRepository: grants, IssuerURL: issuerURL,
-			})},
+			TokenAssertionPort: appAssertions, ApprovedAppPort: approvedAppsOfTokens,
 			SSOClientPort: clients, APIPort: tokenAPIs, IssuedAccessTokenRepository: issuedAccessTokens, RefreshTokenRepository: refreshTokens,
 			SignInRepository: signIns, SubjectReaderPort: subjects, StandardAccessTokenCodecPort: standardTokens,
 			AuditLogPort: auditLog, SignInIdle: tc.RefreshTokenLifetime, AccessTokenLifetime: standardLifetime,
@@ -420,6 +427,7 @@ func newApp(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, sender m
 		oidcHTTPUsecases: sessionhttp.OIDCUsecases{
 			IssueSystemUserTokenUsecase:      issueSystemUserTokenUsecase,
 			IssueTemporaryTokenUsecase:       issueTemporaryTokenUsecase,
+			IntrospectTemporaryTokenUsecase:  introspectTemporaryTokenUsecase,
 			GetStandardJWKSUsecase:           sessionapp.NewGetStandardJWKSUsecase(sessionapp.GetStandardJWKSDeps{SigningKeyRepository: signingKeys}),
 			FindClientUsecase:                sessionapp.NewFindClientUsecase(authorization),
 			StartAuthorizationUsecase:        sessionapp.NewStartAuthorizationUsecase(authorization),
@@ -518,6 +526,9 @@ func newRouter(cfg config.Config, s services) http.Handler {
 	oidcServer := sessionhttp.NewOIDCServer(s.oidcHTTPUsecases, s.issuerURL.String(), cfg.HTTPAllowed())
 	oidcServer.RegisterJWKS(groups.WellKnown)
 	oidcServer.RegisterToken(groups.OAuth2)
+	if cfg.TemporaryTokensEnabled {
+		oidcServer.RegisterIntrospect(groups.OAuth2)
+	}
 	if cfg.OIDC.Enabled {
 		oidcServer.RegisterDiscovery(groups.WellKnown)
 		oidcServer.RegisterAuthorize(groups.OAuth2)

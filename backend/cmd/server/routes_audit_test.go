@@ -103,6 +103,7 @@ var routeAudit = map[string]auditing{
 	"POST /api/v3/apps/:id/sso":                                   records("apps:create_sso"),
 	"PATCH /api/v3/apps/:id/sso":                                  records("apps:update_sso"),
 	"POST /oauth2/token":                                          records("system_user_tokens:issue"),
+	"POST /oauth2/introspect":                                     records("tokens:introspect"),
 	"POST /api/v3/apps/:id/sso/client-secrets":                    records("apps:issue_client_secret"),
 	"PATCH /api/v3/apps/:id/sso/client-secrets/:secret_id":        records("apps:enable_client_secret", "apps:disable_client_secret"),
 	"DELETE /api/v3/apps/:id/sso/client-secrets/:secret_id":       records("apps:remove_client_secret"),

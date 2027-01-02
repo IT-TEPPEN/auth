@@ -21,6 +21,7 @@ import (
 const (
 	AuthorizationPath = "/oauth2/authorize"
 	TokenPath         = "/oauth2/token"
+	IntrospectionPath = "/oauth2/introspect"
 	UserinfoPath      = "/oauth2/userinfo"
 	EndSessionPath    = "/oauth2/logout"
 	JWKSPath          = "/.well-known/jwks.json"
@@ -42,8 +43,9 @@ type Usecases struct {
 	RefreshUserTokensUsecase         *app.RefreshUserTokensUsecase
 	ExchangeAccessTokenUsecase       *app.ExchangeAccessTokenUsecase
 	ExchangeReceivedTokenUsecase     *app.ExchangeReceivedTokenUsecase
-	// IssueTemporaryTokenUsecase is nil while TEMPORARY_TOKENS_ENABLED=false.
-	IssueTemporaryTokenUsecase *app.IssueTemporaryTokenUsecase
+	// These two are nil while TEMPORARY_TOKENS_ENABLED=false.
+	IssueTemporaryTokenUsecase      *app.IssueTemporaryTokenUsecase
+	IntrospectTemporaryTokenUsecase *app.IntrospectTemporaryTokenUsecase
 
 	ReadUserInfoUsecase *app.ReadUserInfoUsecase
 	EndSessionUsecase   *app.EndSessionUsecase
@@ -69,7 +71,7 @@ func New(usecases Usecases, issuer string, allowHTTP bool, signInCookie string) 
 	// CORS stays with platform/httpx, the one place that answers it for every route.
 	s.routes = gin.WrapH(op.RegisterServer(s, op.Endpoints{
 		Authorization: op.NewEndpoint(AuthorizationPath), JwksURI: op.NewEndpoint(JWKSPath), Token: op.NewEndpoint(TokenPath),
-		Userinfo: op.NewEndpoint(UserinfoPath), EndSession: op.NewEndpoint(EndSessionPath),
+		Introspection: op.NewEndpoint(IntrospectionPath), Userinfo: op.NewEndpoint(UserinfoPath), EndSession: op.NewEndpoint(EndSessionPath),
 	}, op.WithServerCORSOptions(nil)))
 	return s
 }
@@ -100,7 +102,7 @@ func (s *Server) Keys(ctx context.Context, _ *op.Request[struct{}]) (*op.Respons
 }
 
 func (s *Server) Discovery(context.Context, *op.Request[struct{}]) (*op.Response, error) {
-	return cached(&oidc.DiscoveryConfiguration{
+	configuration := &oidc.DiscoveryConfiguration{
 		Issuer:                                     s.issuer,
 		AuthorizationEndpoint:                      s.issuer + AuthorizationPath,
 		TokenEndpoint:                              s.issuer + TokenPath,
@@ -117,7 +119,13 @@ func (s *Server) Discovery(context.Context, *op.Request[struct{}]) (*op.Response
 		TokenEndpointAuthSigningAlgValuesSupported: []string{"RS256", "ES256", "EdDSA"},
 		ClaimsSupported:                            domain.SupportedClaims(),
 		CodeChallengeMethodsSupported:              []oidc.CodeChallengeMethod{oidc.CodeChallengeMethodS256},
-	}), nil
+	}
+	if s.usecases.IntrospectTemporaryTokenUsecase != nil {
+		configuration.IntrospectionEndpoint = s.issuer + IntrospectionPath
+		configuration.IntrospectionEndpointAuthMethodsSupported = []oidc.AuthMethod{oidc.AuthMethodPrivateKeyJWT}
+		configuration.IntrospectionEndpointAuthSigningAlgValuesSupported = configuration.TokenEndpointAuthSigningAlgValuesSupported
+	}
+	return cached(configuration), nil
 }
 
 func cached(data any) *op.Response {

@@ -31,6 +31,11 @@ func NewTemporaryToken(id value.TokenID, app value.ClientID, systemUser value.To
 	return &TemporaryToken{accessToken: accessToken, authorizationDetails: details}, nil
 }
 
+// Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
+func RestoreTemporaryToken(accessToken value.StandardAccessToken, details value.AuthorizationDetails) *TemporaryToken {
+	return &TemporaryToken{accessToken: accessToken, authorizationDetails: details}
+}
+
 func (t *TemporaryToken) ID() value.TokenID { return t.accessToken.JWTID() }
 
 // AccessToken is what the token itself says, which is not what it allows.

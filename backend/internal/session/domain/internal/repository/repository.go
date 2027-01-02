@@ -99,6 +99,8 @@ type IssuedAccessTokenRepository interface {
 // TemporaryTokenRepository keeps what the temporary tokens allow (ADR-015), which the tokens do not say.
 type TemporaryTokenRepository interface {
 	Create(ctx context.Context, t *model.TemporaryToken) error
+	// Find returns nil for a token that is not a temporary one, or was deleted since.
+	Find(ctx context.Context, id value.TokenID) (*model.TemporaryToken, error)
 	DeleteExpiredBefore(ctx context.Context, t time.Time) error
 }
 

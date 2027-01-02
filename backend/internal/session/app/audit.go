@@ -24,6 +24,9 @@ const (
 	// actionIssueUserTokens: an app got tokens of a person at the token endpoint (ADR-010 §2).
 	actionIssueUserTokens = "user_tokens:issue"
 
+	// actionIntrospectToken is recorded only for a token of another API: APIs ask for every call they get.
+	actionIntrospectToken = "tokens:introspect"
+
 	// actionStopUserTokens: the person stopped an app's refresh tokens.
 	actionStopUserTokens = "user_tokens:stop"
 
@@ -89,7 +92,7 @@ func tokenOfAnotherApp(token domain.StandardAccessToken, sentBy domain.ClientID)
 	}
 }
 
-// tokenOfAnotherAPI is tokenOfAnotherApp for a token whose audience the app may not trade.
+// tokenOfAnotherAPI is tokenOfAnotherApp for a token whose audience is not the app's.
 func tokenOfAnotherAPI(token domain.StandardAccessToken, sentBy domain.ClientID) audit.Event {
 	event := tokenOfAnotherApp(token, sentBy)
 	event.Reason = reasonTokenOfAnotherAPI

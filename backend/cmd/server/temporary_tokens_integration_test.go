@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -12,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/IT-TEPPEN/auth/internal/platform/database"
 	sessionapp "github.com/IT-TEPPEN/auth/internal/session/app"
@@ -22,7 +25,9 @@ import (
 type temporaryTokenScene struct {
 	newClient         func() *client
 	admin             *client
-	issuer, wiki      string // wiki is the identifier of its API
+	issuer, wiki      string // wiki is the identifier of its API, and serving the app that has it
+	serving           string
+	servingKey        appKey
 	app, orchestrator string
 	asOrchestrator    func() string
 	asIdle            func() string // a system user of the app without a scope
@@ -31,11 +36,11 @@ type temporaryTokenScene struct {
 func newTemporaryTokenScene(t *testing.T, newClient func() *client) temporaryTokenScene {
 	t.Helper()
 	issuer := os.Getenv("ISSUER_URL")
-	admin, key := signedInAdmin(newClient), newAppKey(t)
+	admin, key, servingKey := signedInAdmin(newClient), newAppKey(t), newAppKey(t)
 	app := approvedAppWithKey(t, newClient, admin, "AI 基盤", key)
-	serving := readJSON[appBody](t, admin.ok("POST", "/api/v3/apps", map[string]any{"name": "Wiki"}, nil)).ID
+	serving := approvedAppWithKey(t, newClient, admin, "Wiki", servingKey)
 	wiki := readJSON[apiBody](t, admin.ok("POST", "/api/v3/apis", map[string]any{"app_id": serving, "name": "Wiki", "scopes": []any{
-		map[string]any{"name": "pages:read", "grant_policy": "on_request_by_approved_app"},
+		map[string]any{"name": "pages:read", "grant_policy": "on_request_by_approved_app"}, map[string]any{"name": "pages:write", "grant_policy": "on_request_by_approved_app"},
 	}}, nil)).ID
 	var assigned []any
 	for api, scope := range map[string]string{wiki: "pages:read", "api-selfauth": "users:read"} {
@@ -48,7 +53,7 @@ func newTemporaryTokenScene(t *testing.T, newClient func() *client) temporaryTok
 	orchestrator, idle := systemUserOf(t, admin, app, "orchestrator"), systemUserOf(t, admin, app, "idle")
 	admin.ok("PATCH", "/api/v3/system-users/"+orchestrator, map[string]any{"version": 1, "scopes": assigned}, nil)
 	return temporaryTokenScene{
-		newClient: newClient, admin: admin, issuer: issuer, wiki: issuer + "/apis/" + wiki, app: app, orchestrator: orchestrator,
+		newClient: newClient, admin: admin, issuer: issuer, wiki: issuer + "/apis/" + wiki, serving: serving, servingKey: servingKey, app: app, orchestrator: orchestrator,
 		asOrchestrator: func() string { return key.asking(app, orchestrator, issuer) },
 		asIdle:         func() string { return key.asking(app, idle, issuer) },
 	}
@@ -72,6 +77,34 @@ func (s temporaryTokenScene) ask(t *testing.T, more url.Values) (int, map[string
 func (s temporaryTokenScene) reading(pages string) string {
 	return `[{"version":1,"type":"` + s.wiki + `","actions":["read"],"targets":{"pages":[` + pages + `]},"conditions":{"source_networks":["10.20.0.0/16"]}}]`
 }
+
+// handOver returns a token that lets others read a page of the wiki.
+func (s temporaryTokenScene) handOver(t *testing.T, more url.Values) string {
+	t.Helper()
+	form := url.Values{"authorization_details": {s.reading("12")}}
+	maps.Copy(form, more)
+	status, got := s.ask(t, form)
+	if status != http.StatusOK {
+		t.Fatalf("temporary token = %d %v", status, got)
+	}
+	return got["access_token"].(string)
+}
+
+// introspect asks about token as the wiki does; more replaces the parameters, and nil leaves one out.
+func (s temporaryTokenScene) introspect(token string, more url.Values) (int, http.Header, string) {
+	form := url.Values{"token": {token}, "client_assertion_type": {clientAssertionType}, "client_assertion": {s.servingKey.asking(s.serving, s.serving, s.issuer)}}
+	for name, values := range more {
+		if values == nil {
+			delete(form, name)
+			continue
+		}
+		form[name] = values
+	}
+	status, header, body := s.newClient().form("/oauth2/introspect", form)
+	return status, header, strings.TrimSpace(string(body))
+}
+
+const clientAssertionType = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
 
 // An app gets a token to hand to others: what it allows, and from where, is kept and recorded, and is
 // not in the token, which gives nothing to an API that does not ask (ADR-015).
@@ -214,4 +247,134 @@ func TestTemporaryTokensAreRefusedWhileOff(t *testing.T) {
 	if status, got := scene.ask(t, nil); status != http.StatusOK || got["scope"] != "pages:read" {
 		t.Errorf("its own token = %d %v", status, got)
 	}
+	if status, _, body := scene.introspect("any", nil); status != http.StatusNotFound {
+		t.Errorf("introspection = %d %s", status, body)
+	}
+}
+
+// The API asks, each time it is called, what the token allows, and is told what the app wrote and the
+// scopes its system user has now (ADR-015).
+func TestAPIsAskWhatATemporaryTokenAllows(t *testing.T) {
+	t.Setenv("TEMPORARY_TOKENS_ENABLED", "true")
+	scene := newTemporaryTokenScene(t, startServer(t, signingKeysDB(t), testLocalKey))
+	token := scene.handOver(t, url.Values{"expires_in": {"600"}})
+	_, claims := verified(t, scene.newClient(), token, scene.wiki)
+
+	status, header, body := scene.introspect(token, nil)
+	want := map[string]any{
+		"active": true, "iss": scene.issuer, "sub": scene.orchestrator, "client_id": scene.app, "aud": []any{scene.wiki}, "token_type": "Bearer",
+		"jti": claims["jti"], "iat": claims["iat"], "exp": claims["exp"], "scope": "pages:read", "authorization_details": readJSON[any](t, []byte(scene.reading("12"))),
+	}
+	if got := readJSON[map[string]any](t, []byte(body)); status != http.StatusOK || !reflect.DeepEqual(got, want) || header.Get("Cache-Control") != "no-store" {
+		t.Fatalf("introspection = %d %v %s, want %v", status, header, body, want)
+	}
+
+	_, wiki, _ := strings.Cut(scene.wiki, "/apis/")
+	scene.admin.ok("POST", "/api/v3/apps/"+scene.app+"/grants", map[string]any{"api_id": wiki, "scope": "pages:write", "mode": "system_user"}, nil)
+	scene.admin.ok("PATCH", "/api/v3/system-users/"+scene.orchestrator, map[string]any{"version": 2, "scopes": []any{map[string]any{"api_id": wiki, "scope": "pages:write"}}}, nil)
+	if _, _, body := scene.introspect(token, nil); readJSON[map[string]any](t, []byte(body))["scope"] != "pages:write" {
+		t.Errorf("after the scopes changed = %s", body)
+	}
+}
+
+// Whatever makes a token unusable, the API is told nothing more (RFC 7662 §2.2), from the next call on.
+func TestUnusableTemporaryTokensAreInactive(t *testing.T) {
+	t.Setenv("TEMPORARY_TOKENS_ENABLED", "true")
+	ctx, pool := context.Background(), signingKeysDB(t)
+	scene := newTemporaryTokenScene(t, startServer(t, pool, testLocalKey))
+	token := scene.handOver(t, nil)
+	inactive := func(name, token string, more url.Values) {
+		t.Helper()
+		if status, _, body := scene.introspect(token, more); status != http.StatusOK || body != `{"active":false}` {
+			t.Errorf("%s = %d %s", name, status, body)
+		}
+	}
+	active := func(name string) {
+		t.Helper()
+		if status, _, body := scene.introspect(token, nil); status != http.StatusOK || readJSON[map[string]any](t, []byte(body))["active"] != true {
+			t.Errorf("%s = %d %s", name, status, body)
+		}
+	}
+	active("at first")
+
+	expiring := scene.handOver(t, url.Values{"expires_in": {"1"}})
+	time.Sleep(1100 * time.Millisecond)
+	inactive("expired", expiring, nil)
+	inactive("no token", "x", nil)
+	inactive("signed by another", token[:strings.LastIndex(token, ".")+1]+"AAAA", nil)
+	_, own := scene.ask(t, nil)
+	inactive("the system user's own", own["access_token"].(string), nil)
+
+	// Another API is not told, and the token may have been stolen.
+	otherKey := newAppKey(t)
+	other := approvedAppWithKey(t, scene.newClient, scene.admin, "課題管理", otherKey)
+	asOther := func() url.Values {
+		return url.Values{"client_assertion": {otherKey.asking(other, other, scene.issuer)}}
+	}
+	inactive("asked by an app without an API", token, asOther())
+	issues := readJSON[apiBody](t, scene.admin.ok("POST", "/api/v3/apis", map[string]any{"app_id": other, "name": "課題管理", "scopes": []any{}}, nil)).ID
+	inactive("asked by another API", token, asOther())
+	rows, err := pool.Query(ctx, `SELECT concat_ws(' ', result, reason, actor_type, target_type, target_id, details->>'client_id', details->>'issued_to', details->>'issued_for')
+		FROM audit_events WHERE action = 'tokens:introspect'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorded, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if want := []string{strings.Join([]string{"failure token_of_another_api anonymous system_users", scene.orchestrator, other, scene.app, scene.wiki}, " ")}; err != nil || !slices.Equal(recorded, want) {
+		t.Errorf("recorded %q, want %q (%v); the other API is %s", recorded, want, err, issues)
+	}
+
+	version := 2
+	change := func(body map[string]any) {
+		t.Helper()
+		body["version"] = version
+		scene.admin.ok("PATCH", "/api/v3/system-users/"+scene.orchestrator, body, nil)
+		version++
+	}
+	_, wiki, _ := strings.Cut(scene.wiki, "/apis/")
+	change(map[string]any{"is_active": false})
+	inactive("the system user stopped", token, nil)
+	change(map[string]any{"is_active": true})
+	active("the system user started again")
+	change(map[string]any{"scopes": []any{}})
+	inactive("the scopes taken away", token, nil)
+	change(map[string]any{"scopes": []any{map[string]any{"api_id": wiki, "scope": "pages:read"}}})
+	active("the scope given back")
+	app := "/api/v3/apps/" + scene.app
+	scene.admin.ok("POST", app+"/stop", nil, nil)
+	inactive("the app stopped", token, nil)
+	scene.admin.ok("POST", app+"/resume", nil, nil)
+	active("the app resumed")
+	scene.admin.ok("DELETE", app+"/approval", nil, nil)
+	inactive("the approval withdrawn", token, nil)
+}
+
+func TestOnlyApprovedAppsAskAboutTokens(t *testing.T) {
+	t.Setenv("TEMPORARY_TOKENS_ENABLED", "true")
+	scene := newTemporaryTokenScene(t, startServer(t, signingKeysDB(t), testLocalKey))
+	token := scene.handOver(t, nil)
+	unapproved := readJSON[appBody](t, scene.admin.ok("POST", "/api/v3/apps", map[string]any{"name": "在庫"}, nil)).ID
+	refused := func(name string, wantStatus int, code string, more url.Values) {
+		t.Helper()
+		status, _, body := scene.introspect(token, more)
+		if got := readJSON[map[string]any](t, []byte(body)); status != wantStatus || got["error"] != code || got["active"] != nil {
+			t.Errorf("%s = %d %s, want %d %s", name, status, body, wantStatus, code)
+		}
+	}
+	refused("nobody", http.StatusBadRequest, "invalid_request", url.Values{"client_assertion": nil, "client_assertion_type": nil})
+	refused("only its name", http.StatusBadRequest, "invalid_client", url.Values{"client_assertion": nil, "client_assertion_type": nil, "client_id": {scene.serving}})
+	for name, more := range map[string]url.Values{
+		"a secret":          {"client_assertion": nil, "client_assertion_type": nil, "client_id": {scene.serving}, "client_secret": {"secret"}},
+		"another key":       {"client_assertion": {newAppKey(t).asking(scene.serving, scene.serving, scene.issuer)}},
+		"another client_id": {"client_id": {scene.app}},
+		"a system user":     {"client_assertion": {scene.asOrchestrator()}},
+		"an unapproved app": {"client_assertion": {scene.servingKey.asking(unapproved, unapproved, scene.issuer)}},
+		"another addressee": {"client_assertion": {scene.servingKey.asking(scene.serving, scene.serving, "https://other.example")}},
+	} {
+		refused(name, http.StatusUnauthorized, "invalid_client", more)
+	}
+	refused("without a token", http.StatusBadRequest, "invalid_request", url.Values{"token": nil})
+	refused("two tokens", http.StatusBadRequest, "invalid_request", url.Values{"token": {token, token}})
+	scene.admin.ok("POST", "/api/v3/apps/"+scene.serving+"/stop", nil, nil)
+	refused("a stopped app", http.StatusUnauthorized, "invalid_client", nil)
 }

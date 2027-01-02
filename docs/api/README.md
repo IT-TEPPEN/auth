@@ -107,7 +107,7 @@ API の一覧と、入力・答えの形は、サーバーが返す仕様書（O
 - 許すことは、監査ログにそのまま残り、受け手に渡る。秘密は書かない。
 - `scope` は付けない。システムユーザーは、受け手の API のスコープを 1 つ以上使えなければならない。
 - 答えは `access_token`・`token_type`・`expires_in`・`authorization_details`。`scope` はない。
-- **できることも、スコープも、トークンには入っていない。** 一時トークンに対応していない API は、スコープが足りないトークンとして断る。受け手が中身を聞く口は、まだない（[roadmap](../roadmap.md) の E2）。
+- **できることも、スコープも、トークンには入っていない。** 一時トークンに対応していない API は、スコープが足りないトークンとして断る。対応する API は、次の口で聞く。
 
 エラーは、システムユーザーのトークンと同じものに、次を足す。
 
@@ -116,6 +116,53 @@ API の一覧と、入力・答えの形は、サーバーが返す仕様書（O
 | `invalid_authorization_details` | 400 | 上の形でない。`TEMPORARY_TOKENS_ENABLED` が `false` |
 | `invalid_request` | 400 | `expires_in` が 1〜3600 でない |
 | `invalid_scope` | 400 | `scope` を付けた |
+
+### 一時トークンを確かめる（`/oauth2/introspect`）
+
+一時トークンで呼ばれた API が、そのトークンが今も有効か、何をどこからしてよいかを聞く（RFC 7662。ADR-015 の 4）。`TEMPORARY_TOKENS_ENABLED=true` のときだけ。聞けるのは、承認されたアプリが、自分の API 宛てのトークンについてだけ。`POST /oauth2/introspect` に、次を `application/x-www-form-urlencoded` の本文で送る。
+
+| 項目 | 内容 |
+| --- | --- |
+| `token` | 受け取った一時トークン |
+| `client_assertion_type` | `urn:ietf:params:oauth:client-assertion-type:jwt-bearer` |
+| `client_assertion` | 承認された鍵で署名した JWT。`iss` と `sub` がアプリの ID、ほかは「システムユーザーのトークン」の `assertion` と同じ |
+
+有効なとき：
+
+```json
+{
+  "active": true,
+  "iss": "https://auth.example",
+  "sub": "sysuser-Ab12Cd34",
+  "client_id": "app-Ef56Gh78",
+  "aud": ["https://auth.example/apis/api-Ab12Cd34"],
+  "token_type": "Bearer",
+  "jti": "…",
+  "iat": 1798761600,
+  "exp": 1798762200,
+  "scope": "issues:read issues:write",
+  "authorization_details": [{"version": 1, "…": "…"}]
+}
+```
+
+- `sub` と `client_id` は、トークンを渡した側のシステムユーザーとアプリ。
+- `scope` は、渡した側が、この API で今使えるスコープ。トークンができることの上限になる。
+- `authorization_details` は、渡した側が書いたまま（形は上の表）。
+- `jti` は、認証アプリの監査ログと、API の記録を突き合わせるのに使う。
+
+それ以外は、ステータス 200 で `{"active":false}` だけを返し、理由は見せない。期限切れ、ほかの API 宛て、一時トークンでない、渡した側のアプリが止められたか承認を外された、渡した側のシステムユーザーが止められたか、この API のスコープを 1 つも使えなくなった、のどれか。
+
+**聞いた API がすること**：
+
+1. 操作のたびに聞く。答えを使い回さない。聞けなければ、操作を断る。
+2. 呼び出し元の IP アドレスが `conditions.source_networks` のどれかに入ること、操作と対象が `actions` と `targets` に入ること、操作に要るスコープが `scope` に入ることを、すべて確かめる。呼び出し元が自由に書けるヘッダー（`X-Forwarded-For` など）を、そのまま信じない。
+3. `active` が `false` なら 401、確かめたことに外れるなら 403 で断る。
+
+| `error` | ステータス | いつ |
+| --- | --- | --- |
+| `invalid_client` | 401 | `client_assertion` を確かめられない。アプリが承認されていないか、止められている |
+| `invalid_client` | 400 | `client_assertion` がない（`client_id` だけを送った） |
+| `invalid_request` | 400 | 項目が足りない・2 つ以上ある |
 
 ### ほかのアプリの API を頼む（`/oauth2/authorize` の `resource`）
 
@@ -342,7 +389,7 @@ resource=<ISSUER_URL>/apis/api-在庫の ID
 | `KMS_KEY_ID` | | 標準形式の署名の鍵を暗号化する AWS KMS の鍵（下） |
 | `SECRETS_ENABLED` | `false` | `true` で、秘密の保管とグループを使えるようにする。`SECRETS_KMS_KEY_ID` が要る。入れる前にすることは [upgrade](../upgrade.md) |
 | `SECRETS_KMS_KEY_ID` | | 預かった秘密を暗号化する AWS KMS の鍵（下） |
-| `TEMPORARY_TOKENS_ENABLED` | `false` | `true` で、一時トークンを発行できるようにする。まだ入れない（[upgrade](../upgrade.md)） |
+| `TEMPORARY_TOKENS_ENABLED` | `false` | `true` で、一時トークンを発行し、受け手が確かめられるようにする。まだ入れない（[upgrade](../upgrade.md)） |
 | `LOG_FORMAT` | `json` | `json` か `text` |
 | `PORT` | `8080`（配布するイメージは `8000`） | 待ち受けるポート |
 | `FRONTEND_DIR` | `./frontend/dist`（配布するイメージは設定済み） | 画面のファイルの置き場所。空なら画面を返さない |

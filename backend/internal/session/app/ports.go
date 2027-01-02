@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/IT-TEPPEN/auth/internal/session/domain"
@@ -36,6 +37,12 @@ type StandardAccessTokenCodecPort interface {
 	// domain.ErrNotStandardToken or domain.ErrToken* for a bad token, others for a failure to check it (e.g. reading the key).
 	// Only the audience being wrong is a *domain.WrongAudienceError.
 	Verify(ctx context.Context, raw string, audience domain.ResourceAudience) (domain.StandardAccessToken, error)
+}
+
+// refusesToken: err from StandardAccessTokenCodecPort.Verify is about the token, not a failure to check it.
+func refusesToken(err error) bool {
+	return errors.Is(err, domain.ErrTokenExpired) || errors.Is(err, domain.ErrTokenMissing) || errors.Is(err, domain.ErrNotStandardToken) ||
+		errors.Is(err, domain.ErrTokenInvalid) || errors.Is(err, domain.ErrTokenAudience)
 }
 
 // IDTokenSignerPort signs ID tokens with the keys of the standard JWKS, adding iss.
