@@ -71,11 +71,11 @@ func (r *PostgresSignInRepository) find(ctx context.Context, column, value, lock
 		id, keyHash, method string
 		account             int64
 		signedIn, lastUsed  time.Time
-		ended               bool
+		ended, revoked      bool
 	)
 	err := r.db.Q(ctx).QueryRow(ctx, `
-		SELECT id, key_hash, user_id, method, signed_in_at, last_used_at, ended FROM sign_ins WHERE `+column+` = $1`+lock,
-		value).Scan(&id, &keyHash, &account, &method, &signedIn, &lastUsed, &ended)
+		SELECT id, key_hash, user_id, method, signed_in_at, last_used_at, ended, revoked FROM sign_ins WHERE `+column+` = $1`+lock,
+		value).Scan(&id, &keyHash, &account, &method, &signedIn, &lastUsed, &ended, &revoked)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -91,12 +91,18 @@ func (r *PostgresSignInRepository) find(ctx context.Context, column, value, lock
 	}
 	return domain.RestoreSignIn(domain.SignInSnapshot{
 		ID: signInID, Account: accountID, KeyHash: key, Method: m,
-		SignedInAt: signedIn, LastUsedAt: lastUsed, Ended: ended,
+		SignedInAt: signedIn, LastUsedAt: lastUsed, Ended: ended, Revoked: revoked,
 	}), nil
 }
 
-func (r *PostgresSignInRepository) EndAll(ctx context.Context, account domain.AccountID) (_ int64, err error) {
+func (r *PostgresSignInRepository) EndAll(ctx context.Context, account domain.AccountID) (err error) {
 	defer derrors.Wrap(&err, "session.PostgresSignInRepository.EndAll")
-	tag, err := r.db.Q(ctx).Exec(ctx, `UPDATE sign_ins SET ended = true WHERE user_id = $1 AND NOT ended`, account.Int64())
-	return tag.RowsAffected(), err
+	_, err = r.db.Q(ctx).Exec(ctx, `UPDATE sign_ins SET ended = true WHERE user_id = $1 AND NOT ended`, account.Int64())
+	return err
+}
+
+func (r *PostgresSignInRepository) RevokeAll(ctx context.Context, account domain.AccountID) (err error) {
+	defer derrors.Wrap(&err, "session.PostgresSignInRepository.RevokeAll")
+	_, err = r.db.Q(ctx).Exec(ctx, `UPDATE sign_ins SET ended = true, revoked = true WHERE user_id = $1 AND NOT revoked`, account.Int64())
+	return err
 }

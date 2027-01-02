@@ -8,7 +8,7 @@ import (
 )
 
 // StartSignInUsecase issues a user's tokens for this application once the password is accepted (at
-// sign-in and sign-up) and, with OIDC_ENABLED, starts a sign-in (ADR-027 §3).
+// sign-in, sign-up and a change of the password) and, with OIDC_ENABLED, starts a sign-in (ADR-027 §3).
 type StartSignInUsecase struct{ deps StartSignInDeps }
 
 type StartSignInDeps struct{ TokenIssuerDeps }

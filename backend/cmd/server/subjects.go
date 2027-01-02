@@ -11,7 +11,12 @@ import (
 
 // sessionRevoker implements account's SessionRevoker port with the session use cases.
 type sessionRevoker struct {
+	endAllSignInsInternalUsecase     *sessionapp.EndAllSignInsInternalUsecase
 	revokeAllSessionsInternalUsecase *sessionapp.RevokeAllSessionsInternalUsecase
+}
+
+func (r sessionRevoker) EndAllSignIns(ctx context.Context, accountID int64) error {
+	return r.endAllSignInsInternalUsecase.Run(ctx, sessionapp.EndAllSignInsInternalInput{AccountID: accountID})
 }
 
 func (r sessionRevoker) RevokeAll(ctx context.Context, accountID int64) (int64, error) {

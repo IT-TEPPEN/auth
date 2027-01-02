@@ -4,7 +4,7 @@ import { TFormPasswordUpdate } from "../types/form-types";
 import { reqPatchPassword } from "../requests";
 import { describeApiError } from "@/features/common/api-error";
 
-export function useHookPasswordUpdateForm() {
+export function useHookPasswordUpdateForm(onChanged: () => void) {
   const [error, setError] = useState("");
   const { register, handleSubmit } = useForm<TFormPasswordUpdate>();
 
@@ -22,9 +22,7 @@ export function useHookPasswordUpdateForm() {
     };
 
     reqPatchPassword(d)
-      .then((_res) => {
-        alert("パスワードを変更しました。");
-      })
+      .then(onChanged)
       .catch((err) => {
         setError(describeApiError(err, { withFields: true }).message);
       });

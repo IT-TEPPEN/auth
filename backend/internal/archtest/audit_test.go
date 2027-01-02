@@ -18,7 +18,7 @@ import (
 
 // writeMethod names the repository and port methods that change stored data. Called on the
 // use case's dependencies (u.deps.<Field>.<Method>), other than the audit log itself.
-var writeMethod = regexp.MustCompile(`^(Create|Update|Save|Delete|Record|Remove|Insert|End)`)
+var writeMethod = regexp.MustCompile(`^(Create|Update|Save|Delete|Record|Remove|Insert|End|Revoke)`)
 
 // auditExempt lists use cases that change stored data without an audit record, with the reason.
 // Keys are "<context>.<receiver>.<method>". Entries that no longer apply fail the test, so that
@@ -26,7 +26,12 @@ var writeMethod = regexp.MustCompile(`^(Create|Update|Save|Delete|Record|Remove|
 var auditExempt = map[string]string{
 	// Tokens for users: the sign-in itself is recorded (auth:sign_in). Refreshing extends it.
 	"session.tokenIssuer.issueFor":                 "サインインの記録（account の auth:sign_in）に含まれる。リフレッシュは記録しない",
-	"session.RevokeAllSessionsInternalUsecase.Run": "ユーザーを無効にしたときの記録（account の users:deactivate）に、取り消した数を残す（ADR-013）。サインインもここで止める（ADR-027 の 5）",
+	"session.RevokeAllSessionsInternalUsecase.Run": "account が、止めるきっかけ（users:deactivate・users:delete）を記録する（ADR-013、ADR-027 の 5）",
+	"session.EndAllSignInsInternalUsecase.Run":     "account が、止めるきっかけ（users:change_password・users:set_password）を記録する（ADR-027 の 5）",
+	// Accounts: the change of the account that stops the sessions is recorded by AccountRepository.
+	"account.SetUserActiveUsecase.Run": "セッションの停止は、無効化の記録（users:deactivate）に数を残す",
+	"account.DeleteUserUsecase.Run":    "セッションの停止は、削除の記録（users:delete）に数を残す",
+	"account.ResetPasswordUsecase.Run": "セッションの停止は、パスワードの設定の記録（users:set_password）に含まれる",
 	// Sign-ins (ADR-027): starting and ending one is part of signing in and out.
 	"session.tokenIssuer.startSignIn": "サインインの記録（account の auth:sign_in）に含まれる",
 	"session.tokenIssuer.useSignIn":   "サインインを延ばすだけ。リフレッシュと同じく記録しない",

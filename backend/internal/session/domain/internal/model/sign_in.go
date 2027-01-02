@@ -16,7 +16,8 @@ const MaxSignInLifetime = 30 * 24 * time.Hour
 
 // SignIn is one sign-in to this application (ADR-027 §1). It decides whether the user is still
 // signed in: it ends when it has not been used for the idle limit (REFRESH_TOKEN_LIMIT), at
-// MaxSignInLifetime, or when it is ended.
+// MaxSignInLifetime, or when it is ended. One that is revoked has ended too, and no longer allows even
+// its offline grants.
 type SignIn struct {
 	id         value.SignInID
 	account    value.AccountID
@@ -25,6 +26,7 @@ type SignIn struct {
 	signedInAt time.Time
 	lastUsedAt time.Time
 	ended      bool
+	revoked    bool
 }
 
 func NewSignIn(id value.SignInID, account value.AccountID, keyHash value.SignInKeyHash, method value.SignInMethod, now time.Time) (*SignIn, error) {
@@ -50,13 +52,14 @@ type SignInSnapshot struct {
 	SignedInAt time.Time
 	LastUsedAt time.Time
 	Ended      bool
+	Revoked    bool
 }
 
 // Restore... skips validation; only this context's domain and infra may call it (checked by archtest).
 func RestoreSignIn(s SignInSnapshot) *SignIn {
 	return &SignIn{
 		id: s.ID, account: s.Account, keyHash: s.KeyHash, method: s.Method,
-		signedInAt: s.SignedInAt, lastUsedAt: s.LastUsedAt, ended: s.Ended,
+		signedInAt: s.SignedInAt, lastUsedAt: s.LastUsedAt, ended: s.Ended, revoked: s.Revoked,
 	}
 }
 
@@ -82,9 +85,9 @@ func (s *SignIn) IsValid(now time.Time, idle time.Duration) bool {
 }
 
 // Allows: tokens of grant may be issued now. The grant must come from this sign-in, which must be
-// valid unless the grant is offline (ADR-027 §5).
+// valid, or, if the grant is offline, only not revoked (ADR-027 §5).
 func (s *SignIn) Allows(grant value.AuthorizationGrant, now time.Time, idle time.Duration) bool {
-	return grant.SignIn() == s.id && grant.Account() == s.account && (grant.Offline() || s.IsValid(now, idle))
+	return grant.SignIn() == s.id && grant.Account() == s.account && !s.revoked && (grant.Offline() || s.IsValid(now, idle))
 }
 
 // Refresh: a refresh token of grant is used. It keeps the sign-in going for another idle period,

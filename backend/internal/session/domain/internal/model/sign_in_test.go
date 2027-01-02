@@ -136,3 +136,30 @@ func TestOfflineGrantsOutliveTheSignIn(t *testing.T) {
 		t.Errorf("online after the end: %v", err)
 	}
 }
+
+// A revoked sign-in stops its offline grants too, whether the person had signed out before or not.
+func TestRevokedSignInsAllowNothing(t *testing.T) {
+	now := time.Now()
+	valid := signInAt(t, now.Add(-time.Hour))
+	client, _ := value.NewClientID("app-1")
+	scopes, _ := value.ParseScopeSet("openid offline_access")
+	offline, err := value.NewAuthorizationGrant(value.AuthorizationGrantValues{
+		Client: client, Account: valid.Account(), SignIn: valid.ID(), Scopes: scopes, AuthTime: valid.AuthTime(), Method: value.PasswordSignIn,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	revoked := RestoreSignIn(SignInSnapshot{
+		ID: valid.ID(), Account: valid.Account(), KeyHash: valid.KeyHash(), Method: valid.Method(),
+		SignedInAt: valid.AuthTime(), LastUsedAt: valid.LastUsedAt(), Ended: true, Revoked: true,
+	})
+	if revoked.Allows(offline, now, 24*time.Hour) {
+		t.Error("Allows its offline grant")
+	}
+	if err := revoked.Refresh(offline, now, 24*time.Hour); !errors.Is(err, ErrSignInNotFound) {
+		t.Errorf("Refresh: %v", err)
+	}
+	if err := revoked.Use(now, 24*time.Hour); !errors.Is(err, ErrSignInNotFound) {
+		t.Errorf("Use: %v", err)
+	}
+}

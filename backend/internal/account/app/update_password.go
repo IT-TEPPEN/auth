@@ -11,12 +11,14 @@ import (
 )
 
 // UpdatePasswordUsecase: the signed-in user changes the password, giving the current one
-// (PATCH /api/auth/password).
+// (PATCH /api/auth/password). Every sign-in of the user ends, in the same transaction (ADR-023), the one
+// that changed it too: whoever copied it must not go on (ADR-027 §5).
 type UpdatePasswordUsecase struct{ deps UpdatePasswordDeps }
 
 type UpdatePasswordDeps struct {
 	AccountRepository  domain.AccountRepository
 	PasswordHasherPort PasswordHasherPort
+	SessionRevokerPort SessionRevokerPort
 	// AuditLogPort records a wrong current password, which changes nothing.
 	AuditLogPort AuditLogPort
 }
@@ -44,6 +46,9 @@ func (u *UpdatePasswordUsecase) Run(ctx context.Context, input UpdatePasswordInp
 		}
 		hash, err := newPasswordHash(ctx, u.deps.PasswordHasherPort, input.New)
 		if err != nil {
+			return err
+		}
+		if err := u.deps.SessionRevokerPort.EndAllSignIns(ctx, id.Int64()); err != nil {
 			return err
 		}
 		return a.ChangePassword(id, hash)

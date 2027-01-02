@@ -17,6 +17,15 @@ def test_正常系_再設定メールのリンクからパスワードを変更�
     assert old.status_code == 400
 
 
+def test_正常系_パスワードを再設定するとサインイン中の端末はサインアウトされる(api, base_url, mailbox, user1):
+    requests.post(f"{base_url}/auth/reset-password-send-url", json={"email": user1.email})
+    mail = mailbox.wait_for(user1.email, SUBJECT_RESET_PASSWORD, count=2)
+
+    api.reset_password_with_code(mail.link_code(), "brand-new-password")
+
+    assert user1.session.post(f"{base_url}/auth/refresh").status_code == 401
+
+
 def test_異常系_再設定コードは一度しか使えない(api, base_url, mailbox, user1):
     requests.post(f"{base_url}/auth/reset-password-send-url", json={"email": user1.email})
     code = mailbox.wait_for(user1.email, SUBJECT_RESET_PASSWORD, count=2).link_code()

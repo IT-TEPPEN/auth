@@ -36,8 +36,10 @@ type SignInRepository interface {
 	Update(ctx context.Context, id value.SignInID, change func(context.Context, *model.SignIn) error) error
 	// Find returns nil if there is no such sign-in.
 	Find(ctx context.Context, id value.SignInID) (*model.SignIn, error)
-	// EndAll ends every sign-in of the account and returns how many it ended.
-	EndAll(ctx context.Context, account value.AccountID) (int64, error)
+	// EndAll ends every sign-in of the account. Their offline grants go on.
+	EndAll(ctx context.Context, account value.AccountID) error
+	// RevokeAll revokes every sign-in of the account, also those that ended before.
+	RevokeAll(ctx context.Context, account value.AccountID) error
 }
 
 // AuthorizationRequestRepository stores the authorization requests and their codes (ADR-010 §2). Their
