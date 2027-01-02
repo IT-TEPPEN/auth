@@ -2,7 +2,7 @@
 
 ASP.NET Core のアプリに、認証アプリ（[IT-TEPPEN/auth](https://github.com/IT-TEPPEN/auth)）のシングルサインオンでサインインする。認証アプリの `OIDC_ENABLED=true` のときに使える。通す相手を書く `Authorize…` は、ASP.NET Core の認証と認可の仕組みに載る。
 
-.NET 10 以上。まだ公開していない。
+.NET 10 以上。認証アプリは 1.5.0 以上の 1.x。
 
 ## 使い方
 

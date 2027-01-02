@@ -2,6 +2,8 @@
 
 Flask と Dash のアプリに、認証アプリ（[IT-TEPPEN/auth](https://github.com/IT-TEPPEN/auth)）のシングルサインオンでサインインする。認証アプリの `OIDC_ENABLED=true` のときに使える。
 
+Python 3.10 以上、Flask 3 以上。認証アプリは 1.5.0 以上の 1.x。
+
 ## 使い方
 
 1. 入れる。

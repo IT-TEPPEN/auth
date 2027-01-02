@@ -74,15 +74,16 @@ ADR を足したら、この表にも足す。決め直したときは、前の�
 | --- | --- | --- |
 | [`clients/react-auth`](./clients/react-auth/) | `@teppen/react-auth`（npm） | React の画面。サインインとトークンの取り直し |
 | [`clients/fastauth`](./clients/fastauth/) | `teppen-fastauth`（PyPI） | FastAPI の API。トークンの確かめ、システムユーザーのトークンの取得、ユーザーと組織の参照 |
-| [`clients/hono-auth`](./clients/hono-auth/) | `@teppen/hono-auth`（npm。まだ公開していない） | Hono のアプリ。サインインと、ほかのアプリから来たトークンの確かめ |
-| [`clients/express-auth`](./clients/express-auth/) | `@teppen/express-auth`（npm。まだ公開していない） | Express のアプリ。サインインと、ほかのアプリから来たトークンの確かめ |
-| [`clients/nest-auth`](./clients/nest-auth/) | `@teppen/nest-auth`（npm。まだ公開していない） | Nest.js のアプリ。サインインと、ほかのアプリから来たトークンの確かめ |
-| [`clients/vue-auth`](./clients/vue-auth/) | `@teppen/vue-auth`（npm。まだ公開していない） | Vue.js の画面。サインインしている人の表示と、サインインへの移動 |
-| [`clients/auth-go`](./clients/auth-go/) | `github.com/IT-TEPPEN/auth/clients/auth-go`（Go。まだ公開していない） | Go のアプリ（`net/http`）。サインインと、ほかのアプリの API を呼ぶ・ほかのアプリに API を提供する |
-| [`clients/gin-auth`](./clients/gin-auth/) | `github.com/IT-TEPPEN/auth/clients/gin-auth`（Go。まだ公開していない） | `auth-go` を Gin のアプリで使う |
-| [`clients/echo-auth`](./clients/echo-auth/) | `github.com/IT-TEPPEN/auth/clients/echo-auth`（Go。まだ公開していない） | `auth-go` を Echo のアプリで使う |
-| [`clients/aspnetcore-auth`](./clients/aspnetcore-auth/) | `Teppen.AspNetCore.Auth`（NuGet。まだ公開していない） | ASP.NET Core のアプリ。サインインと、ほかのアプリの API を呼ぶ・ほかのアプリに API を提供する |
-| [`clients/secrets-client`](./clients/secrets-client/) | `@teppen/secrets-client`（npm。まだ公開していない） | 秘密の保管サービスから秘密を取り出す（作っている途中） |
+| [`clients/flask-auth`](./clients/flask-auth/) | `teppen-flask-auth`（PyPI） | Flask と Dash のアプリ。サインインと、ほかのアプリの API を呼ぶ・ほかのアプリに API を提供する |
+| [`clients/hono-auth`](./clients/hono-auth/) | `@teppen/hono-auth`（npm） | Hono のアプリ。サインインと、ほかのアプリから来たトークンの確かめ |
+| [`clients/express-auth`](./clients/express-auth/) | `@teppen/express-auth`（npm） | Express のアプリ。サインインと、ほかのアプリから来たトークンの確かめ |
+| [`clients/nest-auth`](./clients/nest-auth/) | `@teppen/nest-auth`（npm） | Nest.js のアプリ。サインインと、ほかのアプリから来たトークンの確かめ |
+| [`clients/vue-auth`](./clients/vue-auth/) | `@teppen/vue-auth`（npm） | Vue.js の画面。サインインしている人の表示と、サインインへの移動 |
+| [`clients/auth-go`](./clients/auth-go/) | `github.com/IT-TEPPEN/auth/clients/auth-go`（Go） | Go のアプリ（`net/http`）。サインインと、ほかのアプリの API を呼ぶ・ほかのアプリに API を提供する |
+| [`clients/gin-auth`](./clients/gin-auth/) | `github.com/IT-TEPPEN/auth/clients/gin-auth`（Go） | `auth-go` を Gin のアプリで使う |
+| [`clients/echo-auth`](./clients/echo-auth/) | `github.com/IT-TEPPEN/auth/clients/echo-auth`（Go） | `auth-go` を Echo のアプリで使う |
+| [`clients/aspnetcore-auth`](./clients/aspnetcore-auth/) | `Teppen.AspNetCore.Auth`（NuGet） | ASP.NET Core のアプリ。サインインと、ほかのアプリの API を呼ぶ・ほかのアプリに API を提供する |
+| [`clients/secrets-client`](./clients/secrets-client/) | `@teppen/secrets-client`（npm） | 秘密の保管サービスから秘密を取り出す（作っている途中） |
 
 サーバーの変更と同じ PR で直す（ADR-017 の 5）。公開の手順は [docs/release.md](./docs/release.md)。
 

@@ -2,7 +2,7 @@
 
 Nest.js のアプリに、認証アプリ（[IT-TEPPEN/auth](https://github.com/IT-TEPPEN/auth)）のシングルサインオンでサインインする。認証アプリの `OIDC_ENABLED=true` のときに使える。
 
-- Node.js 24 以上、Nest.js 11・12（Express で動くもの。Fastify では使えない）。npm には、まだ公開していない。
+- Node.js 24 以上、Nest.js 11・12（Express で動くもの。Fastify では使えない）。認証アプリは 1.5.0 以上の 1.x。
 
 ## 使い方
 
